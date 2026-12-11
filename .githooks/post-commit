@@ -1,0 +1,26 @@
+#!/bin/sh
+# Post-commit hook: if AI modified the commit message, print the
+# final commit message (and original draft, if any) so changes are never silent.
+set -e
+
+git_dir="$(git rev-parse --git-dir)"
+marker="$git_dir/.ai-commit-modified"
+
+if [ ! -f "$marker" ]; then
+    exit 0
+fi
+
+original_msg="$(cat "$marker" 2>/dev/null || true)"
+rm -f "$marker"
+
+final_msg="$(git log -1 --pretty=%B)"
+
+echo ""
+echo "[ai-commit] Commit message updated by AI:"
+if [ -n "$original_msg" ]; then
+    echo "  Original: $original_msg"
+fi
+echo "  Final:"
+printf '%s\n' "$final_msg" | sed 's/^/    /'
+echo "  (To edit: git commit --amend -n)"
+echo ""
