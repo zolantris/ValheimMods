@@ -1123,6 +1123,22 @@
             if (MovementController != null)
             {
               MovementController.UpdateAnchorCapabilities();
+              var removedZdo = netView.GetZDO();
+              var isRemovedZdoDestroyed =
+                removedZdo == null ||
+                !removedZdo.IsValid() ||
+                (ZDOMan.instance != null && ZDOMan.instance.GetZDO(removedZdo.m_uid) == null);
+              var shouldRelease = AnchorStateHelper.ShouldReleaseAnchorOnLastAnchorRemoved(
+                BaseVehicleInitState != InitializationState.Pending,
+                ZNetView.m_forceDisableInit,
+                isRemovedZdoDestroyed,
+                MovementController.isAnchored,
+                m_anchorMechanismComponents.Count,
+                m_pendingPieces.Count);
+              if (shouldRelease)
+              {
+                MovementController.SendSetAnchor(AnchorState.Recovered);
+              }
             }
             break;
           }
@@ -2910,6 +2926,14 @@
       var currentWheelStateText = VehicleAnchorMechanismController.GetCurrentStateTextStatic(anchorState, isLandVehicle);
       foreach (var anchorComponent in m_anchorMechanismComponents)
       {
+        if (anchorComponent == null) continue;
+        if (!AnchorStateHelper.ShouldApplyVehicleAnchorStateToComponent(
+              anchorState == AnchorState.Recovered,
+              anchorComponent.currentState == AnchorState.Reeling))
+        {
+          continue;
+        }
+
         if (anchorState != anchorComponent.currentState)
           anchorComponent.UpdateAnchorState(anchorState, currentWheelStateText);
       }
