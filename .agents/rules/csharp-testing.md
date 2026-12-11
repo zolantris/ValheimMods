@@ -77,4 +77,4 @@ For true scene/physics integration tests (e.g., `MeshCollider` cooking, `Rigidbo
 - [ ] **Isolation & determinism**: No shared mutable static state across tests; fixed `Random` seeds; no `Thread.Sleep`.
 - [ ] **No mock-of-SUT**: Mock external boundaries/interfaces with `NSubstitute` only—call real production classes under test.
 - [ ] **No bug-cementing assertions**: Never write tests that assert buggy or unexpected behavior just to hit 90–95% coverage. Follow the `.agents/skills/csharp-coverage-audit/SKILL.md` skill to flag and fix unexpected behaviors instead of locking them in.
-- [ ] **Changed-file coverage verified**: Run `.\mod.ps1 test -CoverageDetails` and confirm every modified file matching `tests/test-coverage.json` meets the **90% hard minimum** (striving for **95%+**).
+- [ ] **Changed-file coverage verified**: Run `.\mod.ps1 test -CoverageDetails` and confirm every modified file matching `tests/test-coverage.json` meets the **90% hard minimum**, striving for **100% line coverage** ideally (bailing above **95%** only when remaining lines are unreachable Unity native ICalls).

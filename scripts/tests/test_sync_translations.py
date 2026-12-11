@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Unit tests for scripts/sync-translations.py."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SCRIPT_PATH = Path(__file__).resolve().parent.parent / "sync-translations.py"
+SPEC = importlib.util.spec_from_file_location("sync_translations", SCRIPT_PATH)
+assert SPEC and SPEC.loader
+mod = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(mod)
+
+
+class SyncTranslationsTests(unittest.TestCase):
+    def test_extract_tokens_preserves_placeholders_and_tags(self) -> None:
+        text = "Speed: {0} <color=yellow>knots</color>\\nNext: %s"
+        self.assertEqual(
+            mod.extract_tokens(text),
+            sorted(["{0}", "<color=yellow>", "</color>", "\\n", "%s"]),
+        )
+
+    def test_audit_detects_missing_extra_empty_order_and_token_mismatch(self) -> None:
+        source = {
+            "k1": "Hello {0}",
+            "k2": "World",
+            "k3": "Anchored",
+            "k4": "Sail",
+        }
+        target = {
+            "k3": "Anchored_tr",
+            "k1": "Hola",  # missing {0}
+            "k2": "   ",   # empty
+            "stale": "Old",
+        }
+        audit = mod.audit_translation(
+            source,
+            target,
+            Path("Translations/English/mod.json"),
+            Path("Translations/Spanish/mod.json"),
+            "Spanish",
+        )
+        self.assertFalse(audit.is_aligned)
+        self.assertEqual(audit.missing_keys, ["k4"])
+        self.assertEqual(audit.extra_keys, ["stale"])
+        self.assertEqual(audit.empty_keys, ["k2"])
+        self.assertIn("k1", audit.token_mismatches)
+        self.assertTrue(audit.order_mismatch)
+        self.assertEqual(audit.needs_translation, ["k4", "k2"])
+
+    def test_align_dictionary_orders_and_prunes(self) -> None:
+        source = {"a": "1", "b": "2", "c": "3"}
+        target = {"c": "C", "extra": "X", "a": "A"}
+        pruned = mod.align_dictionary(source, target, prune=True)
+        self.assertEqual(list(pruned.keys()), ["a", "c"])
+
+        kept = mod.align_dictionary(source, target, prune=False)
+        self.assertEqual(list(kept.keys()), ["a", "c", "extra"])
+
+    def test_select_ollama_model_uses_highest_tier(self) -> None:
+        installed = ["llama3.2:3b", "qwen2.5:7b-instruct", "gemma3:12b"]
+        chosen = mod.select_ollama_model(installed)
+        self.assertEqual(chosen, "gemma3:12b")
+
+    def test_select_ollama_model_respects_explicit_override(self) -> None:
+        self.assertEqual(
+            mod.select_ollama_model(["gemma3:12b"], requested_model="custom:latest"),
+            "custom:latest",
+        )
+
+    def test_select_ollama_model_falls_back_to_first_installed(self) -> None:
+        self.assertEqual(
+            mod.select_ollama_model(["my-local-model:latest"]),
+            "my-local-model:latest",
+        )
+
+    def test_select_ollama_model_skips_models_exceeding_gpu_vram(self) -> None:
+        gb = 1024 ** 3
+        installed = [
+            ("qwen3.8:27b", 17 * gb),
+            ("qwen2.5-coder:14b", 9 * gb),
+            ("qwen2.5-coder:7b", 5 * gb),
+        ]
+        # On a 16 GB GPU, 17 GB model exceeds VRAM*0.85 (~13.6 GB) -> pick 14b
+        chosen_16gb = mod.select_ollama_model(installed, available_vram_bytes=16 * gb)
+        self.assertEqual(chosen_16gb, "qwen2.5-coder:14b")
+
+        # On a 24 GB GPU, 17 GB model fits -> pick 27b
+        chosen_24gb = mod.select_ollama_model(installed, available_vram_bytes=24 * gb)
+        self.assertEqual(chosen_24gb, "qwen3.8:27b")
+
+    def test_translate_keys_with_validation_retries_token_mismatch(self) -> None:
+        responses = [
+            {"k1": "Broken without placeholder", "k2": "Velas"},
+            {"k1": "Velocidad {0}"},
+        ]
+
+        def fake_translate(**kwargs):
+            return responses.pop(0)
+
+        with mock.patch.object(mod, "translate_batch_ollama", side_effect=fake_translate):
+            accepted, failed = mod.translate_keys_with_validation(
+                missing_map={"k1": "Speed {0}", "k2": "Sails"},
+                source_lang="English",
+                target_lang="Spanish",
+                model="qwen2.5:7b",
+                ollama_url="http://localhost:11434",
+                batch_size=10,
+                max_retries=1,
+            )
+
+        self.assertEqual(accepted, {"k2": "Velas", "k1": "Velocidad {0}"})
+        self.assertEqual(failed, [])
+
+    def test_verify_translations_with_ollama_flags_issues(self) -> None:
+        fake_issues = {
+            "k1": {"reason": "Wrong meaning", "suggestion": "Velocidad {0}"}
+        }
+        with mock.patch.object(mod, "verify_batch_ollama", return_value=fake_issues):
+            issues = mod.verify_translations_with_ollama(
+                source_data={"k1": "Speed {0}", "k2": "Sail"},
+                target_data={"k1": "Comida {0}", "k2": "Vela"},
+                source_lang="English",
+                target_lang="Spanish",
+                model="qwen2.5-coder:14b",
+                ollama_url="http://localhost:11434",
+                batch_size=10,
+            )
+        self.assertEqual(issues, fake_issues)
+
+    def test_build_markdown_report_contains_marker_and_commands(self) -> None:
+        audit = mod.FileAudit(
+            source_path=Path("/repo/src/Mod/Assets/Translations/English/mod.json"),
+            target_path=Path("/repo/src/Mod/Assets/Translations/French/mod.json"),
+            language="French",
+            missing_keys=["k1", "k2"],
+            extra_keys=["old"],
+        )
+        md = mod.build_markdown_report([audit], Path("/repo"))
+        self.assertIn(mod.REPORT_MARKER, md)
+        self.assertIn("src/Mod/Assets/Translations/French/mod.json", md)
+        self.assertIn(r".\mod.ps1 translations --fix", md)
+
+    def test_end_to_end_export_and_import_prunes_and_aligns(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            en_path = root / "src" / "DemoMod" / "Assets" / "Translations" / "English" / "demo.json"
+            es_path = root / "src" / "DemoMod" / "Assets" / "Translations" / "Spanish" / "demo.json"
+            en_path.parent.mkdir(parents=True)
+            es_path.parent.mkdir(parents=True)
+
+            en_path.write_text(
+                json.dumps({"a": "Anchor", "b": "Mast {0}"}, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            es_path.write_text(
+                json.dumps({"stale": "Viejo", "a": "Ancla"}, indent=2) + "\n",
+                encoding="utf-8",
+            )
+
+            # Audit should fail (missing b, extra stale)
+            self.assertEqual(mod.main(["--root", str(root)]), 1)
+
+            # Export missing keys
+            export_file = root / "missing.json"
+            self.assertEqual(
+                mod.main(["--root", str(root), "--export-missing", str(export_file)]),
+                0,
+            )
+            exported = json.loads(export_file.read_text(encoding="utf-8"))
+            rel_key = "src/DemoMod/Assets/Translations/Spanish/demo.json"
+            self.assertEqual(exported, {rel_key: {"b": "Mast {0}"}})
+
+            # Fill and import
+            exported[rel_key]["b"] = "Mástil {0}"
+            export_file.write_text(json.dumps(exported, indent=2), encoding="utf-8")
+            self.assertEqual(
+                mod.main(["--root", str(root), "--import-file", str(export_file)]),
+                0,
+            )
+
+            # Now audit should pass and stale key should be pruned
+            self.assertEqual(mod.main(["--root", str(root)]), 0)
+            final_es = json.loads(es_path.read_text(encoding="utf-8"))
+            self.assertEqual(list(final_es.keys()), ["a", "b"])
+            self.assertEqual(final_es["b"], "Mástil {0}")
+
+
+if __name__ == "__main__":
+    unittest.main()

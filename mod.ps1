@@ -164,6 +164,9 @@ Commands:
   pr                   Create or update a GitHub PR with local AI summary & risk table
                        Options: --base <branch>, --target <branch>, -u / --update, --model <name>,
                                 --title <text>, --draft, --auto-merge, --squash, --skip-summary, --dry-run
+  translations         Audit, prune, and sync mod translation JSON files via Ollama (aliases: i18n, l10n, sync-translations)
+                       Options: --help (or help), --verbose (-v), --context, --only <lang1,lang2>, --fix, --verify, --prune-only,
+                                --no-prune, --model <name>, --languages <l1,l2>, --export-missing <file>, --import-file <file>, --batch-size <n>
   hooks                Configure Git core.hooksPath to .githooks (enables AI commit hooks)
   help                 Show this help message
 
@@ -182,6 +185,8 @@ Examples:
   .\mod.ps1 nexus ValheimRAFT --dry-run
   .\mod.ps1 nexus-desc ValheimRAFT -Copy
   .\mod.ps1 changelog ValheimRAFT
+  .\mod.ps1 translations
+  .\mod.ps1 translations --fix
   .\mod.ps1 hooks
 "@
 }
@@ -434,6 +439,30 @@ switch ($cmd) {
             $params["Project"] = [string]$parsed.Positional[0]
         }
         & (Join-Path $scriptsDir "test-mods.ps1") @params
+        return
+    }
+
+    { $_ -in @("translations", "i18n", "l10n", "sync-translations") } {
+        $pythonCmd = Get-Command python3 -ErrorAction SilentlyContinue
+        if (-not $pythonCmd) {
+            $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+        }
+        if (-not $pythonCmd) {
+            throw "Python 3 not found on PATH. Install python3 to run translation sync."
+        }
+        $scriptPath = Join-Path $scriptsDir "sync-translations.py"
+        $pyArgs = @($scriptPath)
+        if ($RemainingArgs -and $RemainingArgs.Count -gt 0) {
+            $forwarded = @($RemainingArgs | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })
+            if ($forwarded.Count -eq 1 -and $forwarded[0] -ieq "help") {
+                $forwarded = @("--help")
+            }
+            $pyArgs += $forwarded
+        }
+        & $pythonCmd.Source @pyArgs
+        if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+        }
         return
     }
 
