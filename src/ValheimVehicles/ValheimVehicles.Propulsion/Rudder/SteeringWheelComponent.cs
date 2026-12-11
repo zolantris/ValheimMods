@@ -60,6 +60,8 @@ public class SteeringWheelComponent : MonoBehaviour, IAnimatorHandler, Hoverable
 
   public string m_hoverText { get; set; }
   public Humanoid? m_lastAttachedHumanoid;
+  private float m_lastUseStopTime = -1f;
+  private const float UseStopReinteractCooldown = 0.25f;
 
 
   private const float maxUseRange = 10f;
@@ -333,22 +335,22 @@ public class SteeringWheelComponent : MonoBehaviour, IAnimatorHandler, Hoverable
 
   public bool Interact(Humanoid user, bool hold, bool alt)
   {
-    if (!isActiveAndEnabled) return false;
+    if (!isActiveAndEnabled || hold) return false;
     if (ControllersInstance == null || ControllersInstance.MovementController == null || ControllersInstance.OnboardController == null || ControllersInstance.PiecesController == null) return false;
 
-    // prevent interacting with same wheel while already controlling wheel and leaving controls
-    if (user == m_lastAttachedHumanoid)
-    {
-      m_lastAttachedHumanoid = null;
-      return false;
-    }
-    m_lastAttachedHumanoid = user;
-
-    if (alt && !hold)
+    if (alt)
     {
       ToggleTutorial();
       return true;
     }
+
+    // prevent immediately re-attaching to the same wheel on the same frame/moment as leaving controls
+    if (user == m_lastAttachedHumanoid && Time.time - m_lastUseStopTime < UseStopReinteractCooldown)
+    {
+      m_lastAttachedHumanoid = null;
+      return false;
+    }
+
     var canUse = InUseDistance(user);
 
     var HasInvalidVehicle = ControllersInstance.Manager == null;
@@ -393,7 +395,8 @@ public class SteeringWheelComponent : MonoBehaviour, IAnimatorHandler, Hoverable
         Logger.LogDebug(
           $"Interact PlayerId {playerInstance.GetPlayerID()}, currentPlayerId: {player.GetPlayerID()}");
         if (playerInstance.GetPlayerID() != player.GetPlayerID()) continue;
-        if (ControllersInstance == null || ControllersInstance.MovementController) continue;
+        if (ControllersInstance == null || ControllersInstance.MovementController == null) continue;
+        m_lastAttachedHumanoid = user;
         ControllersInstance.MovementController.SendRequestControl(
           playerInstance.GetPlayerID());
         return true;
@@ -409,7 +412,7 @@ public class SteeringWheelComponent : MonoBehaviour, IAnimatorHandler, Hoverable
       return false;
     }
 
-
+    m_lastAttachedHumanoid = user;
     ControllersInstance?.MovementController.SendRequestControl(
       player.GetPlayerID());
     return true;
@@ -422,6 +425,8 @@ public class SteeringWheelComponent : MonoBehaviour, IAnimatorHandler, Hoverable
 
   public void OnUseStop(Player player)
   {
+    m_lastUseStopTime = Time.time;
+    m_lastAttachedHumanoid = player;
     ControllersInstance.Manager?.MovementController?.SendReleaseControl(player);
   }
 
