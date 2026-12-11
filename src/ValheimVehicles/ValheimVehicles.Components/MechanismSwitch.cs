@@ -13,6 +13,7 @@ using ValheimVehicles.Helpers;
 using ValheimVehicles.Integrations;
 using ValheimVehicles.Interfaces;
 using ValheimVehicles.Patches;
+using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.Structs;
 using ValheimVehicles.SharedScripts;
@@ -157,10 +158,25 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
   public IEnumerator UpdateIntendedAction()
   {
     prefabConfigSync.Load();
-    // Already set and stored a SelectedAction and Swivel.
-    if (targetSwivelId != 0 || SelectedAction is not MechanismAction.None)
+    SwivelComponent? closestSwivel = null;
+    var hasClosestSwivel = TargetSwivelId == 0 &&
+      SwivelHelpers.FindAllSwivelsWithinRange(transform.position, out _, out closestSwivel) &&
+      closestSwivel != null;
+    var closestSwivelDistance = hasClosestSwivel
+      ? Vector3.Distance(transform.position, closestSwivel!.transform.position)
+      : float.PositiveInfinity;
+    var pieceController = transform.GetComponentInParent<IPieceController>();
+    var decision = MechanismSwitchCore.ResolveIntendedAction(
+      targetSwivelId,
+      SelectedAction,
+      hasClosestSwivel,
+      closestSwivelDistance,
+      pieceController?.ComponentName,
+      PowerSystemConfig.Mechanism_Switch_DefaultAction.Value);
+
+    switch (decision.Kind)
     {
-      if (SelectedAction is MechanismAction.SwivelActivateMode or MechanismAction.SwivelEditMode)
+      case MechanismIntendedActionKind.VerifyExistingSwivel:
       {
         var shouldResolve = false;
         yield return ZdoWatchController.Instance.GetZdoFromServerAsync(targetSwivelId, (asyncZdo) =>
@@ -168,7 +184,7 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
           shouldResolve = asyncZdo != null;
           if (!shouldResolve)
           {
-            LoggerProvider.LogDebug("Swivel with id {targetSwivelId} not found. Resetting mechanism settings");
+            LoggerProvider.LogDebug($"Swivel with id {targetSwivelId} not found. Resetting mechanism settings");
             prefabConfigSync.Request_ClearSwivelId();
           }
           else
@@ -176,42 +192,27 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
             TargetSwivel = MechanismSwitchCustomConfig.ResolveSwivel(TargetSwivelId);
           }
         });
+        yield break;
       }
-
-      yield break;
-    }
-
-    // for None status / new prefab
-    if (TargetSwivelId == 0 && SwivelHelpers.FindAllSwivelsWithinRange(transform.position, out _, out var closestSwivel) && Vector3.Distance(transform.position, closestSwivel.transform.position) < 1f)
-    {
-      TargetSwivel = closestSwivel;
-      SetMechanismAction(MechanismAction.SwivelActivateMode);
-      SetMechanismSwivel(closestSwivel);
-      yield break;
-    }
-
-    var pieceController = transform.GetComponentInParent<IPieceController>();
-    if (pieceController != null)
-    {
-      if (pieceController.ComponentName == PrefabNames.SwivelPrefabName)
-      {
-        SetMechanismAction(MechanismAction.SwivelActivateMode);
-        var swivelComponent = pieceController.transform.GetComponent<SwivelComponent>();
-        if (TargetSwivelId == 0)
+      case MechanismIntendedActionKind.KeepExisting:
+        yield break;
+      case MechanismIntendedActionKind.BindClosestSwivel:
+        TargetSwivel = closestSwivel;
+        SetMechanismAction(decision.Action);
+        SetMechanismSwivel(closestSwivel!);
+        yield break;
+      case MechanismIntendedActionKind.BindParentSwivel:
+        SetMechanismAction(decision.Action);
+        if (decision.ShouldBindParentSwivel && pieceController != null)
         {
+          var swivelComponent = pieceController.transform.GetComponent<SwivelComponent>();
           SetMechanismSwivel(swivelComponent);
         }
         yield break;
-      }
-
-      if (PrefabNames.IsVehicle(pieceController.ComponentName))
-      {
-        SetMechanismAction(MechanismAction.CommandsHud);
+      case MechanismIntendedActionKind.SelectAction:
+        SetMechanismAction(decision.Action);
         yield break;
-      }
     }
-
-    SetMechanismAction(PowerSystemConfig.Mechanism_Switch_DefaultAction.Value);
   }
 
   public void OnEnable()
@@ -335,15 +336,10 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
 
   public bool OnHoldActionHandler()
   {
-    if (TargetSwivel == null) return false;
+    if (!MechanismSwitchCore.CanTriggerHoldAction(SelectedAction, TargetSwivel != null)) return false;
 
-    if (SelectedAction == MechanismAction.SwivelActivateMode)
-    {
-      TriggerSwivelPanel();
-      return true;
-    }
-
-    return false;
+    TriggerSwivelPanel();
+    return true;
   }
 
   public bool OnPressHandler(Humanoid humanoid)
@@ -414,7 +410,7 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
 
     var parentId = manager.m_nview.GetZDO().GetInt(VehicleZdoVars.MBParentId, 0);
 
-    if (manager.VehicleParent != null || parentId != 0 || manager.ForceDocked)
+    if (MechanismSwitchCore.IsCurrentlyDocked(manager.VehicleParent != null, parentId, manager.ForceDocked))
     {
       StartCoroutine(IgnoreCollisionWhileUndocking(manager, manager.VehicleParent));
       VehicleManager.RemoveVehicleParent(manager);
@@ -435,7 +431,7 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
       if (closestVehicleManager == null && manager.OnboardCollider != null)
       {
         var bounds = manager.OnboardCollider.bounds;
-        var startPoint = manager.OnboardCollider.transform.position + new Vector3(0, bounds.extents.y, 0);
+        var startPoint = MechanismSwitchCore.ComputeDockBoxCastStartPoint(manager.OnboardCollider.transform.position, bounds);
         closestVehicleManager = VehicleCommands.GetNearestVehicleManagerInBox(startPoint, maxCastDistance, bounds, manager);
       }
 
@@ -473,7 +469,7 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
     foreach (var collider in childVehicleColliders)
     foreach (var parentVehicleCollider in parentVehicleColliders)
     {
-      if (collider == null && parentVehicleCollider == null) continue;
+      if (collider == null || parentVehicleCollider == null) continue;
       Physics.IgnoreCollision(collider, parentVehicleCollider, true);
     }
 
@@ -492,7 +488,7 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
     foreach (var collider in childVehicleColliders)
     foreach (var parentVehicleCollider in parentVehicleColliders)
     {
-      if (collider == null && parentVehicleCollider == null) continue;
+      if (collider == null || parentVehicleCollider == null) continue;
       Physics.IgnoreCollision(collider, parentVehicleCollider, false);
     }
   }
@@ -578,21 +574,19 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
   /// <param name="animator"></param>
   public void UpdateIK(Animator animator)
   {
-    if (!IsToggleInProgress && Mathf.Approximately(lerpedHandDistance, 0f))
+    switch (MechanismSwitchCore.EvaluateIkMode(IsToggleInProgress, lerpedHandDistance))
     {
-      RemoveAllAnimatorsFromPullSwitchAnimations();
-      animator.SetIKPositionWeight(AvatarIKGoal.RightHand, 0f);
-      return;
-    }
-
-    if (!IsToggleInProgress)
-    {
-      animator.SetIKPositionWeight(AvatarIKGoal.RightHand, lerpedHandDistance);
-    }
-    else
-    {
-      animator.SetIKPosition(AvatarIKGoal.RightHand, attachPoint.position);
-      animator.SetIKPositionWeight(AvatarIKGoal.RightHand, lerpedHandDistance);
+      case MechanismIkMode.ClearAndZeroWeight:
+        RemoveAllAnimatorsFromPullSwitchAnimations();
+        animator.SetIKPositionWeight(AvatarIKGoal.RightHand, 0f);
+        break;
+      case MechanismIkMode.WeightOnly:
+        animator.SetIKPositionWeight(AvatarIKGoal.RightHand, lerpedHandDistance);
+        break;
+      case MechanismIkMode.AttachAndWeight:
+        animator.SetIKPosition(AvatarIKGoal.RightHand, attachPoint.position);
+        animator.SetIKPositionWeight(AvatarIKGoal.RightHand, lerpedHandDistance);
+        break;
     }
   }
 
@@ -613,36 +607,29 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
 
   public bool Interact(Humanoid character, bool hold, bool alt)
   {
-    if (holdTimer.ElapsedMilliseconds > 1000f)
+    if (MechanismSwitchCore.ShouldResetHoldTimer(holdTimer.ElapsedMilliseconds))
     {
       CancelInvoke(nameof(OnHoldActionHandler));
       holdTimer.Reset();
     }
 
-    if (hold && !alt)
+    var outcome = MechanismSwitchCore.ResolveInteraction(SelectedAction, hold, alt, holdTimer.IsRunning);
+    switch (outcome)
     {
-      if (SelectedAction == MechanismAction.FireCannonGroup)
-      {
+      case MechanismInteractionOutcome.FireCannonGroup:
         FireCannonGroup();
         return true;
-      }
-      return false;
+      case MechanismInteractionOutcome.StartSwivelHoldTimer:
+        Invoke(nameof(OnHoldActionHandler), 1f);
+        holdTimer.Restart();
+        return false;
+      case MechanismInteractionOutcome.Press:
+        return OnPressHandler(character);
+      case MechanismInteractionOutcome.AltPress:
+        return OnAltPressHandler();
+      default:
+        return false;
     }
-
-    if (SelectedAction == MechanismAction.SwivelActivateMode && hold && alt)
-    {
-      if (holdTimer.IsRunning) return false;
-      Invoke(nameof(OnHoldActionHandler), 1f);
-      holdTimer.Restart();
-      return false;
-    }
-
-    if (!alt)
-    {
-      return OnPressHandler(character);
-    }
-
-    return OnAltPressHandler();
   }
 
   public string GetLocalizedActionText(MechanismAction action)
@@ -685,28 +672,32 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
       prefabConfigSync.Load();
     }
 
-    var message = $"{ModTranslations.MechanismSwitch_CurrentActionString} {GetLocalizedActionText(SelectedAction)}\n{ModTranslations.MechanismSwitch_AltActionString}";
-
-    if (SelectedAction == MechanismAction.SwivelActivateMode)
+    var hasTargetSwivel = TargetSwivel != null;
+    var hasPowerConsumer = hasTargetSwivel && TargetSwivel!.swivelPowerConsumer != null;
+    string? requiredPowerStatus = null;
+    string? networkPowerStatus = null;
+    if (hasPowerConsumer)
     {
-      message += $"\n{ModTranslations.MechanismSwitch_AltHoldActionString}";
+      var isPowerDenied = TargetSwivel!.swivelPowerConsumer.IsPowerDenied;
+      requiredPowerStatus = PowerNetworkController.GetMechanismRequiredPowerStatus(!isPowerDenied);
+      if (SelectedAction == MechanismAction.SwivelActivateMode)
+      {
+        networkPowerStatus = PowerNetworkController.GetNetworkPowerStatusString(TargetSwivel.swivelPowerConsumer.NetworkId);
+      }
     }
 
-    if (TargetSwivel && TargetSwivel.swivelPowerConsumer)
+    return MechanismSwitchCore.BuildHoverText(new MechanismHoverTextInput
     {
-      var isPowerDenied = TargetSwivel.swivelPowerConsumer.IsPowerDenied;
-      message += $"\n[{PowerNetworkController.GetMechanismRequiredPowerStatus(!isPowerDenied)}]";
-    }
-
-    if ((SelectedAction == MechanismAction.SwivelActivateMode || SelectedAction == MechanismAction.SwivelEditMode) && !TargetSwivel)
-    {
-      message += $"\n{ModTranslations.NoMechanismNearby}";
-    }
-
-    if (SelectedAction == MechanismAction.SwivelActivateMode && TargetSwivel && TargetSwivel.swivelPowerConsumer)
-    {
-      message += PowerNetworkController.GetNetworkPowerStatusString(TargetSwivel.swivelPowerConsumer.NetworkId);
-    }
-    return message;
+      SelectedAction = SelectedAction,
+      CurrentActionPrefix = ModTranslations.MechanismSwitch_CurrentActionString,
+      ActionLabel = GetLocalizedActionText(SelectedAction),
+      AltActionLabel = ModTranslations.MechanismSwitch_AltActionString,
+      AltHoldActionLabel = ModTranslations.MechanismSwitch_AltHoldActionString,
+      NoMechanismNearbyLabel = ModTranslations.NoMechanismNearby,
+      HasTargetSwivel = hasTargetSwivel,
+      HasPowerConsumer = hasPowerConsumer,
+      RequiredPowerStatus = requiredPowerStatus,
+      NetworkPowerStatus = networkPowerStatus
+    });
   }
 }

@@ -47,7 +47,14 @@ public class VehicleBuildGhost : MonoBehaviour
   public void DisableVehicleGhost()
   {
     var netView = GetComponent<ZNetView>();
-    netView.GetZDO().Set(IsVehicleInitialized, true);
+    if (netView != null)
+    {
+      var zdo = netView.GetZDO();
+      if (zdo != null)
+      {
+        zdo.Set(IsVehicleInitialized, true);
+      }
+    }
     _isInitialized = true;
     if (_placeholderInstance != null && _placeholderInstance.name.Contains("Cube"))
     {

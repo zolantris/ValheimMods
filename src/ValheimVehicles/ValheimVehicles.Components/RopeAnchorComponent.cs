@@ -6,6 +6,7 @@ using UnityEngine.UI;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Enums;
+using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.Structs;
@@ -37,44 +38,7 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
     internal Transform m_targetTransform;
   }
 
-  private struct RopeAttachmentTarget
-  {
-    public int Id { get; }
-
-    public byte Index { get; }
-
-    public RopeAttachmentTarget(int id, byte index)
-    {
-      this = default;
-      Id = id;
-      Index = index;
-    }
-
-    public override int GetHashCode()
-    {
-      return Id << 1 & Index;
-    }
-
-    public override bool Equals(object obj)
-    {
-      return obj is RopeAttachmentTarget target && target.Index == Index &&
-             target.Id == Id;
-    }
-
-    public static bool operator ==(RopeAttachmentTarget a,
-      RopeAttachmentTarget b)
-    {
-      return a.Index == b.Index && a.Id == b.Id;
-    }
-
-    public static bool operator !=(RopeAttachmentTarget a,
-      RopeAttachmentTarget b)
-    {
-      return a.Index != b.Index || a.Id != b.Id;
-    }
-  }
-
-  public float m_maxRopeDistance = 64f;
+  public float m_maxRopeDistance = RopeAnchorCore.DefaultMaxRopeDistance;
 
   internal LineRenderer m_rope;
 
@@ -103,9 +67,6 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
 
   public Transform m_attachpoint;
 
-  private static readonly Dictionary<string, string[]> m_attachmentPoints =
-    GetAttachmentPoints();
-
   public void Awake()
   {
     m_rigidbody = GetComponentInParent<Rigidbody>();
@@ -130,13 +91,15 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
 
   public void Start()
   {
-    m_maxRopeDistance = IsDockAnchor() ? Mathf.Max(PrefabConfig.VehicleDockVerticalHeight.Value, 64f) : 64f;
+    m_maxRopeDistance = RopeAnchorCore.ComputeMaxRopeDistance(
+      IsDockAnchor(),
+      PrefabConfig.VehicleDockVerticalHeight.Value);
   }
 
   public bool IsDockAnchor()
   {
     if (!gameObject) return false;
-    return gameObject.name.StartsWith(PrefabNames.DockAttachpoint);
+    return RopeAnchorCore.IsDockAnchorName(gameObject.name);
   }
 
   public void OnDestroy()
@@ -504,52 +467,13 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
     return true;
   }
 
-  private static Dictionary<string, string[]> GetAttachmentPoints()
-  {
-    Dictionary<string, string[]> attachmentPoints = new();
-
-    attachmentPoints.Add($"{PrefabNames.DockAttachpoint}(Clone)", new[] { "attachpoint" });
-
-    attachmentPoints.Add("Karve(Clone)",
-      new string[5]
-      {
-        "ship/ropes/mastrope", "ship/ropes/RopeAttachLeft_bottom_front",
-        "ship/ropes/RopeAttachLeft_bottom_back",
-        "ship/ropes/RopeAttachRight_bottom_front (1)",
-        "ship/ropes/RopeAttachRight_bottom_back (1)"
-      });
-    attachmentPoints.Add("VikingShip(Clone)",
-      new string[8]
-      {
-        "interactive/front", "interactive/mast", "interactive/ladder_right",
-        "interactive/ladder_left",
-        "ship/visual/ropes/RopeAttachLeft_bottom_front",
-        "ship/visual/ropes/RopeAttachLeft_bottom_back",
-        "ship/visual/ropes/RopeAttachRight_bottom_front (1)",
-        "ship/visual/ropes/RopeAttachRight_bottom_back (1)"
-      });
-    attachmentPoints.Add("Deer(Clone)",
-      new string[1] { "Visual/CG/Pelvis/Spine/Spine1/Spine2/Neck" });
-    attachmentPoints.Add("Boar(Clone)",
-      new string[1] { "Visual/CG/Pelvis/Spine/Spine1/Spine2/Neck" });
-    attachmentPoints.Add("Boar_piggy(Clone)",
-      new string[1] { "Visual/CG/Pelvis/Spine/Spine1/Spine2/Neck" });
-    attachmentPoints.Add("Neck(Clone)",
-      new string[1] { "Visual/Armature/Hips/Spine/Spine1/Neck" });
-
-
-
-    return attachmentPoints;
-  }
-
   private Transform GetAttachmentTransform(GameObject go,
     RopeAttachmentTarget target)
   {
-    if (m_attachmentPoints.TryGetValue(go.name, out var points) &&
-        target.Index >= 0 &&
-        points.Length > target.Index)
+    if (RopeAnchorCore.TryGetAttachmentPointPath(go.name, target.Index, out var path) &&
+        path != null)
     {
-      var t = go.transform.Find(points[target.Index]);
+      var t = go.transform.Find(path);
       if ((bool)t) return t;
     }
 
@@ -561,27 +485,21 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
     var netview = go.GetComponentInParent<ZNetView>();
     if (!netview) return 0;
 
-    if (m_attachmentPoints.TryGetValue(netview.gameObject.name, out var points))
+    if (RopeAnchorCore.TryGetAttachmentPointPaths(netview.gameObject.name, out var points) &&
+        points != null)
     {
       var playerPos = Player.m_localPlayer.transform.position;
-      byte index = 0;
-      var distance = m_maxRopeDistance;
+      var positions = new Vector3?[points.Length];
       for (var i = 0; i < points.Length; i++)
       {
-        var point = points[i];
-        var t = netview.transform.Find(point);
+        var t = netview.transform.Find(points[i]);
         if ((bool)t)
         {
-          var d = (playerPos - t.position).sqrMagnitude;
-          if (d < distance)
-          {
-            index = (byte)i;
-            distance = d;
-          }
+          positions[i] = t.position;
         }
       }
 
-      return index;
+      return RopeAnchorCore.FindClosestAttachmentIndex(playerPos, positions, m_maxRopeDistance);
     }
 
     return 0;
@@ -660,13 +578,13 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
     var newRope = new Rope();
     newRope.m_ropeAnchorTarget = target;
 
-    var ropeType = IsDockAnchor() ? "dock_rope" : "rope";
-    newRope.m_ropeObject = new GameObject($"valheim_vehicles_{ropeType}");
+    var isDockAnchor = IsDockAnchor();
+    newRope.m_ropeObject = new GameObject(RopeAnchorCore.GetRopeObjectName(isDockAnchor));
 
     newRope.m_ropeObject.layer = LayerMask.NameToLayer("piece_nonsolid");
     newRope.m_collider = newRope.m_ropeObject.AddComponent<BoxCollider>();
 
-    var ropeSize = IsDockAnchor() ? 0.1f : 0.3f;
+    var ropeSize = RopeAnchorCore.GetRopeColliderSize(isDockAnchor);
     newRope.m_collider.size = Vector3.one * ropeSize;
 
     newRope.m_ropeComponent =
@@ -769,9 +687,10 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
       {
         var ropeDistance =
           (m_attachpoint.position - rope.m_targetTransform.position).magnitude;
-        if (m_nview.IsOwner() && (ropeDistance > m_maxRopeDistance ||
-                                  ropeDistance >
-                                  rope.m_ropeAttachDistance + 8f))
+        if (m_nview.IsOwner() && RopeAnchorCore.ShouldBreakRope(
+              ropeDistance,
+              m_maxRopeDistance,
+              rope.m_ropeAttachDistance))
         {
           RemoveUpdatingRopeAt(i);
           continue;
@@ -827,7 +746,7 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
         var springRb = rope.m_ropeComponent.GetComponent<Rigidbody>();
         springRb.isKinematic = true;
         springRb.useGravity = false;
-        spring.maxDistance = rope.m_ropeAttachDistance + 2f;
+        spring.maxDistance = RopeAnchorCore.ComputeSpringMaxDistance(rope.m_ropeAttachDistance);
         spring.minDistance = 0f;
         spring.spring = 10000f;
         spring.connectedBody = rb;
@@ -838,8 +757,10 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
           rb.transform.InverseTransformPoint(localAttachpointPosition);
       }
 
-      if (!rb && rope.m_ropeTarget.transform.parent == transform.parent ||
-          rb == m_rigidbody)
+      if (RopeAnchorCore.ShouldUseLocalSpaceRope(
+            (bool)rb,
+            rope.m_ropeTarget.transform.parent == transform.parent,
+            rb == m_rigidbody))
       {
         rope.m_rope.useWorldSpace = false;
         rope.m_rope.SetPosition(0,
@@ -860,19 +781,28 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
     m_zdoDataRevision = m_nview.m_zdo.DataRevision;
     var ropeIds = new HashSet<RopeAttachmentTarget>();
     GetRopesFromZDO(ropeIds);
+
+    var existingTargets = new List<RopeAttachmentTarget>(m_ropes.Count);
     for (var i = 0; i < m_ropes.Count; i++)
     {
-      var rope = m_ropes[i];
-      if (!ropeIds.Contains(rope.m_ropeAnchorTarget))
-      {
-        RemoveRopeAt(i);
-        i--;
-      }
+      existingTargets.Add(m_ropes[i].m_ropeAnchorTarget);
     }
 
-    foreach (var ropeId in ropeIds)
-      if (!m_ropes.Any((Rope k) => k.m_ropeAnchorTarget == ropeId))
-        CreateNewRope(ropeId);
+    RopeAnchorCore.ReconcileRopeTargets(
+      existingTargets,
+      ropeIds,
+      out var indicesToRemove,
+      out var targetsToAdd);
+
+    for (var i = indicesToRemove.Count - 1; i >= 0; i--)
+    {
+      RemoveRopeAt(indicesToRemove[i]);
+    }
+
+    for (var i = 0; i < targetsToAdd.Count; i++)
+    {
+      CreateNewRope(targetsToAdd[i]);
+    }
   }
 
   /// <summary>
@@ -926,27 +856,20 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
     VehiclePiecesController? localVehicle,
     VehiclePiecesController? targetVehicle)
   {
-    // Ordinary rope anchors retain their existing connection rules.
-    if (!IsDockAnchor() && !target.IsDockAnchor())
-      return true;
-
-    // Dock connections must involve exactly one vehicle.
-    if (localVehicle != null == (targetVehicle != null))
+    if (!RopeAnchorCore.ValidateDockConnection(
+          IsDockAnchor(),
+          target.IsDockAnchor(),
+          localVehicle != null,
+          targetVehicle != null,
+          out var errorMessage))
     {
-      Player.m_localPlayer?.Message(
-        MessageHud.MessageType.Center,
-        "A dock clamp must connect a vehicle to land.");
-      return false;
-    }
+      if (Player.m_localPlayer != null && errorMessage != null)
+      {
+        Player.m_localPlayer.Message(
+          MessageHud.MessageType.Center,
+          errorMessage);
+      }
 
-    // The non-vehicle endpoint must itself be a dock clamp.
-    var landAnchor = localVehicle != null ? target : this;
-
-    if (!landAnchor.IsDockAnchor())
-    {
-      Player.m_localPlayer?.Message(
-        MessageHud.MessageType.Center,
-        "A dock clamp must connect to another dock clamp.");
       return false;
     }
 

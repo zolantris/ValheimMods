@@ -576,6 +576,42 @@ if (-not $IncludeZero -and [string]::IsNullOrWhiteSpace($FileFilter) -and $zeroF
     Write-Host "  (use -FileFilter <name> to inspect a file, or -IncludeZero to list all 0.00% files)" -ForegroundColor DarkGray
 }
 
+if ([string]::IsNullOrWhiteSpace($FileFilter) -and $coverage.Files.Count -gt 0) {
+    Write-Host ""
+    Write-Host "=== Per-Library Coverage Summary ===" -ForegroundColor Cyan
+    $allModuleGroups = @($coverage.Files.Values | Group-Object { Get-ModuleGroupName -RelativePath $_.File })
+    $moduleSummaries = foreach ($g in $allModuleGroups) {
+        $libCovered = 0
+        $libTotal = 0
+        $libTestedFiles = 0
+        foreach ($item in $g.Group) {
+            $libCovered += $item.CoveredLines
+            $libTotal += $item.TotalLines
+            if ($item.CoveredLines -gt 0) { $libTestedFiles++ }
+        }
+        $libUncovered = $libTotal - $libCovered
+        $libPct = if ($libTotal -gt 0) { [math]::Round(($libCovered / $libTotal) * 100.0, 2) } else { 100.0 }
+        [PSCustomObject]@{
+            Name           = $g.Name
+            Percent        = $libPct
+            CoveredLines   = $libCovered
+            TotalLines     = $libTotal
+            UncoveredLines = $libUncovered
+            TestedFiles    = $libTestedFiles
+            TotalFiles     = $g.Count
+        }
+    }
+    $moduleSummaries = @($moduleSummaries | Sort-Object -Property @(
+        @{ Expression = "Percent"; Descending = $true },
+        @{ Expression = "Name"; Descending = $false }
+    ))
+    foreach ($ms in $moduleSummaries) {
+        $color = if ($ms.Percent -ge $effTarget) { "Green" } elseif ($ms.Percent -ge 50) { "Yellow" } else { "Red" }
+        Write-Host ("  {0,-32} {1,6:N2}%  ({2,6:N0}/{3,-6:N0} lines | {4,6:N0} uncovered | {5,3}/{6,-3} files)" -f `
+            $ms.Name, $ms.Percent, $ms.CoveredLines, $ms.TotalLines, $ms.UncoveredLines, $ms.TestedFiles, $ms.TotalFiles) -ForegroundColor $color
+    }
+}
+
 Write-Host ""
 Write-Host ("  TOTAL: {0,6:N2}% ({1:N0}/{2:N0} lines across {3} files)  [min: {4}% | target: {5}%]" -f $coverage.TotalPercent, $coverage.TotalCovered, $coverage.TotalLines, $coverage.Files.Count, $effMin, $effTarget) -ForegroundColor Cyan
 

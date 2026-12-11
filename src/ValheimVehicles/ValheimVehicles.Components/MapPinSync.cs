@@ -9,6 +9,7 @@ using Jotunn.Managers;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Prefabs;
+using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using ZdoWatcher;
@@ -106,15 +107,14 @@ public class MapPinSync : MonoBehaviour
 
   private bool IsWithinVisibleRadius(Vector3 point)
   {
-    if (MinimapConfig.ShowAllVehiclesOnMap.Value) return true;
-    if (Player.m_localPlayer == null) return false;
-
-    var playerPosition = Player.m_localPlayer.transform.position;
-    var dx = playerPosition.x - point.x;
-    var dz = playerPosition.z - point.z;
-    var visibleRadius = MinimapConfig.VisibleVehicleRadius.Value;
-
-    return dx * dx + dz * dz <= visibleRadius * visibleRadius;
+    var hasPlayer = Player.m_localPlayer != null;
+    var playerPosition = hasPlayer ? Player.m_localPlayer.transform.position : Vector3.zero;
+    return MapPinSyncCore.IsWithinVisibleRadius(
+      MinimapConfig.ShowAllVehiclesOnMap.Value,
+      hasPlayer,
+      playerPosition,
+      point,
+      MinimapConfig.VisibleVehicleRadius.Value);
   }
 
   private void ClearSpawnPin(Minimap.PinData? pinData)
@@ -189,29 +189,15 @@ public class MapPinSync : MonoBehaviour
 
   private readonly WaitForSeconds oneSecondWait = new(1f);
 
-  private enum SyncPreconditionState
-  {
-    Ready,
-    Wait,
-    Stop
-  }
-
-  // Shared gate for client-side sync loops: wait when not ready, stop on dedicated server.
-  // waitInstruction is ALWAYS non-null when state == Wait to prevent tight spin loops (yield return null every frame).
-  private SyncPreconditionState EvaluateSyncPreconditions(out YieldInstruction waitInstruction)
+  private MapPinSyncPrecondition EvaluateSyncPreconditions(out YieldInstruction waitInstruction)
   {
     waitInstruction = oneSecondWait;
-
-    if (ZNet.instance == null)
-    {
-      return SyncPreconditionState.Wait;
-    }
-
-    if (ZNet.instance.IsServer() && ZNet.instance.IsDedicated()) return SyncPreconditionState.Stop;
-
-    if (Player.m_localPlayer == null) return SyncPreconditionState.Wait;
-
-    return SyncPreconditionState.Ready;
+    var hasZNet = ZNet.instance != null;
+    return MapPinSyncCore.EvaluateSyncPreconditions(
+      hasZNet,
+      hasZNet && ZNet.instance.IsServer(),
+      hasZNet && ZNet.instance.IsDedicated(),
+      Player.m_localPlayer != null);
   }
 
   public IEnumerator RefreshDynamicSpawnPin()
@@ -219,15 +205,16 @@ public class MapPinSync : MonoBehaviour
     while (isActiveAndEnabled)
     {
       var preconditionState = EvaluateSyncPreconditions(out var waitInstruction);
-      if (preconditionState == SyncPreconditionState.Stop) yield break;
-      if (preconditionState == SyncPreconditionState.Wait)
+      if (preconditionState == MapPinSyncPrecondition.Stop) yield break;
+      if (preconditionState == MapPinSyncPrecondition.Wait)
       {
         yield return waitInstruction;
         continue;
       }
 
       yield return UpdatePlayerSpawnPin();
-      yield return new WaitForSeconds(Mathf.Max(MinimapConfig.BedPinSyncInterval.Value, 1f));
+      yield return new WaitForSeconds(
+        MapPinSyncCore.ComputeBedSyncInterval(MinimapConfig.BedPinSyncInterval.Value));
     }
   }
 
@@ -237,8 +224,8 @@ public class MapPinSync : MonoBehaviour
     while (isActiveAndEnabled)
     {
       var preconditionState = EvaluateSyncPreconditions(out var waitInstruction);
-      if (preconditionState == SyncPreconditionState.Stop) yield break;
-      if (preconditionState == SyncPreconditionState.Wait)
+      if (preconditionState == MapPinSyncPrecondition.Stop) yield break;
+      if (preconditionState == MapPinSyncPrecondition.Wait)
       {
         yield return waitInstruction;
         continue;
@@ -368,8 +355,8 @@ public class MapPinSync : MonoBehaviour
     while (isActiveAndEnabled)
     {
       var preconditionState = EvaluateSyncPreconditions(out var waitInstruction);
-      if (preconditionState == SyncPreconditionState.Stop) yield break;
-      if (preconditionState == SyncPreconditionState.Wait)
+      if (preconditionState == MapPinSyncPrecondition.Stop) yield break;
+      if (preconditionState == MapPinSyncPrecondition.Wait)
       {
         yield return waitInstruction;
         continue;

@@ -1,6 +1,6 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
+using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.Structs;
 using ZdoWatcher;
@@ -13,9 +13,9 @@ public class CultivatableComponent : MonoBehaviour
 {
   private ZNetView m_nview;
 
-  private static Dictionary<int, List<int>> m_childObjects = new();
+  private static readonly CultivatableCore ChildRegistry = new();
 
-  private float textureScale = 8f;
+  private float textureScale = CultivatableCore.DefaultTextureScale;
 
   public bool isCultivatable { get; set; } = true;
 
@@ -40,34 +40,34 @@ public class CultivatableComponent : MonoBehaviour
 
   public void UpdateMaterial()
   {
-    var uvoffset = transform.parent
-      ? new Vector2(0f - transform.localPosition.x,
-        0f - transform.localPosition.z)
-      : new Vector2(0f - transform.position.x, 0f - transform.position.z);
-    uvoffset /= textureScale;
-    var uvrotation = transform.parent
-      ? 0f - transform.localEulerAngles.y
-      : 0f - transform.eulerAngles.y;
-    uvrotation /= 360f;
-    var uvscale = new Vector2(transform.localScale.x, transform.localScale.z);
-    uvscale /= textureScale;
+    var uvParams = CultivatableCore.ComputeUvParams(
+      transform.parent != null,
+      transform.position,
+      transform.localPosition,
+      transform.eulerAngles.y,
+      transform.localEulerAngles.y,
+      transform.localScale,
+      textureScale);
+
     var renderers = GetComponentsInChildren<MeshRenderer>();
     for (var i = 0; i < renderers.Length; i++)
     {
       var mat = renderers[i].material;
-      mat.SetTextureOffset("_MainTex", uvoffset);
-      mat.SetTextureScale("_MainTex", uvscale);
-      mat.SetTextureOffset("_MainNormal", uvoffset);
-      mat.SetTextureScale("_MainNormal", uvscale);
-      mat.SetFloat("_MainRotation", uvrotation);
+      mat.SetTextureOffset("_MainTex", uvParams.Offset);
+      mat.SetTextureScale("_MainTex", uvParams.Scale);
+      mat.SetTextureOffset("_MainNormal", uvParams.Offset);
+      mat.SetTextureScale("_MainNormal", uvParams.Scale);
+      mat.SetFloat("_MainRotation", uvParams.Rotation);
     }
   }
 
   private void OnDestroyed()
   {
+    if (m_nview == null || m_nview.m_zdo == null) return;
     var myid =
       ZdoWatchController.Instance.GetOrCreatePersistentID(m_nview.m_zdo);
-    if (!m_childObjects.TryGetValue(myid, out var list)) return;
+    var list = ChildRegistry.TakeChildren(myid);
+    if (list == null) return;
 
     for (var i = 0; i < list.Count; i++)
     {
@@ -99,8 +99,6 @@ public class CultivatableComponent : MonoBehaviour
         ZDOMan.instance.DestroyZDO(zdo);
       }
     }
-
-    m_childObjects.Remove(myid);
   }
 
   public string GetHoverName()
@@ -172,15 +170,6 @@ public class CultivatableComponent : MonoBehaviour
 
   private static void AddChild(int parent, int child)
   {
-    if (parent != 0)
-    {
-      if (!m_childObjects.TryGetValue(parent, out var list))
-      {
-        list = new List<int>();
-        m_childObjects.Add(parent, list);
-      }
-
-      list.Add(child);
-    }
+    ChildRegistry.AddChild(parent, child);
   }
 }
