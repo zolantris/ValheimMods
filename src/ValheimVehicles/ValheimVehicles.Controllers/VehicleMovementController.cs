@@ -21,7 +21,8 @@
   using ValheimVehicles.SharedScripts;
   using ValheimVehicles.Structs;
   using ValheimVehicles.Controllers;
-  using Zolantris.Shared;
+using ValheimVehicles.Services;
+using Zolantris.Shared;
   using Logger = Jotunn.Logger;
 
 #endregion
@@ -1414,7 +1415,7 @@
 
     public static bool IsAnchorDropped(AnchorState val)
     {
-      return val == AnchorState.Anchored;
+      return VehicleMovementPhysicsMath.IsAnchorDropped(val);
     }
 
     public ShipFloatation? GetShipFloatation()
@@ -1434,13 +1435,15 @@
     // unfortunately, the current approach does not allow increasing this beyond 1f otherwise it causes massive jitters when changing altitude.
     private float GetMaxVerticalOffset()
     {
-      if (PropulsionConfig.AllowFlight.Value)
-        if (IsFlying() ||
-            OnboardCollider.bounds.max.y > ZoneSystem.instance.m_waterLevel ||
-            TargetHeight - 2f > GetSurfaceOffsetWaterVehicleOnly())
-          return PropulsionConfig.FlightClimbingOffset.Value;
-
-      return PropulsionConfig.BallastClimbingOffset.Value;
+      return VehicleMovementPhysicsMath.ComputeMaxVerticalOffset(
+        PropulsionConfig.AllowFlight.Value,
+        IsFlying(),
+        OnboardCollider.bounds.max.y,
+        ZoneSystem.instance.m_waterLevel,
+        TargetHeight,
+        GetSurfaceOffsetWaterVehicleOnly(),
+        PropulsionConfig.FlightClimbingOffset.Value,
+        PropulsionConfig.BallastClimbingOffset.Value);
     }
 
     public Rigidbody GetRigidbody()
@@ -2001,27 +2004,14 @@
 // ReSharper disable NamespaceStyle
     public void Flying_UpdateShipBalancingForce()
     {
-      // --- Hardcoded simple constants ---
-      const float maxClimbSpeed = 6f; // m/s cap for up/down speed
-      const float accel = 20f; // m/s^2 rate to reach desired vertical speed
-      const float deadzone = 0.03f; // meters where we stop moving vertically
-
-      // === 1) Vertical control: set Y velocity toward target height ===
       var targetH = GetFlyingTargetHeight();
       var pos = ShipDirection.position;
-
-      var err = targetH - pos.y;
-
-      // Desired vertical speed (very simple proportional -> clamped)
-      // If we're close enough, stop moving vertically.
-      var desiredVy = Mathf.Abs(err) < deadzone
-        ? 0f
-        : Mathf.Clamp(err, -maxClimbSpeed, maxClimbSpeed);
-
-      // Move current vertical velocity toward desired at a fixed acceleration
-      var v = m_body.linearVelocity; // use .linearVelocity if that's your field, but .velocity is standard
-      var newVy = Mathf.MoveTowards(v.y, desiredVy, accel * Time.fixedDeltaTime);
-      v.y = newVy;
+      var v = m_body.linearVelocity;
+      v.y = VehicleMovementCore.ComputeFlyingVerticalVelocity(
+        pos.y,
+        targetH,
+        v.y,
+        Time.fixedDeltaTime);
       m_body.linearVelocity = v;
     }
 
@@ -3270,22 +3260,22 @@
       VehicleMovementController movementController)
     {
       var isWindPowerActive = movementController.IsWindControllActive();
-
       var windDir = isWindPowerActive
         ? movementController.ShipDirection.forward
         : EnvMan.instance.GetWindDir();
-      windDir = Vector3.Cross(
-        Vector3.Cross(windDir, movementController.ShipDirection.up),
-        movementController.ShipDirection.up);
-      return windDir;
+      return VehicleMovementPhysicsMath.ComputeCrossWindDirection(
+        windDir,
+        movementController.ShipDirection.forward,
+        movementController.ShipDirection.up,
+        isWindPowerActive);
     }
 
     public static float GetWindSailTurnTime(Vector3 windDir,
       VehicleMovementController movementController)
     {
-      return 0.5f +
-             Vector3.Dot(movementController.ShipDirection.forward, windDir) *
-             0.5f;
+      return VehicleMovementPhysicsMath.ComputeWindSailTurnTime(
+        movementController.ShipDirection.forward,
+        windDir);
     }
 
     public void UpdateSail(float deltaTime)
@@ -3420,7 +3410,10 @@
 
     private float GetSailForceEnergy(float sailSize, float windAngleFactor)
     {
-      return windAngleFactor * m_sailForceFactor * sailSize;
+      return VehicleMovementPhysicsMath.ComputeSailForceEnergy(
+        sailSize,
+        windAngleFactor,
+        m_sailForceFactor);
     }
 
     /// <summary>

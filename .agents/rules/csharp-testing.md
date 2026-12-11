@@ -57,9 +57,15 @@ UnityEngine native `InternalCall` (ICall) types throw `SecurityException` / `Mis
 - Valheim runtime singletons/components: `ZNetView`, `ZDO`, `ZNet`, `Player`, `ZoneSystem`
 
 To test controller logic that touches these:
-1. Extract the pure computation/decision logic into a plain C# class/service (or static helper) taking value types (`Vector3`, `Quaternion`, `Bounds`, `float dt`) or a small interface (e.g., `IVehiclePhysicsBody`, `IZdoAccessor`, `ITimeProvider`).
-2. Keep the `MonoBehaviour` as a thin adapter that forwards Unity/Valheim calls to the testable C# class.
-3. Unit-test the C# class in `tests/` using `NSubstitute` (`Substitute.For<IZdoAccessor>()`).
+1. **Snapshot-In → Command-Out (Hot `Update`/`FixedUpdate` Physics & Transform Math)**:
+   - Define stack-allocated `struct` snapshots (e.g. `VehiclePhysicsSnapshot`) and command outputs (`VehiclePhysicsOutput`) passed by `in` / `out` to a pure C# `*Core` / `*Math` class — **zero heap allocations, zero GC pressure**, and fewer Unity native marshalling crossings.
+   - Keep `FixedUpdate`/`Update` as a thin ~5-line adapter: read Unity state into the snapshot, call `_core.Step(in snapshot, out var output)`, and apply `output` to `Rigidbody`/`Transform`.
+2. **Thin Host Seam Interface (`I*Host`) (Multi-Step Orchestration, Rebuilds, ZDOs)**:
+   - Extract stateful orchestration into a plain C# `*Core` class taking a small interface (e.g., `IBasePiecesHost`, `IZdoAccessor`, `IVehicleLifecycleHost`).
+   - Keep the `MonoBehaviour` as a thin adapter that forwards Unity lifecycle callbacks (`Awake`/`OnDestroy`) and implements `I*Host`.
+   - For components under `src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/` that must run standalone in Unity, keep `*Core` and `I*Host` inside `SharedScripts/` with **no Valheim or BepInEx references**.
+3. **Unit-Test with `NSubstitute`**:
+   - Test `*Core` in `tests/` using `NSubstitute` (`Substitute.For<IBasePiecesHost>()`, `Substitute.For<IZdoAccessor>()`) to verify exact call ordering, boundary clamps, ownership guards, and rollback behavior at **95%+ line coverage**.
 
 For true scene/physics integration tests (e.g., `MeshCollider` cooking, `Rigidbody` joint dynamics), use Unity Test Framework inside `src/ValheimRAFT.Unity`.
 
