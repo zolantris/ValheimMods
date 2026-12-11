@@ -14,7 +14,22 @@ public static class ZdoVarController
 
   public static string NameToVar(BaseUnityPlugin unityPlugin, string key)
   {
-    return $"{unityPlugin.name}_{key}";
+    return NameToVar(unityPlugin.name, key);
+  }
+
+  public static string NameToVar(string pluginName, string key)
+  {
+    return $"{pluginName}_{key}";
+  }
+
+  public static void RegisterPublicVar(string pluginName, string key, int value)
+  {
+    ZdoVariables.Add(NameToVar(pluginName, key), value.ToString());
+  }
+
+  public static void RegisterPublicVar(string pluginName, string key, string value)
+  {
+    ZdoVariables.Add(NameToVar(pluginName, key), value);
   }
 
   public static void RegisterPublicVar(BaseUnityPlugin unityPlugin,

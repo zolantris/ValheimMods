@@ -6,6 +6,7 @@ using System.Linq;
 using Jotunn.Entities;
 using Jotunn.Managers;
 using UnityEngine;
+using ZdoWatcher.ZdoWatcher.Services;
 using ZdoWatcher.ZdoWatcher.Utils;
 using Zolantris.Shared.Debug;
 using Logger = Jotunn.Logger;
@@ -19,7 +20,20 @@ public class ZdoWatchController : MonoBehaviour
   public static Action<ZDO>? OnReset = null;
 
   public static ZdoWatchController Instance;
-  private readonly Dictionary<int, ZDOID> _zdoIdGuidLookup = new();
+  private readonly PersistentIdRegistry _registry = new();
+  private PersistentIdService? _service;
+  private PersistentIdService Service => _service ??= new PersistentIdService(_registry, new ZdoManStore());
+
+  private class ZdoManStore : IZdoStore
+  {
+    public bool IsAvailable => ZDOMan.instance != null;
+
+    public bool IsLive(ZDOID zdoId)
+    {
+      var zdo = ZDOMan.instance.GetZDO(zdoId);
+      return zdo != null && zdo.m_uid == zdoId;
+    }
+  }
 
   // todo implement this so we can clean the pool if a zdoid no longer exists eg it was deleted by a player
   private readonly Dictionary<ZDOID, int> zdoIdToIdLookup = new();
@@ -49,7 +63,7 @@ public class ZdoWatchController : MonoBehaviour
   /// </summary>
   public Dictionary<int, ZDOID> GetAllZdoIdGuids()
   {
-    return _zdoIdGuidLookup.ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
+    return _registry.Snapshot();
   }
 
   public void Update()
@@ -60,17 +74,10 @@ public class ZdoWatchController : MonoBehaviour
   public void SyncToPeer(ZDOMan.ZDOPeer? zdoPeer)
   {
     if (ZDOMan.instance == null) return;
-    if (!ZNet.instance.IsServer() || zdoPeer == null)
+    // Non-servers will not send data to players.
+    foreach (var zdoId in Service.GetSyncTargets(ZNet.instance.IsServer(), zdoPeer != null))
     {
-      // Non-servers will not send data to players.
-      return;
-    }
-
-    foreach (var zdoId in _zdoIdGuidLookup.Values)
-    {
-      var zdo = ZDOMan.instance.GetZDO(zdoId);
-      if (zdo == null || zdo.m_uid != zdoId) continue;
-      zdoPeer?.ForceSendZDO(zdoId);
+      zdoPeer!.ForceSendZDO(zdoId);
     }
   }
 
@@ -108,8 +115,8 @@ public class ZdoWatchController : MonoBehaviour
     var zPackage = new ZPackage();
 
     Logger.LogMessage(
-      $"Writing {_zdoIdGuidLookup.Values.Count} zdos to a ZPackage");
-    foreach (var zdoId in _zdoIdGuidLookup.Values)
+      $"Writing {_registry.Count} zdos to a ZPackage");
+    foreach (var zdoId in _registry.Values)
     {
       zPackage.Write(zdoId);
     }
@@ -180,7 +187,7 @@ public class ZdoWatchController : MonoBehaviour
       yield break;
     }
 
-    if (PendingPersistentIdQueries.ContainsKey(persistentId))
+    if (Service.DecideServerRequest(false, false, false, PendingPersistentIdQueries.ContainsKey(persistentId)) == ServerRequestDecision.AlreadyPending)
     {
       Logger.LogWarning(
         $"RequestPersistentID called for ongoing operation on id: {persistentId}, requests cannot be called during a specific timelimit");
@@ -199,15 +206,13 @@ public class ZdoWatchController : MonoBehaviour
     ZDO? targetZdo = null;
 
     // A bit more efficient than the WaitUntil predicate
-    while (timer.ElapsedMilliseconds < timeoutInMs && targetZdo == null)
+    while (targetZdo == null)
     {
-      if (_zdoIdGuidLookup.TryGetValue(persistentId, out var maybeZdoId))
+      var step = Service.WaitStep(persistentId, (long)timer.ElapsedMilliseconds, timeoutInMs);
+      if (step == WaitStepResult.TimedOut || step == WaitStepResult.FoundInvalid) break;
+      if (step == WaitStepResult.Found)
       {
-        var zdo = ZDOMan.instance.GetZDO(maybeZdoId);
-        if (zdo != null && zdo.m_uid == maybeZdoId)
-        {
-          targetZdo = zdo;
-        }
+        targetZdo = GetZdo(persistentId);
         break;
       }
 
@@ -237,13 +242,12 @@ public class ZdoWatchController : MonoBehaviour
 
   public void Reset()
   {
-    _zdoIdGuidLookup.Clear();
+    _registry.Clear();
   }
 
   public static bool GetPersistentID(ZDO zdo, out int id)
   {
-    id = zdo.GetInt(ZdoVarController.PersistentUidHash, 0);
-    return id != 0;
+    return PersistentIdService.TryReadPersistentId(zdo.GetInt(ZdoVarController.PersistentUidHash, 0), out id);
   }
 
   public int GetOrCreatePersistentID(ZDO? zdo)
@@ -254,20 +258,9 @@ public class ZdoWatchController : MonoBehaviour
         "GetOrCreatePersistentID called with a null ZDO, this will be disabled in the future.");
       return 0;
     }
-    if (zdo.m_uid == ZDOID.None) return 0;
-
-    var id = zdo.GetInt(ZdoVarController.PersistentUidHash, 0);
-    if (id != 0) return id;
-    id = ZdoUtils.ZdoIdToId(zdo.m_uid);
-
-    // If the ZDO is not unique/exists in the dictionary, this number must be incremented to prevent a collision
-    while (_zdoIdGuidLookup.ContainsKey(id))
-      ++id;
-    zdo.Set(ZdoVarController.PersistentUidHash, id, false);
-
-    _zdoIdGuidLookup[id] = zdo.m_uid;
-
-    return id;
+    var existing = zdo.GetInt(ZdoVarController.PersistentUidHash, 0);
+    return Service.GetOrCreate(zdo.m_uid, existing,
+      newId => zdo.Set(ZdoVarController.PersistentUidHash, newId, false));
   }
 
   public void HandleRegisterPersistentId(ZDO zdo)
@@ -277,10 +270,7 @@ public class ZdoWatchController : MonoBehaviour
       return;
     }
 
-    // invalid zdo
-    if (zdo.m_uid == ZDOID.None) return;
-
-    _zdoIdGuidLookup[id] = zdo.m_uid;
+    _registry.Register(id, zdo.m_uid);
   }
 
   private void HandleDeregisterPersistentId(ZDO zdo)
@@ -289,57 +279,30 @@ public class ZdoWatchController : MonoBehaviour
       return;
 
     // only remove the mapping if it still points at this ZDO. Another ZDO may have registered the same id since.
-    if (_zdoIdGuidLookup.TryGetValue(id, out var registeredZdoId) && registeredZdoId == zdo.m_uid)
-    {
-      _zdoIdGuidLookup.Remove(id);
-    }
+    _registry.Deregister(id, zdo.m_uid);
   }
 
   public void Deserialize(ZDO zdo)
   {
     HandleRegisterPersistentId(zdo);
 
-    if (OnDeserialize == null) return;
-    try
-    {
-      OnDeserialize(zdo);
-    }
-    catch
-    {
-      Logger.LogError("OnDeserialize had an error");
-    }
+    ZdoCallbackInvoker.TryInvoke(OnDeserialize, zdo, e => Logger.LogError($"OnDeserialize had an error: {e}"));
   }
 
   public void Load(ZDO zdo)
   {
     HandleRegisterPersistentId(zdo);
-    if (OnLoad == null) return;
-    try
-    {
-      OnLoad(zdo);
-    }
-    catch
-    {
-      Logger.LogError("OnLoad had an error");
-    }
+    ZdoCallbackInvoker.TryInvoke(OnLoad, zdo, e => Logger.LogError($"OnLoad had an error: {e}"));
   }
 
   public void Reset(ZDO zdo)
   {
     // ZDOMan.SaveCleanup calls Reset on every save clone after a world save. Clones share m_uid and ZDO data with the live ZDO (ZDO.Equals/GetHashCode use m_uid),
     // so treating them as removals would deregister every persistent id and notify subscribers (vehicles, power) for each saved chunk.
-    if (zdo.SaveClone) return;
+    if (!PersistentIdService.ShouldHandleReset(zdo.SaveClone)) return;
 
     HandleDeregisterPersistentId(zdo);
-    if (OnReset == null) return;
-    try
-    {
-      OnReset(zdo);
-    }
-    catch
-    {
-      Logger.LogError("OnReset had an error");
-    }
+    ZdoCallbackInvoker.TryInvoke(OnReset, zdo, e => Logger.LogError($"OnReset had an error: {e}"));
   }
 
   /// <summary>
@@ -350,7 +313,7 @@ public class ZdoWatchController : MonoBehaviour
   public ZDO? GetZdo(int id)
   {
     if (ZDOMan.instance == null) return null;
-    return _zdoIdGuidLookup.TryGetValue(id, out var zdo) ? ZDOMan.instance.GetZDO(zdo) : null;
+    return _registry.TryGet(id, out var zdo) ? ZDOMan.instance.GetZDO(zdo) : null;
   }
 
   public GameObject? GetGameObject(int id)
