@@ -12,7 +12,7 @@ namespace Zolantris.Shared.ModIntegrations
   {
     public static bool ImportConditionally(string modGuid, string targetClass)
     {
-      var _parentType = Type.GetType("Namespace.ParentClassName");
+      var _parentType = string.IsNullOrWhiteSpace(targetClass) ? null : Type.GetType(targetClass);
 
       if (_parentType != null)
       {

@@ -212,4 +212,30 @@ public class LoggerProviderTests
     Assert.That(_fallback, Is.Not.Empty);
     Assert.That(_fallback[^1].Data, Does.Contain("Failed to read BepInEx.cfg"));
   }
+
+  [Test]
+  public void Setup_InvalidConsoleDisplayedLevelInCfg_DefaultsToAll()
+  {
+    var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vv-logger-invalid-" + System.Guid.NewGuid().ToString("N"));
+    System.IO.Directory.CreateDirectory(tempDir);
+    try
+    {
+      System.IO.File.WriteAllText(
+        System.IO.Path.Combine(tempDir, "BepInEx.cfg"),
+        "[Logging]\nConsoleDisplayedLevel = NotAValidLogLevel\n");
+      LoggerProvider.ConfigPathProvider = () => tempDir;
+
+      LoggerProvider.Setup(_source);
+      _captured.Clear();
+
+      LoggerProvider.LogDebug("debug-allowed-when-default-all");
+      Assert.That(_captured, Has.Count.EqualTo(1));
+      Assert.That(_captured[0].Data, Does.Contain("debug-allowed-when-default-all"));
+    }
+    finally
+    {
+      if (System.IO.Directory.Exists(tempDir))
+        System.IO.Directory.Delete(tempDir, true);
+    }
+  }
 }

@@ -30,6 +30,12 @@
     <Reference Include="Jotunn">
       <HintPath>$(ManagedDataPath)\Jotunn.dll</HintPath>
     </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(ManagedDataPath)\0Harmony.dll</HintPath>
+    </Reference>
+    <Reference Include="ServerSync">
+      <HintPath>$(RepoRoot)\dependencies\ServerSync.dll</HintPath>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup Condition="'$(IsTestProject)' == 'true'">

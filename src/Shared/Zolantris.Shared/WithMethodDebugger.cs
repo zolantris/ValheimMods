@@ -56,6 +56,14 @@ namespace Zolantris.Shared
     public static float BatchIntervalFrequencyInSeconds { get; set; } =
       3f; // Adjust as necessary
 
+    public static Func<float> DeltaTimeProvider = () => Time.deltaTime;
+
+    public static void SetInstanceForTesting(BatchedLogger? instance)
+    {
+      _instance = instance;
+      _logQueue.Clear();
+    }
+
     public static BatchedLogger Instance
     {
       get
@@ -74,7 +82,7 @@ namespace Zolantris.Shared
 #if DEBUG
     private void Update()
     {
-      _timer += Time.deltaTime;
+      _timer += DeltaTimeProvider();
 
       if (_timer >= BatchIntervalFrequencyInSeconds)
       {

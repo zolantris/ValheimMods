@@ -15,6 +15,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Reference Include="0Harmony">
+      <HintPath>$(SolutionDir)libs\0Harmony.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ValheimMods.TestKit\ValheimMods.TestKit.csproj" />
     <ProjectReference Include="..\..\src\ValheimVehicles\ValheimVehicles.csproj" />
   </ItemGroup>

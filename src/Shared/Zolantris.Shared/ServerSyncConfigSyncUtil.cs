@@ -15,6 +15,10 @@ namespace Zolantris.Shared
     private static readonly HashSet<ConfigEntryBase> RegisteredEntries = new();
     private static readonly HashSet<string> RegisteredKeys = new();
 
+    public static Action<ConfigSync, Type, ConfigEntryBase> AddConfigEntryAction = (sync, genericArg, entry) =>
+      typeof(ConfigSync).GetMethod(nameof(ConfigSync.AddConfigEntry))!.MakeGenericMethod(genericArg)
+        .Invoke(sync, new object[] { entry });
+
 #if !UNITY_RUNTIME && !UNITY_EDITOR
     public static void RegisterAllConfigEntries(ConfigSync sync, Type configType)
     {
@@ -42,17 +46,8 @@ namespace Zolantris.Shared
         if (entryType.IsGenericType && entryType.GetGenericTypeDefinition() == typeof(ConfigEntry<>))
         {
           var genericArg = entryType.GetGenericArguments()[0];
-          var addMethod = typeof(ConfigSync).GetMethod(nameof(ConfigSync.AddConfigEntry))?.MakeGenericMethod(genericArg);
-
-          if (addMethod != null)
-          {
-            addMethod.Invoke(sync, new object[] { entry });
-            LoggerProvider.LogDebug($"[ServerSync] Registered config: {key}");
-          }
-          else
-          {
-            LoggerProvider.LogWarning($"[ServerSync] Could not resolve AddConfigEntry<{genericArg}> for config key: {key}");
-          }
+          AddConfigEntryAction(sync, genericArg, entry);
+          LoggerProvider.LogDebug($"[ServerSync] Registered config: {key}");
         }
         else
         {
