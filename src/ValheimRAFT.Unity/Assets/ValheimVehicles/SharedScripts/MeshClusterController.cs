@@ -61,6 +61,8 @@
       };
       internal List<MeshCollider> _currentCombinedMeshColliders = new(); // Store previous combined meshes
       internal Dictionary<Material, GameObject> _currentCombinedMeshObjects = new(); // Store previous combined meshes
+      private readonly List<Mesh> _currentCombinedMeshes = new(); // Generated Mesh assets. Destroying the GameObject does not destroy these.
+      private readonly HashSet<GameObject> _clusteredPieces = new(); // Every piece the current combined meshes are built from.
       public Dictionary<GameObject, List<Material>> _relatedGameObjectToMaterialsMap = new();
       internal Dictionary<Material, List<GameObject>> _relatedMaterialToGameObjectsMap = new(); // Store previous combined meshes
       public Dictionary<GameObject, List<Material>> CombinedMeshMaterialsObjMap = new();
@@ -110,6 +112,8 @@
           StopCoroutine(_rebuildCombinedMeshesCoroutine);
           _rebuildCombinedMeshesCoroutine = null;
         }
+
+        DestroyCombinedMeshes();
       }
 
       public IEnumerator RebuildDestroyedMeshes()
@@ -269,11 +273,57 @@
         {
           renderers.ForEach(x =>
           {
-            x.enabled = true;
+            if (x) x.enabled = true;
           });
           renderers.Clear();
           hiddenMeshRenderersObjMap.Remove(obj);
         }
+      }
+
+      /// <summary>
+      /// Re-enables every renderer hidden by a previous GenerateCombinedMeshes call.
+      /// </summary>
+      public void RestoreAllGeneratedMeshes()
+      {
+        foreach (var renderers in hiddenMeshRenderersObjMap.Values)
+        {
+          foreach (var renderer in renderers)
+          {
+            if (renderer) renderer.enabled = true;
+          }
+        }
+        hiddenMeshRenderersObjMap.Clear();
+      }
+
+      /// <summary>
+      /// Destroys the combined mesh objects and the Mesh assets generated for them.
+      /// </summary>
+      private void DestroyCombinedMeshes()
+      {
+        foreach (var combinedMeshObject in _currentCombinedMeshObjects.Values)
+        {
+          if (combinedMeshObject) Destroy(combinedMeshObject);
+        }
+        _currentCombinedMeshObjects.Clear();
+
+        foreach (var combinedMesh in _currentCombinedMeshes)
+        {
+          if (combinedMesh) Destroy(combinedMesh);
+        }
+        _currentCombinedMeshes.Clear();
+      }
+
+      /// <summary>
+      /// A renderer can only be merged per submesh when every submesh has its own material and uses triangles.
+      /// </summary>
+      private static bool HasMaterialPerSubMesh(Mesh mesh, Material[] materials)
+      {
+        if (mesh == null || materials == null || mesh.subMeshCount < 1 || materials.Length != mesh.subMeshCount) return false;
+        for (var i = 0; i < materials.Length; i++)
+        {
+          if (materials[i] == null || mesh.GetTopology(i) != MeshTopology.Triangles) return false;
+        }
+        return true;
       }
 
       public void EnableCollisionsForCombinedMeshColliders()
@@ -323,28 +373,45 @@
       public static bool ShouldRunPieceOverlapHelper = true;
       /// <summary>
       /// Main generator method.
-      /// - canRebuildExisting = false, existing prefabs are skipped. This means we do not regenerate prefabs if they are already mapped. Saving tons of memory and processing power. This will be heavy only on first render. Afterwards it will only regenerate if the gameobject does not exist in the map.
-      /// - Destroy commands similarly will follow this principle but send it the prefabList to regenerate. This is where canRebuildExisting should be set to true
+      /// Every call rebuilds all combined meshes from the full list of clustered pieces, so the hidden renderers and the combined meshes can never get out of sync.
+      /// - canRebuildExisting = false, prefabList is the complete list of pieces. It replaces the pieces tracked from previous calls.
+      /// - canRebuildExisting = true, prefabList is a subset (eg from destroy commands). It is added to the pieces tracked from previous calls.
       /// </summary>
       /// TODO might be good to make this a coroutine and yield return to wait for fixed update per material generated if above a stopwatch increment.
       public void GenerateCombinedMeshes(GameObject[] prefabList, bool canRebuildExisting = false)
       {
         InitCombinedMeshParentObj();
-        CleanupRelatedCombinedMeshes();
+
+        // Start from a clean state. Everything hidden by the previous call is shown again and all previous combined meshes are dropped.
+        RestoreAllGeneratedMeshes();
+        DestroyCombinedMeshes();
+        _relatedGameObjectToMaterialsMap.Clear();
+        _relatedMaterialToGameObjectsMap.Clear();
+
+        if (!canRebuildExisting)
+        {
+          _clusteredPieces.Clear();
+        }
+        if (prefabList != null)
+        {
+          foreach (var prefabItem in prefabList)
+          {
+            if (prefabItem) _clusteredPieces.Add(prefabItem);
+          }
+        }
+        _clusteredPieces.RemoveWhere(x => !x);
 
         Dictionary<Material, List<CombineInstance>> materialToMeshes = new();
         var prefabExclusionRegex = GenerateRegexFromList(PrefabExcludeNames); // Compile Regex once
         var meshFilterExclusionRegex = GenerateRegexFromList(MeshFilterExcludeNames); // Compile Regex once
         var meshFilterIncludeRegex = GenerateRegexFromList(MeshFilterIncludesNames); // Compile Regex once
 
-        foreach (var prefabItem in prefabList)
+        // Combined vertices are stored relative to combinedMeshParent, so the result does not depend on where the vehicle is in the world.
+        var worldToCombinedMeshParent = combinedMeshParent.transform.worldToLocalMatrix;
+
+        foreach (var prefabItem in _clusteredPieces)
         {
-          if (!prefabItem) continue; // Skip inactive
           if (prefabItem.transform.parent != null && prefabExclusionRegex.IsMatch(prefabItem.transform.parent.name)) continue;
-          if (!canRebuildExisting && _relatedGameObjectToMaterialsMap.ContainsKey(prefabItem) && CombinedMeshMaterialsObjMap.ContainsKey(prefabItem))
-          {
-            return;
-          }
           if (prefabExclusionRegex.IsMatch(prefabItem.gameObject.name)) continue; // 🔹 Skip excluded objects
 
           var wnt = prefabItem.GetWearNTear();
@@ -397,16 +464,21 @@
             selectedRenderers.AddRange(tempNonWntCombinedRenderers.Count > 0 ? tempNonWntCombinedRenderers : nonWntRenderers);
           }
 
-          if (!hiddenMeshRenderersObjMap.TryGetValue(prefabItem.gameObject, out var currentDeactivatedMeshes))
-          {
-            currentDeactivatedMeshes = new List<MeshRenderer>();
-          }
+          var currentDeactivatedMeshes = new List<MeshRenderer>();
 
           foreach (var renderer in selectedRenderers)
           {
-            if (!renderer || renderer.sharedMaterial == null) continue;
-            var mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
-            if (mesh == null) return;
+            if (!renderer) continue;
+            if (meshFilterExclusionRegex.IsMatch(renderer.gameObject.name)) continue;
+
+            // Disabled or inactive renderers are meant to be hidden. Merging them would draw them permanently.
+            if (!renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
+
+            var meshFilter = renderer.GetComponent<MeshFilter>();
+            var mesh = meshFilter ? meshFilter.sharedMesh : null;
+
+            // Every skipped renderer below stays enabled and is drawn normally. Never return from here, renderers of previous pieces are already hidden.
+            if (mesh == null) continue;
             if (!mesh.isReadable)
             {
 #if DEBUG
@@ -414,70 +486,69 @@
 #endif
               continue; // Skip unreadable meshes
             }
-            if (meshFilterExclusionRegex.IsMatch(renderer.gameObject.name)) continue;
+            if (mesh.vertexCount == 0) continue;
 
-            var fixedMaterial = renderer.sharedMaterial;
-            if (!materialToMeshes.ContainsKey(fixedMaterial))
-            {
-              materialToMeshes[fixedMaterial] = new List<CombineInstance>();
-            }
+            var materials = renderer.sharedMaterials;
+            if (!HasMaterialPerSubMesh(mesh, materials)) continue;
 
-            // deletes previous mesh.
-            if (_currentCombinedMeshObjects.TryGetValue(fixedMaterial, out var obj))
-            {
-              Destroy(obj);
-              _currentCombinedMeshObjects.Remove(fixedMaterial);
-            }
+            var combineMatrix = worldToCombinedMeshParent * renderer.transform.localToWorldMatrix;
 
-            if (_relatedMaterialToGameObjectsMap.TryGetValue(fixedMaterial, out var relatedGameObjectsToMaterial))
+            // Each submesh is merged under its own material, otherwise multi-material renderers are drawn entirely with their first material.
+            for (var subMeshIndex = 0; subMeshIndex < materials.Length; subMeshIndex++)
             {
-              relatedGameObjectsToMaterial.Add(prefabItem);
-            }
-            else
-            {
-              _relatedMaterialToGameObjectsMap[fixedMaterial] = new List<GameObject>
+              var fixedMaterial = materials[subMeshIndex];
+              if (!materialToMeshes.ContainsKey(fixedMaterial))
               {
-                prefabItem
-              };
-            }
+                materialToMeshes[fixedMaterial] = new List<CombineInstance>();
+              }
 
-            var meshTransform = renderer.transform;
-
-            // 🔹 Prevent floating-point errors in transform updates
-            // todo need to confirm that this is a local position mesh and using world transform, not world point mesh vectors using relative transform.
-            var position = meshTransform.position;
-            var fixedPosition = new Vector3(
-              Mathf.Round(position.x * 1000f) / 1000f,
-              Mathf.Round(position.y * 1000f) / 1000f,
-              Mathf.Round(position.z * 1000f) / 1000f
-            );
-
-            materialToMeshes[fixedMaterial].Add(new CombineInstance
-            {
-              mesh = renderer.GetComponent<MeshFilter>().sharedMesh,
-              transform = Matrix4x4.TRS(fixedPosition, meshTransform.rotation, meshTransform.lossyScale)
-            });
-
-            if (renderer.gameObject.activeSelf && renderer.enabled && !currentDeactivatedMeshes.Contains(renderer))
-            {
-              renderer.enabled = false;
-              currentDeactivatedMeshes.Add(renderer);
-            }
-
-            if (_relatedGameObjectToMaterialsMap.TryGetValue(prefabItem, out var relatedMaterials))
-            {
-              if (!relatedMaterials.Contains(fixedMaterial))
+              materialToMeshes[fixedMaterial].Add(new CombineInstance
               {
-                relatedMaterials.Add(fixedMaterial);
+                mesh = mesh,
+                subMeshIndex = subMeshIndex,
+                transform = combineMatrix
+              });
+
+              if (_relatedMaterialToGameObjectsMap.TryGetValue(fixedMaterial, out var relatedGameObjectsToMaterial))
+              {
+                // pieces are processed one at a time so a duplicate can only be the last entry.
+                if (relatedGameObjectsToMaterial[relatedGameObjectsToMaterial.Count - 1] != prefabItem)
+                {
+                  relatedGameObjectsToMaterial.Add(prefabItem);
+                }
+              }
+              else
+              {
+                _relatedMaterialToGameObjectsMap[fixedMaterial] = new List<GameObject>
+                {
+                  prefabItem
+                };
+              }
+
+              if (_relatedGameObjectToMaterialsMap.TryGetValue(prefabItem, out var relatedMaterials))
+              {
+                if (!relatedMaterials.Contains(fixedMaterial))
+                {
+                  relatedMaterials.Add(fixedMaterial);
+                }
+              }
+              else
+              {
+                _relatedGameObjectToMaterialsMap.Add(prefabItem, new List<Material>
+                {
+                  fixedMaterial
+                });
               }
             }
-            else
-            {
-              _relatedGameObjectToMaterialsMap.Add(prefabItem, new List<Material>
-              {
-                fixedMaterial
-              });
-            }
+
+            // Only hide the renderer once it is certain to be part of a combined mesh.
+            renderer.enabled = false;
+            currentDeactivatedMeshes.Add(renderer);
+          }
+
+          if (currentDeactivatedMeshes.Count > 0)
+          {
+            hiddenMeshRenderersObjMap[prefabItem] = currentDeactivatedMeshes;
           }
         }
 
@@ -492,14 +563,17 @@
             indexFormat = IndexFormat.UInt32 // combined meshes surpass the 16Bit default. This is expected.
           };
 
-          combinedMesh.CombineMeshes(combineInstances.ToArray(), true);
+          _currentCombinedMeshes.Add(combinedMesh);
+
+          combinedMesh.CombineMeshes(combineInstances.ToArray(), true, true);
 
           var meshObject = new GameObject($"CombinedMesh_{material.name}");
           meshObject.gameObject.layer = LayerHelpers.CustomRaftLayer;
-          meshObject.transform.SetParent(combinedMeshParent.transform);
+          // vertices are relative to combinedMeshParent so the object must keep an identity local transform.
+          meshObject.transform.SetParent(combinedMeshParent.transform, false);
 
           var meshFilter = meshObject.AddComponent<MeshFilter>();
-          meshFilter.mesh = combinedMesh;
+          meshFilter.sharedMesh = combinedMesh;
 
           var meshRenderer = meshObject.AddComponent<MeshRenderer>();
 
