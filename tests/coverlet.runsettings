@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat code coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <Exclude>[*Tests]*,[*TestKit]*,[nunit*]*,[NSubstitute*]*,[UnityEngine*]*,[Unity.*]*,[BepInEx*]*,[0Harmony*]*,[Jotunn*]*,[assembly_*]*,[ServerSync*]*,[Newtonsoft*]*,[PlanBuild*]*,[ComfyGizmo*]*,[Advize_PlantEasily*]*,[MagicaClothV2*]*,[SPlatform*]*,[Microsoft.VisualStudio*]*</Exclude>
+          <ExcludeByFile>**/tests/**,**/obj/**,**/Generated/**,**/*Stub*.cs,**/*Mock*.cs,**/.nuget/**,**/Microsoft.NET.Test.Sdk.Program.cs</ExcludeByFile>
+          <ExcludeByAttribute>Obsolete,GeneratedCodeAttribute,CompilerGeneratedAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
+          <SingleHit>false</SingleHit>
+          <UseSourceLink>false</UseSourceLink>
+          <SkipAutoProps>true</SkipAutoProps>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

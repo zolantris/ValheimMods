@@ -61,7 +61,7 @@ jobs:
         run: |
           msbuild.exe ValheimMods.sln /nologo /nr:false /p:DeployOnBuild=true /p:DeployDefaultTarget=WebPublish /p:WebPublishMethod=FileSystem /p:DeleteExistingFiles=True /p:platform="Any CPU" /p:configuration="Release" /p:PublishUrl="../_build" /p:ManagedDataPath="${{ github.workspace }}\libs"
 
-      # Combined step: 'dotnet run' will automatically build your standalone test project first
-      - name: Run Convex Hull Tests
+      - name: Run Centralized Mod Tests
+        shell: pwsh
         run: |
-          dotnet run --project tests/ConvexHull/ConvexHull.Tests.csproj --configuration Release -p:ManagedDataPath="${{ github.workspace }}\libs"
+          ./scripts/test-mods.ps1 -Configuration Release -ManagedDataPath "${{ github.workspace }}\libs"

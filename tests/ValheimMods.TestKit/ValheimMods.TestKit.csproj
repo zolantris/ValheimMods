@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>false</IsTestProject>
+    <RootNamespace>ValheimMods.TestKit</RootNamespace>
+    <AssemblyName>ValheimMods.TestKit</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Compiled directly into each *.Tests.csproj via tests/Directory.Build.props -->
+    <Compile Remove="TestAssemblyBootstrap.cs" />
+    <None Include="TestAssemblyBootstrap.cs" />
+  </ItemGroup>
+</Project>

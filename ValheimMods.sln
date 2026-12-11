@@ -1,4 +1,4 @@
-﻿
+
 Microsoft Visual Studio Solution File, Format Version 11.00
 # Visual Studio 2010
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ValheimRAFT", "src\ValheimRAFT\ValheimRAFT.csproj", "{6015B165-2627-40A7-8CA1-3E6B6CD7CB49}"
@@ -7,7 +7,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ValheimVehicles", "src\Valh
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SentryUnityWrapper", "src\SentryUnityWrapper\SentryUnityWrapper.csproj", "{64841F32-084A-437C-9A15-34D8354B3ED1}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ModTesting", "src\ModTesting\ModTesting.csproj", "{675D2FE5-2041-4458-B4C0-B907447605D3}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ValheimMods.TestKit", "tests\ValheimMods.TestKit\ValheimMods.TestKit.csproj", "{675D2FE5-2041-4458-B4C0-B907447605D3}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DynamicLocations", "src\DynamicLocations\DynamicLocations.csproj", "{C7B295CE-763F-4085-8123-A21CDEE3DB72}"
 EndProject
@@ -17,7 +17,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "YggdrasilTerrain", "src\Ygg
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Shared", "src\Shared\Shared.csproj", "{312A7511-FB7C-4ACE-A46D-16E9CA56A076}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ValheimVehiclesTests", "src\ValheimVehiclesTests\ValheimVehiclesTests.csproj", "{10B24D55-0341-4EAF-92D6-C14F121180F1}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ValheimVehicles.Tests", "tests\ValheimVehicles.Tests\ValheimVehicles.Tests.csproj", "{10B24D55-0341-4EAF-92D6-C14F121180F1}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ModSync", "src\ModSync\ModSync.csproj", "{F7517F9F-2B2F-4DBD-ABDD-5FAEB8D8DF27}"
 EndProject
@@ -90,19 +90,19 @@ Global
 		{E9B48BE9-4D8E-44DB-961A-D7C279B2CA2B}.Release Run Client|Any CPU.ActiveCfg = Release|Any CPU
 		{E9B48BE9-4D8E-44DB-961A-D7C279B2CA2B}.Release Run Client|Any CPU.Build.0 = Release|Any CPU
 		{E9B48BE9-4D8E-44DB-961A-D7C279B2CA2B}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{675D2FE5-2041-4458-B4C0-B907447605D3}.Test|Any CPU.ActiveCfg = Test|Any CPU
-		{675D2FE5-2041-4458-B4C0-B907447605D3}.Test|Any CPU.Build.0 = Test|Any CPU
-		{675D2FE5-2041-4458-B4C0-B907447605D3}.Debug|Any CPU.ActiveCfg = Test|Any CPU
-		{675D2FE5-2041-4458-B4C0-B907447605D3}.Debug Run Client|Any CPU.ActiveCfg = Test|Any CPU
-		{675D2FE5-2041-4458-B4C0-B907447605D3}.Debug Run ClientServer|Any CPU.ActiveCfg = Test|Any CPU
-		{675D2FE5-2041-4458-B4C0-B907447605D3}.Debug Run Server|Any CPU.ActiveCfg = Test|Any CPU
-		{675D2FE5-2041-4458-B4C0-B907447605D3}.Release|Any CPU.ActiveCfg = Test|Any CPU
-		{675D2FE5-2041-4458-B4C0-B907447605D3}.Release Archive|Any CPU.ActiveCfg = Test|Any CPU
-		{675D2FE5-2041-4458-B4C0-B907447605D3}.Release Run Client|Any CPU.ActiveCfg = Test|Any CPU
-		{675D2FE5-2041-4458-B4C0-B907447605D3}.Release Run ClientServer|Any CPU.ActiveCfg = Test|Any CPU
-		{675D2FE5-2041-4458-B4C0-B907447605D3}.Release Run Server|Any CPU.ActiveCfg = Test|Any CPU
+		{675D2FE5-2041-4458-B4C0-B907447605D3}.Test|Any CPU.ActiveCfg = Debug|Any CPU
+		{675D2FE5-2041-4458-B4C0-B907447605D3}.Test|Any CPU.Build.0 = Debug|Any CPU
+		{675D2FE5-2041-4458-B4C0-B907447605D3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{675D2FE5-2041-4458-B4C0-B907447605D3}.Debug Run Client|Any CPU.ActiveCfg = Debug|Any CPU
+		{675D2FE5-2041-4458-B4C0-B907447605D3}.Debug Run ClientServer|Any CPU.ActiveCfg = Debug|Any CPU
+		{675D2FE5-2041-4458-B4C0-B907447605D3}.Debug Run Server|Any CPU.ActiveCfg = Debug|Any CPU
+		{675D2FE5-2041-4458-B4C0-B907447605D3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{675D2FE5-2041-4458-B4C0-B907447605D3}.Release Archive|Any CPU.ActiveCfg = Release|Any CPU
+		{675D2FE5-2041-4458-B4C0-B907447605D3}.Release Run Client|Any CPU.ActiveCfg = Release|Any CPU
+		{675D2FE5-2041-4458-B4C0-B907447605D3}.Release Run ClientServer|Any CPU.ActiveCfg = Release|Any CPU
+		{675D2FE5-2041-4458-B4C0-B907447605D3}.Release Run Server|Any CPU.ActiveCfg = Release|Any CPU
 		{675D2FE5-2041-4458-B4C0-B907447605D3}.ReleaseBETA Archive|Any CPU.ActiveCfg = Release|Any CPU
-		{675D2FE5-2041-4458-B4C0-B907447605D3}.ModSyncOnly|Any CPU.ActiveCfg = ModSyncOnly|Any CPU
+		{675D2FE5-2041-4458-B4C0-B907447605D3}.ModSyncOnly|Any CPU.ActiveCfg = Debug|Any CPU
 		{C9A49715-36CD-49C0-AAE1-1E2C93F08647}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{C9A49715-36CD-49C0-AAE1-1E2C93F08647}.Debug Run Client|Any CPU.ActiveCfg = Debug|Any CPU
 		{C9A49715-36CD-49C0-AAE1-1E2C93F08647}.Debug Run Client|Any CPU.Build.0 = Debug|Any CPU
@@ -169,7 +169,7 @@ Global
 		{10B24D55-0341-4EAF-92D6-C14F121180F1}.Release Archive|Any CPU.ActiveCfg = Release|Any CPU
 		{10B24D55-0341-4EAF-92D6-C14F121180F1}.Release Run Server|Any CPU.ActiveCfg = Release|Any CPU
 		{10B24D55-0341-4EAF-92D6-C14F121180F1}.Release Run Server|Any CPU.Build.0 = Release|Any CPU
-		{10B24D55-0341-4EAF-92D6-C14F121180F1}.ModSyncOnly|Any CPU.ActiveCfg = ModSyncOnly|Any CPU
+		{10B24D55-0341-4EAF-92D6-C14F121180F1}.ModSyncOnly|Any CPU.ActiveCfg = Debug|Any CPU
 		{10B24D55-0341-4EAF-92D6-C14F121180F1}.Release Run Client|Any CPU.ActiveCfg = Release|Any CPU
 		{F7517F9F-2B2F-4DBD-ABDD-5FAEB8D8DF27}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{F7517F9F-2B2F-4DBD-ABDD-5FAEB8D8DF27}.Release|Any CPU.ActiveCfg = Release|Any CPU

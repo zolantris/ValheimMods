@@ -1,0 +1,75 @@
+# Repository Engineering & Code Instructions
+
+This monorepo contains modular **Unity / BepInEx C#** mods for *Valheim* (such as `ValheimRAFT` / `ValheimVehicles`, `Eldritch`, `YggdrasilTerrain`, `DynamicLocations`, `ZdoWatcher`, and shared libraries under `src/` and `src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/`), managed via the root `.\mod.ps1` CLI.
+
+## Mandatory C# Testing & Coverage Requirements
+
+1. **Centralized Test Suite (`tests/`)**
+   - All offline C# unit and regression tests live under `tests/` (never create standalone console test apps or duplicate test projects under `src/`).
+   - Shared test settings, `.NET 8` SDK configuration, and the real `libs/UnityEngine.CoreModule.dll` reference are inherited automatically from `tests/Directory.Build.props`.
+   - Shared runtime assembly resolution (`GameLibsAssemblyResolver` + `[ModuleInitializer]` resolving `libs/` and `dependencies/` and silencing `LoggerProvider` in headless runs) lives in `tests/ValheimMods.TestKit/`.
+   - Test projects reference production mod `.csproj` projects directly via `<ProjectReference>` (no hardcoded `<Compile Include>` source links).
+   - Use **NUnit 3**, **NSubstitute** (for mocking interfaces/seams), and **coverlet.collector** (Cobertura XML).
+
+2. **Tests Required for All New Features & Fixes**
+   - Every new feature, behavior change, simulation rule, helper, geometry/math routine, or bug fix **must** include offline NUnit tests under `tests/<ModName>.Tests/`.
+   - Every bug fix **must** include a regression test that reproduces the original failure mode and verifies the fix prevents recurrence.
+   - Never delete, skip, or weaken existing assertions just to make a test pass.
+
+3. **All Tests & Changed-File Coverage Gate Must Pass Before Finishing**
+   - Before finishing any code change, run the centralized test runner and confirm **zero failures**:
+     ```powershell
+     .\mod.ps1 test
+     ```
+   - Inspect per-file uncovered line ranges whenever editing or adding logic:
+     ```powershell
+     .\mod.ps1 test -CoverageDetails
+     ```
+   - **Coverage Policy (`tests/test-coverage.json`)**:
+     - **Hard minimum: 90% line coverage** on every changed `.cs` file matching `includePatterns` (and not excluded by `excludePatterns`).
+     - **Target: 95%+ line coverage** on every new or modified file (files between 90% and 95% emit a warning).
+     - **Untested changed files fail the gate**: If a modified `.cs` file matches `includePatterns` and is not instrumented/covered by any test project, the gate fails at `0.00%`.
+     - Global repo-wide 90% enforcement (`enforceGlobalMin`) is currently disabled while legacy `MonoBehaviour`-coupled code is incrementally decoupled, but all newly touched files matching the coverage patterns are strictly gated.
+
+4. **Test Quality & Unity Testability Standards**
+   - **Use real Unity value types**: `Vector3`, `Quaternion`, `Bounds`, `Mathf`, `Matrix4x4`, `Color`, `Plane`, and `Ray` run directly against `libs/UnityEngine.CoreModule.dll` under `dotnet test`—never hand-roll fake `Mathf` or `Vector3` mocks.
+   - **Decouple engine boundaries**: Unity native ICall types (`GameObject`, `Transform`, `MonoBehaviour`, `Rigidbody`, `Collider`, `Physics`, `ZNetView`, `ZDO`) cannot be instantiated outside the Unity Player/Editor. Keep pure math, geometry, physics calculations, power/network simulations, state machines, and serialization in plain C# classes or behind thin seam interfaces mocked with `NSubstitute`.
+   - **Behavior over implementation**: Assert specific outputs, invariants, and post-conditions (`Assert.That(...)`). Cover edge cases: `NaN`/infinity, empty collections, degenerate geometry, boundary clamps, and recovery after failure.
+   - **Isolation & determinism**: Use fixed `Random` seeds, reset static state in `[TearDown]`/`finally`, and avoid real-time sleeps or order-dependent tests.
+
+## Unity & Valheim Crash Prevention / Defensive C# Rules
+
+Mods must **never** crash the game, corrupt world ZDOs, or break vanilla Unity/Valheim update loops:
+
+1. **Unity Fake-Null Checks (`UnityEngine.Object`)**
+   - Destroyed `UnityEngine.Object` instances (`GameObject`, `Component`, `Transform`, `Rigidbody`, `Collider`, `ZNetView`, `Player`, `Piece`) overload `== null` / `!= null` to return `true`/`false` when destroyed, **even though the C# reference is non-null**.
+   - **Never** use C# null-conditional (`?.`), null-coalescing (`??`), or `is null` / `is not null` on `UnityEngine.Object` subclasses—always use explicit `obj != null` / `obj == null` (or `(bool)obj`).
+
+2. **Guard `ZNetView`, `ZDO`, and Multiplayer Ownership**
+   - Always check `m_nview != null && m_nview.IsValid()` (and `var zdo = m_nview.GetZDO(); if (zdo == null) return;`) before reading/writing ZDO keys or sending RPCs.
+   - Check `m_nview.IsOwner()` before mutating authoritative network state, and never assume `Player.m_localPlayer != null` on dedicated servers or during scene transitions.
+
+3. **Defensive Harmony Patches & Coroutines**
+   - Validate `__instance` and parameters in Harmony `Prefix`/`Postfix` methods before dereferencing.
+   - Catch and log unexpected exceptions cleanly via `LoggerProvider` rather than letting unhandled exceptions abort Valheim's `FixedUpdate`/`Update` or world-save loops.
+   - Never invoke Unity engine APIs (`Transform`, `GameObject`, `Rigidbody`, `Physics`, `AudioSource`) from background threads or `Task.Run`—marshal back to Unity's main thread.
+
+## Performance & GC Stutter Prevention Rules
+
+Valheim runs on Unity Mono; per-frame GC allocations and heavy physics scans cause visible frame hitches:
+
+1. **Avoid Per-Frame Allocations in `Update`, `FixedUpdate`, and `LateUpdate`**
+   - Avoid LINQ (`Where`, `Select`, `ToList`, `OrderBy`), `foreach` over boxed interfaces, closure allocations, and repeated string formatting inside hot per-frame loops.
+   - Reuse pre-allocated `List<T>` / array buffers and non-alloc physics APIs (`Physics.OverlapBoxNonAlloc`, `Physics.RaycastNonAlloc`, `GetComponentsInChildren(list)`).
+
+2. **Cache Lookups & Cheap Math First**
+   - Never call `GameObject.Find`, `FindObjectsOfType`, or repeated `GetComponent<T>()` inside tick loops—cache references in `Awake`/`Start` or on piece registration.
+   - Prefer `sqrMagnitude` comparisons over `Vector3.Distance` / `magnitude` when checking radii or thresholds.
+
+## Repository Conventions
+
+- Use `.\mod.ps1` for testing, building, deploying, versioning, and releasing mods (`.\mod.ps1 help` for all commands).
+- **Workflow Scripts Rule**: Keep GitHub Actions workflows thin—put non-trivial logic in `scripts/` and add script tests under `scripts/tests/` (see `.agents/rules/github-workflows.md`).
+- Keep `tests/` strictly runnable via `dotnet test` (and `.\mod.ps1 test`) using the `libs/` submodule without requiring a running Valheim or Unity Editor instance.
+- Consult `.agents/rules/csharp-testing.md` for detailed NUnit, NSubstitute, Coverlet, and changed-file coverage gate conventions.
+- Consult `.agents/rules/debugging.md` when inspecting crashes, runtime errors, `LogOutput.log`, or Unity `Player.log`.

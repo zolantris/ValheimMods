@@ -1,0 +1,69 @@
+name: Publish to Thunderstore
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      mod_folder:
+        description: 'Mod folder under src/ (e.g. ValheimRAFT)'
+        required: true
+        default: 'ValheimRAFT'
+        type: string
+      channel:
+        description: 'Release channel (stable or beta)'
+        required: false
+        default: 'stable'
+        type: string
+      namespace:
+        description: 'Thunderstore team/namespace override (default: zolantris)'
+        required: false
+        default: ''
+        type: string
+      package_name:
+        description: 'Thunderstore package name override (default: manifest.json name)'
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: 'Preview without uploading'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0"
+
+      - name: Install official Thunderstore CLI
+        shell: pwsh
+        run: ./scripts/install-tcli.ps1 -Yes
+
+      - name: Publish to Thunderstore
+        shell: pwsh
+        env:
+          TS_TOKEN: ${{ secrets.TS_TOKEN }}
+          MOD_FOLDER: ${{ inputs.mod_folder || 'ValheimRAFT' }}
+          CHANNEL: ${{ inputs.channel || 'stable' }}
+          NAMESPACE_OVERRIDE: ${{ inputs.namespace }}
+          PACKAGE_NAME_OVERRIDE: ${{ inputs.package_name }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          $argsList = @{
+            ModFolder       = $env:MOD_FOLDER
+            Channel         = $env:CHANNEL
+            SkipBuild       = $true
+            AutoInstallTcli = $true
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:NAMESPACE_OVERRIDE)) { $argsList["Namespace"] = $env:NAMESPACE_OVERRIDE }
+          if (-not [string]::IsNullOrWhiteSpace($env:PACKAGE_NAME_OVERRIDE)) { $argsList["PackageName"] = $env:PACKAGE_NAME_OVERRIDE }
+          if ($env:DRY_RUN -eq "true") { $argsList["DryRun"] = $true }
+          ./scripts/publish-thunderstore.ps1 @argsList
