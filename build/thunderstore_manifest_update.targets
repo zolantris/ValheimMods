@@ -6,10 +6,10 @@
         <!--            <SyncTargets>valheimraft-thunderstore-release,valheimraft-thunderstore-beta</SyncTargets>-->
         <!--        </PropertyGroup>-->
         <PropertyGroup>
-            <ModSyncExe>$(SolutionDir)build/bin/ModSync/Release/ModSync.exe</ModSyncExe>
+            <ModSyncDll>$(SolutionDir)build/bin/ModSync/Release/ModSync.dll</ModSyncDll>
             <ModSyncConfig>$(SolutionDir)modSync.json5</ModSyncConfig>
         </PropertyGroup>
 
-        <Exec Condition="Exists('$(ModSyncExe)')" Command="&quot;$(ModSyncExe)&quot; syncJson --config=&quot;$(ModSyncConfig)&quot; --targets=$(SyncTargets) --syncJsonKey=version_number --syncJsonValue=$(Version)"/>
+        <Exec Condition="Exists('$(ModSyncDll)')" Command="dotnet --roll-forward Major &quot;$(ModSyncDll)&quot; syncJson --config=&quot;$(ModSyncConfig)&quot; --targets=$(SyncTargets) --syncJsonKey=version_number --syncJsonValue=$(Version)"/>
     </Target>
 </Project>

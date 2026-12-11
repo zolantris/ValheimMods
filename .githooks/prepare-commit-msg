@@ -1,0 +1,59 @@
+#!/bin/sh
+# Prepare-commit-msg hook: generates or updates the commit message using
+# a local Ollama model based on the staged changeset.
+# Automatically skipped when `git commit -n` / `--no-verify` is used
+# because pre-commit will not have created the sentinel file.
+set -e
+
+COMMIT_MSG_FILE="$1"
+COMMIT_SOURCE="${2:-}"
+
+if [ "${AI_COMMIT_SKIP:-0}" = "1" ]; then
+    exit 0
+fi
+
+git_dir="$(git rev-parse --git-dir)"
+sentinel="$git_dir/.ai-commit-enabled"
+
+# If pre-commit did not run (e.g. -n / --no-verify), skip silently.
+if [ ! -f "$sentinel" ]; then
+    exit 0
+fi
+
+read -r sentinel_ts sentinel_ppid < "$sentinel" 2>/dev/null || true
+rm -f "$sentinel"
+
+# Must come from the same git commit process (prevents a stale sentinel from
+# an earlier aborted commit from triggering a subsequent --no-verify commit).
+if [ -n "$sentinel_ppid" ] && [ "$sentinel_ppid" != "$PPID" ]; then
+    exit 0
+fi
+
+# Ignore stale sentinel files older than 10 seconds.
+now_ts="$(date +%s)"
+age=$((now_ts - ${sentinel_ts:-0}))
+if [ "$age" -gt 10 ] || [ "$age" -lt 0 ]; then
+    exit 0
+fi
+
+# Skip merge and squash commits.
+case "$COMMIT_SOURCE" in
+    merge|squash)
+        exit 0
+        ;;
+esac
+
+repo_root="$(git rev-parse --show-toplevel)"
+script_path="$repo_root/scripts/ai-commit-msg.ps1"
+
+if [ ! -f "$script_path" ]; then
+    exit 0
+fi
+
+if command -v pwsh >/dev/null 2>&1; then
+    pwsh -NoProfile -ExecutionPolicy Bypass -File "$script_path" -CommitMsgFile "$COMMIT_MSG_FILE" -CommitSource "$COMMIT_SOURCE"
+elif command -v powershell >/dev/null 2>&1; then
+    powershell -NoProfile -ExecutionPolicy Bypass -File "$script_path" -CommitMsgFile "$COMMIT_MSG_FILE" -CommitSource "$COMMIT_SOURCE"
+else
+    echo "[ai-commit] Warning: PowerShell not found; leaving commit message unchanged." >&2
+fi
