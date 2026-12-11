@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Shared VRAM-aware tiered Ollama GPU/CPU routing and chat invocation helper.
 .DESCRIPTION
@@ -860,4 +860,172 @@ Rules:
     }
 
     return ($summaryLines -join "`n")
+}
+
+function Get-AiFileCategory {
+    <#
+    .SYNOPSIS
+        Classifies a repo-relative file path into 'Production', 'Tests', or 'Other'.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$FilePath
+    )
+
+    $normalized = ($FilePath -replace '\\', '/').Trim().TrimStart('./')
+    if ([string]::IsNullOrWhiteSpace($normalized)) {
+        return 'Other'
+    }
+
+    if ($normalized -match '(?i)(^|/)tests/' -or $normalized -match '(?i)\.tests/' -or $normalized -match '(?i)(^|/)scripts/tests/') {
+        return 'Tests'
+    }
+
+    if ($normalized -match '(?i)^src/' -and $normalized -notmatch '(?i)\.(md|txt|json|yml|yaml|gitignore|editorconfig)$') {
+        return 'Production'
+    }
+
+    return 'Other'
+}
+
+function Get-AiChangedFileBreakdown {
+    <#
+    .SYNOPSIS
+        Categorizes a list of changed repo-relative file paths into Production, Tests, and Other.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)]
+        [string[]]$FilePaths = @()
+    )
+
+    $production = New-Object System.Collections.Generic.List[string]
+    $tests = New-Object System.Collections.Generic.List[string]
+    $other = New-Object System.Collections.Generic.List[string]
+
+    foreach ($p in @($FilePaths)) {
+        if ([string]::IsNullOrWhiteSpace($p)) { continue }
+        $normalized = ($p -replace '\\', '/').Trim()
+        switch (Get-AiFileCategory -FilePath $normalized) {
+            'Production' { $production.Add($normalized) }
+            'Tests' { $tests.Add($normalized) }
+            default { $other.Add($normalized) }
+        }
+    }
+
+    return [PSCustomObject]@{
+        Production           = @($production)
+        Tests                = @($tests)
+        Other                = @($other)
+        HasMixedProdAndTests = ($production.Count -gt 0 -and $tests.Count -gt 0)
+    }
+}
+
+function Format-AiChangeScopeSummary {
+    <#
+    .SYNOPSIS
+        Builds a concise prompt header classifying changed files so local models
+        do not miss small production bug fixes buried behind large test diffs.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)]
+        [string[]]$FilePaths = @()
+    )
+
+    $breakdown = Get-AiChangedFileBreakdown -FilePaths $FilePaths
+    if ($breakdown.Production.Count -eq 0 -and $breakdown.Tests.Count -eq 0 -and $breakdown.Other.Count -eq 0) {
+        return ''
+    }
+
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add('Changed file breakdown:')
+
+    if ($breakdown.Production.Count -gt 0) {
+        $lines.Add("- Production/implementation files ($($breakdown.Production.Count)):")
+        foreach ($f in ($breakdown.Production | Select-Object -First 20)) {
+            $lines.Add("  - $f")
+        }
+        if ($breakdown.Production.Count -gt 20) {
+            $lines.Add("  - ... and $($breakdown.Production.Count - 20) more")
+        }
+    }
+
+    if ($breakdown.Tests.Count -gt 0) {
+        $lines.Add("- Test files ($($breakdown.Tests.Count)):")
+        foreach ($f in ($breakdown.Tests | Select-Object -First 20)) {
+            $lines.Add("  - $f")
+        }
+        if ($breakdown.Tests.Count -gt 20) {
+            $lines.Add("  - ... and $($breakdown.Tests.Count - 20) more")
+        }
+    }
+
+    if ($breakdown.Other.Count -gt 0) {
+        $lines.Add("- Scripts/tooling/other files ($($breakdown.Other.Count)):")
+        foreach ($f in ($breakdown.Other | Select-Object -First 20)) {
+            $lines.Add("  - $f")
+        }
+        if ($breakdown.Other.Count -gt 20) {
+            $lines.Add("  - ... and $($breakdown.Other.Count - 20) more")
+        }
+    }
+
+    if ($breakdown.HasMixedProdAndTests) {
+        $lines.Add('IMPORTANT: This diff modifies BOTH production/implementation code AND tests. Inspect the production file diffs carefully for bug fixes or logic changes—do NOT classify this as a pure "test" change or omit the production fix even if test files have more changed lines.')
+    }
+
+    return ($lines -join "`n")
+}
+
+function Sort-AiDiffByPriority {
+    <#
+    .SYNOPSIS
+        Reorders unified git diff sections so Production/implementation files appear
+        first, Other files second, and Test files last (preventing small bug fixes
+        from being truncated or drowned out behind large test additions).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)]
+        [string]$DiffText = ''
+    )
+
+    if ([string]::IsNullOrWhiteSpace($DiffText)) {
+        return $DiffText
+    }
+
+    $chunks = [regex]::Split($DiffText, '(?m)(?=^diff --git )')
+    $preamble = New-Object System.Collections.Generic.List[string]
+    $prodChunks = New-Object System.Collections.Generic.List[string]
+    $otherChunks = New-Object System.Collections.Generic.List[string]
+    $testChunks = New-Object System.Collections.Generic.List[string]
+
+    foreach ($chunk in $chunks) {
+        if ([string]::IsNullOrEmpty($chunk)) { continue }
+        if ($chunk -notmatch '^diff --git ') {
+            $preamble.Add($chunk)
+            continue
+        }
+
+        $filePath = ''
+        if ($chunk -match '^diff --git a/(.+?) b/([^\r\n]+)') {
+            $filePath = $Matches[2].Trim()
+        }
+
+        switch (Get-AiFileCategory -FilePath $filePath) {
+            'Production' { $prodChunks.Add($chunk) }
+            'Tests' { $testChunks.Add($chunk) }
+            default { $otherChunks.Add($chunk) }
+        }
+    }
+
+    $ordered = New-Object System.Collections.Generic.List[string]
+    foreach ($c in $preamble) { $ordered.Add($c) }
+    foreach ($c in $prodChunks) { $ordered.Add($c) }
+    foreach ($c in $otherChunks) { $ordered.Add($c) }
+    foreach ($c in $testChunks) { $ordered.Add($c) }
+
+    return ($ordered -join '')
 }
