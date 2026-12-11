@@ -388,4 +388,63 @@ public class PowerSystemDataTests
   }
 
   #endregion
+
+  #region PowerConsumerData
+
+  [Test]
+  public void ConsumerData_GetVariant_ReturnsExpectedBaseValues()
+  {
+    Assert.That(PowerConsumerData.GetVariant(PrefabNameHashes.Mechanism_Power_Consumer_Swivel),
+      Is.EqualTo(PowerConsumerData.PowerConsumerBaseValues.Swivel));
+    Assert.That(PowerConsumerData.GetVariant(PrefabNameHashes.Mechanism_Power_Consumer_LandVehicle),
+      Is.EqualTo(PowerConsumerData.PowerConsumerBaseValues.LandVehicleEngine));
+    Assert.That(PowerConsumerData.GetVariant(PrefabNameHashes.Mechanism_Power_Consumer_WaterVehicle),
+      Is.EqualTo(PowerConsumerData.PowerConsumerBaseValues.WaterVehicleEngine));
+    Assert.That(PowerConsumerData.GetVariant(0), Is.EqualTo(0f));
+
+    var prevLevel = Zolantris.Shared.LoggerProvider.ActiveLogLevel;
+    try
+    {
+      Zolantris.Shared.LoggerProvider.ActiveLogLevel = BepInEx.Logging.LogLevel.None;
+      Assert.That(PowerConsumerData.GetVariant(-999), Is.EqualTo(1f));
+    }
+    finally
+    {
+      Zolantris.Shared.LoggerProvider.ActiveLogLevel = prevLevel;
+    }
+  }
+
+  [Test]
+  public void ConsumerData_IntensityAndDemand_ComputesRequestedEnergy()
+  {
+    var consumer = new PowerConsumerData
+    {
+      PrefabHash = PrefabNameHashes.Mechanism_Power_Consumer_LandVehicle
+    };
+    consumer.UpdateBasePowerConsumption();
+    Assert.That(consumer.BasePowerConsumption, Is.EqualTo(PowerConsumerData.PowerConsumerBaseValues.LandVehicleEngine));
+    // Calling again with same PrefabHash is a no-op
+    consumer.UpdateBasePowerConsumption();
+
+    Assert.That(consumer.GetRequestedEnergy(2f), Is.EqualTo(0f)); // IsDemanding is false
+
+    consumer.SetDemandState(true);
+    Assert.That(consumer.PowerIntensityLevel, Is.EqualTo(PowerIntensityLevel.Low));
+    Assert.That(consumer.GetRequestedEnergy(2f), Is.EqualTo(2f).Within(0.001f));
+
+    consumer.SetPowerIntensity(PowerIntensityLevel.Low); // same level no-op
+    consumer.SetPowerIntensity(PowerIntensityLevel.Medium);
+    Assert.That(consumer.GetRequestedEnergy(2f), Is.EqualTo(4f).Within(0.001f));
+
+    consumer.SetPowerIntensity(PowerIntensityLevel.High);
+    Assert.That(consumer.GetRequestedEnergy(2f), Is.EqualTo(8f).Within(0.001f));
+
+    consumer.SetPowerIntensity(PowerIntensityLevel.None);
+    Assert.That(consumer.GetRequestedEnergy(2f), Is.EqualTo(0f).Within(0.001f));
+
+    Assert.That(PowerConsumerData.GetPowerIntensityFromPrefab((int)PowerIntensityLevel.None), Is.EqualTo(PowerIntensityLevel.Low));
+    Assert.That(PowerConsumerData.GetPowerIntensityFromPrefab((int)PowerIntensityLevel.High), Is.EqualTo(PowerIntensityLevel.High));
+  }
+
+  #endregion
 }

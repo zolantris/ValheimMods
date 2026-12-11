@@ -30,10 +30,60 @@
       private static bool _hasInitialized;
       private static readonly Dictionary<string, string> _callerCache = new();
       private static readonly Dictionary<string, float> _lastLogTimestamps = new();
+
+      public static Func<float> TimeProvider = () => Time.realtimeSinceStartup;
+      public static Action<LogLevel, string>? FallbackLogSink;
+      public static Func<string?> ConfigPathProvider = () => Paths.ConfigPath;
+
+      public static void ResetForTesting()
+      {
+        _hasInitialized = false;
+        Logger = null;
+        GlobalLogLevel = LogLevel.All;
+        ActiveLogLevel = LogLevel.All;
+        _callerCache.Clear();
+        _lastLogTimestamps.Clear();
+        TimeProvider = () => Time.realtimeSinceStartup;
+        FallbackLogSink = null;
+        ConfigPathProvider = () => Paths.ConfigPath;
+      }
+
       private static float GetTime()
       {
-        return Time.realtimeSinceStartup;
+        return TimeProvider();
         // Works in both client/server Unity
+      }
+
+      private static void EmitFallback(LogLevel level, string message)
+      {
+        if (FallbackLogSink != null)
+        {
+          FallbackLogSink(level, message);
+          return;
+        }
+
+        switch (level)
+        {
+          case LogLevel.Fatal:
+          case LogLevel.Error:
+            UnityEngine.Debug.LogError(message);
+            break;
+          case LogLevel.Warning:
+            UnityEngine.Debug.LogWarning(message);
+            break;
+          case LogLevel.Message:
+          case LogLevel.Info:
+            UnityEngine.Debug.Log(message);
+            break;
+          case LogLevel.Debug:
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            UnityEngine.Debug.Log("[DEBUG] " + message);
+#endif
+            break;
+          default:
+            UnityEngine.Debug.Log(message);
+            break;
+        }
       }
 
 
@@ -41,7 +91,7 @@
       {
         if (_hasInitialized)
         {
-          UnityEngine.Debug.LogWarning("LoggerProvider: Setup called more than once. Ignoring duplicate initialization.");
+          EmitFallback(LogLevel.Warning, "LoggerProvider: Setup called more than once. Ignoring duplicate initialization.");
           return;
         }
 
@@ -143,34 +193,12 @@
           }
           else
           {
-            // Properly map log levels to Unity log methods
-            switch (level)
-            {
-              case LogLevel.Fatal:
-              case LogLevel.Error:
-                UnityEngine.Debug.LogError(message);
-                break;
-              case LogLevel.Warning:
-                UnityEngine.Debug.LogWarning(message);
-                break;
-              case LogLevel.Message:
-              case LogLevel.Info:
-                UnityEngine.Debug.Log(message);
-                break;
-              case LogLevel.Debug:
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            UnityEngine.Debug.Log("[DEBUG] " + message);
-#endif
-                break;
-              default:
-                UnityEngine.Debug.Log(message);
-                break;
-            }
+            EmitFallback(level, message);
           }
         }
         catch (Exception e)
         {
-          UnityEngine.Debug.LogWarning($"LoggerProvider: Failed to log message. Exception: {e.Message}\nOriginalMessage: {message}");
+          EmitFallback(LogLevel.Warning, $"LoggerProvider: Failed to log message. Exception: {e.Message}\nOriginalMessage: {message}");
         }
       }
 
@@ -246,6 +274,7 @@
       public static void LogInfoDebounced(string key, string message, float debounceSeconds = 5f,
         [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
       {
+        if (!IsLevelEnabled(LogLevel.Info)) return;
         var compositeKey = $"INFO:{file}:{line}:{key}";
         if (ShouldDebounce(compositeKey, debounceSeconds)) return;
         SafeLog(LogLevel.Info, Format("Info", message, file, line));
@@ -268,24 +297,24 @@
       {
         try
         {
-          var configPath = Path.Combine(Paths.ConfigPath, "BepInEx.cfg");
+          var configDir = ConfigPathProvider();
+          if (string.IsNullOrEmpty(configDir)) return LogLevel.All;
+          var configPath = Path.Combine(configDir, "BepInEx.cfg");
           if (!File.Exists(configPath))
           {
             return LogLevel.All;
           }
 
-          var configFile = new ConfigFile(configPath, true);
-          if (configFile.TryGetEntry("Logging", "ConsoleDisplayedLevel", out ConfigEntry<string> consoleLevelEntry))
+          var configFile = new ConfigFile(configPath, false);
+          var consoleLevelEntry = configFile.Bind("Logging", "ConsoleDisplayedLevel", "All");
+          if (Enum.TryParse(consoleLevelEntry.Value, true, out LogLevel parsedLevel))
           {
-            if (Enum.TryParse(consoleLevelEntry.Value, true, out LogLevel parsedLevel))
-            {
-              return parsedLevel;
-            }
+            return parsedLevel;
           }
         }
         catch (Exception e)
         {
-          UnityEngine.Debug.LogWarning($"LoggerProvider: Failed to read BepInEx.cfg console level. Defaulting to All. Exception: {e.Message}");
+          EmitFallback(LogLevel.Warning, $"LoggerProvider: Failed to read BepInEx.cfg console level. Defaulting to All. Exception: {e.Message}");
         }
 
         return LogLevel.All;

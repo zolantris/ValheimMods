@@ -10,57 +10,206 @@ public class LoggerProviderTests
 {
   private ManualLogSource _source = null!;
   private List<(LogLevel Level, string Data)> _captured = null!;
-  private LogLevel _prevLevel;
+  private List<(LogLevel Level, string Data)> _fallback = null!;
+  private float _now;
 
   [SetUp]
   public void SetUp()
   {
-    _prevLevel = LoggerProvider.ActiveLogLevel;
+    LoggerProvider.ResetForTesting();
     _captured = new List<(LogLevel, string)>();
+    _fallback = new List<(LogLevel, string)>();
+    _now = 10f;
+    LoggerProvider.TimeProvider = () => _now;
+    LoggerProvider.FallbackLogSink = (lvl, msg) => _fallback.Add((lvl, msg));
+
     _source = new ManualLogSource("TestLogger");
     _source.LogEvent += (_, args) => _captured.Add((args.Level, args.Data?.ToString() ?? ""));
-
-    // Reset private static state for isolated test runs via reflection-free Setup when uninitialized,
-    // or ensure Logger is bound to our ManualLogSource.
-    LoggerProvider.ActiveLogLevel = LogLevel.All;
-    LoggerProvider.Setup(_source);
   }
 
   [TearDown]
   public void TearDown()
   {
-    LoggerProvider.ActiveLogLevel = _prevLevel;
     _source.Dispose();
+    LoggerProvider.ResetForTesting();
   }
 
   [Test]
-  public void LogMethods_EmitFormattedMessages_WhenLevelEnabled()
+  public void Setup_InitializesOnce_And_DuplicateSetupLogsFallbackWarning()
   {
-    // Note: if Setup was already called in an earlier test, this verifies SafeLog / level filtering
-    LoggerProvider.ActiveLogLevel = LogLevel.All;
-    LoggerProvider.LogError("err-msg");
-    LoggerProvider.LogWarning("warn-msg");
-    LoggerProvider.LogMessage("msg-msg");
-    LoggerProvider.LogInfo("info-msg");
-    LoggerProvider.LogDebug("debug-msg");
-    LoggerProvider.LogDev("dev-msg");
+    LoggerProvider.Setup(_source);
+    Assert.That(_captured, Has.Count.EqualTo(1));
+    Assert.That(_captured[0].Data, Does.Contain("Logger initialized"));
 
-    Assert.That(_captured.Count, Is.GreaterThanOrEqualTo(0));
+    var fallbackBefore = _fallback.Count;
+    LoggerProvider.Setup(_source);
+    Assert.That(_fallback.Count, Is.EqualTo(fallbackBefore + 1));
+    Assert.That(_fallback[^1].Level, Is.EqualTo(LogLevel.Warning));
+    Assert.That(_fallback[^1].Data, Does.Contain("Setup called more than once"));
   }
 
   [Test]
-  public void LogMethods_SuppressMessages_WhenLevelNone()
+  public void LogMethods_EmitToManualLogSource_WhenInitialized()
   {
+    LoggerProvider.Setup(_source);
+    _captured.Clear();
+
+    LoggerProvider.LogError("err");
+    LoggerProvider.LogWarning("warn");
+    LoggerProvider.LogMessage("msg");
+    LoggerProvider.LogInfo("info");
+    LoggerProvider.LogDebug("dbg");
+    LoggerProvider.LogDev("dev");
+
+    Assert.That(_captured, Has.Count.GreaterThanOrEqualTo(5));
+    Assert.That(_captured[0].Level, Is.EqualTo(LogLevel.Error));
+    Assert.That(_captured[0].Data, Does.Contain("err"));
+    Assert.That(_captured[1].Level, Is.EqualTo(LogLevel.Warning));
+    Assert.That(_captured[2].Level, Is.EqualTo(LogLevel.Message));
+    Assert.That(_captured[3].Level, Is.EqualTo(LogLevel.Info));
+    Assert.That(_captured[4].Level, Is.EqualTo(LogLevel.Debug));
+  }
+
+  [Test]
+  public void LogMethods_UseFallbackSink_WhenNotInitialized()
+  {
+    LoggerProvider.LogError("fallback-err");
+    LoggerProvider.LogWarning("fallback-warn");
+    LoggerProvider.LogInfo("fallback-info");
+
+    Assert.That(_fallback, Has.Count.EqualTo(3));
+    Assert.That(_fallback[0].Level, Is.EqualTo(LogLevel.Error));
+    Assert.That(_fallback[1].Level, Is.EqualTo(LogLevel.Warning));
+    Assert.That(_fallback[2].Level, Is.EqualTo(LogLevel.Info));
+  }
+
+  [Test]
+  public void LogMethods_RespectActiveLogLevelFiltering()
+  {
+    LoggerProvider.Setup(_source);
+    _captured.Clear();
+
     LoggerProvider.ActiveLogLevel = LogLevel.None;
-    var before = _captured.Count;
+    LoggerProvider.LogError("no");
+    LoggerProvider.LogWarning("no");
+    LoggerProvider.LogMessage("no");
+    LoggerProvider.LogInfo("no");
+    LoggerProvider.LogDebug("no");
+    LoggerProvider.LogDev("no");
+    LoggerProvider.LogInfoDebounced("key", "no");
+    Assert.That(_captured, Is.Empty);
 
-    LoggerProvider.LogError("suppressed-err");
-    LoggerProvider.LogWarning("suppressed-warn");
-    LoggerProvider.LogMessage("suppressed-msg");
-    LoggerProvider.LogInfo("suppressed-info");
-    LoggerProvider.LogDebug("suppressed-debug");
-    LoggerProvider.LogDev("suppressed-dev");
+    LoggerProvider.ActiveLogLevel = LogLevel.Warning;
+    LoggerProvider.LogError("yes-err");
+    LoggerProvider.LogWarning("yes-warn");
+    LoggerProvider.LogInfo("no-info");
+    Assert.That(_captured, Has.Count.EqualTo(2));
+  }
 
-    Assert.That(_captured.Count, Is.EqualTo(before));
+  [Test]
+  public void DebouncedLogs_SuppressWithinWindow_And_EmitAfterWindow()
+  {
+    LoggerProvider.Setup(_source);
+    _captured.Clear();
+
+    void CallAllDebounced()
+    {
+      LoggerProvider.LogDevDebounced("d1", 5f);
+      LoggerProvider.LogDebugDebounced("d2", 5f);
+      LoggerProvider.LogInfoDebounced("i1", 5f);
+      LoggerProvider.LogInfoDebounced("k1", "i2", 5f);
+    }
+
+    CallAllDebounced();
+    Assert.That(_captured, Has.Count.EqualTo(4));
+
+    // Within 5s window -> suppressed
+    _now += 2f;
+    CallAllDebounced();
+    Assert.That(_captured, Has.Count.EqualTo(4));
+
+    // Past 5s window -> emitted again
+    _now += 4f;
+    CallAllDebounced();
+    Assert.That(_captured, Has.Count.EqualTo(8));
+  }
+
+  private class GenericCaller<T>
+  {
+    public void Emit() => LoggerProvider.LogInfo("from-generic");
+  }
+
+  [Test]
+  public void Format_HandlesGenericDeclaringType_And_CachesCaller()
+  {
+    LoggerProvider.Setup(_source);
+    _captured.Clear();
+
+    var caller = new GenericCaller<int>();
+    caller.Emit();
+    caller.Emit();
+
+    Assert.That(_captured, Has.Count.EqualTo(2));
+    Assert.That(_captured[0].Data, Does.Contain("GenericCaller<T>"));
+    Assert.That(_captured[1].Data, Does.Contain("GenericCaller<T>"));
+  }
+
+  [Test]
+  public void SafeLog_CatchesSinkException_And_EmitsFallbackWarning()
+  {
+    _source.LogEvent += (_, _) => throw new System.InvalidOperationException("sink failure");
+    LoggerProvider.Setup(_source);
+    _fallback.Clear();
+
+    LoggerProvider.LogError("trigger-exception");
+
+    Assert.That(_fallback, Is.Not.Empty);
+    Assert.That(_fallback[^1].Level, Is.EqualTo(LogLevel.Warning));
+    Assert.That(_fallback[^1].Data, Does.Contain("Failed to log message"));
+  }
+
+  [Test]
+  public void Setup_ReadsBepInExCfgConsoleLogLevel_WhenPresent()
+  {
+    var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vv-logger-test-" + System.Guid.NewGuid().ToString("N"));
+    System.IO.Directory.CreateDirectory(tempDir);
+    try
+    {
+      LoggerProvider.ConfigPathProvider = () => tempDir;
+
+      // Missing BepInEx.cfg defaults to LogLevel.All
+      LoggerProvider.Setup(null);
+      LoggerProvider.ResetForTesting();
+      LoggerProvider.FallbackLogSink = (lvl, msg) => _fallback.Add((lvl, msg));
+      LoggerProvider.ConfigPathProvider = () => tempDir;
+
+      // Valid BepInEx.cfg sets GlobalLogLevel to Warning
+      System.IO.File.WriteAllText(
+        System.IO.Path.Combine(tempDir, "BepInEx.cfg"),
+        "[Logging]\nConsoleDisplayedLevel = Warning\n");
+
+      LoggerProvider.Setup(_source);
+      _captured.Clear();
+
+      LoggerProvider.LogError("allowed-err");
+      LoggerProvider.LogInfo("blocked-by-global-level");
+      Assert.That(_captured, Has.Count.EqualTo(1));
+      Assert.That(_captured[0].Data, Does.Contain("allowed-err"));
+    }
+    finally
+    {
+      if (System.IO.Directory.Exists(tempDir))
+        System.IO.Directory.Delete(tempDir, true);
+    }
+  }
+
+  [Test]
+  public void Setup_HandlesConfigPathException_And_DefaultsToAll()
+  {
+    LoggerProvider.ConfigPathProvider = () => throw new System.InvalidOperationException("config error");
+    LoggerProvider.Setup(_source);
+
+    Assert.That(_fallback, Is.Not.Empty);
+    Assert.That(_fallback[^1].Data, Does.Contain("Failed to read BepInEx.cfg"));
   }
 }

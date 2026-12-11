@@ -3,7 +3,7 @@ using NUnit.Framework;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Modules;
 
-namespace ValheimVehicles.Tests.Math;
+namespace ValheimVehicles.Tests.MathHelpers;
 
 [TestFixture]
 public class MathXTests
