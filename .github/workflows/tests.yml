@@ -1,0 +1,46 @@
+name: Tests & Coverage Gate
+
+on:
+  push:
+    branches: [ "main", "develop" ]
+  pull_request:
+    branches: [ "main", "develop" ]
+  workflow_dispatch:
+
+jobs:
+  test-and-coverage:
+    name: C# Unit Tests & Changed-File Coverage Gate
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository and submodules
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          token: ${{ secrets.REPO_TOKEN }}
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0"
+
+      - name: Verify Coverage Gate Script
+        shell: pwsh
+        run: ./scripts/tests/test-coverage-gate.ps1
+
+      - name: Run Centralized NUnit Tests & Coverage Gate
+        shell: pwsh
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          $baseRefArg = if ($env:BASE_REF) { "origin/$env:BASE_REF" } else { "HEAD~1" }
+          ./scripts/test-mods.ps1 -Configuration Release -CoverageDetails -BaseRef $baseRefArg -ManagedDataPath "${{ github.workspace }}\libs"
+
+      - name: Upload Coverage Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura-coverage
+          path: tests/.results/**/coverage.cobertura.xml
+          if-no-files-found: ignore

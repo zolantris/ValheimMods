@@ -1,0 +1,44 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);TEST</DefineConstants>
+    <IsPackable>false</IsPackable>
+    <PreserveCompilationContext>true</PreserveCompilationContext>
+    <Configurations>Debug;Release</Configurations>
+    <Platforms>AnyCPU</Platforms>
+    <RepoRoot Condition="'$(RepoRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</RepoRoot>
+    <SolutionDir Condition="'$(SolutionDir)' == ''">$(RepoRoot)\</SolutionDir>
+    <ManagedDataPath Condition="'$(ManagedDataPath)' == ''">$(RepoRoot)\libs</ManagedDataPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.CoreModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.PhysicsModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.PhysicsModule.dll</HintPath>
+    </Reference>
+    <Reference Include="assembly_valheim">
+      <HintPath>$(ManagedDataPath)\assembly_valheim.dll</HintPath>
+    </Reference>
+    <Reference Include="BepInEx">
+      <HintPath>$(ManagedDataPath)\BepInEx.dll</HintPath>
+    </Reference>
+    <Reference Include="Jotunn">
+      <HintPath>$(ManagedDataPath)\Jotunn.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IsTestProject)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)ValheimMods.TestKit\TestAssemblyBootstrap.cs"
+             Link="TestAssemblyBootstrap.cs" />
+  </ItemGroup>
+
+  <Target Name="RequireUnityCoreModule" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(ManagedDataPath)\UnityEngine.CoreModule.dll')"
+           Text="UnityEngine.CoreModule.dll was not found at '$(ManagedDataPath)'. Initialize the libs submodule ('git submodule update --init --recursive') or pass -p:ManagedDataPath=&lt;path&gt;." />
+  </Target>
+</Project>

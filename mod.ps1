@@ -130,6 +130,10 @@ Usage:
 Commands:
   list                 List mods in src/, versions, ModSync targets, and Nexus config status (aliases: ls, status)
                        Options: -All (include non-mod/library folders under src/)
+  test         [proj]  Run centralized NUnit tests with Coverlet coverage & changed-file coverage gate (aliases: t, tests)
+                       Options: -Filter <expr>, -Configuration <Debug|Release>, -ChangedOnly, -BaseRef <ref>,
+                                -MinCoverage <pct>, -TargetCoverage <pct>, -EnforceGlobal, -CoverageDetails,
+                                -FileFilter <name>, -IncludeZero, -ShowBuildWarnings, -NoCoverage, -NoRestore, -ManagedDataPath <dir>
   build        <mod>   Compile mod & build release archive(s) via ModSync (aliases: b, archive)
                        Options: -Bump <patch|minor|major>, -Version <ver>, -Channel <ch>,
                                 -BuildType <All|Nexus|Thunderstore>, -Target <modSyncTarget>,
@@ -144,9 +148,10 @@ Commands:
   release      <mod>   Update changelog, build ModSync archive(s), tag, & publish GitHub Release via gh CLI (aliases: r, publish)
                        Options: -Bump <patch|minor|major>, -Version <ver>, -Channel <ch>,
                                 --dry-run (-DryRun), --force-update (-ForceUpdate), -SkipBuild, -SkipCompile
-  thunderstore <mod>   Build & publish a mod archive directly to Thunderstore API (aliases: ts, publish-thunderstore)
+  thunderstore <mod>   Build & publish a mod archive to Thunderstore via tcli (aliases: ts, publish-thunderstore)
                        Options: --dry-run (-DryRun), -SkipBuild, -SkipCompile, -Version <ver>, -Channel <ch>,
-                                -Namespace <team>, -Categories <slugs>, -ArchivePath <zip>, -Nsfw, -Token <tok>
+                                -Namespace / -Team <team>, -PackageName <name>, -Repository <url>, -Communities <slugs>,
+                                -Categories <slugs>, -ArchivePath <zip>, -ConfigPath <toml>, -Nsfw, -AutoInstallTcli, -Token <tok>
   nexus        <mod>   Build & publish a mod archive to Nexus Mods via Upload API v3 (ValheimRAFT; aliases: publish-nexus, nm)
                        Options: --dry-run (-DryRun), -SkipBuild, -SkipCompile, -DescriptionOnly, -NoSyncDescription,
                                 -NoSyncChangelog, -Version, -Channel, -Category, -ArchivePath,
@@ -164,6 +169,8 @@ Commands:
 
 Examples:
   .\mod.ps1 list
+  .\mod.ps1 test
+  .\mod.ps1 test -CoverageDetails -BaseRef origin/main
   .\mod.ps1 build ValheimRAFT
   .\mod.ps1 build ValheimRAFT -Bump patch
   .\mod.ps1 deploy ValheimRAFT -Scope client
@@ -342,8 +349,8 @@ switch ($cmd) {
 
     { $_ -in @("thunderstore", "ts", "publish-thunderstore") } {
         $parsed = Parse-CliArgs -RawArgs $RemainingArgs `
-            -SwitchNames @("DryRun", "SkipBuild", "SkipCompile", "Nsfw", "Verbose", "Debug") `
-            -PassThroughFlags @("--dry-run", "-dry-run", "--skip-build", "--skip-compile")
+            -SwitchNames @("DryRun", "SkipBuild", "SkipCompile", "Nsfw", "AutoInstallTcli", "Verbose", "Debug") `
+            -PassThroughFlags @("--dry-run", "-dry-run", "--skip-build", "--skip-compile", "--yes", "-y")
         $params = $parsed.Named
         if (-not $params.ContainsKey("ModFolder")) {
             if ($parsed.Positional.Count -lt 1) {
@@ -415,6 +422,18 @@ switch ($cmd) {
         } else {
             & (Join-Path $scriptsDir "create-pr.ps1")
         }
+        return
+    }
+
+    { $_ -in @("test", "tests", "t") } {
+        $parsed = Parse-CliArgs -RawArgs $RemainingArgs -SwitchNames @(
+            "ChangedOnly", "EnforceGlobal", "CoverageDetails", "IncludeZero", "ShowBuildWarnings", "NoCoverage", "NoRestore", "Verbose", "Debug"
+        )
+        $params = $parsed.Named
+        if (-not $params.ContainsKey("Project") -and $parsed.Positional.Count -gt 0) {
+            $params["Project"] = [string]$parsed.Positional[0]
+        }
+        & (Join-Path $scriptsDir "test-mods.ps1") @params
         return
     }
 

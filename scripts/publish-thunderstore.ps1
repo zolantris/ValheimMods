@@ -1,25 +1,238 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true, Position = 0)]
+    [Parameter(Position = 0)]
     [string]$ModFolder,
     [string]$Version,
     [string]$Channel,
+    [Alias("Team")]
     [string]$Namespace,
+    [string]$PackageName,
+    [string]$Repository,
     [string[]]$Communities,
     [string[]]$Categories,
     [string]$Token,
     [string]$ArchivePath,
-    [string]$UploadUuid,
+    [string]$ConfigPath,
     [switch]$Nsfw,
     [switch]$SkipBuild,
     [switch]$SkipCompile,
+    [switch]$AutoInstallTcli,
     [switch]$DryRun,
+    [switch]$ImportFunctionsOnly,
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$ExtraArgs
 )
 
 $ErrorActionPreference = "Stop"
+
+function Resolve-ThunderstoreManifestPath {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$ModRoot,
+        [bool]$IsBeta = $false
+    )
+
+    if ($IsBeta) {
+        $betaManifest = Join-Path (Join-Path $ModRoot "ThunderstoreBeta") "manifest.json"
+        if (Test-Path -LiteralPath $betaManifest -PathType Leaf) {
+            return $betaManifest
+        }
+    }
+
+    $stableManifest = Join-Path (Join-Path $ModRoot "Thunderstore") "manifest.json"
+    if (Test-Path -LiteralPath $stableManifest -PathType Leaf) {
+        return $stableManifest
+    }
+
+    return $null
+}
+
+function Read-ThunderstoreManifest {
+    param(
+        [string]$ManifestPath
+    )
+
+    if ([string]::IsNullOrWhiteSpace($ManifestPath) -or -not (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
+        return $null
+    }
+
+    return (Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json)
+}
+
+function Escape-TomlString {
+    param([AllowNull()][string]$Value)
+    if ($null -eq $Value) { return "" }
+    $escaped = $Value.Replace('\', '\\').Replace('"', '\"').Replace("`r", "").Replace("`n", '\n')
+    return $escaped
+}
+
+function Resolve-ThunderstorePublishConfig {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$FallbackModName,
+        [Parameter(Mandatory = $true)]
+        [string]$VersionNumber,
+        $Manifest = $null,
+        $TsConfig = $null,
+        [string]$NamespaceOverride = $null,
+        [string]$PackageNameOverride = $null,
+        [string]$RepositoryOverride = $null,
+        [string[]]$CommunitiesOverride = $null,
+        [string[]]$CategoriesOverride = $null,
+        [switch]$NsfwOverride,
+        [string]$EnvNamespace = $null,
+        [string]$EnvRepository = $null
+    )
+
+    $effNamespace = if (-not [string]::IsNullOrWhiteSpace($NamespaceOverride)) {
+        $NamespaceOverride.Trim()
+    } elseif (-not [string]::IsNullOrWhiteSpace($EnvNamespace)) {
+        $EnvNamespace.Trim()
+    } elseif ($TsConfig -and -not [string]::IsNullOrWhiteSpace([string]$TsConfig.namespace)) {
+        ([string]$TsConfig.namespace).Trim()
+    } else {
+        "zolantris"
+    }
+
+    $effPackageName = if (-not [string]::IsNullOrWhiteSpace($PackageNameOverride)) {
+        $PackageNameOverride.Trim()
+    } elseif ($Manifest -and -not [string]::IsNullOrWhiteSpace([string]$Manifest.name)) {
+        ([string]$Manifest.name).Trim()
+    } else {
+        $FallbackModName.Trim()
+    }
+
+    $effVersion = if (-not [string]::IsNullOrWhiteSpace($VersionNumber)) {
+        $VersionNumber.Trim()
+    } elseif ($Manifest -and -not [string]::IsNullOrWhiteSpace([string]$Manifest.version_number)) {
+        ([string]$Manifest.version_number).Trim()
+    } else {
+        "1.0.0"
+    }
+
+    $effDescription = if ($Manifest -and -not [string]::IsNullOrWhiteSpace([string]$Manifest.description)) {
+        ([string]$Manifest.description).Trim()
+    } else {
+        "$effPackageName mod for Valheim."
+    }
+
+    $effWebsiteUrl = if ($Manifest -and -not [string]::IsNullOrWhiteSpace([string]$Manifest.website_url)) {
+        ([string]$Manifest.website_url).Trim()
+    } else {
+        "https://github.com/zolantris/ValheimMods"
+    }
+
+    $effRepository = if (-not [string]::IsNullOrWhiteSpace($RepositoryOverride)) {
+        $RepositoryOverride.Trim().TrimEnd('/')
+    } elseif (-not [string]::IsNullOrWhiteSpace($EnvRepository)) {
+        $EnvRepository.Trim().TrimEnd('/')
+    } elseif ($TsConfig -and -not [string]::IsNullOrWhiteSpace([string]$TsConfig.repository)) {
+        ([string]$TsConfig.repository).Trim().TrimEnd('/')
+    } else {
+        "https://thunderstore.io"
+    }
+
+    [string[]]$effCommunities = if ($CommunitiesOverride -and $CommunitiesOverride.Count -gt 0) {
+        @($CommunitiesOverride | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    } elseif ($TsConfig -and $TsConfig.communities) {
+        @($TsConfig.communities | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    } else {
+        @("valheim")
+    }
+
+    [string[]]$effCategories = if ($CategoriesOverride -and $CategoriesOverride.Count -gt 0) {
+        @($CategoriesOverride | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    } elseif ($TsConfig -and $TsConfig.categories) {
+        @($TsConfig.categories | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    } else {
+        @("mods")
+    }
+
+    $hasNsfw = if ($NsfwOverride) {
+        $true
+    } elseif ($TsConfig -and $null -ne $TsConfig.hasNsfwContent) {
+        [bool]$TsConfig.hasNsfwContent
+    } else {
+        $false
+    }
+
+    $dependencies = [ordered]@{}
+    if ($Manifest -and $Manifest.dependencies) {
+        foreach ($dep in @($Manifest.dependencies)) {
+            $depStr = ([string]$dep).Trim()
+            if ([string]::IsNullOrWhiteSpace($depStr)) { continue }
+            $lastDash = $depStr.LastIndexOf('-')
+            if ($lastDash -gt 0 -and $lastDash -lt ($depStr.Length - 1)) {
+                $depKey = $depStr.Substring(0, $lastDash)
+                $depVer = $depStr.Substring($lastDash + 1)
+                $dependencies[$depKey] = $depVer
+            }
+        }
+    }
+
+    return [PSCustomObject]@{
+        Namespace           = $effNamespace
+        PackageName         = $effPackageName
+        VersionNumber       = $effVersion
+        Description         = $effDescription
+        WebsiteUrl          = $effWebsiteUrl
+        Repository          = $effRepository
+        Communities         = $effCommunities
+        Categories          = $effCategories
+        ContainsNsfwContent = $hasNsfw
+        Dependencies        = $dependencies
+    }
+}
+
+function ConvertTo-ThunderstoreToml {
+    param(
+        [Parameter(Mandatory = $true)]
+        $Config
+    )
+
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add('[config]')
+    $lines.Add('schemaVersion = "0.0.1"')
+    $lines.Add('')
+    $lines.Add('[package]')
+    $lines.Add("namespace = `"$(Escape-TomlString $Config.Namespace)`"")
+    $lines.Add("name = `"$(Escape-TomlString $Config.PackageName)`"")
+    $lines.Add("versionNumber = `"$(Escape-TomlString $Config.VersionNumber)`"")
+    $lines.Add("description = `"$(Escape-TomlString $Config.Description)`"")
+    $lines.Add("websiteUrl = `"$(Escape-TomlString $Config.WebsiteUrl)`"")
+    $lines.Add("containsNsfwContent = $(if ($Config.ContainsNsfwContent) { 'true' } else { 'false' })")
+    $lines.Add('')
+    $lines.Add('[package.dependencies]')
+    if ($Config.Dependencies -and $Config.Dependencies.Count -gt 0) {
+        foreach ($key in $Config.Dependencies.Keys) {
+            $lines.Add("`"$(Escape-TomlString $key)`" = `"$(Escape-TomlString $Config.Dependencies[$key])`"")
+        }
+    }
+    $lines.Add('')
+    $lines.Add('[publish]')
+    $lines.Add("repository = `"$(Escape-TomlString $Config.Repository)`"")
+    $commList = (@($Config.Communities | ForEach-Object { "`"$(Escape-TomlString $_)`"" })) -join ', '
+    $lines.Add("communities = [ $commList ]")
+    $lines.Add('')
+    $lines.Add('[publish.categories]')
+    $catList = (@($Config.Categories | ForEach-Object { "`"$(Escape-TomlString $_)`"" })) -join ', '
+    foreach ($c in $Config.Communities) {
+        $lines.Add("`"$(Escape-TomlString $c)`" = [ $catList ]")
+    }
+
+    return ($lines -join "`n") + "`n"
+}
+
+if ($ImportFunctionsOnly) {
+    return
+}
+
+if ([string]::IsNullOrWhiteSpace($ModFolder)) {
+    throw "ModFolder is required. Example: .\mod.ps1 thunderstore ValheimRAFT --dry-run"
+}
+
 . (Join-Path $PSScriptRoot "mod-common.ps1")
+. (Join-Path $PSScriptRoot "install-tcli.ps1") -ImportFunctionsOnly
 
 if ($ExtraArgs) {
     foreach ($arg in $ExtraArgs) {
@@ -28,6 +241,8 @@ if ($ExtraArgs) {
             "-dry-run"       { $DryRun = $true }
             "--skip-build"   { $SkipBuild = $true }
             "--skip-compile" { $SkipCompile = $true }
+            "--yes"          { $AutoInstallTcli = $true }
+            "-y"             { $AutoInstallTcli = $true }
             default          { throw "Unknown argument: '$arg'" }
         }
     }
@@ -40,7 +255,15 @@ $modSyncCfg = Get-ModSyncConfig -RepoRoot $repoRoot
 $modRoot = $mod.ModRoot
 $modName = $mod.ModName
 
-# Read optional src/<Mod>/thunderstore.json
+# Resolve version and channel
+$effVersion = if (-not [string]::IsNullOrWhiteSpace($Version)) { $Version.Trim() } else { $mod.Version }
+$effChannel = if (-not [string]::IsNullOrWhiteSpace($Channel)) { $Channel.Trim() } else { $mod.Channel }
+$sv = Parse-SemVer $effVersion
+$baseVer = if ($sv) { $sv.Base } else { $effVersion }
+$isBeta = ($effChannel -and $effChannel.ToLowerInvariant() -ne "stable")
+$fullVersion = if ($isBeta) { "$baseVer-$effChannel" } else { $baseVer }
+
+# Read optional src/<Mod>/thunderstore.json and Thunderstore/manifest.json
 $tsConfigPath = Join-Path $modRoot "thunderstore.json"
 $tsCfg = if (Test-Path -LiteralPath $tsConfigPath -PathType Leaf) {
     Get-Content -LiteralPath $tsConfigPath -Raw | ConvertFrom-Json
@@ -48,66 +271,47 @@ $tsCfg = if (Test-Path -LiteralPath $tsConfigPath -PathType Leaf) {
     $null
 }
 
-$apiBaseUrl = if ($tsCfg -and $tsCfg.apiBaseUrl) {
-    ([string]$tsCfg.apiBaseUrl).TrimEnd('/')
+$manifestPath = Resolve-ThunderstoreManifestPath -ModRoot $modRoot -IsBeta:$isBeta
+$manifest = Read-ThunderstoreManifest -ManifestPath $manifestPath
+
+$envNamespace = if (-not [string]::IsNullOrWhiteSpace($env:THUNDERSTORE_NAMESPACE)) {
+    $env:THUNDERSTORE_NAMESPACE
+} elseif (-not [string]::IsNullOrWhiteSpace($env:TCLI_PACKAGE_NAMESPACE)) {
+    $env:TCLI_PACKAGE_NAMESPACE
 } else {
-    "https://thunderstore.io/api/experimental"
+    $null
 }
 
-$effNamespace = if (-not [string]::IsNullOrWhiteSpace($Namespace)) {
-    $Namespace.Trim()
-} elseif ($tsCfg -and $tsCfg.namespace) {
-    ([string]$tsCfg.namespace).Trim()
-} else {
-    "zolantris"
-}
-
-[string[]]$effCommunities = if ($Communities -and $Communities.Count -gt 0) {
-    @($Communities | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-} elseif ($tsCfg -and $tsCfg.communities) {
-    @($tsCfg.communities | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
-} else {
-    @("valheim")
-}
-
-[string[]]$effCategories = if ($Categories -and $Categories.Count -gt 0) {
-    @($Categories | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-} elseif ($tsCfg -and $tsCfg.categories) {
-    @($tsCfg.categories | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
-} else {
-    @("mods")
-}
-
-$hasNsfw = if ($Nsfw) {
-    $true
-} elseif ($tsCfg -and $null -ne $tsCfg.hasNsfwContent) {
-    [bool]$tsCfg.hasNsfwContent
-} else {
-    $false
-}
+$publishCfg = Resolve-ThunderstorePublishConfig `
+    -FallbackModName $modName `
+    -VersionNumber $baseVer `
+    -Manifest $manifest `
+    -TsConfig $tsCfg `
+    -NamespaceOverride $Namespace `
+    -PackageNameOverride $PackageName `
+    -RepositoryOverride $Repository `
+    -CommunitiesOverride $Communities `
+    -CategoriesOverride $Categories `
+    -NsfwOverride:$Nsfw `
+    -EnvNamespace $envNamespace `
+    -EnvRepository $env:THUNDERSTORE_REPOSITORY
 
 # Resolve API token (never stored in thunderstore.json)
 $resolvedToken = if (-not [string]::IsNullOrWhiteSpace($Token)) {
     $Token.Trim()
-} elseif (-not [string]::IsNullOrWhiteSpace($env:THUNDERSTORE_TOKEN)) {
-    $env:THUNDERSTORE_TOKEN.Trim()
 } elseif (-not [string]::IsNullOrWhiteSpace($env:TCLI_AUTH_TOKEN)) {
     $env:TCLI_AUTH_TOKEN.Trim()
+} elseif (-not [string]::IsNullOrWhiteSpace($env:THUNDERSTORE_TOKEN)) {
+    $env:THUNDERSTORE_TOKEN.Trim()
+} elseif (-not [string]::IsNullOrWhiteSpace($env:TS_TOKEN)) {
+    $env:TS_TOKEN.Trim()
 } else {
     $null
 }
 
 if (-not $DryRun -and [string]::IsNullOrWhiteSpace($resolvedToken)) {
-    throw "Thunderstore API token is required. Set `$env:THUNDERSTORE_TOKEN (or `$env:TCLI_AUTH_TOKEN) or pass -Token '<token>'."
+    throw "Thunderstore API token is required. Set `$env:TCLI_AUTH_TOKEN, `$env:THUNDERSTORE_TOKEN, `$env:TS_TOKEN, or pass -Token '<token>'."
 }
-
-# Resolve version from mod props / csproj / manifest
-$effVersion = if (-not [string]::IsNullOrWhiteSpace($Version)) { $Version.Trim() } else { $mod.Version }
-$effChannel = if (-not [string]::IsNullOrWhiteSpace($Channel)) { $Channel.Trim() } else { $mod.Channel }
-$sv = Parse-SemVer $effVersion
-$baseVer = if ($sv) { $sv.Base } else { $effVersion }
-$isBeta = ($effChannel -and $effChannel.ToLowerInvariant() -ne "stable")
-$fullVersion = if ($isBeta) { "$baseVer-$effChannel" } else { $baseVer }
 
 # Resolve Thunderstore archiveTarget from modSync.json5
 $zipPath = $ArchivePath
@@ -126,20 +330,12 @@ if ([string]::IsNullOrWhiteSpace($zipPath)) {
         $selectedArchiveTarget = $candidates[0]
         $zipPath = Get-ExpectedArchivePath -ArchiveTarget $selectedArchiveTarget -Version $fullVersion -RepoRoot $repoRoot -ModSyncCfg $modSyncCfg
     } else {
-        $zipPath = Join-Path $repoRoot "mod-releases\versions\$modName-$fullVersion-Thunderstore.zip"
+        $zipPath = Join-Path $repoRoot "mod-releases\versions\$($publishCfg.PackageName)-$fullVersion-Thunderstore.zip"
     }
 }
 
-$packageName = if ($selectedArchiveTarget -and $selectedArchiveTarget.ReleaseName) {
-    $selectedArchiveTarget.ReleaseName
-} else {
-    $modName
-}
-
-$reuseUpload = -not [string]::IsNullOrWhiteSpace($UploadUuid)
-
 # Optionally update changelog and build Thunderstore archive via ModSync
-if (-not $SkipBuild -and -not $reuseUpload) {
+if (-not $SkipBuild) {
     $changelogScript = Join-Path $PSScriptRoot "update-changelog.ps1"
     if ($DryRun) {
         Write-Host "[DRY-RUN] Would run update-changelog.ps1 -ModFolder '$($mod.Folder)' -Version '$fullVersion'" -ForegroundColor DarkCyan
@@ -167,152 +363,69 @@ if (-not $SkipBuild -and -not $reuseUpload) {
 }
 
 $zipExists = Test-Path -LiteralPath $zipPath -PathType Leaf
-if (-not $DryRun -and -not $reuseUpload -and -not $zipExists) {
+if (-not $DryRun -and -not $zipExists) {
     throw "Thunderstore archive not found at '$zipPath'. Run build-mod.ps1 first or omit -SkipBuild."
 }
 
 $zipSize = if ($zipExists) { (Get-Item -LiteralPath $zipPath).Length } else { 0 }
-$zipFileName = Split-Path -Leaf $zipPath
-
-$communityCategories = @{}
-foreach ($c in $effCommunities) {
-    $communityCategories[$c] = $effCategories
-}
-
-$packagePageUrl = "https://thunderstore.io/c/$($effCommunities[0])/p/$effNamespace/$packageName/"
+$packagePageUrl = "$($publishCfg.Repository)/c/$($publishCfg.Communities[0])/p/$($publishCfg.Namespace)/$($publishCfg.PackageName)/"
+$generatedToml = ConvertTo-ThunderstoreToml -Config $publishCfg
+$tcliPath = Find-TcliCommand
 
 if ($DryRun) {
     Write-Host "`n================ [DRY-RUN THUNDERSTORE PREVIEW] ================" -ForegroundColor Cyan
     Write-Host "Mod Folder         : $($mod.RelPath) ($modName)"
-    Write-Host "Namespace/Package  : $effNamespace/$packageName"
-    Write-Host "Communities        : $($effCommunities -join ', ')"
-    Write-Host "Categories         : $($effCategories -join ', ')"
-    Write-Host "Version            : $fullVersion (manifest semver: $baseVer, channel: $effChannel)"
-    Write-Host "NSFW               : $hasNsfw"
-    Write-Host "Config File        : $(if ($tsCfg) { $tsConfigPath } else { '<defaults - optional thunderstore.json not present>' })"
-    Write-Host "API Token          : $(if ($resolvedToken) { '<set>' } else { '<not set - set $env:THUNDERSTORE_TOKEN for live publish>' })"
+    Write-Host "Manifest           : $(if ($manifestPath) { $manifestPath } else { '<not found - using fallback>' })"
+    Write-Host "Namespace/Package  : $($publishCfg.Namespace)/$($publishCfg.PackageName)"
+    Write-Host "Repository         : $($publishCfg.Repository)"
+    Write-Host "Communities        : $($publishCfg.Communities -join ', ')"
+    Write-Host "Categories         : $($publishCfg.Categories -join ', ')"
+    Write-Host "Version            : $fullVersion (manifest semver: $($publishCfg.VersionNumber), channel: $effChannel)"
+    Write-Host "NSFW               : $($publishCfg.ContainsNsfwContent)"
+    Write-Host "Config File        : $(if ($ConfigPath) { $ConfigPath } elseif ($tsCfg) { $tsConfigPath } else { '<defaults - optional thunderstore.json not present>' })"
+    Write-Host "tcli               : $(if ($tcliPath) { $tcliPath } else { '<not installed - will prompt to install on live publish>' })"
+    Write-Host "API Token          : $(if ($resolvedToken) { '<set>' } else { '<not set - set $env:TCLI_AUTH_TOKEN / $env:THUNDERSTORE_TOKEN / $env:TS_TOKEN>' })"
     Write-Host "Archive Target     : $(if ($selectedArchiveTarget) { $selectedArchiveTarget.Name } else { '<custom>' })"
     Write-Host "Archive Path       : $zipPath (Exists: $zipExists, Size: $([math]::Round($zipSize / 1KB, 1)) KB)"
     Write-Host "Package URL        : $packagePageUrl"
+    if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
+        Write-Host "--- Generated thunderstore.toml ---" -ForegroundColor DarkGray
+        Write-Host $generatedToml.TrimEnd() -ForegroundColor DarkGray
+    }
     Write-Host "================================================================`n" -ForegroundColor Cyan
     return
 }
 
-$apiHeaders = @{
-    "Authorization" = "Bearer $resolvedToken"
-    "Accept"        = "application/json"
-    "User-Agent"    = "valheim-mods-cli/1.0"
+$tcliExe = Ensure-TcliInstalled -AutoInstall:$AutoInstallTcli
+
+$tempTomlPath = $null
+$effectiveConfigPath = $ConfigPath
+if ([string]::IsNullOrWhiteSpace($effectiveConfigPath)) {
+    $tempTomlPath = Join-Path ([System.IO.Path]::GetTempPath()) "thunderstore-$($publishCfg.Namespace)-$($publishCfg.PackageName)-$([Guid]::NewGuid().ToString('N')).toml"
+    Set-Content -LiteralPath $tempTomlPath -Value $generatedToml -Encoding UTF8
+    $effectiveConfigPath = $tempTomlPath
+} elseif (-not (Test-Path -LiteralPath $effectiveConfigPath -PathType Leaf)) {
+    throw "Custom Thunderstore config file not found at '$effectiveConfigPath'."
 }
 
-$uploadId = $null
-if ($reuseUpload) {
-    $uploadId = $UploadUuid.Trim()
-    Write-Host "Reusing finalized Thunderstore upload '$uploadId' (skipping steps 1-3)..." -ForegroundColor Cyan
-} else {
-    Write-Host "Uploading '$zipFileName' ($([math]::Round($zipSize / 1KB, 1)) KB) for $effNamespace/$packageName v$baseVer to Thunderstore..." -ForegroundColor Cyan
-
-    # Step 1: Initiate chunked upload
-    Write-Host "[1/4] Initiating Thunderstore upload session..." -ForegroundColor Yellow
-    $initBody = @{
-        filename        = $zipFileName
-        file_size_bytes = [int64]$zipSize
-    } | ConvertTo-Json -Depth 4
-
-    $initResp = Invoke-RestMethod `
-        -Uri "$apiBaseUrl/usermedia/initiate-upload/" `
-        -Method Post `
-        -Headers $apiHeaders `
-        -ContentType "application/json" `
-        -Body $initBody
-
-    $uploadId = [string]$initResp.user_media.uuid
-    $uploadUrls = @($initResp.upload_urls)
-
-    if ([string]::IsNullOrWhiteSpace($uploadId) -or $uploadUrls.Count -eq 0) {
-        throw "Unexpected response from Thunderstore initiate-upload (missing user_media.uuid or upload_urls)."
+$prevAuthToken = $env:TCLI_AUTH_TOKEN
+try {
+    $env:TCLI_AUTH_TOKEN = $resolvedToken
+    Write-Host "Publishing $($publishCfg.Namespace)/$($publishCfg.PackageName) v$($publishCfg.VersionNumber) via tcli..." -ForegroundColor Cyan
+    & $tcliExe publish --config-path $effectiveConfigPath --file $zipPath
+    if ($LASTEXITCODE -ne 0) {
+        throw "tcli publish failed with exit code $LASTEXITCODE."
     }
 
-    # Step 2: Upload each part to presigned URL and collect ETags
-    Write-Host "[2/4] Uploading $($uploadUrls.Count) archive part(s)..." -ForegroundColor Yellow
-    $completedParts = New-Object System.Collections.Generic.List[hashtable]
-    $fileStream = [System.IO.File]::OpenRead($zipPath)
-    try {
-        foreach ($part in $uploadUrls) {
-            $partNum = [int]$part.part_number
-            $offset  = [int64]$part.offset
-            $length  = [int]$part.length
-            $partUrl = [string]$part.url
-
-            $buffer = New-Object byte[] $length
-            [void]$fileStream.Seek($offset, [System.IO.SeekOrigin]::Begin)
-            $bytesRead = 0
-            while ($bytesRead -lt $length) {
-                $n = $fileStream.Read($buffer, $bytesRead, $length - $bytesRead)
-                if ($n -le 0) { break }
-                $bytesRead += $n
-            }
-            if ($bytesRead -ne $length) {
-                $trimmedBuf = New-Object byte[] $bytesRead
-                [Array]::Copy($buffer, $trimmedBuf, $bytesRead)
-                $buffer = $trimmedBuf
-            }
-
-            $putResp = Invoke-WebRequest `
-                -Uri $partUrl `
-                -Method Put `
-                -Body $buffer `
-                -ContentType "application/octet-stream" `
-                -UseBasicParsing
-
-            $etag = $putResp.Headers["ETag"]
-            if ($etag -is [array]) { $etag = $etag[0] }
-            if ([string]::IsNullOrWhiteSpace($etag)) {
-                throw "Thunderstore part $partNum upload did not return an ETag header."
-            }
-
-            $completedParts.Add(@{
-                ETag       = [string]$etag
-                PartNumber = $partNum
-            })
-        }
-    } finally {
-        $fileStream.Dispose()
+    Write-Host "Published $($publishCfg.Namespace)/$($publishCfg.PackageName) v$($publishCfg.VersionNumber) to Thunderstore!" -ForegroundColor Green
+    Write-Host "Package Page: $packagePageUrl" -ForegroundColor Green
+} finally {
+    if ($null -eq $prevAuthToken) {
+        Remove-Item Env:TCLI_AUTH_TOKEN -ErrorAction SilentlyContinue
+    } else {
+        $env:TCLI_AUTH_TOKEN = $prevAuthToken
     }
-
-    # Step 3: Finish upload
-    Write-Host "[3/4] Finalizing Thunderstore upload '$uploadId'..." -ForegroundColor Yellow
-    $finishBody = @{
-        parts = $completedParts.ToArray()
-    } | ConvertTo-Json -Depth 4
-
-    Invoke-RestMethod `
-        -Uri "$apiBaseUrl/usermedia/$uploadId/finish-upload/" `
-        -Method Post `
-        -Headers $apiHeaders `
-        -ContentType "application/json" `
-        -Body $finishBody | Out-Null
+    if ($tempTomlPath -and (Test-Path -LiteralPath $tempTomlPath -PathType Leaf)) {
+        Remove-Item -LiteralPath $tempTomlPath -Force -ErrorAction SilentlyContinue
+    }
 }
-
-# Step 4: Submit package
-Write-Host "[4/4] Submitting $effNamespace/$packageName v$baseVer to Thunderstore..." -ForegroundColor Yellow
-$submitBody = @{
-    author_name          = $effNamespace
-    categories           = @()
-    communities          = $effCommunities
-    community_categories = $communityCategories
-    has_nsfw_content     = $hasNsfw
-    upload_uuid          = $uploadId
-} | ConvertTo-Json -Depth 6
-
-$submitResp = Invoke-RestMethod `
-    -Uri "$apiBaseUrl/submission/submit/" `
-    -Method Post `
-    -Headers $apiHeaders `
-    -ContentType "application/json" `
-    -Body $submitBody
-
-Write-Host "Published $effNamespace/$packageName v$baseVer to Thunderstore!" -ForegroundColor Green
-if ($submitResp -and $submitResp.package_version -and $submitResp.package_version.download_url) {
-    Write-Host "Download URL: $($submitResp.package_version.download_url)" -ForegroundColor DarkGray
-}
-Write-Host "Package Page: $packagePageUrl" -ForegroundColor Green
