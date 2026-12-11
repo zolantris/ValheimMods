@@ -314,7 +314,7 @@ function Evaluate-ChangedFileCoverageGate {
         $found = $false
         $entry = $null
         if ($CoverageByFile -is [System.Collections.IDictionary]) {
-            if ($CoverageByFile.Contains($rel)) {
+            if (([System.Collections.IDictionary]$CoverageByFile).Contains($rel)) {
                 $found = $true
                 $entry = $CoverageByFile[$rel]
             }

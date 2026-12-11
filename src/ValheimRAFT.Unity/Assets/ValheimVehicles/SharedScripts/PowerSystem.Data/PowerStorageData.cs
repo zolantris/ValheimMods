@@ -78,9 +78,9 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
       if (Mathf.Approximately(EnergyCapacity, val)) return;
       EnergyCapacity = val;
 
-      if (EnergyCapacity > Energy)
+      if (Energy > EnergyCapacity)
       {
-        Energy = Mathf.Max(Energy, EnergyCapacity);
+        Energy = MathX.Max(0f, EnergyCapacity);
         MarkDirty(VehicleZdoVars.PowerSystem_Energy);
       }
 
@@ -91,7 +91,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
     {
       var nextEnergy = MathX.Clamp(val, 0f, EnergyCapacity);
 
-      if (!Mathf.Approximately(nextEnergy, EnergyCapacity))
+      if (!Mathf.Approximately(nextEnergy, Energy))
       {
         Energy = nextEnergy;
         MarkDirty(VehicleZdoVars.PowerSystem_Energy);
