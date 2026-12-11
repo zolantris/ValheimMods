@@ -6,6 +6,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [4.2.2] - 2026-03-14
 
 ### Fixed
@@ -55,6 +66,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [4.1.3] — 2025-12-04
 
 ### Fixed
@@ -62,6 +84,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Archive step in the release build pipeline.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [4.1.2] — 2025-12-03
 
@@ -73,6 +106,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [4.1.1] — 2025-10-20
 
 ### Fixed
@@ -81,6 +125,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Flight stability issues when sails were attached to a flying vehicle.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [4.1.0-beta.1] — 2025-10-14
 
@@ -91,6 +146,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [4.0.4] / [4.0.3] — 2025-10-12
 
 ### Fixed
@@ -99,6 +165,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
   release build.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [4.0.2] — 2025-10-12
 
@@ -109,6 +186,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [4.0.1] — 2025-10-03
 
 ### Fixed
@@ -116,6 +204,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Unity 6 compatibility for Water Vehicle ships and Air Vehicles.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [4.0.0] — 2025-08-25
 
@@ -136,6 +235,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [3.7.2] — 2025-08-24
 
 ### Added
@@ -145,6 +255,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [3.7.1-beta] — 2025-08-16
 
 ### Added
@@ -152,6 +273,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - New hull pieces and updated existing hull geometry.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [3.6.6] — 2025-07-31
 
@@ -161,6 +293,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [3.6.5] — 2025-07-30
 
 ### Fixed
@@ -168,6 +311,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Null reference exception on equip patch affecting some item interactions.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [3.6.4] — 2025-07-26
 
@@ -180,6 +334,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Multiple stability fixes across the 3.6.x cannon release series.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [3.6.3-beta] / [3.6.1-beta.2] / [3.6.0-beta.1] — 2025-07-21
 
@@ -197,6 +362,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [3.5.4] — 2025-07-03
 
 ### Fixed
@@ -204,6 +380,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Compile error in swivel stability changes.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [3.5.3] — 2025-06-24
 
@@ -213,6 +400,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Scale of corner floor hull pieces corrected.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [3.5.2] — 2025-06-23
 
@@ -228,6 +426,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [3.4.3] — 2025-05-30
 
 ### Fixed
@@ -238,6 +447,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [3.4.0-beta.1] — 2025-05-10
 
 ### Added
@@ -247,6 +467,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Swivel rotators with visible connection lines.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [3.3.0] — 2025-04-29
 
@@ -260,6 +491,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [3.2.1] — 2025-04-28
 
 ### Added
@@ -267,6 +509,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Russian and Chinese Simplified translations.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [3.2.0] — 2025-04-28
 
@@ -286,6 +539,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [3.1.0] — 2025-04-04
 
 ### Added
@@ -294,6 +558,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
   faster.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [3.0.8] / [3.0.7] / [3.0.5] / [3.0.4] — 2025-04-01
 
@@ -307,6 +582,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [3.0.0-beta] — 2025-02-01
 
 ### Added
@@ -318,6 +604,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Boundary alignment tools for large vehicle builds.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [2.5.3] — 2025-01-20
 
@@ -331,6 +628,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [2.5.0-beta.1] — 2025-01-12
 
 ### Added
@@ -343,6 +651,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [2.4.3] — 2024-11-30
 
 ### Fixed
@@ -353,6 +672,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [2.4.2] — 2024-11-24
 
 ### Fixed
@@ -362,6 +692,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [2.4.1] — 2024-11-11
 
 ### Fixed
@@ -370,6 +711,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Target height offset when flying causing incorrect vertical positioning.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [2.4.0] — 2024-11-10
 
@@ -384,6 +736,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [2.4.0-beta.1] — 2024-11-09
 
 ### Added
@@ -393,6 +756,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Dynamic location system for world-space vehicle placement.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [2.2.4] / [2.2.3] / [2.2.2] — 2024-08-25
 
@@ -404,6 +778,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Hull piece sizing corrections.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [2.2.0] — 2024-07-06
 
@@ -421,6 +806,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [2.1.1] / [2.1.0] — 2024-05-22
 
 ### Fixed
@@ -430,6 +826,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Multiplayer RPC stability improvements.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [2.0.3] / [2.0.2] / [2.0.1] / [2.0.0] — 2024-05-17
 
@@ -455,6 +862,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [1.6.14] — 2024-01-21
 
 ### Fixed
@@ -462,6 +880,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Local server (LAN host) ship rendering on connecting clients.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [1.6.13] — 2024-01-20
 
@@ -471,6 +900,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [1.6.12] — 2024-01-07
 
 ### Fixed
@@ -478,6 +918,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Nexus/Vortex folder structure install path.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [1.6.11] — 2023-12-30
 
@@ -493,6 +944,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [1.6.9] / [1.6.10] — 2023-12-30
 
 ### Fixed
@@ -501,6 +963,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Sail component NRE guards to prevent log spam.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [1.6.7] / [1.6.8] — 2023-12-29
 
@@ -515,6 +988,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [1.6.5] / [1.6.6] — 2023-12-27
 
 ### Fixed
@@ -523,6 +1007,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Rope anchor duplicate WearNTear NRE spam.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [1.6.4] — 2023-12-26
 
@@ -533,6 +1028,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
+
 ## [1.6.3] — 2023-12-24
 
 ### Fixed
@@ -540,6 +1046,17 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 - Stable dedicated server and client raft rendering.
 
 ---
+
+
+<!-- CHANGELOG:START -->
+### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
+
+- **2026-12-11** - feat(valheimvehicles): enhance vehicle anchor stability and interaction handling ([1f3b1edb](https://github.com/zolantris/ValheimMods/commit/1f3b1edb16327a45780771dae7a943fb689db7c5))
+- **2026-12-11** - feat: introduced new automation scripts and features for managing Valheim mods (#367) ([c01898dc](https://github.com/zolantris/ValheimMods/commit/c01898dcc85102bccd717fb1d1c17dd288d021b7))
+- **2026-12-10** - fix(wheel interaction stability) (#366) ([7a1011b2](https://github.com/zolantris/ValheimMods/commit/7a1011b262cd6bc0ea59e7c5c3729a540a46d033))
+- **2026-12-10** - Eliminate respawn hang and crop floor fps lag (#360) ([3d375239](https://github.com/zolantris/ValheimMods/commit/3d375239f53edc9209d55bcf65073ac19e1f275e))
+<!-- CHANGELOG:END -->
 
 ## [1.6.2] — 2023-12-21
 
