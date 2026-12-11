@@ -4043,17 +4043,24 @@
     public void CancelDebounceTakeoverControls()
     {
       if (_debouncedForceTakeoverControlsInstance != null)
+      {
         StopCoroutine(_debouncedForceTakeoverControlsInstance);
+        _debouncedForceTakeoverControlsInstance = null;
+      }
     }
 
     public void SendRequestControl(long nextPlayerOwnerId)
     {
-      if (m_nview == null) return;
+      if (m_nview == null || !m_nview.IsValid()) return;
       CancelDebounceTakeoverControls();
-      m_nview.InvokeRPC(m_nview.m_zdo.GetOwner(), nameof(RPC_RequestControl),
-        nextPlayerOwnerId);
+      // Start the fallback takeover coroutine BEFORE InvokeRPC:
+      // when the local client is already the ZDO owner (e.g. single-player),
+      // InvokeRPC executes RPC_RequestControl and RPC_RequestResponse synchronously,
+      // so starting the coroutine first ensures CancelDebounceTakeoverControls() stops it.
       _debouncedForceTakeoverControlsInstance =
         StartCoroutine(DebouncedForceTakeoverControls(nextPlayerOwnerId));
+      m_nview.InvokeRPC(m_nview.m_zdo.GetOwner(), nameof(RPC_RequestControl),
+        nextPlayerOwnerId);
     }
 
     /// <summary>
@@ -4069,6 +4076,12 @@
       if (m_nview == null || ZNet.instance == null) return;
       CancelDebounceTakeoverControls();
 
+      if (!m_nview.IsOwner())
+      {
+        if (ModEnvironment.IsDebug) Logger.LogDebug("Not zdo owner, skipping...");
+        return;
+      }
+
       var previousUserId = GetUser();
 
       // The current physics owner is not to be trusted for tracking players.
@@ -4083,13 +4096,6 @@
       }
 
       var isInBoat = WaterZoneUtils.IsOnboard(Player.GetPlayer(targetPlayerId));
-
-      if (!m_nview.IsOwner())
-      {
-        if (ModEnvironment.IsDebug) Logger.LogDebug("Not zdo owner, skipping...");
-
-        return;
-      }
 
       if (ModEnvironment.IsDebug)
         if (!isInBoat)
@@ -4902,6 +4908,11 @@
       // TODO swap away from lastUsedWheelComponent and use VehiclePiecesController to get the wheel component of the vehicle. Otherwise this might be inaccurate if there was a race-condition with multiple vehicles.
       if (lastUsedWheelComponent == null)
       {
+        lastUsedWheelComponent = PiecesController._steeringWheelPiece;
+      }
+
+      if (lastUsedWheelComponent == null)
+      {
         LoggerProvider.LogError("lastUsedWheelComponent was null on VehicleMovementController. This should not happen");
         return;
       }
@@ -5106,6 +5117,11 @@
       {
         StopCoroutine(_controlHandoffPhysicsRoutine);
         _controlHandoffPhysicsRoutine = null;
+      }
+
+      if (!_isControlHandoffInProgress)
+      {
+        _controlHandoffWasKinematic = m_body.isKinematic;
       }
 
       _isControlHandoffInProgress = true;
