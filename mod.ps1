@@ -450,7 +450,7 @@ switch ($cmd) {
         if (-not $pythonCmd) {
             throw "Python 3 not found on PATH. Install python3 to run translation sync."
         }
-        $scriptPath = Join-Path $scriptsDir "sync-translations.py"
+        $scriptPath = Join-Path (Join-Path $scriptsDir "translations") "sync-translations.py"
         $pyArgs = @($scriptPath)
         if ($RemainingArgs -and $RemainingArgs.Count -gt 0) {
             $forwarded = @($RemainingArgs | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })

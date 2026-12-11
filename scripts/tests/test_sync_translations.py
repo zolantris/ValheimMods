@@ -10,11 +10,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-SCRIPT_PATH = Path(__file__).resolve().parent.parent / "sync-translations.py"
+SCRIPT_PATH = Path(__file__).resolve().parent.parent / "translations" / "sync-translations.py"
 SPEC = importlib.util.spec_from_file_location("sync_translations", SCRIPT_PATH)
 assert SPEC and SPEC.loader
 mod = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(mod)
+
+from translations import ollama_client  # noqa: E402
 
 
 class SyncTranslationsTests(unittest.TestCase):
@@ -103,7 +105,7 @@ class SyncTranslationsTests(unittest.TestCase):
         def fake_translate(**kwargs):
             return responses.pop(0)
 
-        with mock.patch.object(mod, "translate_batch_ollama", side_effect=fake_translate):
+        with mock.patch.object(ollama_client, "translate_batch_ollama", side_effect=fake_translate):
             accepted, failed = mod.translate_keys_with_validation(
                 missing_map={"k1": "Speed {0}", "k2": "Sails"},
                 source_lang="English",
@@ -121,7 +123,7 @@ class SyncTranslationsTests(unittest.TestCase):
         fake_issues = {
             "k1": {"reason": "Wrong meaning", "suggestion": "Velocidad {0}"}
         }
-        with mock.patch.object(mod, "verify_batch_ollama", return_value=fake_issues):
+        with mock.patch.object(ollama_client, "verify_batch_ollama", return_value=fake_issues):
             issues = mod.verify_translations_with_ollama(
                 source_data={"k1": "Speed {0}", "k2": "Sail"},
                 target_data={"k1": "Comida {0}", "k2": "Vela"},

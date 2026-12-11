@@ -4,7 +4,8 @@ on:
   pull_request:
     paths:
       - "**/Translations/**"
-      - "scripts/sync-translations.py"
+      - "scripts/translations/**"
+      - "scripts/tests/test_sync_translations.py"
       - ".github/workflows/translations-check.yml"
   workflow_dispatch:
 
@@ -24,10 +25,13 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Run translation script unit tests
+        run: python3 -m unittest scripts/tests/test_sync_translations.py
+
       - name: Audit translations
         id: audit
         continue-on-error: true
-        run: python3 scripts/sync-translations.py --markdown-report translation-report.md
+        run: python3 scripts/translations/sync-translations.py --markdown-report translation-report.md
 
       - name: Post or update PR comment
         if: github.event_name == 'pull_request' && always()
