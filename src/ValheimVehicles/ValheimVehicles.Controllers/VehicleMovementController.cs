@@ -170,6 +170,7 @@
     private float _rudderForce = 1f;
 
     private AnchorState _vehicleAnchorState = AnchorState.Idle;
+    private readonly AnchorHelmInputQueue _anchorHelmInputQueue = new();
 
     private GameObject _vehiclePiecesContainerInstance;
 
@@ -4469,13 +4470,37 @@
     private void OnControllingWithHotKeyPress()
     {
       var hasControllingPlayer = HaveControllingPlayer();
+      var isLocalPlayerAttachedToHelm =
+        Player.m_localPlayer != null &&
+        Player.m_localPlayer.IsAttached() &&
+        Player.m_localPlayer.m_attachPoint != null &&
+        Player.m_localPlayer.m_doodadController != null;
 
       // Edge case but the player could be detached. This guard allows the next anchor click if returning to the controls.
       if (!hasControllingPlayer)
       {
         if (_isHoldingAnchor) _isHoldingAnchor = false;
 
+        if (CanAnchor && isLocalPlayerAttachedToHelm && GetAnchorKeyDown())
+        {
+          _anchorHelmInputQueue.Queue(Time.unscaledTime);
+        }
+        else if (!isLocalPlayerAttachedToHelm || !CanAnchor)
+        {
+          _anchorHelmInputQueue.Clear();
+        }
+
         return;
+      }
+
+      if (_anchorHelmInputQueue.TryConsume(
+            Time.unscaledTime,
+            CanAnchor,
+            isLocalPlayerAttachedToHelm,
+            true))
+      {
+        ToggleAnchor();
+        _isHoldingAnchor = true;
       }
 
       OnAnchorKeyPress();
@@ -4733,7 +4758,12 @@
       // exit if we do not have anchor prefab or m_nview
       if (!CanAnchor || m_nview == null)
       {
-        vehicleAnchorState = AnchorState.Idle;
+        var isInitComplete = PiecesController == null ||
+                             PiecesController.BaseVehicleInitState != InitializationState.Pending;
+        if (!AnchorStateHelper.ShouldSuppressAnchorWriteDuringInit(isInitComplete))
+        {
+          vehicleAnchorState = AnchorState.Idle;
+        }
         return;
       }
 
@@ -5019,8 +5049,18 @@
 
     internal void RPC_SpeedChange(long sender, int speed)
     {
-      if (isAnchored && PropulsionConfig.ShouldLiftAnchorOnSpeedChange.Value)
-        vehicleAnchorState = HandleSetAnchor(AnchorState.Reeling);
+      if (AnchorStateHelper.ShouldLiftAnchorOnSpeedChange(
+            isAnchored,
+            PropulsionConfig.ShouldLiftAnchorOnSpeedChange.Value,
+            speed,
+            (int)Ship.Speed.Stop))
+      {
+        SetAnchor(AnchorState.Reeling);
+        if (PiecesController != null)
+        {
+          PiecesController.UpdateAnchorState(AnchorState.Reeling);
+        }
+      }
 
       vehicleSpeed = (Ship.Speed)speed;
 
