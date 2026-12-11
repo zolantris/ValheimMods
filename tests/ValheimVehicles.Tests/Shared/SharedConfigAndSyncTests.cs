@@ -317,11 +317,19 @@ public class SharedConfigAndSyncTests
     dynamicReadOnly = false;
     Assert.That(reg.IsEditable(dynamicEntry.Definition), Is.True);
 
-    // Role guard reverts unauthorized edits on admin entry when SaveOnConfigSet is false
-    cfg.SaveOnConfigSet = false;
+    // Role guard reverts unauthorized edits on admin entry even when SaveOnConfigSet is true (BepInEx default)
+    Assert.That(cfg.SaveOnConfigSet, Is.True);
     Assert.That(reg.IsEditable(admin.Definition), Is.False);
     admin.Value = 999;
     Assert.That(admin.Value, Is.EqualTo(3));
+
+    // Editable entry accepts authorized changes and updates lastValidValue
+    dynamicEntry.Value = 42;
+    Assert.That(dynamicEntry.Value, Is.EqualTo(42));
+    dynamicReadOnly = true;
+    dynamicEntry.Value = 100;
+    Assert.That(dynamicEntry.Value, Is.EqualTo(42));
+    dynamicReadOnly = false;
 
     // Upgrade to Admin role & refresh UI attributes
     reg.CurrentRole = ConfigRole.Admin;

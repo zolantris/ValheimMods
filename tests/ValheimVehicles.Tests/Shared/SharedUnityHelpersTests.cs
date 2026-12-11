@@ -135,6 +135,7 @@ public class SharedUnityHelpersTests
   {
     var logs = new List<(LogLevel Level, string Message)>();
     LoggerProvider.ResetForTesting();
+    LoggerProvider.TimeProvider = () => 10f;
     LoggerProvider.FallbackLogSink = (lvl, msg) => logs.Add((lvl, msg));
     LoggerProvider.TimeProvider = () => 100f;
 
@@ -162,9 +163,17 @@ public class SharedUnityHelpersTests
       updateMethod.Invoke(logger, null);
       Assert.That(logs, Has.Count.EqualTo(1));
       Assert.That(logs[0].Message, Does.Contain("[MeasuredMethod] ran in:"));
+
+      // Disabling IsLoggingEnabled suppresses both Log() and FlushLogs()
+      BatchedLogger.IsLoggingEnabled = false;
+      logger.Log("should-not-be-enqueued");
+      updateMethod.Invoke(logger, null);
+      updateMethod.Invoke(logger, null);
+      Assert.That(logs, Has.Count.EqualTo(1));
     }
     finally
     {
+      BatchedLogger.IsLoggingEnabled = true;
       BatchedLogger.SetInstanceForTesting(null);
       BatchedLogger.DeltaTimeProvider = () => Time.deltaTime;
       BatchedLogger.BatchIntervalFrequencyInSeconds = 3f;
@@ -179,6 +188,7 @@ public class SharedUnityHelpersTests
   {
     var logs = new List<(LogLevel Level, string Message)>();
     LoggerProvider.ResetForTesting();
+    LoggerProvider.TimeProvider = () => 10f;
     LoggerProvider.FallbackLogSink = (lvl, msg) => logs.Add((lvl, msg));
 
     try
@@ -257,6 +267,213 @@ public class SharedUnityHelpersTests
     finally
     {
       LoggerProvider.ResetForTesting();
+    }
+  }
+
+  // -------------------- LayerHelpers --------------------
+
+  [Test]
+  public void LayerHelpers_InitializesMasksAndEvaluatesLayerQueries()
+  {
+    var layerMap = new Dictionary<string, int>
+    {
+      ["Default"] = 0,
+      ["Ignore Raycast"] = 2,
+      ["UI"] = 5,
+      ["piece"] = 10,
+      ["terrain"] = 11,
+      ["item"] = 12,
+      ["character"] = 9,
+      ["CustomRaft"] = 29,
+      ["smoke"] = 31
+    };
+    var reverseMap = new Dictionary<int, string>();
+    foreach (var kv in layerMap) reverseMap[kv.Value] = kv.Key;
+
+    var origNameToLayer = LayerHelpers.NameToLayerProvider;
+    var origLayerToName = LayerHelpers.LayerToNameProvider;
+    var origGetMask = LayerHelpers.GetMaskProvider;
+    var logs = new List<(LogLevel Level, string Message)>();
+    LoggerProvider.ResetForTesting();
+    LoggerProvider.TimeProvider = () => 10f;
+    LoggerProvider.FallbackLogSink = (lvl, msg) => logs.Add((lvl, msg));
+
+    try
+    {
+      LayerHelpers.NameToLayerProvider = name => layerMap.TryGetValue(name, out var id) ? id : -1;
+      LayerHelpers.LayerToNameProvider = id => reverseMap.TryGetValue(id, out var name) ? name : string.Empty;
+      LayerHelpers.GetMaskProvider = names =>
+      {
+        int mask = 0;
+        foreach (var n in names)
+        {
+          if (layerMap.TryGetValue(n, out var id)) mask |= 1 << id;
+        }
+        return mask;
+      };
+
+      LayerHelpers.InitializeLayerMasks();
+
+      Assert.That(LayerHelpers.ItemLayer, Is.EqualTo(12));
+      Assert.That(LayerHelpers.IsItemLayer(12), Is.True);
+      Assert.That(LayerHelpers.IsItemLayer(10), Is.False);
+
+      var mask = LayerHelpers.CombineLayerMask(LayerHelpers.PieceLayerMask, 12);
+      Assert.That(LayerHelpers.IsContainedWithinLayerMask(10, mask), Is.True);
+      Assert.That(LayerHelpers.IsContainedWithinLayerMask(12, mask), Is.True);
+      Assert.That(LayerHelpers.IsContainedWithinLayerMask(11, mask), Is.False);
+
+      var predicate = LayerHelpers.IsContainedWithinLayerMaskPredicate(mask);
+      Assert.That(predicate(null!), Is.False);
+
+      var active = LayerHelpers.GetActiveLayers(mask, "testMask");
+      Assert.That(active, Is.EqualTo(new[] { 10, 12 }));
+
+      LayerHelpers.PrintAllLayers();
+      Assert.That(logs, Has.Some.Matches<(LogLevel Level, string Message)>(
+        l => l.Message.Contains("Listing All Runtime game layers")));
+    }
+    finally
+    {
+      LayerHelpers.NameToLayerProvider = origNameToLayer;
+      LayerHelpers.LayerToNameProvider = origLayerToName;
+      LayerHelpers.GetMaskProvider = origGetMask;
+      LoggerProvider.ResetForTesting();
+    }
+  }
+
+  // -------------------- ParticleSystem_CollisionForwarder --------------------
+
+  [Test]
+  public void ParticleSystemCollisionForwarder_ForwardsCollisionWithAndWithoutEvents()
+  {
+    var forwarderComp = (ParticleSystem_CollisionForwarder)RuntimeHelpers.GetUninitializedObject(typeof(ParticleSystem_CollisionForwarder));
+    typeof(ParticleSystem_CollisionForwarder)
+      .GetField("_events", BindingFlags.Instance | BindingFlags.NonPublic)!
+      .SetValue(forwarderComp, new List<ParticleCollisionEvent>());
+
+    var receiver = Substitute.For<IParticleSystemCollisionForwarder>();
+    forwarderComp.SetForwarder(receiver);
+    Assert.That(forwarderComp._forwarder, Is.SameAs(receiver));
+
+    var awakeMethod = typeof(ParticleSystem_CollisionForwarder)
+      .GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var onCollision = typeof(ParticleSystem_CollisionForwarder)
+      .GetMethod("OnParticleCollision", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+    var origCollect = ParticleSystem_CollisionForwarder.CollectCollisionEventsAction;
+    var origName = ParticleSystem_CollisionForwarder.GetObjectNameAction;
+    var origResolve = ParticleSystem_CollisionForwarder.ResolveComponentsAction;
+    int collectCalls = 0;
+
+    try
+    {
+      ParticleSystem_CollisionForwarder.ResolveComponentsAction = comp => comp.SetForwarder(receiver);
+      awakeMethod.Invoke(forwarderComp, null);
+      Assert.That(forwarderComp._forwarder, Is.SameAs(receiver));
+
+      ParticleSystem_CollisionForwarder.CollectCollisionEventsAction = (_, _, _) => collectCalls++;
+      ParticleSystem_CollisionForwarder.GetObjectNameAction = _ => "TestTarget";
+
+      // ShouldCollectEvents = false -> passes null list
+      forwarderComp.ShouldCollectEvents = false;
+      onCollision.Invoke(forwarderComp, new object?[] { null });
+      Assert.That(collectCalls, Is.EqualTo(0));
+      receiver.Received(1).OnParticleCollisionEvent(null!, null);
+
+      // ShouldCollectEvents = true -> collects and passes non-null list
+      forwarderComp.ShouldCollectEvents = true;
+      onCollision.Invoke(forwarderComp, new object?[] { null });
+      Assert.That(collectCalls, Is.EqualTo(1));
+      receiver.Received(1).OnParticleCollisionEvent(null!, Arg.Is<List<ParticleCollisionEvent>>(l => l != null));
+    }
+    finally
+    {
+      ParticleSystem_CollisionForwarder.ResolveComponentsAction = origResolve;
+      ParticleSystem_CollisionForwarder.CollectCollisionEventsAction = origCollect;
+      ParticleSystem_CollisionForwarder.GetObjectNameAction = origName;
+    }
+  }
+
+  // -------------------- RuntimeDebugLineDrawer --------------------
+
+  [Test]
+  public void RuntimeDebugLineDrawer_DrawsExpiresReusesAndClearsPooledLines()
+  {
+    var instanceProp = typeof(SingletonBehaviour<RuntimeDebugLineDrawer>)
+      .GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)!;
+    var updateMethod = typeof(RuntimeDebugLineDrawer)
+      .GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+    var drawer = (RuntimeDebugLineDrawer)RuntimeHelpers.GetUninitializedObject(typeof(RuntimeDebugLineDrawer));
+    // Construct real private Queue<LineInstance> and List<LineInstance> via Activator
+    var poolField = typeof(RuntimeDebugLineDrawer).GetField("_linePool", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var linesField = typeof(RuntimeDebugLineDrawer).GetField("_lines", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    poolField.SetValue(drawer, Activator.CreateInstance(poolField.FieldType));
+    linesField.SetValue(drawer, Activator.CreateInstance(linesField.FieldType));
+
+    var createdLines = new List<IRuntimeDebugLine>();
+    float now = 10f;
+    var origTime = RuntimeDebugLineDrawer.TimeProvider;
+    var origCreate = RuntimeDebugLineDrawer.CreateLineOverride;
+    var origActive = RuntimeDebugLineDrawer.IsInstanceActiveCheck;
+    var origEnabled = RuntimeDebugLineDrawer.IsEnabled;
+
+    try
+    {
+      RuntimeDebugLineDrawer.TimeProvider = () => now;
+      RuntimeDebugLineDrawer.IsInstanceActiveCheck = _ => true;
+      RuntimeDebugLineDrawer.CreateLineOverride = _ =>
+      {
+        var line = Substitute.For<IRuntimeDebugLine>();
+        line.IsValid.Returns(true);
+        createdLines.Add(line);
+        return line;
+      };
+
+      // Disabled -> DrawLine & Update no-op
+      RuntimeDebugLineDrawer.IsEnabled = false;
+      RuntimeDebugLineDrawer.DrawLine(Vector3.zero, Vector3.one, RuntimeDebugLineDrawer.TRed);
+      updateMethod.Invoke(drawer, null);
+      Assert.That(createdLines, Is.Empty);
+
+      // ClearAll with null Instance -> no-op
+      instanceProp.SetValue(null, null);
+      RuntimeDebugLineDrawer.ClearAll();
+
+      // Enable & set Instance
+      RuntimeDebugLineDrawer.IsEnabled = true;
+      instanceProp.SetValue(null, drawer);
+
+      // ClearAll with empty lines -> no-op
+      RuntimeDebugLineDrawer.ClearAll();
+
+      // Draw a line -> creates 1 pooled line
+      RuntimeDebugLineDrawer.DrawLine(Vector3.zero, Vector3.up, RuntimeDebugLineDrawer.TGreen, duration: 1f, width: 0.05f);
+      Assert.That(createdLines, Has.Count.EqualTo(1));
+      createdLines[0].Received(1).Configure(Vector3.zero, Vector3.up, RuntimeDebugLineDrawer.TGreen, 0.05f, true);
+
+      // Advance time past expiry -> Update disables and returns line to pool
+      now = 12f;
+      updateMethod.Invoke(drawer, null);
+      Assert.That(createdLines[0].Enabled, Is.False);
+
+      // Draw again -> reuses pooled line (no new line created)
+      RuntimeDebugLineDrawer.DrawLine(Vector3.one, Vector3.forward, RuntimeDebugLineDrawer.TBlue, duration: 0.5f, width: 0.1f);
+      Assert.That(createdLines, Has.Count.EqualTo(1));
+      createdLines[0].Received(1).Configure(Vector3.one, Vector3.forward, RuntimeDebugLineDrawer.TBlue, 0.1f, true);
+
+      // ClearAll disables and returns to pool
+      RuntimeDebugLineDrawer.ClearAll();
+      Assert.That(createdLines[0].Enabled, Is.False);
+    }
+    finally
+    {
+      RuntimeDebugLineDrawer.TimeProvider = origTime;
+      RuntimeDebugLineDrawer.CreateLineOverride = origCreate;
+      RuntimeDebugLineDrawer.IsInstanceActiveCheck = origActive;
+      RuntimeDebugLineDrawer.IsEnabled = origEnabled;
+      instanceProp.SetValue(null, null);
     }
   }
 }

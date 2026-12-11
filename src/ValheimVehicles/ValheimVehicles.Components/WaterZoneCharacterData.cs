@@ -61,19 +61,26 @@
     public WaterZoneCharacterData(Character characterInstance,
       WaterZoneController? waterZoneController = null)
     {
-      waterZoneController = waterZoneController;
+      WaterZoneController = waterZoneController;
       character = characterInstance;
-      zdoId = character.GetZDOID();
+      zdoId = character != null ? character.GetZDOID() : ZDOID.None;
       OnboardController = null;
-      controllerZdoId =
-        waterZoneController.GetComponent<ZNetView>().GetZDO().m_uid;
+      if (waterZoneController != null)
+      {
+        var nview = waterZoneController.GetComponent<ZNetView>();
+        var zdo = nview != null ? nview.GetZDO() : null;
+        if (zdo != null)
+        {
+          controllerZdoId = zdo.m_uid;
+        }
+      }
     }
 
     public WaterZoneCharacterData(Character characterInstance,
       VehicleOnboardController? onboardControllerInstance)
     {
       character = characterInstance;
-      zdoId = character.GetZDOID();
+      zdoId = character != null ? character.GetZDOID() : ZDOID.None;
       OnboardController = onboardControllerInstance;
     }
   }

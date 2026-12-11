@@ -18,73 +18,105 @@
     {
       public const int CustomRaftLayer = 29;
 
-      public static int TerrainLayer = LayerMask.NameToLayer("terrain");
-      public static int UILayer = LayerMask.NameToLayer("UI");
-      public static int PieceLayer = LayerMask.NameToLayer("piece");
-      public static int DefaultLayer = LayerMask.NameToLayer("Default");
-      public static int DefaultSmallLayer = LayerMask.NameToLayer("Default_small");
-      public static int ItemLayer = LayerMask.NameToLayer("item"); // should be 12
-      public static int HitboxLayer = LayerMask.NameToLayer("hitbox");
+      public static Func<string, int> NameToLayerProvider = name => LayerMask.NameToLayer(name);
+      public static Func<int, string> LayerToNameProvider = layer => LayerMask.LayerToName(layer);
+      public static Func<string[], int> GetMaskProvider = names => LayerMask.GetMask(names);
 
-      public static LayerMask CustomRaftLayerMask =
-        LayerMask.GetMask(LayerMask.LayerToName(CustomRaftLayer));
+      private static int SafeNameToLayer(string name)
+      {
+        try { return NameToLayerProvider(name); }
+        catch (System.Security.SecurityException) { return -1; }
+      }
 
-      public static LayerMask PieceLayerMask = LayerMask.GetMask("piece");
-      public static LayerMask PieceAndCustomVehicleMask = LayerMask.GetMask("piece", LayerMask.LayerToName(CustomRaftLayer));
-      public static LayerMask PhysicalLayerMask = LayerMask.GetMask("Default",
-        "character", "piece",
-        "terrain",
-        "static_solid", "Default_small",
-        "character_net", "vehicle",
-        LayerMask.LayerToName(CustomRaftLayer));
-      public static LayerMask GroundLayers = LayerMask.GetMask("Default", "piece", "terrain",
-        "static_solid", "Default_small");
+      private static string SafeLayerToName(int layer)
+      {
+        try { return LayerToNameProvider(layer); }
+        catch (System.Security.SecurityException) { return string.Empty; }
+      }
 
-      public static LayerMask OnboardLayers = LayerMask.GetMask("item", "character");
+      private static LayerMask SafeGetMask(params string[] names)
+      {
+        try { return GetMaskProvider(names); }
+        catch (System.Security.SecurityException) { return 0; }
+      }
 
-      public static string SmokeLayerString = LayerMask.LayerToName(31);
+      public static int TerrainLayer;
+      public static int UILayer;
+      public static int PieceLayer;
+      public static int DefaultLayer;
+      public static int DefaultSmallLayer;
+      public static int ItemLayer; // should be 12
+      public static int HitboxLayer;
 
-      /// <summary>
-      ///   Applied as excludeLayers on the vehicle's solid convex hull collider.
-      /// </summary>
-      /// <remarks>
-      ///   "vehicle" (vanilla carts and boats) must be listed here. The convex hull collider is a
-      ///   solid, filled volume wrapping the ship's whole exterior silhouette, so anything resting
-      ///   on the deck sits roughly two metres inside it. If a vanilla vehicle is allowed to
-      ///   contact that volume, PhysX depenetration pushes it out to the nearest exterior surface -
-      ///   which is the hull's sloped outer shell - and it then rolls off the ship.
-      ///   ValheimRaftPlugin.AddPhysicsSettings() already declares this with
-      ///   Physics.IgnoreLayerCollision(CustomRaftLayer, "vehicle", true), but the hull re-enables
-      ///   it through includeLayers = PhysicalLayerMask (which contains "vehicle"), and
-      ///   includeLayers applies in addition to the layer collision matrix. excludeLayers takes
-      ///   priority over includeLayers on both the Collider and its Rigidbody, so excluding the
-      ///   layer here is what actually makes the declared intent hold.
-      /// </remarks>
-      public static LayerMask BlockingColliderExcludeLayers = LayerMask.GetMask(
-        "character", "character_net", "character_trigger", "viewbox",
-        "character_nonenv", "vehicle",
-        LayerMask.LayerToName(CustomRaftLayer), SmokeLayerString);
-
-      public static LayerMask CannonHitLayers = LayerMask.GetMask("character", "character_net", "character_ghost", "character_noenv", "Default", "Default_small", "hitbox", "piece", "static_solid", "terrain", "vehicle");
-      public static LayerMask CannonBlockingSiteHitLayers = LayerMask.GetMask("Default", "Default_small", "piece", "terrain", "character", "character_net", "character_noenv");
-
+      public static LayerMask CustomRaftLayerMask;
+      public static LayerMask PieceLayerMask;
+      public static LayerMask PieceAndCustomVehicleMask;
+      public static LayerMask PhysicalLayerMask;
+      public static LayerMask GroundLayers;
+      public static LayerMask OnboardLayers;
+      public static string SmokeLayerString = string.Empty;
+      public static LayerMask BlockingColliderExcludeLayers;
+      public static LayerMask CannonHitLayers;
+      public static LayerMask CannonBlockingSiteHitLayers;
       public static List<string> ActiveLayersForBlockingMask = new();
+      public static int PieceNonSolidLayer;
+      public static int IgnoreRaycastLayer;
+      public static LayerMask RamColliderExcludeLayers;
+      public static int CharacterLayer;
+      public static int CharacterTriggerLayer;
+      public static int CharacterLayerMask;
 
-      public static int PieceNonSolidLayer =
-        LayerMask.NameToLayer("piece_nonsolid");
+      static LayerHelpers()
+      {
+        InitializeLayerMasks();
+      }
 
-      public static int IgnoreRaycastLayer =
-        LayerMask.NameToLayer("Ignore Raycast");
+      public static void InitializeLayerMasks()
+      {
+        TerrainLayer = SafeNameToLayer("terrain");
+        UILayer = SafeNameToLayer("UI");
+        PieceLayer = SafeNameToLayer("piece");
+        DefaultLayer = SafeNameToLayer("Default");
+        DefaultSmallLayer = SafeNameToLayer("Default_small");
+        ItemLayer = SafeNameToLayer("item"); // should be 12
+        HitboxLayer = SafeNameToLayer("hitbox");
 
-      public static LayerMask RamColliderExcludeLayers = LayerMask.GetMask(
-        "character_trigger", "viewbox", "character_nonenv", "UI",
-        "effect", "ghost", "piece_nonsolid", "Water", "WaterVolume", "skybox",
-        "hitbox",
-        "character_ghost");
+        CustomRaftLayerMask = SafeGetMask(SafeLayerToName(CustomRaftLayer));
+        PieceLayerMask = SafeGetMask("piece");
+        PieceAndCustomVehicleMask = SafeGetMask("piece", SafeLayerToName(CustomRaftLayer));
+        PhysicalLayerMask = SafeGetMask("Default",
+          "character", "piece",
+          "terrain",
+          "static_solid", "Default_small",
+          "character_net", "vehicle",
+          SafeLayerToName(CustomRaftLayer));
+        GroundLayers = SafeGetMask("Default", "piece", "terrain",
+          "static_solid", "Default_small");
 
-      public static int CharacterLayer = LayerMask.NameToLayer("character");
-      public static int CharacterTriggerLayer = LayerMask.NameToLayer("character_trigger");
-      public static int CharacterLayerMask = LayerMask.GetMask("character", "character_net", "character_nonenv");
+        OnboardLayers = SafeGetMask("item", "character");
+        SmokeLayerString = SafeLayerToName(31);
+
+        BlockingColliderExcludeLayers = SafeGetMask(
+          "character", "character_net", "character_trigger", "viewbox",
+          "character_nonenv", "vehicle",
+          SafeLayerToName(CustomRaftLayer), SmokeLayerString);
+
+        CannonHitLayers = SafeGetMask("character", "character_net", "character_ghost", "character_noenv", "Default", "Default_small", "hitbox", "piece", "static_solid", "terrain", "vehicle");
+        CannonBlockingSiteHitLayers = SafeGetMask("Default", "Default_small", "piece", "terrain", "character", "character_net", "character_noenv");
+
+        PieceNonSolidLayer = SafeNameToLayer("piece_nonsolid");
+        IgnoreRaycastLayer = SafeNameToLayer("Ignore Raycast");
+
+        RamColliderExcludeLayers = SafeGetMask(
+          "character_trigger", "viewbox", "character_nonenv", "UI",
+          "effect", "ghost", "piece_nonsolid", "Water", "WaterVolume", "skybox",
+          "hitbox",
+          "character_ghost");
+
+        CharacterLayer = SafeNameToLayer("character");
+        CharacterTriggerLayer = SafeNameToLayer("character_trigger");
+        CharacterLayerMask = SafeGetMask("character", "character_net", "character_nonenv");
+      }
 
       public static bool IsItemLayer(int layer)
       {
@@ -117,7 +149,7 @@
         {
           // Check if the i-th bit in the mask is set
           if ((mask.value & 1 << i) == 0) continue;
-          var name = LayerMask.LayerToName(i);
+          var name = SafeLayerToName(i);
           activeLayersNames.Add(name);
           activeLayers.Add(i); // Add the layer index to the list
         }
@@ -136,7 +168,7 @@
         LoggerProvider.LogDebug("Listing All Runtime game layers");
         for (var i = 0; i < 32; i++)
         {
-          var layerName = LayerMask.LayerToName(i);
+          var layerName = SafeLayerToName(i);
           if (!string.IsNullOrEmpty(layerName))
           {
             LoggerProvider.LogDebugDebounced($"Layer {i}: {layerName}");

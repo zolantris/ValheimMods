@@ -94,11 +94,13 @@ namespace Zolantris.Shared
 
     public void Log(string message)
     {
+      if (!IsLoggingEnabled) return;
       _logQueue.Enqueue(message);
     }
 
     private void FlushLogs()
     {
+      if (!IsLoggingEnabled) return;
       while (_logQueue.Count > 0)
       {
         LoggerProvider.LogInfoDebounced(_logQueue.Dequeue());

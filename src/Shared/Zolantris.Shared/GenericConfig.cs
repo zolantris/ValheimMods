@@ -217,12 +217,28 @@ namespace GenericConfigUtil
     {
       if (meta == null) return;
 
+      var lastValidValue = entry.Value;
+      var isReverting = false;
+
       entry.SettingChanged += (sender, args) =>
       {
+        if (isReverting) return;
+
         if (!IsEditable(entry.Definition))
         {
-          _config.Reload(); // revert unauthorized changes
+          isReverting = true;
+          try
+          {
+            entry.Value = lastValidValue;
+          }
+          finally
+          {
+            isReverting = false;
+          }
+          return;
         }
+
+        lastValidValue = entry.Value;
       };
     }
 

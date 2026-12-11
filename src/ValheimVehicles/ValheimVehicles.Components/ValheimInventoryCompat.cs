@@ -11,9 +11,20 @@ public static class ValheimInventoryCompat
 {
   public static void RemoveItemWithRemainder(Inventory inventory, string name, int amount, out int remainder)
   {
-    foreach (var itemData in inventory.m_inventory)
+    RemoveItemFromListWithRemainder(inventory.GetAllItems(), name, amount, Game.m_worldLevel, out remainder);
+    inventory.Changed();
+  }
+
+  public static void RemoveItemFromListWithRemainder(
+    System.Collections.Generic.List<ItemDrop.ItemData> items,
+    string name,
+    int amount,
+    int minWorldLevel,
+    out int remainder)
+  {
+    foreach (var itemData in items)
     {
-      if (itemData.m_shared.m_name == name && itemData.m_worldLevel >= Game.m_worldLevel)
+      if (itemData.m_shared.m_name == name && itemData.m_worldLevel >= minWorldLevel)
       {
         var num = Mathf.Min(itemData.m_stack, amount);
         itemData.m_stack -= num;
@@ -28,7 +39,6 @@ public static class ValheimInventoryCompat
       LoggerProvider.LogWarning("Did not remove all ammo requested.");
     }
 
-    inventory.m_inventory.RemoveAll((Predicate<ItemDrop.ItemData>)(x => x.m_stack <= 0));
-    inventory.Changed();
+    items.RemoveAll((Predicate<ItemDrop.ItemData>)(x => x.m_stack <= 0));
   }
 }

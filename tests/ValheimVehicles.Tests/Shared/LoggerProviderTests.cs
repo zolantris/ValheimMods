@@ -214,6 +214,44 @@ public class LoggerProviderTests
   }
 
   [Test]
+  public void Setup_MultipleAssemblies_RetainSeparateLoggersWithoutOverridingEachOther()
+  {
+    using var eldritchSource = new ManualLogSource("Eldritch");
+    using var raftSource = new ManualLogSource("ValheimRAFT");
+    var eldritchLogs = new List<string>();
+    var raftLogs = new List<string>();
+
+    eldritchSource.LogEvent += (_, args) => eldritchLogs.Add($"{args.Source.SourceName}: {args.Data}");
+    raftSource.LogEvent += (_, args) => raftLogs.Add($"{args.Source.SourceName}: {args.Data}");
+
+    var sharedAsm = typeof(LoggerProvider).Assembly;
+    var testAsm = typeof(LoggerProviderTests).Assembly;
+
+    // Eldritch registers first for Zolantris.Shared assembly; ValheimRAFT registers second for test assembly
+    LoggerProvider.Setup(eldritchSource, sharedAsm);
+    LoggerProvider.Setup(raftSource, testAsm);
+
+    Assert.That(LoggerProvider.GetLoggerForAssembly(sharedAsm), Is.SameAs(eldritchSource));
+    Assert.That(LoggerProvider.GetLoggerForAssembly(testAsm), Is.SameAs(raftSource));
+
+    eldritchLogs.Clear();
+    raftLogs.Clear();
+
+    // Call from testAsm routes to ValheimRAFT (not overridden by Eldritch)
+    LoggerProvider.LogInfo("raft-message");
+    Assert.That(raftLogs, Has.Count.EqualTo(1));
+    Assert.That(raftLogs[0], Does.StartWith("ValheimRAFT:"));
+    Assert.That(raftLogs[0], Does.Contain("raft-message"));
+    Assert.That(eldritchLogs, Is.Empty);
+
+    // Call originating from Zolantris.Shared assembly routes to Eldritch (not overridden by ValheimRAFT)
+    Zolantris.Shared.ModIntegrations.ConditionalImporter.ImportConditionally("eldritch.mod", "Missing.Type");
+    Assert.That(eldritchLogs, Has.Count.EqualTo(1));
+    Assert.That(eldritchLogs[0], Does.StartWith("Eldritch:"));
+    Assert.That(raftLogs, Has.Count.EqualTo(1));
+  }
+
+  [Test]
   public void Setup_InvalidConsoleDisplayedLevelInCfg_DefaultsToAll()
   {
     var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vv-logger-invalid-" + System.Guid.NewGuid().ToString("N"));

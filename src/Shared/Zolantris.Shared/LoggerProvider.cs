@@ -5,6 +5,7 @@
   using System.Diagnostics;
   using System.IO;
   using System.Linq;
+  using System.Reflection;
   using System.Runtime.CompilerServices;
   using BepInEx;
   using BepInEx.Configuration;
@@ -25,10 +26,11 @@
       public static LogLevel ActiveLogLevel = LogLevel.All;
 
       private static ManualLogSource? Logger;
+      private static readonly Dictionary<Assembly, ManualLogSource> _assemblyLoggers = new();
       private static LogLevel GlobalLogLevel = LogLevel.All;
 
       private static bool _hasInitialized;
-      private static readonly Dictionary<string, string> _callerCache = new();
+      private static readonly Dictionary<string, (string CallerInfo, Assembly? CallerAssembly)> _callerCache = new();
       private static readonly Dictionary<string, float> _lastLogTimestamps = new();
 
       public static Func<float> TimeProvider = () => Time.realtimeSinceStartup;
@@ -39,6 +41,7 @@
       {
         _hasInitialized = false;
         Logger = null;
+        _assemblyLoggers.Clear();
         GlobalLogLevel = LogLevel.All;
         ActiveLogLevel = LogLevel.All;
         _callerCache.Clear();
@@ -87,20 +90,48 @@
       }
 
 
+      [MethodImpl(MethodImplOptions.NoInlining)]
       public static void Setup(ManualLogSource? logger)
       {
-        if (_hasInitialized)
+        SetupForAssembly(logger, Assembly.GetCallingAssembly());
+      }
+
+      public static void Setup(ManualLogSource? logger, Assembly ownerAssembly)
+      {
+        SetupForAssembly(logger, ownerAssembly ?? Assembly.GetCallingAssembly());
+      }
+
+      private static void SetupForAssembly(ManualLogSource? logger, Assembly ownerAssembly)
+      {
+        if (_assemblyLoggers.ContainsKey(ownerAssembly))
         {
-          EmitFallback(LogLevel.Warning, "LoggerProvider: Setup called more than once. Ignoring duplicate initialization.");
+          EmitFallback(LogLevel.Warning,
+            $"LoggerProvider: Setup called more than once for assembly '{ownerAssembly.GetName().Name}'. Ignoring duplicate initialization.");
           return;
         }
 
-        _hasInitialized = true;
+        var resolvedLogger = logger ?? new ManualLogSource($"{ownerAssembly.GetName().Name}LoggerProviderFallback");
+        _assemblyLoggers[ownerAssembly] = resolvedLogger;
 
-        Logger = logger ?? new ManualLogSource("ValheimVehiclesLoggerProviderFallback");
-        GlobalLogLevel = ReadBepInExConsoleLogLevel();
+        if (!_hasInitialized)
+        {
+          _hasInitialized = true;
+          Logger = resolvedLogger;
+          GlobalLogLevel = ReadBepInExConsoleLogLevel();
+        }
 
-        LogInfo($"Logger initialized. Plugin Level: {ActiveLogLevel}, Global Level: {GlobalLogLevel}");
+        SafeLog(LogLevel.Info,
+          $"[Info] LoggerProvider.Setup: Logger initialized for '{ownerAssembly.GetName().Name}'. Plugin Level: {ActiveLogLevel}, Global Level: {GlobalLogLevel}",
+          resolvedLogger);
+      }
+
+      public static ManualLogSource? GetLoggerForAssembly(Assembly? assembly)
+      {
+        if (assembly != null && _assemblyLoggers.TryGetValue(assembly, out var assemblyLogger))
+        {
+          return assemblyLogger;
+        }
+        return Logger;
       }
 
       public static void LogError(string val,
@@ -108,7 +139,8 @@
         [CallerLineNumber] int line = 0)
       {
         if (!IsLevelEnabled(LogLevel.Error)) return;
-        SafeLog(LogLevel.Error, Format("Error", val, file, line));
+        var formatted = Format("Error", val, file, line, out var callerAssembly);
+        SafeLog(LogLevel.Error, formatted, GetLoggerForAssembly(callerAssembly));
       }
 
       public static void LogWarning(string val,
@@ -116,7 +148,8 @@
         [CallerLineNumber] int line = 0)
       {
         if (!IsLevelEnabled(LogLevel.Warning)) return;
-        SafeLog(LogLevel.Warning, Format("Warning", val, file, line));
+        var formatted = Format("Warning", val, file, line, out var callerAssembly);
+        SafeLog(LogLevel.Warning, formatted, GetLoggerForAssembly(callerAssembly));
       }
 
       [Conditional("DEBUG")]
@@ -125,7 +158,8 @@
         [CallerLineNumber] int line = 0)
       {
         if (!IsLevelEnabled(LogLevel.Debug)) return;
-        SafeLog(LogLevel.Debug, Format("Dev", val, file, line));
+        var formatted = Format("Dev", val, file, line, out var callerAssembly);
+        SafeLog(LogLevel.Debug, formatted, GetLoggerForAssembly(callerAssembly));
       }
 
       public static void LogDebug(string val,
@@ -133,7 +167,8 @@
         [CallerLineNumber] int line = 0)
       {
         if (!IsLevelEnabled(LogLevel.Debug)) return;
-        SafeLog(LogLevel.Debug, Format("Debug", val, file, line));
+        var formatted = Format("Debug", val, file, line, out var callerAssembly);
+        SafeLog(LogLevel.Debug, formatted, GetLoggerForAssembly(callerAssembly));
       }
 
       public static void LogMessage(string val,
@@ -141,7 +176,8 @@
         [CallerLineNumber] int line = 0)
       {
         if (!IsLevelEnabled(LogLevel.Message)) return;
-        SafeLog(LogLevel.Message, Format("Message", val, file, line));
+        var formatted = Format("Message", val, file, line, out var callerAssembly);
+        SafeLog(LogLevel.Message, formatted, GetLoggerForAssembly(callerAssembly));
       }
 
       public static void LogInfo(string val,
@@ -149,7 +185,8 @@
         [CallerLineNumber] int line = 0)
       {
         if (!IsLevelEnabled(LogLevel.Info)) return;
-        SafeLog(LogLevel.Info, Format("Info", val, file, line));
+        var formatted = Format("Info", val, file, line, out var callerAssembly);
+        SafeLog(LogLevel.Info, formatted, GetLoggerForAssembly(callerAssembly));
       }
 
       private static bool IsLevelEnabled(LogLevel level)
@@ -160,34 +197,34 @@
         return level <= ActiveLogLevel && level <= GlobalLogLevel;
       }
 
-      private static void SafeLog(LogLevel level, string message)
+      private static void SafeLog(LogLevel level, string message, ManualLogSource? targetLogger)
       {
         try
         {
-          if (Logger != null)
+          if (targetLogger != null)
           {
             switch (level)
             {
               case LogLevel.Fatal:
-                Logger.LogFatal(message);
+                targetLogger.LogFatal(message);
                 break;
               case LogLevel.Error:
-                Logger.LogError(message);
+                targetLogger.LogError(message);
                 break;
               case LogLevel.Warning:
-                Logger.LogWarning(message);
+                targetLogger.LogWarning(message);
                 break;
               case LogLevel.Message:
-                Logger.LogMessage(message);
+                targetLogger.LogMessage(message);
                 break;
               case LogLevel.Info:
-                Logger.LogInfo(message);
+                targetLogger.LogInfo(message);
                 break;
               case LogLevel.Debug:
-                Logger.LogDebug(message);
+                targetLogger.LogDebug(message);
                 break;
               default:
-                Logger.LogMessage(message);
+                targetLogger.LogMessage(message);
                 break;
             }
           }
@@ -203,11 +240,11 @@
       }
 
 
-      private static string Format(string logType, string message, string file, int line)
+      private static string Format(string logType, string message, string file, int line, out Assembly? callerAssembly)
       {
         var callerKey = $"{file}:{line}";
 
-        if (!_callerCache.TryGetValue(callerKey, out var callerInfo))
+        if (!_callerCache.TryGetValue(callerKey, out var cached))
         {
           var stackTrace = new StackTrace(2, true);
           var frame = stackTrace.GetFrame(0);
@@ -237,11 +274,12 @@
           var methodName = method?.Name ?? "UnknownMethod";
           var fileName = Path.GetFileName(file);
 
-          callerInfo = $"[{cleanTypeName}.{fileName}:{line} ({methodName})]";
-          _callerCache[callerKey] = callerInfo;
+          cached = ($"[{cleanTypeName}.{fileName}:{line} ({methodName})]", declaringType?.Assembly);
+          _callerCache[callerKey] = cached;
         }
 
-        return $"{logType}:{callerInfo} {message}";
+        callerAssembly = cached.CallerAssembly;
+        return $"{logType}:{cached.CallerInfo} {message}";
       }
       
       public static void LogDevDebounced(string val, float debounceSeconds = 5f,
@@ -250,7 +288,8 @@
         if (!IsLevelEnabled(LogLevel.Debug)) return;
         var key = $"Dev:{file}:{line}:{val.GetHashCode()}";
         if (ShouldDebounce(key, debounceSeconds)) return;
-        SafeLog(LogLevel.Info, Format("Dev", val, file, line));
+        var formatted = Format("Dev", val, file, line, out var callerAssembly);
+        SafeLog(LogLevel.Info, formatted, GetLoggerForAssembly(callerAssembly));
       }
 
       public static void LogDebugDebounced(string val, float debounceSeconds = 5f,
@@ -259,7 +298,8 @@
         if (!IsLevelEnabled(LogLevel.Debug)) return;
         var key = $"Debug:{file}:{line}:{val.GetHashCode()}";
         if (ShouldDebounce(key, debounceSeconds)) return;
-        SafeLog(LogLevel.Info, Format("Debug", val, file, line));
+        var formatted = Format("Debug", val, file, line, out var callerAssembly);
+        SafeLog(LogLevel.Info, formatted, GetLoggerForAssembly(callerAssembly));
       }
 
       public static void LogInfoDebounced(string val, float debounceSeconds = 5f,
@@ -268,7 +308,8 @@
         if (!IsLevelEnabled(LogLevel.Info)) return;
         var key = $"INFO:{file}:{line}:{val.GetHashCode()}";
         if (ShouldDebounce(key, debounceSeconds)) return;
-        SafeLog(LogLevel.Info, Format("Info", val, file, line));
+        var formatted = Format("Info", val, file, line, out var callerAssembly);
+        SafeLog(LogLevel.Info, formatted, GetLoggerForAssembly(callerAssembly));
       }
 
       public static void LogInfoDebounced(string key, string message, float debounceSeconds = 5f,
@@ -277,7 +318,8 @@
         if (!IsLevelEnabled(LogLevel.Info)) return;
         var compositeKey = $"INFO:{file}:{line}:{key}";
         if (ShouldDebounce(compositeKey, debounceSeconds)) return;
-        SafeLog(LogLevel.Info, Format("Info", message, file, line));
+        var formatted = Format("Info", message, file, line, out var callerAssembly);
+        SafeLog(LogLevel.Info, formatted, GetLoggerForAssembly(callerAssembly));
       }
 
       private static bool ShouldDebounce(string key, float debounceSeconds)

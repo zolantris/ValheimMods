@@ -21,6 +21,9 @@
     <Reference Include="UnityEngine.PhysicsModule">
       <HintPath>$(ManagedDataPath)\UnityEngine.PhysicsModule.dll</HintPath>
     </Reference>
+    <Reference Include="UnityEngine.ParticleSystemModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.ParticleSystemModule.dll</HintPath>
+    </Reference>
     <Reference Include="assembly_valheim">
       <HintPath>$(ManagedDataPath)\assembly_valheim.dll</HintPath>
     </Reference>
