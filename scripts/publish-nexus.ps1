@@ -10,9 +10,8 @@ param(
     [string]$NotesFile,
     [string]$ReadmePath,
     [string]$ArchivePath,
+    [string]$ReleaseTag,
     [string]$UploadId,
-    [switch]$SkipBuild,
-    [switch]$SkipCompile,
     [switch]$DryRun,
     [switch]$NoArchiveOld,
     [switch]$NoUpdateModVersion,
@@ -31,8 +30,6 @@ if ($ExtraArgs) {
         switch ($arg.ToLowerInvariant()) {
             "--dry-run"               { $DryRun = $true }
             "-dry-run"                { $DryRun = $true }
-            "--skip-build"            { $SkipBuild = $true }
-            "--skip-compile"          { $SkipCompile = $true }
             "--no-archive-old"        { $NoArchiveOld = $true }
             "--no-update-mod-version" { $NoUpdateModVersion = $true }
             default                   { throw "Unknown argument: '$arg'" }
@@ -120,71 +117,65 @@ $fullVersion = if ($effChannel -and $effChannel.ToLowerInvariant() -ne "stable")
     $baseVer
 }
 
-# Resolve expected Nexus archive path from modSync.json5 (prefer Nexus buildType, fallback to first matching target)
-$zipPath = $ArchivePath
-$selectedArchiveTarget = $null
-if ([string]::IsNullOrWhiteSpace($zipPath)) {
-    $candidates = @($mod.ArchiveTargets)
-    $isBeta = ($effChannel -and $effChannel.ToLowerInvariant() -ne "stable")
-    if ($isBeta) {
-        $beta = @($candidates | Where-Object { $_.ReleaseType -match '(?i)beta' -or $_.Name -match '(?i)beta' })
-        if ($beta.Count -gt 0) { $candidates = $beta }
-    } else {
-        $stable = @($candidates | Where-Object { $_.ReleaseType -notmatch '(?i)beta' -and $_.Name -notmatch '(?i)beta' })
-        if ($stable.Count -gt 0) { $candidates = $stable }
-    }
-
-    $nexusTargets = @($candidates | Where-Object { $_.BuildType -ieq "Nexus" })
-    if ($nexusTargets.Count -gt 0) {
-        $selectedArchiveTarget = $nexusTargets[0]
-    } elseif ($candidates.Count -gt 0) {
-        $selectedArchiveTarget = $candidates[0]
-    }
-
-    if ($selectedArchiveTarget) {
-        $zipPath = Get-ExpectedArchivePath -ArchiveTarget $selectedArchiveTarget -Version $fullVersion -RepoRoot $repoRoot -ModSyncCfg $modSyncCfg
-    } else {
-        $zipPath = Join-Path $repoRoot "mod-releases\versions\$modName-$fullVersion-Nexus.zip"
-    }
+# Always pull the Nexus archive from the GitHub release tag (never build locally)
+$effReleaseTag = if (-not [string]::IsNullOrWhiteSpace($ReleaseTag)) {
+    $ReleaseTag.Trim()
+} else {
+    "$modName-v$fullVersion"
 }
 
 $reuseUpload = -not [string]::IsNullOrWhiteSpace($UploadId)
+$zipPath = $ArchivePath
+$downloadedTempDir = $null
 
-# Optionally update changelog and build Nexus archive via ModSync
-if (-not $SkipBuild -and -not $reuseUpload -and -not $DescriptionOnly) {
-    $changelogScript = Join-Path $PSScriptRoot "update-changelog.ps1"
+if ([string]::IsNullOrWhiteSpace($zipPath) -and -not $reuseUpload -and -not $DescriptionOnly) {
     if ($DryRun) {
-        Write-Host "[DRY-RUN] Would run update-changelog.ps1 -ModFolder '$($mod.Folder)' -Version '$fullVersion'" -ForegroundColor DarkCyan
-        $targetFlag = if ($selectedArchiveTarget) { " -Target '$($selectedArchiveTarget.Name)'" } else { " -BuildType Nexus" }
-        Write-Host "[DRY-RUN] Would run build-mod.ps1 -ModFolder '$($mod.Folder)' -Version '$baseVer' -Channel '$effChannel'$targetFlag -Prod" -ForegroundColor DarkCyan
+        $zipPath = "<download *Nexus*.zip from GitHub release '$effReleaseTag'>"
     } else {
-        if ((Test-Path -LiteralPath $changelogScript -PathType Leaf) -and ($mod.HasChangelog -or $mod.HasReadme)) {
-            & $changelogScript -ModFolder $mod.Folder -Version $fullVersion
+        if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+            throw "GitHub CLI ('gh') is required to download release assets for tag '$effReleaseTag'."
         }
-        $buildScript = Join-Path $PSScriptRoot "build-mod.ps1"
-        $buildArgs = @{
-            ModFolder = $mod.Folder
-            Version   = $baseVer
-            Channel   = $effChannel
-            Prod      = $true
+        $downloadedTempDir = Join-Path ([System.IO.Path]::GetTempPath()) "nexus-release-$($effReleaseTag)-$([Guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType Directory -Path $downloadedTempDir -Force | Out-Null
+
+        $ghRepo = Get-GitHubRepoSlug -RepoRoot $repoRoot
+        $ghDlArgs = New-Object System.Collections.Generic.List[string]
+        $ghDlArgs.Add("release")
+        $ghDlArgs.Add("download")
+        $ghDlArgs.Add($effReleaseTag)
+        if ($ghRepo) {
+            $ghDlArgs.Add("--repo")
+            $ghDlArgs.Add($ghRepo)
         }
-        if ($selectedArchiveTarget) {
-            $buildArgs["Target"] = $selectedArchiveTarget.Name
-        } else {
-            $buildArgs["BuildType"] = "Nexus"
+        $ghDlArgs.Add("--pattern")
+        $ghDlArgs.Add("*Nexus*.zip")
+        $ghDlArgs.Add("--dir")
+        $ghDlArgs.Add($downloadedTempDir)
+
+        Write-Host "Downloading Nexus archive from GitHub release '$effReleaseTag'..." -ForegroundColor Cyan
+        & gh @ghDlArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "gh release download failed for tag '$effReleaseTag' with exit code $LASTEXITCODE. Ensure the GitHub release exists first (.\mod.ps1 release $($mod.Folder))."
         }
-        if ($SkipCompile) { $buildArgs["SkipCompile"] = $true }
-        & $buildScript @buildArgs
+        $downloadedZips = @(Get-ChildItem -LiteralPath $downloadedTempDir -Filter "*.zip" -File | Sort-Object Name)
+        if ($downloadedZips.Count -eq 0) {
+            throw "No *Nexus*.zip asset found on GitHub release '$effReleaseTag'."
+        }
+        $zipPath = $downloadedZips[0].FullName
     }
 }
 
-$zipExists = Test-Path -LiteralPath $zipPath -PathType Leaf
+$zipExists = if (-not [string]::IsNullOrWhiteSpace($zipPath) -and -not ($DryRun -and [string]::IsNullOrWhiteSpace($ArchivePath))) {
+    Test-Path -LiteralPath $zipPath -PathType Leaf
+} else {
+    $false
+}
 if (-not $DryRun -and -not $reuseUpload -and -not $DescriptionOnly -and -not $zipExists) {
-    throw "Release archive not found at '$zipPath'. Run build-mod.ps1 first or omit -SkipBuild."
+    throw "Release archive not found at '$zipPath'."
 }
 
 $zipSize = if ($zipExists) { (Get-Item -LiteralPath $zipPath).Length } else { 0 }
-$zipFileName = Split-Path -Leaf $zipPath
+$zipFileName = if ($zipExists) { Split-Path -Leaf $zipPath } else { "" }
 
 # Resolve changelog notes
 $notes = "Release $modName v$fullVersion"
@@ -235,7 +226,8 @@ if ($DryRun) {
     Write-Host "Archive Existing   : $archiveExisting"
     Write-Host "Update Mod Version : $updateModVersion"
     Write-Host "API Key            : $(if ($resolvedApiKey) { '<set>' } else { '<not set - required for live publish>' })"
-    Write-Host "Archive Path       : $zipPath (Exists: $zipExists, Size: $([math]::Round($zipSize / 1KB, 1)) KB)"
+    Write-Host "Release Tag        : $effReleaseTag"
+    Write-Host "Archive Source     : $zipPath"
     Write-Host "--- Changelog Notes ---" -ForegroundColor DarkGray
     Write-Host $notes
     Write-Host "==============================================================`n" -ForegroundColor Cyan
@@ -406,4 +398,7 @@ if (-not $NoSyncChangelog) {
     }
 }
 
+if ($downloadedTempDir -and (Test-Path -LiteralPath $downloadedTempDir -PathType Container)) {
+    Remove-Item -LiteralPath $downloadedTempDir -Recurse -Force -ErrorAction SilentlyContinue
+}
 Write-Host "Mod Page: $modPageUrl" -ForegroundColor Green

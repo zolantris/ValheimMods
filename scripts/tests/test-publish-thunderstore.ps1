@@ -99,6 +99,20 @@ Assert-Contains $toml 'repository = "https://thunderstore.io"' "TOML includes re
 Assert-Contains $toml 'communities = [ "valheim" ]' "TOML includes communities"
 Assert-Contains $toml '"valheim" = [ "mods" ]' "TOML includes community categories"
 
+# 5. Release tag parsing (for downloading release assets without rebuilding)
+$tagStable = Parse-ReleaseTag -TagName "ValheimRAFT-v5.1.4"
+Assert-Eq $tagStable.ModName "ValheimRAFT" "Parses mod name from stable release tag"
+Assert-Eq $tagStable.Version "5.1.4" "Parses semver from stable release tag"
+Assert-Eq $tagStable.Channel "stable" "Defaults channel to stable when omitted in tag"
+
+$tagBeta = Parse-ReleaseTag -TagName "ValheimRAFT-v5.1.4-beta"
+Assert-Eq $tagBeta.ModName "ValheimRAFT" "Parses mod name from beta release tag"
+Assert-Eq $tagBeta.Version "5.1.4" "Parses semver from beta release tag"
+Assert-Eq $tagBeta.Channel "beta" "Parses channel from prerelease tag"
+
+$tagInvalid = Parse-ReleaseTag -TagName "not-a-release-tag"
+Assert-Eq $tagInvalid $null "Returns null for non-matching tag"
+
 Write-Host "`nResults: $($script:Passed) passed, $($script:Failed) failed" -ForegroundColor $(if ($script:Failed -eq 0) { "Green" } else { "Red" })
 if ($script:Failed -gt 0) {
     exit 1

@@ -80,6 +80,9 @@ $expectedArchives = @($archiveTargets | ForEach-Object {
     Get-ExpectedArchivePath -ArchiveTarget $_ -Version $fullVersion -RepoRoot $repoRoot -ModSyncCfg $modSyncCfg
 })
 
+$ghRepo = Get-GitHubRepoSlug -RepoRoot $repoRoot
+$ghRepoArgs = if ($ghRepo) { @("--repo", $ghRepo) } else { @() }
+
 Push-Location $repoRoot
 $notesFile = Join-Path $env:TEMP "gh-release-notes-$tagName.md"
 try {
@@ -91,7 +94,7 @@ try {
         $remoteTag = git ls-remote --tags origin "refs/tags/$tagName" 2>$null
         $releaseExists = $false
         if (Get-Command gh -ErrorAction SilentlyContinue) {
-            gh release view $tagName *> $null
+            gh release view $tagName @ghRepoArgs *> $null
             if ($LASTEXITCODE -eq 0) { $releaseExists = $true }
         }
     } finally {
@@ -213,7 +216,7 @@ try {
     if ($ForceUpdate) {
         if ($releaseExists) {
             Write-Host "Deleting existing GitHub release '$tagName'..." -ForegroundColor Yellow
-            gh release delete $tagName --yes --cleanup-tag
+            gh release delete $tagName @ghRepoArgs --yes --cleanup-tag
             if ($localTag) { git tag -d $tagName *> $null }
         } elseif ($remoteTag -or $localTag) {
             Write-Host "Removing existing tag '$tagName'..." -ForegroundColor Yellow
@@ -228,6 +231,10 @@ try {
     $ghArgs.Add("release")
     $ghArgs.Add("create")
     $ghArgs.Add($tagName)
+    if ($ghRepo) {
+        $ghArgs.Add("--repo")
+        $ghArgs.Add($ghRepo)
+    }
     foreach ($zip in $existingArchives) {
         $ghArgs.Add($zip)
     }

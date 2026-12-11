@@ -807,3 +807,27 @@ function Get-PreviousModTag {
     $sorted = @($lowerTags | Sort-Object { $_.SemVer.Major }, { $_.SemVer.Minor }, { $_.SemVer.Patch }, { $_.SemVer.IsStable }, { $_.SemVer.PreRelease })
     return ($sorted | Select-Object -Last 1).Tag
 }
+
+function Get-GitHubRepoSlug {
+    param(
+        [string]$RepoRoot = (Get-ValheimRepoRoot),
+        [string]$RemoteName = "origin"
+    )
+    if (-not [string]::IsNullOrWhiteSpace($env:GITHUB_REPOSITORY)) {
+        return $env:GITHUB_REPOSITORY.Trim()
+    }
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $remoteUrl = (& git -C $RepoRoot remote get-url $RemoteName 2>$null | Out-String).Trim()
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+    if ([string]::IsNullOrWhiteSpace($remoteUrl)) {
+        return $null
+    }
+    if ($remoteUrl -match 'github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$') {
+        return $Matches[1]
+    }
+    return $null
+}

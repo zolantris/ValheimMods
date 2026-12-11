@@ -5,15 +5,19 @@ on:
     types: [published]
   workflow_dispatch:
     inputs:
-      mod_folder:
-        description: 'Mod folder under src/ (e.g. ValheimRAFT)'
+      release_tag:
+        description: 'GitHub release tag to download Thunderstore archive from (e.g. ValheimRAFT-v5.1.4)'
         required: true
-        default: 'ValheimRAFT'
+        type: string
+      mod_folder:
+        description: 'Optional mod folder override under src/ (inferred from release_tag if omitted)'
+        required: false
+        default: ''
         type: string
       channel:
-        description: 'Release channel (stable or beta)'
+        description: 'Optional release channel override (inferred from release_tag if omitted)'
         required: false
-        default: 'stable'
+        default: ''
         type: string
       namespace:
         description: 'Thunderstore team/namespace override (default: zolantris)'
@@ -34,11 +38,13 @@ on:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Set up .NET
+      - name: Set up .NET (for tcli global tool)
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0"
@@ -47,22 +53,24 @@ jobs:
         shell: pwsh
         run: ./scripts/install-tcli.ps1 -Yes
 
-      - name: Publish to Thunderstore
+      - name: Publish to Thunderstore from release asset
         shell: pwsh
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TS_TOKEN: ${{ secrets.TS_TOKEN }}
-          MOD_FOLDER: ${{ inputs.mod_folder || 'ValheimRAFT' }}
-          CHANNEL: ${{ inputs.channel || 'stable' }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          MOD_FOLDER: ${{ inputs.mod_folder }}
+          CHANNEL: ${{ inputs.channel }}
           NAMESPACE_OVERRIDE: ${{ inputs.namespace }}
           PACKAGE_NAME_OVERRIDE: ${{ inputs.package_name }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           $argsList = @{
-            ModFolder       = $env:MOD_FOLDER
-            Channel         = $env:CHANNEL
-            SkipBuild       = $true
+            ReleaseTag      = $env:RELEASE_TAG
             AutoInstallTcli = $true
           }
+          if (-not [string]::IsNullOrWhiteSpace($env:MOD_FOLDER)) { $argsList["ModFolder"] = $env:MOD_FOLDER }
+          if (-not [string]::IsNullOrWhiteSpace($env:CHANNEL)) { $argsList["Channel"] = $env:CHANNEL }
           if (-not [string]::IsNullOrWhiteSpace($env:NAMESPACE_OVERRIDE)) { $argsList["Namespace"] = $env:NAMESPACE_OVERRIDE }
           if (-not [string]::IsNullOrWhiteSpace($env:PACKAGE_NAME_OVERRIDE)) { $argsList["PackageName"] = $env:PACKAGE_NAME_OVERRIDE }
           if ($env:DRY_RUN -eq "true") { $argsList["DryRun"] = $true }

@@ -12,10 +12,9 @@ param(
     [string[]]$Categories,
     [string]$Token,
     [string]$ArchivePath,
+    [string]$ReleaseTag,
     [string]$ConfigPath,
     [switch]$Nsfw,
-    [switch]$SkipBuild,
-    [switch]$SkipCompile,
     [switch]$AutoInstallTcli,
     [switch]$DryRun,
     [switch]$ImportFunctionsOnly,
@@ -24,6 +23,24 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+function Parse-ReleaseTag {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$TagName
+    )
+
+    $trimmed = $TagName.Trim()
+    if ($trimmed -match '^(?<mod>.+)-v(?<ver>\d+\.\d+\.\d+)(?:-(?<channel>[A-Za-z0-9._-]+))?$') {
+        $ch = if (-not [string]::IsNullOrWhiteSpace($Matches['channel'])) { $Matches['channel'] } else { 'stable' }
+        return [PSCustomObject]@{
+            ModName = $Matches['mod']
+            Version = $Matches['ver']
+            Channel = $ch
+        }
+    }
+    return $null
+}
 
 function Resolve-ThunderstoreManifestPath {
     param(
@@ -227,8 +244,17 @@ if ($ImportFunctionsOnly) {
     return
 }
 
+if (-not [string]::IsNullOrWhiteSpace($ReleaseTag)) {
+    $parsedTag = Parse-ReleaseTag -TagName $ReleaseTag
+    if ($parsedTag) {
+        if ([string]::IsNullOrWhiteSpace($ModFolder)) { $ModFolder = $parsedTag.ModName }
+        if ([string]::IsNullOrWhiteSpace($Version))   { $Version   = $parsedTag.Version }
+        if ([string]::IsNullOrWhiteSpace($Channel))   { $Channel   = $parsedTag.Channel }
+    }
+}
+
 if ([string]::IsNullOrWhiteSpace($ModFolder)) {
-    throw "ModFolder is required. Example: .\mod.ps1 thunderstore ValheimRAFT --dry-run"
+    throw "ModFolder (or -ReleaseTag) is required. Example: .\mod.ps1 thunderstore ValheimRAFT --dry-run"
 }
 
 . (Join-Path $PSScriptRoot "mod-common.ps1")
@@ -239,8 +265,6 @@ if ($ExtraArgs) {
         switch ($arg.ToLowerInvariant()) {
             "--dry-run"      { $DryRun = $true }
             "-dry-run"       { $DryRun = $true }
-            "--skip-build"   { $SkipBuild = $true }
-            "--skip-compile" { $SkipCompile = $true }
             "--yes"          { $AutoInstallTcli = $true }
             "-y"             { $AutoInstallTcli = $true }
             default          { throw "Unknown argument: '$arg'" }
@@ -313,58 +337,59 @@ if (-not $DryRun -and [string]::IsNullOrWhiteSpace($resolvedToken)) {
     throw "Thunderstore API token is required. Set `$env:TCLI_AUTH_TOKEN, `$env:THUNDERSTORE_TOKEN, `$env:TS_TOKEN, or pass -Token '<token>'."
 }
 
-# Resolve Thunderstore archiveTarget from modSync.json5
+# Always pull the Thunderstore archive from the GitHub release tag (never build locally)
+$effReleaseTag = if (-not [string]::IsNullOrWhiteSpace($ReleaseTag)) {
+    $ReleaseTag.Trim()
+} else {
+    "$modName-v$fullVersion"
+}
+
 $zipPath = $ArchivePath
-$selectedArchiveTarget = $null
+$downloadedTempDir = $null
 if ([string]::IsNullOrWhiteSpace($zipPath)) {
-    $candidates = @($mod.ArchiveTargets | Where-Object { $_.BuildType -ieq "Thunderstore" })
-    if ($isBeta) {
-        $beta = @($candidates | Where-Object { $_.ReleaseType -match '(?i)beta' -or $_.Name -match '(?i)beta' })
-        if ($beta.Count -gt 0) { $candidates = $beta }
-    } else {
-        $stable = @($candidates | Where-Object { $_.ReleaseType -notmatch '(?i)beta' -and $_.Name -notmatch '(?i)beta' })
-        if ($stable.Count -gt 0) { $candidates = $stable }
-    }
-
-    if ($candidates.Count -gt 0) {
-        $selectedArchiveTarget = $candidates[0]
-        $zipPath = Get-ExpectedArchivePath -ArchiveTarget $selectedArchiveTarget -Version $fullVersion -RepoRoot $repoRoot -ModSyncCfg $modSyncCfg
-    } else {
-        $zipPath = Join-Path $repoRoot "mod-releases\versions\$($publishCfg.PackageName)-$fullVersion-Thunderstore.zip"
-    }
-}
-
-# Optionally update changelog and build Thunderstore archive via ModSync
-if (-not $SkipBuild) {
-    $changelogScript = Join-Path $PSScriptRoot "update-changelog.ps1"
     if ($DryRun) {
-        Write-Host "[DRY-RUN] Would run update-changelog.ps1 -ModFolder '$($mod.Folder)' -Version '$fullVersion'" -ForegroundColor DarkCyan
-        $targetFlag = if ($selectedArchiveTarget) { " -Target '$($selectedArchiveTarget.Name)'" } else { " -BuildType Thunderstore" }
-        Write-Host "[DRY-RUN] Would run build-mod.ps1 -ModFolder '$($mod.Folder)' -Version '$baseVer' -Channel '$effChannel'$targetFlag -Prod" -ForegroundColor DarkCyan
+        $zipPath = "<download *Thunderstore*.zip from GitHub release '$effReleaseTag'>"
     } else {
-        if ((Test-Path -LiteralPath $changelogScript -PathType Leaf) -and ($mod.HasChangelog -or $mod.HasReadme)) {
-            & $changelogScript -ModFolder $mod.Folder -Version $fullVersion
+        if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+            throw "GitHub CLI ('gh') is required to download release assets for tag '$effReleaseTag'."
         }
-        $buildScript = Join-Path $PSScriptRoot "build-mod.ps1"
-        $buildArgs = @{
-            ModFolder = $mod.Folder
-            Version   = $baseVer
-            Channel   = $effChannel
-            Prod      = $true
+        $downloadedTempDir = Join-Path ([System.IO.Path]::GetTempPath()) "ts-release-$($effReleaseTag)-$([Guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType Directory -Path $downloadedTempDir -Force | Out-Null
+
+        $ghRepo = Get-GitHubRepoSlug -RepoRoot $repoRoot
+        $ghDlArgs = New-Object System.Collections.Generic.List[string]
+        $ghDlArgs.Add("release")
+        $ghDlArgs.Add("download")
+        $ghDlArgs.Add($effReleaseTag)
+        if ($ghRepo) {
+            $ghDlArgs.Add("--repo")
+            $ghDlArgs.Add($ghRepo)
         }
-        if ($selectedArchiveTarget) {
-            $buildArgs["Target"] = $selectedArchiveTarget.Name
-        } else {
-            $buildArgs["BuildType"] = "Thunderstore"
+        $ghDlArgs.Add("--pattern")
+        $ghDlArgs.Add("*Thunderstore*.zip")
+        $ghDlArgs.Add("--dir")
+        $ghDlArgs.Add($downloadedTempDir)
+
+        Write-Host "Downloading Thunderstore archive from GitHub release '$effReleaseTag'..." -ForegroundColor Cyan
+        & gh @ghDlArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "gh release download failed for tag '$effReleaseTag' with exit code $LASTEXITCODE. Ensure the GitHub release exists first (.\mod.ps1 release $($mod.Folder))."
         }
-        if ($SkipCompile) { $buildArgs["SkipCompile"] = $true }
-        & $buildScript @buildArgs
+        $downloadedZips = @(Get-ChildItem -LiteralPath $downloadedTempDir -Filter "*.zip" -File | Sort-Object Name)
+        if ($downloadedZips.Count -eq 0) {
+            throw "No *Thunderstore*.zip asset found on GitHub release '$effReleaseTag'."
+        }
+        $zipPath = $downloadedZips[0].FullName
     }
 }
 
-$zipExists = Test-Path -LiteralPath $zipPath -PathType Leaf
+$zipExists = if (-not [string]::IsNullOrWhiteSpace($zipPath) -and -not ($DryRun -and [string]::IsNullOrWhiteSpace($ArchivePath))) {
+    Test-Path -LiteralPath $zipPath -PathType Leaf
+} else {
+    $false
+}
 if (-not $DryRun -and -not $zipExists) {
-    throw "Thunderstore archive not found at '$zipPath'. Run build-mod.ps1 first or omit -SkipBuild."
+    throw "Thunderstore archive not found at '$zipPath'."
 }
 
 $zipSize = if ($zipExists) { (Get-Item -LiteralPath $zipPath).Length } else { 0 }
@@ -385,8 +410,8 @@ if ($DryRun) {
     Write-Host "Config File        : $(if ($ConfigPath) { $ConfigPath } elseif ($tsCfg) { $tsConfigPath } else { '<defaults - optional thunderstore.json not present>' })"
     Write-Host "tcli               : $(if ($tcliPath) { $tcliPath } else { '<not installed - will prompt to install on live publish>' })"
     Write-Host "API Token          : $(if ($resolvedToken) { '<set>' } else { '<not set - set $env:TCLI_AUTH_TOKEN / $env:THUNDERSTORE_TOKEN / $env:TS_TOKEN>' })"
-    Write-Host "Archive Target     : $(if ($selectedArchiveTarget) { $selectedArchiveTarget.Name } else { '<custom>' })"
-    Write-Host "Archive Path       : $zipPath (Exists: $zipExists, Size: $([math]::Round($zipSize / 1KB, 1)) KB)"
+    Write-Host "Release Tag        : $effReleaseTag"
+    Write-Host "Archive Source     : $zipPath"
     Write-Host "Package URL        : $packagePageUrl"
     if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
         Write-Host "--- Generated thunderstore.toml ---" -ForegroundColor DarkGray
@@ -427,5 +452,8 @@ try {
     }
     if ($tempTomlPath -and (Test-Path -LiteralPath $tempTomlPath -PathType Leaf)) {
         Remove-Item -LiteralPath $tempTomlPath -Force -ErrorAction SilentlyContinue
+    }
+    if ($downloadedTempDir -and (Test-Path -LiteralPath $downloadedTempDir -PathType Container)) {
+        Remove-Item -LiteralPath $downloadedTempDir -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
