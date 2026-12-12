@@ -850,8 +850,10 @@
 
     public void ClaimOwnershipAllPieces(long playerOwnerId)
     {
-      if (m_nview == null) return;
-      m_nview.GetZDO().SetOwner(playerOwnerId);
+      if (m_nview == null || playerOwnerId == 0L) return;
+      var rootZdo = m_nview.GetZDO();
+      if (rootZdo == null) return;
+      rootZdo.SetOwner(playerOwnerId);
 
       foreach (var zNetView in m_pieces)
       {
