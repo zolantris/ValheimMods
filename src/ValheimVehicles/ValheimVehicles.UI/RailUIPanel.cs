@@ -20,6 +20,7 @@ public class RailUIPanel : MonoBehaviour
   private string _activeStationId = string.Empty;
   private string _activeCarId = string.Empty;
   private string _stationNameInput = string.Empty;
+  private string _networkIdInput = "default";
   private string _statusMessage = string.Empty;
   private Vector2 _scrollPos;
   private Rect _windowRect = new(80f, 80f, 480f, 520f);
@@ -50,10 +51,12 @@ public class RailUIPanel : MonoBehaviour
     if (controller != null && controller.Simulation.Graph.TryGetStation(_activeStationId, out var st) && st != null)
     {
       _stationNameInput = st.Name;
+      _networkIdInput = string.IsNullOrWhiteSpace(st.RailNetworkId) ? "default" : st.RailNetworkId;
     }
     else
     {
       _stationNameInput = _activeStationId;
+      _networkIdInput = "default";
     }
   }
 
@@ -65,6 +68,16 @@ public class RailUIPanel : MonoBehaviour
     _isOpen = true;
     _statusMessage = string.Empty;
     GUIManager.BlockInput(true);
+
+    var controller = RailNetworkController.Instance;
+    if (controller != null && controller.Simulation.TryGetCar(_activeCarId, out var car) && car != null)
+    {
+      _networkIdInput = string.IsNullOrWhiteSpace(car.SubscribedNetworkId) ? "default" : car.SubscribedNetworkId;
+    }
+    else
+    {
+      _networkIdInput = "default";
+    }
   }
 
   public void Close()
@@ -142,6 +155,16 @@ public class RailUIPanel : MonoBehaviour
     {
       RailSystemRPC.RequestRenameStation(station.StationId, _stationNameInput);
       _statusMessage = "Station rename requested.";
+    }
+    GUILayout.EndHorizontal();
+
+    GUILayout.BeginHorizontal();
+    GUILayout.Label("Network:", GUILayout.Width(65f));
+    _networkIdInput = GUILayout.TextField(_networkIdInput, 32);
+    if (GUILayout.Button("Set Network", GUILayout.Width(90f)))
+    {
+      RailSystemRPC.RequestSetStationNetwork(station.StationId, _networkIdInput);
+      _statusMessage = $"Station network set to '{_networkIdInput}'.";
     }
     GUILayout.EndHorizontal();
 
@@ -230,24 +253,79 @@ public class RailUIPanel : MonoBehaviour
     GUILayout.Label($"Wood Fuel: {car.LocalWoodFuel:F1} / {car.LocalWoodCapacity:F0}");
     GUILayout.Label($"Onboard Eitr: {car.OnboardEitr:F1} / {car.OnboardEitrCapacity:F0}");
 
+    GUILayout.Space(6f);
+    GUILayout.Label("Vehicle Options (Persisted):");
+
+    var newDisableDamage = GUILayout.Toggle(car.DisableDamageColliders, " Disable Damage Colliders (Pass Through Objects Safely)");
+    if (newDisableDamage != car.DisableDamageColliders)
+    {
+      RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, car.UseMinHeight, car.MinHeight, newDisableDamage);
+      _statusMessage = newDisableDamage ? "Damage colliders disabled." : "Damage colliders enabled.";
+    }
+
+    GUILayout.BeginHorizontal();
+    GUILayout.Label($"Height Offset: {car.HeightOffset:F1}m");
+    if (GUILayout.Button("-5m", GUILayout.Width(42f)))
+      RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset - 5f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders);
+    if (GUILayout.Button("-1m", GUILayout.Width(42f)))
+      RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset - 1f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders);
+    if (GUILayout.Button("+1m", GUILayout.Width(42f)))
+      RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset + 1f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders);
+    if (GUILayout.Button("+5m", GUILayout.Width(42f)))
+      RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset + 5f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders);
+    GUILayout.EndHorizontal();
+
+    GUILayout.BeginHorizontal();
+    var newUseMinHeight = GUILayout.Toggle(car.UseMinHeight, $" Min Height: {car.MinHeight:F1}m");
+    if (newUseMinHeight != car.UseMinHeight)
+    {
+      var initialMin = newUseMinHeight && Player.m_localPlayer != null && Mathf.Approximately(car.MinHeight, 0f)
+        ? Mathf.Round(Player.m_localPlayer.transform.position.y)
+        : car.MinHeight;
+      RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, newUseMinHeight, initialMin, car.DisableDamageColliders);
+    }
+    if (car.UseMinHeight)
+    {
+      if (GUILayout.Button("-5m", GUILayout.Width(42f)))
+        RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, true, car.MinHeight - 5f, car.DisableDamageColliders);
+      if (GUILayout.Button("-1m", GUILayout.Width(42f)))
+        RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, true, car.MinHeight - 1f, car.DisableDamageColliders);
+      if (GUILayout.Button("+1m", GUILayout.Width(42f)))
+        RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, true, car.MinHeight + 1f, car.DisableDamageColliders);
+      if (GUILayout.Button("+5m", GUILayout.Width(42f)))
+        RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, true, car.MinHeight + 5f, car.DisableDamageColliders);
+    }
+    GUILayout.EndHorizontal();
+
+    GUILayout.Space(6f);
+    GUILayout.BeginHorizontal();
+    GUILayout.Label("Network:", GUILayout.Width(65f));
+    _networkIdInput = GUILayout.TextField(_networkIdInput, 32);
+    if (GUILayout.Button("Subscribe", GUILayout.Width(85f)))
+    {
+      RailSystemRPC.RequestSubscribeCarToNetwork(car.CarId, _networkIdInput);
+      _statusMessage = $"Subscribed Rail Controller to network '{_networkIdInput}'.";
+    }
+    GUILayout.EndHorizontal();
+
     if (!hasStation)
     {
       GUILayout.Space(6f);
-      GUILayout.Label("Link / Dock this Rail Platform to a Station:");
-      if (graph.Stations.Count == 0)
+      GUILayout.Label($"Link / Dock to Station (Network '{car.SubscribedNetworkId}'):");
+      var shownAny = false;
+      foreach (var st in graph.Stations.Values)
       {
-        GUILayout.Label("  (Place a Rail Station first)");
-      }
-      else
-      {
-        foreach (var st in graph.Stations.Values)
+        if (!controller.Simulation.CanCarAccessStation(car, st.StationId)) continue;
+        shownAny = true;
+        if (GUILayout.Button($"Dock at {st.Name}"))
         {
-          if (GUILayout.Button($"Dock at {st.Name}"))
-          {
-            RailSystemRPC.RequestDockCarToStation(car.CarId, st.StationId);
-            _statusMessage = $"Docking Rail Car at {st.Name}.";
-          }
+          RailSystemRPC.RequestDockCarToStation(car.CarId, st.StationId);
+          _statusMessage = $"Docking Rail Car at {st.Name}.";
         }
+      }
+      if (!shownAny)
+      {
+        GUILayout.Label("  (No stations on this subscribed network)");
       }
       return;
     }

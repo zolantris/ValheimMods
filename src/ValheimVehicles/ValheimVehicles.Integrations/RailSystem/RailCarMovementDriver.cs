@@ -1,5 +1,6 @@
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Controllers;
 using ValheimVehicles.RPC;
 using ValheimVehicles.SharedScripts.RailSystem;
 
@@ -17,7 +18,9 @@ public class RailCarMovementDriver : MonoBehaviour
   private readonly RailCarMovementDriverCore _core = new();
   private Rigidbody? _body;
   private ZNetView? _nview;
+  private VehicleMovementController? _movementController;
   private string _carId = string.Empty;
+  private bool? _lastAppliedDisableDamageColliders;
 
   public string CarId => _carId;
 
@@ -25,6 +28,7 @@ public class RailCarMovementDriver : MonoBehaviour
   {
     _body = GetComponent<Rigidbody>();
     _nview = GetComponent<ZNetView>();
+    _movementController = GetComponent<VehicleMovementController>();
   }
 
   private void Start()
@@ -60,7 +64,9 @@ public class RailCarMovementDriver : MonoBehaviour
         Status = RailCarStatus.Docked,
         Speed = RailConfig.DefaultRailSpeed?.Value ?? 12f,
         LocalWoodCapacity = RailConfig.LocalWoodCapacity?.Value ?? 200f,
-        OnboardEitrCapacity = RailConfig.OnboardEitrCapacity?.Value ?? 500f
+        OnboardEitrCapacity = RailConfig.OnboardEitrCapacity?.Value ?? 500f,
+        HeightOffset = RailConfig.DefaultHeightOffset?.Value ?? 0f,
+        DisableDamageColliders = RailConfig.DisableDamageCollidersByDefault?.Value ?? true
       };
 
       if (ZNet.instance != null && ZNet.instance.IsServer())
@@ -120,6 +126,8 @@ public class RailCarMovementDriver : MonoBehaviour
       _body.isKinematic = true;
     }
 
+    ApplyDamageColliderState(car.DisableDamageColliders);
+
     var currentTicks = ZNet.instance.GetTime().Ticks;
     var passingSnapshots = controller.Simulation.BuildActivePassingSnapshots(currentTicks);
     var encounterDist = RailConfig.PassingEncounterDistance?.Value ?? 40f;
@@ -140,5 +148,29 @@ public class RailCarMovementDriver : MonoBehaviour
     {
       transform.SetPositionAndRotation(output.Position, output.Rotation);
     }
+  }
+
+  private void ApplyDamageColliderState(bool disableDamageColliders)
+  {
+    if (_movementController == null)
+    {
+      _movementController = GetComponent<VehicleMovementController>();
+    }
+    if (_movementController == null) return;
+
+    var shouldBeActive = !disableDamageColliders;
+    var damageColliders = _movementController.DamageColliders;
+    if (damageColliders != null && damageColliders.gameObject.activeSelf != shouldBeActive)
+    {
+      damageColliders.gameObject.SetActive(shouldBeActive);
+    }
+
+    var ram = _movementController.vehicleRam;
+    if (ram != null && ram.enabled != shouldBeActive)
+    {
+      ram.enabled = shouldBeActive;
+    }
+
+    _lastAppliedDisableDamageColliders = disableDamageColliders;
   }
 }

@@ -111,7 +111,11 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     piece.m_canRotate = true;
 
     prefab.AddComponent<RailStationComponent>();
-    PrefabRegistryHelpers.SetWearNTear(prefab, 3);
+    var stationWnt = PrefabRegistryHelpers.SetWearNTear(prefab, 3);
+    stationWnt.m_noRoofWear = true;
+    stationWnt.m_noSupportWear = true;
+    stationWnt.m_ashDamageImmune = true;
+    stationWnt.m_burnable = false;
     PrefabRegistryHelpers.FixCollisionLayers(prefab);
 
     PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
@@ -150,7 +154,11 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     piece.m_canRotate = true;
 
     prefab.AddComponent<RailGuidePoleComponent>();
-    PrefabRegistryHelpers.SetWearNTear(prefab, 2);
+    var poleWnt = PrefabRegistryHelpers.SetWearNTear(prefab, 2);
+    poleWnt.m_noRoofWear = true;
+    poleWnt.m_noSupportWear = true;
+    poleWnt.m_ashDamageImmune = true;
+    poleWnt.m_burnable = false;
     PrefabRegistryHelpers.FixCollisionLayers(prefab);
 
     PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig

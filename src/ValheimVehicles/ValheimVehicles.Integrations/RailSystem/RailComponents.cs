@@ -57,17 +57,49 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
 
     _stationName = zdo.GetString(ZdoKeyStationName, $"Station {_stationId.Substring(Mathf.Max(0, _stationId.Length - 4))}");
 
+    var wnt = GetComponent<WearNTear>();
+    if (wnt != null)
+    {
+      wnt.m_onDestroyed += HandleStationDestroyed;
+    }
+
     var controller = RailNetworkController.EnsureInstance();
     if (controller != null && ZNet.instance != null && ZNet.instance.IsServer())
     {
-      var powerNetworkId = FindNearbyPowerNetworkId();
-      var stationData = new RailStationData(
-        _stationId,
-        _stationName,
-        transform.position,
-        transform.eulerAngles.y,
-        powerNetworkId);
-      controller.Server_RegisterStation(stationData, out _);
+      // Preserve existing station name/network if already loaded from world persistence.
+      if (!controller.Simulation.Graph.TryGetStation(_stationId, out _))
+      {
+        var powerNetworkId = FindNearbyPowerNetworkId();
+        var stationData = new RailStationData(
+          _stationId,
+          _stationName,
+          transform.position,
+          transform.eulerAngles.y,
+          powerNetworkId);
+        controller.Server_RegisterStation(stationData, out _);
+      }
+    }
+  }
+
+  private void OnDestroy()
+  {
+    var wnt = GetComponent<WearNTear>();
+    if (wnt != null)
+    {
+      wnt.m_onDestroyed -= HandleStationDestroyed;
+    }
+  }
+
+  private void HandleStationDestroyed()
+  {
+    if (string.IsNullOrEmpty(_stationId)) return;
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      RailNetworkController.Instance?.Server_RemoveStation(_stationId);
+    }
+    else
+    {
+      RailSystemRPC.RequestRemoveStation(_stationId);
     }
   }
 
@@ -100,7 +132,9 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
         Status = RailCarStatus.Docked,
         Speed = RailConfig.DefaultRailSpeed?.Value ?? 12f,
         LocalWoodCapacity = RailConfig.LocalWoodCapacity?.Value ?? 200f,
-        OnboardEitrCapacity = RailConfig.OnboardEitrCapacity?.Value ?? 500f
+        OnboardEitrCapacity = RailConfig.OnboardEitrCapacity?.Value ?? 500f,
+        HeightOffset = RailConfig.DefaultHeightOffset?.Value ?? 0f,
+        DisableDamageColliders = RailConfig.DisableDamageCollidersByDefault?.Value ?? true
       };
 
       if (ZNet.instance != null && ZNet.instance.IsServer())
@@ -179,11 +213,36 @@ public class RailGuidePoleComponent : MonoBehaviour, Hoverable
     {
       ActivePoles.Add(this);
     }
+
+    var wnt = GetComponent<WearNTear>();
+    if (wnt != null)
+    {
+      wnt.m_onDestroyed += HandlePoleDestroyed;
+    }
   }
 
   private void OnDisable()
   {
     ActivePoles.Remove(this);
+
+    var wnt = GetComponent<WearNTear>();
+    if (wnt != null)
+    {
+      wnt.m_onDestroyed -= HandlePoleDestroyed;
+    }
+  }
+
+  private void HandlePoleDestroyed()
+  {
+    var pos = transform.position;
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      RailNetworkController.Instance?.Server_RemoveGuidePoleAt(pos);
+    }
+    else
+    {
+      RailSystemRPC.RequestRemoveGuidePole(pos);
+    }
   }
 
   public string GetHoverText()

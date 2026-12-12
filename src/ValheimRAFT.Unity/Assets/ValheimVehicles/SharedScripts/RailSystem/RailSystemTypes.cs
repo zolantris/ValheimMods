@@ -27,16 +27,18 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public Vector3 Position;
     public float DockYawDegrees;
     public string PowerNetworkId = string.Empty;
+    public string RailNetworkId = "default";
 
     public RailStationData() { }
 
-    public RailStationData(string stationId, string name, Vector3 position, float dockYawDegrees = 0f, string powerNetworkId = "")
+    public RailStationData(string stationId, string name, Vector3 position, float dockYawDegrees = 0f, string powerNetworkId = "", string railNetworkId = "default")
     {
       StationId = stationId ?? string.Empty;
       Name = name ?? string.Empty;
       Position = position;
       DockYawDegrees = dockYawDegrees;
       PowerNetworkId = powerNetworkId ?? string.Empty;
+      RailNetworkId = string.IsNullOrWhiteSpace(railNetworkId) ? "default" : railNetworkId.Trim();
     }
   }
 
@@ -154,6 +156,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
     public bool IsAutoDispatch;
     public float CarBoundsHeight = 4f;
+
+    public float HeightOffset;
+    public bool UseMinHeight;
+    public float MinHeight;
+    public bool DisableDamageColliders = true;
+    public string SubscribedNetworkId = "default";
   }
 
   public struct RailPose

@@ -66,6 +66,187 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return _cars.TryGetValue(carId, out car);
     }
 
+    public bool RemoveStationAndResetAffectedCars(string stationId, long currentTicks)
+    {
+      if (string.IsNullOrEmpty(stationId)) return false;
+
+      // Capture incident lines before Graph.RemoveStation deletes them.
+      var removedLines = Graph.GetLinesForStation(stationId);
+      var removedLineIds = new HashSet<string>(StringComparer.Ordinal);
+      for (var i = 0; i < removedLines.Count; i++)
+      {
+        removedLineIds.Add(removedLines[i].LineId);
+      }
+
+      if (!Graph.RemoveStation(stationId)) return false;
+
+      foreach (var car in _cars.Values)
+      {
+        var onRemovedLine = !string.IsNullOrEmpty(car.ActiveLineId) && removedLineIds.Contains(car.ActiveLineId);
+        var atRemovedStation = string.Equals(car.CurrentStationId, stationId, StringComparison.Ordinal);
+        var headingToRemovedStation = car.ItineraryStationIds.Contains(stationId);
+
+        if (onRemovedLine || atRemovedStation || headingToRemovedStation)
+        {
+          UnbindAndResetCarPath(car, currentTicks, clearCurrentStation: atRemovedStation || onRemovedLine);
+        }
+      }
+
+      IsDirty = true;
+      return true;
+    }
+
+    public bool RemoveLineAndResetAffectedCars(string lineId, long currentTicks)
+    {
+      if (string.IsNullOrEmpty(lineId)) return false;
+      if (!Graph.TryGetLine(lineId, out var line) || line == null) return false;
+      var stationA = line.StationAId;
+      var stationB = line.StationBId;
+
+      if (!Graph.RemoveLine(lineId)) return false;
+
+      foreach (var car in _cars.Values)
+      {
+        var onRemovedLine = string.Equals(car.ActiveLineId, lineId, StringComparison.Ordinal);
+        var itineraryUsesLine = ItineraryUsesEdge(car.ItineraryStationIds, stationA, stationB);
+
+        if (onRemovedLine || itineraryUsesLine)
+        {
+          UnbindAndResetCarPath(car, currentTicks, clearCurrentStation: onRemovedLine);
+        }
+      }
+
+      IsDirty = true;
+      return true;
+    }
+
+    /// <summary>
+    /// Handles destruction of a physical guide pole at <paramref name="polePosition"/>.
+    /// Removes the matching pole from any line within <paramref name="matchRadius"/>;
+    /// if a line drops below MinGuidePolesPerLine, the line is deleted and affected cars are reset.
+    /// </summary>
+    public bool RemoveGuidePoleAtPosition(Vector3 polePosition, float matchRadius, long currentTicks)
+    {
+      if (matchRadius <= 0f) return false;
+      var matchRadiusSq = matchRadius * matchRadius;
+      var linesToDelete = new List<string>();
+      var anyChanged = false;
+
+      foreach (var line in Graph.Lines.Values)
+      {
+        if (line.GuidePoles == null || line.GuidePoles.Count == 0) continue;
+
+        var removedFromLine = false;
+        for (var i = line.GuidePoles.Count - 1; i >= 0; i--)
+        {
+          if ((line.GuidePoles[i] - polePosition).sqrMagnitude <= matchRadiusSq)
+          {
+            line.GuidePoles.RemoveAt(i);
+            removedFromLine = true;
+          }
+        }
+
+        if (!removedFromLine) continue;
+        anyChanged = true;
+
+        if (line.GuidePoles.Count < Graph.MinGuidePolesPerLine)
+        {
+          linesToDelete.Add(line.LineId);
+        }
+        else if (Graph.TryGetStation(line.StationAId, out var a) && a != null &&
+                 Graph.TryGetStation(line.StationBId, out var b) && b != null)
+        {
+          var ctrl = RailSplineEvaluator.BuildControlPoints(a.Position, b.Position, line.GuidePoles, RailTravelDirection.Forward);
+          line.CachedArcLength = RailSplineEvaluator.ComputeTotalLength(ctrl, Graph.SplineSubdivisions);
+        }
+      }
+
+      for (var i = 0; i < linesToDelete.Count; i++)
+      {
+        RemoveLineAndResetAffectedCars(linesToDelete[i], currentTicks);
+      }
+
+      if (anyChanged)
+      {
+        IsDirty = true;
+      }
+
+      return anyChanged;
+    }
+
+    public bool SubscribeCarToNetwork(string carId, string railNetworkId, long currentTicks)
+    {
+      if (!TryGetCar(carId, out var car) || car == null) return false;
+      var normalized = string.IsNullOrWhiteSpace(railNetworkId) ? "default" : railNetworkId.Trim();
+      if (string.Equals(car.SubscribedNetworkId, normalized, StringComparison.Ordinal)) return true;
+
+      car.SubscribedNetworkId = normalized;
+      // Unbind from any station/path belonging to the previous network.
+      if (!string.IsNullOrEmpty(car.CurrentStationId) &&
+          Graph.TryGetStation(car.CurrentStationId, out var currentStation) &&
+          currentStation != null &&
+          !string.Equals(currentStation.RailNetworkId, normalized, StringComparison.Ordinal))
+      {
+        UnbindAndResetCarPath(car, currentTicks, clearCurrentStation: true);
+      }
+      else if (!string.IsNullOrEmpty(car.ActiveLineId))
+      {
+        UnbindAndResetCarPath(car, currentTicks, clearCurrentStation: true);
+      }
+
+      IsDirty = true;
+      return true;
+    }
+
+    public bool CanCarAccessStation(RailCarState car, string stationId)
+    {
+      if (car == null || string.IsNullOrEmpty(stationId)) return false;
+      if (!Graph.TryGetStation(stationId, out var station) || station == null) return false;
+      var carNet = string.IsNullOrWhiteSpace(car.SubscribedNetworkId) ? "default" : car.SubscribedNetworkId;
+      var stationNet = string.IsNullOrWhiteSpace(station.RailNetworkId) ? "default" : station.RailNetworkId;
+      return string.Equals(carNet, stationNet, StringComparison.Ordinal);
+    }
+
+    private void UnbindAndResetCarPath(RailCarState car, long currentTicks, bool clearCurrentStation)
+    {
+      if (car.Status == RailCarStatus.Moving)
+      {
+        RailMotionTimeline.PauseAtCurrentTime(car, currentTicks, RailCarStatus.Stopped);
+      }
+      else
+      {
+        car.Status = RailCarStatus.Stopped;
+      }
+
+      car.ActiveLineId = string.Empty;
+      car.StopProgressDistance = 0f;
+      car.ItineraryStationIds.Clear();
+      car.CurrentLegIndex = 0;
+      _dwellUntilTicks.Remove(car.CarId);
+      _lastConsumedDistance[car.CarId] = 0f;
+
+      if (clearCurrentStation)
+      {
+        car.CurrentStationId = string.Empty;
+      }
+    }
+
+    private static bool ItineraryUsesEdge(IReadOnlyList<string> stationIds, string stationA, string stationB)
+    {
+      if (stationIds == null || stationIds.Count < 2) return false;
+      for (var i = 0; i < stationIds.Count - 1; i++)
+      {
+        var from = stationIds[i];
+        var to = stationIds[i + 1];
+        if ((string.Equals(from, stationA, StringComparison.Ordinal) && string.Equals(to, stationB, StringComparison.Ordinal)) ||
+            (string.Equals(from, stationB, StringComparison.Ordinal) && string.Equals(to, stationA, StringComparison.Ordinal)))
+        {
+          return true;
+        }
+      }
+      return false;
+    }
+
     public bool DispatchCarToStation(
       string carId,
       string targetStationId,
@@ -89,6 +270,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (string.IsNullOrEmpty(originStationId))
       {
         error = "Rail car must be at a known station to start a new itinerary.";
+        return false;
+      }
+
+      if (!CanCarAccessStation(car, targetStationId))
+      {
+        error = "Target station belongs to a different Rail Network. Subscribe this Rail Controller to that network first.";
         return false;
       }
 

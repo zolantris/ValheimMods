@@ -78,4 +78,51 @@ public class RailCarMovementDriverCoreTests
     car.ActiveLineId = "missing_line";
     Assert.That(driver.TryStep(car, graph, t0, 0.1f, null, 40f, 6f, 90f, out _), Is.False);
   }
+
+  [Test]
+  public void HeightOffsetAndMinHeight_ClampDockedAndMovingPosesAndStackPassingClearance()
+  {
+    var graph = new RailNetworkGraph { MinGuidePolesPerLine = 2, MaxPoleSpacing = 120f, SplineSubdivisions = 1 };
+    graph.AddOrUpdateStation(new RailStationData("a", "A", new Vector3(0f, 10f, 0f)), out _);
+    graph.AddOrUpdateStation(new RailStationData("b", "B", new Vector3(100f, 10f, 0f)), out _);
+    graph.AddOrUpdateLine("l", "a", "b", new[] { new Vector3(33f, 5f, 0f), new Vector3(66f, 5f, 0f) }, out var line, out _);
+
+    var driver = new RailCarMovementDriverCore();
+    var car = new RailCarState
+    {
+      CarId = "c1",
+      CurrentStationId = "a",
+      Status = RailCarStatus.Docked,
+      HeightOffset = 4f,
+      UseMinHeight = true,
+      MinHeight = 25f,
+      CarBoundsHeight = 4f
+    };
+
+    var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+
+    // Docked at y=10 + offset 4 = 14 -> clamped up to MinHeight 25
+    Assert.That(driver.TryStep(car, graph, t0, 0.1f, null, 40f, 6f, 90f, out var docked), Is.True);
+    Assert.That(docked.Position.y, Is.EqualTo(25f).Within(0.01f));
+
+    // Moving with oncoming car -> MinHeight 25 + passing clearance (4 + 6 = 10) = 35
+    RailMotionTimeline.StartLeg(car, "l", RailTravelDirection.Forward, line!.CachedArcLength, 10f, t0, true);
+    var t5 = t0 + TimeSpan.FromSeconds(5).Ticks;
+    var oncoming = new RailCarPassingSnapshot
+    {
+      CarId = "c2",
+      LineId = "l",
+      Direction = RailTravelDirection.Reverse,
+      ProgressDistance = line.CachedArcLength - 50f,
+      LineLength = line.CachedArcLength,
+      CarBoundsHeight = 4f,
+      IsActiveOnLine = true
+    };
+    Assert.That(driver.TryStep(car, graph, t5, 0.1f, new[] { oncoming }, 40f, 6f, 90f, out var moving), Is.True);
+    Assert.That(moving.Position.y, Is.EqualTo(35f).Within(0.2f));
+
+    // NaN/Infinity guards on ApplyHeightConstraints
+    Assert.That(RailCarMovementDriverCore.ApplyHeightConstraints(10f, float.NaN, true, float.PositiveInfinity), Is.EqualTo(10f));
+    Assert.That(car.DisableDamageColliders, Is.True);
+  }
 }

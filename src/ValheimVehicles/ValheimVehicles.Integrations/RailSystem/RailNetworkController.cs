@@ -133,7 +133,24 @@ public class RailNetworkController : MonoBehaviour
 
   public void Server_RemoveStation(string stationId)
   {
-    if (Simulation.Graph.RemoveStation(stationId))
+    var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+    if (Simulation.RemoveStationAndResetAffectedCars(stationId, ticks))
+    {
+      BroadcastAndNotify();
+    }
+  }
+
+  public void Server_SetStationNetwork(string stationId, string railNetworkId)
+  {
+    if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
+    station.RailNetworkId = string.IsNullOrWhiteSpace(railNetworkId) ? "default" : railNetworkId.Trim();
+    BroadcastAndNotify();
+  }
+
+  public void Server_RemoveGuidePoleAt(Vector3 polePosition)
+  {
+    var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+    if (Simulation.RemoveGuidePoleAtPosition(polePosition, matchRadius: 2.5f, ticks))
     {
       BroadcastAndNotify();
     }
@@ -165,7 +182,8 @@ public class RailNetworkController : MonoBehaviour
 
   public void Server_RemoveLine(string lineId)
   {
-    if (Simulation.Graph.RemoveLine(lineId))
+    var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+    if (Simulation.RemoveLineAndResetAffectedCars(lineId, ticks))
     {
       BroadcastAndNotify();
     }
@@ -263,10 +281,19 @@ public class RailNetworkController : MonoBehaviour
     }
   }
 
+  public void Server_SubscribeCarToNetwork(string carId, string railNetworkId)
+  {
+    var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+    if (Simulation.SubscribeCarToNetwork(carId, railNetworkId, ticks))
+    {
+      BroadcastAndNotify();
+    }
+  }
+
   public void Server_DockCarToStation(string carId, string stationId)
   {
     if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
-    if (!Simulation.Graph.TryGetStation(stationId, out _)) return;
+    if (!Simulation.CanCarAccessStation(car, stationId)) return;
 
     car.CurrentStationId = stationId;
     car.ActiveLineId = string.Empty;
@@ -274,6 +301,17 @@ public class RailNetworkController : MonoBehaviour
     car.ItineraryStationIds.Clear();
     car.CurrentLegIndex = 0;
     car.Status = RailCarStatus.Docked;
+    BroadcastAndNotify();
+  }
+
+  public void Server_UpdateCarSettings(string carId, float heightOffset, bool useMinHeight, float minHeight, bool disableDamageColliders)
+  {
+    if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
+
+    car.HeightOffset = Mathf.Clamp(float.IsNaN(heightOffset) ? 0f : heightOffset, -50f, 200f);
+    car.UseMinHeight = useMinHeight;
+    car.MinHeight = Mathf.Clamp(float.IsNaN(minHeight) ? 0f : minHeight, -500f, 5000f);
+    car.DisableDamageColliders = disableDamageColliders;
     BroadcastAndNotify();
   }
 

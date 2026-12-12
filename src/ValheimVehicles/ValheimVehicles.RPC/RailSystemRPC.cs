@@ -28,6 +28,11 @@ public static class RailSystemRPC
   private static RPCEntity _requestAddWoodFuelRpc = null!;
   private static RPCEntity _requestRegisterCarRpc = null!;
   private static RPCEntity _requestDockCarRpc = null!;
+  private static RPCEntity _requestUpdateCarSettingsRpc = null!;
+  private static RPCEntity _requestRemoveStationRpc = null!;
+  private static RPCEntity _requestRemoveGuidePoleRpc = null!;
+  private static RPCEntity _requestSetStationNetworkRpc = null!;
+  private static RPCEntity _requestSubscribeCarNetworkRpc = null!;
 
   public static void RegisterAll()
   {
@@ -41,6 +46,11 @@ public static class RailSystemRPC
     _requestAddWoodFuelRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestAddWoodFuel), RPC_Rail_RequestAddWoodFuel);
     _requestRegisterCarRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRegisterCar), RPC_Rail_RequestRegisterCar);
     _requestDockCarRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestDockCarToStation), RPC_Rail_RequestDockCarToStation);
+    _requestUpdateCarSettingsRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestUpdateCarSettings), RPC_Rail_RequestUpdateCarSettings);
+    _requestRemoveStationRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRemoveStation), RPC_Rail_RequestRemoveStation);
+    _requestRemoveGuidePoleRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRemoveGuidePole), RPC_Rail_RequestRemoveGuidePole);
+    _requestSetStationNetworkRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestSetStationNetwork), RPC_Rail_RequestSetStationNetwork);
+    _requestSubscribeCarNetworkRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestSubscribeCarToNetwork), RPC_Rail_RequestSubscribeCarToNetwork);
   }
 
   public static void BroadcastSnapshot(RailNetworkSnapshot snapshot, long targetPeer = ZRoutedRpc.Everybody)
@@ -138,6 +148,52 @@ public static class RailSystemRPC
     pkg.Write(carId ?? string.Empty);
     pkg.Write(stationId ?? string.Empty);
     _requestDockCarRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestUpdateCarSettings(string carId, float heightOffset, bool useMinHeight, float minHeight, bool disableDamageColliders)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(carId ?? string.Empty);
+    pkg.Write(heightOffset);
+    pkg.Write(useMinHeight);
+    pkg.Write(minHeight);
+    pkg.Write(disableDamageColliders);
+    _requestUpdateCarSettingsRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestRemoveStation(string stationId)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(stationId ?? string.Empty);
+    _requestRemoveStationRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestRemoveGuidePole(Vector3 polePosition)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(polePosition);
+    _requestRemoveGuidePoleRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestSetStationNetwork(string stationId, string railNetworkId)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(stationId ?? string.Empty);
+    pkg.Write(railNetworkId ?? string.Empty);
+    _requestSetStationNetworkRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestSubscribeCarToNetwork(string carId, string railNetworkId)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(carId ?? string.Empty);
+    pkg.Write(railNetworkId ?? string.Empty);
+    _requestSubscribeCarNetworkRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
   private static IEnumerator RPC_Rail_SyncSnapshot(long sender, ZPackage pkg)
@@ -266,5 +322,51 @@ public static class RailSystemRPC
     var carId = pkg.ReadString();
     var stationId = pkg.ReadString();
     RailNetworkController.EnsureInstance()?.Server_DockCarToStation(carId, stationId);
+  }
+
+  private static IEnumerator RPC_Rail_RequestUpdateCarSettings(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var carId = pkg.ReadString();
+    var heightOffset = pkg.ReadSingle();
+    var useMinHeight = pkg.ReadBool();
+    var minHeight = pkg.ReadSingle();
+    var disableDamageColliders = pkg.ReadBool();
+    RailNetworkController.EnsureInstance()?.Server_UpdateCarSettings(carId, heightOffset, useMinHeight, minHeight, disableDamageColliders);
+  }
+
+  private static IEnumerator RPC_Rail_RequestRemoveStation(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var stationId = pkg.ReadString();
+    RailNetworkController.EnsureInstance()?.Server_RemoveStation(stationId);
+  }
+
+  private static IEnumerator RPC_Rail_RequestRemoveGuidePole(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var pos = pkg.ReadVector3();
+    RailNetworkController.EnsureInstance()?.Server_RemoveGuidePoleAt(pos);
+  }
+
+  private static IEnumerator RPC_Rail_RequestSetStationNetwork(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var stationId = pkg.ReadString();
+    var netId = pkg.ReadString();
+    RailNetworkController.EnsureInstance()?.Server_SetStationNetwork(stationId, netId);
+  }
+
+  private static IEnumerator RPC_Rail_RequestSubscribeCarToNetwork(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var carId = pkg.ReadString();
+    var netId = pkg.ReadString();
+    RailNetworkController.EnsureInstance()?.Server_SubscribeCarToNetwork(carId, netId);
   }
 }

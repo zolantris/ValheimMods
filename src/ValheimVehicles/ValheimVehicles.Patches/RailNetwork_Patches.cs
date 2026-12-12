@@ -1,11 +1,13 @@
 using HarmonyLib;
+using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Integrations.RailSystem;
 
 namespace ValheimVehicles.Patches;
 
 /// <summary>
 /// Hooks Valheim world lifecycle events so the server loads/saves the Eitr Rail
-/// network snapshot per world and joining clients automatically request a full sync.
+/// network snapshot per world, joining clients automatically request a full sync,
+/// and Rail Stations / Guide Poles ignore WearNTear damage when configured.
 /// </summary>
 public static class RailNetwork_Patches
 {
@@ -21,5 +23,21 @@ public static class RailNetwork_Patches
   private static void ZNet_SaveWorld_PersistRailNetwork()
   {
     RailNetworkController.Instance?.Server_SaveToDisk();
+  }
+
+  [HarmonyPatch(typeof(WearNTear), nameof(WearNTear.Damage))]
+  [HarmonyPrefix]
+  private static bool WearNTear_Damage_ProtectRailInfrastructure(WearNTear __instance)
+  {
+    if (__instance == null) return true;
+    if (!(RailConfig.DisableStationWearNTearDamage?.Value ?? true)) return true;
+
+    if (__instance.GetComponent<RailStationComponent>() != null ||
+        __instance.GetComponent<RailGuidePoleComponent>() != null)
+    {
+      return false;
+    }
+
+    return true;
   }
 }

@@ -67,10 +67,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
         _currentYawDegrees = dockStation.DockYawDegrees;
         _hasInitializedYaw = true;
+        var dockPos = dockStation.Position;
+        dockPos.y = ApplyHeightConstraints(dockPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight);
         output = new RailDriverStepOutput
         {
           HasValidPose = true,
-          Position = dockStation.Position,
+          Position = dockPos,
           Rotation = RailSplineEvaluator.CreateYawQuaternion(_currentYawDegrees),
           YawDegrees = _currentYawDegrees,
           ProgressDistance = 0f,
@@ -113,7 +115,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         clearancePadding);
 
       var fallbackYaw = _hasInitializedYaw ? _currentYawDegrees : stationA.DockYawDegrees;
-      var pose = _spline.EvaluateAtDistance(progressDistance, verticalOffset, fallbackYaw);
+      var pose = _spline.EvaluateAtDistance(progressDistance, 0f, fallbackYaw);
+      var finalPos = pose.Position;
+      finalPos.y = ApplyHeightConstraints(finalPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight) + verticalOffset;
 
       if (!_hasInitializedYaw || yawTurnSpeedDegreesPerSec <= 0f || deltaTime <= 0f)
       {
@@ -129,7 +133,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       output = new RailDriverStepOutput
       {
         HasValidPose = true,
-        Position = pose.Position,
+        Position = finalPos,
         Rotation = RailSplineEvaluator.CreateYawQuaternion(_currentYawDegrees),
         YawDegrees = _currentYawDegrees,
         ProgressDistance = pose.ProgressDistance,
@@ -137,6 +141,16 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         HasArrivedAtLegEnd = hasArrived || pose.IsComplete
       };
       return true;
+    }
+
+    public static float ApplyHeightConstraints(float baseY, float heightOffset, bool useMinHeight, float minHeight)
+    {
+      var y = baseY + (float.IsNaN(heightOffset) || float.IsInfinity(heightOffset) ? 0f : heightOffset);
+      if (useMinHeight && !float.IsNaN(minHeight) && !float.IsInfinity(minHeight))
+      {
+        y = Mathf.Max(y, minHeight);
+      }
+      return y;
     }
 
     private void EnsureSplineBuilt(

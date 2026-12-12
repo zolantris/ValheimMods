@@ -191,4 +191,80 @@ public class RailNetworkSimulationCoreTests
     copy.Clear();
     Assert.That(copy.Cars, Is.Empty);
   }
+
+  [Test]
+  public void StationLineAndPoleRemoval_UnbindsAndResetsAffectedCarsCleanly()
+  {
+    var fuelCfg = RailFuelConfig.Default;
+    var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+
+    var carMoving = new RailCarState { CarId = "c_move", CurrentStationId = "s1", OnboardEitr = 100f };
+    var carDocked = new RailCarState { CarId = "c_dock", CurrentStationId = "s3", OnboardEitr = 100f };
+    _sim.RegisterOrUpdateCar(carMoving);
+    _sim.RegisterOrUpdateCar(carDocked);
+
+    // Dispatch c_move on multi-hop s1 -> s2 -> s3
+    Assert.That(_sim.DispatchCarToStation("c_move", "s3", t0, true, 10f, 5f, in fuelCfg, out _, out _), Is.True);
+
+    // Removing a guide pole on l23 drops it below MinGuidePolesPerLine (2) -> deletes l23 and resets c_move (whose itinerary uses l23)
+    Assert.That(_sim.RemoveGuidePoleAtPosition(new Vector3(133f, 0f, 0f), matchRadius: 2f, t0 + TimeSpan.FromSeconds(2).Ticks), Is.True);
+    Assert.That(_sim.Graph.TryGetLine("l23", out _), Is.False);
+    Assert.That(carMoving.Status, Is.EqualTo(RailCarStatus.Stopped));
+    Assert.That(carMoving.ActiveLineId, Is.Empty);
+    Assert.That(carMoving.ItineraryStationIds, Is.Empty);
+
+    // Re-add l23 with 3 poles, remove 1 pole -> still >= 2 poles so line stays and recalculates length
+    _sim.Graph.AddOrUpdateLine("l23", "s2", "s3", new[]
+    {
+      new Vector3(125f, 0f, 0f),
+      new Vector3(150f, 0f, 0f),
+      new Vector3(175f, 0f, 0f)
+    }, out var l23Rebuilt, out _);
+    Assert.That(_sim.RemoveGuidePoleAtPosition(new Vector3(150f, 0f, 0f), 2f, t0), Is.True);
+    Assert.That(l23Rebuilt!.GuidePoles.Count, Is.EqualTo(2));
+
+    // Destroying station s3 removes s3 + l23 and unbinds c_dock
+    Assert.That(_sim.RemoveStationAndResetAffectedCars("s3", t0), Is.True);
+    Assert.That(_sim.Graph.TryGetStation("s3", out _), Is.False);
+    Assert.That(carDocked.Status, Is.EqualTo(RailCarStatus.Stopped));
+    Assert.That(carDocked.CurrentStationId, Is.Empty);
+
+    // Guard checks
+    Assert.That(_sim.RemoveStationAndResetAffectedCars("", t0), Is.False);
+    Assert.That(_sim.RemoveStationAndResetAffectedCars("missing", t0), Is.False);
+    Assert.That(_sim.RemoveLineAndResetAffectedCars("", t0), Is.False);
+    Assert.That(_sim.RemoveLineAndResetAffectedCars("missing", t0), Is.False);
+    Assert.That(_sim.RemoveGuidePoleAtPosition(Vector3.zero, 0f, t0), Is.False);
+  }
+
+  [Test]
+  public void NetworkSubscription_PreventsCrossNetworkHijackingAndUnbindsOnSwitch()
+  {
+    var fuelCfg = RailFuelConfig.Default;
+    var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+
+    // Move s2 to a private network "base_alpha"
+    Assert.That(_sim.Graph.TryGetStation("s2", out var s2), Is.True);
+    s2!.RailNetworkId = "base_alpha";
+
+    var car = new RailCarState { CarId = "c_sec", CurrentStationId = "s1", OnboardEitr = 100f, SubscribedNetworkId = "default" };
+    _sim.RegisterOrUpdateCar(car);
+
+    // Cannot dispatch to s2 while subscribed to "default"
+    Assert.That(_sim.CanCarAccessStation(car, "s2"), Is.False);
+    Assert.That(_sim.DispatchCarToStation("c_sec", "s2", t0, true, 10f, 5f, in fuelCfg, out _, out var err), Is.False);
+    Assert.That(err, Does.Contain("different Rail Network"));
+
+    // Subscribing the car controller to "base_alpha" unbinds it from s1 ("default") and allows access to s2
+    Assert.That(_sim.SubscribeCarToNetwork("c_sec", "base_alpha", t0), Is.True);
+    Assert.That(car.SubscribedNetworkId, Is.EqualTo("base_alpha"));
+    Assert.That(car.CurrentStationId, Is.Empty);
+    Assert.That(_sim.CanCarAccessStation(car, "s2"), Is.True);
+
+    // Same-network subscribe is a no-op; missing car returns false
+    Assert.That(_sim.SubscribeCarToNetwork("c_sec", "base_alpha", t0), Is.True);
+    Assert.That(_sim.SubscribeCarToNetwork("missing", "base_alpha", t0), Is.False);
+    Assert.That(_sim.CanCarAccessStation(null!, "s2"), Is.False);
+    Assert.That(_sim.CanCarAccessStation(car, "missing"), Is.False);
+  }
 }

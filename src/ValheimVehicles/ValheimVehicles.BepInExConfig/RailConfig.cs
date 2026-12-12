@@ -21,6 +21,9 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
   public static ConfigEntry<float> PassingVerticalClearance = null!;
   public static ConfigEntry<float> PassingEncounterDistance = null!;
   public static ConfigEntry<float> YawTurnSpeed = null!;
+  public static ConfigEntry<float> DefaultHeightOffset = null!;
+  public static ConfigEntry<bool> DisableDamageCollidersByDefault = null!;
+  public static ConfigEntry<bool> DisableStationWearNTearDamage = null!;
 
   // Power & Fuel
   public static ConfigEntry<bool> RequireFuel = null!;
@@ -140,6 +143,34 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
         false,
         false,
         new AcceptableValueRange<float>(15f, 360f)));
+
+    DefaultHeightOffset = config.BindUnique(
+      SectionKey,
+      "DefaultHeightOffset",
+      0f,
+      ConfigHelpers.CreateConfigDescription(
+        "Default vertical height offset (meters) applied to newly created rail vehicles.",
+        true,
+        false,
+        new AcceptableValueRange<float>(-10f, 50f)));
+
+    DisableDamageCollidersByDefault = config.BindUnique(
+      SectionKey,
+      "DisableDamageCollidersByDefault",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "When true, newly created rail vehicles disable ram/damage colliders by default so they pass cleanly without damaging structures or terrain objects.",
+        true,
+        false));
+
+    DisableStationWearNTearDamage = config.BindUnique(
+      SectionKey,
+      "DisableStationWearNTearDamage",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "When true, Rail Stations and Rail Guide Poles ignore WearNTear damage (train impacts, weather, support decay) while still allowing Hammer deconstruction.",
+        true,
+        false));
 
     RequireFuel = config.BindUnique(
       SectionKey,
