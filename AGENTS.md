@@ -68,7 +68,8 @@ Valheim runs on Unity Mono; per-frame GC allocations and heavy physics scans cau
 
 ## Repository Conventions
 
-- Use `.\mod.ps1` for testing, building, deploying, versioning, and releasing mods (`.\mod.ps1 help` for all commands).
+- Use `.\mod.ps1` for testing, building, deploying, versioning, PRs, and releasing mods (`.\mod.ps1 help` for all commands).
+- **Prefer PowerShell 7 (`pwsh`) for `.\mod.ps1` commands**: On Windows, agent shells often default to Windows PowerShell 5.1 (`powershell.exe`), where `$ErrorActionPreference = 'Stop'` turns normal native stderr output (e.g., `git fetch` progress in `scripts/create-pr.ps1`) into a terminating `NativeCommandError`. Invoke `.\mod.ps1` via `pwsh -File .\mod.ps1 ...` (e.g., `pwsh -File .\mod.ps1 pr --squash -u`).
 - **Workflow Scripts Rule**: Keep GitHub Actions workflows thin—put non-trivial logic in `scripts/` and add script tests under `scripts/tests/` (see `.agents/rules/github-workflows.md`).
 - Keep `tests/` strictly runnable via `dotnet test` (and `.\mod.ps1 test`) using the `libs/` submodule without requiring a running Valheim or Unity Editor instance.
 - Consult `.agents/rules/csharp-testing.md` for detailed NUnit, NSubstitute, Coverlet, and changed-file coverage gate conventions.
