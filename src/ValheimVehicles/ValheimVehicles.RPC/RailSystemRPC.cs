@@ -33,6 +33,8 @@ public static class RailSystemRPC
   private static RPCEntity _requestRemoveGuidePoleRpc = null!;
   private static RPCEntity _requestSetStationNetworkRpc = null!;
   private static RPCEntity _requestSubscribeCarNetworkRpc = null!;
+  private static RPCEntity _requestRegisterGuidePoleRpc = null!;
+  private static RPCEntity _requestConnectUsingPolesRpc = null!;
 
   public static void RegisterAll()
   {
@@ -51,6 +53,8 @@ public static class RailSystemRPC
     _requestRemoveGuidePoleRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRemoveGuidePole), RPC_Rail_RequestRemoveGuidePole);
     _requestSetStationNetworkRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestSetStationNetwork), RPC_Rail_RequestSetStationNetwork);
     _requestSubscribeCarNetworkRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestSubscribeCarToNetwork), RPC_Rail_RequestSubscribeCarToNetwork);
+    _requestRegisterGuidePoleRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRegisterGuidePole), RPC_Rail_RequestRegisterGuidePole);
+    _requestConnectUsingPolesRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestConnectUsingRegisteredPoles), RPC_Rail_RequestConnectUsingRegisteredPoles);
   }
 
   public static void BroadcastSnapshot(RailNetworkSnapshot snapshot, long targetPeer = ZRoutedRpc.Everybody)
@@ -194,6 +198,24 @@ public static class RailSystemRPC
     pkg.Write(carId ?? string.Empty);
     pkg.Write(railNetworkId ?? string.Empty);
     _requestSubscribeCarNetworkRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestRegisterGuidePole(RailGuidePoleData pole)
+  {
+    if (pole == null || ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(JsonConvert.SerializeObject(pole));
+    _requestRegisterGuidePoleRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestConnectUsingRegisteredPoles(string lineId, string stationAId, string stationBId)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(lineId ?? string.Empty);
+    pkg.Write(stationAId ?? string.Empty);
+    pkg.Write(stationBId ?? string.Empty);
+    _requestConnectUsingPolesRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
   private static IEnumerator RPC_Rail_SyncSnapshot(long sender, ZPackage pkg)
@@ -368,5 +390,36 @@ public static class RailSystemRPC
     var carId = pkg.ReadString();
     var netId = pkg.ReadString();
     RailNetworkController.EnsureInstance()?.Server_SubscribeCarToNetwork(carId, netId);
+  }
+
+  private static IEnumerator RPC_Rail_RequestRegisterGuidePole(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var json = pkg.ReadString();
+    if (string.IsNullOrEmpty(json)) yield break;
+
+    try
+    {
+      var pole = JsonConvert.DeserializeObject<RailGuidePoleData>(json);
+      if (pole != null)
+      {
+        RailNetworkController.EnsureInstance()?.Server_RegisterGuidePole(pole);
+      }
+    }
+    catch (Exception e)
+    {
+      LoggerProvider.LogError($"[RailSystemRPC] Failed to deserialize guide pole registration: {e}");
+    }
+  }
+
+  private static IEnumerator RPC_Rail_RequestConnectUsingRegisteredPoles(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var lineId = pkg.ReadString();
+    var stationAId = pkg.ReadString();
+    var stationBId = pkg.ReadString();
+    RailNetworkController.EnsureInstance()?.Server_ConnectUsingRegisteredPoles(lineId, stationAId, stationBId, out _);
   }
 }

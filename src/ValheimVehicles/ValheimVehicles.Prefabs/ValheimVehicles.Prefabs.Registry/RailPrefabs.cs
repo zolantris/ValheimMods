@@ -2,6 +2,7 @@ using Jotunn.Configs;
 using Jotunn.Entities;
 using Jotunn.Managers;
 using UnityEngine;
+using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
 using ValheimVehicles.Enums;
 using ValheimVehicles.Integrations.RailSystem;
@@ -89,8 +90,12 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     var renderer = cube.GetComponent<Renderer>();
     if (renderer != null)
     {
-      var shader = Shader.Find("Standard") ?? Shader.Find("Sprites/Default");
-      var mat = new Material(shader) { color = tint };
+      var baseMat = LoadValheimAssets.woodFloorPiece != null
+        ? LoadValheimAssets.woodFloorPiece.GetComponentInChildren<MeshRenderer>(true)?.sharedMaterial
+        : null;
+      var mat = baseMat != null
+        ? new Material(baseMat) { color = tint }
+        : new Material(Shader.Find("Custom/Piece") ?? Shader.Find("Sprites/Default")) { color = tint };
       renderer.sharedMaterial = mat;
     }
 
@@ -124,12 +129,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
       Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Vehicles),
       Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.Dock),
       Enabled = true,
-      Requirements =
-      [
-        new RequirementConfig { Item = "FineWood", Amount = 20, Recover = true },
-        new RequirementConfig { Item = "Iron", Amount = 8, Recover = true },
-        new RequirementConfig { Item = "Eitr", Amount = 4, Recover = true }
-      ]
+      Requirements = PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailStation)
     }));
   }
 
@@ -167,11 +167,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
       Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Vehicles),
       Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.PowerPylon),
       Enabled = true,
-      Requirements =
-      [
-        new RequirementConfig { Item = "Wood", Amount = 6, Recover = true },
-        new RequirementConfig { Item = "IronNails", Amount = 4, Recover = true }
-      ]
+      Requirements = PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailGuidePole)
     }));
   }
 
@@ -198,12 +194,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
       Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Vehicles),
       Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.MechanismSwitch),
       Enabled = true,
-      Requirements =
-      [
-        new RequirementConfig { Item = "FineWood", Amount = 8, Recover = true },
-        new RequirementConfig { Item = "Iron", Amount = 4, Recover = true },
-        new RequirementConfig { Item = "SurtlingCore", Amount = 1, Recover = true }
-      ]
+      Requirements = PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailController)
     }));
   }
 
@@ -242,11 +233,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
       Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Vehicles),
       Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.LandVehicle),
       Enabled = true,
-      Requirements =
-      [
-        new RequirementConfig { Item = "FineWood", Amount = 24, Recover = false },
-        new RequirementConfig { Item = "Iron", Amount = 10, Recover = false }
-      ]
+      Requirements = PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailPlatform)
     }));
   }
 }

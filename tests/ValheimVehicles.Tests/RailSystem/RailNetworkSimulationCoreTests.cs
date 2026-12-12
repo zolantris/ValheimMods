@@ -267,4 +267,46 @@ public class RailNetworkSimulationCoreTests
     Assert.That(_sim.CanCarAccessStation(null!, "s2"), Is.False);
     Assert.That(_sim.CanCarAccessStation(car, "missing"), Is.False);
   }
+
+  [Test]
+  public void ServerRegisteredGuidePoles_ConnectAcrossLongDistanceAndPreventCrossLineStealing()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.MinGuidePolesPerLine = 2;
+    sim.Graph.MaxPoleSpacing = 100f;
+
+    // 240m water crossing between Base A and Base B, plus a nearby Station C
+    sim.Graph.AddOrUpdateStation(new RailStationData("a", "Base A", new Vector3(0f, 0f, 0f)), out _);
+    sim.Graph.AddOrUpdateStation(new RailStationData("b", "Base B", new Vector3(240f, 0f, 0f)), out _);
+    sim.Graph.AddOrUpdateStation(new RailStationData("c", "Base C", new Vector3(240f, 0f, 10f)), out _);
+
+    Assert.That(sim.RegisterOrUpdateGuidePole(new RailGuidePoleData("p1", new Vector3(80f, 0f, 0f))), Is.True);
+    Assert.That(sim.RegisterOrUpdateGuidePole(new RailGuidePoleData("p2", new Vector3(160f, 0f, 0f))), Is.True);
+    Assert.That(sim.RegisterOrUpdateGuidePole(null!), Is.False);
+
+    // Connect A -> B using server-registered poles (works even if poles are unloaded on client!)
+    Assert.That(sim.ConnectStationsUsingRegisteredPoles("line_ab", "a", "b", 60f, out var lineAB, out _), Is.True);
+    Assert.That(lineAB!.GuidePoles.Count, Is.EqualTo(2));
+    Assert.That(sim.GuidePoles["p1"].AssignedLineId, Is.EqualTo("line_ab"));
+    Assert.That(sim.GuidePoles["p2"].AssignedLineId, Is.EqualTo("line_ab"));
+
+    // Nearby line A -> C cannot steal poles already designated for line_ab
+    Assert.That(sim.ConnectStationsUsingRegisteredPoles("line_ac", "a", "c", 60f, out _, out var stealErr), Is.False);
+    Assert.That(stealErr, Does.Contain("At least 2"));
+
+    // Snapshot export/import preserves server-registered guide poles
+    var snap = sim.ExportSnapshot();
+    Assert.That(snap.GuidePoles.Count, Is.EqualTo(2));
+    var restored = new RailNetworkSimulationCore();
+    restored.ImportSnapshot(snap);
+    Assert.That(restored.GuidePoles.Count, Is.EqualTo(2));
+
+    // Removing line_ab frees p1 & p2 so another line can claim them
+    Assert.That(sim.RemoveLineAndResetAffectedCars("line_ab", 0), Is.True);
+    Assert.That(sim.GuidePoles["p1"].AssignedLineId, Is.Empty);
+    Assert.That(sim.ConnectStationsUsingRegisteredPoles("line_ac", "a", "c", 60f, out _, out _), Is.True);
+
+    // Missing station guard
+    Assert.That(sim.ConnectStationsUsingRegisteredPoles("bad", "a", "missing", 60f, out _, out _), Is.False);
+  }
 }

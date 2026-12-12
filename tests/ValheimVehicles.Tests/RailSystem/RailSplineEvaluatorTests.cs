@@ -153,4 +153,23 @@ public class RailSplineEvaluatorTests
     Assert.That(endPose.IsComplete, Is.True);
     Assert.That(endPose.NormalizedProgress, Is.EqualTo(1f).Within(0.001f));
   }
+
+  [Test]
+  public void GenerateAutoGuidePoles_ProducesValidSpansWithin100mMaxSpacing()
+  {
+    var a = new Vector3(0f, 0f, 0f);
+    var b = new Vector3(240f, 0f, 0f);
+
+    var poles240 = RailSplineEvaluator.GenerateAutoGuidePoles(a, b, minPoles: 2, maxPoleSpacing: 100f);
+    Assert.That(poles240.Count, Is.EqualTo(2)); // 3 spans of 80m each
+    Assert.That(RailSplineEvaluator.ValidateGuidePoles(a, b, poles240, 2, 100f, out _), Is.True);
+
+    var poles500 = RailSplineEvaluator.GenerateAutoGuidePoles(a, new Vector3(500f, 0f, 0f), minPoles: 2, maxPoleSpacing: 100f);
+    Assert.That(poles500.Count, Is.EqualTo(4)); // 5 spans of 100m each
+    Assert.That(RailSplineEvaluator.ValidateGuidePoles(a, new Vector3(500f, 0f, 0f), poles500, 2, 100f, out _), Is.True);
+
+    // Invalid inputs return empty
+    Assert.That(RailSplineEvaluator.GenerateAutoGuidePoles(new Vector3(float.NaN, 0f, 0f), b, 2, 100f), Is.Empty);
+    Assert.That(RailSplineEvaluator.GenerateAutoGuidePoles(a, b, 2, 0f), Is.Empty);
+  }
 }

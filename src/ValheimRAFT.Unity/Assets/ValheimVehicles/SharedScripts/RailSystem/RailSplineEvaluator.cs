@@ -102,6 +102,31 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return true;
     }
 
+    public static List<Vector3> GenerateAutoGuidePoles(
+      Vector3 stationA,
+      Vector3 stationB,
+      int minPoles,
+      float maxPoleSpacing)
+    {
+      var result = new List<Vector3>();
+      if (!IsFinite(stationA) || !IsFinite(stationB) || maxPoleSpacing <= 0f)
+      {
+        return result;
+      }
+
+      var dist = Vector3.Distance(stationA, stationB);
+      var requiredSpans = Mathf.Max(1, Mathf.CeilToInt(dist / maxPoleSpacing));
+      var poleCount = Mathf.Max(Mathf.Max(0, minPoles), requiredSpans - 1);
+
+      for (var i = 1; i <= poleCount; i++)
+      {
+        var t = i / (float)(poleCount + 1);
+        result.Add(Vector3.Lerp(stationA, stationB, t));
+      }
+
+      return result;
+    }
+
     public static List<Vector3> BuildControlPoints(
       Vector3 stationA,
       Vector3 stationB,

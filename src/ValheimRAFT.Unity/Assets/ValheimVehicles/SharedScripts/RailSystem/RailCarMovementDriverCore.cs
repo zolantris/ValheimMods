@@ -153,6 +153,65 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return y;
     }
 
+    public static bool IsWithinDockingRange(Vector3 carPosition, Vector3 stationPosition, float maxDockingDistance)
+    {
+      if (maxDockingDistance <= 0f || float.IsNaN(maxDockingDistance) || float.IsInfinity(maxDockingDistance))
+      {
+        return false;
+      }
+      if (!RailSplineEvaluator.IsFinite(carPosition) || !RailSplineEvaluator.IsFinite(stationPosition))
+      {
+        return false;
+      }
+
+      return (carPosition - stationPosition).sqrMagnitude <= maxDockingDistance * maxDockingDistance;
+    }
+
+    /// <summary>
+    /// Caps per-FixedUpdate kinematic displacement and rotation so Rigidbody.MovePosition
+    /// never imparts a huge impulse that flings players standing on deck.
+    /// </summary>
+    public static void ComputeSafeKinematicStep(
+      Vector3 currentPosition,
+      Quaternion currentRotation,
+      Vector3 targetPosition,
+      Quaternion targetRotation,
+      float maxMoveSpeed,
+      float maxTurnDegreesPerSec,
+      float deltaTime,
+      out Vector3 nextPosition,
+      out Quaternion nextRotation)
+    {
+      if (deltaTime <= 0f || maxMoveSpeed <= 0f)
+      {
+        nextPosition = currentPosition;
+        nextRotation = currentRotation;
+        return;
+      }
+
+      var maxStep = maxMoveSpeed * deltaTime;
+      nextPosition = Vector3.MoveTowards(currentPosition, targetPosition, maxStep);
+
+      if (maxTurnDegreesPerSec <= 0f)
+      {
+        nextRotation = targetRotation;
+      }
+      else
+      {
+        var currentYaw = ExtractYawDegrees(currentRotation);
+        var targetYaw = ExtractYawDegrees(targetRotation);
+        var nextYaw = Mathf.MoveTowardsAngle(currentYaw, targetYaw, maxTurnDegreesPerSec * deltaTime);
+        nextRotation = RailSplineEvaluator.CreateYawQuaternion(nextYaw);
+      }
+    }
+
+    public static float ExtractYawDegrees(Quaternion q)
+    {
+      var sinyCosp = 2f * (q.w * q.y + q.x * q.z);
+      var cosyCosp = 1f - 2f * (q.y * q.y + q.z * q.z);
+      return Mathf.Atan2(sinyCosp, cosyCosp) * Mathf.Rad2Deg;
+    }
+
     private void EnsureSplineBuilt(
       RailLineData line,
       Vector3 stationAPos,

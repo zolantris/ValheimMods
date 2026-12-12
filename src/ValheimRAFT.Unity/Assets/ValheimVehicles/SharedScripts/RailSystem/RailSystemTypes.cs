@@ -43,6 +43,25 @@ namespace ValheimVehicles.SharedScripts.RailSystem
   }
 
   [Serializable]
+  public class RailGuidePoleData
+  {
+    public string PoleId = string.Empty;
+    public Vector3 Position;
+    public string AssignedLineId = string.Empty;
+    public string RailNetworkId = "default";
+
+    public RailGuidePoleData() { }
+
+    public RailGuidePoleData(string poleId, Vector3 position, string assignedLineId = "", string railNetworkId = "default")
+    {
+      PoleId = poleId ?? string.Empty;
+      Position = position;
+      AssignedLineId = assignedLineId ?? string.Empty;
+      RailNetworkId = string.IsNullOrWhiteSpace(railNetworkId) ? "default" : railNetworkId.Trim();
+    }
+  }
+
+  [Serializable]
   public class RailLineData
   {
     public string LineId = string.Empty;

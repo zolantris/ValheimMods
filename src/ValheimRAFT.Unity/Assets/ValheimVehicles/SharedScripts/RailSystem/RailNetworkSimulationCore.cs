@@ -10,6 +10,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public List<RailStationData> Stations = new();
     public List<RailLineData> Lines = new();
     public List<RailCarState> Cars = new();
+    public List<RailGuidePoleData> GuidePoles = new();
   }
 
   /// <summary>
@@ -20,22 +21,123 @@ namespace ValheimVehicles.SharedScripts.RailSystem
   public class RailNetworkSimulationCore
   {
     private readonly Dictionary<string, RailCarState> _cars = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RailGuidePoleData> _guidePoles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, float> _lastConsumedDistance = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _dwellUntilTicks = new(StringComparer.Ordinal);
     private readonly List<RailCarPassingSnapshot> _passingBuffer = new();
 
     public RailNetworkGraph Graph { get; } = new();
     public IReadOnlyDictionary<string, RailCarState> Cars => _cars;
+    public IReadOnlyDictionary<string, RailGuidePoleData> GuidePoles => _guidePoles;
     public bool IsDirty { get; set; }
 
     public void Clear()
     {
       Graph.Clear();
       _cars.Clear();
+      _guidePoles.Clear();
       _lastConsumedDistance.Clear();
       _dwellUntilTicks.Clear();
       _passingBuffer.Clear();
       IsDirty = true;
+    }
+
+    public bool RegisterOrUpdateGuidePole(RailGuidePoleData pole)
+    {
+      if (pole == null || string.IsNullOrWhiteSpace(pole.PoleId) || !RailSplineEvaluator.IsFinite(pole.Position))
+      {
+        return false;
+      }
+
+      if (_guidePoles.TryGetValue(pole.PoleId, out var existing))
+      {
+        existing.Position = pole.Position;
+        if (!string.IsNullOrWhiteSpace(pole.AssignedLineId))
+        {
+          existing.AssignedLineId = pole.AssignedLineId;
+        }
+      }
+      else
+      {
+        _guidePoles[pole.PoleId] = pole;
+      }
+
+      IsDirty = true;
+      return true;
+    }
+
+    public bool ConnectStationsUsingRegisteredPoles(
+      string lineId,
+      string stationAId,
+      string stationBId,
+      float corridorHalfWidth,
+      out RailLineData? createdLine,
+      out string error)
+    {
+      createdLine = null;
+      if (!Graph.TryGetStation(stationAId, out var stationA) || stationA == null ||
+          !Graph.TryGetStation(stationBId, out var stationB) || stationB == null)
+      {
+        error = "Both stations must exist before connecting.";
+        return false;
+      }
+
+      var fromPos = stationA.Position;
+      var toPos = stationB.Position;
+      var seg = toPos - fromPos;
+      var lenSq = Mathf.Max(0.01f, seg.sqrMagnitude);
+      var corridorSq = corridorHalfWidth * corridorHalfWidth;
+
+      var candidates = new List<(float proj, RailGuidePoleData pole)>();
+      foreach (var pole in _guidePoles.Values)
+      {
+        // Only use unassigned poles or poles already designated for this exact line.
+        if (!string.IsNullOrEmpty(pole.AssignedLineId) &&
+            !string.Equals(pole.AssignedLineId, lineId, StringComparison.Ordinal))
+        {
+          continue;
+        }
+
+        var t = Vector3.Dot(pole.Position - fromPos, seg) / lenSq;
+        if (t <= 0.01f || t >= 0.99f) continue;
+
+        var closestOnSeg = fromPos + seg * t;
+        if ((pole.Position - closestOnSeg).sqrMagnitude > corridorSq) continue;
+
+        candidates.Add((t, pole));
+      }
+
+      candidates.Sort((a, b) => a.proj.CompareTo(b.proj));
+      var orderedPositions = new List<Vector3>(candidates.Count);
+      for (var i = 0; i < candidates.Count; i++)
+      {
+        orderedPositions.Add(candidates[i].pole.Position);
+      }
+
+      if (!Graph.AddOrUpdateLine(lineId, stationAId, stationBId, orderedPositions, out createdLine, out error))
+      {
+        return false;
+      }
+
+      // Designate every used pole to this line so nearby lines cannot steal them.
+      for (var i = 0; i < candidates.Count; i++)
+      {
+        candidates[i].pole.AssignedLineId = lineId;
+      }
+
+      IsDirty = true;
+      return true;
+    }
+
+    private void ReleasePolesForLine(string lineId)
+    {
+      foreach (var pole in _guidePoles.Values)
+      {
+        if (string.Equals(pole.AssignedLineId, lineId, StringComparison.Ordinal))
+        {
+          pole.AssignedLineId = string.Empty;
+        }
+      }
     }
 
     public bool RegisterOrUpdateCar(RailCarState car)
@@ -80,6 +182,11 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       if (!Graph.RemoveStation(stationId)) return false;
 
+      foreach (var removedLineId in removedLineIds)
+      {
+        ReleasePolesForLine(removedLineId);
+      }
+
       foreach (var car in _cars.Values)
       {
         var onRemovedLine = !string.IsNullOrEmpty(car.ActiveLineId) && removedLineIds.Contains(car.ActiveLineId);
@@ -104,6 +211,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var stationB = line.StationBId;
 
       if (!Graph.RemoveLine(lineId)) return false;
+      ReleasePolesForLine(lineId);
 
       foreach (var car in _cars.Values)
       {
@@ -131,6 +239,21 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var matchRadiusSq = matchRadius * matchRadius;
       var linesToDelete = new List<string>();
       var anyChanged = false;
+
+      // Also remove matching server-registered physical poles.
+      var poleIdsToRemove = new List<string>();
+      foreach (var kvp in _guidePoles)
+      {
+        if ((kvp.Value.Position - polePosition).sqrMagnitude <= matchRadiusSq)
+        {
+          poleIdsToRemove.Add(kvp.Key);
+        }
+      }
+      for (var i = 0; i < poleIdsToRemove.Count; i++)
+      {
+        _guidePoles.Remove(poleIdsToRemove[i]);
+        anyChanged = true;
+      }
 
       foreach (var line in Graph.Lines.Values)
       {
@@ -513,6 +636,11 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         snapshot.Cars.Add(car);
       }
 
+      foreach (var pole in _guidePoles.Values)
+      {
+        snapshot.GuidePoles.Add(pole);
+      }
+
       return snapshot;
     }
 
@@ -522,6 +650,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       Graph.Clear();
       _cars.Clear();
+      _guidePoles.Clear();
       _lastConsumedDistance.Clear();
       _dwellUntilTicks.Clear();
 
@@ -551,6 +680,18 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           {
             _cars[car.CarId] = car;
             _lastConsumedDistance[car.CarId] = car.StopProgressDistance;
+          }
+        }
+      }
+
+      if (snapshot.GuidePoles != null)
+      {
+        for (var i = 0; i < snapshot.GuidePoles.Count; i++)
+        {
+          var pole = snapshot.GuidePoles[i];
+          if (pole != null && !string.IsNullOrWhiteSpace(pole.PoleId))
+          {
+            _guidePoles[pole.PoleId] = pole;
           }
         }
       }

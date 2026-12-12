@@ -139,14 +139,41 @@ public class RailCarMovementDriver : MonoBehaviour
       return;
     }
 
+    var approachSpeed = RailConfig.DockingApproachSpeed?.Value ?? 6f;
+    var maxKinematicSpeed = car.Status == RailCarStatus.Docked
+      ? approachSpeed
+      : Mathf.Max(car.Speed * 1.5f, approachSpeed);
+
     if (_body != null)
     {
-      _body.MovePosition(output.Position);
-      _body.MoveRotation(output.Rotation);
+      RailCarMovementDriverCore.ComputeSafeKinematicStep(
+        _body.position,
+        _body.rotation,
+        output.Position,
+        output.Rotation,
+        maxKinematicSpeed,
+        yawSpeed,
+        Time.fixedDeltaTime,
+        out var safePos,
+        out var safeRot);
+
+      _body.MovePosition(safePos);
+      _body.MoveRotation(safeRot);
     }
     else
     {
-      transform.SetPositionAndRotation(output.Position, output.Rotation);
+      RailCarMovementDriverCore.ComputeSafeKinematicStep(
+        transform.position,
+        transform.rotation,
+        output.Position,
+        output.Rotation,
+        maxKinematicSpeed,
+        yawSpeed,
+        Time.fixedDeltaTime,
+        out var safePos,
+        out var safeRot);
+
+      transform.SetPositionAndRotation(safePos, safeRot);
     }
   }
 

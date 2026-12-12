@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using Jotunn.Configs;
 using Jotunn.Managers;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.RPC;
@@ -10,8 +13,9 @@ using ValheimVehicles.SharedScripts.RailSystem;
 namespace ValheimVehicles.UI;
 
 /// <summary>
-/// Interactive Rail Network GUI usable both at a Rail Station and aboard a moving
-/// Rail Car via its Rail Controller.
+/// Controller- and mouse-friendly uGUI Rail Network panel (built on Jötunn's
+/// GUIManager.CustomGUIFront). Supports D-pad / stick navigation via Unity's
+/// EventSystem, JoyButtonA to activate, and JoyButtonB / ESC to close.
 /// </summary>
 public class RailUIPanel : MonoBehaviour
 {
@@ -22,20 +26,43 @@ public class RailUIPanel : MonoBehaviour
   private string _stationNameInput = string.Empty;
   private string _networkIdInput = "default";
   private string _statusMessage = string.Empty;
-  private Vector2 _scrollPos;
-  private Rect _windowRect = new(80f, 80f, 480f, 520f);
+
+  private GameObject? _canvasRoot;
+  private GameObject? _panelRoot;
+  private Transform? _contentRoot;
+  private Text? _titleText;
+  private Text? _statusText;
+  private readonly List<Selectable> _focusables = new();
 
   private void OnEnable()
   {
     RailUIEvents.OpenStationRequested += OpenForStation;
     RailUIEvents.OpenCarRequested += OpenForCar;
+    var controller = RailNetworkController.Instance;
+    if (controller != null)
+    {
+      controller.OnNetworkChanged += HandleNetworkChanged;
+    }
   }
 
   private void OnDisable()
   {
     RailUIEvents.OpenStationRequested -= OpenForStation;
     RailUIEvents.OpenCarRequested -= OpenForCar;
+    var controller = RailNetworkController.Instance;
+    if (controller != null)
+    {
+      controller.OnNetworkChanged -= HandleNetworkChanged;
+    }
     Close();
+  }
+
+  private void HandleNetworkChanged()
+  {
+    if (_isOpen)
+    {
+      RebuildContent();
+    }
   }
 
   public void OpenForStation(string stationId)
@@ -43,9 +70,7 @@ public class RailUIPanel : MonoBehaviour
     _activeStationId = stationId ?? string.Empty;
     _activeCarId = string.Empty;
     _isStationMode = true;
-    _isOpen = true;
     _statusMessage = string.Empty;
-    GUIManager.BlockInput(true);
 
     var controller = RailNetworkController.Instance;
     if (controller != null && controller.Simulation.Graph.TryGetStation(_activeStationId, out var st) && st != null)
@@ -58,6 +83,8 @@ public class RailUIPanel : MonoBehaviour
       _stationNameInput = _activeStationId;
       _networkIdInput = "default";
     }
+
+    ShowPanel();
   }
 
   public void OpenForCar(string carId)
@@ -65,9 +92,7 @@ public class RailUIPanel : MonoBehaviour
     _activeCarId = carId ?? string.Empty;
     _activeStationId = string.Empty;
     _isStationMode = false;
-    _isOpen = true;
     _statusMessage = string.Empty;
-    GUIManager.BlockInput(true);
 
     var controller = RailNetworkController.Instance;
     if (controller != null && controller.Simulation.TryGetCar(_activeCarId, out var car) && car != null)
@@ -78,120 +103,269 @@ public class RailUIPanel : MonoBehaviour
     {
       _networkIdInput = "default";
     }
+
+    ShowPanel();
+  }
+
+  private void ShowPanel()
+  {
+    EnsurePanelCreated();
+    if (_panelRoot == null) return;
+
+    _isOpen = true;
+    _panelRoot.SetActive(true);
+    GUIManager.BlockInput(true);
+    RebuildContent();
   }
 
   public void Close()
   {
     if (!_isOpen) return;
     _isOpen = false;
+    if (_panelRoot != null)
+    {
+      _panelRoot.SetActive(false);
+    }
+    if (EventSystem.current != null)
+    {
+      EventSystem.current.SetSelectedGameObject(null);
+    }
     GUIManager.BlockInput(false);
   }
 
   private void Update()
   {
-    if (_isOpen && Input.GetKeyDown(KeyCode.Escape))
+    if (!_isOpen) return;
+
+    // Close via Escape on keyboard or B / Menu on gamepad
+    if (Input.GetKeyDown(KeyCode.Escape) ||
+        ZInput.GetButtonDown("JoyButtonB") ||
+        ZInput.GetButtonDown("JoyMenu"))
     {
       Close();
+      return;
+    }
+
+    // Keep controller focus alive on a valid selectable inside the panel
+    if (ZInput.IsGamepadActive() && EventSystem.current != null && _focusables.Count > 0)
+    {
+      var current = EventSystem.current.currentSelectedGameObject;
+      if (current == null || !current.activeInHierarchy || (_panelRoot != null && !current.transform.IsChildOf(_panelRoot.transform)))
+      {
+        EventSystem.current.SetSelectedGameObject(_focusables[0].gameObject);
+      }
     }
   }
 
-  private void OnGUI()
+  private void EnsurePanelCreated()
   {
-    if (!_isOpen) return;
-    var title = _isStationMode ? "Eitr Rail Station" : "Eitr Rail Controller";
-    _windowRect = GUILayout.Window(948271, _windowRect, DrawWindow, title);
+    if (_panelRoot != null) return;
+    if (GUIManager.Instance == null) return;
+
+    // Dedicated Canvas scaled by screen height (matchWidthOrHeight = 1.0) so
+    // ultrawide / 2x2160p (7680x2160) displays scale cleanly at 2x without stretching.
+    _canvasRoot = new GameObject("ValheimVehicles_RailUICanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+    DontDestroyOnLoad(_canvasRoot);
+    var canvas = _canvasRoot.GetComponent<Canvas>();
+    canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+    canvas.sortingOrder = 500;
+
+    var scaler = _canvasRoot.GetComponent<CanvasScaler>();
+    scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+    scaler.referenceResolution = new Vector2(1920f, 1080f);
+    scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+    scaler.matchWidthOrHeight = 1f;
+
+    _panelRoot = GUIManager.Instance.CreateWoodpanel(
+      parent: _canvasRoot.transform,
+      anchorMin: new Vector2(0.5f, 0.5f),
+      anchorMax: new Vector2(0.5f, 0.5f),
+      position: Vector2.zero,
+      width: 660f,
+      height: 700f,
+      draggable: true);
+
+    // Dark opaque Valheim woodpanel tint so bright snow/sun never washes out text.
+    var panelImage = _panelRoot.GetComponent<Image>();
+    if (panelImage != null)
+    {
+      panelImage.color = new Color(0.18f, 0.16f, 0.15f, 0.98f);
+    }
+
+    var layout = _panelRoot.AddComponent<VerticalLayoutGroup>();
+    layout.padding = new RectOffset(24, 24, 20, 20);
+    layout.spacing = 10f;
+    layout.childControlWidth = true;
+    layout.childControlHeight = false;
+    layout.childForceExpandWidth = true;
+    layout.childForceExpandHeight = false;
+
+    _titleText = CreateLabel(_panelRoot.transform, "Eitr Rail Network", 24, TextAnchor.MiddleCenter, GUIManager.Instance.ValheimOrange, bold: true);
+
+    // ScrollView container with high-contrast dark charcoal backdrop
+    var scrollGo = new GameObject("ScrollView", typeof(RectTransform), typeof(ScrollRect), typeof(Image));
+    scrollGo.transform.SetParent(_panelRoot.transform, false);
+    var scrollLe = scrollGo.AddComponent<LayoutElement>();
+    scrollLe.flexibleHeight = 1f;
+    scrollLe.minHeight = 490f;
+    scrollGo.GetComponent<Image>().color = new Color(0.06f, 0.06f, 0.08f, 0.94f);
+
+    var viewportGo = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
+    viewportGo.transform.SetParent(scrollGo.transform, false);
+    var vpRect = viewportGo.GetComponent<RectTransform>();
+    vpRect.anchorMin = Vector2.zero;
+    vpRect.anchorMax = Vector2.one;
+    vpRect.offsetMin = new Vector2(10f, 10f);
+    vpRect.offsetMax = new Vector2(-10f, -10f);
+
+    var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+    contentGo.transform.SetParent(viewportGo.transform, false);
+    var contentRect = contentGo.GetComponent<RectTransform>();
+    contentRect.anchorMin = new Vector2(0f, 1f);
+    contentRect.anchorMax = new Vector2(1f, 1f);
+    contentRect.pivot = new Vector2(0.5f, 1f);
+    contentRect.offsetMin = Vector2.zero;
+    contentRect.offsetMax = Vector2.zero;
+
+    var contentLayout = contentGo.GetComponent<VerticalLayoutGroup>();
+    contentLayout.spacing = 8f;
+    contentLayout.padding = new RectOffset(6, 6, 6, 6);
+    contentLayout.childControlWidth = true;
+    contentLayout.childControlHeight = false;
+    contentLayout.childForceExpandWidth = true;
+    contentLayout.childForceExpandHeight = false;
+
+    var fitter = contentGo.GetComponent<ContentSizeFitter>();
+    fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+    var scrollRect = scrollGo.GetComponent<ScrollRect>();
+    scrollRect.viewport = vpRect;
+    scrollRect.content = contentRect;
+    scrollRect.horizontal = false;
+    scrollRect.vertical = true;
+    scrollRect.scrollSensitivity = 30f;
+
+    _contentRoot = contentGo.transform;
+
+    _statusText = CreateLabel(_panelRoot.transform, string.Empty, 16, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.35f, 1f));
+
+    var closeBtn = CreateButton(_panelRoot.transform, "Close (ESC / B)", Close);
+    var closeLe = closeBtn.gameObject.GetComponent<LayoutElement>();
+    if (closeLe != null) closeLe.preferredHeight = 42f;
+
+    _panelRoot.SetActive(false);
   }
 
-  private void DrawWindow(int windowId)
+  private void RebuildContent()
   {
+    if (_contentRoot == null) return;
+
+    for (var i = _contentRoot.childCount - 1; i >= 0; i--)
+    {
+      Destroy(_contentRoot.GetChild(i).gameObject);
+    }
+    _focusables.Clear();
+
+    if (_titleText != null)
+    {
+      _titleText.text = _isStationMode ? "Eitr Rail Station" : "Eitr Rail Controller";
+    }
+
+    if (_statusText != null)
+    {
+      _statusText.text = _statusMessage;
+    }
+
     var controller = RailNetworkController.Instance;
     if (controller == null)
     {
-      GUILayout.Label("Rail Network Controller unavailable.");
-      if (GUILayout.Button("Close")) Close();
-      GUI.DragWindow();
+      CreateLabel(_contentRoot, "Rail Network Controller unavailable.", 15);
       return;
     }
-
-    _scrollPos = GUILayout.BeginScrollView(_scrollPos, GUILayout.ExpandHeight(true));
 
     if (_isStationMode)
     {
-      DrawStationView(controller);
+      BuildStationContent(controller);
     }
     else
     {
-      DrawCarControllerView(controller);
+      BuildCarControllerContent(controller);
     }
 
-    GUILayout.EndScrollView();
-
-    if (!string.IsNullOrEmpty(_statusMessage))
+    WireVerticalControllerNavigation();
+    if (_focusables.Count > 0 && EventSystem.current != null)
     {
-      GUILayout.Label(_statusMessage);
+      EventSystem.current.SetSelectedGameObject(_focusables[0].gameObject);
     }
-
-    if (GUILayout.Button("Close (ESC)"))
-    {
-      Close();
-    }
-
-    GUI.DragWindow();
   }
 
-  private void DrawStationView(RailNetworkController controller)
+  private void BuildStationContent(RailNetworkController controller)
   {
+    if (_contentRoot == null) return;
     var graph = controller.Simulation.Graph;
     if (!graph.TryGetStation(_activeStationId, out var station) || station == null)
     {
-      GUILayout.Label("Station not registered in network yet.");
+      CreateLabel(_contentRoot, "Station not registered in network yet.", 15);
       return;
     }
 
-    GUILayout.Label($"Station ID: {station.StationId}");
-    GUILayout.BeginHorizontal();
-    _stationNameInput = GUILayout.TextField(_stationNameInput, 40);
-    if (GUILayout.Button("Rename", GUILayout.Width(90f)))
+    CreateLabel(_contentRoot, $"Station: {station.Name} ({station.StationId})", 15, TextAnchor.MiddleLeft, Color.white);
+    CreateLabel(_contentRoot, string.IsNullOrEmpty(station.PowerNetworkId)
+      ? "Eitr Power Network: Not Connected"
+      : $"Eitr Power Network: {station.PowerNetworkId}", 14, TextAnchor.MiddleLeft, Color.cyan);
+
+    var nameRow = CreateRow(_contentRoot);
+    var nameInput = CreateInputField(nameRow, _stationNameInput, "Station Name", val => _stationNameInput = val);
+    RegisterFocusable(nameInput);
+    RegisterFocusable(CreateButton(nameRow, "Rename", () =>
     {
       RailSystemRPC.RequestRenameStation(station.StationId, _stationNameInput);
-      _statusMessage = "Station rename requested.";
-    }
-    GUILayout.EndHorizontal();
+      SetStatus("Station rename requested.");
+    }, 110f));
 
-    GUILayout.BeginHorizontal();
-    GUILayout.Label("Network:", GUILayout.Width(65f));
-    _networkIdInput = GUILayout.TextField(_networkIdInput, 32);
-    if (GUILayout.Button("Set Network", GUILayout.Width(90f)))
+    var netRow = CreateRow(_contentRoot);
+    var netInput = CreateInputField(netRow, _networkIdInput, "Network ID", val => _networkIdInput = val);
+    RegisterFocusable(netInput);
+    RegisterFocusable(CreateButton(netRow, "Set Network", () =>
     {
       RailSystemRPC.RequestSetStationNetwork(station.StationId, _networkIdInput);
-      _statusMessage = $"Station network set to '{_networkIdInput}'.";
-    }
-    GUILayout.EndHorizontal();
+      SetStatus($"Station network set to '{_networkIdInput}'.");
+    }, 130f));
 
-    GUILayout.Label(string.IsNullOrEmpty(station.PowerNetworkId)
-      ? "Eitr Power Network: Not Connected"
-      : $"Eitr Power Network: {station.PowerNetworkId}");
-
-    if (GUILayout.Button("Spawn Buildable Rail Platform at Dock"))
+    var platformReqs = PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailPlatform);
+    var costSummary = FormatRequirementsSummary(platformReqs);
+    RegisterFocusable(CreateButton(_contentRoot, $"Create Rail Vehicle ({costSummary})", () =>
     {
+      var player = Player.m_localPlayer;
+      if (player == null)
+      {
+        SetStatus("No local player found.");
+        return;
+      }
+
+      if (!TryConsumeRequirements(player, platformReqs, out var missingSummary))
+      {
+        SetStatus($"Missing resources: {missingSummary}");
+        return;
+      }
+
       var stations = FindObjectsByType<RailStationComponent>(FindObjectsSortMode.None);
       for (var i = 0; i < stations.Length; i++)
       {
         if (string.Equals(stations[i].StationId, station.StationId, StringComparison.Ordinal))
         {
           stations[i].SpawnRailPlatformAtDock();
-          _statusMessage = "Spawned Rail Platform at dock.";
+          SetStatus("Created Rail Vehicle at dock.");
           break;
         }
       }
-    }
+    }));
 
-    GUILayout.Space(8f);
-    GUILayout.Label("Connected Lines:");
+    CreateLabel(_contentRoot, "Connected Lines:", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
     var lines = graph.GetLinesForStation(station.StationId);
     if (lines.Count == 0)
     {
-      GUILayout.Label("  (No connected rail lines yet)");
+      CreateLabel(_contentRoot, "  (No connected rail lines yet)", 14);
     }
     else
     {
@@ -200,46 +374,86 @@ public class RailUIPanel : MonoBehaviour
         var line = lines[i];
         var otherId = line.GetOtherStationId(station.StationId);
         var otherName = graph.TryGetStation(otherId, out var other) && other != null ? other.Name : otherId;
-        GUILayout.BeginHorizontal();
-        GUILayout.Label($"• {otherName} ({line.CachedArcLength:F0}m, {line.GuidePoles.Count} poles)");
-        if (GUILayout.Button("Remove", GUILayout.Width(70f)))
+        var row = CreateRow(_contentRoot);
+        CreateLabel(row, $"{otherName} ({line.CachedArcLength:F0}m, {line.GuidePoles.Count} poles)", 14);
+        var lineIdCopy = line.LineId;
+        RegisterFocusable(CreateButton(row, "Remove", () =>
         {
-          RailSystemRPC.RequestRemoveLine(line.LineId);
-          _statusMessage = $"Removed line to {otherName}.";
-        }
-        GUILayout.EndHorizontal();
+          RailSystemRPC.RequestRemoveLine(lineIdCopy);
+          SetStatus($"Removed line to {otherName}.");
+        }, 90f));
       }
     }
 
-    GUILayout.Space(8f);
-    GUILayout.Label($"Connect to Station (uses nearby placed Guide Poles, min {graph.MinGuidePolesPerLine}):");
+    CreateLabel(_contentRoot, $"Connect to Station (max {graph.MaxPoleSpacing:F0}m between poles):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+    var poleUnitReqs = PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailGuidePole);
+
     foreach (var candidate in graph.Stations.Values)
     {
       if (string.Equals(candidate.StationId, station.StationId, StringComparison.Ordinal)) continue;
       if (graph.TryGetLineBetween(station.StationId, candidate.StationId, out _)) continue;
 
-      if (GUILayout.Button($"Connect to {candidate.Name}"))
+      var targetStation = candidate;
+      var lineId = $"line_{station.StationId}_{targetStation.StationId}";
+      var dist = Vector3.Distance(station.Position, targetStation.Position);
+      var autoPoles = RailSplineEvaluator.GenerateAutoGuidePoles(
+        station.Position,
+        targetStation.Position,
+        graph.MinGuidePolesPerLine,
+        graph.MaxPoleSpacing);
+      var totalAutoReqs = ScaleRequirements(poleUnitReqs, autoPoles.Count);
+      var autoCostText = FormatRequirementsSummary(totalAutoReqs);
+
+      CreateLabel(_contentRoot, $"{targetStation.Name} ({dist:F0}m away):", 14, TextAnchor.MiddleLeft, Color.white);
+      var connectRow = CreateRow(_contentRoot);
+
+      RegisterFocusable(CreateButton(connectRow, "Connect (Placed Poles)", () =>
       {
-        var poles = CollectOrderedWorldGuidePoles(station.Position, candidate.Position);
-        var lineId = $"line_{station.StationId}_{candidate.StationId}";
-        if (!RailSplineEvaluator.ValidateGuidePoles(station.Position, candidate.Position, poles, graph.MinGuidePolesPerLine, graph.MaxPoleSpacing, out var reason))
+        if (ZNet.instance != null && ZNet.instance.IsServer())
         {
-          _statusMessage = reason;
+          if (!controller.Server_ConnectUsingRegisteredPoles(lineId, station.StationId, targetStation.StationId, out var err))
+          {
+            SetStatus(err);
+          }
+          else
+          {
+            SetStatus($"Connected line to {targetStation.Name} using server guide poles.");
+          }
         }
         else
         {
-          RailSystemRPC.RequestAddOrUpdateLine(lineId, station.StationId, candidate.StationId, poles);
-          _statusMessage = $"Requested line connection to {candidate.Name} ({poles.Count} poles).";
+          RailSystemRPC.RequestConnectUsingRegisteredPoles(lineId, station.StationId, targetStation.StationId);
+          SetStatus($"Requested connection to {targetStation.Name} using server guide poles.");
         }
-      }
+      }));
+
+      RegisterFocusable(CreateButton(connectRow, $"Auto-Build ({autoPoles.Count} Poles: {autoCostText})", () =>
+      {
+        var player = Player.m_localPlayer;
+        if (player == null)
+        {
+          SetStatus("No local player found.");
+          return;
+        }
+
+        if (!TryConsumeRequirements(player, totalAutoReqs, out var missingSummary))
+        {
+          SetStatus($"Missing resources for {autoPoles.Count} poles: {missingSummary}");
+          return;
+        }
+
+        RailSystemRPC.RequestAddOrUpdateLine(lineId, station.StationId, targetStation.StationId, autoPoles);
+        SetStatus($"Auto-built line to {targetStation.Name} ({autoPoles.Count} poles).");
+      }));
     }
   }
 
-  private void DrawCarControllerView(RailNetworkController controller)
+  private void BuildCarControllerContent(RailNetworkController controller)
   {
+    if (_contentRoot == null) return;
     if (!controller.Simulation.TryGetCar(_activeCarId, out var car) || car == null)
     {
-      GUILayout.Label("Rail Car state unavailable.");
+      CreateLabel(_contentRoot, "Rail Car state unavailable.", 15);
       return;
     }
 
@@ -248,133 +462,383 @@ public class RailUIPanel : MonoBehaviour
     var hasStation = !string.IsNullOrEmpty(car.CurrentStationId) && graph.TryGetStation(car.CurrentStationId, out cur) && cur != null;
     var currentStationName = hasStation ? cur!.Name : "(Not docked to a station)";
 
-    GUILayout.Label($"Rail Car: {car.Name}");
-    GUILayout.Label($"Status: {car.Status} | Station: {currentStationName}");
-    GUILayout.Label($"Wood Fuel: {car.LocalWoodFuel:F1} / {car.LocalWoodCapacity:F0}");
-    GUILayout.Label($"Onboard Eitr: {car.OnboardEitr:F1} / {car.OnboardEitrCapacity:F0}");
+    CreateLabel(_contentRoot, $"{car.Name}  |  Status: {car.Status}", 15, TextAnchor.MiddleLeft, Color.white);
+    CreateLabel(_contentRoot, $"Station: {currentStationName}  |  Network: {car.SubscribedNetworkId}", 14, TextAnchor.MiddleLeft, Color.cyan);
+    CreateLabel(_contentRoot, $"Wood Fuel: {car.LocalWoodFuel:F1}/{car.LocalWoodCapacity:F0}  |  Eitr: {car.OnboardEitr:F1}/{car.OnboardEitrCapacity:F0}", 14, TextAnchor.MiddleLeft, Color.white);
 
-    GUILayout.Space(6f);
-    GUILayout.Label("Vehicle Options (Persisted):");
-
-    var newDisableDamage = GUILayout.Toggle(car.DisableDamageColliders, " Disable Damage Colliders (Pass Through Objects Safely)");
-    if (newDisableDamage != car.DisableDamageColliders)
-    {
-      RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, car.UseMinHeight, car.MinHeight, newDisableDamage);
-      _statusMessage = newDisableDamage ? "Damage colliders disabled." : "Damage colliders enabled.";
-    }
-
-    GUILayout.BeginHorizontal();
-    GUILayout.Label($"Height Offset: {car.HeightOffset:F1}m");
-    if (GUILayout.Button("-5m", GUILayout.Width(42f)))
-      RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset - 5f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders);
-    if (GUILayout.Button("-1m", GUILayout.Width(42f)))
-      RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset - 1f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders);
-    if (GUILayout.Button("+1m", GUILayout.Width(42f)))
-      RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset + 1f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders);
-    if (GUILayout.Button("+5m", GUILayout.Width(42f)))
-      RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset + 5f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders);
-    GUILayout.EndHorizontal();
-
-    GUILayout.BeginHorizontal();
-    var newUseMinHeight = GUILayout.Toggle(car.UseMinHeight, $" Min Height: {car.MinHeight:F1}m");
-    if (newUseMinHeight != car.UseMinHeight)
-    {
-      var initialMin = newUseMinHeight && Player.m_localPlayer != null && Mathf.Approximately(car.MinHeight, 0f)
-        ? Mathf.Round(Player.m_localPlayer.transform.position.y)
-        : car.MinHeight;
-      RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, newUseMinHeight, initialMin, car.DisableDamageColliders);
-    }
-    if (car.UseMinHeight)
-    {
-      if (GUILayout.Button("-5m", GUILayout.Width(42f)))
-        RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, true, car.MinHeight - 5f, car.DisableDamageColliders);
-      if (GUILayout.Button("-1m", GUILayout.Width(42f)))
-        RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, true, car.MinHeight - 1f, car.DisableDamageColliders);
-      if (GUILayout.Button("+1m", GUILayout.Width(42f)))
-        RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, true, car.MinHeight + 1f, car.DisableDamageColliders);
-      if (GUILayout.Button("+5m", GUILayout.Width(42f)))
-        RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, true, car.MinHeight + 5f, car.DisableDamageColliders);
-    }
-    GUILayout.EndHorizontal();
-
-    GUILayout.Space(6f);
-    GUILayout.BeginHorizontal();
-    GUILayout.Label("Network:", GUILayout.Width(65f));
-    _networkIdInput = GUILayout.TextField(_networkIdInput, 32);
-    if (GUILayout.Button("Subscribe", GUILayout.Width(85f)))
+    // Network subscription row
+    var netRow = CreateRow(_contentRoot);
+    var netInput = CreateInputField(netRow, _networkIdInput, "Network ID", val => _networkIdInput = val);
+    RegisterFocusable(netInput);
+    RegisterFocusable(CreateButton(netRow, "Subscribe", () =>
     {
       RailSystemRPC.RequestSubscribeCarToNetwork(car.CarId, _networkIdInput);
-      _statusMessage = $"Subscribed Rail Controller to network '{_networkIdInput}'.";
+      SetStatus($"Subscribed to network '{_networkIdInput}'.");
+    }, 120f));
+
+    // Persisted vehicle options
+    CreateLabel(_contentRoot, "Vehicle Options (Persisted):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+
+    var damageToggle = CreateToggle(_contentRoot, "Disable Damage Colliders (Pass Through Safely)", car.DisableDamageColliders, val =>
+    {
+      RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, car.UseMinHeight, car.MinHeight, val);
+      SetStatus(val ? "Damage colliders disabled." : "Damage colliders enabled.");
+    });
+    RegisterFocusable(damageToggle);
+
+    var heightRow = CreateRow(_contentRoot);
+    CreateLabel(heightRow, $"Height Offset: {car.HeightOffset:F1}m", 14);
+    RegisterFocusable(CreateButton(heightRow, "-5m", () => RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset - 5f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders), 52f));
+    RegisterFocusable(CreateButton(heightRow, "-1m", () => RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset - 1f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders), 52f));
+    RegisterFocusable(CreateButton(heightRow, "+1m", () => RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset + 1f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders), 52f));
+    RegisterFocusable(CreateButton(heightRow, "+5m", () => RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset + 5f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders), 52f));
+
+    var minHeightToggle = CreateToggle(_contentRoot, $"Use Minimum Height ({car.MinHeight:F1}m)", car.UseMinHeight, val =>
+    {
+      var initialMin = val && Player.m_localPlayer != null && Mathf.Approximately(car.MinHeight, 0f)
+        ? Mathf.Round(Player.m_localPlayer.transform.position.y)
+        : car.MinHeight;
+      RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, val, initialMin, car.DisableDamageColliders);
+    });
+    RegisterFocusable(minHeightToggle);
+
+    if (car.UseMinHeight)
+    {
+      var minRow = CreateRow(_contentRoot);
+      CreateLabel(minRow, $"Min Height: {car.MinHeight:F1}m", 14);
+      RegisterFocusable(CreateButton(minRow, "-5m", () => RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, true, car.MinHeight - 5f, car.DisableDamageColliders), 52f));
+      RegisterFocusable(CreateButton(minRow, "-1m", () => RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, true, car.MinHeight - 1f, car.DisableDamageColliders), 52f));
+      RegisterFocusable(CreateButton(minRow, "+1m", () => RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, true, car.MinHeight + 1f, car.DisableDamageColliders), 52f));
+      RegisterFocusable(CreateButton(minRow, "+5m", () => RailSystemRPC.RequestUpdateCarSettings(car.CarId, car.HeightOffset, true, car.MinHeight + 5f, car.DisableDamageColliders), 52f));
     }
-    GUILayout.EndHorizontal();
 
     if (!hasStation)
     {
-      GUILayout.Space(6f);
-      GUILayout.Label($"Link / Dock to Station (Network '{car.SubscribedNetworkId}'):");
+      var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
+      var refPos = Player.m_localPlayer != null ? Player.m_localPlayer.transform.position : Vector3.zero;
+      var hasRefPos = Player.m_localPlayer != null;
+
+      CreateLabel(_contentRoot, $"Link / Dock to Nearby Station (Network '{car.SubscribedNetworkId}', max {maxDockDist:F0}m):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
       var shownAny = false;
       foreach (var st in graph.Stations.Values)
       {
         if (!controller.Simulation.CanCarAccessStation(car, st.StationId)) continue;
         shownAny = true;
-        if (GUILayout.Button($"Dock at {st.Name}"))
+        var stCopy = st;
+        var dist = hasRefPos ? Vector3.Distance(refPos, stCopy.Position) : 0f;
+        var inRange = !hasRefPos || RailCarMovementDriverCore.IsWithinDockingRange(refPos, stCopy.Position, maxDockDist);
+
+        if (inRange)
         {
-          RailSystemRPC.RequestDockCarToStation(car.CarId, st.StationId);
-          _statusMessage = $"Docking Rail Car at {st.Name}.";
+          RegisterFocusable(CreateButton(_contentRoot, $"Dock at {stCopy.Name} ({dist:F0}m)", () =>
+          {
+            RailSystemRPC.RequestDockCarToStation(car.CarId, stCopy.StationId);
+            SetStatus($"Gliding smoothly to dock at {stCopy.Name}...");
+          }));
+        }
+        else
+        {
+          CreateLabel(_contentRoot, $"  {stCopy.Name} — Too far to dock ({dist:F0}m / max {maxDockDist:F0}m)", 14, TextAnchor.MiddleLeft, new Color(0.75f, 0.75f, 0.75f, 1f));
         }
       }
       if (!shownAny)
       {
-        GUILayout.Label("  (No stations on this subscribed network)");
+        CreateLabel(_contentRoot, "  (No stations on this subscribed network)", 14);
       }
       return;
     }
 
-    GUILayout.BeginHorizontal();
-    if (GUILayout.Button("Stop"))
+    var ctrlRow = CreateRow(_contentRoot);
+    RegisterFocusable(CreateButton(ctrlRow, "Stop", () =>
     {
       RailSystemRPC.RequestControl(car.CarId, RailControlAction.Stop);
-      _statusMessage = "Stop requested.";
-    }
-    if (GUILayout.Button("Continue / Next Station"))
+      SetStatus("Stop requested.");
+    }));
+    RegisterFocusable(CreateButton(ctrlRow, "Continue / Next Station", () =>
     {
       RailSystemRPC.RequestControl(car.CarId, RailControlAction.ContinueNext);
-      _statusMessage = "Continue requested.";
-    }
-    GUILayout.EndHorizontal();
+      SetStatus("Continue requested.");
+    }));
 
-    GUILayout.Space(8f);
-    GUILayout.Label("Select Destination (Shortest-Time Route):");
+    CreateLabel(_contentRoot, "Select Destination (Shortest-Time Route):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
     var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
     var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
     var reachable = graph.GetReachableStations(car.CurrentStationId);
 
-    if (reachable.Count == 0)
-    {
-      GUILayout.Label("  (No reachable stations from current location)");
-      return;
-    }
-
+    var anyRoute = false;
     foreach (var targetId in reachable)
     {
+      if (!controller.Simulation.CanCarAccessStation(car, targetId)) continue;
       if (!graph.TryGetStation(targetId, out var target) || target == null) continue;
       var itinerary = graph.FindShortestTimeItinerary(car.CurrentStationId, targetId, speed, dwell);
       if (!itinerary.IsValid) continue;
 
-      GUILayout.BeginHorizontal();
-      GUILayout.Label($"{target.Name} ({itinerary.Legs.Count} hop, {itinerary.TotalDistance:F0}m, ~{itinerary.TotalEstimatedSeconds:F0}s)");
-      if (GUILayout.Button("Go (Local)", GUILayout.Width(80f)))
+      anyRoute = true;
+      var row = CreateRow(_contentRoot);
+      CreateLabel(row, $"{target.Name} ({itinerary.Legs.Count} hop, {itinerary.TotalDistance:F0}m, ~{itinerary.TotalEstimatedSeconds:F0}s)", 13);
+      var destId = targetId;
+      var destName = target.Name;
+      RegisterFocusable(CreateButton(row, "Local", () =>
       {
-        RailSystemRPC.RequestDispatch(car.CarId, targetId, isAutoDispatch: false);
-        _statusMessage = $"Local dispatch to {target.Name}.";
-      }
-      if (GUILayout.Button("Auto (Eitr)", GUILayout.Width(85f)))
+        RailSystemRPC.RequestDispatch(car.CarId, destId, isAutoDispatch: false);
+        SetStatus($"Local dispatch to {destName}.");
+      }, 72f));
+      RegisterFocusable(CreateButton(row, "Auto (Eitr)", () =>
       {
-        RailSystemRPC.RequestDispatch(car.CarId, targetId, isAutoDispatch: true);
-        _statusMessage = $"Auto Eitr dispatch to {target.Name}.";
-      }
-      GUILayout.EndHorizontal();
+        RailSystemRPC.RequestDispatch(car.CarId, destId, isAutoDispatch: true);
+        SetStatus($"Auto Eitr dispatch to {destName}.");
+      }, 95f));
     }
+
+    if (!anyRoute)
+    {
+      CreateLabel(_contentRoot, "  (No reachable stations on this network)", 14);
+    }
+  }
+
+  private void SetStatus(string msg)
+  {
+    _statusMessage = msg;
+    if (_statusText != null)
+    {
+      _statusText.text = msg;
+    }
+  }
+
+  private void RegisterFocusable(Selectable selectable)
+  {
+    if (selectable == null) return;
+    var colors = selectable.colors;
+    colors.selectedColor = new Color(1f, 0.78f, 0.28f, 1f);
+    colors.highlightedColor = new Color(1f, 0.85f, 0.45f, 1f);
+    selectable.colors = colors;
+    _focusables.Add(selectable);
+  }
+
+  private void WireVerticalControllerNavigation()
+  {
+    for (var i = 0; i < _focusables.Count; i++)
+    {
+      var nav = new Navigation
+      {
+        mode = Navigation.Mode.Explicit,
+        selectOnUp = i > 0 ? _focusables[i - 1] : _focusables[_focusables.Count - 1],
+        selectOnDown = i < _focusables.Count - 1 ? _focusables[i + 1] : _focusables[0],
+        selectOnLeft = i > 0 ? _focusables[i - 1] : _focusables[_focusables.Count - 1],
+        selectOnRight = i < _focusables.Count - 1 ? _focusables[i + 1] : _focusables[0]
+      };
+      _focusables[i].navigation = nav;
+    }
+  }
+
+  private static Transform CreateRow(Transform parent)
+  {
+    var row = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+    row.transform.SetParent(parent, false);
+    var hl = row.GetComponent<HorizontalLayoutGroup>();
+    hl.spacing = 8f;
+    hl.childControlWidth = true;
+    hl.childControlHeight = true;
+    hl.childForceExpandWidth = false;
+    hl.childForceExpandHeight = true;
+    var le = row.GetComponent<LayoutElement>();
+    le.preferredHeight = 40f;
+    return row.transform;
+  }
+
+  private static Text CreateLabel(Transform parent, string text, int fontSize, TextAnchor align = TextAnchor.MiddleLeft, Color? color = null, bool bold = false)
+  {
+    var go = new GameObject("Label", typeof(RectTransform), typeof(Text), typeof(LayoutElement), typeof(Outline));
+    go.transform.SetParent(parent, false);
+    var lbl = go.GetComponent<Text>();
+    lbl.text = text;
+    lbl.font = bold ? GUIManager.Instance.AveriaSerifBold : GUIManager.Instance.AveriaSerif;
+    lbl.fontSize = Mathf.Max(16, fontSize + 2);
+    lbl.alignment = align;
+    lbl.color = color ?? Color.white;
+    lbl.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+    var outline = go.GetComponent<Outline>();
+    outline.effectColor = new Color(0f, 0f, 0f, 0.92f);
+    outline.effectDistance = new Vector2(1.2f, -1.2f);
+
+    var le = go.GetComponent<LayoutElement>();
+    le.preferredHeight = lbl.fontSize + 12f;
+    le.flexibleWidth = 1f;
+    return lbl;
+  }
+
+  private static Button CreateButton(Transform parent, string label, Action onClick, float fixedWidth = 0f)
+  {
+    var btnGo = GUIManager.Instance.CreateButton(
+      text: label,
+      parent: parent,
+      anchorMin: new Vector2(0.5f, 0.5f),
+      anchorMax: new Vector2(0.5f, 0.5f),
+      position: Vector2.zero,
+      width: fixedWidth > 0f ? fixedWidth : 220f,
+      height: 40f);
+
+    var btnText = btnGo.GetComponentInChildren<Text>();
+    if (btnText != null)
+    {
+      btnText.font = GUIManager.Instance.AveriaSerifBold;
+      btnText.fontSize = 16;
+      btnText.color = Color.white;
+    }
+
+    var le = btnGo.GetComponent<LayoutElement>() ?? btnGo.AddComponent<LayoutElement>();
+    le.preferredHeight = 40f;
+    if (fixedWidth > 0f)
+    {
+      le.preferredWidth = fixedWidth;
+      le.flexibleWidth = 0f;
+    }
+    else
+    {
+      le.flexibleWidth = 1f;
+    }
+
+    var btn = btnGo.GetComponent<Button>();
+    btn.onClick.AddListener(() => onClick());
+    return btn;
+  }
+
+  private static Toggle CreateToggle(Transform parent, string label, bool initialValue, Action<bool> onChanged)
+  {
+    var row = CreateRow(parent);
+    var toggleGo = GUIManager.Instance.CreateToggle(row, 32f, 32f);
+    var le = toggleGo.GetComponent<LayoutElement>() ?? toggleGo.AddComponent<LayoutElement>();
+    le.preferredWidth = 32f;
+    le.preferredHeight = 32f;
+
+    var toggle = toggleGo.GetComponent<Toggle>();
+    toggle.isOn = initialValue;
+    toggle.onValueChanged.AddListener(v => onChanged(v));
+
+    CreateLabel(row, label, 16, TextAnchor.MiddleLeft, Color.white);
+    return toggle;
+  }
+
+  private static InputField CreateInputField(Transform parent, string initialValue, string placeholder, Action<string> onChanged)
+  {
+    var inputGo = GUIManager.Instance.CreateInputField(
+      parent: parent,
+      anchorMin: new Vector2(0.5f, 0.5f),
+      anchorMax: new Vector2(0.5f, 0.5f),
+      position: Vector2.zero,
+      contentType: InputField.ContentType.Standard,
+      placeholderText: placeholder,
+      fontSize: 16,
+      width: 220f,
+      height: 40f);
+
+    var bg = inputGo.GetComponent<Image>();
+    if (bg != null)
+    {
+      bg.color = new Color(0.12f, 0.12f, 0.15f, 1f);
+    }
+
+    var le = inputGo.GetComponent<LayoutElement>() ?? inputGo.AddComponent<LayoutElement>();
+    le.preferredHeight = 40f;
+    le.flexibleWidth = 1f;
+
+    var field = inputGo.GetComponent<InputField>();
+    field.text = initialValue;
+    if (field.textComponent != null)
+    {
+      field.textComponent.color = Color.white;
+      field.textComponent.fontSize = 16;
+    }
+    field.onValueChanged.AddListener(v => onChanged(v));
+    return field;
+  }
+
+  private static RequirementConfig[] ScaleRequirements(RequirementConfig[] unitReqs, int multiplier)
+  {
+    if (unitReqs == null || unitReqs.Length == 0 || multiplier <= 0) return Array.Empty<RequirementConfig>();
+    var scaled = new RequirementConfig[unitReqs.Length];
+    for (var i = 0; i < unitReqs.Length; i++)
+    {
+      var req = unitReqs[i];
+      scaled[i] = new RequirementConfig
+      {
+        Item = req.Item,
+        Amount = req.Amount * multiplier,
+        Recover = req.Recover
+      };
+    }
+    return scaled;
+  }
+
+  private static string FormatRequirementsSummary(RequirementConfig[] requirements)
+  {
+    if (requirements == null || requirements.Length == 0) return "Free";
+    var parts = new List<string>(requirements.Length);
+    for (var i = 0; i < requirements.Length; i++)
+    {
+      var req = requirements[i];
+      if (req == null || req.Amount <= 0 || string.IsNullOrEmpty(req.Item)) continue;
+      parts.Add($"{req.Amount} {req.Item}");
+    }
+    return parts.Count > 0 ? string.Join(", ", parts) : "Free";
+  }
+
+  private static bool TryConsumeRequirements(Player player, RequirementConfig[] requirements, out string missingSummary)
+  {
+    missingSummary = string.Empty;
+    if (player.NoCostCheat() || requirements == null || requirements.Length == 0)
+    {
+      return true;
+    }
+
+    var inventory = player.GetInventory();
+    if (inventory == null || ObjectDB.instance == null)
+    {
+      missingSummary = "Inventory unavailable";
+      return false;
+    }
+
+    var resolved = new List<(string sharedName, int amount, string prefabName)>(requirements.Length);
+    var missing = new List<string>();
+
+    for (var i = 0; i < requirements.Length; i++)
+    {
+      var req = requirements[i];
+      if (req == null || req.Amount <= 0 || string.IsNullOrEmpty(req.Item)) continue;
+
+      var itemPrefab = ObjectDB.instance.GetItemPrefab(req.Item);
+      var itemDrop = itemPrefab != null ? itemPrefab.GetComponent<ItemDrop>() : null;
+      if (itemDrop == null)
+      {
+        missing.Add($"{req.Amount} {req.Item}");
+        continue;
+      }
+
+      var sharedName = itemDrop.m_itemData.m_shared.m_name;
+      var have = inventory.CountItems(sharedName);
+      if (have < req.Amount)
+      {
+        missing.Add($"{req.Amount - have} {req.Item}");
+      }
+      else
+      {
+        resolved.Add((sharedName, req.Amount, req.Item));
+      }
+    }
+
+    if (missing.Count > 0)
+    {
+      missingSummary = string.Join(", ", missing);
+      return false;
+    }
+
+    for (var i = 0; i < resolved.Count; i++)
+    {
+      inventory.RemoveItem(resolved[i].sharedName, resolved[i].amount);
+    }
+
+    return true;
   }
 
   private static List<Vector3> CollectOrderedWorldGuidePoles(Vector3 fromPos, Vector3 toPos)

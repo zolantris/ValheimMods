@@ -24,6 +24,8 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
   public static ConfigEntry<float> DefaultHeightOffset = null!;
   public static ConfigEntry<bool> DisableDamageCollidersByDefault = null!;
   public static ConfigEntry<bool> DisableStationWearNTearDamage = null!;
+  public static ConfigEntry<float> MaxDockingDistance = null!;
+  public static ConfigEntry<float> DockingApproachSpeed = null!;
 
   // Power & Fuel
   public static ConfigEntry<bool> RequireFuel = null!;
@@ -68,7 +70,7 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
     MaxPoleSpacing = config.BindUnique(
       SectionKey,
       "MaxPoleSpacing",
-      120f,
+      100f,
       ConfigHelpers.CreateConfigDescription(
         "Maximum distance (meters) allowed between consecutive stations and guide poles on a rail line.",
         true,
@@ -171,6 +173,26 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
         "When true, Rail Stations and Rail Guide Poles ignore WearNTear damage (train impacts, weather, support decay) while still allowing Hammer deconstruction.",
         true,
         false));
+
+    MaxDockingDistance = config.BindUnique(
+      SectionKey,
+      "MaxDockingDistance",
+      50f,
+      ConfigHelpers.CreateConfigDescription(
+        "Maximum distance (meters) from a Rail Station at which a Rail Platform can dock/link to it.",
+        true,
+        false,
+        new AcceptableValueRange<float>(10f, 200f)));
+
+    DockingApproachSpeed = config.BindUnique(
+      SectionKey,
+      "DockingApproachSpeed",
+      6f,
+      ConfigHelpers.CreateConfigDescription(
+        "Speed (m/s) at which a rail vehicle smoothly glides into a station dock or adjusts height so riders are never flung.",
+        true,
+        false,
+        new AcceptableValueRange<float>(1f, 20f)));
 
     RequireFuel = config.BindUnique(
       SectionKey,

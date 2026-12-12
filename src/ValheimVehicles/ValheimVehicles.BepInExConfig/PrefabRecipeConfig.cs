@@ -6,6 +6,7 @@ using UnityEngine;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Enums;
 using ValheimVehicles.SharedScripts.Modules;
+using ValheimVehicles.SharedScripts.RailSystem;
 using Zolantris.Shared;
 
 namespace ValheimVehicles.BepInExConfig;
@@ -98,6 +99,32 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
           Item = "Chain",
           Recover = true
         }
+      ]
+    },
+    {
+      RailPrefabNames.RailStation, [
+        new RequirementConfig { Item = "FineWood", Amount = 20, Recover = true },
+        new RequirementConfig { Item = "Iron", Amount = 8, Recover = true },
+        new RequirementConfig { Item = "Eitr", Amount = 4, Recover = true }
+      ]
+    },
+    {
+      RailPrefabNames.RailGuidePole, [
+        new RequirementConfig { Item = "Wood", Amount = 6, Recover = true },
+        new RequirementConfig { Item = "IronNails", Amount = 4, Recover = true }
+      ]
+    },
+    {
+      RailPrefabNames.RailController, [
+        new RequirementConfig { Item = "FineWood", Amount = 8, Recover = true },
+        new RequirementConfig { Item = "Iron", Amount = 4, Recover = true },
+        new RequirementConfig { Item = "SurtlingCore", Amount = 1, Recover = true }
+      ]
+    },
+    {
+      RailPrefabNames.RailPlatform, [
+        new RequirementConfig { Item = "Wood", Amount = 24, Recover = false },
+        new RequirementConfig { Item = "Iron", Amount = 10, Recover = false }
       ]
     },
     {

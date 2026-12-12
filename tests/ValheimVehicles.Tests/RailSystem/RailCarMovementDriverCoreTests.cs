@@ -125,4 +125,37 @@ public class RailCarMovementDriverCoreTests
     Assert.That(RailCarMovementDriverCore.ApplyHeightConstraints(10f, float.NaN, true, float.PositiveInfinity), Is.EqualTo(10f));
     Assert.That(car.DisableDamageColliders, Is.True);
   }
+
+  [Test]
+  public void SafeKinematicStepAndDockingRange_PreventInstantTeleportFlingAndFarDocking()
+  {
+    var startPos = new Vector3(0f, 0f, 0f);
+    var targetPos = new Vector3(40f, 0f, 0f);
+    var startRot = RailSplineEvaluator.CreateYawQuaternion(0f);
+    var targetRot = RailSplineEvaluator.CreateYawQuaternion(90f);
+
+    // At 6 m/s over 0.02s FixedUpdate, max step is 0.12m (never teleports 40m in 1 frame!)
+    RailCarMovementDriverCore.ComputeSafeKinematicStep(
+      startPos, startRot, targetPos, targetRot,
+      maxMoveSpeed: 6f, maxTurnDegreesPerSec: 90f, deltaTime: 0.02f,
+      out var nextPos, out var nextRot);
+
+    Assert.That(nextPos.x, Is.EqualTo(0.12f).Within(0.001f));
+    Assert.That(Vector3.Distance(startPos, nextPos), Is.LessThanOrEqualTo(0.121f));
+    Assert.That(nextRot.y, Is.GreaterThan(0f));
+
+    // Zero dt or zero speed holds position; zero turn speed snaps rotation
+    RailCarMovementDriverCore.ComputeSafeKinematicStep(startPos, startRot, targetPos, targetRot, 0f, 90f, 0.02f, out var heldPos, out var heldRot);
+    Assert.That(heldPos, Is.EqualTo(startPos));
+    Assert.That(heldRot, Is.EqualTo(startRot));
+
+    RailCarMovementDriverCore.ComputeSafeKinematicStep(startPos, startRot, targetPos, targetRot, 6f, 0f, 0.1f, out _, out var snappedRot);
+    Assert.That(snappedRot, Is.EqualTo(targetRot));
+
+    // Docking range checks
+    Assert.That(RailCarMovementDriverCore.IsWithinDockingRange(startPos, new Vector3(49f, 0f, 0f), 50f), Is.True);
+    Assert.That(RailCarMovementDriverCore.IsWithinDockingRange(startPos, new Vector3(51f, 0f, 0f), 50f), Is.False);
+    Assert.That(RailCarMovementDriverCore.IsWithinDockingRange(startPos, targetPos, 0f), Is.False);
+    Assert.That(RailCarMovementDriverCore.IsWithinDockingRange(new Vector3(float.NaN, 0f, 0f), targetPos, 50f), Is.False);
+  }
 }

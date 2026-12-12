@@ -147,6 +147,27 @@ public class RailNetworkController : MonoBehaviour
     BroadcastAndNotify();
   }
 
+  public void Server_RegisterGuidePole(RailGuidePoleData pole)
+  {
+    if (pole == null) return;
+    if (Simulation.RegisterOrUpdateGuidePole(pole))
+    {
+      BroadcastAndNotify();
+    }
+  }
+
+  public bool Server_ConnectUsingRegisteredPoles(string lineId, string stationAId, string stationBId, out string error)
+  {
+    ApplyConfigToGraph();
+    var corridorHalfWidth = Mathf.Max(50f, (RailConfig.MaxPoleSpacing?.Value ?? 100f) * 0.75f);
+    if (!Simulation.ConnectStationsUsingRegisteredPoles(lineId, stationAId, stationBId, corridorHalfWidth, out _, out error))
+    {
+      return false;
+    }
+    BroadcastAndNotify();
+    return true;
+  }
+
   public void Server_RemoveGuidePoleAt(Vector3 polePosition)
   {
     var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
@@ -294,6 +315,18 @@ public class RailNetworkController : MonoBehaviour
   {
     if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
     if (!Simulation.CanCarAccessStation(car, stationId)) return;
+    if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
+
+    // Reject docking if the rail car is too far away from the station.
+    var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
+    if (_carZdoIds.TryGetValue(carId, out var zdoId) && ZDOMan.instance != null)
+    {
+      var zdo = ZDOMan.instance.GetZDO(zdoId);
+      if (zdo != null && !RailCarMovementDriverCore.IsWithinDockingRange(zdo.GetPosition(), station.Position, maxDockDist))
+      {
+        return;
+      }
+    }
 
     car.CurrentStationId = stationId;
     car.ActiveLineId = string.Empty;

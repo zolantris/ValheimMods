@@ -205,7 +205,43 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
 /// </summary>
 public class RailGuidePoleComponent : MonoBehaviour, Hoverable
 {
+  public const string ZdoKeyPoleId = "VV_RailPoleId";
   public static readonly List<RailGuidePoleComponent> ActivePoles = new();
+
+  private ZNetView? _nview;
+  private string _poleId = string.Empty;
+
+  private void Awake()
+  {
+    _nview = GetComponent<ZNetView>();
+  }
+
+  private void Start()
+  {
+    if (_nview == null || !_nview.IsValid()) return;
+    var zdo = _nview.GetZDO();
+    if (zdo == null) return;
+
+    _poleId = zdo.GetString(ZdoKeyPoleId, string.Empty);
+    if (string.IsNullOrEmpty(_poleId))
+    {
+      _poleId = $"pole_{zdo.m_uid.UserID}_{zdo.m_uid.ID}";
+      if (_nview.IsOwner())
+      {
+        zdo.Set(ZdoKeyPoleId, _poleId);
+      }
+    }
+
+    var poleData = new RailGuidePoleData(_poleId, transform.position);
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      RailNetworkController.EnsureInstance()?.Server_RegisterGuidePole(poleData);
+    }
+    else
+    {
+      RailSystemRPC.RequestRegisterGuidePole(poleData);
+    }
+  }
 
   private void OnEnable()
   {
@@ -248,7 +284,15 @@ public class RailGuidePoleComponent : MonoBehaviour, Hoverable
   public string GetHoverText()
   {
     var p = transform.position;
-    return $"Rail Guide Pole\nPosition: ({p.x:F0}, {p.y:F0}, {p.z:F0})\nConnect via Rail Station GUI";
+    var assigned = "Unassigned";
+    var controller = RailNetworkController.Instance;
+    if (controller != null && !string.IsNullOrEmpty(_poleId) &&
+        controller.Simulation.GuidePoles.TryGetValue(_poleId, out var pole) &&
+        !string.IsNullOrEmpty(pole.AssignedLineId))
+    {
+      assigned = pole.AssignedLineId;
+    }
+    return $"Rail Guide Pole\nRoute: {assigned}\nPosition: ({p.x:F0}, {p.y:F0}, {p.z:F0})";
   }
 
   public string GetHoverName() => "Rail Guide Pole";

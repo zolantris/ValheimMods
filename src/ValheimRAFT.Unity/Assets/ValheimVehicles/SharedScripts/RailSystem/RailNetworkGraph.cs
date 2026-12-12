@@ -29,7 +29,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     private int _colorSequence;
 
     public int MinGuidePolesPerLine { get; set; } = 2;
-    public float MaxPoleSpacing { get; set; } = 120f;
+    public float MaxPoleSpacing { get; set; } = 100f;
     public int SplineSubdivisions { get; set; } = 4;
 
     public IReadOnlyDictionary<string, RailStationData> Stations => _stations;
