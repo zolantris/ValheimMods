@@ -137,6 +137,25 @@ try {
 
     Assert-Eq $gateFailUncovered.Passed $false "Gate fails when matched changed file has no coverage entry"
     Assert-Eq $gateFailUncovered.EvaluatedFiles[0].Status "FAIL_UNCOVERED" "Missing file status is FAIL_UNCOVERED"
+
+    # 6. Path-scoped test filter resolution
+    $vvTestsDir = Join-Path $repoRoot "tests\ValheimVehicles.Tests"
+    $zdoDirRes = Resolve-PathTestFilter -ScopePath (Join-Path $repoRoot "src\ZdoWatcher") -RepoRoot $repoRoot -TestProjectDir $vvTestsDir
+    Assert-Eq $zdoDirRes.IsTestPath $false "src/ZdoWatcher is not a test path"
+    Assert-Eq ($zdoDirRes.MatchedTestFiles.Count -ge 6) $true "src/ZdoWatcher matches at least 6 ZdoWatcher test files"
+    Assert-Eq ($zdoDirRes.Filter -like "*ZdoUtilsTests*") $true "src/ZdoWatcher filter includes ZdoUtilsTests"
+
+    $zdoFileRes = Resolve-PathTestFilter -ScopePath (Join-Path $repoRoot "src\ZdoWatcher\ZdoWatcher.Utils\ZdoUtils.cs") -RepoRoot $repoRoot -TestProjectDir $vvTestsDir
+    Assert-Eq ($zdoFileRes.MatchedTestFiles.Count -ge 1) $true "ZdoUtils.cs matches at least 1 test file"
+    Assert-Eq ($zdoFileRes.Filter -like "*FullyQualifiedName~ZdoUtilsTests*") $true "ZdoUtils.cs filter includes ZdoUtilsTests"
+
+    $noTestRes = Resolve-PathTestFilter -ScopePath (Join-Path $repoRoot "src\ZdoWatcher\ZdoWatcherPlugin.cs") -RepoRoot $repoRoot -TestProjectDir $vvTestsDir
+    Assert-Eq $noTestRes.MatchedTestFiles.Count 0 "ZdoWatcherPlugin.cs matches 0 test files"
+    Assert-Eq $noTestRes.Filter "" "ZdoWatcherPlugin.cs produces empty filter"
+
+    $testPathRes = Resolve-PathTestFilter -ScopePath (Join-Path $repoRoot "tests\ValheimVehicles.Tests\ZdoWatcher\ZdoUtilsTests.cs") -RepoRoot $repoRoot -TestProjectDir $vvTestsDir
+    Assert-Eq $testPathRes.IsTestPath $true "tests/.../ZdoUtilsTests.cs is recognized as a test path"
+    Assert-Eq $testPathRes.Filter "FullyQualifiedName~ZdoUtilsTests" "Test file path filters to ZdoUtilsTests"
 } finally {
     if (Test-Path -LiteralPath $tempDir) {
         Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue

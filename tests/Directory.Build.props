@@ -21,6 +21,9 @@
     <Reference Include="UnityEngine.PhysicsModule">
       <HintPath>$(ManagedDataPath)\UnityEngine.PhysicsModule.dll</HintPath>
     </Reference>
+    <Reference Include="UnityEngine.ParticleSystemModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.ParticleSystemModule.dll</HintPath>
+    </Reference>
     <Reference Include="assembly_valheim">
       <HintPath>$(ManagedDataPath)\assembly_valheim.dll</HintPath>
     </Reference>
@@ -29,6 +32,12 @@
     </Reference>
     <Reference Include="Jotunn">
       <HintPath>$(ManagedDataPath)\Jotunn.dll</HintPath>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(ManagedDataPath)\0Harmony.dll</HintPath>
+    </Reference>
+    <Reference Include="ServerSync">
+      <HintPath>$(RepoRoot)\dependencies\ServerSync.dll</HintPath>
     </Reference>
   </ItemGroup>
 

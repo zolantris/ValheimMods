@@ -7,6 +7,7 @@
   using ValheimVehicles.Controllers;
   using ValheimVehicles.Interfaces;
   using ValheimVehicles.Prefabs;
+  using ValheimVehicles.Services;
 
 #endregion
 
@@ -84,29 +85,15 @@
 
     public static string WithYellowBold(string val)
     {
-      return $"[<color=yellow><b>{val}</b></color>]";
+      return RopeLadderMath.WithYellowBold(val);
     }
 
     public string GetHoverText()
     {
-      var localizationString =
-        $"{WithYellowBold("$KEY_Use")} $mb_rope_ladder_use";
-
-      List<string> modifiers =
-        [isRunning ? "$valheim_vehicles_fast" : "$valheim_vehicles_slow"];
-      if (hasAutoClimb) modifiers.Add("$valheim_vehicles_auto");
-
-      var modifiersString =
-        WithYellowBold(string.Join(", ", modifiers.ToArray()));
-      localizationString += $" {modifiersString}";
-
-      if (PrefabConfig.RopeLadderHints.Value)
-      {
-        localizationString +=
-          $"\n{WithYellowBold("$KEY_AutoRun")} $mb_rope_ladder_use $valheim_vehicles_auto";
-        localizationString +=
-          $"\n{WithYellowBold("$KEY_Run")} $mb_rope_ladder_use $valheim_vehicles_fast";
-      }
+      var localizationString = RopeLadderMath.BuildHoverLocalizationTemplate(
+        isRunning,
+        hasAutoClimb,
+        PrefabConfig.RopeLadderHints.Value);
 
       return Localization.instance.Localize(
         localizationString);
@@ -191,8 +178,7 @@
     {
       if (!m_stepObject) return;
 
-      if (Mathf.Abs(transform.rotation.eulerAngles.x) > 40 ||
-          Mathf.Abs(transform.rotation.eulerAngles.z) > 40)
+      if (!RopeLadderMath.IsTiltWithinLimit(transform.rotation.eulerAngles))
         return;
 
       if (rayMask == 0)
@@ -265,10 +251,9 @@
           -m_attachPoint.transform.up * m_ladderHeight);
       }
 
-      if (m_stepDistance <= 0.05f) m_stepDistance = 0.5f;
-      m_ladderHeight = Mathf.Clamp(m_ladderHeight, 0f, m_maxLadderHeight);
-
-      var steps = Mathf.RoundToInt(m_ladderHeight / m_stepDistance);
+      m_stepDistance = RopeLadderMath.NormalizeStepDistance(m_stepDistance);
+      var steps = RopeLadderMath.ComputeStepCount(
+        m_ladderHeight, m_maxLadderHeight, m_stepDistance, out m_ladderHeight);
       if (m_steps.Count != steps)
       {
         var wnt = GetComponent<WearNTear>();
@@ -284,7 +269,7 @@
           var go = Instantiate(m_stepObject, transform);
           m_steps.Add(go);
           go.transform.localPosition =
-            new Vector3(0f, (0f - m_stepDistance) * (float)m_steps.Count, 0f);
+            RopeLadderMath.ComputeStepLocalPosition(m_steps.Count, m_stepDistance);
         }
 
         m_ropeLine.useWorldSpace = false;
@@ -296,9 +281,9 @@
         m_ropeLine.SetPosition(3, new Vector3(-0.4f, 0f, 0f));
         if (!m_ghostObject)
         {
-          m_collider.size = new Vector3(1f, m_ladderHeight, 0.1f);
+          m_collider.size = RopeLadderMath.ComputeColliderSize(m_ladderHeight);
           m_collider.transform.localPosition =
-            new Vector3(0f, (0f - m_ladderHeight) / 2f, 0f);
+            RopeLadderMath.ComputeColliderLocalPosition(m_ladderHeight);
         }
       }
     }

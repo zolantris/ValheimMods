@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using JetBrains.Annotations;
 using UnityEngine;
 
@@ -12,15 +13,27 @@ namespace Zolantris.Shared
   [RequireComponent(typeof(ParticleSystem))]
   public class ParticleSystem_CollisionForwarder : MonoBehaviour
   {
+    public static Action<ParticleSystem, GameObject, List<ParticleCollisionEvent>> CollectCollisionEventsAction =
+      (ps, other, events) => ParticlePhysicsExtensions.GetCollisionEvents(ps, other, events);
+    public static Func<GameObject, string> GetObjectNameAction =
+      other => other != null ? other.name : "null";
+    public static Action<ParticleSystem_CollisionForwarder> ResolveComponentsAction = ResolveUnityComponents;
+
     private ParticleSystem _ps;
     public IParticleSystemCollisionForwarder _forwarder;
     private readonly List<ParticleCollisionEvent> _events = new();
-    public bool ShouldCollectEvents = false;
+    public bool ShouldCollectEvents;
+
+    [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+    private static void ResolveUnityComponents(ParticleSystem_CollisionForwarder comp)
+    {
+      comp._ps = comp.GetComponent<ParticleSystem>();
+      comp._forwarder = comp.GetComponentInParent<IParticleSystemCollisionForwarder>();
+    }
 
     private void Awake()
     {
-      _ps = GetComponent<ParticleSystem>();
-      _forwarder = GetComponentInParent<IParticleSystemCollisionForwarder>();
+      ResolveComponentsAction(this);
     }
 
     public void SetForwarder(IParticleSystemCollisionForwarder forwarder)
@@ -32,13 +45,13 @@ namespace Zolantris.Shared
     {
       if (ShouldCollectEvents)
       {
-        ParticlePhysicsExtensions.GetCollisionEvents(_ps, other, _events);
+        CollectCollisionEventsAction(_ps, other, _events);
       }
 
       var events = ShouldCollectEvents ? _events : null;
 
       _forwarder?.OnParticleCollisionEvent(other, events);
-      LoggerProvider.LogDebug($"[ParticleSystem_CollisionForwarder] hit {other.name}  events={events}");
+      LoggerProvider.LogDebug($"[ParticleSystem_CollisionForwarder] hit {GetObjectNameAction(other)}  events={events}");
     }
   }
 }

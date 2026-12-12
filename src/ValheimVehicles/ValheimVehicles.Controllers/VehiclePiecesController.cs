@@ -1187,8 +1187,7 @@
 
     public static bool CanRemoveRigidbodyFromChild(string name)
     {
-      return !RamPrefabRegistry.IsRam(name) &&
-             !name.Contains(PrefabNames.ShipAnchorWood) && !PrefabNames.IsVehicle(name) && !PrefabNames.IsVehiclePiecesContainer(name) && !name.StartsWith(PrefabNames.SwivelPrefabName);
+      return global::ValheimVehicles.Services.VehiclePiecesCore.CanRemoveRigidbodyFromChild(name);
     }
 
     private void WarnAboutDynamicRigidbodies(ZNetView netView)
@@ -3867,17 +3866,7 @@
 
     private bool IsEraserCubeOverlappingChunk(Bounds chunkBounds, Bounds eraserCubeBounds)
     {
-      var eraserCenter = eraserCubeBounds.center;
-      var halfSize = eraserCubeBounds.size * 0.5f;
-      for (var x = -1; x <= 1; x += 2)
-      for (var y = -1; y <= 1; y += 2)
-      for (var z = -1; z <= 1; z += 2)
-      {
-        var corner = eraserCenter + new Vector3(x * halfSize.x, y * halfSize.y, z * halfSize.z);
-        if (chunkBounds.Contains(corner))
-          return true;
-      }
-      return false;
+      return global::ValheimVehicles.Services.VehiclePiecesCore.IsEraserCubeOverlappingChunk(chunkBounds, eraserCubeBounds);
     }
 
     public void AddNewPiece(ZNetView netView)
@@ -4274,8 +4263,7 @@
     /// <returns></returns>
     public bool IsExcludedBoundsItem(string name)
     {
-      if (name.StartsWith(PrefabNames.ShipAnchorWood)) return true;
-      return false;
+      return global::ValheimVehicles.Services.VehiclePiecesCore.IsExcludedBoundsItem(name);
     }
 
     // meant for calculating vehicle's positiona and water height.

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using ValheimVehicles.Services;
 
 namespace ValheimVehicles.Components;
 
@@ -41,14 +42,15 @@ public class PierComponent : MonoBehaviour
   private void UpdateSegments()
   {
     transform.position = new Vector3(transform.position.x,
-      ZoneSystem.instance.m_waterLevel + m_baseOffset, transform.position.z);
+      PierSegmentMath.ComputePierWorldY(ZoneSystem.instance.m_waterLevel, m_baseOffset),
+      transform.position.z);
     var hits = Physics.RaycastAll(transform.position, Vector3.down, 100f,
       m_terrainLayer);
     var furthestDistance = 0f;
     for (var k = 0; k < hits.Length; k++)
       if (furthestDistance < hits[k].distance)
         furthestDistance = hits[k].distance;
-    var segments = Mathf.CeilToInt(furthestDistance / m_segmentHeight);
+    var segments = PierSegmentMath.ComputeSegmentCount(furthestDistance, m_segmentHeight);
     for (var j = m_segmentObjects.Count; j < segments; j++)
     {
       var segmentObj = Instantiate(m_segmentObject, transform.position,
@@ -68,7 +70,7 @@ public class PierComponent : MonoBehaviour
       var obj = m_segmentObjects[i];
       obj.SetActive(true);
       obj.transform.localPosition =
-        new Vector3(0f, (0f - m_segmentHeight) * (float)(i + 1), 0f);
+        PierSegmentMath.ComputeSegmentLocalPosition(i, m_segmentHeight);
       obj.transform.localRotation = Quaternion.identity;
     }
   }

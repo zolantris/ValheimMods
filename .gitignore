@@ -150,6 +150,7 @@ coverage*.json
 coverage*.xml
 coverage*.info
 tests/.results/
+tests/.results-testgen/
 
 # Visual Studio code coverage results
 *.coverage

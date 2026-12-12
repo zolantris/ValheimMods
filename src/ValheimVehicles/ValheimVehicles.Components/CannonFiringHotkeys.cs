@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using ValheimVehicles.Patches;
+using ValheimVehicles.Services;
 using Zolantris.Shared;
 using Random = UnityEngine.Random;
 
@@ -40,23 +41,7 @@ namespace ValheimVehicles.SharedScripts
 
     public CannonDirectionGroup lastManualGroup = CannonDirectionGroup.Forward;
 
-    // Track per-group tilt
-    private readonly Dictionary<CannonDirectionGroup, float> manualGroupTilt = new()
-    {
-      { CannonDirectionGroup.Forward, 15f },
-      { CannonDirectionGroup.Left, 15f },
-      { CannonDirectionGroup.Right, 15f },
-      { CannonDirectionGroup.Back, 15f }
-    };
-
-    // Track key/button hold start time
-    private readonly Dictionary<CannonDirectionGroup, float> groupHoldStartTime = new()
-    {
-      { CannonDirectionGroup.Forward, -1f },
-      { CannonDirectionGroup.Left, -1f },
-      { CannonDirectionGroup.Right, -1f },
-      { CannonDirectionGroup.Back, -1f }
-    };
+    private readonly CannonFiringHotkeysCore _core = new();
 
     public void SetTargetController(TargetController controller)
     {
@@ -101,11 +86,10 @@ namespace ValheimVehicles.SharedScripts
       ProcessKeyGroup(kbBack, CannonDirectionGroup.Back);
 
       // Tilt with scroll (for last active group)
-      var scroll = Input.mouseScrollDelta.y;
-      if (Mathf.Abs(scroll) > 0.01f)
+      var scrollTiltDelta = CannonFiringHotkeysCore.ComputeScrollTiltDelta(Input.mouseScrollDelta.y, tiltStep);
+      if (scrollTiltDelta != 0f)
       {
-        var tiltDelta = scroll > 0f ? +tiltStep : -tiltStep;
-        AdjustManualGroupTilt(lastManualGroup, tiltDelta);
+        AdjustManualGroupTilt(lastManualGroup, scrollTiltDelta);
       }
 
       // blocks if we are holding that key down.
@@ -117,24 +101,19 @@ namespace ValheimVehicles.SharedScripts
       // Down: start hold timer, set as last active group
       if (ZInput.GetKeyDown(key))
       {
-        groupHoldStartTime[group] = Time.unscaledTime;
-        SetGroup(group);
-      }
-
-      // Held: allow tilt
-      if (ZInput.GetKey(key))
-      {
-        // Shift+Scroll already handled in HandleKeyboardInput
-        // Could support "Q/E" for up/down if you wish
+        var changed = _core.OnGroupPressed(group, Time.unscaledTime);
+        lastManualGroup = _core.LastManualGroup;
+        if (changed)
+        {
+          OnCannonGroupChange?.Invoke(group);
+        }
       }
 
       // Up: check if short tap, fire if under threshold
       if (ZInput.GetKeyUp(key))
       {
-        var held = Time.unscaledTime - groupHoldStartTime[group];
-        if (held <= holdToAdjustThreshold)
+        if (_core.OnGroupReleased(group, Time.unscaledTime, holdToAdjustThreshold))
           FireManualGroup(group);
-        groupHoldStartTime[group] = -1f;
       }
     }
 
@@ -157,21 +136,21 @@ namespace ValheimVehicles.SharedScripts
       ProcessButtonGroup(dpadDown, CannonDirectionGroup.Back);
 
       // Tilt with right stick (while LT held, applies to last active group)
-      var stick = ZInput.GetJoyRightStickY();
-      if (Mathf.Abs(stick) > 0.2f)
+      var stickTiltDelta = CannonFiringHotkeysCore.ComputeStickTiltDelta(ZInput.GetJoyRightStickY(), tiltSpeed, Time.deltaTime);
+      if (stickTiltDelta != 0f)
       {
-        var tiltDelta = stick * tiltSpeed * Time.deltaTime;
-        AdjustManualGroupTilt(lastManualGroup, tiltDelta);
+        AdjustManualGroupTilt(lastManualGroup, stickTiltDelta);
       }
 
       // Also allow DPad Up/Down to adjust tilt (hold for adjust, tap for fire)
-      if (ZInput.GetButton(dpadUp) && !ZInput.GetButtonDown(dpadUp))
+      var dpadTiltDelta = CannonFiringHotkeysCore.ComputeDpadHoldTiltDelta(
+        ZInput.GetButton(dpadUp) && !ZInput.GetButtonDown(dpadUp),
+        ZInput.GetButton(dpadDown) && !ZInput.GetButtonDown(dpadDown),
+        tiltStep,
+        Time.deltaTime);
+      if (dpadTiltDelta != 0f)
       {
-        AdjustManualGroupTilt(lastManualGroup, +tiltStep * Time.deltaTime);
-      }
-      if (ZInput.GetButton(dpadDown) && !ZInput.GetButtonDown(dpadDown))
-      {
-        AdjustManualGroupTilt(lastManualGroup, -tiltStep * Time.deltaTime);
+        AdjustManualGroupTilt(lastManualGroup, dpadTiltDelta);
       }
     }
 
@@ -180,20 +159,19 @@ namespace ValheimVehicles.SharedScripts
       // Down: start hold timer, set as last active group
       if (ZInput.GetButtonDown(button))
       {
-        groupHoldStartTime[group] = Time.unscaledTime;
-        lastManualGroup = group;
+        var changed = _core.OnGroupPressed(group, Time.unscaledTime);
+        lastManualGroup = _core.LastManualGroup;
+        if (changed)
+        {
+          OnCannonGroupChange?.Invoke(group);
+        }
       }
-
-      // Held: (optionally handled above for tilt)
-      // if (ZInput.GetButton(button)) { ... }
 
       // Up: check if short tap, fire if under threshold
       if (ZInput.GetButtonUp(button))
       {
-        var held = Time.unscaledTime - groupHoldStartTime[group];
-        if (held <= holdToAdjustThreshold)
+        if (_core.OnGroupReleased(group, Time.unscaledTime, holdToAdjustThreshold))
           FireManualGroup(group);
-        groupHoldStartTime[group] = -1f;
       }
     }
 
@@ -203,42 +181,20 @@ namespace ValheimVehicles.SharedScripts
     public void AdjustManualGroupTilt(CannonDirectionGroup group, float tiltDelta)
     {
       if (targetController == null) return;
-      manualGroupTilt[group] = Mathf.Clamp(
-        manualGroupTilt[group] + tiltDelta,
-        minPitch, maxPitch
-      );
-      targetController.SetManualGroupTilt(group, manualGroupTilt[group]);
+      var clampedTilt = _core.AdjustManualGroupTilt(group, tiltDelta, minPitch, maxPitch);
+      targetController.SetManualGroupTilt(group, clampedTilt);
       targetController.ScheduleGroupCannonSync(group);
     }
 
     public CannonDirectionGroup GetNextGroup(int dir)
     {
-      return dir switch
-      {
-        -1 => lastManualGroup switch
-        {
-          CannonDirectionGroup.Forward => CannonDirectionGroup.Right,
-          CannonDirectionGroup.Back => CannonDirectionGroup.Forward,
-          CannonDirectionGroup.Left => CannonDirectionGroup.Back,
-          CannonDirectionGroup.Right => CannonDirectionGroup.Left,
-          _ => throw new ArgumentOutOfRangeException()
-        },
-        1 => lastManualGroup switch
-        {
-          CannonDirectionGroup.Forward => CannonDirectionGroup.Back,
-          CannonDirectionGroup.Back => CannonDirectionGroup.Left,
-          CannonDirectionGroup.Left => CannonDirectionGroup.Right,
-          CannonDirectionGroup.Right => CannonDirectionGroup.Forward,
-          _ => throw new ArgumentOutOfRangeException()
-        },
-        _ => throw new Exception("Invalid dir. Must be -1 or 1")
-      };
+      return CannonFiringHotkeysCore.GetNextGroup(lastManualGroup, dir);
     }
 
     public void SetGroup(CannonDirectionGroup group)
     {
-      if (lastManualGroup == group) return;
-      lastManualGroup = group;
+      if (!_core.SetGroup(group)) return;
+      lastManualGroup = _core.LastManualGroup;
       OnCannonGroupChange?.Invoke(group);
     }
 

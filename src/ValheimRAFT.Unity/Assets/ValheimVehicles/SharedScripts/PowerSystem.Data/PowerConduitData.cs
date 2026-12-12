@@ -258,8 +258,8 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
     {
       if (!CanRunSimulation(dt)) return 0f;
       if (Mode == PowerConduitMode.Charge) return 0f;
-      var totalRemainingCapacity = MathX.Min(GetAllPlayerRemainingEitrCapacity(), PlayerPeerToData.Count * EnergyChargePerInterval);
-      return totalRemainingCapacity;
+      var totalAvailableSupply = MathX.Min(GetAllPlayerEitr() / EitrRegenCostPerInterval * EnergyChargePerInterval, PlayerPeerToData.Count * EnergyChargePerInterval);
+      return totalAvailableSupply;
     }
 
     private bool _isActive = true;

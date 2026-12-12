@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
 Creates or updates a GitHub Pull Request with AI-generated Description and Risks using a local Ollama Llama model.
 
@@ -376,7 +376,7 @@ function Invoke-OllamaPrSummary {
         [switch]$VerboseLog
     )
 
-    $systemPrompt = @"
+    $systemPrompt = @'
 You are a senior software engineer writing a concise, accurate GitHub Pull Request summary and risk assessment based strictly on the provided git commits and diff.
 
 These PR notes are used directly to write user-facing update notes / changelogs, so you MUST separate user-facing functionality improvements from internal code/technical changes.
@@ -405,6 +405,7 @@ Rules for user_facing_changes:
 - Start each bullet with a **Bold Feature/Area Lead-In:** (e.g. "**Vehicle Steering:** Fixed rudder input lag when players board a moving ship." or "**Multiplayer Sync:** Added ZDO ownership recovery for sails after reconnect."). Do NOT start bullets with "Users can now..." or "Players will experience...".
 - Be concrete: NEVER write vague filler like "enhanced vehicle handling" or "various improvements"; state the exact feature added or bug fixed.
 - Strictly exclude internal-only changes (unit tests, build scripts, repo tooling) — put those in technical_changes instead. If the PR has no player-facing impact, return [].
+- IMPORTANT: When a PR adds or updates tests AND also fixes bugs or changes runtime logic in production/implementation files (e.g. under `src/`), you MUST surface those production bug fixes in `user_facing_changes` (if they affect gameplay/runtime behavior) and in `technical_changes` — NEVER bury or omit them under a generic "added unit tests" bullet.
 
 Rules for technical_changes:
 - CONSOLIDATE AND DEDUPLICATE: Group related code, config, script, and test changes into 3-7 concise bullets total (max 8). Do NOT list every test case or file separately.
@@ -415,7 +416,7 @@ Rules for risks:
 - Only include real, concrete risks directly evidenced by the diff (e.g., breaking API/config changes, data loss, subtle regressions, security issues, performance bottlenecks).
 - Routine refactors, documentation updates, tests, and low-impact additions with no meaningful risk MUST result in an empty risks array: [].
 - Level must be strictly one of: High, Medium, Low.
-"@
+'@
 
     $userPrompt = @"
 Base branch: origin/$BaseBranch
@@ -588,7 +589,7 @@ function Invoke-OllamaSquashCommitMessage {
         [switch]$VerboseLog
     )
 
-    $systemPrompt = @"
+    $systemPrompt = @'
 You are a senior software engineer writing a single Conventional Commit squash message that summarizes the final end result of an entire Pull Request across all changed files.
 Analyze the full PR diff and commit history, focusing on the net end result (ignoring intermediate WIP/fixup churn), and return ONLY valid JSON matching the schema.
 
@@ -598,12 +599,13 @@ Treat the git diff as the primary source of truth. Do NOT copy vague or inaccura
 Rules:
 - type: pick the single best Conventional Commit type: feat, fix, refactor, chore, docs, test, build, ci, perf, style.
   - Use "fix" for bug fixes, broken triggers/combos, crash guards, or correcting wrong behavior. Do NOT label bug fixes as "feat".
-- scope: short lowercase scope if changes are focused on one area (e.g. valheimraft, valheimvehicles, eldritch, modsync, scripts, hooks), or empty string "" if repo-wide.
+  - Use "test" ONLY when ALL changed files are tests or test infrastructure. If production/implementation code (e.g. under src/) is also modified to fix a bug or logic error found while writing tests, use "fix" (or "feat"/"refactor" as appropriate), NOT "test"—even if test files have far more changed lines.
+- scope: short lowercase scope if changes are focused on one area (e.g. valheimraft, valheimvehicles, eldritch, modsync, scripts, hooks), or empty string "" if repo-wide. When both production code and tests are changed, scope to the production mod/area, NOT "tests".
 - breaking: true ONLY if the PR introduces a breaking change; otherwise false.
-- subject: specific, concrete imperative summary of the overall PR result, <= 72 chars, lowercase start, no trailing period, no type/scope prefix. Describe the actual user-facing improvement or bug fix; NEVER use vague filler like "enhance X handling", "improve Y logic", or "various improvements".
+- subject: specific, concrete imperative summary of the overall PR result, <= 72 chars, lowercase start, no trailing period, no type/scope prefix. Describe the actual user-facing improvement or bug fix (never "add tests" when production bugs were also fixed); NEVER use vague filler like "enhance X handling", "improve Y logic", or "various improvements".
 - user_facing_changes: 2-6 consolidated, punchy changelog bullets (1 short sentence each) explaining what features or bug fixes players/mod users get. Merge related runtime/editor/schema changes for the same feature into ONE bullet—never repeat the same feature across multiple bullets, never start every bullet with "Users can now...", and exclude pure tests/internal scripts. Return [] if strictly internal.
 - technical_changes: 2-6 consolidated, concise bullets summarizing the key code, architecture, schema, script, and test changes (grouped by topic, not one bullet per file). Return [] if trivial.
-"@
+'@
 
     $userPrompt = @"
 Base branch: origin/$BaseBranch
@@ -872,6 +874,8 @@ function Invoke-CreatePrMain {
         $squashCommitMessage = $null
         if (-not $opts.SkipSummary) {
             $diffStat = (Invoke-Git -GitArgs @("diff", "--stat", "origin/$baseBranch...$targetRef")).Output.Trim()
+            $changedFiles = @((Invoke-Git -GitArgs @("diff", "--name-only", "origin/$baseBranch...$targetRef")).Lines | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+            $changeScopeSummary = Format-AiChangeScopeSummary -FilePaths $changedFiles
             $perFileSummaries = $null
             $fullDiffPatch = $null
 
@@ -883,7 +887,8 @@ function Invoke-CreatePrMain {
                 $perFileSummaries = (Get-Content -LiteralPath $opts.MapFile -Raw -Encoding UTF8).Trim()
             }
             else {
-                $fullDiffPatch = Get-FilteredRemoteDiff -BaseBranch $baseBranch -TargetBranch $targetBranch -TargetRef $targetRef -MaxChars 0
+                $rawDiffPatch = Get-FilteredRemoteDiff -BaseBranch $baseBranch -TargetBranch $targetBranch -TargetRef $targetRef -MaxChars 0
+                $fullDiffPatch = Sort-AiDiffByPriority -DiffText $rawDiffPatch
                 $safeBranchSlug = ($targetBranch -replace '[^a-zA-Z0-9._-]', '-')
                 $riskLogPath = Join-Path $script:RepoRoot ".pr-risks\$(Get-Date -Format 'yyyy-MM-dd_HHmmss')-$safeBranchSlug.md"
                 $perFileSummaries = Invoke-AiPerFileDiffSummary `
@@ -920,6 +925,10 @@ function Invoke-CreatePrMain {
             }
             else {
                 $fullDiffPatch
+            }
+
+            if (-not [string]::IsNullOrWhiteSpace($changeScopeSummary)) {
+                $diffContext = "$changeScopeSummary`n`n$diffContext"
             }
 
             if ($opts.Squash) {

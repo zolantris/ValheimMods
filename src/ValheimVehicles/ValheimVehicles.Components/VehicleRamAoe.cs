@@ -14,6 +14,7 @@ using ValheimVehicles.Structs;
 using ValheimVehicles.Components;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts.Helpers;
+using ValheimVehicles.Services;
 using Zolantris.Shared;
 using Logger = Jotunn.Logger;
 
@@ -98,11 +99,22 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
     }
   }
 
+  private RamVariantKind GetRamVariantKind()
+  {
+    return m_RamType switch
+    {
+      RamPrefabRegistry.RamType.LandVehicle => RamVariantKind.LandVehicle,
+      RamPrefabRegistry.RamType.WaterVehicle => RamVariantKind.WaterVehicle,
+      RamPrefabRegistry.RamType.Stake => RamVariantKind.Stake,
+      RamPrefabRegistry.RamType.Blade => RamVariantKind.Blade,
+      _ => throw new ArgumentOutOfRangeException()
+    };
+  }
+
   public float GetMinimumVelocityToTriggerRam()
   {
     var val = IsVehicleRamType ? RamConfig.VehicleMinimumVelocityToTriggerHit.Value : RamConfig.MinimumVelocityToTriggerHit.Value;
-    var variantMultiplier = m_RamType == RamPrefabRegistry.RamType.Stake ? 0.5f : 1f;
-    return val * variantMultiplier;
+    return VehicleRamAoeMath.ComputeMinimumVelocity(val, GetRamVariantKind());
   }
 
   public float GetPercentageDamageToVehicle()
@@ -184,15 +196,15 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
 
     m_blockable = false;
     m_dodgeable = false;
-    m_hitInterval = Mathf.Clamp(RamConfig.RamHitInterval.Value, 0.5f, 20f);
+    m_hitInterval = VehicleRamAoeMath.ClampHitInterval(RamConfig.RamHitInterval.Value);
 
     // todo need to tweak this
     m_damageSelf = !RamConfig.CanDamageSelf.Value ? 0 : 1;
     m_toolTier = RamDamageToolTier;
     m_attackForce = 5;
 
-    m_radius = Mathf.Clamp(IsVehicleRamType ? RamConfig.VehicleRamHitRadius.Value : RamConfig.HitRadius.Value, 0.1f, 50f);
-    m_radius *= m_RamType == RamPrefabRegistry.RamType.Stake ? 0.5f : 1f;
+    var baseRadius = IsVehicleRamType ? RamConfig.VehicleRamHitRadius.Value : RamConfig.HitRadius.Value;
+    m_radius = VehicleRamAoeMath.ComputeHitRadius(baseRadius, GetRamVariantKind());
 
     m_useTriggers = true;
     m_triggerEnterOnly = !IsVehicleRamType && RamConfig.AllowContinuousDamage.Value;
@@ -208,8 +220,7 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
     float chopDamage,
     float pickaxeDamage, float pierceDamage)
   {
-    return slashDamage + bluntDamage + chopDamage + pickaxeDamage +
-           pierceDamage;
+    return VehicleRamAoeMath.ComputeTotalDamage(slashDamage, bluntDamage, chopDamage, pickaxeDamage, pierceDamage);
   }
 
   public void InitAoe()
@@ -306,14 +317,9 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
   public float GetRelativeVelocity(Collider collider)
   {
     var colliderVelocity = collider.attachedRigidbody != null ? collider.attachedRigidbody.linearVelocity : Vector3.zero;
-    if (m_vehicle == null || m_vehicle.MovementController == null)
-      return colliderVelocity.magnitude;
-
-    var vehicleVelocity = m_vehicle.MovementController.m_body
-      .linearVelocity;
-    var relativeVelocity = Vector3.Magnitude(colliderVelocity - vehicleVelocity);
-
-    return relativeVelocity;
+    var hasVehicle = m_vehicle != null && m_vehicle.MovementController != null && m_vehicle.MovementController.m_body != null;
+    var vehicleVelocity = hasVehicle ? m_vehicle!.MovementController!.m_body.linearVelocity : Vector3.zero;
+    return VehicleRamAoeMath.ComputeRelativeVelocityMagnitude(colliderVelocity, vehicleVelocity, hasVehicle);
   }
 
   public bool UpdateDamageFromVelocityCollider(Collider collider)
@@ -334,127 +340,82 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
 
   public bool UpdateDamageFromVelocity(float relativeVelocityMagnitude, Collider collider)
   {
-    // exits if the velocity is not within expected damage ranges
-    if (relativeVelocityMagnitude < MinimumVelocityToTriggerHit) return false;
-
-    if (relativeVelocityMagnitude == 0)
+    var config = new RamDamageConfig
     {
-      relativeVelocityMagnitude = 0.1f;
-    }
-
-    var multiplier = Mathf.Min(relativeVelocityMagnitude * 0.5f,
-      MaxVelocityMultiplier) * RamDamageOverallMultiplier;
-
-    m_attackForce = relativeVelocityMagnitude;
-
-    if (materialTier == PrefabTiers.Tier3)
-      multiplier *= Mathf.Clamp(1 + DamageIncreasePercentagePerTier * 2, 1, 4);
-
-    // todo add a minimum damage for a vehicle crushing an object.
-    // if (RamConfig.VehicleHullMassMultiplierDamage.Value != 0 && m_vehicle != null && m_vehicle.MovementControllerRigidbody != null)
-    // {
-    //   multiplier += Mathf.Clamp(m_vehicle.MovementControllerRigidbody.mass * RamConfig.VehicleHullMassMultiplierDamage.Value * relativeVelocityMagnitude, 0, 3);
-    // }
-
-    if (Mathf.Approximately(multiplier, 0)) multiplier = 0;
-
-    var bluntDamage = baseDamage.m_blunt * multiplier;
-    var pickaxeDamage = baseDamage.m_pickaxe * multiplier;
-    float slashDamage = 0;
-    float chopDamage = 0;
-    float pierceDamage = 0;
-
-    if (m_RamType == RamPrefabRegistry.RamType.Stake)
-      pierceDamage = baseDamage.m_pierce * multiplier;
-
-    if (m_RamType == RamPrefabRegistry.RamType.Blade)
-    {
-      slashDamage = baseDamage.m_slash * multiplier;
-      chopDamage = baseDamage.m_chop * multiplier;
-    }
-
-    if (IsVehicleRamType)
-    {
-      slashDamage = baseDamage.m_slash * multiplier;
-      chopDamage = baseDamage.m_chop * multiplier;
-      pierceDamage = baseDamage.m_pierce * multiplier;
-    }
-
-    var nextTotalDamage = 0f;
-
-    if (HasMaxDamageCap)
-    {
-      nextTotalDamage =
-        GetTotalDamage(slashDamage, bluntDamage, chopDamage, pickaxeDamage,
-          pierceDamage);
-
-      if (nextTotalDamage > RamBaseMaximumDamage)
+      Variant = GetRamVariantKind(),
+      MinimumVelocityToTriggerHit = MinimumVelocityToTriggerHit,
+      MaxVelocityMultiplier = MaxVelocityMultiplier,
+      OverallMultiplier = RamDamageOverallMultiplier,
+      DamageIncreasePercentagePerTier = DamageIncreasePercentagePerTier,
+      IsTier3 = materialTier == PrefabTiers.Tier3,
+      HasMaxDamageCap = HasMaxDamageCap,
+      MaxDamageCap = RamBaseMaximumDamage,
+      PercentageDamageToSelf = PercentageDamageToSelf,
+      CanDamageSelf = CanDamageSelf,
+      BaseDamage = new RamDamageBreakdown
       {
-        if (nextTotalDamage <= 0) return false;
-        if (chopDamageRatio == 0)
-          chopDamageRatio = chopDamage / nextTotalDamage;
-
-        if (pickaxeDamageRatio == 0)
-          pickaxeDamageRatio = pickaxeDamage / nextTotalDamage;
-
-        if (slashDamageRatio == 0)
-          slashDamageRatio = slashDamage / nextTotalDamage;
-
-        if (bluntDamageRatio == 0)
-          bluntDamageRatio = bluntDamage / nextTotalDamage;
-
-        slashDamage = RamBaseMaximumDamage * slashDamageRatio;
-        bluntDamage = RamBaseMaximumDamage * bluntDamageRatio;
-        chopDamage = RamBaseMaximumDamage * chopDamageRatio;
-        pickaxeDamage = RamBaseMaximumDamage * pickaxeDamageRatio;
-        pierceDamage = RamBaseMaximumDamage * pierceDamageRatio;
+        Blunt = baseDamage.m_blunt,
+        Pierce = baseDamage.m_pierce,
+        Slash = baseDamage.m_slash,
+        Chop = baseDamage.m_chop,
+        Pickaxe = baseDamage.m_pickaxe
       }
-    }
+    };
 
-    var damageSum = slashDamage + bluntDamage + pierceDamage + chopDamage + pickaxeDamage;
-    if (damageSum < 1)
+    var currentRatios = new RamDamageRatios
     {
-      m_damage = new HitData.DamageTypes
+      Blunt = bluntDamageRatio,
+      Pierce = pierceDamageRatio,
+      Slash = slashDamageRatio,
+      Chop = chopDamageRatio,
+      Pickaxe = pickaxeDamageRatio
+    };
+
+    var result = VehicleRamAoeMath.ComputeDamageFromVelocity(relativeVelocityMagnitude, config, currentRatios);
+
+    bluntDamageRatio = result.UpdatedRatios.Blunt;
+    pierceDamageRatio = result.UpdatedRatios.Pierce;
+    slashDamageRatio = result.UpdatedRatios.Slash;
+    chopDamageRatio = result.UpdatedRatios.Chop;
+    pickaxeDamageRatio = result.UpdatedRatios.Pickaxe;
+
+    if (!result.ShouldApplyDamage)
+    {
+      if (result.AttackForce > 0f)
       {
-        m_blunt = 0,
-        m_pierce = 0,
-        m_slash = 0,
-        m_chop = 0,
-        m_pickaxe = 0
-      };
+        m_attackForce = result.AttackForce;
+        m_damage = new HitData.DamageTypes
+        {
+          m_blunt = 0,
+          m_pierce = 0,
+          m_slash = 0,
+          m_chop = 0,
+          m_pickaxe = 0
+        };
+      }
       return false;
     }
 
+    m_attackForce = result.AttackForce;
     m_damage = new HitData.DamageTypes
     {
-      m_blunt = bluntDamage,
-      m_pierce = pierceDamage,
-      m_slash = slashDamage,
-      m_chop = chopDamage,
-      m_pickaxe = pickaxeDamage
+      m_blunt = result.Damage.Blunt,
+      m_pierce = result.Damage.Pierce,
+      m_slash = result.Damage.Slash,
+      m_chop = result.Damage.Chop,
+      m_pickaxe = result.Damage.Pickaxe
     };
 
     selfDamage = new HitData.DamageTypes
     {
-      m_blunt = bluntDamage * PercentageDamageToSelf,
-      m_pierce = pierceDamage * PercentageDamageToSelf,
-      m_slash = slashDamage * PercentageDamageToSelf,
-      m_chop = chopDamage * PercentageDamageToSelf,
-      m_pickaxe = pickaxeDamage * PercentageDamageToSelf
+      m_blunt = result.SelfDamage.Blunt,
+      m_pierce = result.SelfDamage.Pierce,
+      m_slash = result.SelfDamage.Slash,
+      m_chop = result.SelfDamage.Chop,
+      m_pickaxe = result.SelfDamage.Pickaxe
     };
 
-    // do not damage self for land vehicles, instead we apply damage directly to the area.
-    if (!CanDamageSelf || m_RamType == RamPrefabRegistry.RamType.LandVehicle || m_RamType == RamPrefabRegistry.RamType.WaterVehicle)
-    {
-      m_damageSelf = 0;
-    }
-    else
-    {
-      m_damageSelf =
-        nextTotalDamage *
-        PercentageDamageToSelf;
-    }
-
+    m_damageSelf = result.DamageSelfScalar;
     return true;
   }
 
@@ -494,8 +455,15 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
   public void OnHitSelfVehiclePieces(Collider collider)
   {
     if (m_vehicle == null || m_vehicle.PiecesController == null) return;
-    var approximateTotalDamage = selfDamage.m_blunt + selfDamage.m_pierce + selfDamage.m_slash + selfDamage.m_chop + selfDamage.m_pickaxe + selfDamage.m_pierce;
-    if (approximateTotalDamage < 5f)
+    var selfBreakdown = new RamDamageBreakdown
+    {
+      Blunt = selfDamage.m_blunt,
+      Pierce = selfDamage.m_pierce,
+      Slash = selfDamage.m_slash,
+      Chop = selfDamage.m_chop,
+      Pickaxe = selfDamage.m_pickaxe
+    };
+    if (!VehicleRamAoeMath.ShouldApplySelfVehicleAreaDamage(selfBreakdown))
     {
       return;
     }
@@ -554,7 +522,7 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
 
   public void UpdateReloadingTime()
   {
-    isRebuildingCollisions = Time.fixedTime < _disableTime;
+    isRebuildingCollisions = VehicleRamAoeMath.IsCollisionRebuildActive(Time.fixedTime, _disableTime);
     if (!isRebuildingCollisions)
     {
       _disableTime = 0f;
@@ -767,27 +735,28 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
   /// <returns></returns>
   public bool IsReady()
   {
-    if (!CanDamage) return false;
-    if (!isReadyForCollisions) return false;
-    if (isRebuildingCollisions)
+    var onboard = m_vehicle != null ? m_vehicle.OnboardController : null;
+    var state = new RamReadinessState
     {
-      UpdateReloadingTime();
-    }
-    if (IsVehicleRamType)
-    {
-      if (m_vehicle == null || m_vehicle.isCreative) return false;
-      if (!CanHitWhileHauling && m_vehicle.MovementController != null && m_vehicle.MovementController.isPlayerHaulingVehicle)
-      {
-        return false;
-      }
-    }
+      CanDamage = CanDamage,
+      IsReadyForCollisions = isReadyForCollisions,
+      IsRebuildingCollisions = isRebuildingCollisions,
+      DisableUntilTime = _disableTime,
+      CurrentFixedTime = Time.fixedTime,
+      IsVehicleRam = IsVehicleRamType,
+      HasVehicle = m_vehicle != null,
+      IsVehicleCreative = m_vehicle != null && m_vehicle.isCreative,
+      CanHitWhileHauling = CanHitWhileHauling,
+      IsPlayerHaulingVehicle = m_vehicle != null && m_vehicle.MovementController != null && m_vehicle.MovementController.isPlayerHaulingVehicle,
+      HasOnboardController = onboard != null,
+      IsOnboardReadyForCollisions = onboard != null && onboard.isReadyForCollisions,
+      IsOnboardRebuildingCollisions = onboard != null && onboard.isRebuildingCollisions
+    };
 
-    if (IsWaitingForOnboardCollider())
-    {
-      return false;
-    }
-
-    return !isRebuildingCollisions;
+    var ready = VehicleRamAoeMath.EvaluateReadiness(state, out var updatedRebuilding, out var updatedDisableTime);
+    isRebuildingCollisions = updatedRebuilding;
+    _disableTime = updatedDisableTime;
+    return ready;
   }
 
   public override void OnCollisionEnterHandler(Collision collision)

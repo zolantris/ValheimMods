@@ -163,16 +163,15 @@
 
     public static void AddVehicleChildToParentMap(int childManagerId, int parentManagerId)
     {
+      if (childManagerId == 0 || parentManagerId == 0 || childManagerId == parentManagerId) return;
+
       if (!VehicleParentToChildrenMap.TryGetValue(parentManagerId, out var childrenIds))
       {
-        VehicleParentToChildrenMap[childManagerId] = new HashSet<int> { childManagerId };
+        VehicleParentToChildrenMap[parentManagerId] = new HashSet<int> { childManagerId };
       }
       else
       {
-        if (!childrenIds.Contains(childManagerId))
-        {
-          childrenIds.Add(childManagerId);
-        }
+        childrenIds.Add(childManagerId);
       }
 
       // 1:1 always.
@@ -183,10 +182,13 @@
     {
       if (VehicleParentToChildrenMap.TryGetValue(parentManagerId, out var childrenIds))
       {
-        if (childrenIds.Contains(childManagerId))
-          childrenIds.Remove(childManagerId);
+        childrenIds.Remove(childManagerId);
+        if (childrenIds.Count == 0)
+        {
+          VehicleParentToChildrenMap.Remove(parentManagerId);
+        }
       }
-      VehicleChildToParentMap.Remove(parentManagerId);
+      VehicleChildToParentMap.Remove(childManagerId);
     }
 
     public static void AddVehicleParent(VehicleManager parentManager, VehicleManager childManager, bool isForceDocked = false)

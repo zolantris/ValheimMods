@@ -5,6 +5,7 @@ using UnityEngine;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Interfaces;
 using ValheimVehicles.Prefabs;
+using ValheimVehicles.Services;
 using ZdoWatcher;
 using Logger = Jotunn.Logger;
 
@@ -16,9 +17,6 @@ public class SailCreatorComponent : MonoBehaviour
 
   public static GameObject sailPrefab;
   public int m_sailSize;
-
-  private const float MinimumPlaneAreaSqr = 0.000001f;
-  private const float MinimumAxisSqr = 0.000001f;
 
   private const string InvalidSailUserMessage =
     "Sail is too small or too narrow. Place the sail points farther apart and do not place them in a straight line.";
@@ -43,8 +41,10 @@ public class SailCreatorComponent : MonoBehaviour
     }
 
     if (m_sailCreators.Count > 0 &&
-        (m_sailCreators[0].transform.position - transform.position).sqrMagnitude >
-        SailComponent.m_maxDistanceSqr)
+        SailCreatorGeometry.IsCornerDistanceExceeded(
+          m_sailCreators[0].transform.position,
+          transform.position,
+          SailComponent.m_maxDistanceSqr))
     {
       Logger.LogDebug("Sail creator corner distance too far.");
       m_sailCreators.Clear();
@@ -70,7 +70,7 @@ public class SailCreatorComponent : MonoBehaviour
       return;
     }
 
-    if (m_sailSize is not (3 or 4))
+    if (!SailCreatorGeometry.IsValidSailCornerCount(m_sailSize))
     {
       Logger.LogError(
         $"Cannot create sail with {m_sailSize} corners. Expected 3 or 4.");
@@ -130,7 +130,7 @@ public class SailCreatorComponent : MonoBehaviour
           ? parentMastComponent.transform
           : null;
 
-    var center = CalculateCentroid(worldCorners);
+    var center = SailCreatorGeometry.CalculateCentroid(worldCorners);
 
     var orderedWorldCorners =
       OrderCorners(
@@ -360,258 +360,19 @@ public class SailCreatorComponent : MonoBehaviour
     return false;
   }
 
-  private static Vector3 CalculateCentroid(
-    IReadOnlyList<Vector3> points)
-  {
-    var center = Vector3.zero;
-
-    for (var i = 0;
-         i < points.Count;
-         i++)
-    {
-      center += points[i];
-    }
-
-    return center / points.Count;
-  }
-
   private static List<Vector3> OrderCorners(
     IReadOnlyList<Vector3> worldCorners,
     Vector3 center,
     Transform? referenceTransform)
   {
-    if (!TryBuildStablePlaneBasis(
-          worldCorners,
-          referenceTransform,
-          out var right,
-          out var up))
-    {
-      return [];
-    }
-
-    var projected =
-      worldCorners
-        .Select(point =>
-        {
-          var offset = point - center;
-
-          return new SailCornerSortData(
-            point,
-            Vector3.Dot(offset, right),
-            Vector3.Dot(offset, up));
-        })
-        .ToList();
-
-    if (worldCorners.Count == 3)
-    {
-      var triangleTop = projected
-        .OrderByDescending(point => point.Y)
-        .ThenByDescending(point => point.X)
-        .First();
-
-      var triangleBottom = projected
-        .Where(point => point != triangleTop)
-        .OrderBy(point => point.X)
-        .ToList();
-
-      return
-      [
-        triangleBottom[0].World, // BL
-        triangleBottom[1].World, // BR
-        triangleTop.World // TOP
-      ];
-    }
-
-    /*
-     * Explicitly assign the four unordered points to the topology expected by
-     * SailComponent instead of choosing an angular start index.
-     *
-     *   3 (TL) -------- 0 (TR)
-     *     |              |
-     *     |              |
-     *   2 (BL) -------- 1 (BR)
-     *
-     * The top/bottom split and left/right split are both performed in the
-     * deterministic sail-plane basis above, so all 24 click permutations of
-     * the same physical quad produce the same [TR, BR, BL, TL] list.
-     */
-    var verticalOrder = projected
-      .OrderByDescending(point => point.Y)
-      .ThenByDescending(point => point.X)
-      .ToList();
-
-    var topRow = verticalOrder
-      .Take(2)
-      .OrderBy(point => point.X)
-      .ToList();
-
-    var bottomRow = verticalOrder
-      .Skip(2)
-      .Take(2)
-      .OrderBy(point => point.X)
-      .ToList();
-
-    if (topRow.Count != 2 || bottomRow.Count != 2)
-    {
-      return [];
-    }
-
-    var topLeft = topRow[0];
-    var topRight = topRow[1];
-    var bottomLeft = bottomRow[0];
-    var bottomRight = bottomRow[1];
-
-    return
-    [
-      topRight.World, // 0 = TR
-      bottomRight.World, // 1 = BR
-      bottomLeft.World, // 2 = BL
-      topLeft.World // 3 = TL
-    ];
-  }
-
-  private static bool TryBuildStablePlaneBasis(
-    IReadOnlyList<Vector3> points,
-    Transform? referenceTransform,
-    out Vector3 right,
-    out Vector3 up)
-  {
-    right = Vector3.zero;
-    up = Vector3.zero;
-
-    if (points.Count < 3)
-    {
-      return false;
-    }
-
-    var deterministicPoints = points
-      .OrderBy(point => point.x)
-      .ThenBy(point => point.y)
-      .ThenBy(point => point.z)
-      .ToList();
-
-    var bestNormal = Vector3.zero;
-    var bestNormalSqr = 0f;
-
-    for (var i = 0;
-         i < deterministicPoints.Count - 2;
-         i++)
-    {
-      for (var j = i + 1;
-           j < deterministicPoints.Count - 1;
-           j++)
-      {
-        for (var k = j + 1;
-             k < deterministicPoints.Count;
-             k++)
-        {
-          var normal = Vector3.Cross(
-            deterministicPoints[j] - deterministicPoints[i],
-            deterministicPoints[k] - deterministicPoints[i]);
-
-          var normalSqr = normal.sqrMagnitude;
-
-          if (normalSqr <= bestNormalSqr)
-          {
-            continue;
-          }
-
-          bestNormal = normal;
-          bestNormalSqr = normalSqr;
-        }
-      }
-    }
-
-    if (bestNormalSqr <= MinimumPlaneAreaSqr)
-    {
-      return false;
-    }
-
-    var normalDirection =
-      bestNormal.normalized;
-
-    normalDirection = OrientNormalDeterministically(
-      normalDirection,
-      referenceTransform);
-
-    up = Vector3.ProjectOnPlane(
-      referenceTransform
-        ? referenceTransform.up
-        : Vector3.up,
-      normalDirection);
-
-    if (up.sqrMagnitude <= MinimumAxisSqr)
-    {
-      up = Vector3.ProjectOnPlane(
-        referenceTransform
-          ? referenceTransform.forward
-          : Vector3.forward,
-        normalDirection);
-    }
-
-    if (up.sqrMagnitude <= MinimumAxisSqr)
-    {
-      return false;
-    }
-
-    up.Normalize();
-
-    right = Vector3.Cross(
-      up,
-      normalDirection);
-
-    if (right.sqrMagnitude <= MinimumAxisSqr)
-    {
-      return false;
-    }
-
-    right.Normalize();
-    return true;
-  }
-
-  private static Vector3 OrientNormalDeterministically(
-    Vector3 normal,
-    Transform? referenceTransform)
-  {
-    Vector3[] referenceAxes = referenceTransform
-      ?
-      [
+    return referenceTransform
+      ? SailCreatorGeometry.OrderCorners(
+        worldCorners,
+        center,
         referenceTransform.forward,
         referenceTransform.right,
-        referenceTransform.up
-      ]
-      :
-      [
-        Vector3.forward,
-        Vector3.right,
-        Vector3.up
-      ];
-
-    var bestDot = 0f;
-    var bestAbsoluteDot = float.NegativeInfinity;
-
-    foreach (var axis in referenceAxes)
-    {
-      var dot =
-        Vector3.Dot(
-          normal,
-          axis.normalized);
-
-      var absoluteDot =
-        Mathf.Abs(dot);
-
-      if (absoluteDot <= bestAbsoluteDot)
-      {
-        continue;
-      }
-
-      bestAbsoluteDot = absoluteDot;
-      bestDot = dot;
-    }
-
-    return bestDot < 0f
-      ? -normal
-      : normal;
+        referenceTransform.up)
+      : SailCreatorGeometry.OrderCorners(worldCorners, center);
   }
 
   private static void LogCanonicalCorners(
@@ -661,22 +422,5 @@ public class SailCreatorComponent : MonoBehaviour
     }
 
     return false;
-  }
-
-  private sealed class SailCornerSortData
-  {
-    public readonly Vector3 World;
-    public readonly float X;
-    public readonly float Y;
-
-    public SailCornerSortData(
-      Vector3 world,
-      float x,
-      float y)
-    {
-      World = world;
-      X = x;
-      Y = y;
-    }
   }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using MagicaCloth2;
 using UnityEngine;
+using ValheimVehicles.Services;
 
 namespace ValheimVehicles.Components;
 
@@ -117,27 +118,13 @@ public class MastComponent : MonoBehaviour
       return;
     }
 
-    var position = m_allowSailShrinking
-      ? Mathf.Clamp01(sailPosition)
-      : 1f;
+    var position = MastSailMath.ResolveEffectiveSailPosition(m_allowSailShrinking, sailPosition);
 
-    var from = position < 0.5f
-      ? m_sailFurledPosition
-      : m_sailMidfurledPosition;
-
-    var to = position < 0.5f
-      ? m_sailMidfurledPosition
-      : m_sailUnfurledPosition;
-
-    var amount = position < 0.5f
-      ? position * 2f
-      : (position - 0.5f) * 2f;
-
-    m_sailBottomTransform.position =
-      Vector3.Lerp(
-        from.position,
-        to.position,
-        amount);
+    m_sailBottomTransform.position = MastSailMath.ComputeVanillaSailBottomPosition(
+      m_sailFurledPosition.position,
+      m_sailMidfurledPosition.position,
+      m_sailUnfurledPosition.position,
+      position);
 
     // Match Ship.UpdateSailSize's rig/blend control. Toggling or rescaling
     // Magica each physics tick would reset its simulation.
@@ -145,7 +132,7 @@ public class MastComponent : MonoBehaviour
       ? 0f
       : m_sailBlendWeightCurve.Evaluate(position);
 
-    if (!Mathf.Approximately(
+    if (MastSailMath.ShouldUpdateBlendWeight(
           m_vanillaSailCloth.SerializeData.blendWeight,
           weight))
     {
@@ -164,9 +151,7 @@ public class MastComponent : MonoBehaviour
     CaptureCustomSailBaseScale();
     RestoreCustomSailBaseScale();
 
-    var position = m_allowSailShrinking
-      ? Mathf.Clamp01(sailPosition)
-      : 1f;
+    var position = MastSailMath.ResolveEffectiveSailPosition(m_allowSailShrinking, sailPosition);
 
     /*
      * Furling is animation now, not object scaling. SailComponent moves the
@@ -200,9 +185,7 @@ public class MastComponent : MonoBehaviour
       return;
     }
 
-    var scale = m_allowSailShrinking
-      ? customScale
-      : Vector3.one;
+    var scale = MastSailMath.ResolveLegacyCustomScale(m_allowSailShrinking, customScale);
 
     if (m_sailObject.transform.localScale != scale)
     {
