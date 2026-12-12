@@ -27,9 +27,11 @@ public class RailNetworkController : MonoBehaviour
   public event Action? OnNetworkChanged;
 
   private readonly Dictionary<string, ZDOID> _carZdoIds = new(StringComparer.Ordinal);
+  private readonly HashSet<long> _syncedPeerIds = new();
   private readonly RailCarMovementDriverCore _unloadedPoseEvaluator = new();
   private float _nextServerTick;
   private float _nextUnloadedZdoSync;
+  private float _nextPowerLinkRefresh;
   private float _lastTickTime;
   private string _loadedWorldKey = string.Empty;
   private const float ServerTickInterval = 0.25f;
@@ -82,6 +84,15 @@ public class RailNetworkController : MonoBehaviour
     if (ZNet.instance == null) return;
     if (!ZNet.instance.IsServer()) return;
 
+    // Ensure world snapshot is loaded once ZNet.GetWorldName() is populated.
+    if (string.IsNullOrEmpty(_loadedWorldKey))
+    {
+      Server_LoadFromDisk();
+    }
+
+    // Automatically push full Rail Network snapshot to any newly connected / rejoining peer once ready.
+    Server_SyncNewPeers();
+
     if (Time.time < _nextServerTick) return;
     var now = Time.time;
     var dt = _lastTickTime > 0f ? Mathf.Clamp(now - _lastTickTime, 0f, 5f) : ServerTickInterval;
@@ -115,6 +126,17 @@ public class RailNetworkController : MonoBehaviour
       _nextUnloadedZdoSync = now + Mathf.Max(1f, zdoSyncInterval);
       Server_UpdateUnloadedCarZdoPositions(ticks);
     }
+
+    if (now >= _nextPowerLinkRefresh)
+    {
+      _nextPowerLinkRefresh = now + 2f;
+      var powerChanged = Server_RefreshStationPowerLinks();
+      var prunedCars = Server_PruneDestroyedCars();
+      if (powerChanged || prunedCars)
+      {
+        BroadcastAndNotify();
+      }
+    }
   }
 
   public void Client_ApplySnapshot(RailNetworkSnapshot? snapshot)
@@ -122,6 +144,18 @@ public class RailNetworkController : MonoBehaviour
     ApplyConfigToGraph();
     Simulation.ImportSnapshot(snapshot);
     NetworkVersion++;
+
+    // Keep loaded Guide Pole ZDOs aligned with server-authoritative Rail IDs.
+    for (var i = 0; i < RailGuidePoleComponent.ActivePoles.Count; i++)
+    {
+      var comp = RailGuidePoleComponent.ActivePoles[i];
+      if (comp != null && !string.IsNullOrEmpty(comp.PoleId) &&
+          Simulation.GuidePoles.TryGetValue(comp.PoleId, out var poleData))
+      {
+        comp.SaveAssignedLineIdToZdo(poleData.AssignedLineId);
+      }
+    }
+
     OnNetworkChanged?.Invoke();
   }
 
@@ -282,6 +316,9 @@ public class RailNetworkController : MonoBehaviour
       return false;
     }
 
+    // Ensure stations have up-to-date links to nearby Eitr power storages/generators before checking power.
+    Server_RefreshStationPowerLinks();
+
     var fuelConfig = RailConfig.GetFuelConfig();
     var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
     var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
@@ -294,7 +331,9 @@ public class RailNetworkController : MonoBehaviour
       dwell,
       in fuelConfig,
       out _,
-      out error);
+      out error,
+      GetAvailablePowerNetworkEnergy,
+      ConsumePowerNetworkEnergy);
 
     if (ok)
     {
@@ -360,10 +399,63 @@ public class RailNetworkController : MonoBehaviour
   public void Server_RegisterCar(RailCarState car)
   {
     if (car == null) return;
+    if (car.ZdoUserId != 0 || car.ZdoId != 0)
+    {
+      _carZdoIds[car.CarId] = new ZDOID(car.ZdoUserId, car.ZdoId);
+    }
     if (Simulation.RegisterOrUpdateCar(car))
     {
       BroadcastAndNotify();
     }
+  }
+
+  public void Server_RemoveCar(string carId)
+  {
+    _carZdoIds.Remove(carId);
+    if (Simulation.RemoveCar(carId))
+    {
+      BroadcastAndNotify();
+    }
+  }
+
+  /// <summary>
+  /// Removes any rail car whose backing ZDO no longer exists in ZDOMan (deleted/broken vehicle).
+  /// Unloaded zones retain their ZDO in ZDOMan, so unloaded rail cars are never pruned.
+  /// </summary>
+  private bool Server_PruneDestroyedCars()
+  {
+    if (ZDOMan.instance == null) return false;
+    var toRemove = new List<string>();
+    foreach (var car in Simulation.Cars.Values)
+    {
+      ZDOID zdoId;
+      if (_carZdoIds.TryGetValue(car.CarId, out var mapped) && !mapped.IsNone())
+      {
+        zdoId = mapped;
+      }
+      else if (car.ZdoUserId != 0 || car.ZdoId != 0)
+      {
+        zdoId = new ZDOID(car.ZdoUserId, car.ZdoId);
+        _carZdoIds[car.CarId] = zdoId;
+      }
+      else
+      {
+        continue;
+      }
+
+      if (ZDOMan.instance.GetZDO(zdoId) == null)
+      {
+        toRemove.Add(car.CarId);
+      }
+    }
+
+    for (var i = 0; i < toRemove.Count; i++)
+    {
+      _carZdoIds.Remove(toRemove[i]);
+      Simulation.RemoveCar(toRemove[i]);
+    }
+
+    return toRemove.Count > 0;
   }
 
   public void Server_SubscribeCarToNetwork(string carId, string railNetworkId)
@@ -452,13 +544,21 @@ public class RailNetworkController : MonoBehaviour
   public void Server_LoadFromDisk()
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    var worldName = ZNet.instance.GetWorldName();
+    if (string.IsNullOrEmpty(worldName)) return;
+
     var worldKey = GetWorldKey();
     if (string.Equals(_loadedWorldKey, worldKey, StringComparison.Ordinal)) return;
     _loadedWorldKey = worldKey;
+    _syncedPeerIds.Clear();
 
     Simulation.Clear();
     var path = GetWorldPersistencePath();
-    if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+    if (string.IsNullOrEmpty(path) || !File.Exists(path))
+    {
+      LoggerProvider.LogInfo($"[RailNetworkController] No existing rail network save at '{path}'.");
+      return;
+    }
 
     try
     {
@@ -466,11 +566,43 @@ public class RailNetworkController : MonoBehaviour
       var snapshot = RailJsonSerializer.Deserialize<RailNetworkSnapshot>(json);
       Simulation.ImportSnapshot(snapshot);
       NetworkVersion++;
+      LoggerProvider.LogInfo($"[RailNetworkController] Loaded {Simulation.Graph.Stations.Count} station(s), {Simulation.Graph.Lines.Count} line(s), {Simulation.GuidePoles.Count} pole(s), {Simulation.Cars.Count} car(s) from '{path}'.");
       OnNetworkChanged?.Invoke();
     }
     catch (Exception e)
     {
       LoggerProvider.LogError($"[RailNetworkController] Failed to load rail network snapshot: {e}");
+    }
+  }
+
+  private void Server_SyncNewPeers()
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    var peers = ZNet.instance.m_peers;
+    if (peers == null) return;
+
+    // Prune disconnected peers so rejoining players always receive a fresh full sync.
+    if (_syncedPeerIds.Count > 0)
+    {
+      var activeIds = new HashSet<long>();
+      for (var i = 0; i < peers.Count; i++)
+      {
+        if (peers[i] != null && peers[i].IsReady())
+        {
+          activeIds.Add(peers[i].m_uid);
+        }
+      }
+      _syncedPeerIds.RemoveWhere(id => !activeIds.Contains(id));
+    }
+
+    for (var i = 0; i < peers.Count; i++)
+    {
+      var peer = peers[i];
+      if (peer == null || !peer.IsReady()) continue;
+      if (_syncedPeerIds.Add(peer.m_uid))
+      {
+        RailSystemRPC.BroadcastSnapshot(Simulation.ExportSnapshot(), peer.m_uid);
+      }
     }
   }
 
@@ -503,6 +635,43 @@ public class RailNetworkController : MonoBehaviour
     OnNetworkChanged?.Invoke();
   }
 
+  /// <summary>
+  /// Discovers nearby Eitr Power Storages, Power Generators (Sources), or Power Pylons
+  /// for every Rail Station using server-side PowerSystemRegistry ZDOs (works across unloaded zones).
+  /// </summary>
+  private bool Server_RefreshStationPowerLinks()
+  {
+    var range = Mathf.Max(60f, PowerSystemConfig.PowerPylonRange?.Value ?? 60f);
+    var rangeSq = range * range;
+    var anyChanged = false;
+
+    foreach (var station in Simulation.Graph.Stations.Values)
+    {
+      var bestDistSq = rangeSq;
+      var bestNetId = string.Empty;
+
+      foreach (var node in PowerSystemRegistry._byZdoId.Values)
+      {
+        var data = node?.Data;
+        if (data?.zdo == null || string.IsNullOrEmpty(data.NetworkId)) continue;
+        var dSq = (data.zdo.GetPosition() - station.Position).sqrMagnitude;
+        if (dSq < bestDistSq)
+        {
+          bestDistSq = dSq;
+          bestNetId = data.NetworkId;
+        }
+      }
+
+      if (!string.Equals(station.PowerNetworkId, bestNetId, StringComparison.Ordinal))
+      {
+        station.PowerNetworkId = bestNetId;
+        anyChanged = true;
+      }
+    }
+
+    return anyChanged;
+  }
+
   private float GetAvailablePowerNetworkEnergy(string networkId)
   {
     if (string.IsNullOrEmpty(networkId)) return 0f;
@@ -511,8 +680,19 @@ public class RailNetworkController : MonoBehaviour
     var total = 0f;
     for (var i = 0; i < simData.Storages.Count; i++)
     {
-      total += simData.Storages[i].Energy;
+      total += Mathf.Max(0f, simData.Storages[i].Energy);
     }
+
+    // Also count available fuel energy inside connected Eitr Power Generators (Sources).
+    for (var i = 0; i < simData.Sources.Count; i++)
+    {
+      var src = simData.Sources[i];
+      if (src.Fuel > 0f)
+      {
+        total += src.Fuel * Mathf.Max(1f, src.BaseFuelEfficiency);
+      }
+    }
+
     return total;
   }
 
@@ -529,6 +709,19 @@ public class RailNetworkController : MonoBehaviour
       var draw = Mathf.Min(storage.Energy, remaining);
       storage.Energy -= draw;
       storage.Save();
+      remaining -= draw;
+    }
+
+    // If storages weren't enough, burn fuel directly from connected Eitr Power Generators.
+    for (var i = 0; i < simData.Sources.Count && remaining > 0.0001f; i++)
+    {
+      var src = simData.Sources[i];
+      if (src.Fuel <= 0f) continue;
+      var eff = Mathf.Max(1f, src.BaseFuelEfficiency);
+      var availableEnergy = src.Fuel * eff;
+      var draw = Mathf.Min(availableEnergy, remaining);
+      src.Fuel = Mathf.Max(0f, src.Fuel - draw / eff);
+      src.Save();
       remaining -= draw;
     }
   }

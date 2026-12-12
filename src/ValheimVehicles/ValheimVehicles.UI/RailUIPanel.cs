@@ -226,8 +226,8 @@ public class RailUIPanel : MonoBehaviour
       anchorMin: new Vector2(0.5f, 0.5f),
       anchorMax: new Vector2(0.5f, 0.5f),
       position: Vector2.zero,
-      width: 660f,
-      height: 700f,
+      width: 820f,
+      height: 760f,
       draggable: true);
 
     // Dark opaque Valheim woodpanel tint so bright snow/sun never washes out text.
@@ -252,8 +252,8 @@ public class RailUIPanel : MonoBehaviour
     scrollGo.transform.SetParent(_panelRoot.transform, false);
     var scrollLe = scrollGo.AddComponent<LayoutElement>();
     scrollLe.flexibleHeight = 1f;
-    scrollLe.minHeight = 460f;
-    scrollLe.preferredHeight = 520f;
+    scrollLe.minHeight = 520f;
+    scrollLe.preferredHeight = 580f;
     scrollGo.GetComponent<Image>().color = new Color(0.06f, 0.06f, 0.08f, 0.94f);
 
     var viewportGo = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
@@ -610,7 +610,9 @@ public class RailUIPanel : MonoBehaviour
     _customRailIdInput = resolvedRailId;
 
     var bindIdRow = CreateRow(_contentRoot);
-    CreateLabel(bindIdRow, "Rail ID:", 14);
+    var bindIdLbl = CreateLabel(bindIdRow, "Rail ID:", 14);
+    var bindIdLblLe = bindIdLbl.GetComponent<LayoutElement>();
+    if (bindIdLblLe != null) { bindIdLblLe.preferredWidth = 105f; bindIdLblLe.flexibleWidth = 0f; }
     var bindIdDropdown = CreateDropdown(bindIdRow, railIdOptionLabels, selectedRailIdx, idx =>
     {
       if (idx < 0 || idx >= railIdOptionValues.Count) return;
@@ -627,7 +629,9 @@ public class RailUIPanel : MonoBehaviour
       "Inbound Only (<-)"
     };
     var dirRow = CreateRow(_contentRoot);
-    CreateLabel(dirRow, "Direction:", 14);
+    var dirLbl = CreateLabel(dirRow, "Direction:", 14);
+    var dirLblLe = dirLbl.GetComponent<LayoutElement>();
+    if (dirLblLe != null) { dirLblLe.preferredWidth = 105f; dirLblLe.flexibleWidth = 0f; }
     var dirDropdown = CreateDropdown(dirRow, dirOptions, (int)_stationDirectionChoice, idx =>
     {
       if (idx < 0 || idx > 2) return;
@@ -1229,6 +1233,22 @@ public class RailUIPanel : MonoBehaviour
     dropdown.ClearOptions();
     dropdown.AddOptions(options);
     dropdown.SetValueWithoutNotify(Mathf.Clamp(selectedIndex, 0, Mathf.Max(0, options.Count - 1)));
+    if (dropdown.captionText != null)
+    {
+      dropdown.captionText.horizontalOverflow = HorizontalWrapMode.Wrap;
+      dropdown.captionText.verticalOverflow = VerticalWrapMode.Truncate;
+      dropdown.captionText.resizeTextForBestFit = true;
+      dropdown.captionText.resizeTextMinSize = 11;
+      dropdown.captionText.resizeTextMaxSize = 16;
+    }
+    if (dropdown.itemText != null)
+    {
+      dropdown.itemText.horizontalOverflow = HorizontalWrapMode.Wrap;
+      dropdown.itemText.verticalOverflow = VerticalWrapMode.Truncate;
+      dropdown.itemText.resizeTextForBestFit = true;
+      dropdown.itemText.resizeTextMinSize = 11;
+      dropdown.itemText.resizeTextMaxSize = 16;
+    }
     dropdown.onValueChanged.AddListener(idx => onChanged(idx));
     return dropdown;
   }

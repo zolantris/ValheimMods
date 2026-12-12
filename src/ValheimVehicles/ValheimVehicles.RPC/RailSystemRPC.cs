@@ -37,6 +37,7 @@ public static class RailSystemRPC
   private static RPCEntity _requestConnectUsingPolesRpc = null!;
   private static RPCEntity _requestAssignPoleLineRpc = null!;
   private static RPCEntity _requestUpdateStationDockOffsetRpc = null!;
+  private static RPCEntity _requestRemoveCarRpc = null!;
 
   public static void RegisterAll()
   {
@@ -59,6 +60,7 @@ public static class RailSystemRPC
     _requestConnectUsingPolesRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestConnectUsingRegisteredPoles), RPC_Rail_RequestConnectUsingRegisteredPoles);
     _requestAssignPoleLineRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestAssignGuidePoleToLine), RPC_Rail_RequestAssignGuidePoleToLine);
     _requestUpdateStationDockOffsetRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestUpdateStationDockOffset), RPC_Rail_RequestUpdateStationDockOffset);
+    _requestRemoveCarRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRemoveCar), RPC_Rail_RequestRemoveCar);
   }
 
   public static void BroadcastSnapshot(RailNetworkSnapshot snapshot, long targetPeer = ZRoutedRpc.Everybody)
@@ -252,6 +254,14 @@ public static class RailSystemRPC
     pkg.Write(stationId ?? string.Empty);
     pkg.Write(dockOffset);
     _requestUpdateStationDockOffsetRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestRemoveCar(string carId)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(carId ?? string.Empty);
+    _requestRemoveCarRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
   private static IEnumerator RPC_Rail_SyncSnapshot(long sender, ZPackage pkg)
@@ -478,5 +488,13 @@ public static class RailSystemRPC
     var stationId = pkg.ReadString();
     var dockOffset = pkg.ReadVector3();
     RailNetworkController.EnsureInstance()?.Server_UpdateStationDockOffset(stationId, dockOffset);
+  }
+
+  private static IEnumerator RPC_Rail_RequestRemoveCar(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var carId = pkg.ReadString();
+    RailNetworkController.EnsureInstance()?.Server_RemoveCar(carId);
   }
 }

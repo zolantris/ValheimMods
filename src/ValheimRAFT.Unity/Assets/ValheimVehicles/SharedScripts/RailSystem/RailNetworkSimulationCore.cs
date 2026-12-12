@@ -717,7 +717,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       float dwellSeconds,
       in RailFuelConfig fuelConfig,
       out RailItinerary itinerary,
-      out string error)
+      out string error,
+      Func<string, float>? getAvailableStationEnergy = null,
+      Action<string, float>? consumeStationEnergy = null)
     {
       itinerary = RailItinerary.Invalid("Dispatch failed.");
 
@@ -753,6 +755,17 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
+      // If automated Eitr travel needs more Eitr than currently onboard, automatically draw
+      // from ANY powered station on the connected rail network (generators / storages at base).
+      if (isAutoDispatch && fuelConfig.RequireFuel && fuelConfig.RequireEitrForAutoTravel && getAvailableStationEnergy != null)
+      {
+        var neededEitr = RailPowerAndFuelModel.CalculateRequiredEitr(itinerary.TotalDistance, in fuelConfig);
+        if (car.OnboardEitr + 0.0001f < neededEitr)
+        {
+          TryDrawNetworkEitrForTrip(car, originStationId, targetStationId, neededEitr, getAvailableStationEnergy, consumeStationEnergy);
+        }
+      }
+
       if (!RailPowerAndFuelModel.CanStartTrip(car, itinerary.TotalDistance, isAutoDispatch, in fuelConfig, out error))
       {
         return false;
@@ -774,6 +787,55 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       IsDirty = true;
       error = string.Empty;
       return true;
+    }
+
+    private void TryDrawNetworkEitrForTrip(
+      RailCarState car,
+      string originStationId,
+      string targetStationId,
+      float neededEitr,
+      Func<string, float> getAvailableStationEnergy,
+      Action<string, float>? consumeStationEnergy)
+    {
+      var shortfall = neededEitr - car.OnboardEitr;
+      if (shortfall <= 0f) return;
+
+      // Collect all unique PowerNetworkIds attached to any station in the connected rail network.
+      var stationIds = Graph.GetReachableStations(originStationId);
+      stationIds.Add(originStationId);
+      stationIds.Add(targetStationId);
+
+      var powerNetworkIds = new List<string>();
+      var seenNets = new HashSet<string>(StringComparer.Ordinal);
+      foreach (var stId in stationIds)
+      {
+        if (Graph.TryGetStation(stId, out var st) && st != null &&
+            !string.IsNullOrEmpty(st.PowerNetworkId) &&
+            seenNets.Add(st.PowerNetworkId))
+        {
+          powerNetworkIds.Add(st.PowerNetworkId);
+        }
+      }
+
+      var totalAvailable = 0f;
+      for (var i = 0; i < powerNetworkIds.Count; i++)
+      {
+        totalAvailable += Mathf.Max(0f, getAvailableStationEnergy(powerNetworkIds[i]));
+      }
+
+      if (totalAvailable + 0.0001f < shortfall) return;
+
+      var remaining = shortfall;
+      for (var i = 0; i < powerNetworkIds.Count && remaining > 0.0001f; i++)
+      {
+        var netId = powerNetworkIds[i];
+        var avail = Mathf.Max(0f, getAvailableStationEnergy(netId));
+        if (avail <= 0f) continue;
+        var draw = Mathf.Min(avail, remaining);
+        consumeStationEnergy?.Invoke(netId, draw);
+        car.OnboardEitr += draw;
+        remaining -= draw;
+      }
     }
 
     public bool StopCar(string carId, long currentTicks)

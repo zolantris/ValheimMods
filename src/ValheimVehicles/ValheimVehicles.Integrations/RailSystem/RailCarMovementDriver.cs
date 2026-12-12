@@ -54,6 +54,12 @@ public class RailCarMovementDriver : MonoBehaviour
       }
     }
 
+    var wnt = GetComponent<WearNTear>();
+    if (wnt != null)
+    {
+      wnt.m_onDestroyed += HandleVehicleDestroyed;
+    }
+
     var controller = RailNetworkController.EnsureInstance();
     if (controller == null) return;
 
@@ -83,7 +89,9 @@ public class RailCarMovementDriver : MonoBehaviour
         HeightOffset = zdoHeightOffset,
         UseMinHeight = zdoUseMinHeight,
         MinHeight = zdoMinHeight,
-        DisableDamageColliders = zdoDisableDamage
+        DisableDamageColliders = zdoDisableDamage,
+        ZdoUserId = zdo.m_uid.UserID,
+        ZdoId = zdo.m_uid.ID
       };
 
       if (ZNet.instance != null && ZNet.instance.IsServer())
@@ -97,8 +105,32 @@ public class RailCarMovementDriver : MonoBehaviour
     }
     else
     {
+      existingCar.ZdoUserId = zdo.m_uid.UserID;
+      existingCar.ZdoId = zdo.m_uid.ID;
       // Ensure ZDO reflects authoritative car settings (or restore from ZDO if server state had defaults).
       SyncSettingsToZdoIfOwned(existingCar);
+    }
+  }
+
+  private void OnDestroy()
+  {
+    var wnt = GetComponent<WearNTear>();
+    if (wnt != null)
+    {
+      wnt.m_onDestroyed -= HandleVehicleDestroyed;
+    }
+  }
+
+  private void HandleVehicleDestroyed()
+  {
+    if (string.IsNullOrEmpty(_carId)) return;
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      RailNetworkController.Instance?.Server_RemoveCar(_carId);
+    }
+    else
+    {
+      RailSystemRPC.RequestRemoveCar(_carId);
     }
   }
 

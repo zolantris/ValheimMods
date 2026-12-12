@@ -51,9 +51,20 @@ public class RailNetworkSimulationCoreTests
 
     var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
 
-    // Auto dispatch fails before Eitr charging
+    // Auto dispatch fails before Eitr charging when no network energy provider is available
     Assert.That(_sim.DispatchCarToStation("car1", "s3", t0, isAutoDispatch: true, 10f, 5f, in fuelCfg, out _, out var err), Is.False);
     Assert.That(err, Does.Contain("Eitr"));
+
+    // Summoning an unpowered car at unpowered s3 directly to powered base s1 draws Eitr from s1's network!
+    var remoteCar = new RailCarState { CarId = "remote_car", CurrentStationId = "s3", OnboardEitr = 0f, OnboardEitrCapacity = 200f };
+    _sim.RegisterOrUpdateCar(remoteCar);
+    var baseEnergy = 100f;
+    Assert.That(_sim.DispatchCarToStation(
+      "remote_car", "s1", t0, isAutoDispatch: true, 10f, 5f, in fuelCfg, out _, out _,
+      getAvailableStationEnergy: netId => netId == "net_1" ? baseEnergy : 0f,
+      consumeStationEnergy: (_, drawn) => baseEnergy -= drawn), Is.True);
+    Assert.That(baseEnergy, Is.LessThan(100f));
+    _sim.RemoveCar("remote_car");
 
     // Charge docked car from Base 1's Eitr power network
     var networkEnergy = 100f;

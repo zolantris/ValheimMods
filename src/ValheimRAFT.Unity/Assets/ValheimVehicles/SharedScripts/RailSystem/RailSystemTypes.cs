@@ -238,6 +238,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public float MinHeight;
     public bool DisableDamageColliders = true;
     public string SubscribedNetworkId = "default";
+    public long ZdoUserId;
+    public uint ZdoId;
   }
 
   public struct RailPose
