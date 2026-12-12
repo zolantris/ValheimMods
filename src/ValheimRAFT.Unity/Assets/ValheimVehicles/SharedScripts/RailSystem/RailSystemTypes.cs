@@ -10,6 +10,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     Reverse = 1
   }
 
+  public enum RailLineDirectionMode
+  {
+    BiDirectional = 0,
+    OneWay = 1
+  }
+
   public enum RailCarStatus
   {
     Docked = 0,
@@ -97,6 +103,30 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public string ColorHex = "#3498DB";
     public float CachedArcLength;
     public bool IsRemoteBuilt;
+    public RailLineDirectionMode DirectionMode = RailLineDirectionMode.BiDirectional;
+
+    public bool CanTraverse(string fromStationId, string toStationId)
+    {
+      if (string.IsNullOrEmpty(fromStationId) || string.IsNullOrEmpty(toStationId))
+      {
+        return false;
+      }
+
+      if (string.Equals(StationAId, fromStationId, StringComparison.Ordinal) &&
+          string.Equals(StationBId, toStationId, StringComparison.Ordinal))
+      {
+        return true;
+      }
+
+      if (DirectionMode == RailLineDirectionMode.BiDirectional &&
+          string.Equals(StationBId, fromStationId, StringComparison.Ordinal) &&
+          string.Equals(StationAId, toStationId, StringComparison.Ordinal))
+      {
+        return true;
+      }
+
+      return false;
+    }
 
     public bool Connects(string stationIdA, string stationIdB)
     {

@@ -226,29 +226,17 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       {
         var nameA = Graph.TryGetStation(line.StationAId, out var a) && a != null ? a.Name : line.StationAId;
         var nameB = Graph.TryGetStation(line.StationBId, out var b) && b != null ? b.Name : line.StationBId;
-        return $"{nameA} <-> {nameB}";
+        var arrow = line.DirectionMode == RailLineDirectionMode.OneWay ? "->" : "<->";
+        return $"{line.LineId} ({nameA} {arrow} {nameB})";
       }
 
-      // Also resolve display name for planned (not-yet-connected) canonical station pairs.
-      var stations = new List<RailStationData>(Graph.Stations.Values);
-      for (var i = 0; i < stations.Count; i++)
-      {
-        for (var j = i + 1; j < stations.Count; j++)
-        {
-          if (string.Equals(RailNetworkGraph.BuildCanonicalLineId(stations[i].StationId, stations[j].StationId), lineId, StringComparison.Ordinal))
-          {
-            return $"{stations[i].Name} <-> {stations[j].Name} (Unconnected)";
-          }
-        }
-      }
-
-      // Custom player-created Rail ID
+      // Custom player-created Rail ID (not yet connected to stations)
       return lineId;
     }
 
     /// <summary>
-    /// Returns all Rail ID options for dropdowns: connected lines, unconnected station pairs,
-    /// and any custom Rail IDs already assigned to placed guide poles.
+    /// Returns ONLY real Rail IDs (connected lines + player-created Rail IDs on poles).
+    /// Stations are never listed as fake Rail IDs.
     /// </summary>
     public List<(string LineId, string DisplayName)> GetAvailableRouteOptions()
     {
@@ -260,22 +248,6 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         if (seen.Add(line.LineId))
         {
           list.Add((line.LineId, GetLineDisplayName(line.LineId)));
-        }
-      }
-
-      var stations = new List<RailStationData>(Graph.Stations.Values);
-      for (var i = 0; i < stations.Count; i++)
-      {
-        for (var j = i + 1; j < stations.Count; j++)
-        {
-          var sA = stations[i];
-          var sB = stations[j];
-          if (Graph.TryGetLineBetween(sA.StationId, sB.StationId, out _)) continue;
-          var canonicalId = RailNetworkGraph.BuildCanonicalLineId(sA.StationId, sB.StationId);
-          if (seen.Add(canonicalId))
-          {
-            list.Add((canonicalId, $"{sA.Name} <-> {sB.Name} (Unconnected)"));
-          }
         }
       }
 
@@ -360,7 +332,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       string stationBId,
       float corridorHalfWidth,
       out RailLineData? createdLine,
-      out string error)
+      out string error,
+      RailLineDirectionMode directionMode = RailLineDirectionMode.BiDirectional)
     {
       createdLine = null;
       if (!Graph.TryGetStation(stationAId, out var stationA) || stationA == null ||
@@ -407,7 +380,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         orderedPositions.Add(candidates[i].pole.Position);
       }
 
-      if (!Graph.AddOrUpdateLine(lineId, stationAId, stationBId, orderedPositions, out createdLine, out error))
+      if (!Graph.AddOrUpdateLine(lineId, stationAId, stationBId, orderedPositions, out createdLine, out error, null, false, directionMode))
       {
         return false;
       }
@@ -960,7 +933,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         for (var i = 0; i < snapshot.Lines.Count; i++)
         {
           var line = snapshot.Lines[i];
-          Graph.AddOrUpdateLine(line.LineId, line.StationAId, line.StationBId, line.GuidePoles, out _, out _, line.ColorHex, line.IsRemoteBuilt);
+          Graph.AddOrUpdateLine(line.LineId, line.StationAId, line.StationBId, line.GuidePoles, out _, out _, line.ColorHex, line.IsRemoteBuilt, line.DirectionMode);
         }
       }
 

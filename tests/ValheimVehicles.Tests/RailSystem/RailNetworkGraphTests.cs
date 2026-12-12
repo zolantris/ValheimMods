@@ -185,4 +185,49 @@ public class RailNetworkGraphTests
     _graph.Clear();
     Assert.That(_graph.Stations, Is.Empty);
   }
+
+  [Test]
+  public void DirectionModeRules_AllowsTwoOppositeOneWayLinesAndBlocksConflictingCombos()
+  {
+    var p1 = new Vector3(0f, 0f, 0f);
+    var p2 = new Vector3(100f, 0f, 0f);
+    _graph.AddOrUpdateStation(new RailStationData("b1", "B1", p1, 0f, "", "default", Vector3.zero), out _);
+    _graph.AddOrUpdateStation(new RailStationData("b2", "B2", p2, 0f, "", "default", Vector3.zero), out _);
+
+    // Add One-Way B1 -> B2 (id: BCA)
+    Assert.That(_graph.AddOrUpdateLine("BCA", "b1", "b2", MakePoles(p1, p2), out var bca, out _, null, false, RailLineDirectionMode.OneWay), Is.True);
+    Assert.That(bca!.CanTraverse("b1", "b2"), Is.True);
+    Assert.That(bca.CanTraverse("b2", "b1"), Is.False);
+    Assert.That(bca.CanTraverse("", "b2"), Is.False);
+
+    // Cannot route B2 -> B1 yet
+    Assert.That(_graph.FindShortestTimeItinerary("b2", "b1", 10f).IsValid, Is.False);
+    Assert.That(_graph.FindShortestTimeItinerary("b1", "b2", 10f).IsValid, Is.True);
+
+    // Reject duplicate same-direction One-Way B1 -> B2
+    Assert.That(_graph.AddOrUpdateLine("DUP", "b1", "b2", MakePoles(p1, p2), out _, out var dupErr, null, false, RailLineDirectionMode.OneWay), Is.False);
+    Assert.That(dupErr, Does.Contain("same direction"));
+
+    // Reject Bi-Directional while One-Way exists
+    Assert.That(_graph.AddOrUpdateLine("BI", "b1", "b2", MakePoles(p1, p2), out _, out var biErr, null, false, RailLineDirectionMode.BiDirectional), Is.False);
+    Assert.That(biErr, Does.Contain("Cannot add Bi-Directional"));
+
+    // Allow opposite One-Way B2 -> B1 (id: ABC)
+    Assert.That(_graph.AddOrUpdateLine("ABC", "b2", "b1", MakePoles(p2, p1), out _, out _, null, false, RailLineDirectionMode.OneWay), Is.True);
+
+    // Routing uses BCA for B1 -> B2 and ABC for B2 -> B1
+    var outTrip = _graph.FindShortestTimeItinerary("b1", "b2", 10f);
+    var inTrip = _graph.FindShortestTimeItinerary("b2", "b1", 10f);
+    Assert.That(outTrip.IsValid, Is.True);
+    Assert.That(outTrip.Legs[0].LineId, Is.EqualTo("BCA"));
+    Assert.That(inTrip.IsValid, Is.True);
+    Assert.That(inTrip.Legs[0].LineId, Is.EqualTo("ABC"));
+
+    // Remove both One-Way lines, add 1 Bi-Directional line -> rejects adding a One-Way line
+    _graph.RemoveLine("BCA");
+    _graph.RemoveLine("ABC");
+    Assert.That(_graph.AddOrUpdateLine("BI", "b1", "b2", MakePoles(p1, p2), out _, out _, null, false, RailLineDirectionMode.BiDirectional), Is.True);
+    Assert.That(_graph.AddOrUpdateLine("ONE", "b1", "b2", MakePoles(p1, p2), out _, out var oneErr, null, false, RailLineDirectionMode.OneWay), Is.False);
+    Assert.That(oneErr, Does.Contain("Bi-Directional line"));
+  }
 }

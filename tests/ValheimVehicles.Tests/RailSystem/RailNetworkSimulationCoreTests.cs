@@ -311,19 +311,18 @@ public class RailNetworkSimulationCoreTests
     Assert.That(RailNetworkGraph.BuildCanonicalLineId("a", "b"), Is.EqualTo("rail_a_b"));
     Assert.That(RailNetworkGraph.BuildCanonicalLineId("", "b"), Is.Empty);
 
-    Assert.That(sim.GetLineDisplayName("line_ac"), Is.EqualTo("Base A <-> Base C"));
-    Assert.That(sim.GetLineDisplayName("rail_a_b"), Is.EqualTo("Base A <-> Base B (Unconnected)"));
+    Assert.That(sim.GetLineDisplayName("line_ac"), Is.EqualTo("line_ac (Base A <-> Base C)"));
     Assert.That(sim.GetLineDisplayName(""), Is.EqualTo("Unassigned"));
     Assert.That(sim.GetLineDisplayName("OceanExpress"), Is.EqualTo("OceanExpress"));
     var options = sim.GetAvailableRouteOptions();
-    Assert.That(options.Count, Is.EqualTo(3)); // line_ac + unconnected (a,b) + unconnected (b,c)
+    Assert.That(options.Count, Is.EqualTo(1)); // ONLY real Rail IDs (line_ac) — never fake station-pair IDs!
 
     Assert.That(sim.AssignGuidePoleToLine("p1", ""), Is.True);
     Assert.That(sim.GuidePoles["p1"].AssignedLineId, Is.Empty);
-    Assert.That(sim.AssignGuidePoleToLine("p1", "rail_a_b"), Is.True); // can assign before connecting!
-    Assert.That(sim.CountCandidatePolesBetween("rail_a_b", "a", "b", 60f), Is.EqualTo(1));
-    Assert.That(sim.CountCandidatePolesBetween("rail_a_b", "a", "missing", 60f), Is.EqualTo(0));
-    Assert.That(sim.AssignGuidePoleToLine("p1", "OceanExpress"), Is.True); // custom Rail ID works even with 0 stations!
+    Assert.That(sim.AssignGuidePoleToLine("p1", "ZolRailB1"), Is.True); // custom Rail ID works even before connecting!
+    Assert.That(sim.CountCandidatePolesBetween("ZolRailB1", "a", "b", 60f), Is.EqualTo(1));
+    Assert.That(sim.CountCandidatePolesBetween("ZolRailB1", "a", "missing", 60f), Is.EqualTo(0));
+    Assert.That(sim.AssignGuidePoleToLine("p1", "OceanExpress"), Is.True);
     Assert.That(sim.GetAvailableRouteOptions().Exists(o => o.LineId == "OceanExpress"), Is.True);
     Assert.That(sim.AssignGuidePoleToLine("p1", "line_ac"), Is.True);
     Assert.That(sim.AssignGuidePoleToLine("missing_pole", "line_ac"), Is.False);

@@ -139,6 +139,15 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     {
       foreach (var candidate in _lines.Values)
       {
+        if (candidate.CanTraverse(stationIdA, stationIdB))
+        {
+          line = candidate;
+          return true;
+        }
+      }
+
+      foreach (var candidate in _lines.Values)
+      {
         if (candidate.Connects(stationIdA, stationIdB))
         {
           line = candidate;
@@ -158,13 +167,14 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       out RailLineData? createdLine,
       out string error,
       string? colorHexOverride = null,
-      bool isRemoteBuilt = false)
+      bool isRemoteBuilt = false,
+      RailLineDirectionMode directionMode = RailLineDirectionMode.BiDirectional)
     {
       createdLine = null;
 
       if (string.IsNullOrWhiteSpace(lineId))
       {
-        error = "LineId cannot be empty.";
+        error = "Rail ID cannot be empty.";
         return false;
       }
 
@@ -186,6 +196,33 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
+      // Enforce direction mutual-exclusion between any pair of stations:
+      // Either 1 Bi-Directional line OR 1-2 One-Way lines in OPPOSITE directions.
+      foreach (var other in _lines.Values)
+      {
+        if (string.Equals(other.LineId, lineId, StringComparison.Ordinal)) continue;
+        if (!other.Connects(stationAId, stationBId)) continue;
+
+        if (directionMode == RailLineDirectionMode.BiDirectional)
+        {
+          error = $"Cannot add Bi-Directional line '{lineId}': line '{other.LineId}' already connects these stations.";
+          return false;
+        }
+
+        if (other.DirectionMode == RailLineDirectionMode.BiDirectional)
+        {
+          error = $"Cannot add One-Way line '{lineId}': Bi-Directional line '{other.LineId}' already connects these stations.";
+          return false;
+        }
+
+        if (string.Equals(other.StationAId, stationAId, StringComparison.Ordinal) &&
+            string.Equals(other.StationBId, stationBId, StringComparison.Ordinal))
+        {
+          error = $"Cannot add One-Way line '{lineId}': One-Way line '{other.LineId}' already goes in the same direction.";
+          return false;
+        }
+      }
+
       if (!RailSplineEvaluator.ValidateGuidePoles(
             stationA.Position,
             stationB.Position,
@@ -197,24 +234,24 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
-      // Canonicalize StationAId < StationBId so directional passing is always consistent across clients.
-      string canonicalA;
-      string canonicalB;
-      List<Vector3> canonicalPoles;
-      if (string.CompareOrdinal(stationAId, stationBId) <= 0)
+      // Preserve exact A -> B order for One-Way lines; canonicalize A < B for Bi-Directional lines.
+      string finalA;
+      string finalB;
+      List<Vector3> finalPoles;
+      if (directionMode == RailLineDirectionMode.OneWay || string.CompareOrdinal(stationAId, stationBId) <= 0)
       {
-        canonicalA = stationAId;
-        canonicalB = stationBId;
-        canonicalPoles = new List<Vector3>(guidePoles);
+        finalA = stationAId;
+        finalB = stationBId;
+        finalPoles = new List<Vector3>(guidePoles);
       }
       else
       {
-        canonicalA = stationBId;
-        canonicalB = stationAId;
-        canonicalPoles = new List<Vector3>(guidePoles.Count);
+        finalA = stationBId;
+        finalB = stationAId;
+        finalPoles = new List<Vector3>(guidePoles.Count);
         for (var i = guidePoles.Count - 1; i >= 0; i--)
         {
-          canonicalPoles.Add(guidePoles[i]);
+          finalPoles.Add(guidePoles[i]);
         }
       }
 
@@ -223,9 +260,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         : (_lines.TryGetValue(lineId, out var existing) ? existing.ColorHex : GetColorHexForIndex(_colorSequence++));
 
       var controlPoints = RailSplineEvaluator.BuildControlPoints(
-        _stations[canonicalA].GetDockWorldPosition(),
-        _stations[canonicalB].GetDockWorldPosition(),
-        canonicalPoles,
+        _stations[finalA].GetDockWorldPosition(),
+        _stations[finalB].GetDockWorldPosition(),
+        finalPoles,
         RailTravelDirection.Forward);
 
       var arcLength = RailSplineEvaluator.ComputeTotalLength(controlPoints, SplineSubdivisions);
@@ -233,12 +270,13 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       createdLine = new RailLineData
       {
         LineId = lineId,
-        StationAId = canonicalA,
-        StationBId = canonicalB,
-        GuidePoles = canonicalPoles,
+        StationAId = finalA,
+        StationBId = finalB,
+        GuidePoles = finalPoles,
         ColorHex = colorHex,
         CachedArcLength = arcLength,
-        IsRemoteBuilt = isRemoteBuilt
+        IsRemoteBuilt = isRemoteBuilt,
+        DirectionMode = directionMode
       };
 
       _lines[lineId] = createdLine;
@@ -287,6 +325,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         {
           if (!line.ConnectsStation(current)) continue;
           var next = line.GetOtherStationId(current);
+          if (!line.CanTraverse(current, next)) continue;
           if (visited.Add(next))
           {
             queue.Enqueue(next);
@@ -384,6 +423,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         {
           if (!line.ConnectsStation(current)) continue;
           var neighbor = line.GetOtherStationId(current);
+          if (!line.CanTraverse(current, neighbor)) continue;
           if (!unvisited.Contains(neighbor)) continue;
 
           var legTravelSeconds = line.CachedArcLength / trainSpeed;

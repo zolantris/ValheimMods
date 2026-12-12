@@ -167,11 +167,16 @@ public class RailNetworkController : MonoBehaviour
     return true;
   }
 
-  public bool Server_ConnectUsingRegisteredPoles(string lineId, string stationAId, string stationBId, out string error)
+  public bool Server_ConnectUsingRegisteredPoles(
+    string lineId,
+    string stationAId,
+    string stationBId,
+    out string error,
+    RailLineDirectionMode directionMode = RailLineDirectionMode.BiDirectional)
   {
     ApplyConfigToGraph();
     var corridorHalfWidth = Mathf.Max(50f, (RailConfig.MaxPoleSpacing?.Value ?? 100f) * 0.75f);
-    if (!Simulation.ConnectStationsUsingRegisteredPoles(lineId, stationAId, stationBId, corridorHalfWidth, out _, out error))
+    if (!Simulation.ConnectStationsUsingRegisteredPoles(lineId, stationAId, stationBId, corridorHalfWidth, out _, out error, directionMode))
     {
       return false;
     }
@@ -234,10 +239,11 @@ public class RailNetworkController : MonoBehaviour
     IReadOnlyList<Vector3> guidePoles,
     out string error,
     string? colorHex = null,
-    bool isRemoteBuilt = false)
+    bool isRemoteBuilt = false,
+    RailLineDirectionMode directionMode = RailLineDirectionMode.BiDirectional)
   {
     ApplyConfigToGraph();
-    if (!Simulation.Graph.AddOrUpdateLine(lineId, stationAId, stationBId, guidePoles, out _, out error, colorHex, isRemoteBuilt))
+    if (!Simulation.Graph.AddOrUpdateLine(lineId, stationAId, stationBId, guidePoles, out _, out error, colorHex, isRemoteBuilt, directionMode))
     {
       return false;
     }

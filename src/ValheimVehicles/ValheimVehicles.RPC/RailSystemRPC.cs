@@ -95,7 +95,14 @@ public static class RailSystemRPC
     _requestControlRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
-  public static void RequestAddOrUpdateLine(string lineId, string stationAId, string stationBId, IReadOnlyList<Vector3> guidePoles, string colorHex = "", bool isRemoteBuilt = false)
+  public static void RequestAddOrUpdateLine(
+    string lineId,
+    string stationAId,
+    string stationBId,
+    IReadOnlyList<Vector3> guidePoles,
+    string colorHex = "",
+    bool isRemoteBuilt = false,
+    RailLineDirectionMode directionMode = RailLineDirectionMode.BiDirectional)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
     var pkg = new ZPackage();
@@ -104,6 +111,7 @@ public static class RailSystemRPC
     pkg.Write(stationBId ?? string.Empty);
     pkg.Write(colorHex ?? string.Empty);
     pkg.Write(isRemoteBuilt);
+    pkg.Write((int)directionMode);
     pkg.Write(guidePoles?.Count ?? 0);
     if (guidePoles != null)
     {
@@ -213,13 +221,18 @@ public static class RailSystemRPC
     _requestRegisterGuidePoleRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
-  public static void RequestConnectUsingRegisteredPoles(string lineId, string stationAId, string stationBId)
+  public static void RequestConnectUsingRegisteredPoles(
+    string lineId,
+    string stationAId,
+    string stationBId,
+    RailLineDirectionMode directionMode = RailLineDirectionMode.BiDirectional)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
     var pkg = new ZPackage();
     pkg.Write(lineId ?? string.Empty);
     pkg.Write(stationAId ?? string.Empty);
     pkg.Write(stationBId ?? string.Empty);
+    pkg.Write((int)directionMode);
     _requestConnectUsingPolesRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
@@ -301,6 +314,7 @@ public static class RailSystemRPC
     var stationBId = pkg.ReadString();
     var colorHex = pkg.ReadString();
     var isRemoteBuilt = pkg.ReadBool();
+    var directionMode = (RailLineDirectionMode)pkg.ReadInt();
     var poleCount = pkg.ReadInt();
     var poles = new List<Vector3>(Mathf.Max(0, poleCount));
     for (var i = 0; i < poleCount; i++)
@@ -310,7 +324,7 @@ public static class RailSystemRPC
 
     var controller = RailNetworkController.EnsureInstance();
     if (controller == null) yield break;
-    controller.Server_AddOrUpdateLine(lineId, stationAId, stationBId, poles, out _, colorHex, isRemoteBuilt);
+    controller.Server_AddOrUpdateLine(lineId, stationAId, stationBId, poles, out _, colorHex, isRemoteBuilt, directionMode);
   }
 
   private static IEnumerator RPC_Rail_RequestRemoveLine(long sender, ZPackage pkg)
@@ -444,7 +458,8 @@ public static class RailSystemRPC
     var lineId = pkg.ReadString();
     var stationAId = pkg.ReadString();
     var stationBId = pkg.ReadString();
-    RailNetworkController.EnsureInstance()?.Server_ConnectUsingRegisteredPoles(lineId, stationAId, stationBId, out _);
+    var directionMode = (RailLineDirectionMode)pkg.ReadInt();
+    RailNetworkController.EnsureInstance()?.Server_ConnectUsingRegisteredPoles(lineId, stationAId, stationBId, out _, directionMode);
   }
 
   private static IEnumerator RPC_Rail_RequestAssignGuidePoleToLine(long sender, ZPackage pkg)
