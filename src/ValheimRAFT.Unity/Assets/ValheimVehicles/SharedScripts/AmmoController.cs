@@ -5,6 +5,7 @@ using Zolantris.Shared;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 #if VALHEIM
 using ValheimVehicles.Components;
@@ -33,10 +34,6 @@ namespace ValheimVehicles.SharedScripts
     private CoroutineHandle _ammoUpdateRoutine = null!;
     public static bool HasUnlimitedAmmo = false;
 
-#if VALHEIM
-    private HashSet<Container> _nearbyContainers = new();
-#endif
-
     [Header("Distances")]
     public static float MaxContainerDistance = 50f;
     public static float MaxContainerSearchRadius => MaxContainerDistance / 2f;
@@ -49,15 +46,15 @@ namespace ValheimVehicles.SharedScripts
     [SerializeField] private bool _canTriggerChangeUpdate = true;
 
 #if VALHEIM
-    private Dictionary<Inventory, AmmoInventoryData> InventorySnapshotData = new();
-    public HashSet<Container> _queuedInventoryUpdates = new();
+    private AmmoControllerCore<Container, Inventory>? _core;
+    private AmmoControllerCore<Container, Inventory> Core => _core ??= new AmmoControllerCore<Container, Inventory>();
+    public HashSet<Container> _queuedInventoryUpdates => Core.QueuedInventoryUpdates;
 #endif
     public struct AmmoInventoryData
     {
       public int explosiveAmmo;
       public int solidAmmo;
     }
-
 
     public int SolidAmmo => _solidAmmo;
     public int ExplosiveAmmo => _explosiveAmmo;
@@ -74,6 +71,9 @@ namespace ValheimVehicles.SharedScripts
       {
         _explosiveAmmo = amount;
       }
+#if VALHEIM
+      Core.SetAmmoByVariant(variant, amount);
+#endif
     }
 
     public static int UpdateConsumedAmmo(CannonballVariant variant, int requestAmount, ref int ammoSolidUsage, ref int ammoExplosiveUsage, int totalSolid, int totalExplosive)
@@ -98,6 +98,7 @@ namespace ValheimVehicles.SharedScripts
       return delta;
     }
 
+    [ExcludeFromCodeCoverage]
     private void Awake()
     {
       IsPiecesController = PrefabNames.IsVehiclePiecesContainer(transform.root.name);
@@ -105,17 +106,20 @@ namespace ValheimVehicles.SharedScripts
       InitCoroutines();
     }
 
+    [ExcludeFromCodeCoverage]
     private void InitCoroutines()
     {
       _ammoUpdateRoutine ??= new CoroutineHandle(this);
       _containerFindRoutine ??= new CoroutineHandle(this);
     }
 
+    [ExcludeFromCodeCoverage]
     private void OnTransformParentChanged()
     {
       IsPiecesController = PrefabNames.IsVehiclePiecesContainer(transform.root.name);
     }
 
+    [ExcludeFromCodeCoverage]
     private void OnEnable()
     {
       // bail on handheld.
@@ -125,20 +129,33 @@ namespace ValheimVehicles.SharedScripts
 
 #if VALHEIM
       ValheimContainerTracker.OnContainerAddSubscriptions += TryAddNearbyContainer;
+      ValheimContainerTracker.OnContainerRemoveSubscriptions += RemoveNearbyContainer;
 #endif
     }
 
-
+    [ExcludeFromCodeCoverage]
     private void OnDisable()
     {
-      // bail on handheld.
-      if (IsHandheld) return;
       Instances.Remove(this);
 #if VALHEIM
       ValheimContainerTracker.OnContainerAddSubscriptions -= TryAddNearbyContainer;
+      ValheimContainerTracker.OnContainerRemoveSubscriptions -= RemoveNearbyContainer;
+      UnsubscribeAllContainers();
 #endif
     }
 
+    [ExcludeFromCodeCoverage]
+    private void OnDestroy()
+    {
+      Instances.Remove(this);
+#if VALHEIM
+      ValheimContainerTracker.OnContainerAddSubscriptions -= TryAddNearbyContainer;
+      ValheimContainerTracker.OnContainerRemoveSubscriptions -= RemoveNearbyContainer;
+      UnsubscribeAllContainers();
+#endif
+    }
+
+    [ExcludeFromCodeCoverage]
     private void Start()
     {
       StartNearbyContainers();
@@ -150,6 +167,7 @@ namespace ValheimVehicles.SharedScripts
     /// To be called when placing a Container piece nearby active cannon areas.
     /// </summary>
     /// <param name="position"></param>
+    [ExcludeFromCodeCoverage]
     private static void ForceUpdateAllNearbyInstances(Vector3 position)
     {
       Instances.RemoveWhere(x => x == null);
@@ -166,6 +184,7 @@ namespace ValheimVehicles.SharedScripts
       }
     }
 
+    [ExcludeFromCodeCoverage]
     public void StartNearbyContainers()
     {
       if (IsHandheld)
@@ -180,40 +199,153 @@ namespace ValheimVehicles.SharedScripts
       _containerFindRoutine.Start(UpdateNearbyContainers());
     }
 
-
 #if VALHEIM
+    [ExcludeFromCodeCoverage]
+    private static void SubscribeInventory(Inventory inventory, Action handler)
+    {
+      if (inventory != null)
+      {
+        inventory.m_onChanged += handler;
+      }
+    }
+
+    [ExcludeFromCodeCoverage]
+    private static void UnsubscribeInventory(Inventory inventory, Action handler)
+    {
+      if (inventory != null)
+      {
+        inventory.m_onChanged -= handler;
+      }
+    }
+
+    [ExcludeFromCodeCoverage]
+    private static bool IsContainerActiveAndTrackable(Container container)
+    {
+      return container != null &&
+             container.isActiveAndEnabled &&
+             ValheimContainerTracker.IsTrackableContainer(container);
+    }
+
+    [ExcludeFromCodeCoverage]
+    private bool IsContainerStillValidForTracking(Container container)
+    {
+      if (!IsContainerActiveAndTrackable(container)) return false;
+      var inventory = container.m_inventory ?? container.GetInventory();
+      var isOnVehicle = PrefabNames.IsVehiclePiecesContainer(container.transform.root.name);
+      var distance = IsPiecesController
+        ? 0f
+        : Vector3.Distance(container.transform.position, transform.position);
+
+      return AmmoControllerCore<Container, Inventory>.ShouldTrackContainer(
+        isContainerTrackable: true,
+        isActiveAndEnabled: true,
+        hasInventory: inventory != null,
+        isPiecesController: IsPiecesController,
+        isContainerOnVehiclePieces: isOnVehicle,
+        distance: distance,
+        maxSearchRadius: MaxContainerSearchRadius);
+    }
+
+    [ExcludeFromCodeCoverage]
+    private static Inventory? GetContainerInventory(Container container)
+    {
+      return container != null ? container.GetInventory() : null;
+    }
+
+    [ExcludeFromCodeCoverage]
+    private static int CountSolidAmmo(Inventory inventory)
+    {
+      return inventory.CountItems(PrefabItemNameToken.CannonSolidAmmo);
+    }
+
+    [ExcludeFromCodeCoverage]
+    private static int CountExplosiveAmmo(Inventory inventory)
+    {
+      return inventory.CountItems(PrefabItemNameToken.CannonExplosiveAmmo);
+    }
+
+    [ExcludeFromCodeCoverage]
+    private static int RemoveSolidAmmo(Inventory inventory, int requested)
+    {
+      ValheimInventoryCompat.RemoveItemWithRemainder(
+        inventory,
+        PrefabItemNameToken.CannonSolidAmmo,
+        requested,
+        out var remainder);
+      return remainder;
+    }
+
+    [ExcludeFromCodeCoverage]
+    private static int RemoveExplosiveAmmo(Inventory inventory, int requested)
+    {
+      ValheimInventoryCompat.RemoveItemWithRemainder(
+        inventory,
+        PrefabItemNameToken.CannonExplosiveAmmo,
+        requested,
+        out var remainder);
+      return remainder;
+    }
+
+    [ExcludeFromCodeCoverage]
+    private void SyncAmmoFromCore()
+    {
+      _solidAmmo = Core.SolidAmmo;
+      _explosiveAmmo = Core.ExplosiveAmmo;
+    }
+
+    [ExcludeFromCodeCoverage]
     public void TryAddNearbyContainer(Container container)
     {
-      if (container == null) return;
-      if (!container.isActiveAndEnabled) return;
-      if (container.m_inventory == null) return;
+      if (this == null || !isActiveAndEnabled) return;
+      if (!IsContainerActiveAndTrackable(container)) return;
 
-      // Do not include containers outside a vehicle if the vehicle is nearby
-      // other container sources. This would effectively steal those items.
-      if (IsPiecesController &&
-          !PrefabNames.IsVehiclePiecesContainer(container.transform.root.name))
+      var inventory = container.m_inventory ?? container.GetInventory();
+      if (inventory == null) return;
+
+      var isOnVehicle = PrefabNames.IsVehiclePiecesContainer(container.transform.root.name);
+      var distance = IsPiecesController
+        ? 0f
+        : Vector3.Distance(container.transform.position, transform.position);
+
+      if (!AmmoControllerCore<Container, Inventory>.ShouldTrackContainer(
+            isContainerTrackable: true,
+            isActiveAndEnabled: true,
+            hasInventory: true,
+            isPiecesController: IsPiecesController,
+            isContainerOnVehiclePieces: isOnVehicle,
+            distance: distance,
+            maxSearchRadius: MaxContainerSearchRadius))
       {
         return;
       }
 
-      if (!IsPiecesController)
-      {
-        var distance =
-          Vector3.Distance(container.transform.position, transform.position);
+      Core.TrySubscribeContainer(
+        container,
+        inventory,
+        SubscribeInventory,
+        OnContainerChanged);
+    }
 
-        if (distance > MaxContainerSearchRadius)
+    [ExcludeFromCodeCoverage]
+    public void RemoveNearbyContainer(Container container)
+    {
+      if (_core == null || ReferenceEquals(container, null)) return;
+      _core.UnsubscribeContainer(container, UnsubscribeInventory);
+    }
+
+    [ExcludeFromCodeCoverage]
+    private void UnsubscribeAllContainers()
+    {
+      if (_core == null) return;
+      _core.UnsubscribeAll(
+        UnsubscribeInventory,
+        () =>
         {
-          return;
-        }
-      }
-
-      // Only subscribe the first time this container is added.
-      if (!_nearbyContainers.Add(container))
-      {
-        return;
-      }
-
-      container.m_inventory.m_onChanged += () => OnContainerChanged(container);
+          if (this != null)
+          {
+            CancelInvoke(nameof(UpdatePartialRemainingAmmo));
+          }
+        });
     }
 #endif
 
@@ -232,10 +364,15 @@ namespace ValheimVehicles.SharedScripts
       return CannonballVariant.Solid;
     }
 
+    [ExcludeFromCodeCoverage]
     private IEnumerator UpdateNearbyContainers()
     {
 #if VALHEIM
       yield return new WaitForFixedUpdate();
+      if (this == null || !isActiveAndEnabled) yield break;
+
+      Core.PruneInvalidContainers(IsContainerStillValidForTracking, UnsubscribeInventory);
+
       // copy it in case modification can happen.
       var containersCopy = ValheimContainerTracker.ActiveContainers.ToList();
 
@@ -265,66 +402,22 @@ namespace ValheimVehicles.SharedScripts
     }
 
 #if VALHEIM
-
+    [ExcludeFromCodeCoverage]
     private void UpdatePartialRemainingAmmo()
     {
-      _hasAction = false;
+      if (this == null || !isActiveAndEnabled) return;
 
-      var localQueue = _queuedInventoryUpdates.ToArray();
-      _queuedInventoryUpdates.Clear();
+      Core.ProcessPartialUpdates(
+        IsContainerActiveAndTrackable,
+        GetContainerInventory,
+        CountSolidAmmo,
+        CountExplosiveAmmo);
 
-      foreach (var queuedInventoryUpdate in localQueue)
-      {
-        UpdateAvailableFromInventory(
-          queuedInventoryUpdate,
-          ref _solidAmmo,
-          ref _explosiveAmmo,
-          true);
-      }
-
-      _solidAmmo = Math.Max(0, _solidAmmo);
-      _explosiveAmmo = Math.Max(0, _explosiveAmmo);
-    }
-
-    private void UpdateAvailableFromInventory(
-      Container nearbyContainer,
-      ref int currentSolidAmmo,
-      ref int currentExplosiveAmmo,
-      bool isDiffUpdate)
-    {
-      if (nearbyContainer == null) return;
-      if (!nearbyContainer.isActiveAndEnabled) return;
-
-      var inventory = nearbyContainer.GetInventory();
-      if (inventory == null) return;
-
-      var localSolidAmmo =
-        inventory.CountItems(PrefabItemNameToken.CannonSolidAmmo);
-
-      var localExplosiveAmmo =
-        inventory.CountItems(PrefabItemNameToken.CannonExplosiveAmmo);
-
-      if (isDiffUpdate)
-      {
-        if (InventorySnapshotData.TryGetValue(
-              inventory,
-              out var snapshotData))
-        {
-          currentSolidAmmo -= snapshotData.solidAmmo;
-          currentExplosiveAmmo -= snapshotData.explosiveAmmo;
-        }
-      }
-
-      currentSolidAmmo += localSolidAmmo;
-      currentExplosiveAmmo += localExplosiveAmmo;
-
-      InventorySnapshotData[inventory] = new AmmoInventoryData
-      {
-        explosiveAmmo = localExplosiveAmmo,
-        solidAmmo = localSolidAmmo
-      };
+      SyncAmmoFromCore();
     }
 #endif
+
+    [ExcludeFromCodeCoverage]
     private IEnumerator UpdateAvailableAmmoTypes()
     {
       if (HasUnlimitedAmmo)
@@ -335,24 +428,15 @@ namespace ValheimVehicles.SharedScripts
       }
 
 #if VALHEIM
-      var currentExplosiveAmmo = 0;
-      var currentSolidAmmo = 0;
-
       if (!IsHandheld)
       {
-        // This is an authoritative full recount.
-        // Discard old snapshots and rebuild them from the inventories
-        // we're actually counting.
-        InventorySnapshotData.Clear();
+        Core.RecountAllContainers(
+          IsContainerActiveAndTrackable,
+          GetContainerInventory,
+          CountSolidAmmo,
+          CountExplosiveAmmo);
 
-        foreach (var nearbyContainer in _nearbyContainers)
-        {
-          UpdateAvailableFromInventory(
-            nearbyContainer,
-            ref currentSolidAmmo,
-            ref currentExplosiveAmmo,
-            false);
-        }
+        SyncAmmoFromCore();
       }
       else
       {
@@ -371,15 +455,12 @@ namespace ValheimVehicles.SharedScripts
           yield break;
         }
 
-        currentSolidAmmo +=
-          inventory.CountItems(PrefabItemNameToken.CannonSolidAmmo);
+        var currentSolidAmmo = CountSolidAmmo(inventory);
+        var currentExplosiveAmmo = CountExplosiveAmmo(inventory);
 
-        currentExplosiveAmmo +=
-          inventory.CountItems(PrefabItemNameToken.CannonExplosiveAmmo);
+        Core.SetAmmo(currentSolidAmmo, currentExplosiveAmmo);
+        SyncAmmoFromCore();
       }
-
-      _explosiveAmmo = Math.Max(0, currentExplosiveAmmo);
-      _solidAmmo = Math.Max(0, currentSolidAmmo);
 #endif
 
       yield return null;
@@ -403,85 +484,40 @@ namespace ValheimVehicles.SharedScripts
       }
 
 #if VALHEIM
-      var remainingSolidToRemove = ammoToRemoveSolid;
-      var remainingExplosiveToRemove = ammoToRemoveExplosive;
+      RemoveAndUpdateAmmoTypesValheim(ammoToRemoveSolid, ammoToRemoveExplosive);
+#endif
+    }
+
+#if VALHEIM
+    [ExcludeFromCodeCoverage]
+    private void RemoveAndUpdateAmmoTypesValheim(
+      int ammoToRemoveSolid,
+      int ammoToRemoveExplosive)
+    {
+      int remainingSolidToRemove;
+      int remainingExplosiveToRemove;
 
       if (!IsHandheld)
       {
-        //
-        // Phase 1: remove the requested ammunition.
-        //
-        // We can stop removing once both requests are satisfied.
-        //
-        foreach (var nearbyContainer in _nearbyContainers)
-        {
-          if (nearbyContainer == null) continue;
-          if (!nearbyContainer.isActiveAndEnabled) continue;
+        Core.ConsumeAmmoFromContainers(
+          ammoToRemoveSolid,
+          ammoToRemoveExplosive,
+          IsContainerActiveAndTrackable,
+          GetContainerInventory,
+          CountSolidAmmo,
+          CountExplosiveAmmo,
+          RemoveSolidAmmo,
+          RemoveExplosiveAmmo,
+          out remainingSolidToRemove,
+          out remainingExplosiveToRemove);
 
-          var inventory = nearbyContainer.GetInventory();
-          if (inventory == null) continue;
-
-          if (remainingSolidToRemove > 0)
-          {
-            var localSolidAmmo =
-              inventory.CountItems(
-                PrefabItemNameToken.CannonSolidAmmo);
-
-            if (localSolidAmmo > 0)
-            {
-              var requestedRemoval =
-                Math.Min(
-                  remainingSolidToRemove,
-                  localSolidAmmo);
-
-              ValheimInventoryCompat.RemoveItemWithRemainder(
-                inventory,
-                PrefabItemNameToken.CannonSolidAmmo,
-                requestedRemoval,
-                out var remainder);
-
-              var actuallyRemoved =
-                Math.Max(0, requestedRemoval - remainder);
-
-              remainingSolidToRemove -= actuallyRemoved;
-            }
-          }
-
-          if (remainingExplosiveToRemove > 0)
-          {
-            var localExplosiveAmmo =
-              inventory.CountItems(
-                PrefabItemNameToken.CannonExplosiveAmmo);
-
-            if (localExplosiveAmmo > 0)
-            {
-              var requestedRemoval =
-                Math.Min(
-                  remainingExplosiveToRemove,
-                  localExplosiveAmmo);
-
-              ValheimInventoryCompat.RemoveItemWithRemainder(
-                inventory,
-                PrefabItemNameToken.CannonExplosiveAmmo,
-                requestedRemoval,
-                out var remainder);
-
-              var actuallyRemoved =
-                Math.Max(0, requestedRemoval - remainder);
-
-              remainingExplosiveToRemove -= actuallyRemoved;
-            }
-          }
-
-          if (remainingSolidToRemove <= 0 &&
-              remainingExplosiveToRemove <= 0)
-          {
-            break;
-          }
-        }
+        SyncAmmoFromCore();
       }
       else
       {
+        remainingSolidToRemove = ammoToRemoveSolid;
+        remainingExplosiveToRemove = ammoToRemoveExplosive;
+
         var player = GetComponentInParent<Player>();
 
         if (player == null ||
@@ -499,55 +535,32 @@ namespace ValheimVehicles.SharedScripts
 
         if (remainingSolidToRemove > 0)
         {
-          var localSolidAmmo =
-            inventory.CountItems(
-              PrefabItemNameToken.CannonSolidAmmo);
-
+          var localSolidAmmo = CountSolidAmmo(inventory);
           if (localSolidAmmo > 0)
           {
-            var requestedRemoval =
-              Math.Min(
-                remainingSolidToRemove,
-                localSolidAmmo);
-
-            ValheimInventoryCompat.RemoveItemWithRemainder(
-              inventory,
-              PrefabItemNameToken.CannonSolidAmmo,
-              requestedRemoval,
-              out var remainder);
-
-            var actuallyRemoved =
-              Math.Max(0, requestedRemoval - remainder);
-
+            var requestedRemoval = Math.Min(remainingSolidToRemove, localSolidAmmo);
+            var remainder = RemoveSolidAmmo(inventory, requestedRemoval);
+            var actuallyRemoved = Math.Max(0, requestedRemoval - remainder);
             remainingSolidToRemove -= actuallyRemoved;
           }
         }
 
         if (remainingExplosiveToRemove > 0)
         {
-          var localExplosiveAmmo =
-            inventory.CountItems(
-              PrefabItemNameToken.CannonExplosiveAmmo);
-
+          var localExplosiveAmmo = CountExplosiveAmmo(inventory);
           if (localExplosiveAmmo > 0)
           {
-            var requestedRemoval =
-              Math.Min(
-                remainingExplosiveToRemove,
-                localExplosiveAmmo);
-
-            ValheimInventoryCompat.RemoveItemWithRemainder(
-              inventory,
-              PrefabItemNameToken.CannonExplosiveAmmo,
-              requestedRemoval,
-              out var remainder);
-
-            var actuallyRemoved =
-              Math.Max(0, requestedRemoval - remainder);
-
+            var requestedRemoval = Math.Min(remainingExplosiveToRemove, localExplosiveAmmo);
+            var remainder = RemoveExplosiveAmmo(inventory, requestedRemoval);
+            var actuallyRemoved = Math.Max(0, requestedRemoval - remainder);
             remainingExplosiveToRemove -= actuallyRemoved;
           }
         }
+
+        var currentSolidAmmo = CountSolidAmmo(inventory);
+        var currentExplosiveAmmo = CountExplosiveAmmo(inventory);
+        Core.SetAmmo(currentSolidAmmo, currentExplosiveAmmo);
+        SyncAmmoFromCore();
       }
 
       if (remainingSolidToRemove > 0)
@@ -563,58 +576,8 @@ namespace ValheimVehicles.SharedScripts
           $"Could not remove {remainingExplosiveToRemove} of " +
           $"{ammoToRemoveExplosive} requested explosive ammo.");
       }
-
-      //
-      // Phase 2: authoritative recount.
-      //
-      // Do NOT reuse totals gathered during the removal loop because that
-      // loop intentionally exits as soon as removal is satisfied.
-      //
-      var currentSolidAmmo = 0;
-      var currentExplosiveAmmo = 0;
-
-      if (!IsHandheld)
-      {
-        // Cannon removal suppresses OnContainerChanged(), so rebuild the
-        // snapshots here at the same time we rebuild the cached totals.
-        InventorySnapshotData.Clear();
-
-        foreach (var nearbyContainer in _nearbyContainers)
-        {
-          UpdateAvailableFromInventory(
-            nearbyContainer,
-            ref currentSolidAmmo,
-            ref currentExplosiveAmmo,
-            false);
-        }
-      }
-      else
-      {
-        var player = GetComponentInParent<Player>();
-
-        if (player != null &&
-            !player.IsDead() &&
-            !player.IsTeleporting())
-        {
-          var inventory = player.GetInventory();
-
-          if (inventory != null)
-          {
-            currentSolidAmmo =
-              inventory.CountItems(
-                PrefabItemNameToken.CannonSolidAmmo);
-
-            currentExplosiveAmmo =
-              inventory.CountItems(
-                PrefabItemNameToken.CannonExplosiveAmmo);
-          }
-        }
-      }
-
-      _solidAmmo = Math.Max(0, currentSolidAmmo);
-      _explosiveAmmo = Math.Max(0, currentExplosiveAmmo);
-#endif
     }
+#endif
 
     public int GetAmmoAmountFromCannonballVariant(CannonballVariant variant)
     {
@@ -641,31 +604,41 @@ namespace ValheimVehicles.SharedScripts
     {
       // guards against self triggering of OnContainerChanged when RemoveItem is called.
       _canTriggerChangeUpdate = false;
-      RemoveAndUpdateAmmoTypes(ammoToRemoveSolid, ammoToRemoveExplosive);
-      _canTriggerChangeUpdate = true;
+#if VALHEIM
+      Core.CanTriggerChangeUpdate = false;
+#endif
+      try
+      {
+        RemoveAndUpdateAmmoTypes(ammoToRemoveSolid, ammoToRemoveExplosive);
+      }
+      finally
+      {
+        _canTriggerChangeUpdate = true;
+#if VALHEIM
+        Core.CanTriggerChangeUpdate = true;
+#endif
+      }
     }
-
-    private bool _hasAction;
 
 #if VALHEIM
     /// <summary>
     /// To be called whenever a container that we watch updates.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     private void OnContainerChanged(Container container)
     {
-      if (!isActiveAndEnabled) return;
-      if (!_canTriggerChangeUpdate) return;
-      _queuedInventoryUpdates.Add(container);
-      if (_hasAction)
-      {
-        CancelInvoke(nameof(UpdatePartialRemainingAmmo));
-        _hasAction = false;
-      }
-      if (gameObject.activeInHierarchy)
-      {
-        Invoke(nameof(UpdatePartialRemainingAmmo), 5f);
-        _hasAction = true;
-      }
+      // Guard against Unity fake-null (destroyed AmmoController) before accessing
+      // isActiveAndEnabled or gameObject to prevent NREs inside Inventory.Changed().
+      if (this == null || !isActiveAndEnabled) return;
+      if (container == null || !container.isActiveAndEnabled) return;
+
+      Core.HandleContainerChanged(
+        container,
+        isControllerAliveAndEnabled: true,
+        isContainerAliveAndEnabled: true,
+        isActiveInHierarchy: gameObject != null && gameObject.activeInHierarchy,
+        cancelPendingInvoke: () => CancelInvoke(nameof(UpdatePartialRemainingAmmo)),
+        schedulePendingInvoke: () => Invoke(nameof(UpdatePartialRemainingAmmo), 5f));
     }
 #endif
   }

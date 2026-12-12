@@ -169,8 +169,15 @@ function Invoke-Git {
         [string[]]$GitArgs,
         [switch]$AllowFailure
     )
-    $output = & git -C $script:RepoRoot @GitArgs 2>&1
-    $exitCode = $LASTEXITCODE
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $output = & git -C $script:RepoRoot @GitArgs 2>&1
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $prevEap
+    }
     if (-not $AllowFailure -and $exitCode -ne 0) {
         $msg = ($output | Out-String).Trim()
         throw "git $($GitArgs -join ' ') failed (exit $exitCode): $msg"
@@ -789,8 +796,16 @@ function Invoke-CreatePrMain {
             if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
                 throw "GitHub CLI (gh) is not installed or not in PATH."
             }
-            & gh auth status 2>&1 | Out-Null
-            if ($LASTEXITCODE -ne 0) {
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                & gh auth status 2>&1 | Out-Null
+                $authExit = $LASTEXITCODE
+            }
+            finally {
+                $ErrorActionPreference = $prevEap
+            }
+            if ($authExit -ne 0) {
                 throw "GitHub CLI is not authenticated. Run 'gh auth login' first."
             }
         }
@@ -1002,8 +1017,17 @@ function Invoke-CreatePrMain {
             $existingPr = $null
             if ($opts.Update) {
                 Write-Host "Checking for existing PR on branch '$targetBranch'..." -ForegroundColor Cyan
-                $prJsonRaw = & gh pr view $targetBranch --json "number,body,url" 2>&1
-                if ($LASTEXITCODE -eq 0) {
+                $prevEap = $ErrorActionPreference
+                $ErrorActionPreference = "Continue"
+                try {
+                    # Keep stderr separate from stdout so gh CLI hints/warnings never corrupt JSON output.
+                    $prJsonRaw = & gh pr view $targetBranch --json "number,body,url" 2>$null
+                    $prViewExit = $LASTEXITCODE
+                }
+                finally {
+                    $ErrorActionPreference = $prevEap
+                }
+                if ($prViewExit -eq 0) {
                     $existingPr = ($prJsonRaw | Out-String) | ConvertFrom-Json
                 }
                 else {
@@ -1021,9 +1045,17 @@ function Invoke-CreatePrMain {
 
                 Write-Utf8NoBom -Path $tempBodyFile -Content $updatedBody
                 Write-Host "Updating PR #$($existingPr.number) ($($existingPr.url))..." -ForegroundColor Cyan
-                $editOut = & gh pr edit $existingPr.number --body-file $tempBodyFile 2>&1
-                if ($LASTEXITCODE -ne 0) {
-                    throw "gh pr edit failed with exit code $LASTEXITCODE. Details: $(($editOut | Out-String).Trim())"
+                $prevEap = $ErrorActionPreference
+                $ErrorActionPreference = "Continue"
+                try {
+                    $editOut = & gh pr edit $existingPr.number --body-file $tempBodyFile 2>&1
+                    $editExit = $LASTEXITCODE
+                }
+                finally {
+                    $ErrorActionPreference = $prevEap
+                }
+                if ($editExit -ne 0) {
+                    throw "gh pr edit failed with exit code $editExit. Details: $(($editOut | Out-String).Trim())"
                 }
                 Write-Host "Updated PR #$($existingPr.number): $($existingPr.url)" -ForegroundColor Green
             }
@@ -1062,9 +1094,17 @@ function Invoke-CreatePrMain {
                 }
 
                 Write-Host "Creating PR '$title' ($targetBranch -> $baseBranch)..." -ForegroundColor Cyan
-                $createOut = & gh @ghArgs 2>&1
-                if ($LASTEXITCODE -ne 0) {
-                    throw "gh pr create failed with exit code $LASTEXITCODE. Details: $(($createOut | Out-String).Trim())"
+                $prevEap = $ErrorActionPreference
+                $ErrorActionPreference = "Continue"
+                try {
+                    $createOut = & gh @ghArgs 2>&1
+                    $createExit = $LASTEXITCODE
+                }
+                finally {
+                    $ErrorActionPreference = $prevEap
+                }
+                if ($createExit -ne 0) {
+                    throw "gh pr create failed with exit code $createExit. Details: $(($createOut | Out-String).Trim())"
                 }
                 $createOutStr = ($createOut | Out-String).Trim()
                 if (-not [string]::IsNullOrWhiteSpace($createOutStr)) {
@@ -1075,9 +1115,17 @@ function Invoke-CreatePrMain {
             if ($opts.AutoMerge) {
                 $prRef = if ($null -ne $existingPr) { [string]$existingPr.number } else { $targetBranch }
                 Write-Host "Enabling rebase auto-merge on PR '$prRef'..." -ForegroundColor Cyan
-                $mergeOut = & gh pr merge $prRef --auto --rebase 2>&1
-                if ($LASTEXITCODE -ne 0) {
-                    throw "gh pr merge --auto --rebase failed with exit code $LASTEXITCODE. Details: $(($mergeOut | Out-String).Trim())"
+                $prevEap = $ErrorActionPreference
+                $ErrorActionPreference = "Continue"
+                try {
+                    $mergeOut = & gh pr merge $prRef --auto --rebase 2>&1
+                    $mergeExit = $LASTEXITCODE
+                }
+                finally {
+                    $ErrorActionPreference = $prevEap
+                }
+                if ($mergeExit -ne 0) {
+                    throw "gh pr merge --auto --rebase failed with exit code $mergeExit. Details: $(($mergeOut | Out-String).Trim())"
                 }
                 Write-Host "Rebase auto-merge enabled." -ForegroundColor Green
             }

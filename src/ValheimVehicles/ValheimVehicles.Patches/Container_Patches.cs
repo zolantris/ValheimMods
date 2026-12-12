@@ -16,6 +16,7 @@ public static class Container_Patches
   [HarmonyPostfix]
   public static void Container_OnAwake(Container __instance)
   {
+    if (__instance == null) return;
     ValheimContainerTracker.AddContainer(__instance);
   }
 
@@ -23,6 +24,7 @@ public static class Container_Patches
   [HarmonyPostfix]
   public static void Container_OnDestroyed(Container __instance)
   {
+    if (ReferenceEquals(__instance, null)) return;
     ValheimContainerTracker.RemoveContainer(__instance);
   }
 }
