@@ -276,4 +276,107 @@ public class RailPassingAndFuelAndTimelineTests
     Assert.That(RailMotionTimeline.FormatEta(75f), Is.EqualTo("1m 15s"));
     Assert.That(RailMotionTimeline.FormatEta(125f), Is.EqualTo("2m 05s"));
   }
+
+  [Test]
+  public void ComputeEtaToStationSeconds_IncludesLiveRemainingTimePlusReturnRoute()
+  {
+    var graph = new RailNetworkGraph { MinGuidePolesPerLine = 2, MaxPoleSpacing = 120f };
+    graph.AddOrUpdateStation(new RailStationData("st_a", "Station A", Vector3.zero), out _);
+    graph.AddOrUpdateStation(new RailStationData("st_b", "Station B", new Vector3(100f, 0f, 0f)), out _);
+    graph.AddOrUpdateStation(new RailStationData("st_c", "Station C", new Vector3(200f, 0f, 0f)), out _);
+    graph.AddOrUpdateLine("line_ab", "st_a", "st_b", new[] { new Vector3(33f, 0f, 0f), new Vector3(66f, 0f, 0f) }, out _, out _);
+    graph.AddOrUpdateLine("line_bc", "st_b", "st_c", new[] { new Vector3(133f, 0f, 0f), new Vector3(166f, 0f, 0f) }, out _, out _);
+
+    var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+    var car = new RailCarState
+    {
+      CarId = "car_return",
+      CurrentStationId = "st_a",
+      ItineraryStationIds = new List<string> { "st_a", "st_b" },
+      CurrentLegIndex = 0
+    };
+
+    // Null / empty guards
+    Assert.That(RailMotionTimeline.ComputeEtaToStationSeconds(null, "st_a", graph, t0, 10f, 5f), Is.EqualTo(0f));
+    Assert.That(RailMotionTimeline.ComputeEtaToStationSeconds(car, "", graph, t0, 10f, 5f), Is.EqualTo(0f));
+
+    // Docked at st_a: ETA to st_a is 0, ETA to st_b is ~10s, null graph -> 0
+    Assert.That(RailMotionTimeline.ComputeEtaToStationSeconds(car, "st_a", graph, t0, 10f, 5f), Is.EqualTo(0f));
+    Assert.That(RailMotionTimeline.ComputeEtaToStationSeconds(car, "st_b", graph, t0, 10f, 5f), Is.EqualTo(10f).Within(0.5f));
+    Assert.That(RailMotionTimeline.ComputeEtaToStationSeconds(car, "st_b", null, t0, 10f, 5f), Is.EqualTo(0f));
+
+    // Start moving A -> B (100m at 10 m/s = 10s). After 4s, 6s left to reach B.
+    RailMotionTimeline.StartLeg(car, "line_ab", RailTravelDirection.Forward, 100f, 10f, t0, isAutoDispatch: true);
+    var t4 = t0 + TimeSpan.FromSeconds(4).Ticks;
+
+    // ETA to B (its destination) = 6s
+    Assert.That(RailMotionTimeline.ComputeEtaToStationSeconds(car, "st_b", graph, t4, 10f, 5f), Is.EqualTo(6f).Within(0.1f));
+
+    // ETA to A (return from B -> A) = 6s remaining + 5s dwell + 10s (B -> A) = 21s
+    Assert.That(RailMotionTimeline.ComputeEtaToStationSeconds(car, "st_a", graph, t4, 10f, 5f), Is.EqualTo(21f).Within(0.5f));
+
+    // ETA to C (continue from B -> C) = 6s remaining + 5s dwell + 10s (B -> C) = 21s
+    Assert.That(RailMotionTimeline.ComputeEtaToStationSeconds(car, "st_c", graph, t4, 10f, 5f), Is.EqualTo(21f).Within(0.5f));
+
+    // After another 2s (t6), ETA to A decreases live by 2s (to 19s)
+    var t6 = t0 + TimeSpan.FromSeconds(6).Ticks;
+    Assert.That(RailMotionTimeline.ComputeEtaToStationSeconds(car, "st_a", graph, t6, 10f, 5f), Is.EqualTo(19f).Within(0.5f));
+
+    // Null graph while moving -> falls back to remainingToDest
+    Assert.That(RailMotionTimeline.ComputeEtaToStationSeconds(car, "st_a", null, t4, 0f, 5f), Is.EqualTo(6f).Within(0.1f));
+  }
+
+  [Test]
+  public void DispatchCarToStation_RefusesSameStationAndDuplicateInFlightDispatchWithoutBillingEitr()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.MinGuidePolesPerLine = 2;
+    sim.Graph.MaxPoleSpacing = 120f;
+    sim.Graph.AddOrUpdateStation(new RailStationData("st_a", "Station A", Vector3.zero, powerNetworkId: "pwr_1"), out _);
+    sim.Graph.AddOrUpdateStation(new RailStationData("st_b", "Station B", new Vector3(100f, 0f, 0f)), out _);
+    sim.Graph.AddOrUpdateLine("line_ab", "st_a", "st_b", new[] { new Vector3(33f, 0f, 0f), new Vector3(66f, 0f, 0f) }, out _, out _);
+
+    var car = sim.RegisterOrUpdateCar(new RailCarState
+    {
+      CarId = "car_1",
+      Name = "Car 1",
+      CurrentStationId = "st_a",
+      Status = RailCarStatus.Docked,
+      OnboardEitr = 0f,
+      OnboardEitrCapacity = 500f
+    });
+
+    var fuelCfg = RailFuelConfig.Default;
+
+    var stationEitr = 500f;
+    var consumeCalls = 0;
+    float GetEnergy(string _) => stationEitr;
+    void ConsumeEnergy(string _, float amt)
+    {
+      consumeCalls++;
+      stationEitr -= amt;
+    }
+
+    var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+
+    // 1. Sending to same station while already docked there -> refused, 0 Eitr billed
+    var sameOk = sim.DispatchCarToStation("car_1", "st_a", t0, true, 10f, 5f, in fuelCfg, out _, out var sameErr, GetEnergy, ConsumeEnergy);
+    Assert.That(sameOk, Is.False);
+    Assert.That(sameErr, Does.Contain("already at the destination"));
+    Assert.That(consumeCalls, Is.EqualTo(0));
+    Assert.That(stationEitr, Is.EqualTo(500f));
+
+    // 2. Valid dispatch A -> B bills Eitr once
+    var firstOk = sim.DispatchCarToStation("car_1", "st_b", t0, true, 10f, 5f, in fuelCfg, out _, out _, GetEnergy, ConsumeEnergy);
+    Assert.That(firstOk, Is.True);
+    Assert.That(consumeCalls, Is.EqualTo(1));
+    var eitrAfterFirst = stationEitr;
+
+    // 3. Duplicate dispatch to B while already en route to B -> refused, no additional Eitr billed
+    var dupOk = sim.DispatchCarToStation("car_1", "st_b", t0 + TimeSpan.FromSeconds(2).Ticks, true, 10f, 5f, in fuelCfg, out _, out var dupErr, GetEnergy, ConsumeEnergy);
+    Assert.That(dupOk, Is.False);
+    Assert.That(dupErr, Does.Contain("already en route"));
+    Assert.That(consumeCalls, Is.EqualTo(1));
+    Assert.That(stationEitr, Is.EqualTo(eitrAfterFirst));
+  }
 }

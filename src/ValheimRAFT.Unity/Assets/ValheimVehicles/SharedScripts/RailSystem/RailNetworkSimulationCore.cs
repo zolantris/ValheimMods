@@ -738,6 +738,20 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
+      if (car.Status == RailCarStatus.Moving &&
+          string.Equals(RailMotionTimeline.GetDestinationStationId(car), targetStationId, StringComparison.Ordinal))
+      {
+        error = "Rail car is already en route to that destination.";
+        return false;
+      }
+
+      if (car.Status != RailCarStatus.Moving &&
+          string.Equals(originStationId, targetStationId, StringComparison.Ordinal))
+      {
+        error = "Rail car is already at the destination station.";
+        return false;
+      }
+
       if (!CanCarAccessStation(car, targetStationId))
       {
         error = "Target station belongs to a different Rail Network. Subscribe this Rail Controller to that network first.";

@@ -61,13 +61,15 @@ public class RailUIPanel : MonoBehaviour
   {
     public readonly Text Label;
     public readonly string CarId;
+    public readonly string? TargetStationId;
     public readonly string Prefix;
     public readonly string Suffix;
 
-    public LiveEtaBinding(Text label, string carId, string prefix, string suffix)
+    public LiveEtaBinding(Text label, string carId, string? targetStationId, string prefix, string suffix)
     {
       Label = label;
       CarId = carId;
+      TargetStationId = targetStationId;
       Prefix = prefix;
       Suffix = suffix;
     }
@@ -219,6 +221,7 @@ public class RailUIPanel : MonoBehaviour
     var controller = RailNetworkController.Instance;
     if (controller == null) return;
     var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : DateTime.UtcNow.Ticks;
+    var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
     var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
     var graph = controller.Simulation.Graph;
 
@@ -234,7 +237,9 @@ public class RailUIPanel : MonoBehaviour
         continue;
       }
 
-      var remaining = RailMotionTimeline.ComputeRemainingTripSeconds(car, graph, nowTicks, dwell);
+      var remaining = !string.IsNullOrEmpty(binding.TargetStationId)
+        ? RailMotionTimeline.ComputeEtaToStationSeconds(car, binding.TargetStationId, graph, nowTicks, speed, dwell)
+        : RailMotionTimeline.ComputeRemainingTripSeconds(car, graph, nowTicks, dwell);
       var etaText = RailMotionTimeline.FormatEta(remaining);
       binding.Label.text = $"{binding.Prefix}{etaText}{binding.Suffix}";
     }
@@ -519,21 +524,24 @@ public class RailUIPanel : MonoBehaviour
         if (car.Status == RailCarStatus.Moving)
         {
           var destId = RailMotionTimeline.GetDestinationStationId(car);
+          var isHeadingHere = string.Equals(destId, station.StationId, StringComparison.Ordinal);
           var destName = !string.IsNullOrEmpty(destId) && graph.TryGetStation(destId, out var destSt) && destSt != null
             ? destSt.Name
             : (string.IsNullOrEmpty(destId) ? "Destination" : destId);
-          var remaining = RailMotionTimeline.ComputeRemainingTripSeconds(car, graph, nowTicks, dwell);
+          var remaining = RailMotionTimeline.ComputeEtaToStationSeconds(car, station.StationId, graph, nowTicks, speed, dwell);
           var etaText = RailMotionTimeline.FormatEta(remaining);
-          var prefix = $"• {car.Name} [Moving -> {destName}] — ETA: ";
+          var prefix = isHeadingHere
+            ? $"• {car.Name} [Moving -> Here] — ETA: "
+            : $"• {car.Name} [Moving -> {destName}] — ETA to Here: ";
           var suffix = $" | {eitrText}";
           var movingLabel = CreateLabel(_contentRoot, $"{prefix}{etaText}{suffix}", 14, TextAnchor.MiddleLeft, Color.cyan);
-          _liveEtaBindings.Add(new LiveEtaBinding(movingLabel, car.CarId, prefix, suffix));
+          _liveEtaBindings.Add(new LiveEtaBinding(movingLabel, car.CarId, station.StationId, prefix, suffix));
           continue;
         }
 
         if (isHere)
         {
-          CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — At this station | {eitrText}", 14, TextAnchor.MiddleLeft, new Color(0.55f, 1f, 0.65f, 1f));
+          CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — Here ({carStationName}) | {eitrText}", 14, TextAnchor.MiddleLeft, new Color(0.55f, 1f, 0.65f, 1f));
           continue;
         }
 
@@ -959,7 +967,7 @@ public class RailUIPanel : MonoBehaviour
       var etaText = RailMotionTimeline.FormatEta(remaining);
       var prefix = $"En Route -> {destName}  |  ETA: ";
       var etaLbl = CreateLabel(_contentRoot, $"{prefix}{etaText}", 15, TextAnchor.MiddleLeft, new Color(0.55f, 1f, 0.65f, 1f), bold: true);
-      _liveEtaBindings.Add(new LiveEtaBinding(etaLbl, car.CarId, prefix, string.Empty));
+      _liveEtaBindings.Add(new LiveEtaBinding(etaLbl, car.CarId, null, prefix, string.Empty));
     }
     var eitrDisplay = car.OnboardStorageCapacity > 0f
       ? $"Eitr: {car.TotalAvailableEitr:F1}/{car.TotalEitrCapacity:F0} (Storage: {car.OnboardStorageEitr:F1}/{car.OnboardStorageCapacity:F0})"
@@ -1083,13 +1091,41 @@ public class RailUIPanel : MonoBehaviour
       var destName = target.Name;
       RegisterFocusable(CreateButton(row, "Local", () =>
       {
-        RailSystemRPC.RequestDispatch(car.CarId, destId, isAutoDispatch: false);
-        SetStatus($"Local dispatch to {destName}.");
+        if (ZNet.instance != null && ZNet.instance.IsServer())
+        {
+          if (!controller.Server_DispatchCar(car.CarId, destId, isAutoDispatch: false, out var err))
+          {
+            SetStatus(err);
+          }
+          else
+          {
+            SetStatus($"Local dispatch to {destName}.");
+          }
+        }
+        else
+        {
+          RailSystemRPC.RequestDispatch(car.CarId, destId, isAutoDispatch: false);
+          SetStatus($"Local dispatch to {destName}.");
+        }
       }, 72f));
       RegisterFocusable(CreateButton(row, "Auto (Eitr)", () =>
       {
-        RailSystemRPC.RequestDispatch(car.CarId, destId, isAutoDispatch: true);
-        SetStatus($"Auto Eitr dispatch to {destName}.");
+        if (ZNet.instance != null && ZNet.instance.IsServer())
+        {
+          if (!controller.Server_DispatchCar(car.CarId, destId, isAutoDispatch: true, out var err))
+          {
+            SetStatus(err);
+          }
+          else
+          {
+            SetStatus($"Auto Eitr dispatch to {destName}.");
+          }
+        }
+        else
+        {
+          RailSystemRPC.RequestDispatch(car.CarId, destId, isAutoDispatch: true);
+          SetStatus($"Auto Eitr dispatch to {destName}.");
+        }
       }, 95f));
     }
 

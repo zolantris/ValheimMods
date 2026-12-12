@@ -154,6 +154,63 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     }
 
     /// <summary>
+    /// Computes the live ETA in seconds for <paramref name="car"/> to reach <paramref name="targetStationId"/>.
+    /// When the car is already moving toward another station, this returns the live remaining time
+    /// to finish its current trip plus dwell and the shortest route from that destination to
+    /// <paramref name="targetStationId"/>.
+    /// </summary>
+    public static float ComputeEtaToStationSeconds(
+      RailCarState? car,
+      string? targetStationId,
+      RailNetworkGraph? graph,
+      long currentTicks,
+      float speed,
+      float dwellSeconds = 0f)
+    {
+      if (car == null || string.IsNullOrEmpty(targetStationId)) return 0f;
+
+      var effectiveSpeed = speed > 0f ? speed : (car.Speed > 0f ? car.Speed : 12f);
+      var clampedDwell = Mathf.Max(0f, dwellSeconds);
+
+      if (car.Status == RailCarStatus.Moving)
+      {
+        var remainingToDest = ComputeRemainingTripSeconds(car, graph, currentTicks, clampedDwell);
+        var destId = GetDestinationStationId(car);
+        if (string.IsNullOrEmpty(destId) || string.Equals(destId, targetStationId, StringComparison.Ordinal))
+        {
+          return remainingToDest;
+        }
+
+        if (graph != null)
+        {
+          var returnItinerary = graph.FindShortestTimeItinerary(destId, targetStationId, effectiveSpeed, clampedDwell);
+          if (returnItinerary.IsValid && returnItinerary.Legs.Count > 0)
+          {
+            return remainingToDest + clampedDwell + returnItinerary.TotalEstimatedSeconds;
+          }
+        }
+
+        return remainingToDest;
+      }
+
+      if (string.Equals(car.CurrentStationId, targetStationId, StringComparison.Ordinal))
+      {
+        return 0f;
+      }
+
+      if (graph != null && !string.IsNullOrEmpty(car.CurrentStationId))
+      {
+        var itinerary = graph.FindShortestTimeItinerary(car.CurrentStationId, targetStationId, effectiveSpeed, clampedDwell);
+        if (itinerary.IsValid)
+        {
+          return itinerary.TotalEstimatedSeconds;
+        }
+      }
+
+      return 0f;
+    }
+
+    /// <summary>
     /// Formats a remaining ETA in seconds into a concise human-readable countdown string.
     /// </summary>
     public static string FormatEta(float remainingSeconds)
