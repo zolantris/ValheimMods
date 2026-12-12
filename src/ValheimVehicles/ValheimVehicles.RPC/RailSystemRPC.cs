@@ -1,0 +1,270 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+using UnityEngine;
+using ValheimVehicles.Integrations.RailSystem;
+using ValheimVehicles.SharedScripts.RailSystem;
+using Zolantris.Shared;
+
+namespace ValheimVehicles.RPC;
+
+public enum RailControlAction
+{
+  Stop = 0,
+  Resume = 1,
+  ContinueNext = 2
+}
+
+public static class RailSystemRPC
+{
+  private static RPCEntity _syncSnapshotRpc = null!;
+  private static RPCEntity _requestFullSyncRpc = null!;
+  private static RPCEntity _requestDispatchRpc = null!;
+  private static RPCEntity _requestControlRpc = null!;
+  private static RPCEntity _requestAddOrUpdateLineRpc = null!;
+  private static RPCEntity _requestRemoveLineRpc = null!;
+  private static RPCEntity _requestRenameStationRpc = null!;
+  private static RPCEntity _requestAddWoodFuelRpc = null!;
+  private static RPCEntity _requestRegisterCarRpc = null!;
+  private static RPCEntity _requestDockCarRpc = null!;
+
+  public static void RegisterAll()
+  {
+    _syncSnapshotRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_SyncSnapshot), RPC_Rail_SyncSnapshot);
+    _requestFullSyncRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestFullSync), RPC_Rail_RequestFullSync);
+    _requestDispatchRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestDispatch), RPC_Rail_RequestDispatch);
+    _requestControlRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestControl), RPC_Rail_RequestControl);
+    _requestAddOrUpdateLineRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestAddOrUpdateLine), RPC_Rail_RequestAddOrUpdateLine);
+    _requestRemoveLineRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRemoveLine), RPC_Rail_RequestRemoveLine);
+    _requestRenameStationRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRenameStation), RPC_Rail_RequestRenameStation);
+    _requestAddWoodFuelRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestAddWoodFuel), RPC_Rail_RequestAddWoodFuel);
+    _requestRegisterCarRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRegisterCar), RPC_Rail_RequestRegisterCar);
+    _requestDockCarRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestDockCarToStation), RPC_Rail_RequestDockCarToStation);
+  }
+
+  public static void BroadcastSnapshot(RailNetworkSnapshot snapshot, long targetPeer = ZRoutedRpc.Everybody)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    var json = JsonConvert.SerializeObject(snapshot);
+    var pkg = new ZPackage();
+    pkg.Write(json);
+    _syncSnapshotRpc.Send(targetPeer, pkg);
+  }
+
+  public static void RequestFullSync()
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    _requestFullSyncRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), new ZPackage());
+  }
+
+  public static void RequestDispatch(string carId, string targetStationId, bool isAutoDispatch)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(carId ?? string.Empty);
+    pkg.Write(targetStationId ?? string.Empty);
+    pkg.Write(isAutoDispatch);
+    _requestDispatchRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestControl(string carId, RailControlAction action)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(carId ?? string.Empty);
+    pkg.Write((int)action);
+    _requestControlRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestAddOrUpdateLine(string lineId, string stationAId, string stationBId, IReadOnlyList<Vector3> guidePoles, string colorHex = "")
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(lineId ?? string.Empty);
+    pkg.Write(stationAId ?? string.Empty);
+    pkg.Write(stationBId ?? string.Empty);
+    pkg.Write(colorHex ?? string.Empty);
+    pkg.Write(guidePoles?.Count ?? 0);
+    if (guidePoles != null)
+    {
+      for (var i = 0; i < guidePoles.Count; i++)
+      {
+        pkg.Write(guidePoles[i]);
+      }
+    }
+    _requestAddOrUpdateLineRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestRemoveLine(string lineId)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(lineId ?? string.Empty);
+    _requestRemoveLineRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestRenameStation(string stationId, string newName)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(stationId ?? string.Empty);
+    pkg.Write(newName ?? string.Empty);
+    _requestRenameStationRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestAddWoodFuel(string carId, string itemPrefabName, int count)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(carId ?? string.Empty);
+    pkg.Write(itemPrefabName ?? string.Empty);
+    pkg.Write(count);
+    _requestAddWoodFuelRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestRegisterCar(RailCarState car)
+  {
+    if (car == null || ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(JsonConvert.SerializeObject(car));
+    _requestRegisterCarRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestDockCarToStation(string carId, string stationId)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(carId ?? string.Empty);
+    pkg.Write(stationId ?? string.Empty);
+    _requestDockCarRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  private static IEnumerator RPC_Rail_SyncSnapshot(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance != null && ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var json = pkg.ReadString();
+    if (string.IsNullOrEmpty(json)) yield break;
+
+    try
+    {
+      var snapshot = JsonConvert.DeserializeObject<RailNetworkSnapshot>(json);
+      RailNetworkController.EnsureInstance()?.Client_ApplySnapshot(snapshot);
+    }
+    catch (Exception e)
+    {
+      LoggerProvider.LogError($"[RailSystemRPC] Failed to deserialize rail snapshot: {e}");
+    }
+  }
+
+  private static IEnumerator RPC_Rail_RequestFullSync(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    var controller = RailNetworkController.EnsureInstance();
+    if (controller == null) yield break;
+    BroadcastSnapshot(controller.Simulation.ExportSnapshot(), sender);
+  }
+
+  private static IEnumerator RPC_Rail_RequestDispatch(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var carId = pkg.ReadString();
+    var targetStationId = pkg.ReadString();
+    var isAutoDispatch = pkg.ReadBool();
+
+    var controller = RailNetworkController.EnsureInstance();
+    if (controller == null) yield break;
+    controller.Server_DispatchCar(carId, targetStationId, isAutoDispatch, out _);
+  }
+
+  private static IEnumerator RPC_Rail_RequestControl(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var carId = pkg.ReadString();
+    var action = (RailControlAction)pkg.ReadInt();
+
+    var controller = RailNetworkController.EnsureInstance();
+    if (controller == null) yield break;
+    controller.Server_HandleControlAction(carId, action, out _);
+  }
+
+  private static IEnumerator RPC_Rail_RequestAddOrUpdateLine(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var lineId = pkg.ReadString();
+    var stationAId = pkg.ReadString();
+    var stationBId = pkg.ReadString();
+    var colorHex = pkg.ReadString();
+    var poleCount = pkg.ReadInt();
+    var poles = new List<Vector3>(Mathf.Max(0, poleCount));
+    for (var i = 0; i < poleCount; i++)
+    {
+      poles.Add(pkg.ReadVector3());
+    }
+
+    var controller = RailNetworkController.EnsureInstance();
+    if (controller == null) yield break;
+    controller.Server_AddOrUpdateLine(lineId, stationAId, stationBId, poles, out _, colorHex);
+  }
+
+  private static IEnumerator RPC_Rail_RequestRemoveLine(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var lineId = pkg.ReadString();
+    RailNetworkController.EnsureInstance()?.Server_RemoveLine(lineId);
+  }
+
+  private static IEnumerator RPC_Rail_RequestRenameStation(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var stationId = pkg.ReadString();
+    var newName = pkg.ReadString();
+    RailNetworkController.EnsureInstance()?.Server_RenameStation(stationId, newName);
+  }
+
+  private static IEnumerator RPC_Rail_RequestAddWoodFuel(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var carId = pkg.ReadString();
+    var itemPrefabName = pkg.ReadString();
+    var count = pkg.ReadInt();
+    RailNetworkController.EnsureInstance()?.Server_AddWoodFuel(carId, itemPrefabName, count);
+  }
+
+  private static IEnumerator RPC_Rail_RequestRegisterCar(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var json = pkg.ReadString();
+    if (string.IsNullOrEmpty(json)) yield break;
+
+    try
+    {
+      var car = JsonConvert.DeserializeObject<RailCarState>(json);
+      if (car != null)
+      {
+        RailNetworkController.EnsureInstance()?.Server_RegisterCar(car);
+      }
+    }
+    catch (Exception e)
+    {
+      LoggerProvider.LogError($"[RailSystemRPC] Failed to deserialize rail car registration: {e}");
+    }
+  }
+
+  private static IEnumerator RPC_Rail_RequestDockCarToStation(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var carId = pkg.ReadString();
+    var stationId = pkg.ReadString();
+    RailNetworkController.EnsureInstance()?.Server_DockCarToStation(carId, stationId);
+  }
+}

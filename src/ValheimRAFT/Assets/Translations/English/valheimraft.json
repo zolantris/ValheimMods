@@ -384,5 +384,13 @@
   "valheim_vehicles_buildmode_disabled": "Disabled Mode",
   "valheim_vehicles_buildmode_disabled_desc": "This disables build mode. Players will not be able to place or remove any pieces on the current vehicle while it's in this state.",
   "valheim_vehicles_buildmode_unable_to_place_piece_message": "Unable to place piece in Vehicle BuildMode: Disabled. Swap to vehicle build mode that supports this.",
-  "valheim_vehicles_buildmode_unable_to_remove_piece_message": "Unable to remove piece in Build Mode: Disabled. Swap to vehicle build mode that supports this."
+  "valheim_vehicles_buildmode_unable_to_remove_piece_message": "Unable to remove piece in Build Mode: Disabled. Swap to vehicle build mode that supports this.",
+  "valheim_vehicles_rail_station": "Rail Station",
+  "valheim_vehicles_rail_station_desc": "Terminal dock for the Eitr Rail network. Connects lines via Guide Poles, spawns buildable Rail Platforms, and charges docked rail cars from linked Eitr power networks.",
+  "valheim_vehicles_rail_guide_pole": "Rail Guide Pole",
+  "valheim_vehicles_rail_guide_pole_desc": "Waypoint pylon that defines the bi-directional guideway path between two Rail Stations.",
+  "valheim_vehicles_rail_controller": "Rail Controller",
+  "valheim_vehicles_rail_controller_desc": "Onboard console for controlling a Rail Platform while riding. Supports Stop, Continue, destination routing, and local wood fuel.",
+  "valheim_vehicles_rail_platform": "Rail Platform",
+  "valheim_vehicles_rail_platform_desc": "Customizable kinematic rail vehicle chassis that glides along Eitr Rail guideways."
 }

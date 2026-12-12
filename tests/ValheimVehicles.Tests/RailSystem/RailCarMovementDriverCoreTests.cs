@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using ValheimVehicles.SharedScripts.RailSystem;
+
+namespace ValheimVehicles.Tests.RailSystem;
+
+[TestFixture]
+public class RailCarMovementDriverCoreTests
+{
+  [Test]
+  public void TryStep_EvaluatesDockedMovingPassingAndYawSmoothing()
+  {
+    var graph = new RailNetworkGraph { MinGuidePolesPerLine = 2, MaxPoleSpacing = 120f, SplineSubdivisions = 1 };
+    var pA = new Vector3(0f, 0f, 0f);
+    var pB = new Vector3(100f, 0f, 100f);
+    graph.AddOrUpdateStation(new RailStationData("a", "Station A", pA, dockYawDegrees: 90f), out _);
+    graph.AddOrUpdateStation(new RailStationData("b", "Station B", pB, dockYawDegrees: 0f), out _);
+    graph.AddOrUpdateLine("l_ab", "a", "b", new[] { new Vector3(50f, 0f, 0f), new Vector3(100f, 0f, 50f) }, out var line, out _);
+
+    var driver = new RailCarMovementDriverCore();
+    var car = new RailCarState
+    {
+      CarId = "car1",
+      CurrentStationId = "a",
+      Status = RailCarStatus.Docked,
+      CarBoundsHeight = 4f
+    };
+
+    var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+
+    // Docked pose uses station dock transform
+    Assert.That(driver.TryStep(car, graph, t0, 0.02f, null, 40f, 6f, 90f, out var docked), Is.True);
+    Assert.That(docked.Position, Is.EqualTo(pA));
+    Assert.That(docked.YawDegrees, Is.EqualTo(90f).Within(0.01f));
+    Assert.That(driver.CurrentYawDegrees, Is.EqualTo(90f).Within(0.01f));
+
+    // Start moving along line
+    RailMotionTimeline.StartLeg(car, "l_ab", RailTravelDirection.Forward, line!.CachedArcLength, speed: 10f, startTicks: t0, isAutoDispatch: true);
+    var t5 = t0 + TimeSpan.FromSeconds(5).Ticks; // 50m along first segment (+X, yaw=90)
+
+    // Add oncoming car right at 50m canonical to trigger passing clearance
+    var oncoming = new RailCarPassingSnapshot
+    {
+      CarId = "car2",
+      LineId = "l_ab",
+      Direction = RailTravelDirection.Reverse,
+      ProgressDistance = line.CachedArcLength - 50f,
+      LineLength = line.CachedArcLength,
+      CarBoundsHeight = 5f,
+      IsActiveOnLine = true
+    };
+
+    Assert.That(driver.TryStep(car, graph, t5, 0.1f, new[] { oncoming }, 40f, 6f, 90f, out var mid), Is.True);
+    Assert.That(mid.Position.x, Is.EqualTo(50f).Within(0.5f));
+    Assert.That(mid.VerticalOffset, Is.EqualTo(11f).Within(0.2f)); // max(4,5) + 6
+    Assert.That(mid.Position.y, Is.EqualTo(11f).Within(0.2f));
+    Assert.That(mid.HasArrivedAtLegEnd, Is.False);
+
+    // Step again on cached spline after turning corner -> smooth yaw transition
+    var t15 = t0 + TimeSpan.FromSeconds(15).Ticks; // well into +Z segment (yaw=0)
+    Assert.That(driver.TryStep(car, graph, t15, 0.1f, null, 40f, 6f, 90f, out var turning), Is.True);
+    // Max 9 degrees per 0.1s step from 90 -> 81
+    Assert.That(turning.YawDegrees, Is.LessThan(90f));
+    Assert.That(turning.YawDegrees, Is.GreaterThan(0f));
+
+    // Reset cache + instant-snap yaw when not initialized + invalid cases
+    driver.ResetCache();
+    Assert.That(driver.TryStep(car, graph, t15, 0f, null, 40f, 6f, 0f, out var snapped), Is.True);
+    Assert.That(snapped.YawDegrees, Is.EqualTo(0f).Within(0.5f));
+    Assert.That(driver.TryStep(null!, graph, t0, 0.1f, null, 40f, 6f, 90f, out _), Is.False);
+    car.Status = RailCarStatus.Docked;
+    car.ActiveLineId = "";
+    car.CurrentStationId = "missing";
+    Assert.That(driver.TryStep(car, graph, t0, 0.1f, null, 40f, 6f, 90f, out _), Is.False);
+    car.Status = RailCarStatus.Moving;
+    car.ActiveLineId = "missing_line";
+    Assert.That(driver.TryStep(car, graph, t0, 0.1f, null, 40f, 6f, 90f, out _), Is.False);
+  }
+}

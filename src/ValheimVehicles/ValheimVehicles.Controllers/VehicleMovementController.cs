@@ -991,6 +991,19 @@ using Zolantris.Shared;
         SyncVehicleCreativeDependentItems();
         return;
       }
+
+      // Rail vehicles are driven deterministically by time-based spline interpolation
+      // (RailCarMovementDriver) and bypass all vehicle buoyancy/wheel/wind physics.
+      if (Manager.IsRailVehicle)
+      {
+        if (m_body != null && !m_body.isKinematic)
+        {
+          m_body.isKinematic = true;
+          m_body.linearVelocity = Vector3.zero;
+          m_body.angularVelocity = Vector3.zero;
+        }
+        return;
+      }
       // Block all physics while a far-zone teleport is in progress.
       // The ZDO value is synced to all clients via RPC_SetIsTeleporting so
       // every client sees the same frozen state. Without this guard the

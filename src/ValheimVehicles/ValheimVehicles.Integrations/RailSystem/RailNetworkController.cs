@@ -1,0 +1,407 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Newtonsoft.Json;
+using UnityEngine;
+using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Integrations.PowerSystem;
+using ValheimVehicles.RPC;
+using ValheimVehicles.SharedScripts.RailSystem;
+using ValheimVehicles.UI;
+using Zolantris.Shared;
+
+namespace ValheimVehicles.Integrations.RailSystem;
+
+/// <summary>
+/// Server-authoritative controller for the Eitr Rail Network.
+/// Mirrors PowerNetworkControllerIntegration: ticks in Update() (never FixedUpdate),
+/// integrates with PowerSystemClusterManager to charge docked rail cars from Eitr power
+/// networks, and broadcasts infrequent state snapshots over RailSystemRPC.
+/// </summary>
+public class RailNetworkController : MonoBehaviour
+{
+  public static RailNetworkController? Instance { get; private set; }
+
+  public RailNetworkSimulationCore Simulation { get; } = new();
+  public event Action? OnNetworkChanged;
+
+  private readonly Dictionary<string, ZDOID> _carZdoIds = new(StringComparer.Ordinal);
+  private readonly RailCarMovementDriverCore _unloadedPoseEvaluator = new();
+  private float _nextServerTick;
+  private float _nextUnloadedZdoSync;
+  private float _lastTickTime;
+  private string _loadedWorldKey = string.Empty;
+  private const float ServerTickInterval = 0.25f;
+
+  public static RailNetworkController? EnsureInstance()
+  {
+    if (Instance != null) return Instance;
+    var go = new GameObject("ValheimVehicles_RailNetworkController");
+    DontDestroyOnLoad(go);
+    Instance = go.AddComponent<RailNetworkController>();
+    go.AddComponent<RailVisualPolePool>();
+    go.AddComponent<RailMapPinController>();
+    go.AddComponent<RailUIPanel>();
+    return Instance;
+  }
+
+  private void Awake()
+  {
+    if (Instance != null && Instance != this)
+    {
+      Destroy(gameObject);
+      return;
+    }
+    Instance = this;
+    ApplyConfigToGraph();
+  }
+
+  private void OnDestroy()
+  {
+    if (Instance == this)
+    {
+      Instance = null;
+    }
+  }
+
+  public void ApplyConfigToGraph()
+  {
+    Simulation.Graph.MinGuidePolesPerLine = RailConfig.MinGuidePolesPerLine?.Value ?? 2;
+    Simulation.Graph.MaxPoleSpacing = RailConfig.MaxPoleSpacing?.Value ?? 120f;
+  }
+
+  public void RegisterCarZdo(string carId, ZDOID zdoId)
+  {
+    if (string.IsNullOrEmpty(carId) || zdoId.IsNone()) return;
+    _carZdoIds[carId] = zdoId;
+  }
+
+  private void Update()
+  {
+    if (ZNet.instance == null) return;
+    if (!ZNet.instance.IsServer()) return;
+
+    if (Time.time < _nextServerTick) return;
+    var now = Time.time;
+    var dt = _lastTickTime > 0f ? Mathf.Clamp(now - _lastTickTime, 0f, 5f) : ServerTickInterval;
+    _lastTickTime = now;
+    _nextServerTick = now + ServerTickInterval;
+
+    ApplyConfigToGraph();
+    var ticks = ZNet.instance.GetTime().Ticks;
+    var fuelConfig = RailConfig.GetFuelConfig();
+    var defaultSpeed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
+    var dwellSeconds = RailConfig.StationDwellSeconds?.Value ?? 5f;
+
+    var changed = Simulation.ServerStep(
+      ticks,
+      dt,
+      defaultSpeed,
+      dwellSeconds,
+      in fuelConfig,
+      GetAvailablePowerNetworkEnergy,
+      ConsumePowerNetworkEnergy);
+
+    if (changed || Simulation.IsDirty)
+    {
+      Simulation.IsDirty = false;
+      BroadcastAndNotify();
+    }
+
+    var zdoSyncInterval = RailConfig.UnloadedZoneSyncIntervalSeconds?.Value ?? 4f;
+    if (now >= _nextUnloadedZdoSync)
+    {
+      _nextUnloadedZdoSync = now + Mathf.Max(1f, zdoSyncInterval);
+      Server_UpdateUnloadedCarZdoPositions(ticks);
+    }
+  }
+
+  public void Client_ApplySnapshot(RailNetworkSnapshot? snapshot)
+  {
+    ApplyConfigToGraph();
+    Simulation.ImportSnapshot(snapshot);
+    OnNetworkChanged?.Invoke();
+  }
+
+  public bool Server_RegisterStation(RailStationData station, out string error)
+  {
+    ApplyConfigToGraph();
+    if (!Simulation.Graph.AddOrUpdateStation(station, out error)) return false;
+    BroadcastAndNotify();
+    return true;
+  }
+
+  public void Server_RemoveStation(string stationId)
+  {
+    if (Simulation.Graph.RemoveStation(stationId))
+    {
+      BroadcastAndNotify();
+    }
+  }
+
+  public void Server_RenameStation(string stationId, string newName)
+  {
+    if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
+    station.Name = string.IsNullOrWhiteSpace(newName) ? station.StationId : newName.Trim();
+    BroadcastAndNotify();
+  }
+
+  public bool Server_AddOrUpdateLine(
+    string lineId,
+    string stationAId,
+    string stationBId,
+    IReadOnlyList<Vector3> guidePoles,
+    out string error,
+    string? colorHex = null)
+  {
+    ApplyConfigToGraph();
+    if (!Simulation.Graph.AddOrUpdateLine(lineId, stationAId, stationBId, guidePoles, out _, out error, colorHex))
+    {
+      return false;
+    }
+    BroadcastAndNotify();
+    return true;
+  }
+
+  public void Server_RemoveLine(string lineId)
+  {
+    if (Simulation.Graph.RemoveLine(lineId))
+    {
+      BroadcastAndNotify();
+    }
+  }
+
+  public bool Server_DispatchCar(string carId, string targetStationId, bool isAutoDispatch, out string error)
+  {
+    if (ZNet.instance == null)
+    {
+      error = "ZNet not initialized.";
+      return false;
+    }
+
+    var fuelConfig = RailConfig.GetFuelConfig();
+    var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
+    var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
+    var ok = Simulation.DispatchCarToStation(
+      carId,
+      targetStationId,
+      ZNet.instance.GetTime().Ticks,
+      isAutoDispatch,
+      speed,
+      dwell,
+      in fuelConfig,
+      out _,
+      out error);
+
+    if (ok)
+    {
+      BroadcastAndNotify();
+    }
+    return ok;
+  }
+
+  public bool Server_HandleControlAction(string carId, RailControlAction action, out string error)
+  {
+    error = string.Empty;
+    if (ZNet.instance == null)
+    {
+      error = "ZNet not initialized.";
+      return false;
+    }
+
+    var ticks = ZNet.instance.GetTime().Ticks;
+    var fuelConfig = RailConfig.GetFuelConfig();
+    var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
+    var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
+
+    var ok = action switch
+    {
+      RailControlAction.Stop => Simulation.StopCar(carId, ticks),
+      RailControlAction.Resume => Simulation.ResumeCar(carId, ticks, in fuelConfig, out error),
+      RailControlAction.ContinueNext => Simulation.ContinueToNextStation(carId, ticks, speed, dwell, in fuelConfig, out error),
+      _ => false
+    };
+
+    if (ok)
+    {
+      BroadcastAndNotify();
+    }
+    return ok;
+  }
+
+  public void Server_AddWoodFuel(string carId, string itemPrefabName, int count)
+  {
+    if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
+    var baseValue = RailConfig.BaseWoodItemFuelValue?.Value ?? 10f;
+    if (RailPowerAndFuelModel.AddWoodFuel(car, itemPrefabName, count, baseValue) > 0f)
+    {
+      BroadcastAndNotify();
+    }
+  }
+
+  public void OnWorldStarted()
+  {
+    if (ZNet.instance == null) return;
+    ApplyConfigToGraph();
+
+    if (ZNet.instance.IsServer())
+    {
+      Server_LoadFromDisk();
+    }
+    else
+    {
+      RailSystemRPC.RequestFullSync();
+    }
+  }
+
+  public void Server_RegisterCar(RailCarState car)
+  {
+    if (car == null) return;
+    if (Simulation.RegisterOrUpdateCar(car))
+    {
+      BroadcastAndNotify();
+    }
+  }
+
+  public void Server_DockCarToStation(string carId, string stationId)
+  {
+    if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
+    if (!Simulation.Graph.TryGetStation(stationId, out _)) return;
+
+    car.CurrentStationId = stationId;
+    car.ActiveLineId = string.Empty;
+    car.StopProgressDistance = 0f;
+    car.ItineraryStationIds.Clear();
+    car.CurrentLegIndex = 0;
+    car.Status = RailCarStatus.Docked;
+    BroadcastAndNotify();
+  }
+
+  public void Server_SaveToDisk()
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    var path = GetWorldPersistencePath();
+    if (string.IsNullOrEmpty(path)) return;
+
+    try
+    {
+      var dir = Path.GetDirectoryName(path);
+      if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+      {
+        Directory.CreateDirectory(dir);
+      }
+
+      var json = JsonConvert.SerializeObject(Simulation.ExportSnapshot(), Formatting.Indented);
+      File.WriteAllText(path, json);
+    }
+    catch (Exception e)
+    {
+      LoggerProvider.LogError($"[RailNetworkController] Failed to save rail network snapshot: {e}");
+    }
+  }
+
+  public void Server_LoadFromDisk()
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    var worldKey = GetWorldKey();
+    if (string.Equals(_loadedWorldKey, worldKey, StringComparison.Ordinal)) return;
+    _loadedWorldKey = worldKey;
+
+    Simulation.Clear();
+    var path = GetWorldPersistencePath();
+    if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+
+    try
+    {
+      var json = File.ReadAllText(path);
+      var snapshot = JsonConvert.DeserializeObject<RailNetworkSnapshot>(json);
+      Simulation.ImportSnapshot(snapshot);
+      OnNetworkChanged?.Invoke();
+    }
+    catch (Exception e)
+    {
+      LoggerProvider.LogError($"[RailNetworkController] Failed to load rail network snapshot: {e}");
+    }
+  }
+
+  private static string GetWorldKey()
+  {
+    var worldName = ZNet.instance != null ? ZNet.instance.GetWorldName() : string.Empty;
+    var worldUid = ZNet.instance != null ? ZNet.instance.GetWorldUID().ToString() : "0";
+    return $"{worldName}_{worldUid}";
+  }
+
+  private static string GetWorldPersistencePath()
+  {
+    if (ZNet.instance == null) return string.Empty;
+    var worldName = ZNet.instance.GetWorldName();
+    if (string.IsNullOrEmpty(worldName)) return string.Empty;
+
+    var safeName = string.Join("_", worldName.Split(Path.GetInvalidFileNameChars()));
+    var root = Path.Combine(Utils.GetSaveDataPath(FileHelpers.FileSource.Local), "ValheimVehicles", "RailNetworks");
+    return Path.Combine(root, $"{safeName}_{ZNet.instance.GetWorldUID()}.json");
+  }
+
+  private void BroadcastAndNotify()
+  {
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      Server_SaveToDisk();
+      RailSystemRPC.BroadcastSnapshot(Simulation.ExportSnapshot());
+    }
+    OnNetworkChanged?.Invoke();
+  }
+
+  private float GetAvailablePowerNetworkEnergy(string networkId)
+  {
+    if (string.IsNullOrEmpty(networkId)) return 0f;
+    if (!PowerSystemClusterManager.TryBuildPowerNetworkSimData(networkId, out var simData)) return 0f;
+
+    var total = 0f;
+    for (var i = 0; i < simData.Storages.Count; i++)
+    {
+      total += simData.Storages[i].Energy;
+    }
+    return total;
+  }
+
+  private void ConsumePowerNetworkEnergy(string networkId, float amount)
+  {
+    if (string.IsNullOrEmpty(networkId) || amount <= 0f) return;
+    if (!PowerSystemClusterManager.TryBuildPowerNetworkSimData(networkId, out var simData)) return;
+
+    var remaining = amount;
+    for (var i = 0; i < simData.Storages.Count && remaining > 0.0001f; i++)
+    {
+      var storage = simData.Storages[i];
+      if (storage.Energy <= 0f) continue;
+      var draw = Mathf.Min(storage.Energy, remaining);
+      storage.Energy -= draw;
+      storage.Save();
+      remaining -= draw;
+    }
+  }
+
+  private void Server_UpdateUnloadedCarZdoPositions(long currentTicks)
+  {
+    if (ZDOMan.instance == null) return;
+
+    var passingSnapshots = Simulation.BuildActivePassingSnapshots(currentTicks);
+    var encounterDist = RailConfig.PassingEncounterDistance?.Value ?? 40f;
+    var clearance = RailConfig.PassingVerticalClearance?.Value ?? 6f;
+
+    foreach (var car in Simulation.Cars.Values)
+    {
+      if (car.Status != RailCarStatus.Moving) continue;
+      if (!_carZdoIds.TryGetValue(car.CarId, out var zdoId)) continue;
+      var zdo = ZDOMan.instance.GetZDO(zdoId);
+      if (zdo == null) continue;
+
+      if (_unloadedPoseEvaluator.TryStep(car, Simulation.Graph, currentTicks, 0f, passingSnapshots, encounterDist, clearance, 0f, out var pose) && pose.HasValidPose)
+      {
+        zdo.SetPosition(pose.Position);
+        zdo.SetRotation(pose.Rotation);
+      }
+    }
+  }
+}

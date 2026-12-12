@@ -1,0 +1,250 @@
+using BepInEx.Configuration;
+using ValheimVehicles.Helpers;
+using ValheimVehicles.SharedScripts.RailSystem;
+using Zolantris.Shared;
+
+namespace ValheimVehicles.BepInExConfig;
+
+public class RailConfig : BepInExBaseConfig<RailConfig>
+{
+  public const string SectionKey = "RailSystem";
+
+  // Network & Guide Poles
+  public static ConfigEntry<int> MinGuidePolesPerLine = null!;
+  public static ConfigEntry<float> MaxPoleSpacing = null!;
+  public static ConfigEntry<float> VisualPoleRenderRadius = null!;
+  public static ConfigEntry<bool> EnableGuideBeams = null!;
+
+  // Motion & Passing
+  public static ConfigEntry<float> DefaultRailSpeed = null!;
+  public static ConfigEntry<float> StationDwellSeconds = null!;
+  public static ConfigEntry<float> PassingVerticalClearance = null!;
+  public static ConfigEntry<float> PassingEncounterDistance = null!;
+  public static ConfigEntry<float> YawTurnSpeed = null!;
+
+  // Power & Fuel
+  public static ConfigEntry<bool> RequireFuel = null!;
+  public static ConfigEntry<bool> RequireEitrForAutoTravel = null!;
+  public static ConfigEntry<float> OnboardEitrCapacity = null!;
+  public static ConfigEntry<float> LocalWoodCapacity = null!;
+  public static ConfigEntry<float> StationChargeRatePerSecond = null!;
+  public static ConfigEntry<float> EitrCostPerMeter = null!;
+  public static ConfigEntry<float> WoodFuelPerMeter = null!;
+  public static ConfigEntry<float> BaseWoodItemFuelValue = null!;
+
+  // Map & Sync
+  public static ConfigEntry<bool> ShowRoutesOnMap = null!;
+  public static ConfigEntry<bool> ShowRailCarsOnMap = null!;
+  public static ConfigEntry<float> UnloadedZoneSyncIntervalSeconds = null!;
+
+  public static RailFuelConfig GetFuelConfig()
+  {
+    return new RailFuelConfig
+    {
+      RequireFuel = RequireFuel?.Value ?? true,
+      RequireEitrForAutoTravel = RequireEitrForAutoTravel?.Value ?? true,
+      WoodFuelPerMeter = WoodFuelPerMeter?.Value ?? 0.05f,
+      EitrCostPerMeter = EitrCostPerMeter?.Value ?? 0.1f,
+      StationChargeRatePerSecond = StationChargeRatePerSecond?.Value ?? 25f,
+      BaseWoodItemFuelValue = BaseWoodItemFuelValue?.Value ?? 10f
+    };
+  }
+
+  public override void OnBindConfig(ConfigFile config)
+  {
+    MinGuidePolesPerLine = config.BindUnique(
+      SectionKey,
+      "MinGuidePolesPerLine",
+      2,
+      ConfigHelpers.CreateConfigDescription(
+        "Minimum number of Rail Guide Poles required to connect two Rail Stations.",
+        true,
+        false,
+        new AcceptableValueRange<int>(0, 20)));
+
+    MaxPoleSpacing = config.BindUnique(
+      SectionKey,
+      "MaxPoleSpacing",
+      120f,
+      ConfigHelpers.CreateConfigDescription(
+        "Maximum distance (meters) allowed between consecutive stations and guide poles on a rail line.",
+        true,
+        false,
+        new AcceptableValueRange<float>(10f, 1000f)));
+
+    VisualPoleRenderRadius = config.BindUnique(
+      SectionKey,
+      "VisualPoleRenderRadius",
+      120f,
+      ConfigHelpers.CreateConfigDescription(
+        "Radius (meters) around players and active rail cars in which temporary visual guide poles are spawned.",
+        false,
+        false,
+        new AcceptableValueRange<float>(20f, 400f)));
+
+    EnableGuideBeams = config.BindUnique(
+      SectionKey,
+      "EnableGuideBeams",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "Render glowing Eitr guide beams between spawned temporary guide poles.",
+        false,
+        false));
+
+    DefaultRailSpeed = config.BindUnique(
+      SectionKey,
+      "DefaultRailSpeed",
+      12f,
+      ConfigHelpers.CreateConfigDescription(
+        "Default travel speed (m/s) for rail cars along guideways.",
+        true,
+        false,
+        new AcceptableValueRange<float>(1f, 60f)));
+
+    StationDwellSeconds = config.BindUnique(
+      SectionKey,
+      "StationDwellSeconds",
+      5f,
+      ConfigHelpers.CreateConfigDescription(
+        "Seconds a rail car pauses at intermediate stations during a multi-hop itinerary.",
+        true,
+        false,
+        new AcceptableValueRange<float>(0f, 60f)));
+
+    PassingVerticalClearance = config.BindUnique(
+      SectionKey,
+      "PassingVerticalClearance",
+      6f,
+      ConfigHelpers.CreateConfigDescription(
+        "Extra vertical clearance (meters) added above the tallest rail car when two oncoming rail cars pass on the same line.",
+        true,
+        false,
+        new AcceptableValueRange<float>(1f, 30f)));
+
+    PassingEncounterDistance = config.BindUnique(
+      SectionKey,
+      "PassingEncounterDistance",
+      40f,
+      ConfigHelpers.CreateConfigDescription(
+        "Distance (meters) at which oncoming rail cars begin smoothly elevating to pass each other.",
+        true,
+        false,
+        new AcceptableValueRange<float>(10f, 150f)));
+
+    YawTurnSpeed = config.BindUnique(
+      SectionKey,
+      "YawTurnSpeed",
+      90f,
+      ConfigHelpers.CreateConfigDescription(
+        "Maximum horizontal yaw turn rate (degrees/second) for rail cars following curves.",
+        false,
+        false,
+        new AcceptableValueRange<float>(15f, 360f)));
+
+    RequireFuel = config.BindUnique(
+      SectionKey,
+      "RequireFuel",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "When false, rail cars travel freely without consuming wood or Eitr.",
+        true,
+        false));
+
+    RequireEitrForAutoTravel = config.BindUnique(
+      SectionKey,
+      "RequireEitrForAutoTravel",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "When true, automated / remote-dispatched rail travel requires onboard Eitr charged at powered stations. Disable to allow wood-only automated travel.",
+        true,
+        false));
+
+    OnboardEitrCapacity = config.BindUnique(
+      SectionKey,
+      "OnboardEitrCapacity",
+      500f,
+      ConfigHelpers.CreateConfigDescription(
+        "Maximum Eitr energy stored in a rail car's onboard capacitor.",
+        true,
+        false,
+        new AcceptableValueRange<float>(50f, 10000f)));
+
+    LocalWoodCapacity = config.BindUnique(
+      SectionKey,
+      "LocalWoodCapacity",
+      200f,
+      ConfigHelpers.CreateConfigDescription(
+        "Maximum local wood fuel capacity in a Rail Controller firebox.",
+        true,
+        false,
+        new AcceptableValueRange<float>(20f, 5000f)));
+
+    StationChargeRatePerSecond = config.BindUnique(
+      SectionKey,
+      "StationChargeRatePerSecond",
+      25f,
+      ConfigHelpers.CreateConfigDescription(
+        "Rate (Eitr/sec) at which a powered Rail Station charges a docked rail car's onboard Eitr capacitor.",
+        true,
+        false,
+        new AcceptableValueRange<float>(1f, 500f)));
+
+    EitrCostPerMeter = config.BindUnique(
+      SectionKey,
+      "EitrCostPerMeter",
+      0.1f,
+      ConfigHelpers.CreateConfigDescription(
+        "Eitr energy consumed per meter of automated rail travel.",
+        true,
+        false,
+        new AcceptableValueRange<float>(0f, 10f)));
+
+    WoodFuelPerMeter = config.BindUnique(
+      SectionKey,
+      "WoodFuelPerMeter",
+      0.05f,
+      ConfigHelpers.CreateConfigDescription(
+        "Local wood fuel consumed per meter of manual/local rail travel.",
+        true,
+        false,
+        new AcceptableValueRange<float>(0f, 10f)));
+
+    BaseWoodItemFuelValue = config.BindUnique(
+      SectionKey,
+      "BaseWoodItemFuelValue",
+      10f,
+      ConfigHelpers.CreateConfigDescription(
+        "Base fuel value of 1 standard Wood item in a Rail Controller firebox (higher-tier woods and coal apply multipliers).",
+        true,
+        false,
+        new AcceptableValueRange<float>(1f, 200f)));
+
+    ShowRoutesOnMap = config.BindUnique(
+      SectionKey,
+      "ShowRoutesOnMap",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "Display color-coded rail route pins on the world map.",
+        false,
+        false));
+
+    ShowRailCarsOnMap = config.BindUnique(
+      SectionKey,
+      "ShowRailCarsOnMap",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "Display live rail car pins on the world map.",
+        false,
+        false));
+
+    UnloadedZoneSyncIntervalSeconds = config.BindUnique(
+      SectionKey,
+      "UnloadedZoneSyncIntervalSeconds",
+      4f,
+      ConfigHelpers.CreateConfigDescription(
+        "Interval (seconds) at which the server updates rail car ZDO positions while traveling through unloaded zones.",
+        true,
+        false,
+        new AcceptableValueRange<float>(1f, 30f)));
+  }
+}

@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ValheimVehicles.SharedScripts.RailSystem
+{
+  public enum RailTravelDirection
+  {
+    Forward = 0,
+    Reverse = 1
+  }
+
+  public enum RailCarStatus
+  {
+    Docked = 0,
+    Moving = 1,
+    Stopped = 2,
+    OutOfFuel = 3,
+    WaitingForPower = 4
+  }
+
+  [Serializable]
+  public class RailStationData
+  {
+    public string StationId = string.Empty;
+    public string Name = string.Empty;
+    public Vector3 Position;
+    public float DockYawDegrees;
+    public string PowerNetworkId = string.Empty;
+
+    public RailStationData() { }
+
+    public RailStationData(string stationId, string name, Vector3 position, float dockYawDegrees = 0f, string powerNetworkId = "")
+    {
+      StationId = stationId ?? string.Empty;
+      Name = name ?? string.Empty;
+      Position = position;
+      DockYawDegrees = dockYawDegrees;
+      PowerNetworkId = powerNetworkId ?? string.Empty;
+    }
+  }
+
+  [Serializable]
+  public class RailLineData
+  {
+    public string LineId = string.Empty;
+    public string StationAId = string.Empty;
+    public string StationBId = string.Empty;
+    public List<Vector3> GuidePoles = new();
+    public string ColorHex = "#3498DB";
+    public float CachedArcLength;
+
+    public bool Connects(string stationIdA, string stationIdB)
+    {
+      if (string.IsNullOrEmpty(stationIdA) || string.IsNullOrEmpty(stationIdB))
+      {
+        return false;
+      }
+
+      return (string.Equals(StationAId, stationIdA, StringComparison.Ordinal) &&
+              string.Equals(StationBId, stationIdB, StringComparison.Ordinal)) ||
+             (string.Equals(StationAId, stationIdB, StringComparison.Ordinal) &&
+              string.Equals(StationBId, stationIdA, StringComparison.Ordinal));
+    }
+
+    public bool ConnectsStation(string stationId)
+    {
+      if (string.IsNullOrEmpty(stationId)) return false;
+      return string.Equals(StationAId, stationId, StringComparison.Ordinal) ||
+             string.Equals(StationBId, stationId, StringComparison.Ordinal);
+    }
+
+    public string GetOtherStationId(string stationId)
+    {
+      if (string.Equals(StationAId, stationId, StringComparison.Ordinal)) return StationBId;
+      if (string.Equals(StationBId, stationId, StringComparison.Ordinal)) return StationAId;
+      return string.Empty;
+    }
+
+    /// <summary>
+    /// Returns the deterministic canonical travel direction along this line.
+    /// Forward is always StationA -> StationB; Reverse is StationB -> StationA.
+    /// </summary>
+    public RailTravelDirection GetDirection(string fromStationId, string toStationId)
+    {
+      if (string.Equals(fromStationId, StationAId, StringComparison.Ordinal) &&
+          string.Equals(toStationId, StationBId, StringComparison.Ordinal))
+      {
+        return RailTravelDirection.Forward;
+      }
+
+      if (string.Equals(fromStationId, StationBId, StringComparison.Ordinal) &&
+          string.Equals(toStationId, StationAId, StringComparison.Ordinal))
+      {
+        return RailTravelDirection.Reverse;
+      }
+
+      throw new ArgumentException($"Line '{LineId}' does not connect '{fromStationId}' and '{toStationId}'.");
+    }
+  }
+
+  [Serializable]
+  public class RailRouteLeg
+  {
+    public string LineId = string.Empty;
+    public string FromStationId = string.Empty;
+    public string ToStationId = string.Empty;
+    public RailTravelDirection Direction;
+    public float ArcLength;
+    public float EstimatedSeconds;
+  }
+
+  [Serializable]
+  public class RailItinerary
+  {
+    public List<RailRouteLeg> Legs = new();
+    public float TotalDistance;
+    public float TotalEstimatedSeconds;
+    public bool IsValid;
+    public string FailureReason = string.Empty;
+
+    public static RailItinerary Invalid(string reason)
+    {
+      return new RailItinerary
+      {
+        IsValid = false,
+        FailureReason = reason ?? "Unknown routing error."
+      };
+    }
+  }
+
+  [Serializable]
+  public class RailCarState
+  {
+    public string CarId = string.Empty;
+    public string Name = "Rail Car";
+    public string CurrentStationId = string.Empty;
+    public string ActiveLineId = string.Empty;
+    public RailTravelDirection Direction = RailTravelDirection.Forward;
+    public RailCarStatus Status = RailCarStatus.Docked;
+
+    public long DepartureTicks;
+    public float Speed = 12f;
+    public float LineLength;
+    public float StopProgressDistance;
+
+    public List<string> ItineraryStationIds = new();
+    public int CurrentLegIndex;
+
+    public float LocalWoodFuel;
+    public float LocalWoodCapacity = 200f;
+    public float OnboardEitr;
+    public float OnboardEitrCapacity = 500f;
+
+    public bool IsAutoDispatch;
+    public float CarBoundsHeight = 4f;
+  }
+
+  public struct RailPose
+  {
+    public Vector3 Position;
+    public Quaternion Rotation;
+    public float YawDegrees;
+    public Vector3 HorizontalTangent;
+    public float ProgressDistance;
+    public float NormalizedProgress;
+    public float VerticalOffset;
+    public bool IsComplete;
+  }
+}

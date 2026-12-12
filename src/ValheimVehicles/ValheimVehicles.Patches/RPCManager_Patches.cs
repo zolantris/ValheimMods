@@ -25,6 +25,7 @@ public static class RPCManager_Patches
     SwivelPrefabConfigRPC.RegisterAll();
     PrefabConfigRPC.RegisterAll();
     PowerSystemRPC.RegisterAll();
+    RailSystemRPC.RegisterAll();
     PlayerEitrRPC.RegisterAll();
     CannonHandHeldController.RegisterCannonControllerRPCs();
     TargetController.RegisterCannonControllerRPCs();

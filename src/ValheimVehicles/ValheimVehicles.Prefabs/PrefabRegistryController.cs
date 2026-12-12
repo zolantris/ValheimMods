@@ -809,6 +809,7 @@ namespace ValheimVehicles.Prefabs
     {
       // Critical Items
       VehiclePrefabs.Register();
+      RailPrefabs.Register();
       ShipSteeringWheelPrefab.Register();
 
       // ValheimVehicle Prefabs

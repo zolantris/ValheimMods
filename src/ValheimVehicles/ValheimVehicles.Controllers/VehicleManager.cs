@@ -72,6 +72,8 @@
     public float TargetHeight => MovementController?.TargetHeight ?? 0f;
     private bool m_isLandVehicle = false;
     public bool IsLandVehicle => m_isLandVehicle;
+    private bool m_isRailVehicle = false;
+    public bool IsRailVehicle => m_isRailVehicle;
     public bool isCreative;
 
     private BoxCollider m_floatCollider;
@@ -818,6 +820,7 @@
     {
       vehicleVariant = variant;
       m_isLandVehicle = variant == VehicleVariant.Land;
+      m_isRailVehicle = variant == VehicleVariant.Rail;
     }
 
     private IEnumerator ValidateVehicleCoroutineRoutine()

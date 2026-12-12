@@ -1,0 +1,244 @@
+using Jotunn.Configs;
+using Jotunn.Entities;
+using Jotunn.Managers;
+using UnityEngine;
+using ValheimVehicles.Components;
+using ValheimVehicles.Enums;
+using ValheimVehicles.Integrations.RailSystem;
+using ValheimVehicles.SharedScripts;
+using ValheimVehicles.SharedScripts.RailSystem;
+using Zolantris.Shared;
+
+namespace ValheimVehicles.Prefabs.Registry;
+
+/// <summary>
+/// Registers the 4 Eitr Rail Network prefabs using clean placeholder cube/pole+wire
+/// geometry until dedicated Unity AssetBundle meshes are authored:
+/// 1. Rail Station (ValheimVehicles_RailStation)
+/// 2. Rail Guide Pole (ValheimVehicles_RailGuidePole)
+/// 3. Rail Controller (ValheimVehicles_RailController)
+/// 4. Rail Platform (ValheimVehicles_RailPlatform) - buildable kinematic vehicle hull
+/// </summary>
+public class RailPrefabs : RegisterPrefab<RailPrefabs>
+{
+  public override void OnRegister()
+  {
+    RegisterPieceData();
+    RegisterRailStation();
+    RegisterRailGuidePole();
+    RegisterRailController();
+    RegisterRailPlatform();
+  }
+
+  private static void RegisterPieceData()
+  {
+    PrefabRegistryHelpers.PieceDataDictionary[RailPrefabNames.RailStation] = new PrefabRegistryHelpers.PieceData
+    {
+      Name = "$valheim_vehicles_rail_station",
+      Description = "$valheim_vehicles_rail_station_desc",
+      Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.Dock)
+    };
+
+    PrefabRegistryHelpers.PieceDataDictionary[RailPrefabNames.RailGuidePole] = new PrefabRegistryHelpers.PieceData
+    {
+      Name = "$valheim_vehicles_rail_guide_pole",
+      Description = "$valheim_vehicles_rail_guide_pole_desc",
+      Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.PowerPylon)
+    };
+
+    PrefabRegistryHelpers.PieceDataDictionary[RailPrefabNames.RailController] = new PrefabRegistryHelpers.PieceData
+    {
+      Name = "$valheim_vehicles_rail_controller",
+      Description = "$valheim_vehicles_rail_controller_desc",
+      Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.MechanismSwitch)
+    };
+
+    PrefabRegistryHelpers.PieceDataDictionary[RailPrefabNames.RailPlatform] = new PrefabRegistryHelpers.PieceData
+    {
+      Name = "$valheim_vehicles_rail_platform",
+      Description = "$valheim_vehicles_rail_platform_desc",
+      Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.LandVehicle)
+    };
+  }
+
+  private static GameObject CreatePlaceholderRoot(string prefabName)
+  {
+    return PrefabManager.Instance.CreateEmptyPrefab(prefabName, true);
+  }
+
+  private static GameObject AddCubePart(
+    Transform parent,
+    string partName,
+    Vector3 localPosition,
+    Vector3 localScale,
+    Color tint,
+    bool withCollider = true)
+  {
+    var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+    cube.name = partName;
+    cube.transform.SetParent(parent, false);
+    cube.transform.localPosition = localPosition;
+    cube.transform.localScale = localScale;
+
+    if (!withCollider)
+    {
+      var col = cube.GetComponent<Collider>();
+      if (col != null) Object.DestroyImmediate(col);
+    }
+
+    var renderer = cube.GetComponent<Renderer>();
+    if (renderer != null)
+    {
+      var shader = Shader.Find("Standard") ?? Shader.Find("Sprites/Default");
+      var mat = new Material(shader) { color = tint };
+      renderer.sharedMaterial = mat;
+    }
+
+    return cube;
+  }
+
+  private static void RegisterRailStation()
+  {
+    var prefab = CreatePlaceholderRoot(RailPrefabNames.RailStation);
+
+    // Placeholder cube dock platform + glowing cyan terminal pedestal
+    AddCubePart(prefab.transform, "StationPlatform", new Vector3(0f, 0.2f, 0f), new Vector3(4f, 0.4f, 4f), new Color(0.25f, 0.28f, 0.34f));
+    AddCubePart(prefab.transform, "StationTerminal", new Vector3(1.5f, 1.1f, 0f), new Vector3(0.6f, 1.4f, 0.6f), new Color(0.2f, 0.78f, 0.88f));
+
+    PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
+    var piece = PrefabRegistryHelpers.AddPieceForPrefab(RailPrefabNames.RailStation, prefab);
+    piece.m_placeEffect = LoadValheimAssets.woodFloorPiece.m_placeEffect;
+    piece.m_canRotate = true;
+
+    prefab.AddComponent<RailStationComponent>();
+    PrefabRegistryHelpers.SetWearNTear(prefab, 3);
+    PrefabRegistryHelpers.FixCollisionLayers(prefab);
+
+    PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
+    {
+      PieceTable = PrefabRegistryController.GetPieceTableName(),
+      Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Vehicles),
+      Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.Dock),
+      Enabled = true,
+      Requirements =
+      [
+        new RequirementConfig { Item = "FineWood", Amount = 20, Recover = true },
+        new RequirementConfig { Item = "Iron", Amount = 8, Recover = true },
+        new RequirementConfig { Item = "Eitr", Amount = 4, Recover = true }
+      ]
+    }));
+  }
+
+  private static void RegisterRailGuidePole()
+  {
+    var prefab = CreatePlaceholderRoot(RailPrefabNames.RailGuidePole);
+
+    // Placeholder pole post (tall cube) + top wire insulator cap + wire LineRenderer
+    AddCubePart(prefab.transform, "PolePost", new Vector3(0f, 2f, 0f), new Vector3(0.25f, 4f, 0.25f), new Color(0.32f, 0.32f, 0.36f));
+    AddCubePart(prefab.transform, "WireCap", new Vector3(0f, 3.8f, 0f), new Vector3(0.42f, 0.3f, 0.42f), new Color(0.22f, 0.85f, 0.95f), withCollider: false);
+
+    var wire = prefab.AddComponent<LineRenderer>();
+    wire.startWidth = 0.08f;
+    wire.endWidth = 0.08f;
+    wire.useWorldSpace = true;
+    wire.enabled = false;
+    wire.material = new Material(Shader.Find("Sprites/Default"));
+
+    PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
+    var piece = PrefabRegistryHelpers.AddPieceForPrefab(RailPrefabNames.RailGuidePole, prefab);
+    piece.m_placeEffect = LoadValheimAssets.woodFloorPiece.m_placeEffect;
+    piece.m_canRotate = true;
+
+    prefab.AddComponent<RailGuidePoleComponent>();
+    PrefabRegistryHelpers.SetWearNTear(prefab, 2);
+    PrefabRegistryHelpers.FixCollisionLayers(prefab);
+
+    PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
+    {
+      PieceTable = PrefabRegistryController.GetPieceTableName(),
+      Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Vehicles),
+      Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.PowerPylon),
+      Enabled = true,
+      Requirements =
+      [
+        new RequirementConfig { Item = "Wood", Amount = 6, Recover = true },
+        new RequirementConfig { Item = "IronNails", Amount = 4, Recover = true }
+      ]
+    }));
+  }
+
+  private static void RegisterRailController()
+  {
+    var prefab = CreatePlaceholderRoot(RailPrefabNames.RailController);
+
+    // Placeholder console body cube + amber/cyan indicator cube
+    AddCubePart(prefab.transform, "ControllerBody", new Vector3(0f, 0.6f, 0f), new Vector3(0.7f, 1.2f, 0.5f), new Color(0.28f, 0.24f, 0.2f));
+    AddCubePart(prefab.transform, "ControllerIndicator", new Vector3(0f, 1.25f, 0f), new Vector3(0.45f, 0.18f, 0.35f), new Color(0.95f, 0.65f, 0.15f), withCollider: false);
+
+    PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
+    var piece = PrefabRegistryHelpers.AddPieceForPrefab(RailPrefabNames.RailController, prefab);
+    piece.m_placeEffect = LoadValheimAssets.woodFloorPiece.m_placeEffect;
+    piece.m_canRotate = true;
+
+    prefab.AddComponent<RailControllerComponent>();
+    PrefabRegistryHelpers.SetWearNTear(prefab, 2);
+    PrefabRegistryHelpers.FixCollisionLayers(prefab);
+
+    PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
+    {
+      PieceTable = PrefabRegistryController.GetPieceTableName(),
+      Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Vehicles),
+      Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.MechanismSwitch),
+      Enabled = true,
+      Requirements =
+      [
+        new RequirementConfig { Item = "FineWood", Amount = 8, Recover = true },
+        new RequirementConfig { Item = "Iron", Amount = 4, Recover = true },
+        new RequirementConfig { Item = "SurtlingCore", Amount = 1, Recover = true }
+      ]
+    }));
+  }
+
+  private static void RegisterRailPlatform()
+  {
+    var prefab = PrefabManager.Instance.CreateClonedPrefab(
+      RailPrefabNames.RailPlatform,
+      LoadValheimVehicleAssets.VehicleLand);
+
+    PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
+    PrefabRegistryHelpers.GetOrAddMovementZSyncTransform(prefab);
+
+    var vehicleManager = prefab.GetComponent<VehicleManager>() ?? prefab.AddComponent<VehicleManager>();
+    vehicleManager.SetVehicleVariant(VehicleVariant.Rail);
+    vehicleManager.gameObject.layer = LayerHelpers.CustomRaftLayer;
+
+    var rb = prefab.GetComponent<Rigidbody>();
+    if (rb != null)
+    {
+      rb.isKinematic = true;
+    }
+
+    prefab.AddComponent<RailCarMovementDriver>();
+
+    var piece = PrefabRegistryHelpers.AddPieceForPrefab(RailPrefabNames.RailPlatform, prefab);
+    piece.m_primaryTarget = false;
+    piece.m_randomTarget = true;
+    piece.m_targetNonPlayerBuilt = true;
+    piece.m_waterPiece = false;
+    piece.m_noClipping = true;
+    piece.m_canRotate = true;
+
+    PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
+    {
+      PieceTable = PrefabRegistryController.GetPieceTableName(),
+      Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Vehicles),
+      Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.LandVehicle),
+      Enabled = true,
+      Requirements =
+      [
+        new RequirementConfig { Item = "FineWood", Amount = 24, Recover = false },
+        new RequirementConfig { Item = "Iron", Amount = 10, Recover = false }
+      ]
+    }));
+  }
+}
