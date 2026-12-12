@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.Tests.RailSystem;
@@ -358,5 +359,26 @@ public class RailNetworkSimulationCoreTests
     Assert.That(oceanEntry.RailId, Is.EqualTo("OceanLine"));
     Assert.That(oceanEntry.IsWithinRange, Is.False);
     Assert.That(oceanEntry.PoleCount, Is.EqualTo(1));
+
+    // Regression test: RailJsonSerializer must cleanly serialize/deserialize snapshots with UnityEngine.Vector3 without self-referencing loop exceptions!
+    var json = RailJsonSerializer.Serialize(sim.ExportSnapshot(), pretty: true);
+    Assert.That(json, Does.Contain("OceanLine"));
+    var roundTripped = RailJsonSerializer.Deserialize<RailNetworkSnapshot>(json);
+    Assert.That(roundTripped, Is.Not.Null);
+    Assert.That(roundTripped!.GuidePoles.Exists(p => p.PoleId == "p_near" && p.AssignedLineId == "OceanLine"), Is.True);
+    Assert.That(RailJsonSerializer.Deserialize<RailNetworkSnapshot>(""), Is.Null);
+
+    // BuildStationRoutesTable mirrors Inbound/Outbound perspective cleanly on both connected stations
+    sim.Graph.AddOrUpdateLine("BCA", "a", "b", new[] { new Vector3(80f, 0f, 0f), new Vector3(160f, 0f, 0f) }, out _, out _, null, false, RailLineDirectionMode.OneWay);
+    sim.Graph.AddOrUpdateLine("ABC", "b", "a", new[] { new Vector3(160f, 0f, 0f), new Vector3(80f, 0f, 0f) }, out _, out _, null, false, RailLineDirectionMode.OneWay);
+
+    var routesAtA = sim.BuildStationRoutesTable("a");
+    var routesAtB = sim.BuildStationRoutesTable("b");
+    Assert.That(routesAtA.Find(r => r.RailId == "BCA").DirectionType, Is.EqualTo("Outbound"));
+    Assert.That(routesAtA.Find(r => r.RailId == "ABC").DirectionType, Is.EqualTo("Inbound"));
+    Assert.That(routesAtB.Find(r => r.RailId == "BCA").DirectionType, Is.EqualTo("Inbound"));
+    Assert.That(routesAtB.Find(r => r.RailId == "ABC").DirectionType, Is.EqualTo("Outbound"));
+    Assert.That(routesAtA.Find(r => r.RailId == "line_ac").DirectionType, Is.EqualTo("Bi-Dir"));
+    Assert.That(sim.BuildStationRoutesTable("missing"), Is.Empty);
   }
 }

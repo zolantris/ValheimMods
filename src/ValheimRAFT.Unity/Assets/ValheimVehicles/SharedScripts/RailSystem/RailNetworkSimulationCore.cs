@@ -4,6 +4,18 @@ using UnityEngine;
 
 namespace ValheimVehicles.SharedScripts.RailSystem
 {
+  public struct StationRouteTableEntry
+  {
+    public string RailId;
+    public string DirectionType; // "Bi-Dir", "Outbound", "Inbound"
+    public string OtherStationId;
+    public string OtherStationName;
+    public string StatusLabel;   // "Connected" or "In Use (N)"
+    public int PoleCount;
+    public float ArcLength;
+    public bool IsRemoteBuilt;
+  }
+
   public struct RailIdTableEntry
   {
     public string RailId;
@@ -213,6 +225,66 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       return table;
+    }
+
+    /// <summary>
+    /// Builds the route table for a specific station showing every connected
+    /// Inbound, Outbound, and Bi-Directional route touching this station (synced
+    /// automatically at both endpoints from the shared server graph).
+    /// </summary>
+    public List<StationRouteTableEntry> BuildStationRoutesTable(string stationId)
+    {
+      var result = new List<StationRouteTableEntry>();
+      if (string.IsNullOrEmpty(stationId) || !Graph.TryGetStation(stationId, out _))
+      {
+        return result;
+      }
+
+      var lines = Graph.GetLinesForStation(stationId);
+      for (var i = 0; i < lines.Count; i++)
+      {
+        var line = lines[i];
+        var otherId = line.GetOtherStationId(stationId);
+        var otherName = Graph.TryGetStation(otherId, out var other) && other != null ? other.Name : otherId;
+
+        string dirType;
+        if (line.DirectionMode == RailLineDirectionMode.BiDirectional)
+        {
+          dirType = "Bi-Dir";
+        }
+        else if (string.Equals(line.StationAId, stationId, StringComparison.Ordinal))
+        {
+          dirType = "Outbound";
+        }
+        else
+        {
+          dirType = "Inbound";
+        }
+
+        var activeCars = 0;
+        foreach (var car in _cars.Values)
+        {
+          if (string.Equals(car.ActiveLineId, line.LineId, StringComparison.Ordinal))
+          {
+            activeCars++;
+          }
+        }
+
+        result.Add(new StationRouteTableEntry
+        {
+          RailId = line.LineId,
+          DirectionType = dirType,
+          OtherStationId = otherId,
+          OtherStationName = otherName,
+          StatusLabel = activeCars > 0 ? $"In Use ({activeCars})" : "Connected",
+          PoleCount = line.GuidePoles?.Count ?? 0,
+          ArcLength = line.CachedArcLength,
+          IsRemoteBuilt = line.IsRemoteBuilt
+        });
+      }
+
+      result.Sort((a, b) => string.Compare(a.RailId, b.RailId, StringComparison.OrdinalIgnoreCase));
+      return result;
     }
 
     public string GetLineDisplayName(string lineId)

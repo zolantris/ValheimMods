@@ -111,7 +111,8 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     AddCubePart(prefab.transform, "StationTerminal", new Vector3(-1.4f, 1.1f, 0f), new Vector3(0.6f, 1.4f, 0.6f), new Color(0.2f, 0.78f, 0.88f));
     AddCubePart(prefab.transform, "BoardingEdgeStrip", new Vector3(1.9f, 0.42f, 0f), new Vector3(0.22f, 0.08f, 3.9f), new Color(0.95f, 0.72f, 0.18f), withCollider: false);
 
-    PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
+    var stationNetView = PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
+    if (stationNetView != null) stationNetView.m_distant = true;
     var piece = PrefabRegistryHelpers.AddPieceForPrefab(RailPrefabNames.RailStation, prefab);
     piece.m_placeEffect = LoadValheimAssets.woodFloorPiece.m_placeEffect;
     piece.m_canRotate = true;
@@ -149,7 +150,8 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     wire.enabled = false;
     wire.material = new Material(Shader.Find("Sprites/Default"));
 
-    PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
+    var poleNetView = PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
+    if (poleNetView != null) poleNetView.m_distant = true;
     var piece = PrefabRegistryHelpers.AddPieceForPrefab(RailPrefabNames.RailGuidePole, prefab);
     piece.m_placeEffect = LoadValheimAssets.woodFloorPiece.m_placeEffect;
     piece.m_canRotate = true;

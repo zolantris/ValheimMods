@@ -64,7 +64,7 @@ public static class RailSystemRPC
   public static void BroadcastSnapshot(RailNetworkSnapshot snapshot, long targetPeer = ZRoutedRpc.Everybody)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
-    var json = JsonConvert.SerializeObject(snapshot);
+    var json = RailJsonSerializer.Serialize(snapshot);
     var pkg = new ZPackage();
     pkg.Write(json);
     _syncSnapshotRpc.Send(targetPeer, pkg);
@@ -154,7 +154,7 @@ public static class RailSystemRPC
   {
     if (car == null || ZNet.instance == null || ZRoutedRpc.instance == null) return;
     var pkg = new ZPackage();
-    pkg.Write(JsonConvert.SerializeObject(car));
+    pkg.Write(RailJsonSerializer.Serialize(car));
     _requestRegisterCarRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
@@ -217,7 +217,7 @@ public static class RailSystemRPC
   {
     if (pole == null || ZNet.instance == null || ZRoutedRpc.instance == null) return;
     var pkg = new ZPackage();
-    pkg.Write(JsonConvert.SerializeObject(pole));
+    pkg.Write(RailJsonSerializer.Serialize(pole));
     _requestRegisterGuidePoleRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
@@ -263,7 +263,7 @@ public static class RailSystemRPC
 
     try
     {
-      var snapshot = JsonConvert.DeserializeObject<RailNetworkSnapshot>(json);
+      var snapshot = RailJsonSerializer.Deserialize<RailNetworkSnapshot>(json);
       RailNetworkController.EnsureInstance()?.Client_ApplySnapshot(snapshot);
     }
     catch (Exception e)
@@ -363,7 +363,7 @@ public static class RailSystemRPC
 
     try
     {
-      var car = JsonConvert.DeserializeObject<RailCarState>(json);
+      var car = RailJsonSerializer.Deserialize<RailCarState>(json);
       if (car != null)
       {
         RailNetworkController.EnsureInstance()?.Server_RegisterCar(car);
@@ -439,7 +439,7 @@ public static class RailSystemRPC
 
     try
     {
-      var pole = JsonConvert.DeserializeObject<RailGuidePoleData>(json);
+      var pole = RailJsonSerializer.Deserialize<RailGuidePoleData>(json);
       if (pole != null)
       {
         RailNetworkController.EnsureInstance()?.Server_RegisterGuidePole(pole);

@@ -217,10 +217,22 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
 public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
 {
   public const string ZdoKeyPoleId = "VV_RailPoleId";
+  public const string ZdoKeyAssignedLineId = "VV_RailPoleLineId";
   public static readonly List<RailGuidePoleComponent> ActivePoles = new();
 
   private ZNetView? _nview;
   private string _poleId = string.Empty;
+
+  public string PoleId => _poleId;
+
+  public void SaveAssignedLineIdToZdo(string assignedLineId)
+  {
+    if (_nview == null) _nview = GetComponent<ZNetView>();
+    if (_nview == null || !_nview.IsValid()) return;
+    var zdo = _nview.GetZDO();
+    if (zdo == null) return;
+    zdo.Set(ZdoKeyAssignedLineId, assignedLineId ?? string.Empty);
+  }
 
   private void Awake()
   {
@@ -253,7 +265,8 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
     if (controller == null) return;
     if (controller.Simulation.GuidePoles.ContainsKey(_poleId)) return;
 
-    var poleData = new RailGuidePoleData(_poleId, transform.position);
+    var savedLineId = zdo.GetString(ZdoKeyAssignedLineId, string.Empty);
+    var poleData = new RailGuidePoleData(_poleId, transform.position, savedLineId);
     if (ZNet.instance != null && ZNet.instance.IsServer())
     {
       controller.Server_RegisterGuidePole(poleData);

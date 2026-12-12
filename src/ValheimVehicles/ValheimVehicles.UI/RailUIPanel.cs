@@ -28,6 +28,7 @@ public class RailUIPanel : MonoBehaviour
 
   private bool _isOpen;
   private bool _needsRebuild;
+  private int _lastRenderedVersion = -1;
   private PanelMode _mode = PanelMode.Station;
   private string _activeStationId = string.Empty;
   private string _activeCarId = string.Empty;
@@ -147,7 +148,7 @@ public class RailUIPanel : MonoBehaviour
     _isOpen = true;
     _panelRoot.SetActive(true);
     GUIManager.BlockInput(true);
-    RebuildContent();
+    RebuildContent(resetScroll: true);
   }
 
   public void Close()
@@ -191,7 +192,10 @@ public class RailUIPanel : MonoBehaviour
 
   private void LateUpdate()
   {
-    if (_isOpen && _needsRebuild)
+    if (!_isOpen) return;
+    var controller = RailNetworkController.Instance;
+    var versionChanged = controller != null && controller.NetworkVersion != _lastRenderedVersion;
+    if (_needsRebuild || versionChanged)
     {
       _needsRebuild = false;
       RebuildContent();
@@ -301,9 +305,11 @@ public class RailUIPanel : MonoBehaviour
     _panelRoot.SetActive(false);
   }
 
-  private void RebuildContent()
+  private void RebuildContent(bool resetScroll = false)
   {
     if (_contentRoot == null) return;
+
+    var savedScrollPos = _scrollRect != null ? _scrollRect.verticalNormalizedPosition : 1f;
 
     for (var i = _contentRoot.childCount - 1; i >= 0; i--)
     {
@@ -335,6 +341,8 @@ public class RailUIPanel : MonoBehaviour
       return;
     }
 
+    _lastRenderedVersion = controller.NetworkVersion;
+
     if (_mode == PanelMode.Station)
     {
       BuildStationContent(controller);
@@ -353,9 +361,15 @@ public class RailUIPanel : MonoBehaviour
     {
       LayoutRebuilder.ForceRebuildLayoutImmediate(_contentRect);
     }
+    if (_panelRoot != null)
+    {
+      var panelRect = _panelRoot.GetComponent<RectTransform>();
+      if (panelRect != null) LayoutRebuilder.ForceRebuildLayoutImmediate(panelRect);
+    }
+    Canvas.ForceUpdateCanvases();
     if (_scrollRect != null)
     {
-      _scrollRect.verticalNormalizedPosition = 1f;
+      _scrollRect.verticalNormalizedPosition = resetScroll ? 1f : Mathf.Clamp01(savedScrollPos);
     }
     if (_focusables.Count > 0 && EventSystem.current != null)
     {
@@ -523,30 +537,31 @@ public class RailUIPanel : MonoBehaviour
       }
     }
 
-    CreateLabel(_contentRoot, "Connected Rail Lines:", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
-    var lines = graph.GetLinesForStation(station.StationId);
-    if (lines.Count == 0)
+    CreateLabel(_contentRoot, "Station Routes (Inbound / Outbound / Bi-Directional):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+    var stationRoutes = controller.Simulation.BuildStationRoutesTable(station.StationId);
+    if (stationRoutes.Count == 0)
     {
-      CreateLabel(_contentRoot, "  (No connected rail lines yet)", 14);
+      CreateLabel(_contentRoot, "  (No routes connected to this station yet)", 14);
     }
     else
     {
-      for (var i = 0; i < lines.Count; i++)
-      {
-        var line = lines[i];
-        var otherId = line.GetOtherStationId(station.StationId);
-        var otherName = graph.TryGetStation(otherId, out var other) && other != null ? other.Name : otherId;
-        var dirLabel = line.DirectionMode == RailLineDirectionMode.BiDirectional
-          ? $"{station.Name} <-> {otherName} [Bi-Dir]"
-          : (string.Equals(line.StationAId, station.StationId, StringComparison.Ordinal)
-            ? $"{station.Name} -> {otherName} [Outbound]"
-            : $"{otherName} -> {station.Name} [Inbound]");
+      // Compact header row
+      var hdrRow = CreateRow(_contentRoot);
+      CreateLabel(hdrRow, "Rail ID  |  Type  |  Station  |  Status", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f, 1f), bold: true);
 
+      for (var i = 0; i < stationRoutes.Count; i++)
+      {
+        var route = stationRoutes[i];
+        var arrow = route.DirectionType == "Bi-Dir" ? "<->" : (route.DirectionType == "Outbound" ? "->" : "<-");
         var row = CreateRow(_contentRoot);
-        CreateLabel(row, $"[{line.LineId}] {dirLabel} ({line.CachedArcLength:F0}m, {line.GuidePoles.Count}p)", 13);
-        var lineIdCopy = line.LineId;
-        var isRemoteCopy = line.IsRemoteBuilt;
-        var poleCountCopy = line.GuidePoles?.Count ?? 0;
+        var typeColor = route.DirectionType == "Bi-Dir"
+          ? Color.cyan
+          : (route.DirectionType == "Outbound" ? new Color(0.45f, 1f, 0.55f, 1f) : new Color(1f, 0.82f, 0.4f, 1f));
+        CreateLabel(row, $"[{route.RailId}] {route.DirectionType} ({arrow} {route.OtherStationName}) — {route.StatusLabel} ({route.ArcLength:F0}m, {route.PoleCount}p)", 13, TextAnchor.MiddleLeft, typeColor);
+
+        var lineIdCopy = route.RailId;
+        var isRemoteCopy = route.IsRemoteBuilt;
+        var poleCountCopy = route.PoleCount;
         RegisterFocusable(CreateButton(row, "Remove", () =>
         {
           RailSystemRPC.RequestRemoveLine(lineIdCopy);
@@ -554,11 +569,11 @@ public class RailUIPanel : MonoBehaviour
           {
             var refundReqs = BuildRemotePoleRequirements(PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailGuidePole), poleCountCopy);
             SpawnRefundDropsAtPlayer(Player.m_localPlayer, refundReqs);
-            SetStatus($"Removed remote line '{lineIdCopy}' and refunded materials.");
+            SetStatus($"Removed remote route '{lineIdCopy}' and refunded materials.");
           }
           else
           {
-            SetStatus($"Removed line '{lineIdCopy}'.");
+            SetStatus($"Removed route '{lineIdCopy}'.");
           }
           _needsRebuild = true;
         }, 90f));
@@ -567,34 +582,61 @@ public class RailUIPanel : MonoBehaviour
 
     CreateLabel(_contentRoot, $"Add / Bind Rail Line (max {graph.MaxPoleSpacing:F0}m between poles):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
 
-    // Rail ID input for binding/creating a line from this station
+    // Resolve available Rail IDs into a Dropdown (never typed manually on the Station).
+    var autoNewRailId = $"Rail-{graph.Lines.Count + 1}";
+    var nearbyRailTable = controller.Simulation.BuildRailIdTable(station.Position, _showAllRailIds);
+    var railIdOptionValues = new List<string>(nearbyRailTable.Count + 1);
+    var railIdOptionLabels = new List<string>(nearbyRailTable.Count + 1);
+
+    for (var i = 0; i < nearbyRailTable.Count; i++)
+    {
+      var entry = nearbyRailTable[i];
+      if (!entry.IsWithinRange) continue;
+      railIdOptionValues.Add(entry.RailId);
+      railIdOptionLabels.Add($"{entry.DisplayName} ({entry.PoleCount}p)");
+    }
+
+    railIdOptionValues.Add(autoNewRailId);
+    railIdOptionLabels.Add($"New Auto ID ({autoNewRailId})");
+
+    var selectedRailIdx = 0;
+    if (!string.IsNullOrEmpty(_customRailIdInput))
+    {
+      var foundIdx = railIdOptionValues.FindIndex(id => string.Equals(id, _customRailIdInput, StringComparison.Ordinal));
+      if (foundIdx >= 0) selectedRailIdx = foundIdx;
+    }
+
+    var resolvedRailId = railIdOptionValues[selectedRailIdx];
+    _customRailIdInput = resolvedRailId;
+
     var bindIdRow = CreateRow(_contentRoot);
     CreateLabel(bindIdRow, "Rail ID:", 14);
-    var bindIdInput = CreateInputField(bindIdRow, _customRailIdInput, "e.g. Rail-1 or ZolRailB1", val => _customRailIdInput = val);
-    RegisterFocusable(bindIdInput);
+    var bindIdDropdown = CreateDropdown(bindIdRow, railIdOptionLabels, selectedRailIdx, idx =>
+    {
+      if (idx < 0 || idx >= railIdOptionValues.Count) return;
+      _customRailIdInput = railIdOptionValues[idx];
+      _needsRebuild = true;
+    });
+    RegisterFocusable(bindIdDropdown);
 
-    // Direction mode selector: Bi-Directional, Outbound (->), Inbound (<-)
+    // Direction mode Dropdown (preserves scroll position cleanly without jarring jumps)
+    var dirOptions = new List<string>
+    {
+      "Bi-Directional (<->)",
+      "Outbound Only (->)",
+      "Inbound Only (<-)"
+    };
     var dirRow = CreateRow(_contentRoot);
-    RegisterFocusable(CreateButton(dirRow, _stationDirectionChoice == StationDirectionChoice.BiDirectional ? "[Bi-Dir <->]" : "Bi-Dir <->", () =>
+    CreateLabel(dirRow, "Direction:", 14);
+    var dirDropdown = CreateDropdown(dirRow, dirOptions, (int)_stationDirectionChoice, idx =>
     {
-      _stationDirectionChoice = StationDirectionChoice.BiDirectional;
+      if (idx < 0 || idx > 2) return;
+      _stationDirectionChoice = (StationDirectionChoice)idx;
       _needsRebuild = true;
-    }));
-    RegisterFocusable(CreateButton(dirRow, _stationDirectionChoice == StationDirectionChoice.Outbound ? "[Outbound ->]" : "Outbound ->", () =>
-    {
-      _stationDirectionChoice = StationDirectionChoice.Outbound;
-      _needsRebuild = true;
-    }));
-    RegisterFocusable(CreateButton(dirRow, _stationDirectionChoice == StationDirectionChoice.Inbound ? "[Inbound <-]" : "Inbound <-", () =>
-    {
-      _stationDirectionChoice = StationDirectionChoice.Inbound;
-      _needsRebuild = true;
-    }));
+    });
+    RegisterFocusable(dirDropdown);
 
     var poleUnitReqs = PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailGuidePole);
-    var resolvedRailId = !string.IsNullOrWhiteSpace(_customRailIdInput)
-      ? _customRailIdInput.Trim()
-      : $"Rail-{graph.Lines.Count + 1}";
 
     foreach (var candidate in graph.Stations.Values)
     {
@@ -830,9 +872,20 @@ public class RailUIPanel : MonoBehaviour
     }
     else
     {
-      RailSystemRPC.RequestAssignGuidePoleToLine(poleId, railId);
-      SetStatus($"Requested Rail ID update to '{railId}'.");
-      _needsRebuild = true;
+      // Optimistically apply locally so the panel updates immediately on the next frame,
+      // then confirm via server snapshot RPC.
+      if (!controller.Simulation.AssignGuidePoleToLine(poleId, railId, out var err))
+      {
+        SetStatus(err);
+      }
+      else
+      {
+        RailSystemRPC.RequestAssignGuidePoleToLine(poleId, railId);
+        SetStatus(string.IsNullOrWhiteSpace(railId)
+          ? "Cleared Guide Pole Rail ID."
+          : $"Guide Pole bound to '{controller.Simulation.GetLineDisplayName(railId.Trim())}'.");
+        _needsRebuild = true;
+      }
     }
   }
 

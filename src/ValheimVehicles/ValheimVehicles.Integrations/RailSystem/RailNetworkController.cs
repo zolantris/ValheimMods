@@ -23,6 +23,7 @@ public class RailNetworkController : MonoBehaviour
   public static RailNetworkController? Instance { get; private set; }
 
   public RailNetworkSimulationCore Simulation { get; } = new();
+  public int NetworkVersion { get; private set; }
   public event Action? OnNetworkChanged;
 
   private readonly Dictionary<string, ZDOID> _carZdoIds = new(StringComparer.Ordinal);
@@ -120,6 +121,7 @@ public class RailNetworkController : MonoBehaviour
   {
     ApplyConfigToGraph();
     Simulation.ImportSnapshot(snapshot);
+    NetworkVersion++;
     OnNetworkChanged?.Invoke();
   }
 
@@ -163,6 +165,18 @@ public class RailNetworkController : MonoBehaviour
     {
       return false;
     }
+
+    // Persist assigned Rail ID directly to the loaded Guide Pole ZDO as well as the world JSON snapshot.
+    for (var i = 0; i < RailGuidePoleComponent.ActivePoles.Count; i++)
+    {
+      var comp = RailGuidePoleComponent.ActivePoles[i];
+      if (comp != null && string.Equals(comp.PoleId, poleId, StringComparison.Ordinal))
+      {
+        comp.SaveAssignedLineIdToZdo(Simulation.GuidePoles[poleId].AssignedLineId);
+        break;
+      }
+    }
+
     BroadcastAndNotify();
     return true;
   }
@@ -426,7 +440,7 @@ public class RailNetworkController : MonoBehaviour
         Directory.CreateDirectory(dir);
       }
 
-      var json = JsonConvert.SerializeObject(Simulation.ExportSnapshot(), Formatting.Indented);
+      var json = RailJsonSerializer.Serialize(Simulation.ExportSnapshot(), pretty: true);
       File.WriteAllText(path, json);
     }
     catch (Exception e)
@@ -449,8 +463,9 @@ public class RailNetworkController : MonoBehaviour
     try
     {
       var json = File.ReadAllText(path);
-      var snapshot = JsonConvert.DeserializeObject<RailNetworkSnapshot>(json);
+      var snapshot = RailJsonSerializer.Deserialize<RailNetworkSnapshot>(json);
       Simulation.ImportSnapshot(snapshot);
+      NetworkVersion++;
       OnNetworkChanged?.Invoke();
     }
     catch (Exception e)
@@ -479,6 +494,7 @@ public class RailNetworkController : MonoBehaviour
 
   private void BroadcastAndNotify()
   {
+    NetworkVersion++;
     if (ZNet.instance != null && ZNet.instance.IsServer())
     {
       Server_SaveToDisk();
