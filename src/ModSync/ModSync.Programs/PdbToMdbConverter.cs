@@ -47,6 +47,19 @@ internal static class PdbToMdbConverter
       return;
     }
 
+    var targetPdb = Path.ChangeExtension(targetDll, ".pdb");
+    if (!File.Exists(targetPdb))
+    {
+      Logger.Debug($"No PDB found at {targetPdb}, skipping pdb2mdb conversion.");
+      return;
+    }
+
+    if (IsPortablePdb(targetPdb))
+    {
+      Logger.Warn($"Warning: Skipping pdb2mdb for {assemblyWithDlcExtension} because {targetPdb} is a Portable PDB (BSJB), which pdb2mdb.exe cannot read.");
+      return;
+    }
+
     Logger.Debug($"Converting: targetDll {targetDll} ...");
 
     try
@@ -58,25 +71,33 @@ internal static class PdbToMdbConverter
         Arguments = $"\"{targetDll}\"",
         UseShellExecute = false,
         RedirectStandardOutput = true,
+        RedirectStandardError = true,
         CreateNoWindow = true
       };
 
       using (var process = System.Diagnostics.Process.Start(psi))
       {
-        if (process != null)
+        if (process == null)
         {
-          process.WaitForExit();
-        }
-        else
-        {
-          Console.WriteLine("Warning: pdb2mdb.exe process is null. It exited way to early.");
+          Console.WriteLine("Warning: pdb2mdb.exe process is null. It exited way too early.");
+          return;
         }
 
-        Console.WriteLine(process.StandardOutput.ReadToEnd());
+        var stdoutTask = process.StandardOutput.ReadToEndAsync();
+        var stderrTask = process.StandardError.ReadToEndAsync();
+        process.WaitForExit();
+
+        var stdout = stdoutTask.GetAwaiter().GetResult();
+        var stderr = stderrTask.GetAwaiter().GetResult();
+
+        if (!string.IsNullOrWhiteSpace(stdout))
+        {
+          Console.WriteLine(stdout);
+        }
 
         if (process.ExitCode != 0)
         {
-          Console.WriteLine($"Warning: pdb2mdb.exe exited with code {process.ExitCode}");
+          Logger.Warn($"Warning: pdb2mdb.exe exited with code {process.ExitCode} for {assemblyWithDlcExtension}. {stderr.Trim()}");
         }
       }
 
@@ -96,6 +117,25 @@ internal static class PdbToMdbConverter
     catch (Exception ex)
     {
       Console.WriteLine($"Error during PDB to MDB conversion: {ex.Message}");
+    }
+  }
+
+  /// <summary>
+  /// Portable PDBs begin with the 4-byte metadata signature "BSJB" (0x42 0x53 0x4A 0x42),
+  /// whereas legacy Windows PDBs required by pdb2mdb.exe begin with "Microsoft C/C++ MSF 7.00".
+  /// </summary>
+  private static bool IsPortablePdb(string pdbPath)
+  {
+    try
+    {
+      Span<byte> header = stackalloc byte[4];
+      using var fs = new FileStream(pdbPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+      if (fs.Read(header) < 4) return false;
+      return header[0] == (byte)'B' && header[1] == (byte)'S' && header[2] == (byte)'J' && header[3] == (byte)'B';
+    }
+    catch
+    {
+      return false;
     }
   }
 }
