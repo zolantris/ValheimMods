@@ -25,6 +25,8 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
   public static ConfigEntry<float> PassingEncounterDistance = null!;
   public static ConfigEntry<float> YawTurnSpeed = null!;
   public static ConfigEntry<float> DefaultHeightOffset = null!;
+  public static ConfigEntry<float> YawSmoothingSeconds = null!;
+  public static ConfigEntry<RailVerticalAlignMode> VerticalAlignMode = null!;
   public static ConfigEntry<bool> DisableDamageCollidersByDefault = null!;
   public static ConfigEntry<bool> DisableStationWearNTearDamage = null!;
   public static ConfigEntry<float> MaxDockingDistance = null!;
@@ -188,6 +190,25 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
         true,
         false,
         new AcceptableValueRange<float>(-10f, 50f)));
+
+    YawSmoothingSeconds = config.BindUnique(
+      SectionKey,
+      "YawSmoothingSeconds",
+      0.5f,
+      ConfigHelpers.CreateConfigDescription(
+        "Smoothing time (seconds) for rail car turning between guide poles. Higher is smoother/slower; 0 disables smoothing.",
+        false,
+        false,
+        new AcceptableValueRange<float>(0f, 5f)));
+
+    VerticalAlignMode = config.BindUnique(
+      SectionKey,
+      "VerticalAlignMode",
+      RailVerticalAlignMode.Bottom,
+      ConfigHelpers.CreateConfigDescription(
+        "Which part of the rail car aligns with the guide pole line: Bottom, Center, or Top.",
+        true,
+        false));
 
     DisableDamageCollidersByDefault = config.BindUnique(
       SectionKey,

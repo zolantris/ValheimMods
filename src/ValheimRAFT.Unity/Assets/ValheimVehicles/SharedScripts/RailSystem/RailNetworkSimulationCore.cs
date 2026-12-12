@@ -719,7 +719,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       out RailItinerary itinerary,
       out string error,
       Func<string, float>? getAvailableStationEnergy = null,
-      Action<string, float>? consumeStationEnergy = null)
+      Action<string, float>? consumeStationEnergy = null,
+      Func<string, float>? getOnboardCarEnergy = null,
+      Action<string, float>? consumeOnboardCarEnergy = null)
     {
       itinerary = RailItinerary.Invalid("Dispatch failed.");
 
@@ -755,12 +757,19 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
-      // If automated Eitr travel needs more Eitr than currently onboard, automatically draw
-      // from ANY powered station on the connected rail network (generators / storages at base).
-      if (isAutoDispatch && fuelConfig.RequireFuel && fuelConfig.RequireEitrForAutoTravel && getAvailableStationEnergy != null)
+      // Draw Eitr into the car's trip buffer from:
+      // 1) Power Storages / Generators built directly on the Rail Platform vehicle (works for both auto & manual trips).
+      // 2) Any powered Rail Station on the connected rail network (for automated Eitr dispatch).
+      if (fuelConfig.RequireFuel)
       {
         var neededEitr = RailPowerAndFuelModel.CalculateRequiredEitr(itinerary.TotalDistance, in fuelConfig);
-        if (car.OnboardEitr + 0.0001f < neededEitr)
+        if (car.OnboardEitr + 0.0001f < neededEitr && getOnboardCarEnergy != null)
+        {
+          TryDrawOnboardCarEitrForTrip(car, neededEitr, getOnboardCarEnergy, consumeOnboardCarEnergy);
+        }
+
+        if (isAutoDispatch && fuelConfig.RequireEitrForAutoTravel && getAvailableStationEnergy != null &&
+            car.OnboardEitr + 0.0001f < neededEitr)
         {
           TryDrawNetworkEitrForTrip(car, originStationId, targetStationId, neededEitr, getAvailableStationEnergy, consumeStationEnergy);
         }
@@ -787,6 +796,24 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       IsDirty = true;
       error = string.Empty;
       return true;
+    }
+
+    private static void TryDrawOnboardCarEitrForTrip(
+      RailCarState car,
+      float neededEitr,
+      Func<string, float> getOnboardCarEnergy,
+      Action<string, float>? consumeOnboardCarEnergy)
+    {
+      var shortfall = neededEitr - car.OnboardEitr;
+      if (shortfall <= 0f) return;
+
+      var available = Mathf.Max(0f, getOnboardCarEnergy(car.CarId));
+      if (available <= 0f) return;
+
+      var draw = Mathf.Min(available, shortfall);
+      consumeOnboardCarEnergy?.Invoke(car.CarId, draw);
+      car.OnboardEitr += draw;
+      car.OnboardStorageEitr = Mathf.Max(0f, car.OnboardStorageEitr - draw);
     }
 
     private void TryDrawNetworkEitrForTrip(
@@ -848,7 +875,13 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return true;
     }
 
-    public bool ResumeCar(string carId, long currentTicks, in RailFuelConfig fuelConfig, out string error)
+    public bool ResumeCar(
+      string carId,
+      long currentTicks,
+      in RailFuelConfig fuelConfig,
+      out string error,
+      Func<string, float>? getOnboardCarEnergy = null,
+      Action<string, float>? consumeOnboardCarEnergy = null)
     {
       if (!TryGetCar(carId, out var car) || car == null)
       {
@@ -863,6 +896,15 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       var remainingDist = Mathf.Max(0f, car.LineLength - car.StopProgressDistance);
+      if (fuelConfig.RequireFuel && getOnboardCarEnergy != null)
+      {
+        var neededEitr = RailPowerAndFuelModel.CalculateRequiredEitr(remainingDist, in fuelConfig);
+        if (car.OnboardEitr + 0.0001f < neededEitr)
+        {
+          TryDrawOnboardCarEitrForTrip(car, neededEitr, getOnboardCarEnergy, consumeOnboardCarEnergy);
+        }
+      }
+
       if (!RailPowerAndFuelModel.CanStartTrip(car, remainingDist, car.IsAutoDispatch, in fuelConfig, out error))
       {
         return false;
@@ -883,7 +925,11 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       float speed,
       float dwellSeconds,
       in RailFuelConfig fuelConfig,
-      out string error)
+      out string error,
+      Func<string, float>? getAvailableStationEnergy = null,
+      Action<string, float>? consumeStationEnergy = null,
+      Func<string, float>? getOnboardCarEnergy = null,
+      Action<string, float>? consumeOnboardCarEnergy = null)
     {
       if (!TryGetCar(carId, out var car) || car == null)
       {
@@ -893,7 +939,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       if (car.Status == RailCarStatus.Stopped || car.Status == RailCarStatus.OutOfFuel)
       {
-        return ResumeCar(carId, currentTicks, in fuelConfig, out error);
+        return ResumeCar(carId, currentTicks, in fuelConfig, out error, getOnboardCarEnergy, consumeOnboardCarEnergy);
       }
 
       if (car.Status == RailCarStatus.Moving)
@@ -910,7 +956,20 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       var nextStationId = connectedLines[0].GetOtherStationId(car.CurrentStationId);
-      return DispatchCarToStation(carId, nextStationId, currentTicks, isAutoDispatch: false, speed, dwellSeconds, in fuelConfig, out _, out error);
+      return DispatchCarToStation(
+        carId,
+        nextStationId,
+        currentTicks,
+        isAutoDispatch: false,
+        speed,
+        dwellSeconds,
+        in fuelConfig,
+        out _,
+        out error,
+        getAvailableStationEnergy,
+        consumeStationEnergy,
+        getOnboardCarEnergy,
+        consumeOnboardCarEnergy);
     }
 
     /// <summary>

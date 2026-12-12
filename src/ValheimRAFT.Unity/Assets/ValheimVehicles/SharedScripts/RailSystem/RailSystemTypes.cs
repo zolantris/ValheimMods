@@ -229,6 +229,11 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public float LocalWoodCapacity = 200f;
     public float OnboardEitr;
     public float OnboardEitrCapacity = 500f;
+    public float OnboardStorageEitr;
+    public float OnboardStorageCapacity;
+
+    public float TotalAvailableEitr => Mathf.Max(0f, OnboardEitr) + Mathf.Max(0f, OnboardStorageEitr);
+    public float TotalEitrCapacity => Mathf.Max(0f, OnboardEitrCapacity) + Mathf.Max(0f, OnboardStorageCapacity);
 
     public bool IsAutoDispatch;
     public float CarBoundsHeight = 4f;

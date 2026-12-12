@@ -174,4 +174,14 @@ public class RailCarMovementDriverCoreTests
     Assert.That(dock90.y, Is.EqualTo(2.5f).Within(0.01f));
     Assert.That(dock90.z, Is.EqualTo(14.5f).Within(0.01f));
   }
+
+  [TestCase(RailVerticalAlignMode.Bottom, 4f, 0f)]
+  [TestCase(RailVerticalAlignMode.Center, 4f, -2f)]
+  [TestCase(RailVerticalAlignMode.Top, 4f, -4f)]
+  [TestCase(RailVerticalAlignMode.Top, float.NaN, 0f)]
+  [TestCase(RailVerticalAlignMode.Center, 0f, 0f)]
+  public void ComputeAlignOffset_ReturnsExpected(RailVerticalAlignMode mode, float height, float expected)
+  {
+    Assert.That(RailCarMovementDriverCore.ComputeAlignOffset(mode, height), Is.EqualTo(expected).Within(0.001f));
+  }
 }

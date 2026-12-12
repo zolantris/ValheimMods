@@ -460,7 +460,10 @@ public class RailUIPanel : MonoBehaviour
         var carStationName = graph.TryGetStation(car.CurrentStationId, out var carSt) && carSt != null ? carSt.Name : car.CurrentStationId;
         var isHere = string.Equals(car.CurrentStationId, station.StationId, StringComparison.Ordinal);
 
-        CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — At: {carStationName} | Eitr: {car.OnboardEitr:F0}/{car.OnboardEitrCapacity:F0}", 14, TextAnchor.MiddleLeft, Color.white);
+        var eitrText = car.OnboardStorageCapacity > 0f
+          ? $"Eitr: {car.TotalAvailableEitr:F0}/{car.TotalEitrCapacity:F0} (Storage: {car.OnboardStorageEitr:F0}/{car.OnboardStorageCapacity:F0})"
+          : $"Eitr: {car.OnboardEitr:F0}/{car.OnboardEitrCapacity:F0}";
+        CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — At: {carStationName} | {eitrText}", 14, TextAnchor.MiddleLeft, Color.white);
 
         var carIdCopy = car.CarId;
         var carNameCopy = car.Name;
@@ -909,7 +912,10 @@ public class RailUIPanel : MonoBehaviour
 
     CreateLabel(_contentRoot, $"{car.Name}  |  Status: {car.Status}", 15, TextAnchor.MiddleLeft, Color.white);
     CreateLabel(_contentRoot, $"Station: {currentStationName}", 14, TextAnchor.MiddleLeft, Color.cyan);
-    CreateLabel(_contentRoot, $"Wood Fuel: {car.LocalWoodFuel:F1}/{car.LocalWoodCapacity:F0}  |  Eitr: {car.OnboardEitr:F1}/{car.OnboardEitrCapacity:F0}", 14, TextAnchor.MiddleLeft, Color.white);
+    var eitrDisplay = car.OnboardStorageCapacity > 0f
+      ? $"Eitr: {car.TotalAvailableEitr:F1}/{car.TotalEitrCapacity:F0} (Storage: {car.OnboardStorageEitr:F1}/{car.OnboardStorageCapacity:F0})"
+      : $"Eitr: {car.OnboardEitr:F1}/{car.OnboardEitrCapacity:F0}";
+    CreateLabel(_contentRoot, $"Wood Fuel: {car.LocalWoodFuel:F1}/{car.LocalWoodCapacity:F0}  |  {eitrDisplay}", 14, TextAnchor.MiddleLeft, Color.white);
 
     // Persisted vehicle options
     CreateLabel(_contentRoot, "Vehicle Options (Persisted):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);

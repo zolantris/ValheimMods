@@ -189,7 +189,7 @@ public class RailCarMovementDriver : MonoBehaviour
     var clearance = RailConfig.PassingVerticalClearance?.Value ?? 6f;
     var yawSpeed = RailConfig.YawTurnSpeed?.Value ?? 90f;
 
-    if (!_core.TryStep(car, controller.Simulation.Graph, currentTicks, Time.fixedDeltaTime, passingSnapshots, encounterDist, clearance, yawSpeed, out var output) || !output.HasValidPose)
+    if (!_core.TryStep(car, controller.Simulation.Graph, currentTicks, Time.fixedDeltaTime, passingSnapshots, encounterDist, clearance, yawSpeed, out var output, RailConfig.YawSmoothingSeconds?.Value ?? 0f, RailConfig.VerticalAlignMode?.Value ?? RailVerticalAlignMode.Bottom) || !output.HasValidPose)
     {
       return;
     }

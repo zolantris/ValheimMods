@@ -392,4 +392,68 @@ public class RailNetworkSimulationCoreTests
     Assert.That(routesAtA.Find(r => r.RailId == "line_ac").DirectionType, Is.EqualTo("Bi-Dir"));
     Assert.That(sim.BuildStationRoutesTable("missing"), Is.Empty);
   }
+
+  [Test]
+  public void DispatchAndResume_DrawFromOnboardVehiclePowerStorage_WhenControllerEitrIsZero()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.AddOrUpdateStation(new RailStationData("a", "Base A", new Vector3(0f, 0f, 0f)), out _);
+    sim.Graph.AddOrUpdateStation(new RailStationData("b", "Base B", new Vector3(120f, 0f, 0f)), out _);
+    sim.Graph.AddOrUpdateLine("line_ab", "a", "b", new[]
+    {
+      new Vector3(40f, 0f, 0f),
+      new Vector3(80f, 0f, 0f)
+    }, out _, out _);
+
+    var car = new RailCarState
+    {
+      CarId = "car_storage",
+      CurrentStationId = "a",
+      OnboardEitr = 0f,
+      OnboardEitrCapacity = 500f,
+      OnboardStorageEitr = 108.29f,
+      OnboardStorageCapacity = 800f
+    };
+    Assert.That(car.TotalAvailableEitr, Is.EqualTo(108.29f).Within(0.01f));
+    Assert.That(car.TotalEitrCapacity, Is.EqualTo(1300f).Within(0.01f));
+    sim.RegisterOrUpdateCar(car);
+
+    var storageEnergy = 108.29f;
+    var fuelConfig = RailFuelConfig.Default;
+
+    var ok = sim.DispatchCarToStation(
+      "car_storage",
+      "b",
+      currentTicks: 1000,
+      isAutoDispatch: true,
+      speed: 12f,
+      dwellSeconds: 2f,
+      in fuelConfig,
+      out var itinerary,
+      out var err,
+      getAvailableStationEnergy: null,
+      consumeStationEnergy: null,
+      getOnboardCarEnergy: _ => storageEnergy,
+      consumeOnboardCarEnergy: (_, amt) => storageEnergy = Mathf.Max(0f, storageEnergy - amt));
+
+    Assert.That(ok, Is.True, err);
+    Assert.That(itinerary.IsValid, Is.True);
+    Assert.That(storageEnergy, Is.LessThan(108.29f));
+    Assert.That(car.OnboardEitr, Is.GreaterThan(0f));
+
+    // Pause mid-trip, zero controller Eitr, and verify ResumeCar draws remaining needed Eitr from onboard storage
+    Assert.That(sim.StopCar("car_storage", currentTicks: 1000 + TimeSpan.TicksPerSecond * 2), Is.True);
+    car.OnboardEitr = 0f;
+    var beforeResume = storageEnergy;
+    var resumed = sim.ResumeCar(
+      "car_storage",
+      currentTicks: 1000 + TimeSpan.TicksPerSecond * 3,
+      in fuelConfig,
+      out var resumeErr,
+      getOnboardCarEnergy: _ => storageEnergy,
+      consumeOnboardCarEnergy: (_, amt) => storageEnergy = Mathf.Max(0f, storageEnergy - amt));
+
+    Assert.That(resumed, Is.True, resumeErr);
+    Assert.That(storageEnergy, Is.LessThan(beforeResume));
+  }
 }

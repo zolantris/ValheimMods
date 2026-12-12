@@ -15,6 +15,13 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public bool HasArrivedAtLegEnd;
   }
 
+  public enum RailVerticalAlignMode
+  {
+    Bottom = 0,
+    Center = 1,
+    Top = 2
+  }
+
   /// <summary>
   /// Pure C# per-frame deterministic driver for a Rail Car hull.
   /// Evaluates timeline progress, spline pose, oncoming vertical clearance,
@@ -49,7 +56,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       float encounterDistance,
       float clearancePadding,
       float yawTurnSpeedDegreesPerSec,
-      out RailDriverStepOutput output)
+      out RailDriverStepOutput output,
+      float yawSmoothingSeconds = 0f,
+      RailVerticalAlignMode alignMode = RailVerticalAlignMode.Bottom)
     {
       output = default;
       if (car == null || graph == null)
@@ -117,7 +126,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var fallbackYaw = _hasInitializedYaw ? _currentYawDegrees : stationA.DockYawDegrees;
       var pose = _spline.EvaluateAtDistance(progressDistance, 0f, fallbackYaw);
       var finalPos = pose.Position;
-      finalPos.y = ApplyHeightConstraints(finalPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight) + verticalOffset;
+      finalPos.y = ApplyHeightConstraints(finalPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight) + verticalOffset + ComputeAlignOffset(alignMode, car.CarBoundsHeight);
 
       if (!_hasInitializedYaw || yawTurnSpeedDegreesPerSec <= 0f || deltaTime <= 0f)
       {
@@ -127,7 +136,13 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       else
       {
         var maxStep = yawTurnSpeedDegreesPerSec * deltaTime;
-        _currentYawDegrees = Mathf.MoveTowardsAngle(_currentYawDegrees, pose.YawDegrees, maxStep);
+        var target = pose.YawDegrees;
+        if (yawSmoothingSeconds > 0f)
+        {
+          var t = 1f - Mathf.Exp(-deltaTime / yawSmoothingSeconds);
+          target = Mathf.LerpAngle(_currentYawDegrees, pose.YawDegrees, t);
+        }
+        _currentYawDegrees = Mathf.MoveTowardsAngle(_currentYawDegrees, target, maxStep);
       }
 
       output = new RailDriverStepOutput
@@ -141,6 +156,20 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         HasArrivedAtLegEnd = hasArrived || pose.IsComplete
       };
       return true;
+    }
+
+    /// <summary>
+    /// Vertical shift so the car's bottom/center/top (pivot assumed at the bottom) sits on the guide line.
+    /// </summary>
+    public static float ComputeAlignOffset(RailVerticalAlignMode mode, float boundsHeight)
+    {
+      if (float.IsNaN(boundsHeight) || float.IsInfinity(boundsHeight) || boundsHeight <= 0f) return 0f;
+      switch (mode)
+      {
+        case RailVerticalAlignMode.Center: return -boundsHeight * 0.5f;
+        case RailVerticalAlignMode.Top: return -boundsHeight;
+        default: return 0f;
+      }
     }
 
     public static float ApplyHeightConstraints(float baseY, float heightOffset, bool useMinHeight, float minHeight)

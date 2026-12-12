@@ -4,10 +4,13 @@ using System.IO;
 using Newtonsoft.Json;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Helpers;
 using ValheimVehicles.Integrations.PowerSystem;
 using ValheimVehicles.RPC;
+using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts.RailSystem;
 using ValheimVehicles.UI;
+using ZdoWatcher;
 using Zolantris.Shared;
 
 namespace ValheimVehicles.Integrations.RailSystem;
@@ -131,8 +134,9 @@ public class RailNetworkController : MonoBehaviour
     {
       _nextPowerLinkRefresh = now + 2f;
       var powerChanged = Server_RefreshStationPowerLinks();
+      var onboardChanged = Server_RefreshCarOnboardPower();
       var prunedCars = Server_PruneDestroyedCars();
-      if (powerChanged || prunedCars)
+      if (powerChanged || onboardChanged || prunedCars)
       {
         BroadcastAndNotify();
       }
@@ -316,8 +320,9 @@ public class RailNetworkController : MonoBehaviour
       return false;
     }
 
-    // Ensure stations have up-to-date links to nearby Eitr power storages/generators before checking power.
+    // Ensure stations and onboard vehicle storages have up-to-date power data before checking power.
     Server_RefreshStationPowerLinks();
+    Server_RefreshCarOnboardPower();
 
     var fuelConfig = RailConfig.GetFuelConfig();
     var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
@@ -333,7 +338,9 @@ public class RailNetworkController : MonoBehaviour
       out _,
       out error,
       GetAvailablePowerNetworkEnergy,
-      ConsumePowerNetworkEnergy);
+      ConsumePowerNetworkEnergy,
+      GetAvailableOnboardCarEnergy,
+      ConsumeOnboardCarEnergy);
 
     if (ok)
     {
@@ -356,11 +363,24 @@ public class RailNetworkController : MonoBehaviour
     var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
     var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
 
+    Server_RefreshStationPowerLinks();
+    Server_RefreshCarOnboardPower();
+
     var ok = action switch
     {
       RailControlAction.Stop => Simulation.StopCar(carId, ticks),
-      RailControlAction.Resume => Simulation.ResumeCar(carId, ticks, in fuelConfig, out error),
-      RailControlAction.ContinueNext => Simulation.ContinueToNextStation(carId, ticks, speed, dwell, in fuelConfig, out error),
+      RailControlAction.Resume => Simulation.ResumeCar(carId, ticks, in fuelConfig, out error, GetAvailableOnboardCarEnergy, ConsumeOnboardCarEnergy),
+      RailControlAction.ContinueNext => Simulation.ContinueToNextStation(
+        carId,
+        ticks,
+        speed,
+        dwell,
+        in fuelConfig,
+        out error,
+        GetAvailablePowerNetworkEnergy,
+        ConsumePowerNetworkEnergy,
+        GetAvailableOnboardCarEnergy,
+        ConsumeOnboardCarEnergy),
       _ => false
     };
 
@@ -637,7 +657,8 @@ public class RailNetworkController : MonoBehaviour
 
   /// <summary>
   /// Discovers nearby Eitr Power Storages, Power Generators (Sources), or Power Pylons
-  /// for every Rail Station using server-side PowerSystemRegistry ZDOs (works across unloaded zones).
+  /// for every Rail Station using PowerSystemClusterManager.Networks (authoritative cluster keys
+  /// &amp; ZDO positions, works across unloaded zones even when in-memory data.NetworkId is unset).
   /// </summary>
   private bool Server_RefreshStationPowerLinks()
   {
@@ -650,15 +671,22 @@ public class RailNetworkController : MonoBehaviour
       var bestDistSq = rangeSq;
       var bestNetId = string.Empty;
 
-      foreach (var node in PowerSystemRegistry._byZdoId.Values)
+      foreach (var kvp in PowerSystemClusterManager.Networks)
       {
-        var data = node?.Data;
-        if (data?.zdo == null || string.IsNullOrEmpty(data.NetworkId)) continue;
-        var dSq = (data.zdo.GetPosition() - station.Position).sqrMagnitude;
-        if (dSq < bestDistSq)
+        var netId = kvp.Key;
+        var zdos = kvp.Value;
+        if (string.IsNullOrEmpty(netId) || zdos == null) continue;
+
+        for (var i = 0; i < zdos.Count; i++)
         {
-          bestDistSq = dSq;
-          bestNetId = data.NetworkId;
+          var zdo = zdos[i];
+          if (zdo == null || !zdo.IsValid()) continue;
+          var dSq = (zdo.GetPosition() - station.Position).sqrMagnitude;
+          if (dSq < bestDistSq)
+          {
+            bestDistSq = dSq;
+            bestNetId = netId;
+          }
         }
       }
 
@@ -672,6 +700,174 @@ public class RailNetworkController : MonoBehaviour
     return anyChanged;
   }
 
+  /// <summary>
+  /// Resolves the backing vehicle ZDO and persistent vehicle ID for a Rail Car.
+  /// </summary>
+  private bool TryGetCarPersistentId(RailCarState car, out int persistentId)
+  {
+    persistentId = 0;
+    if (car == null || ZDOMan.instance == null) return false;
+
+    ZDOID zdoId;
+    if (_carZdoIds.TryGetValue(car.CarId, out var mapped) && !mapped.IsNone())
+    {
+      zdoId = mapped;
+    }
+    else if (car.ZdoUserId != 0 || car.ZdoId != 0)
+    {
+      zdoId = new ZDOID(car.ZdoUserId, car.ZdoId);
+      _carZdoIds[car.CarId] = zdoId;
+    }
+    else
+    {
+      return false;
+    }
+
+    var carZdo = ZDOMan.instance.GetZDO(zdoId);
+    if (carZdo == null || !carZdo.IsValid()) return false;
+    return ZdoWatchController.GetPersistentID(carZdo, out persistentId) && persistentId != 0;
+  }
+
+  /// <summary>
+  /// Scans Power Storages and Power Generators built directly onto each Rail Platform vehicle
+  /// (matched via MBParentId == vehicle persistent ZDO ID, works in loaded and unloaded zones)
+  /// and syncs their live Eitr energy &amp; capacity into RailCarState.
+  /// </summary>
+  private bool Server_RefreshCarOnboardPower()
+  {
+    var anyChanged = false;
+    var storages = PowerSystemRegistry.GetAllStorages();
+    var sources = PowerSystemRegistry.GetAllSources();
+
+    foreach (var car in Simulation.Cars.Values)
+    {
+      var totalEnergy = 0f;
+      var totalCapacity = 0f;
+
+      if (TryGetCarPersistentId(car, out var persistentId))
+      {
+        for (var i = 0; i < storages.Count; i++)
+        {
+          var storage = storages[i];
+          var zdo = storage?.zdo;
+          if (zdo == null || !zdo.IsValid()) continue;
+          if (zdo.GetInt(VehicleZdoVars.MBParentId, 0) != persistentId) continue;
+
+          var zdoEnergy = zdo.GetFloat(VehicleZdoVars.PowerSystem_Energy, storage!.Energy);
+          var zdoCap = zdo.GetFloat(VehicleZdoVars.PowerSystem_EnergyCapacity, storage.EnergyCapacity);
+          var energy = Mathf.Max(0f, Mathf.Max(storage.Energy, zdoEnergy));
+          var cap = Mathf.Max(0f, Mathf.Max(storage.EnergyCapacity, zdoCap));
+          totalEnergy += energy;
+          totalCapacity += cap;
+        }
+
+        for (var i = 0; i < sources.Count; i++)
+        {
+          var src = sources[i];
+          var zdo = src?.zdo;
+          if (zdo == null || !zdo.IsValid()) continue;
+          if (zdo.GetInt(VehicleZdoVars.MBParentId, 0) != persistentId) continue;
+
+          var fuel = Mathf.Max(0f, src!.Fuel);
+          if (fuel > 0f)
+          {
+            totalEnergy += fuel * Mathf.Max(1f, src.BaseFuelEfficiency);
+          }
+        }
+      }
+
+      if (Mathf.Abs(car.OnboardStorageEitr - totalEnergy) > 0.05f ||
+          Mathf.Abs(car.OnboardStorageCapacity - totalCapacity) > 0.05f)
+      {
+        car.OnboardStorageEitr = totalEnergy;
+        car.OnboardStorageCapacity = totalCapacity;
+        anyChanged = true;
+      }
+    }
+
+    return anyChanged;
+  }
+
+  private float GetAvailableOnboardCarEnergy(string carId)
+  {
+    if (string.IsNullOrEmpty(carId) || !Simulation.TryGetCar(carId, out var car) || car == null) return 0f;
+    if (!TryGetCarPersistentId(car, out var persistentId)) return 0f;
+
+    var total = 0f;
+    var storages = PowerSystemRegistry.GetAllStorages();
+    for (var i = 0; i < storages.Count; i++)
+    {
+      var storage = storages[i];
+      var zdo = storage?.zdo;
+      if (zdo == null || !zdo.IsValid()) continue;
+      if (zdo.GetInt(VehicleZdoVars.MBParentId, 0) != persistentId) continue;
+
+      var zdoEnergy = zdo.GetFloat(VehicleZdoVars.PowerSystem_Energy, storage!.Energy);
+      total += Mathf.Max(0f, Mathf.Max(storage.Energy, zdoEnergy));
+    }
+
+    var sources = PowerSystemRegistry.GetAllSources();
+    for (var i = 0; i < sources.Count; i++)
+    {
+      var src = sources[i];
+      var zdo = src?.zdo;
+      if (zdo == null || !zdo.IsValid()) continue;
+      if (zdo.GetInt(VehicleZdoVars.MBParentId, 0) != persistentId) continue;
+
+      if (src!.Fuel > 0f)
+      {
+        total += src.Fuel * Mathf.Max(1f, src.BaseFuelEfficiency);
+      }
+    }
+
+    return total;
+  }
+
+  private void ConsumeOnboardCarEnergy(string carId, float amount)
+  {
+    if (string.IsNullOrEmpty(carId) || amount <= 0f) return;
+    if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
+    if (!TryGetCarPersistentId(car, out var persistentId)) return;
+
+    var remaining = amount;
+    var storages = PowerSystemRegistry.GetAllStorages();
+    for (var i = 0; i < storages.Count && remaining > 0.0001f; i++)
+    {
+      var storage = storages[i];
+      var zdo = storage?.zdo;
+      if (zdo == null || !zdo.IsValid()) continue;
+      if (zdo.GetInt(VehicleZdoVars.MBParentId, 0) != persistentId) continue;
+
+      var currentEnergy = Mathf.Max(0f, Mathf.Max(storage!.Energy, zdo.GetFloat(VehicleZdoVars.PowerSystem_Energy, storage.Energy)));
+      if (currentEnergy <= 0f) continue;
+
+      var draw = Mathf.Min(currentEnergy, remaining);
+      var newEnergy = Mathf.Max(0f, currentEnergy - draw);
+      storage.Energy = newEnergy;
+      storage.Save();
+      if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+      ValheimExtensions.SetDelta(zdo, VehicleZdoVars.PowerSystem_Energy, newEnergy);
+      remaining -= draw;
+    }
+
+    var sources = PowerSystemRegistry.GetAllSources();
+    for (var i = 0; i < sources.Count && remaining > 0.0001f; i++)
+    {
+      var src = sources[i];
+      var zdo = src?.zdo;
+      if (zdo == null || !zdo.IsValid()) continue;
+      if (zdo.GetInt(VehicleZdoVars.MBParentId, 0) != persistentId) continue;
+
+      if (src!.Fuel <= 0f) continue;
+      var eff = Mathf.Max(1f, src.BaseFuelEfficiency);
+      var availableEnergy = src.Fuel * eff;
+      var draw = Mathf.Min(availableEnergy, remaining);
+      src.Fuel = Mathf.Max(0f, src.Fuel - draw / eff);
+      src.Save();
+      remaining -= draw;
+    }
+  }
+
   private float GetAvailablePowerNetworkEnergy(string networkId)
   {
     if (string.IsNullOrEmpty(networkId)) return 0f;
@@ -680,7 +876,11 @@ public class RailNetworkController : MonoBehaviour
     var total = 0f;
     for (var i = 0; i < simData.Storages.Count; i++)
     {
-      total += Mathf.Max(0f, simData.Storages[i].Energy);
+      var storage = simData.Storages[i];
+      var zdoEnergy = storage.zdo != null && storage.zdo.IsValid()
+        ? storage.zdo.GetFloat(VehicleZdoVars.PowerSystem_Energy, storage.Energy)
+        : storage.Energy;
+      total += Mathf.Max(0f, Mathf.Max(storage.Energy, zdoEnergy));
     }
 
     // Also count available fuel energy inside connected Eitr Power Generators (Sources).
@@ -705,10 +905,21 @@ public class RailNetworkController : MonoBehaviour
     for (var i = 0; i < simData.Storages.Count && remaining > 0.0001f; i++)
     {
       var storage = simData.Storages[i];
-      if (storage.Energy <= 0f) continue;
-      var draw = Mathf.Min(storage.Energy, remaining);
-      storage.Energy -= draw;
+      var zdo = storage.zdo;
+      var currentEnergy = zdo != null && zdo.IsValid()
+        ? Mathf.Max(0f, Mathf.Max(storage.Energy, zdo.GetFloat(VehicleZdoVars.PowerSystem_Energy, storage.Energy)))
+        : Mathf.Max(0f, storage.Energy);
+      if (currentEnergy <= 0f) continue;
+
+      var draw = Mathf.Min(currentEnergy, remaining);
+      var newEnergy = Mathf.Max(0f, currentEnergy - draw);
+      storage.Energy = newEnergy;
       storage.Save();
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        ValheimExtensions.SetDelta(zdo, VehicleZdoVars.PowerSystem_Energy, newEnergy);
+      }
       remaining -= draw;
     }
 
