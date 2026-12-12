@@ -306,14 +306,22 @@ public class RailNetworkSimulationCoreTests
     Assert.That(sim.GuidePoles["p1"].AssignedLineId, Is.Empty);
     Assert.That(sim.ConnectStationsUsingRegisteredPoles("line_ac", "a", "c", 60f, out _, out _), Is.True);
 
-    // Friendly route display names, available dropdown options, and explicit pole route assignment
+    // Friendly route display names, available dropdown options (including unconnected station pairs), and explicit pole route assignment
+    Assert.That(RailNetworkGraph.BuildCanonicalLineId("b", "a"), Is.EqualTo("rail_a_b"));
+    Assert.That(RailNetworkGraph.BuildCanonicalLineId("a", "b"), Is.EqualTo("rail_a_b"));
+    Assert.That(RailNetworkGraph.BuildCanonicalLineId("", "b"), Is.Empty);
+
     Assert.That(sim.GetLineDisplayName("line_ac"), Is.EqualTo("Base A <-> Base C"));
+    Assert.That(sim.GetLineDisplayName("rail_a_b"), Is.EqualTo("Base A <-> Base B (Unconnected)"));
     Assert.That(sim.GetLineDisplayName("missing"), Is.EqualTo("Unassigned"));
     var options = sim.GetAvailableRouteOptions();
-    Assert.That(options.Count, Is.EqualTo(1));
-    Assert.That(options[0].DisplayName, Is.EqualTo("Base A <-> Base C"));
+    Assert.That(options.Count, Is.EqualTo(3)); // line_ac + unconnected (a,b) + unconnected (b,c)
+
     Assert.That(sim.AssignGuidePoleToLine("p1", ""), Is.True);
     Assert.That(sim.GuidePoles["p1"].AssignedLineId, Is.Empty);
+    Assert.That(sim.AssignGuidePoleToLine("p1", "rail_a_b"), Is.True); // can assign before connecting!
+    Assert.That(sim.CountCandidatePolesBetween("rail_a_b", "a", "b", 60f), Is.EqualTo(1));
+    Assert.That(sim.CountCandidatePolesBetween("rail_a_b", "a", "missing", 60f), Is.EqualTo(0));
     Assert.That(sim.AssignGuidePoleToLine("p1", "line_ac"), Is.True);
     Assert.That(sim.AssignGuidePoleToLine("p1", "missing_line"), Is.False);
     Assert.That(sim.AssignGuidePoleToLine("missing_pole", "line_ac"), Is.False);

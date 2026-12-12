@@ -41,6 +41,21 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return RouteColorPalette[safeIdx];
     }
 
+    /// <summary>
+    /// Deterministic canonical Rail ID for a pair of stations regardless of endpoint order.
+    /// </summary>
+    public static string BuildCanonicalLineId(string stationIdA, string stationIdB)
+    {
+      if (string.IsNullOrWhiteSpace(stationIdA) || string.IsNullOrWhiteSpace(stationIdB))
+      {
+        return string.Empty;
+      }
+
+      return string.CompareOrdinal(stationIdA, stationIdB) <= 0
+        ? $"rail_{stationIdA}_{stationIdB}"
+        : $"rail_{stationIdB}_{stationIdA}";
+    }
+
     public void Clear()
     {
       _stations.Clear();

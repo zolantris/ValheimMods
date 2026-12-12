@@ -220,6 +220,12 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
 
   private void Start()
   {
+    EnsureRegistered();
+  }
+
+  private void EnsureRegistered()
+  {
+    if (_nview == null) _nview = GetComponent<ZNetView>();
     if (_nview == null || !_nview.IsValid()) return;
     var zdo = _nview.GetZDO();
     if (zdo == null) return;
@@ -234,13 +240,19 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
       }
     }
 
+    var controller = RailNetworkController.EnsureInstance();
+    if (controller == null) return;
+    if (controller.Simulation.GuidePoles.ContainsKey(_poleId)) return;
+
     var poleData = new RailGuidePoleData(_poleId, transform.position);
     if (ZNet.instance != null && ZNet.instance.IsServer())
     {
-      RailNetworkController.EnsureInstance()?.Server_RegisterGuidePole(poleData);
+      controller.Server_RegisterGuidePole(poleData);
     }
     else
     {
+      // Optimistically register locally so opening the UI immediately succeeds, then sync to server.
+      controller.Simulation.RegisterOrUpdateGuidePole(poleData);
       RailSystemRPC.RequestRegisterGuidePole(poleData);
     }
   }
@@ -285,7 +297,9 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
 
   public bool Interact(Humanoid user, bool hold, bool alt)
   {
-    if (hold || string.IsNullOrEmpty(_poleId)) return false;
+    if (hold) return false;
+    EnsureRegistered();
+    if (string.IsNullOrEmpty(_poleId)) return false;
     RailUIEvents.RequestOpenPole(_poleId);
     return true;
   }

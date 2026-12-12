@@ -427,8 +427,10 @@ public class RailUIPanel : MonoBehaviour
       if (graph.TryGetLineBetween(station.StationId, candidate.StationId, out _)) continue;
 
       var targetStation = candidate;
-      var lineId = $"line_{station.StationId}_{targetStation.StationId}";
+      var lineId = RailNetworkGraph.BuildCanonicalLineId(station.StationId, targetStation.StationId);
       var dist = Vector3.Distance(station.Position, targetStation.Position);
+      var corridorHalfWidth = Mathf.Max(50f, graph.MaxPoleSpacing * 0.75f);
+      var placedPoleCount = controller.Simulation.CountCandidatePolesBetween(lineId, station.StationId, targetStation.StationId, corridorHalfWidth);
       var autoPoles = RailSplineEvaluator.GenerateAutoGuidePoles(
         station.Position,
         targetStation.Position,
@@ -440,7 +442,7 @@ public class RailUIPanel : MonoBehaviour
       CreateLabel(_contentRoot, $"{targetStation.Name} ({dist:F0}m away):", 14, TextAnchor.MiddleLeft, Color.white);
       var connectRow = CreateRow(_contentRoot);
 
-      RegisterFocusable(CreateButton(connectRow, "Connect (Placed Poles)", () =>
+      RegisterFocusable(CreateButton(connectRow, $"Connect ({placedPoleCount} Placed Poles)", () =>
       {
         if (ZNet.instance != null && ZNet.instance.IsServer())
         {
@@ -492,9 +494,14 @@ public class RailUIPanel : MonoBehaviour
 
     CreateLabel(_contentRoot, $"Guide Pole: {pole.PoleId}", 16, TextAnchor.MiddleLeft, Color.white);
     CreateLabel(_contentRoot, $"Position: ({pole.Position.x:F0}, {pole.Position.y:F0}, {pole.Position.z:F0})", 15, TextAnchor.MiddleLeft, Color.cyan);
-    CreateLabel(_contentRoot, "Assigned Route (Auto-populated from your created routes):", 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+    CreateLabel(_contentRoot, "Rail ID (Select which station-to-station line this pole belongs to):", 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
 
     var routes = controller.Simulation.GetAvailableRouteOptions();
+    if (routes.Count == 0)
+    {
+      CreateLabel(_contentRoot, "  Place at least 2 Rail Stations first to create a Rail ID.", 15, TextAnchor.MiddleLeft, Color.yellow);
+      return;
+    }
     var optionIds = new List<string>(routes.Count + 1) { string.Empty };
     var optionLabels = new List<string>(routes.Count + 1) { "Unassigned (Available for any route)" };
     var selectedIdx = 0;

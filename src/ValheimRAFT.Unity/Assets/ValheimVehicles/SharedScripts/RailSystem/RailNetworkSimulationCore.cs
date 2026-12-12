@@ -73,7 +73,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
-      if (!string.IsNullOrEmpty(lineId) && !Graph.TryGetLine(lineId, out _))
+      // Allow clearing ("") or assigning to either an existing line or any valid canonical station pair Rail ID.
+      if (!string.IsNullOrEmpty(lineId) && !Graph.TryGetLine(lineId, out _) && !IsValidStationPairLineId(lineId))
       {
         return false;
       }
@@ -83,27 +84,123 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return true;
     }
 
+    private bool IsValidStationPairLineId(string lineId)
+    {
+      var stations = new List<RailStationData>(Graph.Stations.Values);
+      for (var i = 0; i < stations.Count; i++)
+      {
+        for (var j = i + 1; j < stations.Count; j++)
+        {
+          if (string.Equals(RailNetworkGraph.BuildCanonicalLineId(stations[i].StationId, stations[j].StationId), lineId, StringComparison.Ordinal))
+          {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
     public string GetLineDisplayName(string lineId)
     {
-      if (string.IsNullOrEmpty(lineId) || !Graph.TryGetLine(lineId, out var line) || line == null)
+      if (string.IsNullOrEmpty(lineId))
       {
         return "Unassigned";
       }
 
-      var nameA = Graph.TryGetStation(line.StationAId, out var a) && a != null ? a.Name : line.StationAId;
-      var nameB = Graph.TryGetStation(line.StationBId, out var b) && b != null ? b.Name : line.StationBId;
-      return $"{nameA} <-> {nameB}";
+      if (Graph.TryGetLine(lineId, out var line) && line != null)
+      {
+        var nameA = Graph.TryGetStation(line.StationAId, out var a) && a != null ? a.Name : line.StationAId;
+        var nameB = Graph.TryGetStation(line.StationBId, out var b) && b != null ? b.Name : line.StationBId;
+        return $"{nameA} <-> {nameB}";
+      }
+
+      // Also resolve display name for planned (not-yet-connected) canonical station pairs.
+      var stations = new List<RailStationData>(Graph.Stations.Values);
+      for (var i = 0; i < stations.Count; i++)
+      {
+        for (var j = i + 1; j < stations.Count; j++)
+        {
+          if (string.Equals(RailNetworkGraph.BuildCanonicalLineId(stations[i].StationId, stations[j].StationId), lineId, StringComparison.Ordinal))
+          {
+            return $"{stations[i].Name} <-> {stations[j].Name} (Unconnected)";
+          }
+        }
+      }
+
+      return "Unassigned";
     }
 
+    /// <summary>
+    /// Returns all Rail ID options for dropdowns: every connected line plus every
+    /// unconnected station pair so players can assign Guide Poles BEFORE connecting a line.
+    /// </summary>
     public List<(string LineId, string DisplayName)> GetAvailableRouteOptions()
     {
-      var list = new List<(string LineId, string DisplayName)>(Graph.Lines.Count);
+      var seen = new HashSet<string>(StringComparer.Ordinal);
+      var list = new List<(string LineId, string DisplayName)>();
+
       foreach (var line in Graph.Lines.Values)
       {
-        list.Add((line.LineId, GetLineDisplayName(line.LineId)));
+        if (seen.Add(line.LineId))
+        {
+          list.Add((line.LineId, GetLineDisplayName(line.LineId)));
+        }
       }
+
+      var stations = new List<RailStationData>(Graph.Stations.Values);
+      for (var i = 0; i < stations.Count; i++)
+      {
+        for (var j = i + 1; j < stations.Count; j++)
+        {
+          var sA = stations[i];
+          var sB = stations[j];
+          if (Graph.TryGetLineBetween(sA.StationId, sB.StationId, out _)) continue;
+          var canonicalId = RailNetworkGraph.BuildCanonicalLineId(sA.StationId, sB.StationId);
+          if (seen.Add(canonicalId))
+          {
+            list.Add((canonicalId, $"{sA.Name} <-> {sB.Name} (Unconnected)"));
+          }
+        }
+      }
+
       list.Sort((x, y) => string.Compare(x.DisplayName, y.DisplayName, StringComparison.OrdinalIgnoreCase));
       return list;
+    }
+
+    public int CountCandidatePolesBetween(string lineId, string stationAId, string stationBId, float corridorHalfWidth)
+    {
+      if (!Graph.TryGetStation(stationAId, out var stationA) || stationA == null ||
+          !Graph.TryGetStation(stationBId, out var stationB) || stationB == null)
+      {
+        return 0;
+      }
+
+      var fromPos = stationA.Position;
+      var toPos = stationB.Position;
+      var seg = toPos - fromPos;
+      var lenSq = Mathf.Max(0.01f, seg.sqrMagnitude);
+      var corridorSq = corridorHalfWidth * corridorHalfWidth;
+      var count = 0;
+
+      foreach (var pole in _guidePoles.Values)
+      {
+        var explicitlyAssignedHere = !string.IsNullOrEmpty(lineId) &&
+                                     string.Equals(pole.AssignedLineId, lineId, StringComparison.Ordinal);
+        if (!explicitlyAssignedHere && !string.IsNullOrEmpty(pole.AssignedLineId)) continue;
+
+        var t = Vector3.Dot(pole.Position - fromPos, seg) / lenSq;
+        if (t <= 0.01f || t >= 0.99f) continue;
+
+        if (!explicitlyAssignedHere)
+        {
+          var closestOnSeg = fromPos + seg * t;
+          if ((pole.Position - closestOnSeg).sqrMagnitude > corridorSq) continue;
+        }
+
+        count++;
+      }
+
+      return count;
     }
 
     public bool ConnectStationsUsingRegisteredPoles(
@@ -131,9 +228,11 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var candidates = new List<(float proj, RailGuidePoleData pole)>();
       foreach (var pole in _guidePoles.Values)
       {
-        // Only use unassigned poles or poles already designated for this exact line.
-        if (!string.IsNullOrEmpty(pole.AssignedLineId) &&
-            !string.Equals(pole.AssignedLineId, lineId, StringComparison.Ordinal))
+        var explicitlyAssignedHere = !string.IsNullOrEmpty(lineId) &&
+                                     string.Equals(pole.AssignedLineId, lineId, StringComparison.Ordinal);
+
+        // Only use unassigned poles or poles explicitly designated for this exact Rail ID.
+        if (!explicitlyAssignedHere && !string.IsNullOrEmpty(pole.AssignedLineId))
         {
           continue;
         }
@@ -141,8 +240,11 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         var t = Vector3.Dot(pole.Position - fromPos, seg) / lenSq;
         if (t <= 0.01f || t >= 0.99f) continue;
 
-        var closestOnSeg = fromPos + seg * t;
-        if ((pole.Position - closestOnSeg).sqrMagnitude > corridorSq) continue;
+        if (!explicitlyAssignedHere)
+        {
+          var closestOnSeg = fromPos + seg * t;
+          if ((pole.Position - closestOnSeg).sqrMagnitude > corridorSq) continue;
+        }
 
         candidates.Add((t, pole));
       }
