@@ -1,7 +1,8 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Prefabs;
+using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.Components;
 
@@ -27,7 +28,7 @@ public class VehicleCameraCullingComponent : MonoBehaviour
 
   // Dictionary to track disabled MeshRenderers
   private Dictionary<GameObject, List<Renderer>> disabledRenderers = new();
-  private Dictionary<GameObject, float> occlusionTimeTracker = new();
+  private readonly VehicleCameraCullingCore _cullingCore = new();
 
   // Camera to check occlusion (can be set to main camera or another camera)
   private Camera? gameCamera;
@@ -51,26 +52,19 @@ public class VehicleCameraCullingComponent : MonoBehaviour
       {
         var obj = piece.gameObject;
         var isObjectOccluded = IsObjectOccluded(obj);
+        var shouldDisable = _cullingCore.UpdateOcclusionTimer(
+          obj.GetInstanceID(),
+          isObjectOccluded,
+          timeSinceLastUpdate,
+          CameraConfig.CameraOcclusionInterval.Value);
 
         if (isObjectOccluded)
         {
-          if (!occlusionTimeTracker.ContainsKey(obj))
-            occlusionTimeTracker[obj] = 0f;
-
-          // Increase occlusion time for objects that are occluded
-          occlusionTimeTracker[obj] += timeSinceLastUpdate;
-
-          // Disable object after a certain threshold of occlusion
-          if (occlusionTimeTracker[obj] >
-              CameraConfig.CameraOcclusionInterval.Value * 3)
+          if (shouldDisable)
             DisableMeshComponents(obj);
         }
         else
         {
-          // Reset the occlusion timer for the object
-          if (occlusionTimeTracker.ContainsKey(obj))
-            occlusionTimeTracker[obj] = 0f;
-
           EnableMeshComponents(obj);
         }
       }
@@ -81,14 +75,16 @@ public class VehicleCameraCullingComponent : MonoBehaviour
 
   private void FixedUpdate()
   {
-    if (delayDebounce < CameraConfig.CameraOcclusionInterval.Value)
+    if (!VehicleCameraCullingCore.StepDebounce(
+          ref delayDebounce,
+          Time.fixedDeltaTime,
+          CameraConfig.CameraOcclusionInterval.Value,
+          out var elapsed))
     {
-      delayDebounce += Time.fixedDeltaTime;
       return;
     }
 
-    DisableRenderersForVehicleInstances(delayDebounce);
-    delayDebounce = 0f;
+    DisableRenderersForVehicleInstances(elapsed);
   }
 
   // Disable MeshRenderer for all children of the target GameObject
@@ -145,11 +141,11 @@ public class VehicleCameraCullingComponent : MonoBehaviour
   private bool IsObjectOccluded(GameObject obj)
   {
     if (Player.m_localPlayer == null) return false;
-    if (obj.name.StartsWith(PrefabNames.ShipAnchorWood) ||
-        obj.name.StartsWith(PrefabNames.ShipSteeringWheel)) return false;
-    if (Vector3.Distance(obj.transform.position,
-          Player.m_localPlayer.transform.position) <
-        CameraConfig.DistanceToKeepObjects.Value)
+    if (VehicleCameraCullingCore.IsNeverOccludedPrefabName(obj.name)) return false;
+    if (VehicleCameraCullingCore.IsWithinKeepDistance(
+          obj.transform.position,
+          Player.m_localPlayer.transform.position,
+          CameraConfig.DistanceToKeepObjects.Value))
       return false;
 
     if (gameCamera == null) return false;

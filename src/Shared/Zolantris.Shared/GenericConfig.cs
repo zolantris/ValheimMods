@@ -201,7 +201,15 @@ namespace GenericConfigUtil
         var newDesc = new ConfigDescription(desc.Description, desc.AcceptableValues, newTags);
 
         var prop = typeof(ConfigEntryBase).GetProperty("Description", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-        if (prop != null) prop.SetValue(entry, newDesc, null);
+        if (prop != null && prop.CanWrite)
+        {
+          prop.SetValue(entry, newDesc, null);
+        }
+        else
+        {
+          var backingField = typeof(ConfigEntryBase).GetField("<Description>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic);
+          backingField?.SetValue(entry, newDesc);
+        }
       }
     }
 
@@ -209,12 +217,28 @@ namespace GenericConfigUtil
     {
       if (meta == null) return;
 
+      var lastValidValue = entry.Value;
+      var isReverting = false;
+
       entry.SettingChanged += (sender, args) =>
       {
+        if (isReverting) return;
+
         if (!IsEditable(entry.Definition))
         {
-          _config.Reload(); // revert unauthorized changes
+          isReverting = true;
+          try
+          {
+            entry.Value = lastValidValue;
+          }
+          finally
+          {
+            isReverting = false;
+          }
+          return;
         }
+
+        lastValidValue = entry.Value;
       };
     }
 

@@ -7,6 +7,7 @@ using UnityEngine.Serialization;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Prefabs;
+using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.Structs;
@@ -51,11 +52,7 @@ public class CustomMeshCreatorComponent : MonoBehaviour
 
   public int GetRequiredNumber()
   {
-    return selectedCreatorType switch
-    {
-      MeshCreatorTypeEnum.WaterMask => 8,
-      _ => throw new ArgumentOutOfRangeException()
-    };
+    return CustomMeshCreatorCore.GetRequiredPointCount(selectedCreatorType);
   }
 
   public static void DestroyAll(MeshCreatorTypeEnum cType)
@@ -84,34 +81,15 @@ public class CustomMeshCreatorComponent : MonoBehaviour
   public bool IsReadyToCreateMesh(List<CustomMeshCreatorComponent> list)
   {
     var expectedCount = GetRequiredNumber();
-
-    // NREs meaning that one of the items was deleted but not by the player, likely Zone removed it.
-    if (list.ToList().Any(sailCreator => sailCreator == null))
+    var hasNull = list.ToList().Any(sailCreator => sailCreator == null);
+    var readiness = CustomMeshCreatorCore.EvaluateReadiness(list.Count, expectedCount, hasNull);
+    if (readiness == MeshCreationReadiness.ResetRequired)
     {
       DestroyAll(selectedCreatorType);
       return false;
     }
 
-    if (list.Count == expectedCount)
-    {
-      return true;
-    }
-
-
-    // early exit, we just add the component
-    if (list.Count < expectedCount)
-    {
-      return false;
-    }
-
-    // should never exceed expected count
-    if (list.Count > expectedCount)
-    {
-      DestroyAll(selectedCreatorType);
-      return false;
-    }
-
-    return false;
+    return readiness == MeshCreationReadiness.Ready;
   }
 
   private void Awake()
@@ -214,13 +192,13 @@ public class CustomMeshCreatorComponent : MonoBehaviour
       return;
     // must be from the first coordinate otherwise bounds would start from zero and be off
     transform.rotation = Quaternion.identity;
-    var localBounds = new Bounds(activeMeshList[0].transform.localPosition,
-      Vector3.zero);
-    foreach (var customMeshCreatorComponent in activeMeshList.Skip(0).ToArray())
+    var localPositions = new List<Vector3>(activeMeshList.Count);
+    foreach (var item in activeMeshList)
     {
-      localBounds.Encapsulate(
-        customMeshCreatorComponent.transform.localPosition);
+      localPositions.Add(item.transform.localPosition);
     }
+
+    var localBounds = CustomMeshCreatorCore.ComputeLocalBounds(localPositions);
 
     var prefabToCreate = GetMeshPrefab();
     if (prefabToCreate == null) return;
@@ -231,10 +209,8 @@ public class CustomMeshCreatorComponent : MonoBehaviour
       ? transform.parent.rotation
       : Quaternion.identity;
 
-    var deltaLocalPositionToCenter =
-      localBounds.center - transform.localPosition;
-
-    var meshPosition = transform.position + deltaLocalPositionToCenter;
+    var meshPosition = CustomMeshCreatorCore.ComputeMeshWorldPosition(
+      transform.position, transform.localPosition, localBounds.center);
 
     Logger.LogDebug(
       $"Creating water mask at {localBounds.center} size: {localBounds.size}");

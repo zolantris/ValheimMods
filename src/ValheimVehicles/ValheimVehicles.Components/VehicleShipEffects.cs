@@ -1,5 +1,6 @@
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Prefabs;
+using ValheimVehicles.Services;
 
 namespace ValheimVehicles.Components;
 
@@ -132,48 +133,67 @@ public class VehicleShipEffects : MonoBehaviour, IMonoUpdater
 
   public void CustomLateUpdate(float deltaTime)
   {
-    if (!_mManager.IsInitialized) return;
-    if (!Floating.IsUnderWater(transform.position, ref m_previousWaterVolume))
+    if (_mManager == null || !_mManager.IsInitialized) return;
+
+    var movement = _mManager.MovementController;
+    var onboard = _mManager.OnboardController;
+    var input = new ShipEffectsInput
     {
-      m_shadow.gameObject.SetActive(false);
+      IsInitialized = _mManager.IsInitialized,
+      IsUnderWater = Floating.IsUnderWater(transform.position, ref m_previousWaterVolume),
+      BodyVelocity = m_body != null ? m_body.linearVelocity : Vector3.zero,
+      MinimumWakeVelocity = m_minimumWakeVel,
+      HasMovementController = movement != null,
+      IsSubmerged = movement != null && movement.IsSubmerged(),
+      IsFlying = movement != null && movement.IsFlying(),
+      AverageWaterHeight = movement != null ? movement.ShipFloatationObj.AverageWaterHeight : 0f,
+      IsSailUp = movement != null && movement.IsSailUp(),
+      SailBaseVolume = m_sailBaseVol,
+      HasPlayersOnboard = onboard != null && onboard.HasPlayersOnboard
+    };
+
+    var state = VehicleShipEffectsCore.EvaluateFrame(input);
+    if (!state.ShouldUpdate) return;
+
+    if (m_shadow != null)
+    {
+      m_shadow.gameObject.SetActive(state.ShadowActive);
+    }
+
+    FadeSounds(m_inWaterSounds, state.InWaterSoundsEnabled, deltaTime);
+
+    if (!input.IsUnderWater)
+    {
       SetWake(false, deltaTime);
-      FadeSounds(m_inWaterSounds, false, deltaTime);
       return;
     }
 
-    m_shadow.gameObject.SetActive(true);
-    var flag = m_body.linearVelocity.magnitude > m_minimumWakeVel;
-    FadeSounds(m_inWaterSounds, true, deltaTime);
-
-    // flying and submerged states should never have a wake.
-    if (_mManager.MovementController != null &&
-        (_mManager.MovementController.IsSubmerged() ||
-         _mManager.MovementController.IsFlying()))
+    if (m_speedWakeRoot != null)
     {
-      m_speedWakeRoot.SetActive(false);
-    }
-    else
-    {
-      if (_mManager.MovementController != null)
+      if (state.ShouldUpdateWakePositionY)
       {
         var speedWakePos = m_speedWakeRoot.transform.position;
-        speedWakePos.y = _mManager.MovementController.ShipFloatationObj
-          .AverageWaterHeight;
+        speedWakePos.y = state.WakePositionY;
         m_speedWakeRoot.transform.position = speedWakePos;
       }
 
-      m_speedWakeRoot.SetActive(true);
-      SetWake(flag, deltaTime);
+      m_speedWakeRoot.SetActive(state.SpeedWakeRootActive);
     }
 
-    if (m_sailSound != null && _mManager.MovementController != null)
+    if (state.SpeedWakeRootActive)
     {
-      var target = _mManager!.MovementController!.IsSailUp() ? m_sailBaseVol : 0f;
-      FadeSound(m_sailSound, target, m_sailFadeDuration, deltaTime);
+      SetWake(state.WakeEnabled, deltaTime);
     }
 
-    if (m_splashEffects != null && _mManager.MovementController != null)
-      m_splashEffects.SetActive(_mManager!.OnboardController!.HasPlayersOnboard);
+    if (m_sailSound != null && movement != null)
+    {
+      FadeSound(m_sailSound, state.SailTargetVolume, m_sailFadeDuration, deltaTime);
+    }
+
+    if (m_splashEffects != null && movement != null)
+    {
+      m_splashEffects.SetActive(state.SplashEffectsActive);
+    }
   }
 
   private void SetWake(bool enabled, float dt)
@@ -201,17 +221,23 @@ public class VehicleShipEffects : MonoBehaviour, IMonoUpdater
   private static void FadeSound(AudioSource source, float target,
     float fadeDuration, float dt)
   {
-    var maxDelta = dt / fadeDuration;
-    if (target > 0f)
-    {
-      if (!source.isPlaying) source.Play();
+    var result = VehicleShipEffectsCore.StepAudioFade(
+      source.volume,
+      source.isPlaying,
+      target,
+      fadeDuration,
+      dt);
 
-      source.volume = Mathf.MoveTowards(source.volume, target, maxDelta);
-    }
-    else if (source.isPlaying)
+    if (result.ShouldPlay)
     {
-      source.volume = Mathf.MoveTowards(source.volume, 0f, maxDelta);
-      if (source.volume <= 0f) source.Stop();
+      source.Play();
+    }
+
+    source.volume = result.Volume;
+
+    if (result.ShouldStop)
+    {
+      source.Stop();
     }
   }
 }

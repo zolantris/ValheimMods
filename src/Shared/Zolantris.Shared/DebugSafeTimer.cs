@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using JetBrains.Annotations;
 using UnityEngine;
@@ -122,6 +123,8 @@ public class DebugSafeTimer
     }
   }
 
+  public static Func<float> DeltaTimeProvider = () => Time.deltaTime;
+
   /// <summary>
   /// To be run in a Monobehavior
   /// </summary>
@@ -130,7 +133,7 @@ public class DebugSafeTimer
   {
     if (_isRunning)
     {
-      _elapsedTime += Time.deltaTime;
+      _elapsedTime += DeltaTimeProvider();
     }
 
     OnUpdateAutoExpire();

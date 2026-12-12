@@ -26,8 +26,8 @@ This monorepo contains modular **Unity / BepInEx C#** mods for *Valheim* (such a
      .\mod.ps1 test -CoverageDetails
      ```
    - **Coverage Policy (`tests/test-coverage.json`)**:
-     - **Hard minimum: 90% line coverage** on every changed `.cs` file matching `includePatterns` (and not excluded by `excludePatterns`).
-     - **Target: 95%+ line coverage** on every new or modified file (files between 90% and 95% emit a warning).
+     - **Hard minimum (physical guard): 90% line coverage** on every changed `.cs` file matching `includePatterns` (and not excluded by `excludePatterns`).
+     - **Ideal target: 100% line coverage** on every new or modified file—especially pure C# / non-Unity-coupled files. Bail above **95%** only when remaining lines are genuinely unreachable Unity native ICalls or defensive guards (files between 90% and 95% emit a warning).
      - **Untested changed files fail the gate**: If a modified `.cs` file matches `includePatterns` and is not instrumented/covered by any test project, the gate fails at `0.00%`.
      - Global repo-wide 90% enforcement (`enforceGlobalMin`) is currently disabled while legacy `MonoBehaviour`-coupled code is incrementally decoupled, but all newly touched files matching the coverage patterns are strictly gated.
 

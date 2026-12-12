@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using ValheimVehicles.Prefabs;
+using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.Structs;
@@ -66,7 +67,7 @@ public class ScalableDoubleSidedCube : MonoBehaviour
   public static Material GetVisibleSurfaceMaterial()
   {
     if (_VisibleSurfaceMaterial == null)
-      _CubeMaskMaterial =
+      _VisibleSurfaceMaterial =
         new Material(LoadValheimVehicleAssets.WaterHeightMaterial);
 
     return _VisibleSurfaceMaterial;
@@ -98,7 +99,7 @@ public class ScalableDoubleSidedCube : MonoBehaviour
 
     var scale =
       nv.GetZDO().GetVec3(VehicleZdoVars.CustomMeshScale, Vector3.one);
-    if (scale != Vector3.one) rectangleSize = scale;
+    rectangleSize = ScalableCubeMath.ResolveScaleFromZdo(scale, rectangleSize);
 
     transform.localScale = rectangleSize;
 
@@ -118,17 +119,14 @@ public class ScalableDoubleSidedCube : MonoBehaviour
 
   private void AlignTopOfCubeWithWater(float waterHeight)
   {
-    if (!ShouldUpdateHeight) return;
+    if (!ShouldUpdateHeight || _cubeMaskObj == null) return;
 
-    var cubeSizeOffset = transform.localScale.y / 2;
-    var bottomOfCube = transform.position.y - cubeSizeOffset;
-    var topOfCube = transform.position.y + cubeSizeOffset;
-    if (_cubeMaskObj == null) return;
-    // Moving the gameobject out of bounds should never happen.
-    if (waterHeight < bottomOfCube || waterHeight > topOfCube) return;
+    if (!ScalableCubeMath.TryComputeWaterAlignedY(
+          transform.position.y, transform.localScale.y, waterHeight, out var alignedY))
+      return;
 
     _cubeMaskObj.transform.position = new Vector3(transform.position.x,
-      waterHeight, transform.position.z);
+      alignedY, transform.position.z);
   }
 
   // private void FixedUpdate()
@@ -163,10 +161,11 @@ public class ScalableDoubleSidedCube : MonoBehaviour
     {
       if (ShouldUpdateHeight)
       {
-        waterLevel = HasForcedHeight
-          ? ForcedMaxHeight
-          : Floating.GetWaterLevel(transform.position,
-            ref _prevLiquidLevel);
+        var dynamicLevel = HasForcedHeight
+          ? 0f
+          : Floating.GetWaterLevel(transform.position, ref _prevLiquidLevel);
+        waterLevel = ScalableCubeMath.ResolveTargetWaterHeight(
+          HasForcedHeight, ForcedMaxHeight, dynamicLevel);
         cubeRender.material.SetFloat(MaxHeight, waterLevel);
       }
 

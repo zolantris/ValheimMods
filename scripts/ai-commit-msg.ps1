@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Generates or updates a semantic git commit message using a local Ollama model
     with configurable VRAM-aware GPU/CPU routing tiers.
@@ -53,7 +53,11 @@ if ([string]::IsNullOrWhiteSpace($diffStat)) {
     exit 0
 }
 
-$fullDiffBody = (git diff --staged --no-color -- . ':(exclude)*package-lock.json' ':(exclude)*pnpm-lock.yaml' ':(exclude)*yarn.lock' ':(exclude)*.min.js' ':(exclude)*.min.css' ':(exclude)*.lcov' ':(exclude)*.g.cs' ':(exclude)*.Designer.cs' ':(exclude)*.meta' ':(exclude)*.asset' ':(exclude)*.unity' ':(exclude)*.prefab' 2>$null) -join "`n"
+$stagedFiles = @((git diff --staged --name-only 2>$null) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+$changeScopeSummary = Format-AiChangeScopeSummary -FilePaths $stagedFiles
+
+$rawDiffBody = (git diff --staged --no-color -- . ':(exclude)*package-lock.json' ':(exclude)*pnpm-lock.yaml' ':(exclude)*yarn.lock' ':(exclude)*.min.js' ':(exclude)*.min.css' ':(exclude)*.lcov' ':(exclude)*.g.cs' ':(exclude)*.Designer.cs' ':(exclude)*.meta' ':(exclude)*.asset' ':(exclude)*.unity' ':(exclude)*.prefab' 2>$null) -join "`n"
+$fullDiffBody = Sort-AiDiffByPriority -DiffText $rawDiffBody
 $perFileSummaries = Invoke-AiPerFileDiffSummary `
     -DiffText $fullDiffBody `
     -ModelOverride $modelOverride `
@@ -105,14 +109,18 @@ Rules:
 - type: pick the single best Conventional Commit type: feat, fix, refactor, chore, docs, test, build, ci, perf, style.
   - Use "fix" for bug fixes, broken triggers/combos, nil/crash guards, or correcting wrong behavior. Do NOT label bug fixes as "feat".
   - Use "feat" ONLY when adding a genuinely new user-facing capability or option.
-- scope: short lowercase scope if changes are focused on one area (e.g. valheimraft, valheimvehicles, eldritch, modsync, scripts, hooks), or empty string "" if repo-wide.
+  - Use "test" ONLY when ALL changed files are tests or test infrastructure. If production/implementation code (e.g. under src/) is also modified to fix a bug or logic error found while writing tests, use "fix" (or "feat"/"refactor" as appropriate), NOT "test"—even if test files have far more changed lines.
+- scope: short lowercase scope if changes are focused on one area (e.g. valheimraft, valheimvehicles, eldritch, modsync, scripts, hooks), or empty string "" if repo-wide. When both production code and tests are changed, scope to the production mod/area, NOT "tests".
 - breaking: true ONLY if this introduces a breaking change; otherwise false.
 - subject: specific, concrete imperative summary, <= 65 chars, lowercase start, no trailing period, no type/scope prefix.
   - Name the actual feature, bug, or behavior changed (e.g. "fix vehicle sail sync failing on client reconnect", NOT "enhance vehicle and sync handling").
+  - When both production code and tests are changed, the subject MUST describe the production bug fix or behavior change, NOT "add tests".
   - NEVER use vague filler words like "enhance", "improve", "update handling", "refine logic", "adjust functionality", or "various changes".
   - If a draft commit message is provided, preserve the author's specific bug/feature description instead of generalizing it into file/module names.
-- body: leave as empty string "" for single-purpose commits. Only include 1-3 brief, concrete '- ' bullet lines if there are multiple distinct changes that cannot fit in the subject. Never be verbose or generic.
+- body: leave as empty string "" for single-purpose commits. Only include 1-3 brief, concrete '- ' bullet lines if there are multiple distinct changes that cannot fit in the subject (for example, when a commit fixes a production bug AND adds/updates tests, list the production fix(es) and the test coverage concisely). Never be verbose or generic.
 "@
+
+$scopeBlock = if (-not [string]::IsNullOrWhiteSpace($changeScopeSummary)) { "$changeScopeSummary`n`n" } else { '' }
 
 if (-not [string]::IsNullOrWhiteSpace($existingMessage)) {
     $userPrompt = @"
@@ -121,7 +129,7 @@ Refine and convert the following draft commit message into a concise semantic co
 Draft commit message:
 $existingMessage
 
-Staged diff summary:
+${scopeBlock}Staged diff summary:
 $diffStat
 
 $diffSection
@@ -131,7 +139,7 @@ else {
     $userPrompt = @"
 Generate a concise semantic commit message for the following staged changeset.
 
-Staged diff summary:
+${scopeBlock}Staged diff summary:
 $diffStat
 
 $diffSection

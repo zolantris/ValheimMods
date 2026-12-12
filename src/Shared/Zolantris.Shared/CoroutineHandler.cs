@@ -9,10 +9,19 @@ namespace Zolantris.Shared
   public class CoroutineHandle
   {
     [CanBeNull] private readonly MonoBehaviour _owner;
+    public Func<IEnumerator, Coroutine>? StartCoroutineOverride;
+    public Action<Coroutine>? StopCoroutineOverride;
+    public Func<MonoBehaviour?, bool>? IsOwnerAliveOverride;
 
     public CoroutineHandle(MonoBehaviour owner)
     {
       _owner = owner;
+    }
+
+    private bool HasValidOwner()
+    {
+      if (IsOwnerAliveOverride != null) return IsOwnerAliveOverride(_owner);
+      return _owner != null;
     }
 
     public MonoBehaviour GetOwner()
@@ -26,9 +35,16 @@ namespace Zolantris.Shared
 
     public bool IsValid(MonoBehaviour? instance)
     {
-      if (instance == null) return false;
-      if (!_owner) return false;
-      if (instance != _owner) return false;
+      if (IsOwnerAliveOverride != null)
+      {
+        if (!IsOwnerAliveOverride(instance)) return false;
+      }
+      else if (instance == null)
+      {
+        return false;
+      }
+      if (!HasValidOwner()) return false;
+      if (!ReferenceEquals(instance, _owner)) return false;
       return true;
     }
 
@@ -46,9 +62,12 @@ namespace Zolantris.Shared
       {
         return;
       }
-      if (_owner != null)
+      if (HasValidOwner())
       {
-        Instance = _owner.StartCoroutine(Wrap(routine));
+        var wrapped = Wrap(routine);
+        Instance = StartCoroutineOverride != null
+          ? StartCoroutineOverride(wrapped)
+          : _owner.StartCoroutine(wrapped);
       }
     }
 
@@ -56,9 +75,12 @@ namespace Zolantris.Shared
     {
       if (Instance != null)
       {
-        if (_owner != null)
+        if (HasValidOwner())
         {
-          _owner.StopCoroutine(Instance);
+          if (StopCoroutineOverride != null)
+            StopCoroutineOverride(Instance);
+          else
+            _owner.StopCoroutine(Instance);
         }
         Instance = null;
       }

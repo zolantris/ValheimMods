@@ -314,7 +314,7 @@ function Evaluate-ChangedFileCoverageGate {
         $found = $false
         $entry = $null
         if ($CoverageByFile -is [System.Collections.IDictionary]) {
-            if ($CoverageByFile.Contains($rel)) {
+            if (([System.Collections.IDictionary]$CoverageByFile).Contains($rel)) {
                 $found = $true
                 $entry = $CoverageByFile[$rel]
             }
@@ -365,6 +365,139 @@ function Evaluate-ChangedFileCoverageGate {
     }
 }
 
+function Resolve-PathTestFilter {
+    param(
+        [Parameter(Mandatory = $true)][string]$ScopePath,
+        [Parameter(Mandatory = $true)][string]$RepoRoot,
+        [Parameter(Mandatory = $true)][string]$TestProjectDir
+    )
+
+    $scopeRel = ConvertTo-RepoRelativePath -Path $ScopePath -RepoRoot $RepoRoot
+    $isTestPath = $scopeRel.StartsWith("tests/", [System.StringComparison]::OrdinalIgnoreCase)
+    $isFile = Test-Path -LiteralPath $ScopePath -PathType Leaf
+
+    $matchedTestFiles = New-Object System.Collections.Generic.List[string]
+    $classNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+
+    if ($isTestPath) {
+        $testFiles = if ($isFile) {
+            @(Get-Item -LiteralPath $ScopePath)
+        } else {
+            @(Get-ChildItem -LiteralPath $ScopePath -Recurse -Filter "*.cs" -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' -and $_.Name -ne 'AssemblyInfo.cs' })
+        }
+        foreach ($tf in $testFiles) {
+            $matchedTestFiles.Add((ConvertTo-RepoRelativePath -Path $tf.FullName -RepoRoot $RepoRoot))
+            $content = Get-Content -LiteralPath $tf.FullName -Raw -ErrorAction SilentlyContinue
+            $foundClass = $false
+            if ($content) {
+                foreach ($m in [regex]::Matches($content, '(?m)^\s*(?:public|internal)?\s*(?:sealed\s+|partial\s+)*class\s+([A-Za-z_][A-Za-z0-9_]*)')) {
+                    [void]$classNames.Add($m.Groups[1].Value)
+                    $foundClass = $true
+                }
+            }
+            if (-not $foundClass) {
+                [void]$classNames.Add($tf.BaseName)
+            }
+        }
+    } else {
+        $srcFiles = if ($isFile) {
+            @(Get-Item -LiteralPath $ScopePath)
+        } else {
+            @(Get-ChildItem -LiteralPath $ScopePath -Recurse -Filter "*.cs" -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' -and $_.Name -ne 'AssemblyInfo.cs' })
+        }
+
+        $stems = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        $typeNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($sf in $srcFiles) {
+            [void]$stems.Add($sf.BaseName)
+            $srcContent = Get-Content -LiteralPath $sf.FullName -Raw -ErrorAction SilentlyContinue
+            if ($srcContent) {
+                foreach ($m in [regex]::Matches($srcContent, '\b(?:class|struct|record)\s+([A-Za-z_][A-Za-z0-9_]*)')) {
+                    $tn = $m.Groups[1].Value
+                    if ($tn.Length -ge 3) {
+                        [void]$typeNames.Add($tn)
+                    }
+                }
+            }
+        }
+        $scopeDirName = if (-not $isFile) { Split-Path -Leaf $ScopePath } else { "" }
+
+        $allTestFiles = @(Get-ChildItem -LiteralPath $TestProjectDir -Recurse -Filter "*.cs" -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' -and $_.Name -ne 'AssemblyInfo.cs' })
+
+        foreach ($tf in $allTestFiles) {
+            $relToProj = $tf.FullName.Substring($TestProjectDir.Length).TrimStart('\', '/').Replace('\', '/')
+            $tfSegments = @($relToProj.Split('/'))
+            $isMatch = $false
+
+            # 1. Directory segment matches scoped directory name (e.g. ZdoWatcher/*.cs for src/ZdoWatcher)
+            if ($scopeDirName -and $tfSegments.Count -gt 1) {
+                for ($i = 0; $i -lt ($tfSegments.Count - 1); $i++) {
+                    if ($tfSegments[$i] -ieq $scopeDirName) {
+                        $isMatch = $true
+                        break
+                    }
+                }
+            }
+
+            # 2. Test filename matches a scoped source file stem
+            if (-not $isMatch) {
+                foreach ($stem in $stems) {
+                    if ($tf.BaseName -ieq "${stem}Tests" -or $tf.BaseName -ieq "${stem}Test") {
+                        $isMatch = $true
+                        break
+                    }
+                }
+            }
+
+            # 3. Test file content references a declared type from the scoped source files
+            $tfContent = $null
+            if (-not $isMatch -and $typeNames.Count -gt 0) {
+                $tfContent = Get-Content -LiteralPath $tf.FullName -Raw -ErrorAction SilentlyContinue
+                if ($tfContent) {
+                    foreach ($tn in $typeNames) {
+                        if ([regex]::IsMatch($tfContent, "\b$([regex]::Escape($tn))\b")) {
+                            $isMatch = $true
+                            break
+                        }
+                    }
+                }
+            }
+
+            if ($isMatch) {
+                $matchedTestFiles.Add((ConvertTo-RepoRelativePath -Path $tf.FullName -RepoRoot $RepoRoot))
+                if ($null -eq $tfContent) {
+                    $tfContent = Get-Content -LiteralPath $tf.FullName -Raw -ErrorAction SilentlyContinue
+                }
+                $foundClass = $false
+                if ($tfContent) {
+                    foreach ($m in [regex]::Matches($tfContent, '(?m)^\s*(?:public|internal)?\s*(?:sealed\s+|partial\s+)*class\s+([A-Za-z_][A-Za-z0-9_]*)')) {
+                        [void]$classNames.Add($m.Groups[1].Value)
+                        $foundClass = $true
+                    }
+                }
+                if (-not $foundClass) {
+                    [void]$classNames.Add($tf.BaseName)
+                }
+            }
+        }
+    }
+
+    $filterExpr = if ($classNames.Count -gt 0) {
+        (@($classNames | Sort-Object) | ForEach-Object { "FullyQualifiedName~$_" }) -join "|"
+    } else {
+        ""
+    }
+
+    return [PSCustomObject]@{
+        Filter           = $filterExpr
+        MatchedTestFiles = $matchedTestFiles.ToArray()
+        IsTestPath       = $isTestPath
+    }
+}
+
 if ($ImportFunctionsOnly) {
     return
 }
@@ -409,7 +542,42 @@ $effEnforceChanged = $ChangedOnly -or (-not [string]::IsNullOrWhiteSpace($BaseRe
 # Discover test projects under tests/
 $testProjects = @(Get-ChildItem -LiteralPath $testsRoot -Recurse -Filter "*.Tests.csproj" -File -ErrorAction SilentlyContinue | Sort-Object FullName)
 if (-not [string]::IsNullOrWhiteSpace($Project)) {
+    # Accept paths (e.g. .\src\ZdoWatcher, src/ValheimVehicles/Foo, tests\X.Tests) as well as names.
+    if ($Project -match '[\\/]') {
+        $candidate = if ([System.IO.Path]::IsPathRooted($Project)) { $Project } else { Join-Path $repoRoot $Project }
+        if (Test-Path -LiteralPath $candidate) {
+            $scopePath = (Resolve-Path -LiteralPath $candidate).Path
+        }
+        $segments = @(($Project -replace '\\', '/').Split('/') | Where-Object { $_ -and $_ -ne '.' -and $_ -ne '..' })
+        $rootIdx = [Array]::FindIndex($segments, [Predicate[string]]{ param($s) $s -eq 'src' -or $s -eq 'tests' })
+        if ($rootIdx -ge 0 -and $rootIdx + 1 -lt $segments.Count) {
+            $Project = $segments[$rootIdx + 1]
+        } elseif ($segments.Count -gt 0) {
+            $Project = $segments[-1]
+        }
+        $Project = $Project -replace '\.Tests(\.csproj)?$', ''
+    }
     $testProjects = @($testProjects | Where-Object { $_.BaseName -like "*$Project*" -or $_.Directory.Name -like "*$Project*" })
+}
+if ($testProjects.Count -eq 0 -and -not [string]::IsNullOrWhiteSpace($Project)) {
+    # No test project named after the module: fall back to test projects that (transitively)
+    # reference <Project>.csproj, e.g. ZdoWatcher is covered by ValheimVehicles.Tests.
+    function Get-RefClosure([string]$csproj, [System.Collections.Generic.HashSet[string]]$seen) {
+        if (-not (Test-Path -LiteralPath $csproj) -or -not $seen.Add($csproj)) { return }
+        $dir = Split-Path -Parent $csproj
+        foreach ($m in Select-String -LiteralPath $csproj -Pattern '<ProjectReference\s+Include="([^"]+)"' -AllMatches) {
+            foreach ($g in $m.Matches) {
+                $ref = [System.IO.Path]::GetFullPath((Join-Path $dir $g.Groups[1].Value))
+                Get-RefClosure $ref $seen
+            }
+        }
+    }
+    $allTests = @(Get-ChildItem -LiteralPath $testsRoot -Recurse -Filter "*.Tests.csproj" -File -ErrorAction SilentlyContinue)
+    $testProjects = @($allTests | Where-Object {
+        $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        Get-RefClosure $_.FullName $seen
+        @($seen | Where-Object { [System.IO.Path]::GetFileNameWithoutExtension($_) -eq $Project }).Count -gt 0
+    } | Sort-Object FullName)
 }
 if ($testProjects.Count -eq 0) {
     throw "No *.Tests.csproj projects found under '$testsRoot' (filter: '$Project')."
@@ -426,7 +594,27 @@ $runsettings = Join-Path $testsRoot "coverlet.runsettings"
 
 Write-Host "Running $($testProjects.Count) test project(s) with $dotnetExe ($Configuration)..." -ForegroundColor Cyan
 
+$anyTestsExecuted = $false
+$scopeIsTestPath = $false
+
 foreach ($proj in $testProjects) {
+    $effectiveFilter = $Filter
+    if ($scopePath -and [string]::IsNullOrWhiteSpace($Filter)) {
+        $resolved = Resolve-PathTestFilter -ScopePath $scopePath -RepoRoot $repoRoot -TestProjectDir $proj.Directory.FullName
+        if ($resolved.IsTestPath) {
+            $scopeIsTestPath = $true
+        }
+        if ([string]::IsNullOrWhiteSpace($resolved.Filter)) {
+            $scopeRelDisplay = ConvertTo-RepoRelativePath -Path $scopePath -RepoRoot $repoRoot
+            Write-Host "  -> $($proj.BaseName): no matching tests found for '$scopeRelDisplay'" -ForegroundColor Yellow
+            continue
+        }
+        $effectiveFilter = $resolved.Filter
+        Write-Host "  -> $($proj.BaseName) (matched $($resolved.MatchedTestFiles.Count) test file(s))" -ForegroundColor Yellow
+    } else {
+        Write-Host "  -> $($proj.BaseName)" -ForegroundColor Yellow
+    }
+
     $projResults = Join-Path $ResultsDir $proj.BaseName
     New-Item -ItemType Directory -Force -Path $projResults | Out-Null
 
@@ -451,9 +639,9 @@ foreach ($proj in $testProjects) {
     if ($NoRestore) {
         $dotnetArgs.Add("--no-restore")
     }
-    if (-not [string]::IsNullOrWhiteSpace($Filter)) {
+    if (-not [string]::IsNullOrWhiteSpace($effectiveFilter)) {
         $dotnetArgs.Add("--filter")
-        $dotnetArgs.Add($Filter)
+        $dotnetArgs.Add($effectiveFilter)
     }
     if (-not $NoCoverage) {
         $dotnetArgs.Add("--collect:XPlat Code Coverage")
@@ -465,11 +653,11 @@ foreach ($proj in $testProjects) {
         $dotnetArgs.Add($projResults)
     }
 
-    Write-Host "  -> $($proj.BaseName)" -ForegroundColor Yellow
     & $dotnetExe @dotnetArgs
     if ($LASTEXITCODE -ne 0) {
         throw "Test project '$($proj.BaseName)' failed with exit code $LASTEXITCODE."
     }
+    $anyTestsExecuted = $true
 }
 
 if ($NoCoverage) {
@@ -480,10 +668,19 @@ if ($NoCoverage) {
 # Parse Cobertura XML reports
 $xmlFiles = @(Get-ChildItem -LiteralPath $ResultsDir -Recurse -Filter "coverage.cobertura.xml" -File | Select-Object -ExpandProperty FullName)
 if ($xmlFiles.Count -eq 0) {
-    throw "No coverage.cobertura.xml reports were produced in '$ResultsDir'."
+    if ($scopePath -and -not $anyTestsExecuted) {
+        $coverage = [PSCustomObject]@{
+            Files        = (New-Object 'System.Collections.Generic.Dictionary[string, object]' ([System.StringComparer]::OrdinalIgnoreCase))
+            TotalCovered = 0
+            TotalLines   = 0
+            TotalPercent = 0.0
+        }
+    } else {
+        throw "No coverage.cobertura.xml reports were produced in '$ResultsDir'."
+    }
+} else {
+    $coverage = Parse-CoberturaCoverage -XmlPaths $xmlFiles -RepoRoot $repoRoot
 }
-
-$coverage = Parse-CoberturaCoverage -XmlPaths $xmlFiles -RepoRoot $repoRoot
 
 function Format-CoverageBar {
     param(
@@ -525,7 +722,27 @@ function Get-ModuleGroupName {
 Write-Host ""
 Write-Host "=== C# Line Coverage Summary ===" -ForegroundColor Cyan
 
+$showZero = [bool]$IncludeZero
 $allFiles = @($coverage.Files.Values)
+if ($scopePath -and -not $scopeIsTestPath) {
+    # Path scope: show EACH .cs file under the path (and nothing else), including never-instrumented files.
+    $scopeRel = (ConvertTo-RepoRelativePath -Path $scopePath -RepoRoot $repoRoot).TrimEnd('/')
+    $scoped = @{}
+    foreach ($f in $allFiles) {
+        $rel = $f.File.Replace('\', '/')
+        if ($rel -eq $scopeRel -or $rel.StartsWith("$scopeRel/", [StringComparison]::OrdinalIgnoreCase)) { $scoped[$rel.ToLowerInvariant()] = $f }
+    }
+    $diskFiles = if (Test-Path -LiteralPath $scopePath -PathType Leaf) { @(Get-Item -LiteralPath $scopePath) }
+                 else { @(Get-ChildItem -LiteralPath $scopePath -Recurse -Filter *.cs -File | Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' -and $_.Name -ne 'AssemblyInfo.cs' }) }
+    foreach ($d in $diskFiles) {
+        $rel = ConvertTo-RepoRelativePath -Path $d.FullName -RepoRoot $repoRoot
+        if ($scoped.ContainsKey($rel.ToLowerInvariant())) { continue }
+        $code = @(Get-Content -LiteralPath $d.FullName | Where-Object { $t = $_.Trim(); $t -and $t -notmatch '^(\{|\}|\};|//.*|using .*|namespace .*|\[.*\])$' }).Count
+        $scoped[$rel.ToLowerInvariant()] = [PSCustomObject]@{ File = $rel; Percent = 0.0; CoveredLines = 0; TotalLines = $code; UncoveredRanges = "" }
+    }
+    $allFiles = @($scoped.GetEnumerator() | ForEach-Object { $_.Value })
+    $showZero = $true
+}
 if (-not [string]::IsNullOrWhiteSpace($FileFilter)) {
     $allFiles = @($allFiles | Where-Object { $_.File -like "*$FileFilter*" })
 }
@@ -533,11 +750,11 @@ if (-not [string]::IsNullOrWhiteSpace($FileFilter)) {
 $coveredFiles = @($allFiles | Where-Object { $_.CoveredLines -gt 0 } | Sort-Object -Property @{ Expression = "Percent"; Descending = $true }, File)
 $zeroFiles = @($allFiles | Where-Object { $_.CoveredLines -eq 0 } | Sort-Object File)
 
-$displayFiles = if ($IncludeZero -or -not [string]::IsNullOrWhiteSpace($FileFilter)) {
+$displayFiles = @(if ($showZero -or -not [string]::IsNullOrWhiteSpace($FileFilter)) {
     @($coveredFiles + $zeroFiles)
 } else {
     $coveredFiles
-}
+})
 
 if ($displayFiles.Count -gt 0) {
     Write-Host ("  {0,-6}  {1,7}  {2,11}  {3,-12}  {4}" -f "Status", "Cover", "Lines", "Bar", "File") -ForegroundColor DarkCyan
@@ -564,7 +781,7 @@ if ($displayFiles.Count -gt 0) {
     }
 }
 
-if (-not $IncludeZero -and [string]::IsNullOrWhiteSpace($FileFilter) -and $zeroFiles.Count -gt 0) {
+if (-not $scopePath -and -not $IncludeZero -and [string]::IsNullOrWhiteSpace($FileFilter) -and $zeroFiles.Count -gt 0) {
     Write-Host ""
     Write-Host "=== Untested Files Rollup (0.00%) ===" -ForegroundColor DarkCyan
     $groups = @($zeroFiles | Group-Object { Get-ModuleGroupName -RelativePath $_.File } | Sort-Object Count -Descending)
@@ -574,6 +791,51 @@ if (-not $IncludeZero -and [string]::IsNullOrWhiteSpace($FileFilter) -and $zeroF
         Write-Host ("  {0,-32} {1,4} files  ({2,6:N0} lines)" -f $g.Name, $g.Count, $groupLines) -ForegroundColor DarkGray
     }
     Write-Host "  (use -FileFilter <name> to inspect a file, or -IncludeZero to list all 0.00% files)" -ForegroundColor DarkGray
+}
+
+if (-not $scopePath -and [string]::IsNullOrWhiteSpace($FileFilter) -and $coverage.Files.Count -gt 0) {
+    Write-Host ""
+    Write-Host "=== Per-Library Coverage Summary ===" -ForegroundColor Cyan
+    $allModuleGroups = @($coverage.Files.Values | Group-Object { Get-ModuleGroupName -RelativePath $_.File })
+    $moduleSummaries = foreach ($g in $allModuleGroups) {
+        $libCovered = 0
+        $libTotal = 0
+        $libTestedFiles = 0
+        foreach ($item in $g.Group) {
+            $libCovered += $item.CoveredLines
+            $libTotal += $item.TotalLines
+            if ($item.CoveredLines -gt 0) { $libTestedFiles++ }
+        }
+        $libUncovered = $libTotal - $libCovered
+        $libPct = if ($libTotal -gt 0) { [math]::Round(($libCovered / $libTotal) * 100.0, 2) } else { 100.0 }
+        [PSCustomObject]@{
+            Name           = $g.Name
+            Percent        = $libPct
+            CoveredLines   = $libCovered
+            TotalLines     = $libTotal
+            UncoveredLines = $libUncovered
+            TestedFiles    = $libTestedFiles
+            TotalFiles     = $g.Count
+        }
+    }
+    $moduleSummaries = @($moduleSummaries | Sort-Object -Property @(
+        @{ Expression = "Percent"; Descending = $true },
+        @{ Expression = "Name"; Descending = $false }
+    ))
+    foreach ($ms in $moduleSummaries) {
+        $color = if ($ms.Percent -ge $effTarget) { "Green" } elseif ($ms.Percent -ge 50) { "Yellow" } else { "Red" }
+        Write-Host ("  {0,-32} {1,6:N2}%  ({2,6:N0}/{3,-6:N0} lines | {4,6:N0} uncovered | {5,3}/{6,-3} files)" -f `
+            $ms.Name, $ms.Percent, $ms.CoveredLines, $ms.TotalLines, $ms.UncoveredLines, $ms.TestedFiles, $ms.TotalFiles) -ForegroundColor $color
+    }
+}
+
+if ($scopePath -and -not $scopeIsTestPath) {
+    $sc = 0; $st = 0
+    foreach ($f in $allFiles) { $sc += $f.CoveredLines; $st += $f.TotalLines }
+    $sp = if ($st -gt 0) { 100.0 * $sc / $st } else { 100.0 }
+    Write-Host ""
+    Write-Host ("  SCOPE TOTAL: {0,6:N2}% ({1:N0}/{2:N0} lines across {3} files)" -f $sp, $sc, $st, $allFiles.Count) -ForegroundColor Cyan
+    return
 }
 
 Write-Host ""

@@ -2,13 +2,24 @@ using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using UnityEngine;
+using ZdoWatcher.ZdoWatcher.Services;
 using Logger = Jotunn.Logger;
 
 namespace ZdoWatcher.ZdoWatcher.Config;
 
 public class InvalidZNetScenePatch
 {
-  private static readonly List<ZDO> DestroyedInstanceZdos = new();
+  private static readonly DestroyedInstancePurger<ZDO> Purger = new();
+  private static readonly ZdoOps Ops = new();
+
+  private sealed class ZdoOps : IPurgeZdoOps<ZDO>
+  {
+    public void SetCreated(ZDO zdo, bool created) => zdo.Created = created;
+    public byte GetTempRemoveEarmark(ZDO zdo) => zdo.TempRemoveEarmark;
+    public bool IsPersistent(ZDO zdo) => zdo.Persistent;
+    public bool IsOwner(ZDO zdo) => zdo.IsOwner();
+    public void DestroyZdo(ZDO zdo) => ZDOMan.instance.DestroyZDO(zdo);
+  }
 
   /// <summary>
   /// Removes m_instances entries whose ZNetView was destroyed without going through ZNetScene
@@ -18,29 +29,15 @@ public class InvalidZNetScenePatch
   /// </summary>
   public static void PurgeDestroyedInstances(ZNetScene scene, byte currentEarmark)
   {
-    DestroyedInstanceZdos.Clear();
+    var entries = new List<KeyValuePair<ZDO, bool>>(scene.m_instances.Count);
     foreach (var kvp in scene.m_instances)
-    {
-      if (!kvp.Value) DestroyedInstanceZdos.Add(kvp.Key);
-    }
+      entries.Add(new KeyValuePair<ZDO, bool>(kvp.Key, kvp.Value));
 
-    if (DestroyedInstanceZdos.Count == 0) return;
-
-    foreach (var zdo in DestroyedInstanceZdos)
-    {
-      scene.m_instances.Remove(zdo);
-      if (zdo == null) continue;
-      // allows ZNetScene.CreateObjects to instantiate it again while it is in range.
-      zdo.Created = false;
-
-      // mirror vanilla RemoveObjects for objects that are also out of range.
-      if (zdo.TempRemoveEarmark != currentEarmark && !zdo.Persistent && zdo.IsOwner())
-        ZDOMan.instance.DestroyZDO(zdo);
-    }
+    var count = Purger.Purge(entries, zdo => scene.m_instances.Remove(zdo), Ops, currentEarmark);
+    if (count == 0) return;
 
     Logger.LogWarning(
-      $"Purged {DestroyedInstanceZdos.Count} destroyed ZNetView instance(s) from ZNetScene that were not removed by ZNetScene. They will be re-created if still in range.");
-    DestroyedInstanceZdos.Clear();
+      $"Purged {count} destroyed ZNetView instance(s) from ZNetScene that were not removed by ZNetScene. They will be re-created if still in range.");
   }
 
   [HarmonyPatch(typeof(ZNetScene), "RemoveObjects")]

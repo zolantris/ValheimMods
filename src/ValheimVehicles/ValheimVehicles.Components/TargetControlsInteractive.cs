@@ -4,6 +4,7 @@ using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Constants;
 using ValheimVehicles.Helpers;
+using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Helpers;
 using Zolantris.Shared;
@@ -32,33 +33,42 @@ public class TargetControlsInteractive : MonoBehaviour, Hoverable, Interactable,
     m_hoverFadeText.canUpdate = false;
   }
 
+  private void HandleCannonGroupChange(CannonDirectionGroup val)
+  {
+    if (targetController == null) return;
+    UpdateTextFromCannonDirectionGroup(m_hoverFadeText, val, targetController.LastGroupSize);
+  }
+
   public void Start()
   {
     this.WaitForZNetView((nv) =>
     {
       m_nview = nv;
       targetController = GetComponentInParent<TargetController>();
-      targetController.OnCannonGroupChange += (val) => UpdateTextFromCannonDirectionGroup(m_hoverFadeText, val, targetController.LastGroupSize);
-      _hasSubscribed = true;
+      if (targetController != null && !_hasSubscribed)
+      {
+        targetController.OnCannonGroupChange += HandleCannonGroupChange;
+        _hasSubscribed = true;
+      }
       hasTutorial = GetCanShowTutorial(nv);
     });
   }
 
   public void OnEnable()
   {
-    if (targetController != null)
+    if (targetController != null && !_hasSubscribed)
     {
       _hasSubscribed = true;
-      targetController.OnCannonGroupChange += (val) => UpdateTextFromCannonDirectionGroup(m_hoverFadeText, val, targetController.LastGroupSize);
+      targetController.OnCannonGroupChange += HandleCannonGroupChange;
     }
   }
 
   public void OnDisable()
   {
-    if (targetController)
+    if (targetController != null && _hasSubscribed)
     {
       _hasSubscribed = false;
-      targetController.OnCannonGroupChange -= (val) => UpdateTextFromCannonDirectionGroup(m_hoverFadeText, val, targetController.LastGroupSize);
+      targetController.OnCannonGroupChange -= HandleCannonGroupChange;
     }
   }
 
@@ -186,16 +196,15 @@ public class TargetControlsInteractive : MonoBehaviour, Hoverable, Interactable,
   public static void UpdateTextFromCannonDirectionGroup(HoverFadeText hoverFadeText, CannonDirectionGroup cannonGroup, int groupSize)
   {
     if (hoverFadeText == null) return;
-    var text = cannonGroup switch
-    {
-      CannonDirectionGroup.Forward => ModTranslations.CannonGroup_Forward,
-      CannonDirectionGroup.Right => ModTranslations.CannonGroup_Right,
-      CannonDirectionGroup.Left => ModTranslations.CannonGroup_Left,
-      CannonDirectionGroup.Back => ModTranslations.CannonGroup_Backward,
-      _ => throw new ArgumentOutOfRangeException()
-    };
-    if (hoverFadeText.currentText == text) return;
-    hoverFadeText.currentText = $"{text} ({groupSize})";
+    var label = TargetControlsFormatting.ResolveCannonGroupLabel(
+      cannonGroup,
+      ModTranslations.CannonGroup_Forward,
+      ModTranslations.CannonGroup_Right,
+      ModTranslations.CannonGroup_Left,
+      ModTranslations.CannonGroup_Backward);
+    var formattedText = TargetControlsFormatting.FormatCannonGroupHoverText(label, groupSize);
+    if (!TargetControlsFormatting.ShouldUpdateHoverText(hoverFadeText.currentText, formattedText)) return;
+    hoverFadeText.currentText = formattedText;
 
     // must manually reset as show does not reset without coroutine expiring.
     hoverFadeText.ResetHoverTimer();

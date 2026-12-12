@@ -12,6 +12,8 @@ namespace Zolantris.Shared
 #else
   private const bool IsDebug = false;
 #endif
+    public static Action<Harmony, Type>? PatchAllOverride;
+
     /// <summary>
     /// Safely patches all annotated methods in the specified class. This will ensure the mod does not
     /// </summary>
@@ -21,7 +23,14 @@ namespace Zolantris.Shared
     {
       try
       {
-        harmonyInstance.PatchAll(type);
+        if (PatchAllOverride != null)
+        {
+          PatchAllOverride(harmonyInstance, type);
+        }
+        else
+        {
+          harmonyInstance.PatchAll(type);
+        }
         if (IsDebug)
         {
           LoggerProvider.LogDebug($"[Harmony] Successfully patched: {type.Name}");

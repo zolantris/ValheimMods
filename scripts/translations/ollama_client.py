@@ -1,0 +1,517 @@
+"""Ollama API client, GPU VRAM detection, auto-tiered model selection, and batch translate/verify."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+
+from .audit import extract_tokens
+from .context import KeyUsageContext
+from .ui import ANSI_CYAN, ANSI_DIM, ANSI_GREEN, ANSI_YELLOW, BatchSpinner, colorize, use_color
+
+DEFAULT_MODEL_TIERS: Tuple[str, ...] = (
+    "qwen3.8:27b",
+    "qwen3:32b",
+    "qwen2.5:32b",
+    "gemma3:27b",
+    "qwen3:14b",
+    "qwen2.5:14b",
+    "gemma3:12b",
+    "qwen3:8b",
+    "qwen2.5:7b",
+    "gemma3:4b",
+    "qwen2.5-coder:14b",
+    "llama3.1:8b",
+    "mistral:7b",
+    "qwen2.5:3b",
+    "llama3.2:3b",
+)
+
+DEFAULT_SYSTEM_PROMPT = (
+    "You are a professional game localization translator. "
+    "Translate the provided JSON object values from {source_lang} into {target_lang}. "
+    "Rules:\n"
+    "1. Return ONLY a valid JSON object with the exact same keys as the input.\n"
+    "2. Do NOT add, remove, or rename any keys.\n"
+    "3. Preserve all formatting placeholders and tags verbatim "
+    "(e.g. {{0}}, <color=...>, </color>, \\n, \\t, %s).\n"
+    "4. Keep game/nautical terms natural and consistent "
+    "(e.g. Raft, Karve, Longship, Mast, Sail, Anchor, Rudder, Boarding Ramp, Cultivatable).\n"
+    "5. Keep UI labels concise so they fit in-game buttons and tooltips."
+)
+
+DEFAULT_VERIFY_PROMPT = (
+    "You are a strict game localization QA reviewer. "
+    "Compare each {target_lang} translation against its {source_lang} source string, "
+    "and use `code_context` (when provided) to verify how the string is interpolated or concatenated in C# UI code "
+    "(e.g. partial phrases inserted mid-sentence must have natural grammar, case, and spacing). "
+    "Flag ONLY entries that have real problems: wrong meaning, awkward mid-sentence concatenation, "
+    "untranslated text that should be translated, garbled/nonsensical phrasing, or broken formatting placeholders/tags "
+    "({{0}}, <color=...>, </color>, \\n, %s). "
+    "Do NOT flag acceptable stylistic variations or proper nouns/game terms.\n"
+    "Return ONLY a JSON object mapping ONLY the problematic keys to "
+    '{{"reason": "<short reason>", "suggestion": "<corrected translation>"}}. '
+    "If every entry in the batch is accurate and natural, return an empty JSON object {{}}."
+)
+
+
+def list_ollama_models(ollama_url: str, timeout: float = 10.0) -> List[Tuple[str, int]]:
+    """Return list of (model_name, size_bytes) from Ollama /api/tags."""
+    url = f"{ollama_url.rstrip('/')}/api/tags"
+    req = urllib.request.Request(url, method="GET")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    models = payload.get("models", [])
+    result: List[Tuple[str, int]] = []
+    for m in models:
+        if isinstance(m, dict) and "name" in m:
+            size = int(m.get("size", 0) or 0)
+            result.append((str(m["name"]), size))
+    return result
+
+
+def detect_gpu_vram_bytes() -> Optional[int]:
+    """Best-effort cross-platform detection of dedicated GPU VRAM (in bytes)."""
+    try:
+        proc = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            mib_values = [
+                int(line.strip())
+                for line in proc.stdout.strip().splitlines()
+                if line.strip().isdigit()
+            ]
+            if mib_values:
+                return max(mib_values) * 1024 * 1024
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+    if sys.platform == "darwin":
+        try:
+            proc = subprocess.run(
+                ["sysctl", "-n", "hw.memsize"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip().isdigit():
+                return int(int(proc.stdout.strip()) * 0.75)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    return None
+
+
+def select_ollama_model(
+    installed_models: Sequence[Tuple[str, int] | str],
+    preferred_tiers: Sequence[str] = DEFAULT_MODEL_TIERS,
+    requested_model: Optional[str] = None,
+    available_vram_bytes: Optional[int] = None,
+    vram_headroom_ratio: float = 0.85,
+) -> str:
+    """Select the highest-ranked Ollama model that fits 100% in GPU VRAM."""
+    if requested_model:
+        return requested_model
+
+    if not installed_models:
+        raise RuntimeError(
+            "No Ollama models are installed. Pull one first (e.g. `ollama pull qwen2.5:14b`)."
+        )
+
+    normalized: List[Tuple[str, int]] = [
+        (m, 0) if isinstance(m, str) else (m[0], int(m[1]))
+        for m in installed_models
+    ]
+
+    candidates = normalized
+    if available_vram_bytes is not None and available_vram_bytes > 0:
+        usable_bytes = int(available_vram_bytes * vram_headroom_ratio)
+        fitting = [item for item in normalized if item[1] == 0 or item[1] <= usable_bytes]
+        if fitting:
+            candidates = fitting
+
+    lower_map = {name.lower(): name for name, _ in candidates}
+    for tier in preferred_tiers:
+        tier_lower = tier.lower()
+        if tier_lower in lower_map:
+            return lower_map[tier_lower]
+        for installed_lower, original in lower_map.items():
+            if installed_lower.startswith(tier_lower):
+                return original
+
+    return candidates[0][0]
+
+
+def chunk_dict(items: Dict[str, str], batch_size: int) -> Iterable[Dict[str, str]]:
+    keys = list(items.keys())
+    for i in range(0, len(keys), batch_size):
+        chunk_keys = keys[i : i + batch_size]
+        yield {k: items[k] for k in chunk_keys}
+
+
+def translate_batch_ollama(
+    batch: Dict[str, str],
+    source_lang: str,
+    target_lang: str,
+    model: str,
+    ollama_url: str,
+    timeout: float = 120.0,
+    stats_out: Optional[Dict[str, float]] = None,
+    key_contexts: Optional[Dict[str, KeyUsageContext]] = None,
+) -> Dict[str, str]:
+    url = f"{ollama_url.rstrip('/')}/api/chat"
+    system_prompt = DEFAULT_SYSTEM_PROMPT.format(
+        source_lang=source_lang,
+        target_lang=target_lang,
+    )
+    context_hints = {
+        k: key_contexts[k].format_hint()
+        for k in batch
+        if key_contexts and k in key_contexts and key_contexts[k].format_hint()
+    }
+    if context_hints:
+        user_payload = (
+            "Translate the `strings` JSON object. Use `code_context` only to understand "
+            "how each string/partial phrase is used in C# UI code; return ONLY a JSON object "
+            "mapping each key from `strings` to its translated string.\n"
+            + json.dumps(
+                {"strings": batch, "code_context": context_hints},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        user_payload = json.dumps(batch, ensure_ascii=False, indent=2)
+
+    body = {
+        "model": model,
+        "stream": False,
+        "format": "json",
+        "options": {"temperature": 0.1},
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_payload},
+        ],
+    }
+    data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+
+    if stats_out is not None:
+        eval_count = float(payload.get("eval_count", 0) or 0)
+        eval_duration_ns = float(payload.get("eval_duration", 0) or 0)
+        if eval_count > 0 and eval_duration_ns > 0:
+            stats_out["eval_count"] = eval_count
+            stats_out["tok_per_sec"] = eval_count / (eval_duration_ns / 1e9)
+
+    content = payload.get("message", {}).get("content", "")
+    parsed = json.loads(content)
+    if not isinstance(parsed, dict):
+        raise ValueError("Ollama response was not a JSON object")
+
+    result: Dict[str, str] = {}
+    for k in batch:
+        if k in parsed and isinstance(parsed[k], str) and parsed[k].strip():
+            result[k] = parsed[k]
+    return result
+
+
+def verify_batch_ollama(
+    batch: Dict[str, Dict[str, str]],
+    source_lang: str,
+    target_lang: str,
+    model: str,
+    ollama_url: str,
+    timeout: float = 120.0,
+    stats_out: Optional[Dict[str, float]] = None,
+) -> Dict[str, Dict[str, str]]:
+    url = f"{ollama_url.rstrip('/')}/api/chat"
+    system_prompt = DEFAULT_VERIFY_PROMPT.format(
+        source_lang=source_lang,
+        target_lang=target_lang,
+    )
+    body = {
+        "model": model,
+        "stream": False,
+        "format": "json",
+        "options": {"temperature": 0.1},
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": json.dumps(batch, ensure_ascii=False, indent=2)},
+        ],
+    }
+    data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+
+    if stats_out is not None:
+        eval_count = float(payload.get("eval_count", 0) or 0)
+        eval_duration_ns = float(payload.get("eval_duration", 0) or 0)
+        if eval_count > 0 and eval_duration_ns > 0:
+            stats_out["eval_count"] = eval_count
+            stats_out["tok_per_sec"] = eval_count / (eval_duration_ns / 1e9)
+
+    content = payload.get("message", {}).get("content", "")
+    parsed = json.loads(content)
+    if not isinstance(parsed, dict):
+        raise ValueError("Ollama verify response was not a JSON object")
+
+    issues: Dict[str, Dict[str, str]] = {}
+    for k, info in parsed.items():
+        if k not in batch or not isinstance(info, dict):
+            continue
+        reason = str(info.get("reason", "")).strip()
+        suggestion = str(info.get("suggestion", "")).strip()
+        if reason or suggestion:
+            issues[k] = {"reason": reason, "suggestion": suggestion}
+    return issues
+
+
+def translate_keys_with_validation(
+    missing_map: Dict[str, str],
+    source_lang: str,
+    target_lang: str,
+    model: str,
+    ollama_url: str,
+    batch_size: int = 20,
+    max_retries: int = 1,
+    on_batch_done: Optional[Callable[[Dict[str, str]], None]] = None,
+    verbose: bool = False,
+    key_contexts: Optional[Dict[str, KeyUsageContext]] = None,
+) -> Tuple[Dict[str, str], List[str]]:
+    """Translate missing_map in batches, validating tokens and flushing per batch."""
+    accepted: Dict[str, str] = {}
+    pending = dict(missing_map)
+    total_keys = len(missing_map)
+    use_spinner = use_color() and not verbose
+    spinner = BatchSpinner(enabled=use_spinner)
+    last_tok_s: Optional[float] = None
+    tok_samples: List[float] = []
+    overall_start = time.monotonic()
+
+    try:
+        for attempt in range(max_retries + 1):
+            if not pending:
+                break
+            next_pending: Dict[str, str] = {}
+            batches = list(chunk_dict(pending, batch_size))
+            for idx, batch in enumerate(batches, start=1):
+                batch_label = colorize(f"batch {idx}/{len(batches)}", ANSI_CYAN)
+                done_count = len(accepted)
+                tok_suffix = (
+                    f" {colorize(f'({last_tok_s:.1f} tok/s)', ANSI_GREEN)}"
+                    if last_tok_s is not None
+                    else ""
+                )
+                if use_spinner:
+                    status = f"{batch_label} ({done_count}/{total_keys} keys){tok_suffix}"
+                    if spinner._thread is None:
+                        spinner.start(status)
+                    else:
+                        spinner.update(status)
+                else:
+                    print(f"  {batch_label} ({len(batch)} keys)...", end=" ", flush=True)
+                    if verbose:
+                        print("", flush=True)
+                        for k in batch:
+                            print(f"    {colorize('>', ANSI_DIM)} {k}", flush=True)
+
+                stats: Dict[str, float] = {}
+                t0 = time.monotonic()
+                try:
+                    translated = translate_batch_ollama(
+                        batch=batch,
+                        source_lang=source_lang,
+                        target_lang=target_lang,
+                        model=model,
+                        ollama_url=ollama_url,
+                        stats_out=stats,
+                        key_contexts=key_contexts,
+                    )
+                except (urllib.error.URLError, ValueError, json.JSONDecodeError) as exc:
+                    if use_spinner:
+                        spinner.stop()
+                    print(
+                        f"\n  {colorize('[warn]', ANSI_YELLOW)} Ollama batch failed (attempt {attempt + 1}): {exc}",
+                        file=sys.stderr,
+                    )
+                    next_pending.update(batch)
+                    continue
+
+                elapsed = time.monotonic() - t0
+                if "tok_per_sec" in stats:
+                    last_tok_s = stats["tok_per_sec"]
+                    tok_samples.append(last_tok_s)
+
+                if not use_spinner:
+                    tok_info = f", {last_tok_s:.1f} tok/s" if "tok_per_sec" in stats else ""
+                    summary = colorize(f"done in {elapsed:.1f}s{tok_info}", ANSI_GREEN)
+                    if verbose:
+                        print(f"    {summary}", flush=True)
+                    else:
+                        print(summary, flush=True)
+
+                batch_accepted: Dict[str, str] = {}
+                for k, src_val in batch.items():
+                    tgt_val = translated.get(k)
+                    if not tgt_val:
+                        next_pending[k] = src_val
+                        continue
+                    if extract_tokens(src_val) != extract_tokens(tgt_val):
+                        next_pending[k] = src_val
+                        continue
+                    accepted[k] = tgt_val
+                    batch_accepted[k] = tgt_val
+
+                if batch_accepted and on_batch_done is not None:
+                    on_batch_done(batch_accepted)
+
+            pending = next_pending
+    finally:
+        total_elapsed = time.monotonic() - overall_start
+        avg_tok = (
+            f", avg {sum(tok_samples) / len(tok_samples):.1f} tok/s"
+            if tok_samples
+            else ""
+        )
+        done_tag = colorize("[DONE]", ANSI_GREEN)
+        final_msg = (
+            f"  {done_tag} {len(accepted)}/{total_keys} keys in {total_elapsed:.1f}s{avg_tok}"
+            if use_spinner
+            else None
+        )
+        spinner.stop(final_line=final_msg)
+
+    return accepted, list(pending.keys())
+
+
+def verify_translations_with_ollama(
+    source_data: Dict[str, str],
+    target_data: Dict[str, str],
+    source_lang: str,
+    target_lang: str,
+    model: str,
+    ollama_url: str,
+    batch_size: int = 20,
+    key_contexts: Optional[Dict[str, KeyUsageContext]] = None,
+    verbose: bool = False,
+) -> Dict[str, Dict[str, str]]:
+    """Run an LLM semantic QA pass comparing target_data against source_data."""
+    pairs: Dict[str, Dict[str, str]] = {}
+    for k in source_data:
+        if k in target_data and target_data[k].strip():
+            entry: Dict[str, str] = {"source": source_data[k], "translation": target_data[k]}
+            if key_contexts and k in key_contexts:
+                hint = key_contexts[k].format_hint()
+                if hint:
+                    entry["code_context"] = hint
+            pairs[k] = entry
+
+    all_issues: Dict[str, Dict[str, str]] = {}
+    keys = list(pairs.keys())
+    total_keys = len(keys)
+    batches = [keys[i : i + batch_size] for i in range(0, total_keys, batch_size)]
+
+    use_spinner = use_color() and not verbose
+    spinner = BatchSpinner(enabled=use_spinner)
+    last_tok_s: Optional[float] = None
+    tok_samples: List[float] = []
+    overall_start = time.monotonic()
+    checked = 0
+
+    try:
+        for idx, batch_keys in enumerate(batches, start=1):
+            batch_label = colorize(f"verify batch {idx}/{len(batches)}", ANSI_CYAN)
+            tok_suffix = (
+                f" {colorize(f'({last_tok_s:.1f} tok/s)', ANSI_GREEN)}"
+                if last_tok_s is not None
+                else ""
+            )
+            if use_spinner:
+                status = f"{batch_label} ({checked}/{total_keys} keys, {len(all_issues)} flagged){tok_suffix}"
+                if spinner._thread is None:
+                    spinner.start(status)
+                else:
+                    spinner.update(status)
+            else:
+                print(f"  {batch_label} ({len(batch_keys)} keys)...", end=" ", flush=True)
+                if verbose:
+                    print("", flush=True)
+                    for k in batch_keys:
+                        print(f"    {colorize('>', ANSI_DIM)} {k}", flush=True)
+
+            batch = {k: pairs[k] for k in batch_keys}
+            stats: Dict[str, float] = {}
+            t0 = time.monotonic()
+            try:
+                issues = verify_batch_ollama(
+                    batch=batch,
+                    source_lang=source_lang,
+                    target_lang=target_lang,
+                    model=model,
+                    ollama_url=ollama_url,
+                    stats_out=stats,
+                )
+                all_issues.update(issues)
+            except (urllib.error.URLError, ValueError, json.JSONDecodeError) as exc:
+                if use_spinner:
+                    spinner.stop()
+                print(
+                    f"\n  {colorize('[warn]', ANSI_YELLOW)} Ollama verify batch {idx} failed: {exc}",
+                    file=sys.stderr,
+                )
+                continue
+
+            checked += len(batch_keys)
+            elapsed = time.monotonic() - t0
+            if "tok_per_sec" in stats:
+                last_tok_s = stats["tok_per_sec"]
+                tok_samples.append(last_tok_s)
+
+            if not use_spinner:
+                tok_info = f", {last_tok_s:.1f} tok/s" if "tok_per_sec" in stats else ""
+                flagged_info = f", {len(issues)} flagged" if issues else ""
+                summary = colorize(f"done in {elapsed:.1f}s{tok_info}{flagged_info}", ANSI_GREEN)
+                if verbose:
+                    print(f"    {summary}", flush=True)
+                else:
+                    print(summary, flush=True)
+    finally:
+        total_elapsed = time.monotonic() - overall_start
+        avg_tok = (
+            f", avg {sum(tok_samples) / len(tok_samples):.1f} tok/s"
+            if tok_samples
+            else ""
+        )
+        done_tag = colorize("[DONE]", ANSI_GREEN)
+        final_msg = (
+            f"  {done_tag} verified {checked}/{total_keys} keys in {total_elapsed:.1f}s{avg_tok}"
+            if use_spinner
+            else None
+        )
+        spinner.stop(final_line=final_msg)
+
+    return all_issues

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.UI;
 using Logger = Jotunn.Logger;
@@ -167,9 +168,7 @@ public class BoardingRampComponent : MonoBehaviour, Interactable, Hoverable
         transform.position + new Vector3(0f, (0f - m_segmentHeight) * (float)i,
           m_segmentLength * (float)i), Quaternion.identity, m_ramp.transform);
       go.transform.localRotation = Quaternion.identity;
-      go.transform.localScale = new Vector3(1f + (float)i * 0.0001f,
-        1f + (float)i * 0.0001f,
-        1f + (float)i * 0.0001f);
+      go.transform.localScale = BoardingRampCore.ComputeSegmentScale(i);
       m_segmentObjects.Add(go);
       m_ropeAttach1.Add(go.transform.Find("SegmentAnchor/Pole1/RopeAttach"));
       m_ropeAttach2.Add(go.transform.Find("SegmentAnchor/Pole2/RopeAttach"));
@@ -183,15 +182,7 @@ public class BoardingRampComponent : MonoBehaviour, Interactable, Hoverable
     {
       var newState =
         (BoardingRampState)m_nview.m_zdo.GetInt(BoardingRampStateKey);
-      if (newState != m_state)
-      {
-        if (newState == BoardingRampState.Closed ||
-            newState == BoardingRampState.Closing)
-          m_state = BoardingRampState.Closing;
-        else if (newState == BoardingRampState.Open ||
-                 newState == BoardingRampState.Opening)
-          m_state = BoardingRampState.Opening;
-      }
+      m_state = BoardingRampCore.MapRemoteState(m_state, newState);
 
       m_segments = m_nview.m_zdo.GetInt(BoardingRampSegmantsKey, 5);
     }
@@ -203,21 +194,12 @@ public class BoardingRampComponent : MonoBehaviour, Interactable, Hoverable
     }
 
     CheckRampFloor();
-    if (m_state == BoardingRampState.Closing)
+    if (m_state == BoardingRampState.Closing ||
+        m_state == BoardingRampState.Opening)
     {
-      m_stateProgress = Mathf.Clamp01(m_stateProgress -
-                                      Time.deltaTime / (m_stateChangeDuration *
-                                                        (float)m_segments));
+      BoardingRampCore.StepProgress(ref m_state, ref m_stateProgress,
+        Time.deltaTime, m_stateChangeDuration, m_segments);
       UpdateRamp();
-      if (m_stateProgress <= 0f) m_state = BoardingRampState.Closed;
-    }
-    else if (m_state == BoardingRampState.Opening)
-    {
-      m_stateProgress = Mathf.Clamp01(m_stateProgress +
-                                      Time.deltaTime / (m_stateChangeDuration *
-                                                        (float)m_segments));
-      UpdateRamp();
-      if (m_stateProgress >= 1f) m_state = BoardingRampState.Open;
     }
     else if (m_updateRamp)
     {
@@ -350,51 +332,42 @@ public class BoardingRampComponent : MonoBehaviour, Interactable, Hoverable
     if (m_state == BoardingRampState.Closed ||
         m_state == BoardingRampState.Closing)
     {
-      m_desiredRotation = m_stateProgress < 1f / (float)m_segments
-        ? Quaternion.Euler(-90f, 0f, 0f)
+      m_desiredRotation = BoardingRampCore.ShouldTiltUpForClose(m_stateProgress, m_segments)
+        ? Quaternion.Euler(BoardingRampCore.ClosedPitchDegrees, 0f, 0f)
         : m_ramp.transform.localRotation;
-      m_rotSpeed = 90f;
+      m_rotSpeed = BoardingRampCore.ClosedRotationSpeed;
     }
     else
     {
-      m_desiredRotation = QuaternionExtensions.LookRotationSafe((m_hitPosition -
-                                                                 (transform.position -
-                                                                  new Vector3(0f,
-                                                                    m_hitDistance *
-                                                                    m_segmentHeight *
-                                                                    (float)m_segments, 0f)))
-        .normalized);
+      var direction = BoardingRampCore.ComputeOpenTargetDirection(
+        transform.position, m_hitPosition, m_hitDistance, m_segmentHeight, m_segments);
+      m_desiredRotation = QuaternionExtensions.LookRotationSafe(direction);
       m_desiredRotation =
         Quaternion.Euler(
           (Quaternion.Inverse(transform.rotation) * m_desiredRotation)
           .eulerAngles.x, 0f, 0f);
-      m_rotSpeed =
-        Mathf.Clamp(
-          Quaternion.Angle(m_ramp.transform.localRotation, m_desiredRotation) *
-          5f, 0f,
-          90f);
+      m_rotSpeed = BoardingRampCore.ComputeOpenRotationSpeed(
+        Quaternion.Angle(m_ramp.transform.localRotation, m_desiredRotation));
     }
 
     m_ramp.transform.localRotation = Quaternion.RotateTowards(
       m_ramp.transform.localRotation,
       m_desiredRotation, Time.deltaTime * m_rotSpeed);
-    m_winch1.transform.localRotation =
-      Quaternion.Euler(m_stateProgress * 1000f * (float)m_segments, 0f, -90f);
-    m_winch2.transform.localRotation =
-      Quaternion.Euler(m_stateProgress * 1000f * (float)m_segments, 0f, -90f);
+    var winchRot = Quaternion.Euler(
+      BoardingRampCore.ComputeWinchPitchDegrees(m_stateProgress, m_segments), 0f, -90f);
+    m_winch1.transform.localRotation = winchRot;
+    m_winch2.transform.localRotation = winchRot;
     var bridgeProgress = m_stateProgress;
     if (m_lastBridgeProgress != bridgeProgress)
     {
       m_lastBridgeProgress = bridgeProgress;
       for (var i = 1; i < m_segmentObjects.Count; i++)
       {
-        var segmentProgress =
-          Mathf.Clamp01(bridgeProgress * (float)m_segmentObjects.Count /
-                        (float)i);
         m_segmentObjects[i].transform.position =
-          m_ramp.transform.TransformPoint(new Vector3(0f,
-            (0f - m_segmentHeight) * (float)i,
-            segmentProgress * (m_segmentLength - m_segmentOverlap) * (float)i));
+          m_ramp.transform.TransformPoint(
+            BoardingRampCore.ComputeSegmentLocalPosition(
+              i, m_segmentObjects.Count, bridgeProgress,
+              m_segmentHeight, m_segmentLength, m_segmentOverlap));
       }
     }
 
@@ -436,10 +409,7 @@ public class BoardingRampComponent : MonoBehaviour, Interactable, Hoverable
 
   public string GetHoverText()
   {
-    var stateChangeDesc =
-      m_state == BoardingRampState.Open || m_state == BoardingRampState.Opening
-        ? "$mb_boarding_ramp_retract"
-        : "$mb_boarding_ramp_extend";
+    var stateChangeDesc = BoardingRampCore.GetHoverActionLocalizationKey(m_state);
     return Localization.instance.Localize(
              "[<color=yellow><b>$KEY_Use</b></color>] " +
              stateChangeDesc) +
@@ -459,12 +429,7 @@ public class BoardingRampComponent : MonoBehaviour, Interactable, Hoverable
 
     if (!hold)
     {
-      if (m_state == BoardingRampState.Open ||
-          m_state == BoardingRampState.Opening)
-        SetState(BoardingRampState.Closing);
-      else if (m_state == BoardingRampState.Closing ||
-               m_state == BoardingRampState.Closed)
-        SetState(BoardingRampState.Opening);
+      SetState(BoardingRampCore.ToggleState(m_state));
     }
 
     return true;
