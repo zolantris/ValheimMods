@@ -106,9 +106,10 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
   {
     var prefab = CreatePlaceholderRoot(RailPrefabNames.RailStation);
 
-    // Placeholder cube dock platform + glowing cyan terminal pedestal
+    // Placeholder cube dock platform + glowing cyan terminal pedestal + boarding-edge strip on +X
     AddCubePart(prefab.transform, "StationPlatform", new Vector3(0f, 0.2f, 0f), new Vector3(4f, 0.4f, 4f), new Color(0.25f, 0.28f, 0.34f));
-    AddCubePart(prefab.transform, "StationTerminal", new Vector3(1.5f, 1.1f, 0f), new Vector3(0.6f, 1.4f, 0.6f), new Color(0.2f, 0.78f, 0.88f));
+    AddCubePart(prefab.transform, "StationTerminal", new Vector3(-1.4f, 1.1f, 0f), new Vector3(0.6f, 1.4f, 0.6f), new Color(0.2f, 0.78f, 0.88f));
+    AddCubePart(prefab.transform, "BoardingEdgeStrip", new Vector3(1.9f, 0.42f, 0f), new Vector3(0.22f, 0.08f, 3.9f), new Color(0.95f, 0.72f, 0.18f), withCollider: false);
 
     PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
     var piece = PrefabRegistryHelpers.AddPieceForPrefab(RailPrefabNames.RailStation, prefab);

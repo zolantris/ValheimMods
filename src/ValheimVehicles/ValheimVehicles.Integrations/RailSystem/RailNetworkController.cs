@@ -156,12 +156,15 @@ public class RailNetworkController : MonoBehaviour
     }
   }
 
-  public void Server_AssignGuidePoleToLine(string poleId, string lineId)
+  public bool Server_AssignGuidePoleToLine(string poleId, string lineId, out string error)
   {
-    if (Simulation.AssignGuidePoleToLine(poleId, lineId))
+    ApplyConfigToGraph();
+    if (!Simulation.AssignGuidePoleToLine(poleId, lineId, out error))
     {
-      BroadcastAndNotify();
+      return false;
     }
+    BroadcastAndNotify();
+    return true;
   }
 
   public bool Server_ConnectUsingRegisteredPoles(string lineId, string stationAId, string stationBId, out string error)
@@ -189,6 +192,38 @@ public class RailNetworkController : MonoBehaviour
   {
     if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
     station.Name = string.IsNullOrWhiteSpace(newName) ? station.StationId : newName.Trim();
+    BroadcastAndNotify();
+  }
+
+  public void Server_UpdateStationDockOffset(string stationId, Vector3 dockOffset)
+  {
+    if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
+    if (!RailSplineEvaluator.IsFinite(dockOffset)) return;
+
+    station.DockOffset = new Vector3(
+      Mathf.Clamp(dockOffset.x, -30f, 30f),
+      Mathf.Clamp(dockOffset.y, -10f, 30f),
+      Mathf.Clamp(dockOffset.z, -30f, 30f));
+
+    // Recalculate incident line lengths with updated dock endpoint.
+    Simulation.Graph.AddOrUpdateStation(station, out _);
+
+    // Persist to loaded station ZDO if present.
+    var stations = FindObjectsByType<RailStationComponent>(FindObjectsSortMode.None);
+    for (var i = 0; i < stations.Length; i++)
+    {
+      if (string.Equals(stations[i].StationId, stationId, StringComparison.Ordinal))
+      {
+        var nv = stations[i].GetComponent<ZNetView>();
+        if (nv != null && nv.IsValid())
+        {
+          var zdo = nv.GetZDO();
+          if (zdo != null) zdo.Set(RailStationComponent.ZdoKeyDockOffset, station.DockOffset);
+        }
+        break;
+      }
+    }
+
     BroadcastAndNotify();
   }
 
@@ -354,6 +389,20 @@ public class RailNetworkController : MonoBehaviour
     car.UseMinHeight = useMinHeight;
     car.MinHeight = Mathf.Clamp(float.IsNaN(minHeight) ? 0f : minHeight, -500f, 5000f);
     car.DisableDamageColliders = disableDamageColliders;
+
+    // Persist directly to the vehicle ZDO as well as the world Rail snapshot.
+    if (_carZdoIds.TryGetValue(carId, out var zdoId) && ZDOMan.instance != null)
+    {
+      var zdo = ZDOMan.instance.GetZDO(zdoId);
+      if (zdo != null)
+      {
+        zdo.Set(RailCarMovementDriver.ZdoKeyHeightOffset, car.HeightOffset);
+        zdo.Set(RailCarMovementDriver.ZdoKeyUseMinHeight, car.UseMinHeight);
+        zdo.Set(RailCarMovementDriver.ZdoKeyMinHeight, car.MinHeight);
+        zdo.Set(RailCarMovementDriver.ZdoKeyDisableDamageColliders, car.DisableDamageColliders);
+      }
+    }
+
     BroadcastAndNotify();
   }
 

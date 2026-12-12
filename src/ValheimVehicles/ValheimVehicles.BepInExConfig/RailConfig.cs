@@ -1,4 +1,5 @@
 using BepInEx.Configuration;
+using UnityEngine;
 using ValheimVehicles.Helpers;
 using ValheimVehicles.SharedScripts.RailSystem;
 using Zolantris.Shared;
@@ -28,6 +29,17 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
   public static ConfigEntry<bool> DisableStationWearNTearDamage = null!;
   public static ConfigEntry<float> MaxDockingDistance = null!;
   public static ConfigEntry<float> DockingApproachSpeed = null!;
+  public static ConfigEntry<float> DefaultStationDockOffsetX = null!;
+  public static ConfigEntry<float> DefaultStationDockOffsetY = null!;
+  public static ConfigEntry<float> DefaultStationDockOffsetZ = null!;
+
+  public static Vector3 GetDefaultStationDockOffset()
+  {
+    return new Vector3(
+      DefaultStationDockOffsetX?.Value ?? 5.5f,
+      DefaultStationDockOffsetY?.Value ?? 0.5f,
+      DefaultStationDockOffsetZ?.Value ?? 0f);
+  }
 
   // Power & Fuel
   public static ConfigEntry<bool> RequireFuel = null!;
@@ -214,6 +226,36 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
         true,
         false,
         new AcceptableValueRange<float>(1f, 20f)));
+
+    DefaultStationDockOffsetX = config.BindUnique(
+      SectionKey,
+      "DefaultStationDockOffsetX",
+      5.5f,
+      ConfigHelpers.CreateConfigDescription(
+        "Default local X dock offset (meters) alongside a Rail Station where a rail vehicle's midpoint aligns for boarding without overlapping the station.",
+        true,
+        false,
+        new AcceptableValueRange<float>(-30f, 30f)));
+
+    DefaultStationDockOffsetY = config.BindUnique(
+      SectionKey,
+      "DefaultStationDockOffsetY",
+      0.5f,
+      ConfigHelpers.CreateConfigDescription(
+        "Default local Y dock height offset (meters) at a Rail Station.",
+        true,
+        false,
+        new AcceptableValueRange<float>(-10f, 30f)));
+
+    DefaultStationDockOffsetZ = config.BindUnique(
+      SectionKey,
+      "DefaultStationDockOffsetZ",
+      0f,
+      ConfigHelpers.CreateConfigDescription(
+        "Default local Z dock offset (meters) along a Rail Station.",
+        true,
+        false,
+        new AcceptableValueRange<float>(-30f, 30f)));
 
     RequireFuel = config.BindUnique(
       SectionKey,

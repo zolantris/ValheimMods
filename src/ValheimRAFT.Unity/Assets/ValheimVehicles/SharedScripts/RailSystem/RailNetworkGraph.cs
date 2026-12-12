@@ -223,8 +223,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         : (_lines.TryGetValue(lineId, out var existing) ? existing.ColorHex : GetColorHexForIndex(_colorSequence++));
 
       var controlPoints = RailSplineEvaluator.BuildControlPoints(
-        _stations[canonicalA].Position,
-        _stations[canonicalB].Position,
+        _stations[canonicalA].GetDockWorldPosition(),
+        _stations[canonicalB].GetDockWorldPosition(),
         canonicalPoles,
         RailTravelDirection.Forward);
 
@@ -455,7 +455,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           continue;
         }
 
-        var controlPoints = RailSplineEvaluator.BuildControlPoints(a.Position, b.Position, line.GuidePoles, RailTravelDirection.Forward);
+        var controlPoints = RailSplineEvaluator.BuildControlPoints(a.GetDockWorldPosition(), b.GetDockWorldPosition(), line.GuidePoles, RailTravelDirection.Forward);
         line.CachedArcLength = RailSplineEvaluator.ComputeTotalLength(controlPoints, SplineSubdivisions);
       }
     }

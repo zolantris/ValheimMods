@@ -15,8 +15,8 @@ public class RailCarMovementDriverCoreTests
     var graph = new RailNetworkGraph { MinGuidePolesPerLine = 2, MaxPoleSpacing = 120f, SplineSubdivisions = 1 };
     var pA = new Vector3(0f, 0f, 0f);
     var pB = new Vector3(100f, 0f, 100f);
-    graph.AddOrUpdateStation(new RailStationData("a", "Station A", pA, dockYawDegrees: 90f), out _);
-    graph.AddOrUpdateStation(new RailStationData("b", "Station B", pB, dockYawDegrees: 0f), out _);
+    graph.AddOrUpdateStation(new RailStationData("a", "Station A", pA, dockYawDegrees: 90f, dockOffset: Vector3.zero), out _);
+    graph.AddOrUpdateStation(new RailStationData("b", "Station B", pB, dockYawDegrees: 0f, dockOffset: Vector3.zero), out _);
     graph.AddOrUpdateLine("l_ab", "a", "b", new[] { new Vector3(50f, 0f, 0f), new Vector3(100f, 0f, 50f) }, out var line, out _);
 
     var driver = new RailCarMovementDriverCore();
@@ -30,9 +30,12 @@ public class RailCarMovementDriverCoreTests
 
     var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
 
-    // Docked pose uses station dock transform
+    // Docked pose uses station dock world position (offset alongside boarding edge, rotated by station yaw)
     Assert.That(driver.TryStep(car, graph, t0, 0.02f, null, 40f, 6f, 90f, out var docked), Is.True);
-    Assert.That(docked.Position, Is.EqualTo(pA));
+    var expectedDockPos = graph.Stations["a"].GetDockWorldPosition();
+    Assert.That(docked.Position.x, Is.EqualTo(expectedDockPos.x).Within(0.01f));
+    Assert.That(docked.Position.y, Is.EqualTo(expectedDockPos.y).Within(0.01f));
+    Assert.That(docked.Position.z, Is.EqualTo(expectedDockPos.z).Within(0.01f));
     Assert.That(docked.YawDegrees, Is.EqualTo(90f).Within(0.01f));
     Assert.That(driver.CurrentYawDegrees, Is.EqualTo(90f).Within(0.01f));
 
@@ -157,5 +160,18 @@ public class RailCarMovementDriverCoreTests
     Assert.That(RailCarMovementDriverCore.IsWithinDockingRange(startPos, new Vector3(51f, 0f, 0f), 50f), Is.False);
     Assert.That(RailCarMovementDriverCore.IsWithinDockingRange(startPos, targetPos, 0f), Is.False);
     Assert.That(RailCarMovementDriverCore.IsWithinDockingRange(new Vector3(float.NaN, 0f, 0f), targetPos, 50f), Is.False);
+
+    // Station default dock offset aligns vehicle midpoint alongside the +X boarding edge rotated by station yaw
+    var station0 = new RailStationData("st0", "North", new Vector3(10f, 2f, 20f), dockYawDegrees: 0f);
+    var dock0 = station0.GetDockWorldPosition();
+    Assert.That(dock0.x, Is.EqualTo(15.5f).Within(0.01f));
+    Assert.That(dock0.y, Is.EqualTo(2.5f).Within(0.01f));
+    Assert.That(dock0.z, Is.EqualTo(20f).Within(0.01f));
+
+    var station90 = new RailStationData("st90", "East", new Vector3(10f, 2f, 20f), dockYawDegrees: 90f);
+    var dock90 = station90.GetDockWorldPosition();
+    Assert.That(dock90.x, Is.EqualTo(10f).Within(0.01f));
+    Assert.That(dock90.y, Is.EqualTo(2.5f).Within(0.01f));
+    Assert.That(dock90.z, Is.EqualTo(14.5f).Within(0.01f));
   }
 }

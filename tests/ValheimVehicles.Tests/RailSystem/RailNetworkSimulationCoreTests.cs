@@ -23,9 +23,9 @@ public class RailNetworkSimulationCoreTests
     var p2 = new Vector3(100f, 0f, 0f);
     var p3 = new Vector3(200f, 0f, 0f);
 
-    _sim.Graph.AddOrUpdateStation(new RailStationData("s1", "Base 1", p1, 0f, "net_1"), out _);
-    _sim.Graph.AddOrUpdateStation(new RailStationData("s2", "Base 2", p2, 0f, "net_2"), out _);
-    _sim.Graph.AddOrUpdateStation(new RailStationData("s3", "Base 3", p3, 0f, ""), out _);
+    _sim.Graph.AddOrUpdateStation(new RailStationData("s1", "Base 1", p1, 0f, "net_1", "default", Vector3.zero), out _);
+    _sim.Graph.AddOrUpdateStation(new RailStationData("s2", "Base 2", p2, 0f, "net_2", "default", Vector3.zero), out _);
+    _sim.Graph.AddOrUpdateStation(new RailStationData("s3", "Base 3", p3, 0f, "", "default", Vector3.zero), out _);
 
     _sim.Graph.AddOrUpdateLine("l12", "s1", "s2", new[] { new Vector3(33f, 0f, 0f), new Vector3(66f, 0f, 0f) }, out _, out _);
     _sim.Graph.AddOrUpdateLine("l23", "s2", "s3", new[] { new Vector3(133f, 0f, 0f), new Vector3(166f, 0f, 0f) }, out _, out _);
@@ -313,7 +313,8 @@ public class RailNetworkSimulationCoreTests
 
     Assert.That(sim.GetLineDisplayName("line_ac"), Is.EqualTo("Base A <-> Base C"));
     Assert.That(sim.GetLineDisplayName("rail_a_b"), Is.EqualTo("Base A <-> Base B (Unconnected)"));
-    Assert.That(sim.GetLineDisplayName("missing"), Is.EqualTo("Unassigned"));
+    Assert.That(sim.GetLineDisplayName(""), Is.EqualTo("Unassigned"));
+    Assert.That(sim.GetLineDisplayName("OceanExpress"), Is.EqualTo("OceanExpress"));
     var options = sim.GetAvailableRouteOptions();
     Assert.That(options.Count, Is.EqualTo(3)); // line_ac + unconnected (a,b) + unconnected (b,c)
 
@@ -322,8 +323,9 @@ public class RailNetworkSimulationCoreTests
     Assert.That(sim.AssignGuidePoleToLine("p1", "rail_a_b"), Is.True); // can assign before connecting!
     Assert.That(sim.CountCandidatePolesBetween("rail_a_b", "a", "b", 60f), Is.EqualTo(1));
     Assert.That(sim.CountCandidatePolesBetween("rail_a_b", "a", "missing", 60f), Is.EqualTo(0));
+    Assert.That(sim.AssignGuidePoleToLine("p1", "OceanExpress"), Is.True); // custom Rail ID works even with 0 stations!
+    Assert.That(sim.GetAvailableRouteOptions().Exists(o => o.LineId == "OceanExpress"), Is.True);
     Assert.That(sim.AssignGuidePoleToLine("p1", "line_ac"), Is.True);
-    Assert.That(sim.AssignGuidePoleToLine("p1", "missing_line"), Is.False);
     Assert.That(sim.AssignGuidePoleToLine("missing_pole", "line_ac"), Is.False);
 
     // Updating an already-registered pole updates its position
@@ -332,5 +334,30 @@ public class RailNetworkSimulationCoreTests
 
     // Missing station guard
     Assert.That(sim.ConnectStationsUsingRegisteredPoles("bad", "a", "missing", 60f, out _, out _), Is.False);
+
+    // GetConnectedCarsForStation returns cars docked at this station or any reachable connected station
+    sim.RegisterOrUpdateCar(new RailCarState { CarId = "car_at_a", Name = "Express A", CurrentStationId = "a" });
+    sim.RegisterOrUpdateCar(new RailCarState { CarId = "car_at_c", Name = "Express C", CurrentStationId = "c" });
+    sim.RegisterOrUpdateCar(new RailCarState { CarId = "car_at_b", Name = "Isolated B", CurrentStationId = "b" });
+
+    var connectedToA = sim.GetConnectedCarsForStation("a");
+    Assert.That(connectedToA.Count, Is.EqualTo(2)); // car_at_a + car_at_c (connected via line_ac); excludes isolated b
+    Assert.That(sim.GetConnectedCarsForStation("missing"), Is.Empty);
+
+    // Distance validation on binding a 2nd pole to a Rail ID + Rail ID Table filtering
+    sim.RegisterOrUpdateGuidePole(new RailGuidePoleData("p_near", new Vector3(130f, 0f, 0f)));
+    sim.RegisterOrUpdateGuidePole(new RailGuidePoleData("p_far", new Vector3(900f, 0f, 0f)));
+    Assert.That(sim.AssignGuidePoleToLine("p_near", "OceanLine", out _), Is.True); // 1st pole always allowed
+    Assert.That(sim.AssignGuidePoleToLine("p_far", "OceanLine", out var farErr), Is.False); // 770m > 100m rejected!
+    Assert.That(farErr, Does.Contain("max 100m"));
+
+    var nearbyOnly = sim.BuildRailIdTable(new Vector3(900f, 0f, 0f), includeOutOfRange: false, ignorePoleId: "p_far");
+    Assert.That(nearbyOnly.Exists(e => e.RailId == "OceanLine"), Is.False);
+
+    var allEntries = sim.BuildRailIdTable(new Vector3(900f, 0f, 0f), includeOutOfRange: true, ignorePoleId: "p_far");
+    var oceanEntry = allEntries.Find(e => e.RailId == "OceanLine");
+    Assert.That(oceanEntry.RailId, Is.EqualTo("OceanLine"));
+    Assert.That(oceanEntry.IsWithinRange, Is.False);
+    Assert.That(oceanEntry.PoleCount, Is.EqualTo(1));
   }
 }

@@ -28,6 +28,7 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
 {
   public const string ZdoKeyStationId = "VV_RailStationId";
   public const string ZdoKeyStationName = "VV_RailStationName";
+  public const string ZdoKeyDockOffset = "VV_RailDockOffset";
 
   private ZNetView? _nview;
   private string _stationId = string.Empty;
@@ -72,12 +73,15 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
       if (!controller.Simulation.Graph.TryGetStation(_stationId, out _))
       {
         var powerNetworkId = FindNearbyPowerNetworkId();
+        var dockOffset = zdo.GetVec3(ZdoKeyDockOffset, RailConfig.GetDefaultStationDockOffset());
         var stationData = new RailStationData(
           _stationId,
           _stationName,
           transform.position,
           transform.eulerAngles.y,
-          powerNetworkId);
+          powerNetworkId,
+          "default",
+          dockOffset);
         controller.Server_RegisterStation(stationData, out _);
       }
     }
@@ -111,9 +115,15 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
     var prefab = ZNetScene.instance.GetPrefab(RailPrefabNames.RailPlatform);
     if (prefab == null) return null;
 
-    var spawnPos = transform.position + Vector3.up * 0.5f;
+    var dockWorldPos = transform.position + Quaternion.Euler(0f, transform.eulerAngles.y, 0f) * RailConfig.GetDefaultStationDockOffset();
+    var controller = RailNetworkController.EnsureInstance();
+    if (controller != null && controller.Simulation.Graph.TryGetStation(_stationId, out var stationData) && stationData != null)
+    {
+      dockWorldPos = stationData.GetDockWorldPosition();
+    }
+
     var spawnRot = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
-    var instance = Instantiate(prefab, spawnPos, spawnRot);
+    var instance = Instantiate(prefab, dockWorldPos, spawnRot);
     var driver = instance.GetComponent<RailCarMovementDriver>();
     if (driver == null)
     {
@@ -123,7 +133,6 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
     var carId = $"railcar_{Guid.NewGuid():N}".Substring(0, 16);
     driver.InitializeCarId(carId);
 
-    var controller = RailNetworkController.EnsureInstance();
     if (controller != null)
     {
       var carState = new RailCarState
@@ -223,7 +232,7 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
     EnsureRegistered();
   }
 
-  private void EnsureRegistered()
+  public void EnsureRegistered()
   {
     if (_nview == null) _nview = GetComponent<ZNetView>();
     if (_nview == null || !_nview.IsValid()) return;

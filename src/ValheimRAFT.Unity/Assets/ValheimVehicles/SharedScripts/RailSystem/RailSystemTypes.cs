@@ -22,23 +22,49 @@ namespace ValheimVehicles.SharedScripts.RailSystem
   [Serializable]
   public class RailStationData
   {
+    public static readonly Vector3 DefaultDockOffset = new(5.5f, 0.5f, 0f);
+
     public string StationId = string.Empty;
     public string Name = string.Empty;
     public Vector3 Position;
     public float DockYawDegrees;
+    public Vector3 DockOffset = DefaultDockOffset;
     public string PowerNetworkId = string.Empty;
     public string RailNetworkId = "default";
 
     public RailStationData() { }
 
-    public RailStationData(string stationId, string name, Vector3 position, float dockYawDegrees = 0f, string powerNetworkId = "", string railNetworkId = "default")
+    public RailStationData(
+      string stationId,
+      string name,
+      Vector3 position,
+      float dockYawDegrees = 0f,
+      string powerNetworkId = "",
+      string railNetworkId = "default",
+      Vector3? dockOffset = null)
     {
       StationId = stationId ?? string.Empty;
       Name = name ?? string.Empty;
       Position = position;
       DockYawDegrees = dockYawDegrees;
+      DockOffset = dockOffset ?? DefaultDockOffset;
       PowerNetworkId = powerNetworkId ?? string.Empty;
       RailNetworkId = string.IsNullOrWhiteSpace(railNetworkId) ? "default" : railNetworkId.Trim();
+    }
+
+    /// <summary>
+    /// Returns the world-space docking midpoint alongside the station where a rail
+    /// vehicle's center aligns for loading/unloading without overlapping the station.
+    /// </summary>
+    public Vector3 GetDockWorldPosition()
+    {
+      var offset = RailSplineEvaluator.IsFinite(DockOffset) ? DockOffset : DefaultDockOffset;
+      var rad = DockYawDegrees * Mathf.Deg2Rad;
+      var cos = Mathf.Cos(rad);
+      var sin = Mathf.Sin(rad);
+      var rotatedX = offset.x * cos + offset.z * sin;
+      var rotatedZ = -offset.x * sin + offset.z * cos;
+      return new Vector3(Position.x + rotatedX, Position.y + offset.y, Position.z + rotatedZ);
     }
   }
 

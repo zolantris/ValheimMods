@@ -4,6 +4,17 @@ using UnityEngine;
 
 namespace ValheimVehicles.SharedScripts.RailSystem
 {
+  public struct RailIdTableEntry
+  {
+    public string RailId;
+    public string DisplayName;
+    public bool IsConnected;
+    public int ActiveVehicleCount;
+    public int PoleCount;
+    public float NearestAnchorDistance;
+    public bool IsWithinRange;
+  }
+
   [Serializable]
   public class RailNetworkSnapshot
   {
@@ -68,36 +79,140 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
     public bool AssignGuidePoleToLine(string poleId, string lineId)
     {
+      return AssignGuidePoleToLine(poleId, lineId, out _);
+    }
+
+    /// <summary>
+    /// Assigns a guide pole to a Rail ID (or clears it when empty).
+    /// Enforces MaxPoleSpacing against existing poles/stations on that Rail ID once
+    /// at least one pole is already bound, preventing cross-map mis-binding.
+    /// </summary>
+    public bool AssignGuidePoleToLine(string poleId, string lineId, out string error)
+    {
+      error = string.Empty;
       if (string.IsNullOrEmpty(poleId) || !_guidePoles.TryGetValue(poleId, out var pole))
       {
+        error = "Guide pole not found.";
         return false;
       }
 
-      // Allow clearing ("") or assigning to either an existing line or any valid canonical station pair Rail ID.
-      if (!string.IsNullOrEmpty(lineId) && !Graph.TryGetLine(lineId, out _) && !IsValidStationPairLineId(lineId))
+      var normalized = string.IsNullOrWhiteSpace(lineId) ? string.Empty : lineId.Trim();
+      if (string.IsNullOrEmpty(normalized))
       {
+        pole.AssignedLineId = string.Empty;
+        IsDirty = true;
+        return true;
+      }
+
+      var maxSpacing = Graph.MaxPoleSpacing > 0f ? Graph.MaxPoleSpacing : 100f;
+      if (!IsPositionWithinRailIdRange(pole.Position, normalized, poleId, maxSpacing, out var nearestDist, out var hasExistingAnchors))
+      {
+        error = $"Pole is {nearestDist:F0}m from the nearest point on '{GetLineDisplayName(normalized)}' (max {maxSpacing:F0}m).";
         return false;
       }
 
-      pole.AssignedLineId = lineId ?? string.Empty;
+      pole.AssignedLineId = normalized;
       IsDirty = true;
       return true;
     }
 
-    private bool IsValidStationPairLineId(string lineId)
+    public bool IsPositionWithinRailIdRange(
+      Vector3 position,
+      string railId,
+      string? ignorePoleId,
+      float maxSpacing,
+      out float nearestDistance,
+      out bool hasExistingAnchors)
     {
-      var stations = new List<RailStationData>(Graph.Stations.Values);
-      for (var i = 0; i < stations.Count; i++)
+      nearestDistance = 0f;
+      hasExistingAnchors = false;
+      if (string.IsNullOrEmpty(railId)) return true;
+
+      var bestDistSq = float.PositiveInfinity;
+
+      foreach (var p in _guidePoles.Values)
       {
-        for (var j = i + 1; j < stations.Count; j++)
+        if (!string.Equals(p.AssignedLineId, railId, StringComparison.Ordinal)) continue;
+        if (!string.IsNullOrEmpty(ignorePoleId) && string.Equals(p.PoleId, ignorePoleId, StringComparison.Ordinal)) continue;
+        hasExistingAnchors = true;
+        var dSq = (p.Position - position).sqrMagnitude;
+        if (dSq < bestDistSq) bestDistSq = dSq;
+      }
+
+      if (Graph.TryGetLine(railId, out var line) && line != null)
+      {
+        if (Graph.TryGetStation(line.StationAId, out var stA) && stA != null)
         {
-          if (string.Equals(RailNetworkGraph.BuildCanonicalLineId(stations[i].StationId, stations[j].StationId), lineId, StringComparison.Ordinal))
-          {
-            return true;
-          }
+          hasExistingAnchors = true;
+          var dSq = (stA.Position - position).sqrMagnitude;
+          if (dSq < bestDistSq) bestDistSq = dSq;
+        }
+        if (Graph.TryGetStation(line.StationBId, out var stB) && stB != null)
+        {
+          hasExistingAnchors = true;
+          var dSq = (stB.Position - position).sqrMagnitude;
+          if (dSq < bestDistSq) bestDistSq = dSq;
         }
       }
-      return false;
+
+      if (!hasExistingAnchors)
+      {
+        nearestDistance = 0f;
+        return true;
+      }
+
+      nearestDistance = Mathf.Sqrt(bestDistSq);
+      return nearestDistance <= maxSpacing;
+    }
+
+    /// <summary>
+    /// Builds a Rail ID table showing connection status, active vehicle usage, pole count,
+    /// and proximity relative to <paramref name="referencePosition"/>.
+    /// </summary>
+    public List<RailIdTableEntry> BuildRailIdTable(
+      Vector3 referencePosition,
+      bool includeOutOfRange,
+      string? ignorePoleId = null)
+    {
+      var maxSpacing = Graph.MaxPoleSpacing > 0f ? Graph.MaxPoleSpacing : 100f;
+      var options = GetAvailableRouteOptions();
+      var table = new List<RailIdTableEntry>(options.Count);
+
+      for (var i = 0; i < options.Count; i++)
+      {
+        var railId = options[i].LineId;
+        var isConnected = Graph.TryGetLine(railId, out _);
+        var poleCount = 0;
+        foreach (var p in _guidePoles.Values)
+        {
+          if (string.Equals(p.AssignedLineId, railId, StringComparison.Ordinal)) poleCount++;
+        }
+
+        var activeVehicles = 0;
+        foreach (var car in _cars.Values)
+        {
+          if (string.Equals(car.ActiveLineId, railId, StringComparison.Ordinal))
+          {
+            activeVehicles++;
+          }
+        }
+
+        var inRange = IsPositionWithinRailIdRange(referencePosition, railId, ignorePoleId, maxSpacing, out var nearestDist, out _);
+        if (!inRange && !includeOutOfRange) continue;
+
+        table.Add(new RailIdTableEntry
+        {
+          RailId = railId,
+          DisplayName = options[i].DisplayName,
+          IsConnected = isConnected,
+          ActiveVehicleCount = activeVehicles,
+          PoleCount = poleCount,
+          NearestAnchorDistance = nearestDist,
+          IsWithinRange = inRange
+        });
+      }
+
+      return table;
     }
 
     public string GetLineDisplayName(string lineId)
@@ -127,12 +242,13 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         }
       }
 
-      return "Unassigned";
+      // Custom player-created Rail ID
+      return lineId;
     }
 
     /// <summary>
-    /// Returns all Rail ID options for dropdowns: every connected line plus every
-    /// unconnected station pair so players can assign Guide Poles BEFORE connecting a line.
+    /// Returns all Rail ID options for dropdowns: connected lines, unconnected station pairs,
+    /// and any custom Rail IDs already assigned to placed guide poles.
     /// </summary>
     public List<(string LineId, string DisplayName)> GetAvailableRouteOptions()
     {
@@ -163,8 +279,43 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         }
       }
 
+      foreach (var pole in _guidePoles.Values)
+      {
+        if (!string.IsNullOrEmpty(pole.AssignedLineId) && seen.Add(pole.AssignedLineId))
+        {
+          list.Add((pole.AssignedLineId, GetLineDisplayName(pole.AssignedLineId)));
+        }
+      }
+
       list.Sort((x, y) => string.Compare(x.DisplayName, y.DisplayName, StringComparison.OrdinalIgnoreCase));
       return list;
+    }
+
+    /// <summary>
+    /// Returns all rail cars currently docked at <paramref name="stationId"/> or at any
+    /// station reachable from <paramref name="stationId"/> on the connected rail graph.
+    /// </summary>
+    public List<RailCarState> GetConnectedCarsForStation(string stationId)
+    {
+      var result = new List<RailCarState>();
+      if (string.IsNullOrEmpty(stationId) || !Graph.TryGetStation(stationId, out _))
+      {
+        return result;
+      }
+
+      var reachable = Graph.GetReachableStations(stationId);
+      reachable.Add(stationId);
+
+      foreach (var car in _cars.Values)
+      {
+        if (!string.IsNullOrEmpty(car.CurrentStationId) && reachable.Contains(car.CurrentStationId))
+        {
+          result.Add(car);
+        }
+      }
+
+      result.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+      return result;
     }
 
     public int CountCandidatePolesBetween(string lineId, string stationAId, string stationBId, float corridorHalfWidth)

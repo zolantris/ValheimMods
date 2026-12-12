@@ -14,13 +14,20 @@ namespace ValheimVehicles.Integrations.RailSystem;
 public class RailCarMovementDriver : MonoBehaviour
 {
   public const string ZdoKeyCarId = "VV_RailCarId";
+  public const string ZdoKeyHeightOffset = "VV_RailHeightOffset";
+  public const string ZdoKeyUseMinHeight = "VV_RailUseMinHeight";
+  public const string ZdoKeyMinHeight = "VV_RailMinHeight";
+  public const string ZdoKeyDisableDamageColliders = "VV_RailDisableDamageColliders";
 
   private readonly RailCarMovementDriverCore _core = new();
   private Rigidbody? _body;
   private ZNetView? _nview;
   private VehicleMovementController? _movementController;
   private string _carId = string.Empty;
-  private bool? _lastAppliedDisableDamageColliders;
+  private float _lastSavedHeightOffset = float.NaN;
+  private bool _lastSavedUseMinHeight;
+  private float _lastSavedMinHeight = float.NaN;
+  private bool? _lastSavedDisableDamageColliders;
 
   public string CarId => _carId;
 
@@ -52,8 +59,16 @@ public class RailCarMovementDriver : MonoBehaviour
 
     controller.RegisterCarZdo(_carId, zdo.m_uid);
 
+    // Load persisted per-vehicle ZDO settings (matching VehicleConfigSyncComponent pattern).
+    var defaultHeightOffset = RailConfig.DefaultHeightOffset?.Value ?? 0f;
+    var defaultDisableDamage = RailConfig.DisableDamageCollidersByDefault?.Value ?? true;
+    var zdoHeightOffset = zdo.GetFloat(ZdoKeyHeightOffset, defaultHeightOffset);
+    var zdoUseMinHeight = zdo.GetBool(ZdoKeyUseMinHeight, false);
+    var zdoMinHeight = zdo.GetFloat(ZdoKeyMinHeight, 0f);
+    var zdoDisableDamage = zdo.GetBool(ZdoKeyDisableDamageColliders, defaultDisableDamage);
+
     // If built directly with the Vehicle Hammer, register and auto-dock to the nearest Rail Station within 40m.
-    if (!controller.Simulation.TryGetCar(_carId, out _))
+    if (!controller.Simulation.TryGetCar(_carId, out var existingCar) || existingCar == null)
     {
       var nearestStationId = FindNearestStationId(controller, transform.position, 40f);
       var carState = new RailCarState
@@ -65,8 +80,10 @@ public class RailCarMovementDriver : MonoBehaviour
         Speed = RailConfig.DefaultRailSpeed?.Value ?? 12f,
         LocalWoodCapacity = RailConfig.LocalWoodCapacity?.Value ?? 200f,
         OnboardEitrCapacity = RailConfig.OnboardEitrCapacity?.Value ?? 500f,
-        HeightOffset = RailConfig.DefaultHeightOffset?.Value ?? 0f,
-        DisableDamageColliders = RailConfig.DisableDamageCollidersByDefault?.Value ?? true
+        HeightOffset = zdoHeightOffset,
+        UseMinHeight = zdoUseMinHeight,
+        MinHeight = zdoMinHeight,
+        DisableDamageColliders = zdoDisableDamage
       };
 
       if (ZNet.instance != null && ZNet.instance.IsServer())
@@ -77,6 +94,11 @@ public class RailCarMovementDriver : MonoBehaviour
       {
         RailSystemRPC.RequestRegisterCar(carState);
       }
+    }
+    else
+    {
+      // Ensure ZDO reflects authoritative car settings (or restore from ZDO if server state had defaults).
+      SyncSettingsToZdoIfOwned(existingCar);
     }
   }
 
@@ -127,6 +149,7 @@ public class RailCarMovementDriver : MonoBehaviour
     }
 
     ApplyDamageColliderState(car.DisableDamageColliders);
+    SyncSettingsToZdoIfOwned(car);
 
     var currentTicks = ZNet.instance.GetTime().Ticks;
     var passingSnapshots = controller.Simulation.BuildActivePassingSnapshots(currentTicks);
@@ -197,7 +220,32 @@ public class RailCarMovementDriver : MonoBehaviour
     {
       ram.enabled = shouldBeActive;
     }
+  }
 
-    _lastAppliedDisableDamageColliders = disableDamageColliders;
+  private void SyncSettingsToZdoIfOwned(RailCarState car)
+  {
+    if (_nview == null || !_nview.IsValid() || !_nview.IsOwner()) return;
+
+    var changed = float.IsNaN(_lastSavedHeightOffset) ||
+                  Mathf.Abs(_lastSavedHeightOffset - car.HeightOffset) > 0.001f ||
+                  _lastSavedUseMinHeight != car.UseMinHeight ||
+                  float.IsNaN(_lastSavedMinHeight) ||
+                  Mathf.Abs(_lastSavedMinHeight - car.MinHeight) > 0.001f ||
+                  _lastSavedDisableDamageColliders != car.DisableDamageColliders;
+
+    if (!changed) return;
+
+    var zdo = _nview.GetZDO();
+    if (zdo == null) return;
+
+    zdo.Set(ZdoKeyHeightOffset, car.HeightOffset);
+    zdo.Set(ZdoKeyUseMinHeight, car.UseMinHeight);
+    zdo.Set(ZdoKeyMinHeight, car.MinHeight);
+    zdo.Set(ZdoKeyDisableDamageColliders, car.DisableDamageColliders);
+
+    _lastSavedHeightOffset = car.HeightOffset;
+    _lastSavedUseMinHeight = car.UseMinHeight;
+    _lastSavedMinHeight = car.MinHeight;
+    _lastSavedDisableDamageColliders = car.DisableDamageColliders;
   }
 }

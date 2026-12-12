@@ -67,7 +67,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
         _currentYawDegrees = dockStation.DockYawDegrees;
         _hasInitializedYaw = true;
-        var dockPos = dockStation.Position;
+        var dockPos = dockStation.GetDockWorldPosition();
         dockPos.y = ApplyHeightConstraints(dockPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight);
         output = new RailDriverStepOutput
         {
@@ -93,7 +93,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
-      EnsureSplineBuilt(line, stationA.Position, stationB.Position, car.Direction, graph.SplineSubdivisions);
+      EnsureSplineBuilt(line, stationA.GetDockWorldPosition(), stationB.GetDockWorldPosition(), car.Direction, graph.SplineSubdivisions);
 
       var progressDistance = RailMotionTimeline.ComputeProgressDistance(car, currentTicks, out var hasArrived);
 

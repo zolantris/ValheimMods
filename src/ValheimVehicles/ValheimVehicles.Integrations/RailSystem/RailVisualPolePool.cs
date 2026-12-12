@@ -48,6 +48,12 @@ public class RailVisualPolePool : MonoBehaviour
       go.SetActive(true);
       go.transform.position = data.Position;
 
+      var hover = go.GetComponent<RailTempPoleHover>();
+      if (hover != null)
+      {
+        hover.LineId = data.LineId;
+      }
+
       var lr = go.GetComponent<LineRenderer>();
       if (lr != null)
       {
@@ -88,14 +94,24 @@ public class RailVisualPolePool : MonoBehaviour
       var root = new GameObject("VV_TempRailGuidePole");
       root.transform.SetParent(transform, false);
 
+      var baseMat = Prefabs.LoadValheimAssets.woodFloorPiece != null
+        ? Prefabs.LoadValheimAssets.woodFloorPiece.GetComponentInChildren<MeshRenderer>(true)?.sharedMaterial
+        : null;
+      var postMat = baseMat != null
+        ? new Material(baseMat) { color = new Color(0.32f, 0.32f, 0.36f) }
+        : new Material(Shader.Find("Custom/Piece") ?? Shader.Find("Sprites/Default"));
+      var capMat = baseMat != null
+        ? new Material(baseMat) { color = new Color(0.22f, 0.85f, 0.95f) }
+        : new Material(Shader.Find("Custom/Piece") ?? Shader.Find("Sprites/Default"));
+
       // Placeholder pole post (cube)
       var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
       post.name = "PolePost";
-      var postCol = post.GetComponent<Collider>();
-      if (postCol != null) Destroy(postCol);
       post.transform.SetParent(root.transform, false);
       post.transform.localPosition = new Vector3(0f, 2f, 0f);
       post.transform.localScale = new Vector3(0.25f, 4f, 0.25f);
+      var postRenderer = post.GetComponent<Renderer>();
+      if (postRenderer != null) postRenderer.sharedMaterial = postMat;
 
       // Placeholder top wire insulator cap (cube)
       var cap = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -105,6 +121,10 @@ public class RailVisualPolePool : MonoBehaviour
       cap.transform.SetParent(root.transform, false);
       cap.transform.localPosition = new Vector3(0f, WireAttachHeight, 0f);
       cap.transform.localScale = new Vector3(0.42f, 0.3f, 0.42f);
+      var capRenderer = cap.GetComponent<Renderer>();
+      if (capRenderer != null) capRenderer.sharedMaterial = capMat;
+
+      root.AddComponent<RailTempPoleHover>();
 
       var lr = root.AddComponent<LineRenderer>();
       lr.startWidth = 0.08f;
@@ -129,4 +149,20 @@ public class RailVisualPolePool : MonoBehaviour
       }
     }
   }
+}
+
+public class RailTempPoleHover : MonoBehaviour, Hoverable
+{
+  public string LineId = string.Empty;
+
+  public string GetHoverText()
+  {
+    var routeName = RailNetworkController.Instance != null
+      ? RailNetworkController.Instance.Simulation.GetLineDisplayName(LineId)
+      : LineId;
+    return $"Eitr Guide Pole (Auto-Built)\nRoute: {routeName}\nRemove & refund via either connected Rail Station GUI";
+  }
+
+  public string GetHoverName() => "Eitr Guide Pole (Auto-Built)";
+  public float GetHoverOffset() => 0f;
 }
