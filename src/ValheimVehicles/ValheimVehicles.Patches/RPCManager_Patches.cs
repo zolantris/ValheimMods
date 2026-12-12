@@ -26,6 +26,7 @@ public static class RPCManager_Patches
     PrefabConfigRPC.RegisterAll();
     PowerSystemRPC.RegisterAll();
     RailSystemRPC.RegisterAll();
+    LogisticsRPC.RegisterAll();
     PlayerEitrRPC.RegisterAll();
     CannonHandHeldController.RegisterCannonControllerRPCs();
     TargetController.RegisterCannonControllerRPCs();

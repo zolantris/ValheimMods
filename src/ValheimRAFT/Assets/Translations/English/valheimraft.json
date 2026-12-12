@@ -392,5 +392,11 @@
   "valheim_vehicles_rail_controller": "Rail Controller",
   "valheim_vehicles_rail_controller_desc": "Onboard console for controlling a Rail Platform while riding. Supports Stop, Continue, destination routing, and local wood fuel.",
   "valheim_vehicles_rail_platform": "Rail Platform",
-  "valheim_vehicles_rail_platform_desc": "Customizable kinematic rail vehicle chassis that glides along Eitr Rail guideways."
+  "valheim_vehicles_rail_platform_desc": "Customizable kinematic rail vehicle chassis that glides along Eitr Rail guideways.",
+  "valheim_vehicles_logistics_supply_crate": "Logistics Supply Crate",
+  "valheim_vehicles_logistics_supply_crate_desc": "Export storage crate that automatically supplies configured items to nearby Demand and vehicle Buffer crates.",
+  "valheim_vehicles_logistics_demand_crate": "Logistics Demand Crate",
+  "valheim_vehicles_logistics_demand_crate_desc": "Import storage crate that automatically pulls configured items from nearby Supply and vehicle Buffer crates.",
+  "valheim_vehicles_logistics_buffer_crate": "Logistics Buffer Crate",
+  "valheim_vehicles_logistics_buffer_crate_desc": "Transit storage crate for vehicles and rail platforms. Loads from Supply crates and unloads to Demand crates automatically."
 }

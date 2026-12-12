@@ -6,6 +6,7 @@ using UnityEngine;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Enums;
 using ValheimVehicles.SharedScripts.Modules;
+using ValheimVehicles.SharedScripts.Logistics;
 using ValheimVehicles.SharedScripts.RailSystem;
 using Zolantris.Shared;
 
@@ -125,6 +126,25 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
       RailPrefabNames.RailPlatform, [
         new RequirementConfig { Item = "Wood", Amount = 24, Recover = false },
         new RequirementConfig { Item = "Iron", Amount = 10, Recover = false }
+      ]
+    },
+    {
+      LogisticsPrefabNames.SupplyCrate, [
+        new RequirementConfig { Item = "FineWood", Amount = 10, Recover = true },
+        new RequirementConfig { Item = "IronNails", Amount = 6, Recover = true }
+      ]
+    },
+    {
+      LogisticsPrefabNames.DemandCrate, [
+        new RequirementConfig { Item = "FineWood", Amount = 10, Recover = true },
+        new RequirementConfig { Item = "IronNails", Amount = 6, Recover = true }
+      ]
+    },
+    {
+      LogisticsPrefabNames.BufferCrate, [
+        new RequirementConfig { Item = "FineWood", Amount = 10, Recover = true },
+        new RequirementConfig { Item = "Iron", Amount = 2, Recover = true },
+        new RequirementConfig { Item = "IronNails", Amount = 6, Recover = true }
       ]
     },
     {
