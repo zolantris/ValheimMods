@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEngine;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.Tests.RailSystem;
@@ -180,5 +181,99 @@ public class RailPassingAndFuelAndTimelineTests
     RailMotionTimeline.PauseAtCurrentTime(null!, t0);
     RailMotionTimeline.ResumeAtCurrentTime(null!, t0);
     RailMotionTimeline.StartLeg(null!, "l", RailTravelDirection.Forward, 10f, 5f, t0, false);
+  }
+
+  [Test]
+  public void CanSummonCarToStation_OnlyAllowsNonMovingCarAtDifferentStation()
+  {
+    var car = new RailCarState
+    {
+      CarId = "car_1",
+      CurrentStationId = "st_a",
+      Status = RailCarStatus.Docked
+    };
+
+    // Already at station -> false (no Eitr summon option)
+    Assert.That(RailMotionTimeline.CanSummonCarToStation(car, "st_a"), Is.False);
+    // At a different station and docked -> true
+    Assert.That(RailMotionTimeline.CanSummonCarToStation(car, "st_b"), Is.True);
+
+    // Moving -> false (show ETA instead of summon)
+    car.Status = RailCarStatus.Moving;
+    Assert.That(RailMotionTimeline.CanSummonCarToStation(car, "st_b"), Is.False);
+
+    // Stopped at another station -> true
+    car.Status = RailCarStatus.Stopped;
+    Assert.That(RailMotionTimeline.CanSummonCarToStation(car, "st_b"), Is.True);
+
+    // Null / empty guards
+    Assert.That(RailMotionTimeline.CanSummonCarToStation(null, "st_b"), Is.False);
+    Assert.That(RailMotionTimeline.CanSummonCarToStation(car, ""), Is.False);
+    car.CurrentStationId = string.Empty;
+    Assert.That(RailMotionTimeline.CanSummonCarToStation(car, "st_b"), Is.False);
+  }
+
+  [Test]
+  public void ComputeRemainingEta_CalculatesSingleAndMultiLegTripWithDwell()
+  {
+    var graph = new RailNetworkGraph { MinGuidePolesPerLine = 2, MaxPoleSpacing = 120f };
+    graph.AddOrUpdateStation(new RailStationData("st_a", "Station A", Vector3.zero), out _);
+    graph.AddOrUpdateStation(new RailStationData("st_b", "Station B", new Vector3(100f, 0f, 0f)), out _);
+    graph.AddOrUpdateStation(new RailStationData("st_c", "Station C", new Vector3(200f, 0f, 0f)), out _);
+    graph.AddOrUpdateLine("line_ab", "st_a", "st_b", new[] { new Vector3(33f, 0f, 0f), new Vector3(66f, 0f, 0f) }, out _, out _);
+    graph.AddOrUpdateLine("line_bc", "st_b", "st_c", new[] { new Vector3(133f, 0f, 0f), new Vector3(166f, 0f, 0f) }, out _, out _);
+
+    var car = new RailCarState
+    {
+      CarId = "car_eta",
+      CurrentStationId = "st_a",
+      ItineraryStationIds = new List<string> { "st_a", "st_b", "st_c" },
+      CurrentLegIndex = 0
+    };
+
+    Assert.That(RailMotionTimeline.GetDestinationStationId(car), Is.EqualTo("st_c"));
+    Assert.That(RailMotionTimeline.GetDestinationStationId(null), Is.EqualTo(string.Empty));
+    Assert.That(RailMotionTimeline.GetDestinationStationId(new RailCarState()), Is.EqualTo(string.Empty));
+
+    var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+    // Not moving -> 0s
+    Assert.That(RailMotionTimeline.ComputeRemainingLegSeconds(car, t0), Is.EqualTo(0f));
+    Assert.That(RailMotionTimeline.ComputeRemainingTripSeconds(car, graph, t0, 5f), Is.EqualTo(0f));
+    Assert.That(RailMotionTimeline.ComputeRemainingLegSeconds(null, t0), Is.EqualTo(0f));
+    Assert.That(RailMotionTimeline.ComputeRemainingTripSeconds(null, graph, t0, 5f), Is.EqualTo(0f));
+
+    // Start 100m leg at 10 m/s -> 10s total for leg 1
+    RailMotionTimeline.StartLeg(car, "line_ab", RailTravelDirection.Forward, 100f, 10f, t0, isAutoDispatch: true);
+    var t4 = t0 + TimeSpan.FromSeconds(4).Ticks;
+
+    // 6s left on leg 1
+    Assert.That(RailMotionTimeline.ComputeRemainingLegSeconds(car, t4), Is.EqualTo(6f).Within(0.05f));
+    // With null graph -> returns current leg remaining only
+    Assert.That(RailMotionTimeline.ComputeRemainingTripSeconds(car, null, t4, 5f), Is.EqualTo(6f).Within(0.05f));
+    // With graph + 5s dwell + ~10s for leg 2 (100m at 10 m/s) -> ~21s
+    var totalEta = RailMotionTimeline.ComputeRemainingTripSeconds(car, graph, t4, dwellSeconds: 5f);
+    Assert.That(totalEta, Is.EqualTo(21f).Within(0.5f));
+
+    // Past arrival -> 0s for current leg
+    var t12 = t0 + TimeSpan.FromSeconds(12).Ticks;
+    Assert.That(RailMotionTimeline.ComputeRemainingLegSeconds(car, t12), Is.EqualTo(0f));
+
+    // Zero speed guard
+    car.Speed = 0f;
+    Assert.That(RailMotionTimeline.ComputeRemainingLegSeconds(car, t4), Is.EqualTo(0f));
+  }
+
+  [Test]
+  public void FormatEta_FormatsSecondsMinutesAndEdgeCases()
+  {
+    Assert.That(RailMotionTimeline.FormatEta(0f), Is.EqualTo("Arriving"));
+    Assert.That(RailMotionTimeline.FormatEta(-5f), Is.EqualTo("Arriving"));
+    Assert.That(RailMotionTimeline.FormatEta(float.NaN), Is.EqualTo("Arriving"));
+    Assert.That(RailMotionTimeline.FormatEta(float.PositiveInfinity), Is.EqualTo("Arriving"));
+    Assert.That(RailMotionTimeline.FormatEta(0.2f), Is.EqualTo("1s"));
+    Assert.That(RailMotionTimeline.FormatEta(12.3f), Is.EqualTo("13s"));
+    Assert.That(RailMotionTimeline.FormatEta(60f), Is.EqualTo("1m"));
+    Assert.That(RailMotionTimeline.FormatEta(75f), Is.EqualTo("1m 15s"));
+    Assert.That(RailMotionTimeline.FormatEta(125f), Is.EqualTo("2m 05s"));
   }
 }

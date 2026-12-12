@@ -29,6 +29,7 @@ public static class RailSystemRPC
   private static RPCEntity _requestRegisterCarRpc = null!;
   private static RPCEntity _requestDockCarRpc = null!;
   private static RPCEntity _requestUpdateCarSettingsRpc = null!;
+  private static RPCEntity _requestUpdateCarAlignmentRpc = null!;
   private static RPCEntity _requestRemoveStationRpc = null!;
   private static RPCEntity _requestRemoveGuidePoleRpc = null!;
   private static RPCEntity _requestSetStationNetworkRpc = null!;
@@ -52,6 +53,7 @@ public static class RailSystemRPC
     _requestRegisterCarRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRegisterCar), RPC_Rail_RequestRegisterCar);
     _requestDockCarRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestDockCarToStation), RPC_Rail_RequestDockCarToStation);
     _requestUpdateCarSettingsRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestUpdateCarSettings), RPC_Rail_RequestUpdateCarSettings);
+    _requestUpdateCarAlignmentRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestUpdateCarAlignment), RPC_Rail_RequestUpdateCarAlignment);
     _requestRemoveStationRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRemoveStation), RPC_Rail_RequestRemoveStation);
     _requestRemoveGuidePoleRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRemoveGuidePole), RPC_Rail_RequestRemoveGuidePole);
     _requestSetStationNetworkRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestSetStationNetwork), RPC_Rail_RequestSetStationNetwork);
@@ -179,6 +181,26 @@ public static class RailSystemRPC
     pkg.Write(minHeight);
     pkg.Write(disableDamageColliders);
     _requestUpdateCarSettingsRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestUpdateCarAlignment(string carId, float yawSmoothingSeconds, int alignMode)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(carId ?? string.Empty);
+    pkg.Write(yawSmoothingSeconds);
+    pkg.Write(alignMode);
+    _requestUpdateCarAlignmentRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  private static IEnumerator RPC_Rail_RequestUpdateCarAlignment(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var carId = pkg.ReadString();
+    var yawSmoothing = pkg.ReadSingle();
+    var alignMode = pkg.ReadInt();
+    RailNetworkController.EnsureInstance()?.Server_UpdateCarAlignment(carId, yawSmoothing, alignMode);
   }
 
   public static void RequestRemoveStation(string stationId)

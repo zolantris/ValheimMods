@@ -145,7 +145,9 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
         LocalWoodCapacity = RailConfig.LocalWoodCapacity?.Value ?? 200f,
         OnboardEitrCapacity = RailConfig.OnboardEitrCapacity?.Value ?? 500f,
         HeightOffset = RailConfig.DefaultHeightOffset?.Value ?? 0f,
-        DisableDamageColliders = RailConfig.DisableDamageCollidersByDefault?.Value ?? true
+        DisableDamageColliders = RailConfig.DisableDamageCollidersByDefault?.Value ?? true,
+        YawSmoothingSeconds = RailConfig.YawSmoothingSeconds?.Value ?? 0.5f,
+        VerticalAlignMode = RailConfig.VerticalAlignMode?.Value ?? RailVerticalAlignMode.Bottom
       };
 
       if (ZNet.instance != null && ZNet.instance.IsServer())

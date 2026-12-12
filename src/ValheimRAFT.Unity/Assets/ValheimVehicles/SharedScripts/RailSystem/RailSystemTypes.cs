@@ -242,6 +242,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public bool UseMinHeight;
     public float MinHeight;
     public bool DisableDamageColliders = true;
+    public float YawSmoothingSeconds = 0.5f;
+    public RailVerticalAlignMode VerticalAlignMode = RailVerticalAlignMode.Bottom;
     public string SubscribedNetworkId = "default";
     public long ZdoUserId;
     public uint ZdoId;

@@ -538,6 +538,28 @@ public class RailNetworkController : MonoBehaviour
     BroadcastAndNotify();
   }
 
+  public void Server_UpdateCarAlignment(string carId, float yawSmoothingSeconds, int alignMode)
+  {
+    if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
+
+    car.YawSmoothingSeconds = Mathf.Clamp(float.IsNaN(yawSmoothingSeconds) ? 0f : yawSmoothingSeconds, 0f, 5f);
+    car.VerticalAlignMode = System.Enum.IsDefined(typeof(RailVerticalAlignMode), alignMode)
+      ? (RailVerticalAlignMode)alignMode
+      : RailVerticalAlignMode.Bottom;
+
+    if (_carZdoIds.TryGetValue(carId, out var zdoId) && ZDOMan.instance != null)
+    {
+      var zdo = ZDOMan.instance.GetZDO(zdoId);
+      if (zdo != null)
+      {
+        zdo.Set(RailCarMovementDriver.ZdoKeyYawSmoothing, car.YawSmoothingSeconds);
+        zdo.Set(RailCarMovementDriver.ZdoKeyAlignMode, (int)car.VerticalAlignMode);
+      }
+    }
+
+    BroadcastAndNotify();
+  }
+
   public void Server_SaveToDisk()
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;

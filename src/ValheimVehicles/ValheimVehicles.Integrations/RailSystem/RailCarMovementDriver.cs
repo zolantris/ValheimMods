@@ -15,6 +15,10 @@ public class RailCarMovementDriver : MonoBehaviour
 {
   public const string ZdoKeyCarId = "VV_RailCarId";
   public const string ZdoKeyHeightOffset = "VV_RailHeightOffset";
+  public const string ZdoKeyYawSmoothing = "VV_RailYawSmoothing";
+  public const string ZdoKeyAlignMode = "VV_RailAlignMode";
+  private float _lastSavedYawSmoothing = float.NaN;
+  private int _lastSavedAlignMode = -1;
   public const string ZdoKeyUseMinHeight = "VV_RailUseMinHeight";
   public const string ZdoKeyMinHeight = "VV_RailMinHeight";
   public const string ZdoKeyDisableDamageColliders = "VV_RailDisableDamageColliders";
@@ -69,6 +73,8 @@ public class RailCarMovementDriver : MonoBehaviour
     var defaultHeightOffset = RailConfig.DefaultHeightOffset?.Value ?? 0f;
     var defaultDisableDamage = RailConfig.DisableDamageCollidersByDefault?.Value ?? true;
     var zdoHeightOffset = zdo.GetFloat(ZdoKeyHeightOffset, defaultHeightOffset);
+    var zdoYawSmoothing = zdo.GetFloat(ZdoKeyYawSmoothing, RailConfig.YawSmoothingSeconds?.Value ?? 0.5f);
+    var zdoAlignMode = (RailVerticalAlignMode)zdo.GetInt(ZdoKeyAlignMode, (int)(RailConfig.VerticalAlignMode?.Value ?? RailVerticalAlignMode.Bottom));
     var zdoUseMinHeight = zdo.GetBool(ZdoKeyUseMinHeight, false);
     var zdoMinHeight = zdo.GetFloat(ZdoKeyMinHeight, 0f);
     var zdoDisableDamage = zdo.GetBool(ZdoKeyDisableDamageColliders, defaultDisableDamage);
@@ -87,6 +93,8 @@ public class RailCarMovementDriver : MonoBehaviour
         LocalWoodCapacity = RailConfig.LocalWoodCapacity?.Value ?? 200f,
         OnboardEitrCapacity = RailConfig.OnboardEitrCapacity?.Value ?? 500f,
         HeightOffset = zdoHeightOffset,
+        YawSmoothingSeconds = zdoYawSmoothing,
+        VerticalAlignMode = zdoAlignMode,
         UseMinHeight = zdoUseMinHeight,
         MinHeight = zdoMinHeight,
         DisableDamageColliders = zdoDisableDamage,
@@ -189,7 +197,7 @@ public class RailCarMovementDriver : MonoBehaviour
     var clearance = RailConfig.PassingVerticalClearance?.Value ?? 6f;
     var yawSpeed = RailConfig.YawTurnSpeed?.Value ?? 90f;
 
-    if (!_core.TryStep(car, controller.Simulation.Graph, currentTicks, Time.fixedDeltaTime, passingSnapshots, encounterDist, clearance, yawSpeed, out var output, RailConfig.YawSmoothingSeconds?.Value ?? 0f, RailConfig.VerticalAlignMode?.Value ?? RailVerticalAlignMode.Bottom) || !output.HasValidPose)
+    if (!_core.TryStep(car, controller.Simulation.Graph, currentTicks, Time.fixedDeltaTime, passingSnapshots, encounterDist, clearance, yawSpeed, out var output, car.YawSmoothingSeconds, car.VerticalAlignMode) || !output.HasValidPose)
     {
       return;
     }
@@ -263,7 +271,10 @@ public class RailCarMovementDriver : MonoBehaviour
                   _lastSavedUseMinHeight != car.UseMinHeight ||
                   float.IsNaN(_lastSavedMinHeight) ||
                   Mathf.Abs(_lastSavedMinHeight - car.MinHeight) > 0.001f ||
-                  _lastSavedDisableDamageColliders != car.DisableDamageColliders;
+                  _lastSavedDisableDamageColliders != car.DisableDamageColliders ||
+                  float.IsNaN(_lastSavedYawSmoothing) ||
+                  Mathf.Abs(_lastSavedYawSmoothing - car.YawSmoothingSeconds) > 0.001f ||
+                  _lastSavedAlignMode != (int)car.VerticalAlignMode;
 
     if (!changed) return;
 
@@ -274,6 +285,10 @@ public class RailCarMovementDriver : MonoBehaviour
     zdo.Set(ZdoKeyUseMinHeight, car.UseMinHeight);
     zdo.Set(ZdoKeyMinHeight, car.MinHeight);
     zdo.Set(ZdoKeyDisableDamageColliders, car.DisableDamageColliders);
+    zdo.Set(ZdoKeyYawSmoothing, car.YawSmoothingSeconds);
+    zdo.Set(ZdoKeyAlignMode, (int)car.VerticalAlignMode);
+    _lastSavedYawSmoothing = car.YawSmoothingSeconds;
+    _lastSavedAlignMode = (int)car.VerticalAlignMode;
 
     _lastSavedHeightOffset = car.HeightOffset;
     _lastSavedUseMinHeight = car.UseMinHeight;

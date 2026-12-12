@@ -54,6 +54,24 @@ public class RailUIPanel : MonoBehaviour
   private Text? _titleText;
   private Text? _statusText;
   private readonly List<Selectable> _focusables = new();
+  private readonly List<LiveEtaBinding> _liveEtaBindings = new();
+  private float _nextEtaRefreshTime;
+
+  private readonly struct LiveEtaBinding
+  {
+    public readonly Text Label;
+    public readonly string CarId;
+    public readonly string Prefix;
+    public readonly string Suffix;
+
+    public LiveEtaBinding(Text label, string carId, string prefix, string suffix)
+    {
+      Label = label;
+      CarId = carId;
+      Prefix = prefix;
+      Suffix = suffix;
+    }
+  }
 
   private void OnEnable()
   {
@@ -188,6 +206,38 @@ public class RailUIPanel : MonoBehaviour
         EventSystem.current.SetSelectedGameObject(_focusables[0].gameObject);
       }
     }
+
+    if (_liveEtaBindings.Count > 0 && Time.unscaledTime >= _nextEtaRefreshTime)
+    {
+      _nextEtaRefreshTime = Time.unscaledTime + 0.25f;
+      RefreshLiveEtaLabels();
+    }
+  }
+
+  private void RefreshLiveEtaLabels()
+  {
+    var controller = RailNetworkController.Instance;
+    if (controller == null) return;
+    var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : DateTime.UtcNow.Ticks;
+    var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
+    var graph = controller.Simulation.Graph;
+
+    for (var i = 0; i < _liveEtaBindings.Count; i++)
+    {
+      var binding = _liveEtaBindings[i];
+      if (binding.Label == null) continue;
+      if (!controller.Simulation.TryGetCar(binding.CarId, out var car) || car == null) continue;
+
+      if (car.Status != RailCarStatus.Moving)
+      {
+        _needsRebuild = true;
+        continue;
+      }
+
+      var remaining = RailMotionTimeline.ComputeRemainingTripSeconds(car, graph, nowTicks, dwell);
+      var etaText = RailMotionTimeline.FormatEta(remaining);
+      binding.Label.text = $"{binding.Prefix}{etaText}{binding.Suffix}";
+    }
   }
 
   private void LateUpdate()
@@ -318,6 +368,8 @@ public class RailUIPanel : MonoBehaviour
       Destroy(child.gameObject);
     }
     _focusables.Clear();
+    _liveEtaBindings.Clear();
+    _nextEtaRefreshTime = 0f;
 
     if (_titleText != null)
     {
@@ -441,7 +493,7 @@ public class RailUIPanel : MonoBehaviour
       }
     }));
 
-    // Connected Rail Vehicles: Bring Here (Eitr) & Send To (Station Dropdown)
+    // Connected Rail Vehicles: status, live ETA when moving, and Bring Here (Eitr) only when not already at this station
     CreateLabel(_contentRoot, "Rail Vehicles on Connected Network:", 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
     var connectedCars = controller.Simulation.GetConnectedCarsForStation(station.StationId);
     if (connectedCars.Count == 0)
@@ -452,7 +504,7 @@ public class RailUIPanel : MonoBehaviour
     {
       var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
       var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
-      var reachableFromHere = graph.GetReachableStations(station.StationId);
+      var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : DateTime.UtcNow.Ticks;
 
       for (var i = 0; i < connectedCars.Count; i++)
       {
@@ -463,80 +515,63 @@ public class RailUIPanel : MonoBehaviour
         var eitrText = car.OnboardStorageCapacity > 0f
           ? $"Eitr: {car.TotalAvailableEitr:F0}/{car.TotalEitrCapacity:F0} (Storage: {car.OnboardStorageEitr:F0}/{car.OnboardStorageCapacity:F0})"
           : $"Eitr: {car.OnboardEitr:F0}/{car.OnboardEitrCapacity:F0}";
+
+        if (car.Status == RailCarStatus.Moving)
+        {
+          var destId = RailMotionTimeline.GetDestinationStationId(car);
+          var destName = !string.IsNullOrEmpty(destId) && graph.TryGetStation(destId, out var destSt) && destSt != null
+            ? destSt.Name
+            : (string.IsNullOrEmpty(destId) ? "Destination" : destId);
+          var remaining = RailMotionTimeline.ComputeRemainingTripSeconds(car, graph, nowTicks, dwell);
+          var etaText = RailMotionTimeline.FormatEta(remaining);
+          var prefix = $"• {car.Name} [Moving -> {destName}] — ETA: ";
+          var suffix = $" | {eitrText}";
+          var movingLabel = CreateLabel(_contentRoot, $"{prefix}{etaText}{suffix}", 14, TextAnchor.MiddleLeft, Color.cyan);
+          _liveEtaBindings.Add(new LiveEtaBinding(movingLabel, car.CarId, prefix, suffix));
+          continue;
+        }
+
+        if (isHere)
+        {
+          CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — At this station | {eitrText}", 14, TextAnchor.MiddleLeft, new Color(0.55f, 1f, 0.65f, 1f));
+          continue;
+        }
+
         CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — At: {carStationName} | {eitrText}", 14, TextAnchor.MiddleLeft, Color.white);
+
+        if (!RailMotionTimeline.CanSummonCarToStation(car, station.StationId))
+        {
+          continue;
+        }
 
         var carIdCopy = car.CarId;
         var carNameCopy = car.Name;
-
-        // 1. Bring to current station (remotely via Eitr)
-        if (!isHere)
+        var bringItinerary = graph.FindShortestTimeItinerary(car.CurrentStationId, station.StationId, speed, dwell);
+        if (!bringItinerary.IsValid || bringItinerary.Legs.Count == 0)
         {
-          var bringItinerary = graph.FindShortestTimeItinerary(car.CurrentStationId, station.StationId, speed, dwell);
-          var etaLabel = bringItinerary.IsValid ? $"~{bringItinerary.TotalEstimatedSeconds:F0}s" : "";
-          RegisterFocusable(CreateButton(_contentRoot, $"Bring {carNameCopy} Here (Eitr {etaLabel})", () =>
+          continue;
+        }
+
+        var etaLabel = RailMotionTimeline.FormatEta(bringItinerary.TotalEstimatedSeconds);
+        RegisterFocusable(CreateButton(_contentRoot, $"Bring {carNameCopy} Here (Eitr, ~{etaLabel})", () =>
+        {
+          if (ZNet.instance != null && ZNet.instance.IsServer())
           {
-            if (ZNet.instance != null && ZNet.instance.IsServer())
+            if (!controller.Server_DispatchCar(carIdCopy, station.StationId, isAutoDispatch: true, out var err))
             {
-              if (!controller.Server_DispatchCar(carIdCopy, station.StationId, isAutoDispatch: true, out var err))
-              {
-                SetStatus(err);
-              }
-              else
-              {
-                SetStatus($"Summoning {carNameCopy} to {station.Name}.");
-              }
+              SetStatus(err);
             }
             else
             {
-              RailSystemRPC.RequestDispatch(carIdCopy, station.StationId, isAutoDispatch: true);
-              SetStatus($"Requested {carNameCopy} to come to {station.Name}.");
+              SetStatus($"Summoning {carNameCopy} to {station.Name}.");
             }
-          }));
-        }
-
-        // 2. Send to any connected station via Dropdown
-        var destIds = new List<string>();
-        var destLabels = new List<string>();
-        var carReachable = graph.GetReachableStations(car.CurrentStationId);
-        foreach (var destId in carReachable)
-        {
-          if (string.Equals(destId, car.CurrentStationId, StringComparison.Ordinal)) continue;
-          if (!graph.TryGetStation(destId, out var destSt) || destSt == null) continue;
-          var it = graph.FindShortestTimeItinerary(car.CurrentStationId, destId, speed, dwell);
-          if (!it.IsValid) continue;
-          destIds.Add(destId);
-          destLabels.Add($"{destSt.Name} ({it.Legs.Count} hop, ~{it.TotalEstimatedSeconds:F0}s)");
-        }
-
-        if (destIds.Count > 0)
-        {
-          var selectedDestIdx = 0;
-          var sendRow = CreateRow(_contentRoot);
-          var destDropdown = CreateDropdown(sendRow, destLabels, 0, idx => selectedDestIdx = idx);
-          RegisterFocusable(destDropdown);
-          RegisterFocusable(CreateButton(sendRow, "Send (Eitr)", () =>
+          }
+          else
           {
-            if (selectedDestIdx < 0 || selectedDestIdx >= destIds.Count) return;
-            var targetId = destIds[selectedDestIdx];
-            var targetLabel = destLabels[selectedDestIdx];
-            if (ZNet.instance != null && ZNet.instance.IsServer())
-            {
-              if (!controller.Server_DispatchCar(carIdCopy, targetId, isAutoDispatch: true, out var err))
-              {
-                SetStatus(err);
-              }
-              else
-              {
-                SetStatus($"Sent {carNameCopy} to {targetLabel}.");
-              }
-            }
-            else
-            {
-              RailSystemRPC.RequestDispatch(carIdCopy, targetId, isAutoDispatch: true);
-              SetStatus($"Requested sending {carNameCopy} to {targetLabel}.");
-            }
-          }, 125f));
-        }
+            RailSystemRPC.RequestDispatch(carIdCopy, station.StationId, isAutoDispatch: true);
+            SetStatus($"Requested {carNameCopy} to come to {station.Name}.");
+          }
+        }));
       }
     }
 
@@ -912,6 +947,20 @@ public class RailUIPanel : MonoBehaviour
 
     CreateLabel(_contentRoot, $"{car.Name}  |  Status: {car.Status}", 15, TextAnchor.MiddleLeft, Color.white);
     CreateLabel(_contentRoot, $"Station: {currentStationName}", 14, TextAnchor.MiddleLeft, Color.cyan);
+    if (car.Status == RailCarStatus.Moving)
+    {
+      var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : DateTime.UtcNow.Ticks;
+      var dwellSec = RailConfig.StationDwellSeconds?.Value ?? 5f;
+      var destId = RailMotionTimeline.GetDestinationStationId(car);
+      var destName = !string.IsNullOrEmpty(destId) && graph.TryGetStation(destId, out var destSt) && destSt != null
+        ? destSt.Name
+        : (string.IsNullOrEmpty(destId) ? "Destination" : destId);
+      var remaining = RailMotionTimeline.ComputeRemainingTripSeconds(car, graph, nowTicks, dwellSec);
+      var etaText = RailMotionTimeline.FormatEta(remaining);
+      var prefix = $"En Route -> {destName}  |  ETA: ";
+      var etaLbl = CreateLabel(_contentRoot, $"{prefix}{etaText}", 15, TextAnchor.MiddleLeft, new Color(0.55f, 1f, 0.65f, 1f), bold: true);
+      _liveEtaBindings.Add(new LiveEtaBinding(etaLbl, car.CarId, prefix, string.Empty));
+    }
     var eitrDisplay = car.OnboardStorageCapacity > 0f
       ? $"Eitr: {car.TotalAvailableEitr:F1}/{car.TotalEitrCapacity:F0} (Storage: {car.OnboardStorageEitr:F1}/{car.OnboardStorageCapacity:F0})"
       : $"Eitr: {car.OnboardEitr:F1}/{car.OnboardEitrCapacity:F0}";
@@ -926,6 +975,19 @@ public class RailUIPanel : MonoBehaviour
       SetStatus(val ? "Damage colliders disabled." : "Damage colliders enabled.");
     });
     RegisterFocusable(damageToggle);
+
+    var alignRow = CreateRow(_contentRoot);
+    CreateLabel(alignRow, $"Align To Line: {car.VerticalAlignMode}", 14);
+    foreach (var mode in new[] { RailVerticalAlignMode.Bottom, RailVerticalAlignMode.Center, RailVerticalAlignMode.Top })
+    {
+      var m = mode;
+      RegisterFocusable(CreateButton(alignRow, m.ToString(), () => ApplyCarAlignment(controller, car.CarId, car.YawSmoothingSeconds, (int)m), 72f));
+    }
+
+    var smoothRow = CreateRow(_contentRoot);
+    CreateLabel(smoothRow, $"Turn Smoothing: {car.YawSmoothingSeconds:F1}s", 14);
+    RegisterFocusable(CreateButton(smoothRow, "-0.25", () => ApplyCarAlignment(controller, car.CarId, car.YawSmoothingSeconds - 0.25f, (int)car.VerticalAlignMode), 60f));
+    RegisterFocusable(CreateButton(smoothRow, "+0.25", () => ApplyCarAlignment(controller, car.CarId, car.YawSmoothingSeconds + 0.25f, (int)car.VerticalAlignMode), 60f));
 
     var heightRow = CreateRow(_contentRoot);
     CreateLabel(heightRow, $"Height Offset: {car.HeightOffset:F1}m", 14);
@@ -1046,6 +1108,19 @@ public class RailUIPanel : MonoBehaviour
     else
     {
       RailSystemRPC.RequestUpdateStationDockOffset(stationId, dockOffset);
+    }
+  }
+
+  private static void ApplyCarAlignment(RailNetworkController controller, string carId, float yawSmoothing, int alignMode)
+  {
+    yawSmoothing = Mathf.Clamp(yawSmoothing, 0f, 5f);
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      controller.Server_UpdateCarAlignment(carId, yawSmoothing, alignMode);
+    }
+    else
+    {
+      RailSystemRPC.RequestUpdateCarAlignment(carId, yawSmoothing, alignMode);
     }
   }
 
