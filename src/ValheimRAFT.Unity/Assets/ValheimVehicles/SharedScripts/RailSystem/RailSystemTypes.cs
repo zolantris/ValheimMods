@@ -70,6 +70,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public List<Vector3> GuidePoles = new();
     public string ColorHex = "#3498DB";
     public float CachedArcLength;
+    public bool IsRemoteBuilt;
 
     public bool Connects(string stationIdA, string stationIdB)
     {

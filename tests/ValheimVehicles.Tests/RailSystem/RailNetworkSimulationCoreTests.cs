@@ -306,6 +306,22 @@ public class RailNetworkSimulationCoreTests
     Assert.That(sim.GuidePoles["p1"].AssignedLineId, Is.Empty);
     Assert.That(sim.ConnectStationsUsingRegisteredPoles("line_ac", "a", "c", 60f, out _, out _), Is.True);
 
+    // Friendly route display names, available dropdown options, and explicit pole route assignment
+    Assert.That(sim.GetLineDisplayName("line_ac"), Is.EqualTo("Base A <-> Base C"));
+    Assert.That(sim.GetLineDisplayName("missing"), Is.EqualTo("Unassigned"));
+    var options = sim.GetAvailableRouteOptions();
+    Assert.That(options.Count, Is.EqualTo(1));
+    Assert.That(options[0].DisplayName, Is.EqualTo("Base A <-> Base C"));
+    Assert.That(sim.AssignGuidePoleToLine("p1", ""), Is.True);
+    Assert.That(sim.GuidePoles["p1"].AssignedLineId, Is.Empty);
+    Assert.That(sim.AssignGuidePoleToLine("p1", "line_ac"), Is.True);
+    Assert.That(sim.AssignGuidePoleToLine("p1", "missing_line"), Is.False);
+    Assert.That(sim.AssignGuidePoleToLine("missing_pole", "line_ac"), Is.False);
+
+    // Updating an already-registered pole updates its position
+    Assert.That(sim.RegisterOrUpdateGuidePole(new RailGuidePoleData("p1", new Vector3(82f, 0f, 0f), "line_ac")), Is.True);
+    Assert.That(sim.GuidePoles["p1"].Position.x, Is.EqualTo(82f).Within(0.01f));
+
     // Missing station guard
     Assert.That(sim.ConnectStationsUsingRegisteredPoles("bad", "a", "missing", 60f, out _, out _), Is.False);
   }

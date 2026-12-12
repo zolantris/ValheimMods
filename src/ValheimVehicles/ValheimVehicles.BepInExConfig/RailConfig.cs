@@ -14,6 +14,8 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
   public static ConfigEntry<float> MaxPoleSpacing = null!;
   public static ConfigEntry<float> VisualPoleRenderRadius = null!;
   public static ConfigEntry<bool> EnableGuideBeams = null!;
+  public static ConfigEntry<bool> RequireEitrForRemoteGuidePoles = null!;
+  public static ConfigEntry<int> RemoteGuidePoleEitrCost = null!;
 
   // Motion & Passing
   public static ConfigEntry<float> DefaultRailSpeed = null!;
@@ -95,6 +97,25 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
         "Render glowing Eitr guide beams between spawned temporary guide poles.",
         false,
         false));
+
+    RequireEitrForRemoteGuidePoles = config.BindUnique(
+      SectionKey,
+      "RequireEitrForRemoteGuidePoles",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "When true (default), auto-building guide poles remotely from the Rail Station GUI requires Eitr in addition to normal pole build materials.",
+        true,
+        false));
+
+    RemoteGuidePoleEitrCost = config.BindUnique(
+      SectionKey,
+      "RemoteGuidePoleEitrCost",
+      1,
+      ConfigHelpers.CreateConfigDescription(
+        "Refined Eitr items required per guide pole when auto-building a rail line remotely (when RequireEitrForRemoteGuidePoles is enabled).",
+        true,
+        false,
+        new AcceptableValueRange<int>(0, 20)));
 
     DefaultRailSpeed = config.BindUnique(
       SectionKey,

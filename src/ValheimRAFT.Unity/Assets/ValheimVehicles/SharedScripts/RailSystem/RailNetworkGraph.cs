@@ -142,7 +142,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       IReadOnlyList<Vector3> guidePoles,
       out RailLineData? createdLine,
       out string error,
-      string? colorHexOverride = null)
+      string? colorHexOverride = null,
+      bool isRemoteBuilt = false)
     {
       createdLine = null;
 
@@ -221,7 +222,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         StationBId = canonicalB,
         GuidePoles = canonicalPoles,
         ColorHex = colorHex,
-        CachedArcLength = arcLength
+        CachedArcLength = arcLength,
+        IsRemoteBuilt = isRemoteBuilt
       };
 
       _lines[lineId] = createdLine;

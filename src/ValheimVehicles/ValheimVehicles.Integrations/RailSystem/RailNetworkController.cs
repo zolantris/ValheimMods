@@ -156,6 +156,14 @@ public class RailNetworkController : MonoBehaviour
     }
   }
 
+  public void Server_AssignGuidePoleToLine(string poleId, string lineId)
+  {
+    if (Simulation.AssignGuidePoleToLine(poleId, lineId))
+    {
+      BroadcastAndNotify();
+    }
+  }
+
   public bool Server_ConnectUsingRegisteredPoles(string lineId, string stationAId, string stationBId, out string error)
   {
     ApplyConfigToGraph();
@@ -190,10 +198,11 @@ public class RailNetworkController : MonoBehaviour
     string stationBId,
     IReadOnlyList<Vector3> guidePoles,
     out string error,
-    string? colorHex = null)
+    string? colorHex = null,
+    bool isRemoteBuilt = false)
   {
     ApplyConfigToGraph();
-    if (!Simulation.Graph.AddOrUpdateLine(lineId, stationAId, stationBId, guidePoles, out _, out error, colorHex))
+    if (!Simulation.Graph.AddOrUpdateLine(lineId, stationAId, stationBId, guidePoles, out _, out error, colorHex, isRemoteBuilt))
     {
       return false;
     }

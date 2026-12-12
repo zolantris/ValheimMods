@@ -12,9 +12,11 @@ public static class RailUIEvents
 {
   public static event Action<string>? OpenStationRequested;
   public static event Action<string>? OpenCarRequested;
+  public static event Action<string>? OpenPoleRequested;
 
   public static void RequestOpenStation(string stationId) => OpenStationRequested?.Invoke(stationId);
   public static void RequestOpenCar(string carId) => OpenCarRequested?.Invoke(carId);
+  public static void RequestOpenPole(string poleId) => OpenPoleRequested?.Invoke(poleId);
 }
 
 /// <summary>
@@ -203,7 +205,7 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
 /// World-placed Rail Guide Pole marker. Players can place poles along a biome path
 /// and register them into a line from any Rail Station GUI.
 /// </summary>
-public class RailGuidePoleComponent : MonoBehaviour, Hoverable
+public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
 {
   public const string ZdoKeyPoleId = "VV_RailPoleId";
   public static readonly List<RailGuidePoleComponent> ActivePoles = new();
@@ -281,6 +283,15 @@ public class RailGuidePoleComponent : MonoBehaviour, Hoverable
     }
   }
 
+  public bool Interact(Humanoid user, bool hold, bool alt)
+  {
+    if (hold || string.IsNullOrEmpty(_poleId)) return false;
+    RailUIEvents.RequestOpenPole(_poleId);
+    return true;
+  }
+
+  public bool UseItem(Humanoid user, ItemDrop.ItemData item) => false;
+
   public string GetHoverText()
   {
     var p = transform.position;
@@ -290,9 +301,9 @@ public class RailGuidePoleComponent : MonoBehaviour, Hoverable
         controller.Simulation.GuidePoles.TryGetValue(_poleId, out var pole) &&
         !string.IsNullOrEmpty(pole.AssignedLineId))
     {
-      assigned = pole.AssignedLineId;
+      assigned = controller.Simulation.GetLineDisplayName(pole.AssignedLineId);
     }
-    return $"Rail Guide Pole\nRoute: {assigned}\nPosition: ({p.x:F0}, {p.y:F0}, {p.z:F0})";
+    return $"Rail Guide Pole\nRoute: {assigned}\nPosition: ({p.x:F0}, {p.y:F0}, {p.z:F0})\n[<color=yellow><b>E</b></color>] Assign Route";
   }
 
   public string GetHoverName() => "Rail Guide Pole";

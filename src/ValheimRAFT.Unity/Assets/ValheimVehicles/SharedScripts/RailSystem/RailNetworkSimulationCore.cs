@@ -66,6 +66,46 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return true;
     }
 
+    public bool AssignGuidePoleToLine(string poleId, string lineId)
+    {
+      if (string.IsNullOrEmpty(poleId) || !_guidePoles.TryGetValue(poleId, out var pole))
+      {
+        return false;
+      }
+
+      if (!string.IsNullOrEmpty(lineId) && !Graph.TryGetLine(lineId, out _))
+      {
+        return false;
+      }
+
+      pole.AssignedLineId = lineId ?? string.Empty;
+      IsDirty = true;
+      return true;
+    }
+
+    public string GetLineDisplayName(string lineId)
+    {
+      if (string.IsNullOrEmpty(lineId) || !Graph.TryGetLine(lineId, out var line) || line == null)
+      {
+        return "Unassigned";
+      }
+
+      var nameA = Graph.TryGetStation(line.StationAId, out var a) && a != null ? a.Name : line.StationAId;
+      var nameB = Graph.TryGetStation(line.StationBId, out var b) && b != null ? b.Name : line.StationBId;
+      return $"{nameA} <-> {nameB}";
+    }
+
+    public List<(string LineId, string DisplayName)> GetAvailableRouteOptions()
+    {
+      var list = new List<(string LineId, string DisplayName)>(Graph.Lines.Count);
+      foreach (var line in Graph.Lines.Values)
+      {
+        list.Add((line.LineId, GetLineDisplayName(line.LineId)));
+      }
+      list.Sort((x, y) => string.Compare(x.DisplayName, y.DisplayName, StringComparison.OrdinalIgnoreCase));
+      return list;
+    }
+
     public bool ConnectStationsUsingRegisteredPoles(
       string lineId,
       string stationAId,
@@ -667,7 +707,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         for (var i = 0; i < snapshot.Lines.Count; i++)
         {
           var line = snapshot.Lines[i];
-          Graph.AddOrUpdateLine(line.LineId, line.StationAId, line.StationBId, line.GuidePoles, out _, out _, line.ColorHex);
+          Graph.AddOrUpdateLine(line.LineId, line.StationAId, line.StationBId, line.GuidePoles, out _, out _, line.ColorHex, line.IsRemoteBuilt);
         }
       }
 

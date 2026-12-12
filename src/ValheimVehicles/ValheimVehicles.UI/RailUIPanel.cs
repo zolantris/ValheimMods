@@ -19,16 +19,25 @@ namespace ValheimVehicles.UI;
 /// </summary>
 public class RailUIPanel : MonoBehaviour
 {
+  private enum PanelMode
+  {
+    Station,
+    Car,
+    Pole
+  }
+
   private bool _isOpen;
-  private bool _isStationMode;
+  private PanelMode _mode = PanelMode.Station;
   private string _activeStationId = string.Empty;
   private string _activeCarId = string.Empty;
+  private string _activePoleId = string.Empty;
   private string _stationNameInput = string.Empty;
-  private string _networkIdInput = "default";
   private string _statusMessage = string.Empty;
 
   private GameObject? _canvasRoot;
   private GameObject? _panelRoot;
+  private ScrollRect? _scrollRect;
+  private RectTransform? _contentRect;
   private Transform? _contentRoot;
   private Text? _titleText;
   private Text? _statusText;
@@ -38,6 +47,7 @@ public class RailUIPanel : MonoBehaviour
   {
     RailUIEvents.OpenStationRequested += OpenForStation;
     RailUIEvents.OpenCarRequested += OpenForCar;
+    RailUIEvents.OpenPoleRequested += OpenForPole;
     var controller = RailNetworkController.Instance;
     if (controller != null)
     {
@@ -49,6 +59,7 @@ public class RailUIPanel : MonoBehaviour
   {
     RailUIEvents.OpenStationRequested -= OpenForStation;
     RailUIEvents.OpenCarRequested -= OpenForCar;
+    RailUIEvents.OpenPoleRequested -= OpenForPole;
     var controller = RailNetworkController.Instance;
     if (controller != null)
     {
@@ -69,19 +80,18 @@ public class RailUIPanel : MonoBehaviour
   {
     _activeStationId = stationId ?? string.Empty;
     _activeCarId = string.Empty;
-    _isStationMode = true;
+    _activePoleId = string.Empty;
+    _mode = PanelMode.Station;
     _statusMessage = string.Empty;
 
     var controller = RailNetworkController.Instance;
     if (controller != null && controller.Simulation.Graph.TryGetStation(_activeStationId, out var st) && st != null)
     {
       _stationNameInput = st.Name;
-      _networkIdInput = string.IsNullOrWhiteSpace(st.RailNetworkId) ? "default" : st.RailNetworkId;
     }
     else
     {
       _stationNameInput = _activeStationId;
-      _networkIdInput = "default";
     }
 
     ShowPanel();
@@ -91,19 +101,19 @@ public class RailUIPanel : MonoBehaviour
   {
     _activeCarId = carId ?? string.Empty;
     _activeStationId = string.Empty;
-    _isStationMode = false;
+    _activePoleId = string.Empty;
+    _mode = PanelMode.Car;
     _statusMessage = string.Empty;
+    ShowPanel();
+  }
 
-    var controller = RailNetworkController.Instance;
-    if (controller != null && controller.Simulation.TryGetCar(_activeCarId, out var car) && car != null)
-    {
-      _networkIdInput = string.IsNullOrWhiteSpace(car.SubscribedNetworkId) ? "default" : car.SubscribedNetworkId;
-    }
-    else
-    {
-      _networkIdInput = "default";
-    }
-
+  public void OpenForPole(string poleId)
+  {
+    _activePoleId = poleId ?? string.Empty;
+    _activeStationId = string.Empty;
+    _activeCarId = string.Empty;
+    _mode = PanelMode.Pole;
+    _statusMessage = string.Empty;
     ShowPanel();
   }
 
@@ -196,7 +206,7 @@ public class RailUIPanel : MonoBehaviour
     layout.padding = new RectOffset(24, 24, 20, 20);
     layout.spacing = 10f;
     layout.childControlWidth = true;
-    layout.childControlHeight = false;
+    layout.childControlHeight = true;
     layout.childForceExpandWidth = true;
     layout.childForceExpandHeight = false;
 
@@ -207,7 +217,8 @@ public class RailUIPanel : MonoBehaviour
     scrollGo.transform.SetParent(_panelRoot.transform, false);
     var scrollLe = scrollGo.AddComponent<LayoutElement>();
     scrollLe.flexibleHeight = 1f;
-    scrollLe.minHeight = 490f;
+    scrollLe.minHeight = 460f;
+    scrollLe.preferredHeight = 520f;
     scrollGo.GetComponent<Image>().color = new Color(0.06f, 0.06f, 0.08f, 0.94f);
 
     var viewportGo = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
@@ -231,7 +242,7 @@ public class RailUIPanel : MonoBehaviour
     contentLayout.spacing = 8f;
     contentLayout.padding = new RectOffset(6, 6, 6, 6);
     contentLayout.childControlWidth = true;
-    contentLayout.childControlHeight = false;
+    contentLayout.childControlHeight = true;
     contentLayout.childForceExpandWidth = true;
     contentLayout.childForceExpandHeight = false;
 
@@ -243,8 +254,11 @@ public class RailUIPanel : MonoBehaviour
     scrollRect.content = contentRect;
     scrollRect.horizontal = false;
     scrollRect.vertical = true;
+    scrollRect.movementType = ScrollRect.MovementType.Clamped;
     scrollRect.scrollSensitivity = 30f;
 
+    _scrollRect = scrollRect;
+    _contentRect = contentRect;
     _contentRoot = contentGo.transform;
 
     _statusText = CreateLabel(_panelRoot.transform, string.Empty, 16, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.35f, 1f));
@@ -268,7 +282,12 @@ public class RailUIPanel : MonoBehaviour
 
     if (_titleText != null)
     {
-      _titleText.text = _isStationMode ? "Eitr Rail Station" : "Eitr Rail Controller";
+      _titleText.text = _mode switch
+      {
+        PanelMode.Station => "Eitr Rail Station",
+        PanelMode.Pole => "Eitr Rail Guide Pole",
+        _ => "Eitr Rail Controller"
+      };
     }
 
     if (_statusText != null)
@@ -283,9 +302,13 @@ public class RailUIPanel : MonoBehaviour
       return;
     }
 
-    if (_isStationMode)
+    if (_mode == PanelMode.Station)
     {
       BuildStationContent(controller);
+    }
+    else if (_mode == PanelMode.Pole)
+    {
+      BuildPoleContent(controller);
     }
     else
     {
@@ -293,6 +316,14 @@ public class RailUIPanel : MonoBehaviour
     }
 
     WireVerticalControllerNavigation();
+    if (_contentRect != null)
+    {
+      LayoutRebuilder.ForceRebuildLayoutImmediate(_contentRect);
+    }
+    if (_scrollRect != null)
+    {
+      _scrollRect.verticalNormalizedPosition = 1f;
+    }
     if (_focusables.Count > 0 && EventSystem.current != null)
     {
       EventSystem.current.SetSelectedGameObject(_focusables[0].gameObject);
@@ -322,15 +353,6 @@ public class RailUIPanel : MonoBehaviour
       RailSystemRPC.RequestRenameStation(station.StationId, _stationNameInput);
       SetStatus("Station rename requested.");
     }, 110f));
-
-    var netRow = CreateRow(_contentRoot);
-    var netInput = CreateInputField(netRow, _networkIdInput, "Network ID", val => _networkIdInput = val);
-    RegisterFocusable(netInput);
-    RegisterFocusable(CreateButton(netRow, "Set Network", () =>
-    {
-      RailSystemRPC.RequestSetStationNetwork(station.StationId, _networkIdInput);
-      SetStatus($"Station network set to '{_networkIdInput}'.");
-    }, 130f));
 
     var platformReqs = PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailPlatform);
     var costSummary = FormatRequirementsSummary(platformReqs);
@@ -377,10 +399,21 @@ public class RailUIPanel : MonoBehaviour
         var row = CreateRow(_contentRoot);
         CreateLabel(row, $"{otherName} ({line.CachedArcLength:F0}m, {line.GuidePoles.Count} poles)", 14);
         var lineIdCopy = line.LineId;
+        var isRemoteCopy = line.IsRemoteBuilt;
+        var poleCountCopy = line.GuidePoles?.Count ?? 0;
         RegisterFocusable(CreateButton(row, "Remove", () =>
         {
           RailSystemRPC.RequestRemoveLine(lineIdCopy);
-          SetStatus($"Removed line to {otherName}.");
+          if (isRemoteCopy && poleCountCopy > 0 && Player.m_localPlayer != null && !Player.m_localPlayer.NoCostCheat())
+          {
+            var refundReqs = BuildRemotePoleRequirements(PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailGuidePole), poleCountCopy);
+            SpawnRefundDropsAtPlayer(Player.m_localPlayer, refundReqs);
+            SetStatus($"Removed remote line to {otherName} and refunded materials.");
+          }
+          else
+          {
+            SetStatus($"Removed line to {otherName}.");
+          }
         }, 90f));
       }
     }
@@ -401,7 +434,7 @@ public class RailUIPanel : MonoBehaviour
         targetStation.Position,
         graph.MinGuidePolesPerLine,
         graph.MaxPoleSpacing);
-      var totalAutoReqs = ScaleRequirements(poleUnitReqs, autoPoles.Count);
+      var totalAutoReqs = BuildRemotePoleRequirements(poleUnitReqs, autoPoles.Count);
       var autoCostText = FormatRequirementsSummary(totalAutoReqs);
 
       CreateLabel(_contentRoot, $"{targetStation.Name} ({dist:F0}m away):", 14, TextAnchor.MiddleLeft, Color.white);
@@ -442,10 +475,48 @@ public class RailUIPanel : MonoBehaviour
           return;
         }
 
-        RailSystemRPC.RequestAddOrUpdateLine(lineId, station.StationId, targetStation.StationId, autoPoles);
+        RailSystemRPC.RequestAddOrUpdateLine(lineId, station.StationId, targetStation.StationId, autoPoles, isRemoteBuilt: true);
         SetStatus($"Auto-built line to {targetStation.Name} ({autoPoles.Count} poles).");
       }));
     }
+  }
+
+  private void BuildPoleContent(RailNetworkController controller)
+  {
+    if (_contentRoot == null) return;
+    if (!controller.Simulation.GuidePoles.TryGetValue(_activePoleId, out var pole))
+    {
+      CreateLabel(_contentRoot, "Guide Pole not registered yet.", 16);
+      return;
+    }
+
+    CreateLabel(_contentRoot, $"Guide Pole: {pole.PoleId}", 16, TextAnchor.MiddleLeft, Color.white);
+    CreateLabel(_contentRoot, $"Position: ({pole.Position.x:F0}, {pole.Position.y:F0}, {pole.Position.z:F0})", 15, TextAnchor.MiddleLeft, Color.cyan);
+    CreateLabel(_contentRoot, "Assigned Route (Auto-populated from your created routes):", 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+
+    var routes = controller.Simulation.GetAvailableRouteOptions();
+    var optionIds = new List<string>(routes.Count + 1) { string.Empty };
+    var optionLabels = new List<string>(routes.Count + 1) { "Unassigned (Available for any route)" };
+    var selectedIdx = 0;
+
+    for (var i = 0; i < routes.Count; i++)
+    {
+      optionIds.Add(routes[i].LineId);
+      optionLabels.Add(routes[i].DisplayName);
+      if (string.Equals(routes[i].LineId, pole.AssignedLineId, StringComparison.Ordinal))
+      {
+        selectedIdx = i + 1;
+      }
+    }
+
+    var dropdown = CreateDropdown(_contentRoot, optionLabels, selectedIdx, idx =>
+    {
+      if (idx < 0 || idx >= optionIds.Count) return;
+      var chosenLineId = optionIds[idx];
+      RailSystemRPC.RequestAssignGuidePoleToLine(pole.PoleId, chosenLineId);
+      SetStatus($"Guide Pole assigned to: {optionLabels[idx]}");
+    });
+    RegisterFocusable(dropdown);
   }
 
   private void BuildCarControllerContent(RailNetworkController controller)
@@ -463,18 +534,8 @@ public class RailUIPanel : MonoBehaviour
     var currentStationName = hasStation ? cur!.Name : "(Not docked to a station)";
 
     CreateLabel(_contentRoot, $"{car.Name}  |  Status: {car.Status}", 15, TextAnchor.MiddleLeft, Color.white);
-    CreateLabel(_contentRoot, $"Station: {currentStationName}  |  Network: {car.SubscribedNetworkId}", 14, TextAnchor.MiddleLeft, Color.cyan);
+    CreateLabel(_contentRoot, $"Station: {currentStationName}", 14, TextAnchor.MiddleLeft, Color.cyan);
     CreateLabel(_contentRoot, $"Wood Fuel: {car.LocalWoodFuel:F1}/{car.LocalWoodCapacity:F0}  |  Eitr: {car.OnboardEitr:F1}/{car.OnboardEitrCapacity:F0}", 14, TextAnchor.MiddleLeft, Color.white);
-
-    // Network subscription row
-    var netRow = CreateRow(_contentRoot);
-    var netInput = CreateInputField(netRow, _networkIdInput, "Network ID", val => _networkIdInput = val);
-    RegisterFocusable(netInput);
-    RegisterFocusable(CreateButton(netRow, "Subscribe", () =>
-    {
-      RailSystemRPC.RequestSubscribeCarToNetwork(car.CarId, _networkIdInput);
-      SetStatus($"Subscribed to network '{_networkIdInput}'.");
-    }, 120f));
 
     // Persisted vehicle options
     CreateLabel(_contentRoot, "Vehicle Options (Persisted):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
@@ -754,21 +815,95 @@ public class RailUIPanel : MonoBehaviour
     return field;
   }
 
-  private static RequirementConfig[] ScaleRequirements(RequirementConfig[] unitReqs, int multiplier)
+  private static Dropdown CreateDropdown(Transform parent, List<string> options, int selectedIndex, Action<int> onChanged)
   {
-    if (unitReqs == null || unitReqs.Length == 0 || multiplier <= 0) return Array.Empty<RequirementConfig>();
-    var scaled = new RequirementConfig[unitReqs.Length];
-    for (var i = 0; i < unitReqs.Length; i++)
+    var dropGo = GUIManager.Instance.CreateDropDown(
+      parent: parent,
+      anchorMin: new Vector2(0.5f, 0.5f),
+      anchorMax: new Vector2(0.5f, 0.5f),
+      position: Vector2.zero,
+      fontSize: 16,
+      width: 420f,
+      height: 40f);
+
+    var le = dropGo.GetComponent<LayoutElement>() ?? dropGo.AddComponent<LayoutElement>();
+    le.preferredHeight = 40f;
+    le.flexibleWidth = 1f;
+
+    var dropdown = dropGo.GetComponent<Dropdown>();
+    dropdown.ClearOptions();
+    dropdown.AddOptions(options);
+    dropdown.SetValueWithoutNotify(Mathf.Clamp(selectedIndex, 0, Mathf.Max(0, options.Count - 1)));
+    dropdown.onValueChanged.AddListener(idx => onChanged(idx));
+    return dropdown;
+  }
+
+  private static RequirementConfig[] BuildRemotePoleRequirements(RequirementConfig[] unitReqs, int poleCount)
+  {
+    var list = new List<RequirementConfig>();
+    if (poleCount <= 0) return Array.Empty<RequirementConfig>();
+
+    if (unitReqs != null)
     {
-      var req = unitReqs[i];
-      scaled[i] = new RequirementConfig
+      for (var i = 0; i < unitReqs.Length; i++)
       {
-        Item = req.Item,
-        Amount = req.Amount * multiplier,
-        Recover = req.Recover
-      };
+        var req = unitReqs[i];
+        if (req == null || req.Amount <= 0 || string.IsNullOrEmpty(req.Item)) continue;
+        list.Add(new RequirementConfig
+        {
+          Item = req.Item,
+          Amount = req.Amount * poleCount,
+          Recover = req.Recover
+        });
+      }
     }
-    return scaled;
+
+    if (RailConfig.RequireEitrForRemoteGuidePoles?.Value ?? true)
+    {
+      var eitrPerPole = RailConfig.RemoteGuidePoleEitrCost?.Value ?? 1;
+      if (eitrPerPole > 0)
+      {
+        list.Add(new RequirementConfig
+        {
+          Item = "Eitr",
+          Amount = eitrPerPole * poleCount,
+          Recover = true
+        });
+      }
+    }
+
+    return list.ToArray();
+  }
+
+  private static void SpawnRefundDropsAtPlayer(Player player, RequirementConfig[] requirements)
+  {
+    if (player == null || ObjectDB.instance == null || requirements == null) return;
+    var dropOrigin = player.transform.position + Vector3.up * 1.2f;
+
+    for (var i = 0; i < requirements.Length; i++)
+    {
+      var req = requirements[i];
+      if (req == null || !req.Recover || req.Amount <= 0 || string.IsNullOrEmpty(req.Item)) continue;
+      var itemPrefab = ObjectDB.instance.GetItemPrefab(req.Item);
+      if (itemPrefab == null) continue;
+
+      var remaining = req.Amount;
+      var dropComponent = itemPrefab.GetComponent<ItemDrop>();
+      var maxStack = dropComponent != null ? Mathf.Max(1, dropComponent.m_itemData.m_shared.m_maxStackSize) : 50;
+
+      while (remaining > 0)
+      {
+        var stack = Mathf.Min(remaining, maxStack);
+        var offset = new Vector3(UnityEngine.Random.Range(-0.5f, 0.5f), 0f, UnityEngine.Random.Range(-0.5f, 0.5f));
+        var spawned = Instantiate(itemPrefab, dropOrigin + offset, Quaternion.identity);
+        var spawnedDrop = spawned.GetComponent<ItemDrop>();
+        if (spawnedDrop != null)
+        {
+          spawnedDrop.m_itemData.m_stack = stack;
+        }
+        remaining -= stack;
+      }
+    }
   }
 
   private static string FormatRequirementsSummary(RequirementConfig[] requirements)
