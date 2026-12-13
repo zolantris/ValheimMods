@@ -661,12 +661,13 @@ public class RailUIPanel : MonoBehaviour
 
         var carLabelColor = isHere ? new Color(0.55f, 1f, 0.65f, 1f) : Color.white;
         var locLabel = isHere ? $"Here ({carStationName})" : $"At: {carStationName}";
-        CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — {locLabel}{relPosText} | {sizeText} | {eitrText}", 14, TextAnchor.MiddleLeft, carLabelColor);
+        CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — {locLabel}{relPosText}", 14, TextAnchor.MiddleLeft, carLabelColor);
+        CreateLabel(_contentRoot, $"    {sizeText} | {eitrText}", 12, TextAnchor.MiddleLeft, new Color(0.8f, 0.85f, 0.9f, 1f));
 
         var carOriginStationId = car.CurrentStationId;
         var sendCarIdCopy = car.CarId;
         var sendCarNameCopy = car.Name;
-        var hasActiveSchedule = car.Schedule != null && car.Schedule.Enabled && !car.Schedule.ManualOverridePaused;
+        var hasActiveSchedule = RailUIPanelLogic.HasActiveScheduleForOverride(car);
 
         // If the user clicked Bring Here / Send To on a scheduled vehicle, show inline confirmation first.
         if (string.Equals(_pendingOverrideCarId, sendCarIdCopy, StringComparison.Ordinal) &&
@@ -679,10 +680,8 @@ public class RailUIPanel : MonoBehaviour
           var confirmRow = CreateRow(_contentRoot);
           RegisterFocusable(CreateButton(confirmRow, "Disable Schedule & Dispatch", () =>
           {
-            if (car.Schedule != null)
+            if (RailUIPanelLogic.ApplyScheduleManualOverride(car) && car.Schedule != null)
             {
-              car.Schedule.Enabled = false;
-              car.Schedule.ManualOverridePaused = true;
               if (ZNet.instance != null && ZNet.instance.IsServer())
               {
                 controller.Server_UpdateCarSchedule(sendCarIdCopy, car.Schedule);
@@ -744,7 +743,7 @@ public class RailUIPanel : MonoBehaviour
             destNames.Add(destSt.Name);
             var distFromVehicle = hasCarPos ? Vector3.Distance(carPos, destSt.Position) : sendItin.TotalDistance;
             var distFromCurrentStation = Vector3.Distance(station.Position, destSt.Position);
-            destLabels.Add($"{destSt.Name} ({distFromVehicle:F0}m car / {distFromCurrentStation:F0}m here, ~{RailMotionTimeline.FormatEta(sendItin.TotalEstimatedSeconds)})");
+            destLabels.Add(RailUIPanelLogic.FormatSendToOptionLabel(destSt.Name, distFromVehicle, distFromCurrentStation, RailMotionTimeline.FormatEta(sendItin.TotalEstimatedSeconds)));
           }
 
           if (destIds.Count > 0)
@@ -785,6 +784,10 @@ public class RailUIPanel : MonoBehaviour
               DispatchVehicleFromStationUI(controller, sendCarIdCopy, sendCarNameCopy, targetDestId, targetDestName, isAutoDispatch: !isHere);
             }, 96f));
           }
+          else
+          {
+            CreateLabel(_contentRoot, "    (No connected destination stations — connect a route in the Routes tab to Send To / Bring Here)", 12, TextAnchor.MiddleLeft, new Color(0.85f, 0.75f, 0.45f, 1f));
+          }
         }
       }
     }
@@ -808,16 +811,34 @@ public class RailUIPanel : MonoBehaviour
     else
     {
       var playerPos = Player.m_localPlayer != null ? Player.m_localPlayer.transform.position : station.Position;
+      var maxConnectDist = Mathf.Max(20f, RailConfig.MaxPoleSpacing?.Value ?? 40f);
+      maxConnectDist = Mathf.Min(maxConnectDist, 40f);
       for (var i = 0; i < otherCars.Count; i++)
       {
         var other = otherCars[i];
-        var loc = !string.IsNullOrEmpty(other.CurrentStationId) && graph.TryGetStation(other.CurrentStationId, out var otherSt) && otherSt != null
+        var isUnconnected = string.IsNullOrEmpty(other.CurrentStationId);
+        var loc = !isUnconnected && graph.TryGetStation(other.CurrentStationId, out var otherSt) && otherSt != null
           ? $"At: {otherSt.Name}"
-          : "Not docked";
-        var distSuffix = TryGetVehicleWorldPosition(other, graph, out var otherPos)
-          ? $" | {Vector3.Distance(playerPos, otherPos):F0}m player, {Vector3.Distance(station.Position, otherPos):F0}m station"
+          : "Not connected";
+        var hasOtherPos = TryGetVehicleWorldPosition(other, graph, out var otherPos);
+        var distToStation = hasOtherPos ? Vector3.Distance(station.Position, otherPos) : float.PositiveInfinity;
+        var distSuffix = hasOtherPos
+          ? $" | {Vector3.Distance(playerPos, otherPos):F0}m player, {distToStation:F0}m station"
           : string.Empty;
-        CreateLabel(_contentRoot, $"• {other.Name} [{other.Status}] — {loc}{distSuffix} | Size: {other.CarBoundsWidth:F1}W x {other.CarBoundsHeight:F1}H x {other.CarBoundsLength:F1}Lm (Net: {other.SubscribedNetworkId})", 13, TextAnchor.MiddleLeft, new Color(0.85f, 0.85f, 0.9f, 1f));
+
+        var row = CreateRow(_contentRoot);
+        CreateLabel(row, $"• {other.Name} [{other.Status}] — {loc}{distSuffix}", 13, TextAnchor.MiddleLeft, new Color(0.85f, 0.85f, 0.9f, 1f));
+        if (isUnconnected && distToStation <= maxConnectDist)
+        {
+          var connectCarId = other.CarId;
+          var connectCarName = other.Name;
+          RegisterFocusable(CreateButton(row, "Connect to Station", () =>
+          {
+            RailSystemRPC.RequestDockCarToStation(connectCarId, station.StationId);
+            SetSaved($"connected={connectCarName}, station={station.Name}");
+          }, 150f));
+        }
+        CreateLabel(_contentRoot, $"    Size: {other.CarBoundsWidth:F1}W x {other.CarBoundsHeight:F1}H x {other.CarBoundsLength:F1}Lm | Net: {other.SubscribedNetworkId}", 12, TextAnchor.MiddleLeft, new Color(0.75f, 0.75f, 0.82f, 1f));
       }
     }
     return;
@@ -1091,7 +1112,7 @@ public class RailUIPanel : MonoBehaviour
       var nextDist = Vector3.Distance(poleData.Position, nextPos);
 
       var pRow = CreateRow(_contentRoot);
-      CreateLabel(pRow, $"{idx + 1}. {poleId} | Prev ({prevLabel}): {prevDist:F0}m | Next ({nextLabel}): {nextDist:F0}m", 13);
+      CreateLabel(pRow, RailUIPanelLogic.FormatPoleOrderRowLabel(idx + 1, poleId, prevLabel, prevDist, nextLabel, nextDist), 13);
       RegisterFocusable(CreateButton(pRow, "Up", () =>
       {
         if (idx <= 0) return;
@@ -2026,18 +2047,17 @@ public class RailUIPanel : MonoBehaviour
 
   private void SetError(string message)
   {
-    var trimmed = string.IsNullOrWhiteSpace(message) ? "Unknown error." : message.Trim();
-    SetStatus($"Error: {trimmed}", ToastErrorColor);
+    SetStatus(RailUIPanelLogic.FormatErrorToast(message), ToastErrorColor);
   }
 
   private void SetSaved(string? debugFields = null)
   {
 #if DEBUG
-    var msg = string.IsNullOrWhiteSpace(debugFields) ? "Saved" : $"Saved ({debugFields})";
+    const bool isDebug = true;
 #else
-    var msg = "Saved";
+    const bool isDebug = false;
 #endif
-    SetStatus(msg, ToastSavedColor);
+    SetStatus(RailUIPanelLogic.FormatSavedToast(debugFields, isDebug), ToastSavedColor);
   }
 
   private void RegisterFocusable(Selectable selectable)
@@ -2192,9 +2212,9 @@ public class RailUIPanel : MonoBehaviour
 
   private static Dropdown CreateDropdown(Transform parent, List<string> options, int selectedIndex, Action<int> onChanged)
   {
-    const float buttonHeight = 44f;
-    const float itemHeight = 38f;
-    const int fontSize = 18;
+    const float buttonHeight = RailUIPanelLogic.DropdownButtonHeight;
+    const float itemHeight = RailUIPanelLogic.DropdownItemHeight;
+    const int fontSize = RailUIPanelLogic.DropdownFontSize;
 
     var dropGo = GUIManager.Instance.CreateDropDown(
       parent: parent,
@@ -2237,7 +2257,7 @@ public class RailUIPanel : MonoBehaviour
     // Enlarge dropdown list template and each option's click hitbox so selecting items is easy.
     if (dropdown.template != null)
     {
-      var templateHeight = Mathf.Clamp(Mathf.Max(1, options.Count) * itemHeight + 16f, 80f, 260f);
+      var templateHeight = RailUIPanelLogic.ComputeDropdownTemplateHeight(options.Count, itemHeight);
       dropdown.template.sizeDelta = new Vector2(dropdown.template.sizeDelta.x, templateHeight);
 
       var content = dropdown.template.Find("Viewport/Content") as RectTransform;

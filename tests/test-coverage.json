@@ -4,15 +4,7 @@
   "enforceGlobalMin": false,
   "enforceChangedFilesMin": true,
   "includePatterns": [
-    "src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/**/*.cs",
-    "src/Shared/**/*.cs",
-    "src/Eldritch.Core/**/*.cs",
-    "src/**/Helpers/**/*.cs",
-    "src/**/Services/**/*.cs",
-    "src/**/Data/**/*.cs",
-    "src/**/Models/**/*.cs",
-    "src/**/Math/**/*.cs",
-    "src/**/PowerSystem*/**/*.cs"
+    "src/**/*.cs"
   ],
   "excludePatterns": [
     "**/obj/**",
