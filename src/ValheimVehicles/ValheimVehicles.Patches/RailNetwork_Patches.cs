@@ -24,4 +24,12 @@ public static class RailNetwork_Patches
   {
     RailNetworkController.Instance?.Server_SaveToDisk();
   }
+
+  [HarmonyPatch(typeof(ZDOMan), nameof(ZDOMan.DestroyZDO))]
+  [HarmonyPrefix]
+  private static void ZDOMan_DestroyZDO_RemoveRailEntities(ZDO zdo)
+  {
+    if (zdo == null) return;
+    RailNetworkController.Instance?.HandleZdoDestroyed(zdo);
+  }
 }

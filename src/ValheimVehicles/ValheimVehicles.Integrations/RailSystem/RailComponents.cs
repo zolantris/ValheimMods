@@ -4,6 +4,7 @@ using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.RPC;
+using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts.RailSystem;
 using ZdoWatcher;
 
@@ -27,10 +28,6 @@ public static class RailUIEvents
 /// </summary>
 public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
 {
-  public const string ZdoKeyStationId = "VV_RailStationId";
-  public const string ZdoKeyStationName = "VV_RailStationName";
-  public const string ZdoKeyDockOffset = "VV_RailDockOffset";
-
   private ZNetView? _nview;
   private string _stationId = string.Empty;
   private string _stationName = "Rail Station";
@@ -47,7 +44,7 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
       var zdo = _nview.GetZDO();
       if (zdo != null)
       {
-        zdo.Set(ZdoKeyStationName, _stationName);
+        zdo.Set(RailZdoVars.RailStationName, _stationName);
       }
     }
   }
@@ -64,18 +61,19 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
     if (zdo == null) return;
 
     ZdoWatchController.Instance?.GetOrCreatePersistentID(zdo);
+    RailZdoMigration.MigrateIfNeeded(zdo);
 
-    _stationId = zdo.GetString(ZdoKeyStationId, string.Empty);
+    _stationId = zdo.GetString(RailZdoVars.RailStationId, string.Empty);
     if (string.IsNullOrEmpty(_stationId))
     {
       _stationId = $"station_{zdo.m_uid.UserID}_{zdo.m_uid.ID}";
       if (_nview.IsOwner())
       {
-        zdo.Set(ZdoKeyStationId, _stationId);
+        zdo.Set(RailZdoVars.RailStationId, _stationId);
       }
     }
 
-    _stationName = zdo.GetString(ZdoKeyStationName, $"Station {_stationId.Substring(Mathf.Max(0, _stationId.Length - 4))}");
+    _stationName = zdo.GetString(RailZdoVars.RailStationName, $"Station {_stationId.Substring(Mathf.Max(0, _stationId.Length - 4))}");
 
     var wnt = GetComponent<WearNTear>();
     if (wnt != null)
@@ -90,7 +88,7 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
       if (!controller.Simulation.Graph.TryGetStation(_stationId, out _))
       {
         var powerNetworkId = FindNearbyPowerNetworkId();
-        var dockOffset = zdo.GetVec3(ZdoKeyDockOffset, RailConfig.GetDefaultStationDockOffset());
+        var dockOffset = zdo.GetVec3(RailZdoVars.RailDockOffset, RailConfig.GetDefaultStationDockOffset());
         var stationData = new RailStationData(
           _stationId,
           _stationName,
@@ -259,8 +257,6 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
 /// </summary>
 public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
 {
-  public const string ZdoKeyPoleId = "VV_RailPoleId";
-  public const string ZdoKeyAssignedLineId = "VV_RailPoleLineId";
   public static readonly List<RailGuidePoleComponent> ActivePoles = new();
 
   private ZNetView? _nview;
@@ -275,7 +271,7 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
     var zdo = _nview.GetZDO();
     if (zdo == null) return;
     if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
-    zdo.Set(ZdoKeyAssignedLineId, assignedLineId ?? string.Empty);
+    zdo.Set(RailZdoVars.RailPoleLineId, assignedLineId ?? string.Empty);
   }
 
   private void Awake()
@@ -296,14 +292,15 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
     if (zdo == null) return;
 
     ZdoWatchController.Instance?.GetOrCreatePersistentID(zdo);
+    RailZdoMigration.MigrateIfNeeded(zdo);
 
-    _poleId = zdo.GetString(ZdoKeyPoleId, string.Empty);
+    _poleId = zdo.GetString(RailZdoVars.RailPoleId, string.Empty);
     if (string.IsNullOrEmpty(_poleId))
     {
       _poleId = $"pole_{zdo.m_uid.UserID}_{zdo.m_uid.ID}";
       if (_nview.IsOwner())
       {
-        zdo.Set(ZdoKeyPoleId, _poleId);
+        zdo.Set(RailZdoVars.RailPoleId, _poleId);
       }
     }
 
@@ -311,7 +308,7 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
     if (controller == null) return;
     if (controller.Simulation.GuidePoles.ContainsKey(_poleId)) return;
 
-    var savedLineId = zdo.GetString(ZdoKeyAssignedLineId, string.Empty);
+    var savedLineId = zdo.GetString(RailZdoVars.RailPoleLineId, string.Empty);
     var poleData = new RailGuidePoleData(_poleId, transform.position, savedLineId);
     if (ZNet.instance != null && ZNet.instance.IsServer())
     {

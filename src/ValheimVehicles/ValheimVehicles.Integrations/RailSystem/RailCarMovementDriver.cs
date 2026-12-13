@@ -3,6 +3,7 @@ using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.RPC;
+using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.Integrations.RailSystem;
@@ -14,16 +15,8 @@ namespace ValheimVehicles.Integrations.RailSystem;
 /// </summary>
 public class RailCarMovementDriver : MonoBehaviour
 {
-  public const string ZdoKeyCarId = "VV_RailCarId";
-  public const string ZdoKeyHeightOffset = "VV_RailHeightOffset";
-  public const string ZdoKeyStationDockOffset = "VV_RailCarDockOffset";
-  public const string ZdoKeyYawSmoothing = "VV_RailYawSmoothing";
-  public const string ZdoKeyAlignMode = "VV_RailAlignMode";
   private float _lastSavedYawSmoothing = float.NaN;
   private int _lastSavedAlignMode = -1;
-  public const string ZdoKeyUseMinHeight = "VV_RailUseMinHeight";
-  public const string ZdoKeyMinHeight = "VV_RailMinHeight";
-  public const string ZdoKeyDisableDamageColliders = "VV_RailDisableDamageColliders";
 
   private readonly RailCarMovementDriverCore _core = new();
   private Rigidbody? _body;
@@ -53,13 +46,15 @@ public class RailCarMovementDriver : MonoBehaviour
     var zdo = _nview.GetZDO();
     if (zdo == null) return;
 
-    _carId = zdo.GetString(ZdoKeyCarId, string.Empty);
+    RailZdoMigration.MigrateIfNeeded(zdo);
+
+    _carId = zdo.GetString(RailZdoVars.RailCarId, string.Empty);
     if (string.IsNullOrEmpty(_carId))
     {
       _carId = $"railcar_{zdo.m_uid.UserID}_{zdo.m_uid.ID}";
       if (_nview.IsOwner())
       {
-        zdo.Set(ZdoKeyCarId, _carId);
+        zdo.Set(RailZdoVars.RailCarId, _carId);
       }
     }
 
@@ -78,13 +73,13 @@ public class RailCarMovementDriver : MonoBehaviour
     // Load persisted per-vehicle ZDO settings (matching VehicleConfigSyncComponent pattern).
     var defaultHeightOffset = RailConfig.DefaultHeightOffset?.Value ?? 0f;
     var defaultDisableDamage = RailConfig.DisableDamageCollidersByDefault?.Value ?? true;
-    var zdoHeightOffset = zdo.GetFloat(ZdoKeyHeightOffset, defaultHeightOffset);
-    var zdoStationDockOffset = zdo.GetVec3(ZdoKeyStationDockOffset, Vector3.zero);
-    var zdoYawSmoothing = zdo.GetFloat(ZdoKeyYawSmoothing, RailConfig.YawSmoothingSeconds?.Value ?? 0.5f);
-    var zdoAlignMode = (RailVerticalAlignMode)zdo.GetInt(ZdoKeyAlignMode, (int)(RailConfig.VerticalAlignMode?.Value ?? RailVerticalAlignMode.Bottom));
-    var zdoUseMinHeight = zdo.GetBool(ZdoKeyUseMinHeight, false);
-    var zdoMinHeight = zdo.GetFloat(ZdoKeyMinHeight, 0f);
-    var zdoDisableDamage = zdo.GetBool(ZdoKeyDisableDamageColliders, defaultDisableDamage);
+    var zdoHeightOffset = zdo.GetFloat(RailZdoVars.RailHeightOffset, defaultHeightOffset);
+    var zdoStationDockOffset = zdo.GetVec3(RailZdoVars.RailCarDockOffset, Vector3.zero);
+    var zdoYawSmoothing = zdo.GetFloat(RailZdoVars.RailYawSmoothing, RailConfig.YawSmoothingSeconds?.Value ?? 0.5f);
+    var zdoAlignMode = (RailVerticalAlignMode)zdo.GetInt(RailZdoVars.RailAlignMode, (int)(RailConfig.VerticalAlignMode?.Value ?? RailVerticalAlignMode.Bottom));
+    var zdoUseMinHeight = zdo.GetBool(RailZdoVars.RailUseMinHeight, false);
+    var zdoMinHeight = zdo.GetFloat(RailZdoVars.RailMinHeight, 0f);
+    var zdoDisableDamage = zdo.GetBool(RailZdoVars.RailDisableDamageColliders, defaultDisableDamage);
 
     // If built directly with the Vehicle Hammer, register and auto-dock to the nearest Rail Station within 40m.
     if (!controller.Simulation.TryGetCar(_carId, out var existingCar) || existingCar == null)
@@ -186,7 +181,7 @@ public class RailCarMovementDriver : MonoBehaviour
       var zdo = _nview.GetZDO();
       if (zdo != null)
       {
-        zdo.Set(ZdoKeyCarId, _carId);
+        zdo.Set(RailZdoVars.RailCarId, _carId);
         RailNetworkController.EnsureInstance()?.RegisterCarZdo(_carId, zdo.m_uid);
       }
     }
@@ -427,13 +422,13 @@ public class RailCarMovementDriver : MonoBehaviour
     var zdo = _nview.GetZDO();
     if (zdo == null) return;
 
-    zdo.Set(ZdoKeyHeightOffset, car.HeightOffset);
-    zdo.Set(ZdoKeyStationDockOffset, car.StationDockOffset);
-    zdo.Set(ZdoKeyUseMinHeight, car.UseMinHeight);
-    zdo.Set(ZdoKeyMinHeight, car.MinHeight);
-    zdo.Set(ZdoKeyDisableDamageColliders, car.DisableDamageColliders);
-    zdo.Set(ZdoKeyYawSmoothing, car.YawSmoothingSeconds);
-    zdo.Set(ZdoKeyAlignMode, (int)car.VerticalAlignMode);
+    zdo.Set(RailZdoVars.RailHeightOffset, car.HeightOffset);
+    zdo.Set(RailZdoVars.RailCarDockOffset, car.StationDockOffset);
+    zdo.Set(RailZdoVars.RailUseMinHeight, car.UseMinHeight);
+    zdo.Set(RailZdoVars.RailMinHeight, car.MinHeight);
+    zdo.Set(RailZdoVars.RailDisableDamageColliders, car.DisableDamageColliders);
+    zdo.Set(RailZdoVars.RailYawSmoothing, car.YawSmoothingSeconds);
+    zdo.Set(RailZdoVars.RailAlignMode, (int)car.VerticalAlignMode);
     _lastSavedYawSmoothing = car.YawSmoothingSeconds;
     _lastSavedAlignMode = (int)car.VerticalAlignMode;
 

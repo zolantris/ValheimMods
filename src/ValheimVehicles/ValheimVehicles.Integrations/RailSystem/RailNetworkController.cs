@@ -92,18 +92,19 @@ public class RailNetworkController : MonoBehaviour
   private void HandleZdoReset(ZDO zdo)
   {
     if (zdo == null) return;
+    RailZdoMigration.MigrateIfNeeded(zdo);
     var prefab = zdo.GetPrefab();
     if (prefab != RailGuidePolePrefabHash && prefab != RailStationPrefabHash) return;
 
     if (prefab == RailGuidePolePrefabHash)
     {
-      var poleId = zdo.GetString(RailGuidePoleComponent.ZdoKeyPoleId, string.Empty);
+      var poleId = zdo.GetString(RailZdoVars.RailPoleId, string.Empty);
       if (string.IsNullOrEmpty(poleId)) poleId = $"pole_{zdo.m_uid.UserID}_{zdo.m_uid.ID}";
       _poleZdoIds.Remove(poleId);
     }
     else if (prefab == RailStationPrefabHash)
     {
-      var stationId = zdo.GetString(RailStationComponent.ZdoKeyStationId, string.Empty);
+      var stationId = zdo.GetString(RailZdoVars.RailStationId, string.Empty);
       if (string.IsNullOrEmpty(stationId)) stationId = $"station_{zdo.m_uid.UserID}_{zdo.m_uid.ID}";
       _stationZdoIds.Remove(stationId);
     }
@@ -112,19 +113,20 @@ public class RailNetworkController : MonoBehaviour
   private bool Server_SyncRailZdo(ZDO zdo)
   {
     if (zdo == null || !zdo.IsValid()) return false;
+    RailZdoMigration.MigrateIfNeeded(zdo);
     var prefab = zdo.GetPrefab();
 
     if (prefab == RailGuidePolePrefabHash)
     {
       ZdoWatchController.Instance?.GetOrCreatePersistentID(zdo);
-      var poleId = zdo.GetString(RailGuidePoleComponent.ZdoKeyPoleId, string.Empty);
+      var poleId = zdo.GetString(RailZdoVars.RailPoleId, string.Empty);
       if (string.IsNullOrEmpty(poleId))
       {
         poleId = $"pole_{zdo.m_uid.UserID}_{zdo.m_uid.ID}";
       }
 
       _poleZdoIds[poleId] = zdo.m_uid;
-      var zdoLineId = zdo.GetString(RailGuidePoleComponent.ZdoKeyAssignedLineId, string.Empty);
+      var zdoLineId = zdo.GetString(RailZdoVars.RailPoleLineId, string.Empty);
 
       if (Simulation.GuidePoles.TryGetValue(poleId, out var existing) && existing != null)
       {
@@ -145,7 +147,7 @@ public class RailNetworkController : MonoBehaviour
                  !string.Equals(existing.AssignedLineId, zdoLineId, StringComparison.Ordinal))
         {
           if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
-          zdo.Set(RailGuidePoleComponent.ZdoKeyAssignedLineId, existing.AssignedLineId);
+          zdo.Set(RailZdoVars.RailPoleLineId, existing.AssignedLineId);
         }
 
         if (changed) Simulation.IsDirty = true;
@@ -159,7 +161,7 @@ public class RailNetworkController : MonoBehaviour
     if (prefab == RailStationPrefabHash)
     {
       ZdoWatchController.Instance?.GetOrCreatePersistentID(zdo);
-      var stationId = zdo.GetString(RailStationComponent.ZdoKeyStationId, string.Empty);
+      var stationId = zdo.GetString(RailZdoVars.RailStationId, string.Empty);
       if (string.IsNullOrEmpty(stationId))
       {
         stationId = $"station_{zdo.m_uid.UserID}_{zdo.m_uid.ID}";
@@ -168,8 +170,8 @@ public class RailNetworkController : MonoBehaviour
       _stationZdoIds[stationId] = zdo.m_uid;
       if (Simulation.Graph.TryGetStation(stationId, out _)) return false;
 
-      var stationName = zdo.GetString(RailStationComponent.ZdoKeyStationName, $"Station {stationId.Substring(Mathf.Max(0, stationId.Length - 4))}");
-      var dockOffset = zdo.GetVec3(RailStationComponent.ZdoKeyDockOffset, RailConfig.GetDefaultStationDockOffset());
+      var stationName = zdo.GetString(RailZdoVars.RailStationName, $"Station {stationId.Substring(Mathf.Max(0, stationId.Length - 4))}");
+      var dockOffset = zdo.GetVec3(RailZdoVars.RailDockOffset, RailConfig.GetDefaultStationDockOffset());
       var stationData = new RailStationData(
         stationId,
         stationName,
@@ -216,7 +218,7 @@ public class RailNetworkController : MonoBehaviour
       if (zdo != null && zdo.IsValid())
       {
         if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
-        zdo.Set(RailGuidePoleComponent.ZdoKeyAssignedLineId, assignedLineId ?? string.Empty);
+        zdo.Set(RailZdoVars.RailPoleLineId, assignedLineId ?? string.Empty);
       }
     }
 
@@ -423,7 +425,7 @@ public class RailNetworkController : MonoBehaviour
       var zdo = ZDOMan.instance.GetZDO(zdoId);
       if (zdo != null)
       {
-        zdo.Set(RailStationComponent.ZdoKeyStationName, station.Name);
+        zdo.Set(RailZdoVars.RailStationName, station.Name);
       }
     }
 
@@ -462,7 +464,7 @@ public class RailNetworkController : MonoBehaviour
         if (nv != null && nv.IsValid())
         {
           var zdo = nv.GetZDO();
-          if (zdo != null) zdo.Set(RailStationComponent.ZdoKeyDockOffset, station.DockOffset);
+          if (zdo != null) zdo.Set(RailZdoVars.RailDockOffset, station.DockOffset);
         }
         break;
       }
@@ -679,6 +681,81 @@ public class RailNetworkController : MonoBehaviour
   }
 
   /// <summary>
+  /// Called from ZDOMan.DestroyZDO prefix so rail vehicles, manually placed guide poles,
+  /// and stations are immediately removed from the network when ZDOMan deletes their ZDO.
+  /// </summary>
+  public void HandleZdoDestroyed(ZDO zdo)
+  {
+    if (zdo == null || ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    RailZdoMigration.MigrateIfNeeded(zdo);
+    var prefab = zdo.GetPrefab();
+    var uid = zdo.m_uid;
+
+    if (prefab == RailPrefabNames.RailPlatform.GetStableHashCode())
+    {
+      var carId = zdo.GetString(RailZdoVars.RailCarId, string.Empty);
+      if (string.IsNullOrEmpty(carId))
+      {
+        foreach (var kvp in _carZdoIds)
+        {
+          if (kvp.Value == uid)
+          {
+            carId = kvp.Key;
+            break;
+          }
+        }
+      }
+      if (!string.IsNullOrEmpty(carId))
+      {
+        Server_RemoveCar(carId);
+      }
+      return;
+    }
+
+    if (prefab == RailPrefabNames.RailGuidePole.GetStableHashCode())
+    {
+      var poleId = zdo.GetString(RailZdoVars.RailPoleId, string.Empty);
+      if (string.IsNullOrEmpty(poleId))
+      {
+        foreach (var kvp in _poleZdoIds)
+        {
+          if (kvp.Value == uid)
+          {
+            poleId = kvp.Key;
+            break;
+          }
+        }
+      }
+      if (!string.IsNullOrEmpty(poleId))
+      {
+        _poleZdoIds.Remove(poleId);
+        Server_RemoveGuidePoleAt(zdo.GetPosition());
+      }
+      return;
+    }
+
+    if (prefab == RailPrefabNames.RailStation.GetStableHashCode())
+    {
+      var stationId = zdo.GetString(RailZdoVars.RailStationId, string.Empty);
+      if (string.IsNullOrEmpty(stationId))
+      {
+        foreach (var kvp in _stationZdoIds)
+        {
+          if (kvp.Value == uid)
+          {
+            stationId = kvp.Key;
+            break;
+          }
+        }
+      }
+      if (!string.IsNullOrEmpty(stationId))
+      {
+        Server_RemoveStation(stationId);
+      }
+    }
+  }
+
+  /// <summary>
   /// Removes any rail car whose backing ZDO no longer exists in ZDOMan (deleted/broken vehicle).
   /// Unloaded zones retain their ZDO in ZDOMan, so unloaded rail cars are never pruned.
   /// </summary>
@@ -732,7 +809,15 @@ public class RailNetworkController : MonoBehaviour
       }
 
       var zdo = ZDOMan.instance.GetZDO(zdoId);
-      if (zdo == null || !zdo.IsValid())
+      var railPlatformHash = RailPrefabNames.RailPlatform.GetStableHashCode();
+      if (zdo == null || !zdo.IsValid() || zdo.GetPrefab() != railPlatformHash)
+      {
+        toRemove.Add(car.CarId);
+        continue;
+      }
+
+      var zdoCarId = zdo.GetString(RailZdoVars.RailCarId, string.Empty);
+      if (!string.IsNullOrEmpty(zdoCarId) && !string.Equals(zdoCarId, car.CarId, StringComparison.Ordinal))
       {
         toRemove.Add(car.CarId);
       }
@@ -797,10 +882,10 @@ public class RailNetworkController : MonoBehaviour
       var zdo = ZDOMan.instance.GetZDO(zdoId);
       if (zdo != null)
       {
-        zdo.Set(RailCarMovementDriver.ZdoKeyHeightOffset, car.HeightOffset);
-        zdo.Set(RailCarMovementDriver.ZdoKeyUseMinHeight, car.UseMinHeight);
-        zdo.Set(RailCarMovementDriver.ZdoKeyMinHeight, car.MinHeight);
-        zdo.Set(RailCarMovementDriver.ZdoKeyDisableDamageColliders, car.DisableDamageColliders);
+        zdo.Set(RailZdoVars.RailHeightOffset, car.HeightOffset);
+        zdo.Set(RailZdoVars.RailUseMinHeight, car.UseMinHeight);
+        zdo.Set(RailZdoVars.RailMinHeight, car.MinHeight);
+        zdo.Set(RailZdoVars.RailDisableDamageColliders, car.DisableDamageColliders);
       }
     }
 
@@ -822,7 +907,7 @@ public class RailNetworkController : MonoBehaviour
       var zdo = ZDOMan.instance.GetZDO(zdoId);
       if (zdo != null)
       {
-        zdo.Set(RailCarMovementDriver.ZdoKeyStationDockOffset, car.StationDockOffset);
+        zdo.Set(RailZdoVars.RailCarDockOffset, car.StationDockOffset);
       }
     }
 
@@ -843,8 +928,8 @@ public class RailNetworkController : MonoBehaviour
       var zdo = ZDOMan.instance.GetZDO(zdoId);
       if (zdo != null)
       {
-        zdo.Set(RailCarMovementDriver.ZdoKeyYawSmoothing, car.YawSmoothingSeconds);
-        zdo.Set(RailCarMovementDriver.ZdoKeyAlignMode, (int)car.VerticalAlignMode);
+        zdo.Set(RailZdoVars.RailYawSmoothing, car.YawSmoothingSeconds);
+        zdo.Set(RailZdoVars.RailAlignMode, (int)car.VerticalAlignMode);
       }
     }
 
@@ -909,6 +994,10 @@ public class RailNetworkController : MonoBehaviour
       NetworkVersion++;
       LoggerProvider.LogInfo($"[RailNetworkController] Loaded {Simulation.Graph.Stations.Count} station(s), {Simulation.Graph.Lines.Count} line(s), {Simulation.GuidePoles.Count} pole(s), {Simulation.Cars.Count} car(s) from '{path}'.");
       Server_ScanZdoWatcherForRailZdos();
+      if (Server_PruneDestroyedCars())
+      {
+        Server_SaveToDisk();
+      }
       OnNetworkChanged?.Invoke();
     }
     catch (Exception e)

@@ -916,7 +916,7 @@ public class LogisticsManager : MonoBehaviour
         {
           var zdo = ZdoWatchController.Instance.GetZdo(persistentVehicleId);
           if (zdo != null && zdo.IsValid() &&
-              string.Equals(zdo.GetString(RailCarMovementDriver.ZdoKeyCarId, string.Empty), car.CarId, StringComparison.Ordinal))
+              string.Equals(zdo.GetString(RailZdoVars.RailCarId, string.Empty), car.CarId, StringComparison.Ordinal))
           {
             return true;
           }
