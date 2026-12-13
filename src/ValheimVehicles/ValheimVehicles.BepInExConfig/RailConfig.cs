@@ -28,7 +28,6 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
   public static ConfigEntry<float> YawSmoothingSeconds = null!;
   public static ConfigEntry<RailVerticalAlignMode> VerticalAlignMode = null!;
   public static ConfigEntry<bool> DisableDamageCollidersByDefault = null!;
-  public static ConfigEntry<bool> DisableStationWearNTearDamage = null!;
   public static ConfigEntry<float> MaxDockingDistance = null!;
   public static ConfigEntry<float> DockingApproachSpeed = null!;
   public static ConfigEntry<float> DefaultStationDockOffsetX = null!;
@@ -235,15 +234,6 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
       true,
       ConfigHelpers.CreateConfigDescription(
         "When true, newly created rail vehicles disable ram/damage colliders by default so they pass cleanly without damaging structures or terrain objects.",
-        true,
-        false));
-
-    DisableStationWearNTearDamage = config.BindUnique(
-      SectionKey,
-      "DisableStationWearNTearDamage",
-      true,
-      ConfigHelpers.CreateConfigDescription(
-        "When true, Rail Stations and Rail Guide Poles ignore WearNTear damage (train impacts, weather, support decay) while still allowing Hammer deconstruction.",
         true,
         false));
 

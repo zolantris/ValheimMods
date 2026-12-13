@@ -38,6 +38,20 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
   public string StationId => _stationId;
   public string StationName => _stationName;
 
+  public void ApplyStationName(string newName)
+  {
+    if (string.IsNullOrWhiteSpace(newName)) return;
+    _stationName = newName.Trim();
+    if (_nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null)
+      {
+        zdo.Set(ZdoKeyStationName, _stationName);
+      }
+    }
+  }
+
   private void Awake()
   {
     _nview = GetComponent<ZNetView>();

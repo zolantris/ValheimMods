@@ -416,6 +416,26 @@ public class RailNetworkController : MonoBehaviour
   {
     if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
     station.Name = string.IsNullOrWhiteSpace(newName) ? station.StationId : newName.Trim();
+
+    // Persist station name directly to its ZDO so it survives even without the JSON snapshot.
+    if (_stationZdoIds.TryGetValue(stationId, out var zdoId) && ZDOMan.instance != null)
+    {
+      var zdo = ZDOMan.instance.GetZDO(zdoId);
+      if (zdo != null)
+      {
+        zdo.Set(RailStationComponent.ZdoKeyStationName, station.Name);
+      }
+    }
+
+    var stations = FindObjectsOfType<RailStationComponent>();
+    for (var i = 0; i < stations.Length; i++)
+    {
+      if (stations[i] != null && string.Equals(stations[i].StationId, stationId, StringComparison.Ordinal))
+      {
+        stations[i].ApplyStationName(station.Name);
+      }
+    }
+
     BroadcastAndNotify();
   }
 
@@ -834,6 +854,13 @@ public class RailNetworkController : MonoBehaviour
   public void Server_SaveToDisk()
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    var worldKey = GetWorldKey();
+    if (string.IsNullOrEmpty(_loadedWorldKey) || !string.Equals(_loadedWorldKey, worldKey, StringComparison.Ordinal))
+    {
+      // Never overwrite the persisted world snapshot before Server_LoadFromDisk() has loaded it.
+      return;
+    }
+
     var path = GetWorldPersistencePath();
     if (string.IsNullOrEmpty(path)) return;
 
