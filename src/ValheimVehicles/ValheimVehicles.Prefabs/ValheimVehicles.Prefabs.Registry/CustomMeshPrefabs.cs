@@ -496,7 +496,7 @@ public class CustomMeshPrefabs : RegisterPrefab<CustomMeshPrefabs>
 
     piece.m_name = "$valheim_vehicles_water_mask_eraser";
     piece.m_description = "$valheim_vehicles_water_mask_eraser_desc";
-    piece.m_icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.VehicleBorderErase);
+    piece.m_icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.WaterOpacityBucketReset);
     piece.m_placeEffect = LoadValheimAssets.woodFloorPiece.m_placeEffect;
     piece.m_canRotate = true;
 

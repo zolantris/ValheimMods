@@ -116,6 +116,7 @@ public class VehiclePiecesCoreTests
     Assert.That(VehicleChunkController.IsShipWaterMaskEraser(""), Is.False);
     Assert.That(VehicleChunkController.IsShipWaterMaskEraser(null!), Is.False);
 
-    Assert.That(SpriteNames.SailDeleteIcon, Is.EqualTo("SailDeleteIcon"));
+    Assert.That(SpriteNames.SailDeleteIcon, Is.EqualTo("remove_sails"));
+    Assert.That(SpriteNames.WaterOpacityBucketReset, Is.EqualTo("water_opacity_bucket_reset"));
   }
 }

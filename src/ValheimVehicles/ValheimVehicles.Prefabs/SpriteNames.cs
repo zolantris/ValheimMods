@@ -16,10 +16,12 @@ public abstract class SpriteNames
   public const string Power_Storage_Icon = "power_storage";
 
   public const string WaterOpacityBucket = "water_opacity_bucket";
+  public const string WaterOpacityBucketReset = "water_opacity_bucket_reset";
   public const string Construction = "construction";
   public const string VehicleBorderAdd = "border_all";
   public const string VehicleBorderErase = "border_clear";
-  public const string SailDeleteIcon = "SailDeleteIcon";
+  public const string SailDeleteIcon = "remove_sails";
+  public const string SailDeleteIcon = "remove_sails";
   public const string WaterFloatationHeight = "sailing_boat_float";
   public const string TankTreadIcon = "tank_tread_icon";
   public const string ShipRudderAdvancedWood = "rudder_advanced_single_wood";

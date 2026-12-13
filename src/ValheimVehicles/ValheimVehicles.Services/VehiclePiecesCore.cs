@@ -64,7 +64,15 @@ public static class VehiclePiecesCore
     Vector3 targetPoint,
     Bounds? targetBounds = null)
   {
-    if (eraserAreaBounds.Contains(targetPoint)) return true;
+    var min = eraserAreaBounds.min;
+    var max = eraserAreaBounds.max;
+    if (targetPoint.x >= min.x && targetPoint.x <= max.x &&
+        targetPoint.y >= min.y && targetPoint.y <= max.y &&
+        targetPoint.z >= min.z && targetPoint.z <= max.z)
+    {
+      return true;
+    }
+
     if (targetBounds.HasValue && eraserAreaBounds.Intersects(targetBounds.Value)) return true;
     return false;
   }
