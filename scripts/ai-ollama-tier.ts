@@ -15,9 +15,10 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export type AnsiColor = 'Default' | 'Cyan' | 'Green' | 'Yellow' | 'Red' | 'DarkGray' | 'Magenta';
-export type RoutingProfile = 'Commit' | 'Analysis';
+export type RoutingProfile = 'Commit' | 'Analysis' | 'Translation';
 export type FileCategory = 'Production' | 'Tests' | 'Other';
 
 export interface RoutingTier {
@@ -84,7 +85,34 @@ export function writeAiStderr(message: string, color: AnsiColor = 'Default'): vo
   }
 }
 
+export const DEFAULT_TRANSLATION_MODEL_TIERS: readonly string[] = [
+  'qwen3.8:27b',
+  'qwen3:32b',
+  'qwen2.5:32b',
+  'gemma3:27b',
+  'qwen3:14b',
+  'qwen2.5:14b',
+  'gemma3:12b',
+  'qwen3:8b',
+  'qwen2.5:7b',
+  'gemma3:4b',
+  'qwen2.5-coder:14b',
+  'llama3.1:8b',
+  'mistral:7b',
+  'qwen2.5:3b',
+  'llama3.2:3b',
+];
+
 export function getDefaultRoutingTiers(profile: RoutingProfile = 'Commit'): RoutingTier[] {
+  if (profile === 'Translation') {
+    return [
+      { Name: 'High', MinFreeVramGb: 11.0, UseGpu: true, Model: 'qwen3:14b', NumCtx: 8192 },
+      { Name: 'Medium', MinFreeVramGb: 6.0, UseGpu: true, Model: 'qwen3:8b', NumCtx: 8192 },
+      { Name: 'Compact', MinFreeVramGb: 3.0, UseGpu: true, Model: 'gemma3:4b', NumCtx: 8192 },
+      { Name: 'Fallback', MinFreeVramGb: 0.0, UseGpu: false, Model: 'qwen2.5:7b', NumCtx: 8192 },
+    ];
+  }
+
   if (profile === 'Analysis') {
     return [
       { Name: 'High', MinFreeVramGb: 11.0, UseGpu: true, Model: 'qwen2.5-coder:14b', NumCtx: 8192 },
@@ -1167,3 +1195,115 @@ export function sortDiffByPriority(diffText = ''): string {
 
   return [...preamble, ...prodChunks, ...otherChunks, ...testChunks].join('');
 }
+
+export async function listOllamaModels(
+  ollamaHost = getOllamaHost(),
+  timeoutMs = 10000,
+  fetchImpl: typeof fetch = fetch
+): Promise<Array<{ name: string; size: number }>> {
+  const tagsResp = await fetchJson(`${ollamaHost}/api/tags`, { method: 'GET' }, timeoutMs, fetchImpl);
+  const models = Array.isArray(tagsResp?.models) ? (tagsResp.models as Array<{ name?: string; size?: number }>) : [];
+  return models
+    .filter((m) => Boolean(m?.name))
+    .map((m) => ({ name: String(m.name), size: Number(m.size || 0) }));
+}
+
+/**
+ * Selects the best installed Ollama model from a ranked preference list that fits
+ * within available VRAM (leaving headroom for KV cache + runtime).
+ */
+export function selectPreferredOllamaModel(options: {
+  installedModels: Array<{ name: string; size?: number }>;
+  preferredTiers?: readonly string[];
+  requestedModel?: string;
+  availableVramGb?: number | null;
+  vramHeadroomRatio?: number;
+}): string | null {
+  const {
+    installedModels,
+    preferredTiers = DEFAULT_TRANSLATION_MODEL_TIERS,
+    requestedModel = '',
+    availableVramGb = null,
+    vramHeadroomRatio = 0.85,
+  } = options;
+
+  if (requestedModel.trim()) return requestedModel.trim();
+  if (!installedModels || installedModels.length === 0) return null;
+
+  const fitsVram = (m: { name: string; size?: number }) => {
+    if (availableVramGb == null || availableVramGb <= 0) return true;
+    const modelGb = estimateModelVramGb(m.name, Number(m.size || 0));
+    return modelGb <= availableVramGb * vramHeadroomRatio;
+  };
+
+  for (const tierName of preferredTiers) {
+    const match = installedModels.find((m) => m.name === tierName && fitsVram(m));
+    if (match) return match.name;
+  }
+  const anyFitting = installedModels.find(fitsVram);
+  return anyFitting ? anyFitting.name : installedModels[0].name;
+}
+
+async function runCliBridge(): Promise<void> {
+  const cmd = process.argv[2];
+  if (!cmd) return;
+
+  const stdinChunks: Buffer[] = [];
+  for await (const chunk of process.stdin) {
+    stdinChunks.push(Buffer.from(chunk));
+  }
+  const rawInput = Buffer.concat(stdinChunks).toString('utf8').trim();
+  const input = rawInput ? (JSON.parse(rawInput) as Record<string, unknown>) : {};
+
+  if (cmd === 'tiered-chat') {
+    const result = await invokeTieredChat({
+      systemPrompt: String(input.SystemPrompt || ''),
+      userPrompt: String(input.UserPrompt || ''),
+      jsonSchema: (input.JsonSchema as Record<string, unknown> | null) ?? null,
+      temperature: input.Temperature != null ? Number(input.Temperature) : 0.2,
+      timeoutSec: input.TimeoutSec != null ? Number(input.TimeoutSec) : 120,
+      modelOverride: String(input.ModelOverride || ''),
+      tiersFile: String(input.TiersFile || ''),
+      profile: (input.Profile as RoutingProfile) || 'Commit',
+      logPrefix: String(input.LogPrefix || 'ai'),
+      taskDescription: String(input.TaskDescription || 'Generating response'),
+      keepAlive: input.KeepAlive != null ? (input.KeepAlive as string | number) : 0,
+      numCtxOverride: input.NumCtxOverride != null ? Number(input.NumCtxOverride) : 0,
+      verboseLog: Boolean(input.VerboseLog),
+    });
+    process.stdout.write(JSON.stringify(result));
+  } else if (cmd === 'map-reduce') {
+    const result = await invokePerFileDiffSummary({
+      diffText: String(input.DiffText || ''),
+      modelOverride: String(input.ModelOverride || ''),
+      tiersFile: String(input.TiersFile || ''),
+      profile: (input.Profile as RoutingProfile) || 'Commit',
+      logPrefix: String(input.LogPrefix || 'ai'),
+      timeoutSec: input.TimeoutSec != null ? Number(input.TimeoutSec) : 120,
+      maxSinglePassChars: input.MaxSinglePassChars != null ? Number(input.MaxSinglePassChars) : 24000,
+      maxCharsPerFile: input.MaxCharsPerFile != null ? Number(input.MaxCharsPerFile) : 12000,
+      maxConcurrency: input.MaxConcurrency != null ? Number(input.MaxConcurrency) : 0,
+      riskLogPath: String(input.RiskLogPath || ''),
+      verboseLog: Boolean(input.VerboseLog),
+    });
+    process.stdout.write(JSON.stringify({ Result: result }));
+  } else if (cmd === 'file-category') {
+    process.stdout.write(JSON.stringify({ Result: getFileCategory(String(input.FilePath || '')) }));
+  } else if (cmd === 'file-breakdown') {
+    const filePaths = Array.isArray(input.FilePaths) ? input.FilePaths.map(String) : [];
+    process.stdout.write(JSON.stringify(getChangedFileBreakdown(filePaths)));
+  } else if (cmd === 'format-scope') {
+    const filePaths = Array.isArray(input.FilePaths) ? input.FilePaths.map(String) : [];
+    process.stdout.write(JSON.stringify({ Result: formatChangeScopeSummary(filePaths) }));
+  } else if (cmd === 'sort-diff') {
+    process.stdout.write(JSON.stringify({ Result: sortDiffByPriority(String(input.DiffText || '')) }));
+  } else {
+    process.stderr.write(`Unknown ai-ollama-tier CLI command: ${cmd}\n`);
+    process.exit(1);
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+  await runCliBridge();
+}
+

@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Thin forwarder to scripts/ai-commit-msg.ts (Node.js / TypeScript).
 #>
