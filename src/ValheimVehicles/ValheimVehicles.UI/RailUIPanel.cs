@@ -869,11 +869,12 @@ public class RailUIPanel : MonoBehaviour
       RebuildContent(resetScroll: true);
     }, 130f));
 
-    // Rail ID dropdown
+    // Rail ID dropdown — always include all game Rail IDs so distant stations can see
+    // poles that already have route IDs assigned across unloaded zones.
     var autoNewRailId = $"Rail-{graph.Lines.Count + 1}";
-    var nearbyRailTable = controller.Simulation.BuildRailIdTable(station.Position, _showAllRailIds);
-    var railIdOptionValues = new List<string>(nearbyRailTable.Count + 2);
-    var railIdOptionLabels = new List<string>(nearbyRailTable.Count + 2);
+    var allRailTable = controller.Simulation.BuildRailIdTable(station.Position, includeOutOfRange: true);
+    var railIdOptionValues = new List<string>(allRailTable.Count + 2);
+    var railIdOptionLabels = new List<string>(allRailTable.Count + 2);
 
     if (!string.IsNullOrEmpty(_editingLineId))
     {
@@ -881,12 +882,13 @@ public class RailUIPanel : MonoBehaviour
       railIdOptionLabels.Add($"{_editingLineId} (Current)");
     }
 
-    for (var i = 0; i < nearbyRailTable.Count; i++)
+    for (var i = 0; i < allRailTable.Count; i++)
     {
-      var entry = nearbyRailTable[i];
-      if (!entry.IsWithinRange || railIdOptionValues.Contains(entry.RailId)) continue;
+      var entry = allRailTable[i];
+      if (railIdOptionValues.Contains(entry.RailId)) continue;
       railIdOptionValues.Add(entry.RailId);
-      railIdOptionLabels.Add($"{entry.DisplayName} ({entry.PoleCount}p)");
+      var rangeSuffix = entry.IsWithinRange ? string.Empty : $" | {entry.NearestAnchorDistance:F0}m";
+      railIdOptionLabels.Add($"{entry.DisplayName} ({entry.PoleCount}p{rangeSuffix})");
     }
 
     if (!railIdOptionValues.Contains(autoNewRailId))
@@ -1086,45 +1088,103 @@ public class RailUIPanel : MonoBehaviour
   private void BuildStationSchedulesTab(RailNetworkController controller, RailStationData station)
   {
     if (_contentRoot == null) return;
-    var connectedCars = controller.Simulation.GetConnectedCarsForStation(station.StationId);
-    if (connectedCars.Count == 0)
+
+    // If editing a specific vehicle's schedule, show the Schedule Editor sub-view with Back button
+    if (!string.IsNullOrEmpty(_selectedScheduleCarId))
     {
-      CreateLabel(_contentRoot, "No rail vehicles found on this connected network.", 15, TextAnchor.MiddleLeft, Color.yellow);
-      CreateLabel(_contentRoot, "Create a Rail Vehicle in the Overview tab or connect a line to a station with a vehicle.", 14, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.8f, 1f));
+      if (!controller.Simulation.TryGetCar(_selectedScheduleCarId, out var editCar) || editCar == null)
+      {
+        _selectedScheduleCarId = string.Empty;
+        SetStatus("Scheduled vehicle was removed — UI refreshed.");
+        _needsRebuild = true;
+        return;
+      }
+
+      var hdrRow = CreateRow(_contentRoot);
+      CreateLabel(hdrRow, $"Editing Schedule: {editCar.Name}", 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);
+      RegisterFocusable(CreateButton(hdrRow, "Back to Schedules", () =>
+      {
+        _selectedScheduleCarId = string.Empty;
+        RebuildContent(resetScroll: true);
+      }, 150f));
+
+      BuildCarScheduleEditor(controller, editCar);
       return;
     }
 
-    RailCarState? selectedCar = null;
-    for (var i = 0; i < connectedCars.Count; i++)
+    // Gather connected vehicles first, then any other registered vehicles on the network
+    var connectedCars = controller.Simulation.GetConnectedCarsForStation(station.StationId);
+    var connectedSet = new HashSet<string>(StringComparer.Ordinal);
+    for (var i = 0; i < connectedCars.Count; i++) connectedSet.Add(connectedCars[i].CarId);
+
+    var otherCars = new List<RailCarState>();
+    foreach (var c in controller.Simulation.Cars.Values)
     {
-      if (string.Equals(connectedCars[i].CarId, _selectedScheduleCarId, StringComparison.Ordinal))
+      if (c == null || connectedSet.Contains(c.CarId)) continue;
+      otherCars.Add(c);
+    }
+
+    CreateLabel(_contentRoot, $"Connected Vehicle Schedules ({connectedCars.Count}):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);
+    if (connectedCars.Count == 0)
+    {
+      CreateLabel(_contentRoot, "  (No vehicles currently on connected lines from this station)", 14);
+    }
+    else
+    {
+      BuildScheduleVehicleTableRows(controller, connectedCars);
+    }
+
+    if (otherCars.Count > 0)
+    {
+      CreateLabel(_contentRoot, $"Other Registered Rail Vehicles ({otherCars.Count}):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);
+      BuildScheduleVehicleTableRows(controller, otherCars);
+    }
+  }
+
+  private void BuildScheduleVehicleTableRows(RailNetworkController controller, IReadOnlyList<RailCarState> cars)
+  {
+    if (_contentRoot == null) return;
+    var hdr = CreateRow(_contentRoot);
+    CreateLabel(hdr, "Vehicle  |  Mode / Stops  |  Status", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f, 1f), bold: true);
+
+    for (var i = 0; i < cars.Count; i++)
+    {
+      var car = cars[i];
+      var sched = car.Schedule ?? new RailPlatformSchedule();
+      var hasSchedule = sched.Stops.Count > 0;
+      var isRunning = sched.Enabled && !sched.ManualOverridePaused;
+      var statusText = !hasSchedule
+        ? "No Schedule"
+        : (isRunning ? $"Active ({sched.LastStatusReason})" : (sched.ManualOverridePaused ? "Paused (Manual)" : "Disabled"));
+      var modeText = hasSchedule ? $"{sched.Mode} ({sched.Stops.Count} stops)" : "—";
+      var rowColor = isRunning ? new Color(0.55f, 1f, 0.65f, 1f) : (hasSchedule ? Color.white : new Color(0.75f, 0.75f, 0.8f, 1f));
+
+      var row = CreateRow(_contentRoot);
+      CreateLabel(row, $"{car.Name}  |  {modeText}  |  {statusText}", 13, TextAnchor.MiddleLeft, rowColor);
+
+      var carIdCopy = car.CarId;
+      var carNameCopy = car.Name;
+      RegisterFocusable(CreateButton(row, hasSchedule ? "Edit" : "Add Schedule", () =>
       {
-        selectedCar = connectedCars[i];
-        break;
+        _selectedScheduleCarId = carIdCopy;
+        RebuildContent(resetScroll: true);
+      }, hasSchedule ? 64f : 112f));
+
+      if (hasSchedule)
+      {
+        RegisterFocusable(CreateButton(row, isRunning ? "Pause" : "Enable", () =>
+        {
+          ApplyCarScheduleEnabled(controller, carIdCopy, !isRunning);
+          SetStatus(!isRunning ? $"Enabled schedule for {carNameCopy}." : $"Paused schedule for {carNameCopy}.");
+        }, 72f));
+
+        RegisterFocusable(CreateButton(row, "Delete", () =>
+        {
+          ApplyCarSchedule(controller, carIdCopy, new RailPlatformSchedule());
+          SetStatus($"Deleted schedule for {carNameCopy}.");
+        }, 72f));
       }
     }
-
-    if (selectedCar == null)
-    {
-      selectedCar = connectedCars[0];
-      _selectedScheduleCarId = selectedCar.CarId;
-    }
-
-    CreateLabel(_contentRoot, "Select Rail Vehicle to Schedule:", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
-    var pickerRow = CreateRow(_contentRoot);
-    for (var i = 0; i < connectedCars.Count; i++)
-    {
-      var c = connectedCars[i];
-      var isSelected = string.Equals(c.CarId, selectedCar.CarId, StringComparison.Ordinal);
-      var cId = c.CarId;
-      RegisterFocusable(CreateTabButton(pickerRow, c.Name, isSelected, () =>
-      {
-        _selectedScheduleCarId = cId;
-        RebuildContent(resetScroll: false);
-      }));
-    }
-
-    BuildCarScheduleEditor(controller, selectedCar);
   }
 
   private void BuildPoleContent(RailNetworkController controller)

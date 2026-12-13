@@ -456,4 +456,46 @@ public class RailNetworkSimulationCoreTests
     Assert.That(resumed, Is.True, resumeErr);
     Assert.That(storageEnergy, Is.LessThan(beforeResume));
   }
+
+  [Test]
+  public void SyncPoleAssignmentsForLine_AssignsMatchingPolesAndMarksDirty()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.RegisterOrUpdateGuidePole(new RailGuidePoleData("p1", new Vector3(10f, 0f, 0f), string.Empty));
+    sim.RegisterOrUpdateGuidePole(new RailGuidePoleData("p2", new Vector3(20f, 0f, 0f), "Rail-1"));
+    sim.RegisterOrUpdateGuidePole(new RailGuidePoleData("p3", new Vector3(100f, 0f, 0f), string.Empty));
+    sim.IsDirty = false;
+
+    // Empty / null guards
+    Assert.That(sim.SyncPoleAssignmentsForLine("", new[] { new Vector3(10f, 0f, 0f) }), Is.Empty);
+    Assert.That(sim.SyncPoleAssignmentsForLine("Rail-1", null), Is.Empty);
+    Assert.That(sim.SyncPoleAssignmentsForLine("Rail-1", Array.Empty<Vector3>()), Is.Empty);
+    Assert.That(sim.IsDirty, Is.False);
+
+    var updated = sim.SyncPoleAssignmentsForLine("Rail-1", new[] { new Vector3(10.5f, 0f, 0f), new Vector3(20f, 0f, 0f) });
+    Assert.That(updated.Count, Is.EqualTo(2));
+    Assert.That(sim.GuidePoles["p1"].AssignedLineId, Is.EqualTo("Rail-1"));
+    Assert.That(sim.GuidePoles["p2"].AssignedLineId, Is.EqualTo("Rail-1"));
+    Assert.That(sim.GuidePoles["p3"].AssignedLineId, Is.Empty);
+    Assert.That(sim.IsDirty, Is.True);
+  }
+
+  [Test]
+  public void BuildRailIdTable_IncludeOutOfRange_ShowsDistantRouteIds()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.MaxPoleSpacing = 120f;
+    sim.RegisterOrUpdateGuidePole(new RailGuidePoleData("p1", new Vector3(0f, 0f, 0f), "Rail-1"));
+    sim.RegisterOrUpdateGuidePole(new RailGuidePoleData("p2", new Vector3(30f, 0f, 0f), "Rail-1"));
+
+    var distantStationPos = new Vector3(339f, 0f, 0f);
+    var inRangeOnly = sim.BuildRailIdTable(distantStationPos, includeOutOfRange: false);
+    Assert.That(inRangeOnly, Is.Empty);
+
+    var allRoutes = sim.BuildRailIdTable(distantStationPos, includeOutOfRange: true);
+    Assert.That(allRoutes.Count, Is.EqualTo(1));
+    Assert.That(allRoutes[0].RailId, Is.EqualTo("Rail-1"));
+    Assert.That(allRoutes[0].PoleCount, Is.EqualTo(2));
+    Assert.That(allRoutes[0].IsWithinRange, Is.False);
+  }
 }

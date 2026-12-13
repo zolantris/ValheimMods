@@ -5,6 +5,7 @@ using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.RPC;
 using ValheimVehicles.SharedScripts.RailSystem;
+using ZdoWatcher;
 
 namespace ValheimVehicles.Integrations.RailSystem;
 
@@ -47,6 +48,8 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
     if (_nview == null || !_nview.IsValid()) return;
     var zdo = _nview.GetZDO();
     if (zdo == null) return;
+
+    ZdoWatchController.Instance?.GetOrCreatePersistentID(zdo);
 
     _stationId = zdo.GetString(ZdoKeyStationId, string.Empty);
     if (string.IsNullOrEmpty(_stationId))
@@ -249,6 +252,7 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
     if (_nview == null || !_nview.IsValid()) return;
     var zdo = _nview.GetZDO();
     if (zdo == null) return;
+    if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
     zdo.Set(ZdoKeyAssignedLineId, assignedLineId ?? string.Empty);
   }
 
@@ -268,6 +272,8 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
     if (_nview == null || !_nview.IsValid()) return;
     var zdo = _nview.GetZDO();
     if (zdo == null) return;
+
+    ZdoWatchController.Instance?.GetOrCreatePersistentID(zdo);
 
     _poleId = zdo.GetString(ZdoKeyPoleId, string.Empty);
     if (string.IsNullOrEmpty(_poleId))

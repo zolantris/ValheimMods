@@ -470,6 +470,44 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return true;
     }
 
+    /// <summary>
+    /// Ensures every registered guide pole matching the given <paramref name="guidePolePositions"/>
+    /// (within <paramref name="matchRadius"/>) has its <see cref="RailGuidePoleData.AssignedLineId"/>
+    /// synchronized to <paramref name="lineId"/>.
+    /// </summary>
+    public List<RailGuidePoleData> SyncPoleAssignmentsForLine(
+      string lineId,
+      IReadOnlyList<Vector3>? guidePolePositions,
+      float matchRadius = 2.5f)
+    {
+      var updated = new List<RailGuidePoleData>();
+      if (string.IsNullOrWhiteSpace(lineId) || guidePolePositions == null || guidePolePositions.Count == 0)
+      {
+        return updated;
+      }
+
+      var radiusSq = Mathf.Max(0.01f, matchRadius * matchRadius);
+      foreach (var pole in _guidePoles.Values)
+      {
+        if (pole == null) continue;
+        for (var i = 0; i < guidePolePositions.Count; i++)
+        {
+          if ((pole.Position - guidePolePositions[i]).sqrMagnitude <= radiusSq)
+          {
+            if (!string.Equals(pole.AssignedLineId, lineId, StringComparison.Ordinal))
+            {
+              pole.AssignedLineId = lineId;
+              IsDirty = true;
+            }
+            updated.Add(pole);
+            break;
+          }
+        }
+      }
+
+      return updated;
+    }
+
     private void ReleasePolesForLine(string lineId)
     {
       foreach (var pole in _guidePoles.Values)

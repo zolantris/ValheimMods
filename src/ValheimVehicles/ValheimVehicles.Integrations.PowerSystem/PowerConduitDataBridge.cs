@@ -31,7 +31,7 @@ public partial class PowerConduitData : IPowerComputeZdoSync
     var keysToRemove = new List<long>();
     foreach (var playerEitrData in PlayerPeerToData)
     {
-      if (PlayerPeerToData.ContainsKey(playerEitrData.Key))
+      if (playerEitrData.Key == 0 || playerEitrData.Value == null)
       {
         keysToRemove.Add(playerEitrData.Key);
       }

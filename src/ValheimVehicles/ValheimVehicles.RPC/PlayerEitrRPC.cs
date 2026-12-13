@@ -14,29 +14,34 @@ public static class PlayerEitrRPC
     UseEitr_RPCInstance = RPCManager.RegisterRPC(nameof(RPC_UseEitr), RPC_UseEitr);
   }
 
-  public static void Request_AddEitr(long playerId, float amount)
+  public static void Request_AddEitr(long playerPeerId, float amount)
   {
-    if (playerId == 0 || amount <= 0f)
+    if (playerPeerId == 0 || amount <= 0f)
     {
-      LoggerProvider.LogWarning("Player is null or amount is <= 0");
+      LoggerProvider.LogWarning("Player peer ID is 0 or amount is <= 0");
       return;
     }
-    if (Player.m_localPlayer && Player.m_localPlayer.GetPlayerID() == playerId)
+    if (Player.m_localPlayer != null && Player.m_localPlayer.GetOwner() == playerPeerId)
     {
-      // if the player is local player, we can just use the local player's eitr.
+      // if the player is local player, we can just add to the local player's eitr.
       Player.m_localPlayer.AddEitr(amount);
       return;
     }
     var pkg = new ZPackage();
     pkg.Write(amount);
 
-    AddEitr_RPCInstance.Send(playerId, pkg);
+    AddEitr_RPCInstance.Send(playerPeerId, pkg);
   }
 
   public static void Request_UseEitr(long playerPeerId, float amount)
   {
+    if (playerPeerId == 0 || amount <= 0f)
+    {
+      LoggerProvider.LogWarning("Player peer ID is 0 or amount is <= 0");
+      return;
+    }
     // skip invoking on self.
-    if (Player.m_localPlayer && Player.m_localPlayer.GetOwner() == playerPeerId)
+    if (Player.m_localPlayer != null && Player.m_localPlayer.GetOwner() == playerPeerId)
     {
       // if the player is local player, we can just use the local player's eitr.
       Player.m_localPlayer.UseEitr(amount);
