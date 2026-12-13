@@ -81,5 +81,103 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       return maxOffset;
     }
+
+    /// <summary>
+    /// Computes a deterministic non-negative vertical offset for a rail car docked (or spawning)
+    /// at a station that already has other docked cars, so vehicles stack upward cleanly above
+    /// the dock without overlapping or clipping into the dock, terrain, or water.
+    /// </summary>
+    public static float ComputeDockStackVerticalOffset(
+      string subjectCarId,
+      float subjectBoundsHeight,
+      string stationId,
+      IEnumerable<RailCarState>? allCars,
+      float clearancePadding)
+    {
+      if (string.IsNullOrEmpty(stationId) || allCars == null)
+      {
+        return 0f;
+      }
+
+      var safePadding = Mathf.Max(0f, clearancePadding);
+      var safeSubjectHeight = Mathf.Max(1f, subjectBoundsHeight);
+      var cumulativeOffset = 0f;
+
+      foreach (var other in allCars)
+      {
+        if (other == null || other.Status != RailCarStatus.Docked) continue;
+        if (!string.Equals(other.CurrentStationId, stationId, StringComparison.Ordinal)) continue;
+        if (string.Equals(other.CarId, subjectCarId, StringComparison.Ordinal)) continue;
+
+        // Deterministic ordering: lower CarId (or empty subjectCarId for a brand-new spawn) yields upward.
+        if (string.IsNullOrEmpty(subjectCarId) ||
+            string.CompareOrdinal(subjectCarId, other.CarId) > 0)
+        {
+          var stepHeight = Mathf.Max(safeSubjectHeight, Mathf.Max(1f, other.CarBoundsHeight)) + safePadding;
+          cumulativeOffset += stepHeight;
+        }
+      }
+
+      return cumulativeOffset;
+    }
+
+    /// <summary>
+    /// Computes a smooth, strictly non-negative (+Y upward only) vertical avoidance offset when
+    /// two rail cars approach each other in 3D world space (e.g., converging at a station or
+    /// approaching a docked car). Never pushes a car downward into docks, terrain, or water.
+    /// </summary>
+    public static float ComputeWorldProximityVerticalOffset(
+      string subjectCarId,
+      Vector3 subjectPosition,
+      float subjectBoundsHeight,
+      bool subjectIsMoving,
+      IReadOnlyList<RailCarProximitySnapshot>? otherCars,
+      float encounterDistance,
+      float clearancePadding)
+    {
+      if (otherCars == null || otherCars.Count == 0 || encounterDistance <= 0f)
+      {
+        return 0f;
+      }
+
+      var safePadding = Mathf.Max(0f, clearancePadding);
+      var safeSubjectHeight = Mathf.Max(1f, subjectBoundsHeight);
+      var maxOffset = 0f;
+
+      for (var i = 0; i < otherCars.Count; i++)
+      {
+        var other = otherCars[i];
+        if (string.Equals(other.CarId, subjectCarId, StringComparison.Ordinal)) continue;
+
+        // Moving car yields upward over a docked car; if both have same motion state, higher CarId yields upward.
+        var shouldYield = (subjectIsMoving && !other.IsMoving) ||
+                          (subjectIsMoving == other.IsMoving && string.CompareOrdinal(subjectCarId, other.CarId) > 0);
+        if (!shouldYield) continue;
+
+        var dx = subjectPosition.x - other.Position.x;
+        var dz = subjectPosition.z - other.Position.z;
+        var horizontalDist = Mathf.Sqrt(dx * dx + dz * dz);
+        if (horizontalDist >= encounterDistance) continue;
+
+        var t = 1f - Mathf.Clamp01(horizontalDist / encounterDistance);
+        var smooth = t * t * (3f - 2f * t);
+        var targetClearance = Mathf.Max(safeSubjectHeight, Mathf.Max(1f, other.CarBoundsHeight)) + safePadding;
+        var offset = smooth * targetClearance;
+        if (offset > maxOffset)
+        {
+          maxOffset = offset;
+        }
+      }
+
+      return maxOffset;
+    }
+  }
+
+  public struct RailCarProximitySnapshot
+  {
+    public string CarId;
+    public Vector3 Position;
+    public float CarBoundsHeight;
+    public bool IsMoving;
   }
 }

@@ -122,6 +122,22 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
       dockWorldPos = stationData.GetDockWorldPosition();
     }
 
+    // Spawn cleanly above any already-docked rail vehicles at this station (never downward into dock/terrain/water)
+    if (controller != null)
+    {
+      var clearance = RailConfig.PassingVerticalClearance?.Value ?? 6f;
+      var stackOffset = RailPassingResolver.ComputeDockStackVerticalOffset(
+        string.Empty,
+        4f,
+        _stationId,
+        controller.Simulation.Cars.Values,
+        clearance);
+      if (stackOffset > 0f)
+      {
+        dockWorldPos += Vector3.up * stackOffset;
+      }
+    }
+
     var spawnRot = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
     var instance = Instantiate(prefab, dockWorldPos, spawnRot);
     var driver = instance.GetComponent<RailCarMovementDriver>();

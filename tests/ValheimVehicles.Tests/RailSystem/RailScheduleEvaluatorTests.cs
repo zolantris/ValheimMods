@@ -466,5 +466,46 @@ namespace ValheimVehicles.Tests.RailSystem
       var unknownCond = new RailScheduleCondition { Type = (RailScheduleConditionType)999 };
       Assert.That(RailScheduleEvaluator.EvaluateCondition(car, "default", "stA", unknownCond, 10f, 0.5f, stub, out _), Is.False);
     }
+
+    [Test]
+    public void DockStackAndProximityAvoidance_OnlyOffsetsUpward_AndSeparatesOverlappingCars()
+    {
+      var cars = new List<RailCarState>
+      {
+        new RailCarState { CarId = "car_a", CurrentStationId = "stA", Status = RailCarStatus.Docked, CarBoundsHeight = 4f },
+        new RailCarState { CarId = "car_b", CurrentStationId = "stA", Status = RailCarStatus.Docked, CarBoundsHeight = 5f },
+        new RailCarState { CarId = "car_c", CurrentStationId = "stB", Status = RailCarStatus.Docked, CarBoundsHeight = 4f },
+        new RailCarState { CarId = "car_d", CurrentStationId = "stA", Status = RailCarStatus.Moving, CarBoundsHeight = 4f }
+      };
+
+      // Empty station or null cars -> 0
+      Assert.That(RailPassingResolver.ComputeDockStackVerticalOffset("car_a", 4f, "", cars, 6f), Is.EqualTo(0f));
+      Assert.That(RailPassingResolver.ComputeDockStackVerticalOffset("car_a", 4f, "stA", null, 6f), Is.EqualTo(0f));
+
+      // Lowest CarId stays at baseline dock (0f — never negative/underground/underwater)
+      Assert.That(RailPassingResolver.ComputeDockStackVerticalOffset("car_a", 4f, "stA", cars, 6f), Is.EqualTo(0f));
+      // Second docked car stacks cleanly upward above car_a (max(5,4) + 6 = 11)
+      Assert.That(RailPassingResolver.ComputeDockStackVerticalOffset("car_b", 5f, "stA", cars, 6f), Is.EqualTo(11f));
+      // Brand-new spawn (empty subjectCarId) stacks above both car_a and car_b
+      var newSpawnOffset = RailPassingResolver.ComputeDockStackVerticalOffset(string.Empty, 4f, "stA", cars, 6f);
+      Assert.That(newSpawnOffset, Is.EqualTo(21f));
+
+      // Proximity avoidance: moving car approaching docked car rises upward; docked car stays at 0
+      var others = new List<RailCarProximitySnapshot>
+      {
+        new RailCarProximitySnapshot { CarId = "car_a", Position = Vector3.zero, CarBoundsHeight = 4f, IsMoving = false },
+        new RailCarProximitySnapshot { CarId = "car_b", Position = new Vector3(100f, 0f, 0f), CarBoundsHeight = 4f, IsMoving = true }
+      };
+
+      Assert.That(RailPassingResolver.ComputeWorldProximityVerticalOffset("car_a", Vector3.zero, 4f, false, null, 40f, 6f), Is.EqualTo(0f));
+      // Docked car_a does not yield to moving car_b
+      Assert.That(RailPassingResolver.ComputeWorldProximityVerticalOffset("car_a", Vector3.zero, 4f, false, others, 40f, 6f), Is.EqualTo(0f));
+      // Moving car_z right next to docked car_a rises upward by full clearance (4 + 6 = 10)
+      var fullOffset = RailPassingResolver.ComputeWorldProximityVerticalOffset("car_z", Vector3.zero, 4f, true, others, 40f, 6f);
+      Assert.That(fullOffset, Is.EqualTo(10f).Within(0.01f));
+      // Moving car_z halfway inside encounter distance rises smoothly (> 0, < 10)
+      var midOffset = RailPassingResolver.ComputeWorldProximityVerticalOffset("car_z", new Vector3(20f, 0f, 0f), 4f, true, others, 40f, 6f);
+      Assert.That(midOffset, Is.GreaterThan(0f).And.LessThan(10f));
+    }
   }
 }

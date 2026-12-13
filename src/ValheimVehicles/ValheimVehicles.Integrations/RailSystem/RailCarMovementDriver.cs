@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Controllers;
@@ -175,6 +176,22 @@ public class RailCarMovementDriver : MonoBehaviour
     }
   }
 
+  private static readonly List<RailCarMovementDriver> ActiveDrivers = new();
+  private static readonly List<RailCarProximitySnapshot> ProximityScratch = new();
+
+  private void OnEnable()
+  {
+    if (!ActiveDrivers.Contains(this))
+    {
+      ActiveDrivers.Add(this);
+    }
+  }
+
+  private void OnDisable()
+  {
+    ActiveDrivers.Remove(this);
+  }
+
   private void FixedUpdate()
   {
     if (ZNet.instance == null || string.IsNullOrEmpty(_carId)) return;
@@ -202,6 +219,50 @@ public class RailCarMovementDriver : MonoBehaviour
       return;
     }
 
+    // Apply upward-only dock stacking & world-space proximity avoidance so vehicles never overlap
+    // each other or clip downward into docks, terrain, or water.
+    var targetPos = output.Position;
+    var extraVerticalOffset = 0f;
+    if (car.Status == RailCarStatus.Docked && !string.IsNullOrEmpty(car.CurrentStationId))
+    {
+      extraVerticalOffset = RailPassingResolver.ComputeDockStackVerticalOffset(
+        car.CarId,
+        car.CarBoundsHeight,
+        car.CurrentStationId,
+        controller.Simulation.Cars.Values,
+        clearance);
+    }
+
+    ProximityScratch.Clear();
+    for (var i = 0; i < ActiveDrivers.Count; i++)
+    {
+      var otherDriver = ActiveDrivers[i];
+      if (otherDriver == null || otherDriver == this || string.IsNullOrEmpty(otherDriver._carId)) continue;
+      if (!controller.Simulation.TryGetCar(otherDriver._carId, out var otherCar) || otherCar == null) continue;
+      var otherPos = otherDriver._body != null ? otherDriver._body.position : otherDriver.transform.position;
+      ProximityScratch.Add(new RailCarProximitySnapshot
+      {
+        CarId = otherCar.CarId,
+        Position = otherPos,
+        CarBoundsHeight = otherCar.CarBoundsHeight,
+        IsMoving = otherCar.Status == RailCarStatus.Moving
+      });
+    }
+
+    var proximityOffset = RailPassingResolver.ComputeWorldProximityVerticalOffset(
+      car.CarId,
+      targetPos,
+      car.CarBoundsHeight,
+      car.Status == RailCarStatus.Moving,
+      ProximityScratch,
+      encounterDist,
+      clearance);
+    extraVerticalOffset = Mathf.Max(extraVerticalOffset, proximityOffset);
+    if (extraVerticalOffset > 0f)
+    {
+      targetPos.y += extraVerticalOffset;
+    }
+
     var approachSpeed = RailConfig.DockingApproachSpeed?.Value ?? 6f;
     var maxKinematicSpeed = car.Status == RailCarStatus.Docked
       ? approachSpeed
@@ -212,7 +273,7 @@ public class RailCarMovementDriver : MonoBehaviour
       RailCarMovementDriverCore.ComputeSafeKinematicStep(
         _body.position,
         _body.rotation,
-        output.Position,
+        targetPos,
         output.Rotation,
         maxKinematicSpeed,
         yawSpeed,

@@ -55,6 +55,9 @@ public class RailUIPanel : MonoBehaviour
   private CarTab _activeCarTab = CarTab.Travel;
   private PoleTab _activePoleTab = PoleTab.AssignRailId;
   private string _selectedScheduleCarId = string.Empty;
+  private string _editingTargetStationId = string.Empty;
+  private string _editingLineId = string.Empty;
+  private readonly List<string> _editingPoleIds = new();
   private string _scheduleItemInput = "Wood";
   private int _scheduleThresholdInput = 10;
   private float _scheduleDurationInput = 30f;
@@ -662,35 +665,83 @@ public class RailUIPanel : MonoBehaviour
         }));
       }
     }
+
+    // Separate section: Other / Nearby Rail Vehicles not on this connected network
+    var connectedSet = new HashSet<string>(StringComparer.Ordinal);
+    for (var i = 0; i < connectedCars.Count; i++) connectedSet.Add(connectedCars[i].CarId);
+
+    var otherCars = new List<RailCarState>();
+    foreach (var car in controller.Simulation.Cars.Values)
+    {
+      if (car == null || connectedSet.Contains(car.CarId)) continue;
+      otherCars.Add(car);
+    }
+
+    CreateLabel(_contentRoot, $"Other / Nearby Rail Vehicles ({otherCars.Count}):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+    if (otherCars.Count == 0)
+    {
+      CreateLabel(_contentRoot, "  (No other rail vehicles found)", 14);
+    }
+    else
+    {
+      for (var i = 0; i < otherCars.Count; i++)
+      {
+        var other = otherCars[i];
+        var loc = !string.IsNullOrEmpty(other.CurrentStationId) && graph.TryGetStation(other.CurrentStationId, out var otherSt) && otherSt != null
+          ? $"At: {otherSt.Name}"
+          : "Not docked";
+        var row = CreateRow(_contentRoot);
+        CreateLabel(row, $"• {other.Name} [{other.Status}] — {loc} (Net: {other.SubscribedNetworkId})", 13, TextAnchor.MiddleLeft, new Color(0.85f, 0.85f, 0.9f, 1f));
+        if (string.IsNullOrEmpty(other.CurrentStationId))
+        {
+          var carIdCopy = other.CarId;
+          var carNameCopy = other.Name;
+          RegisterFocusable(CreateButton(row, "Dock Here", () =>
+          {
+            RailSystemRPC.RequestDockCarToStation(carIdCopy, station.StationId);
+            SetStatus($"Docking {carNameCopy} at {station.Name}...");
+          }, 96f));
+        }
+      }
+    }
     return;
     }
 
-    // StationTab.Routes
-    CreateLabel(_contentRoot, "Station Routes (Inbound / Outbound / Bi-Directional):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+    // StationTab.Routes — Connection Editor overlay OR clean Table Row view
+    if (!string.IsNullOrEmpty(_editingTargetStationId))
+    {
+      BuildStationConnectionEditor(controller, station);
+      return;
+    }
+
+    CreateLabel(_contentRoot, "Connected Routes:", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
     var stationRoutes = controller.Simulation.BuildStationRoutesTable(station.StationId);
+    var connectedTargetIds = new HashSet<string>(StringComparer.Ordinal);
     if (stationRoutes.Count == 0)
     {
       CreateLabel(_contentRoot, "  (No routes connected to this station yet)", 14);
     }
     else
     {
-      // Compact header row
-      var hdrRow = CreateRow(_contentRoot);
-      CreateLabel(hdrRow, "Rail ID  |  Type  |  Station  |  Status", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f, 1f), bold: true);
-
       for (var i = 0; i < stationRoutes.Count; i++)
       {
         var route = stationRoutes[i];
+        connectedTargetIds.Add(route.OtherStationId);
         var arrow = route.DirectionType == "Bi-Dir" ? "<->" : (route.DirectionType == "Outbound" ? "->" : "<-");
         var row = CreateRow(_contentRoot);
         var typeColor = route.DirectionType == "Bi-Dir"
           ? Color.cyan
           : (route.DirectionType == "Outbound" ? new Color(0.45f, 1f, 0.55f, 1f) : new Color(1f, 0.82f, 0.4f, 1f));
-        CreateLabel(row, $"[{route.RailId}] {route.DirectionType} ({arrow} {route.OtherStationName}) — {route.StatusLabel} ({route.ArcLength:F0}m, {route.PoleCount}p)", 13, TextAnchor.MiddleLeft, typeColor);
+        CreateLabel(row, $"[{route.RailId}] {route.DirectionType} ({arrow} {route.OtherStationName}) | {route.ArcLength:F0}m, {route.PoleCount}p", 13, TextAnchor.MiddleLeft, typeColor);
 
         var lineIdCopy = route.RailId;
+        var otherStIdCopy = route.OtherStationId;
         var isRemoteCopy = route.IsRemoteBuilt;
         var poleCountCopy = route.PoleCount;
+        RegisterFocusable(CreateButton(row, "Edit Connection", () =>
+        {
+          OpenConnectionEditor(controller, station, otherStIdCopy, lineIdCopy);
+        }, 130f));
         RegisterFocusable(CreateButton(row, "Remove", () =>
         {
           RailSystemRPC.RequestRemoveLine(lineIdCopy);
@@ -705,36 +756,145 @@ public class RailUIPanel : MonoBehaviour
             SetStatus($"Removed route '{lineIdCopy}'.");
           }
           _needsRebuild = true;
-        }, 90f));
+        }, 80f));
       }
     }
 
-    CreateLabel(_contentRoot, $"Add / Bind Rail Line (max {graph.MaxPoleSpacing:F0}m between poles):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+    CreateLabel(_contentRoot, "Available Stations to Connect:", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+    var anyAvailable = false;
+    foreach (var candidate in graph.Stations.Values)
+    {
+      if (candidate == null || string.Equals(candidate.StationId, station.StationId, StringComparison.Ordinal)) continue;
+      if (connectedTargetIds.Contains(candidate.StationId)) continue;
 
-    // Resolve available Rail IDs into a Dropdown (never typed manually on the Station).
+      anyAvailable = true;
+      var targetStation = candidate;
+      var dist = Vector3.Distance(station.Position, targetStation.Position);
+      var row = CreateRow(_contentRoot);
+      CreateLabel(row, $"{targetStation.Name} ({dist:F0}m away)", 14, TextAnchor.MiddleLeft, Color.white);
+      var targetIdCopy = targetStation.StationId;
+      RegisterFocusable(CreateButton(row, "Connect", () =>
+      {
+        OpenConnectionEditor(controller, station, targetIdCopy, string.Empty);
+      }, 110f));
+    }
+
+    if (!anyAvailable)
+    {
+      CreateLabel(_contentRoot, "  (No unconnected stations available)", 14);
+    }
+  }
+
+  private void OpenConnectionEditor(RailNetworkController controller, RailStationData station, string targetStationId, string existingLineId)
+  {
+    _editingTargetStationId = targetStationId ?? string.Empty;
+    _editingLineId = existingLineId ?? string.Empty;
+    _customRailIdInput = !string.IsNullOrEmpty(existingLineId) ? existingLineId : $"Rail-{controller.Simulation.Graph.Lines.Count + 1}";
+    _editingPoleIds.Clear();
+
+    if (!string.IsNullOrEmpty(existingLineId) &&
+        controller.Simulation.Graph.TryGetLine(existingLineId, out var line) &&
+        line != null)
+    {
+      _stationDirectionChoice = line.DirectionMode == RailLineDirectionMode.BiDirectional
+        ? StationDirectionChoice.BiDirectional
+        : (string.Equals(line.StationAId, station.StationId, StringComparison.Ordinal)
+          ? StationDirectionChoice.Outbound
+          : StationDirectionChoice.Inbound);
+    }
+
+    PopulateEditorPolesForRailId(controller, _customRailIdInput);
+    RebuildContent(resetScroll: true);
+  }
+
+  private void PopulateEditorPolesForRailId(RailNetworkController controller, string railId)
+  {
+    _editingPoleIds.Clear();
+    foreach (var pole in controller.Simulation.GuidePoles.Values)
+    {
+      if (pole == null) continue;
+      if (string.Equals(pole.AssignedLineId, railId, StringComparison.Ordinal))
+      {
+        _editingPoleIds.Add(pole.PoleId);
+      }
+    }
+  }
+
+  private void BuildStationConnectionEditor(RailNetworkController controller, RailStationData station)
+  {
+    if (_contentRoot == null) return;
+    var graph = controller.Simulation.Graph;
+
+    // Guard against target station or edited line being removed mid-edit
+    if (!graph.TryGetStation(_editingTargetStationId, out var targetStation) || targetStation == null)
+    {
+      _editingTargetStationId = string.Empty;
+      _editingLineId = string.Empty;
+      _editingPoleIds.Clear();
+      SetStatus("Connection point was removed — UI refreshed.");
+      _needsRebuild = true;
+      return;
+    }
+
+    if (!string.IsNullOrEmpty(_editingLineId) && !graph.TryGetLine(_editingLineId, out _))
+    {
+      _editingLineId = string.Empty;
+      SetStatus("Existing connection was removed — switched to new connection.");
+    }
+
+    // Auto-prune any dead/removed guide poles from the editor list
+    var removedAnyPole = false;
+    for (var i = _editingPoleIds.Count - 1; i >= 0; i--)
+    {
+      if (!controller.Simulation.GuidePoles.ContainsKey(_editingPoleIds[i]))
+      {
+        _editingPoleIds.RemoveAt(i);
+        removedAnyPole = true;
+      }
+    }
+    if (removedAnyPole)
+    {
+      SetStatus("A guide pole was removed — updated pole list.");
+    }
+
+    var hdrRow = CreateRow(_contentRoot);
+    var dist = Vector3.Distance(station.Position, targetStation.Position);
+    CreateLabel(hdrRow, $"Connection Editor: {station.Name} <-> {targetStation.Name} ({dist:F0}m)", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);
+    RegisterFocusable(CreateButton(hdrRow, "Back to Routes", () =>
+    {
+      _editingTargetStationId = string.Empty;
+      _editingLineId = string.Empty;
+      _editingPoleIds.Clear();
+      RebuildContent(resetScroll: true);
+    }, 130f));
+
+    // Rail ID dropdown
     var autoNewRailId = $"Rail-{graph.Lines.Count + 1}";
     var nearbyRailTable = controller.Simulation.BuildRailIdTable(station.Position, _showAllRailIds);
-    var railIdOptionValues = new List<string>(nearbyRailTable.Count + 1);
-    var railIdOptionLabels = new List<string>(nearbyRailTable.Count + 1);
+    var railIdOptionValues = new List<string>(nearbyRailTable.Count + 2);
+    var railIdOptionLabels = new List<string>(nearbyRailTable.Count + 2);
+
+    if (!string.IsNullOrEmpty(_editingLineId))
+    {
+      railIdOptionValues.Add(_editingLineId);
+      railIdOptionLabels.Add($"{_editingLineId} (Current)");
+    }
 
     for (var i = 0; i < nearbyRailTable.Count; i++)
     {
       var entry = nearbyRailTable[i];
-      if (!entry.IsWithinRange) continue;
+      if (!entry.IsWithinRange || railIdOptionValues.Contains(entry.RailId)) continue;
       railIdOptionValues.Add(entry.RailId);
       railIdOptionLabels.Add($"{entry.DisplayName} ({entry.PoleCount}p)");
     }
 
-    railIdOptionValues.Add(autoNewRailId);
-    railIdOptionLabels.Add($"New Auto ID ({autoNewRailId})");
-
-    var selectedRailIdx = 0;
-    if (!string.IsNullOrEmpty(_customRailIdInput))
+    if (!railIdOptionValues.Contains(autoNewRailId))
     {
-      var foundIdx = railIdOptionValues.FindIndex(id => string.Equals(id, _customRailIdInput, StringComparison.Ordinal));
-      if (foundIdx >= 0) selectedRailIdx = foundIdx;
+      railIdOptionValues.Add(autoNewRailId);
+      railIdOptionLabels.Add($"New Auto ID ({autoNewRailId})");
     }
 
+    var selectedRailIdx = Math.Max(0, railIdOptionValues.FindIndex(id => string.Equals(id, _customRailIdInput, StringComparison.Ordinal)));
     var resolvedRailId = railIdOptionValues[selectedRailIdx];
     _customRailIdInput = resolvedRailId;
 
@@ -742,129 +902,178 @@ public class RailUIPanel : MonoBehaviour
     var bindIdLbl = CreateLabel(bindIdRow, "Rail ID:", 14);
     var bindIdLblLe = bindIdLbl.GetComponent<LayoutElement>();
     if (bindIdLblLe != null) { bindIdLblLe.preferredWidth = 105f; bindIdLblLe.flexibleWidth = 0f; }
-    var bindIdDropdown = CreateDropdown(bindIdRow, railIdOptionLabels, selectedRailIdx, idx =>
+    RegisterFocusable(CreateDropdown(bindIdRow, railIdOptionLabels, selectedRailIdx, idx =>
     {
       if (idx < 0 || idx >= railIdOptionValues.Count) return;
       _customRailIdInput = railIdOptionValues[idx];
+      PopulateEditorPolesForRailId(controller, _customRailIdInput);
       _needsRebuild = true;
-    });
-    RegisterFocusable(bindIdDropdown);
+    }));
 
-    // Direction mode Dropdown (preserves scroll position cleanly without jarring jumps)
-    var dirOptions = new List<string>
-    {
-      "Bi-Directional (<->)",
-      "Outbound Only (->)",
-      "Inbound Only (<-)"
-    };
+    // Direction dropdown
+    var dirOptions = new List<string> { "Bi-Directional (<->)", "Outbound Only (->)", "Inbound Only (<-)" };
     var dirRow = CreateRow(_contentRoot);
     var dirLbl = CreateLabel(dirRow, "Direction:", 14);
     var dirLblLe = dirLbl.GetComponent<LayoutElement>();
     if (dirLblLe != null) { dirLblLe.preferredWidth = 105f; dirLblLe.flexibleWidth = 0f; }
-    var dirDropdown = CreateDropdown(dirRow, dirOptions, (int)_stationDirectionChoice, idx =>
+    RegisterFocusable(CreateDropdown(dirRow, dirOptions, (int)_stationDirectionChoice, idx =>
     {
       if (idx < 0 || idx > 2) return;
       _stationDirectionChoice = (StationDirectionChoice)idx;
       _needsRebuild = true;
-    });
-    RegisterFocusable(dirDropdown);
+    }));
+
+    // Ordered Guide Poles section
+    CreateLabel(_contentRoot, $"Connection Pole Order ({_editingPoleIds.Count} assigned to '{resolvedRailId}'):", 14, TextAnchor.MiddleLeft, Color.cyan);
+    for (var i = 0; i < _editingPoleIds.Count; i++)
+    {
+      var idx = i;
+      var poleId = _editingPoleIds[idx];
+      if (!controller.Simulation.GuidePoles.TryGetValue(poleId, out var poleData) || poleData == null) continue;
+      var pRow = CreateRow(_contentRoot);
+      CreateLabel(pRow, $"{idx + 1}. {poleId} ({poleData.Position.x:F0}, {poleData.Position.y:F0}, {poleData.Position.z:F0})", 13);
+      RegisterFocusable(CreateButton(pRow, "Up", () =>
+      {
+        if (idx <= 0) return;
+        (_editingPoleIds[idx - 1], _editingPoleIds[idx]) = (_editingPoleIds[idx], _editingPoleIds[idx - 1]);
+        _needsRebuild = true;
+      }, 48f));
+      RegisterFocusable(CreateButton(pRow, "Down", () =>
+      {
+        if (idx >= _editingPoleIds.Count - 1) return;
+        (_editingPoleIds[idx + 1], _editingPoleIds[idx]) = (_editingPoleIds[idx], _editingPoleIds[idx + 1]);
+        _needsRebuild = true;
+      }, 56f));
+      RegisterFocusable(CreateButton(pRow, "X", () =>
+      {
+        _editingPoleIds.RemoveAt(idx);
+        _needsRebuild = true;
+      }, 36f));
+    }
+
+    var fromId = _stationDirectionChoice == StationDirectionChoice.Inbound ? targetStation.StationId : station.StationId;
+    var toId = _stationDirectionChoice == StationDirectionChoice.Inbound ? station.StationId : targetStation.StationId;
+    var dirMode = _stationDirectionChoice == StationDirectionChoice.BiDirectional ? RailLineDirectionMode.BiDirectional : RailLineDirectionMode.OneWay;
+    var fromPos = _stationDirectionChoice == StationDirectionChoice.Inbound ? targetStation.Position : station.Position;
+    var toPos = _stationDirectionChoice == StationDirectionChoice.Inbound ? station.Position : targetStation.Position;
 
     var poleUnitReqs = PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailGuidePole);
+    var autoPoles = RailSplineEvaluator.GenerateAutoGuidePoles(fromPos, toPos, graph.MinGuidePolesPerLine, graph.MaxPoleSpacing);
+    var totalAutoReqs = BuildRemotePoleRequirements(poleUnitReqs, autoPoles.Count);
+    var autoCostText = FormatRequirementsSummary(totalAutoReqs);
 
-    foreach (var candidate in graph.Stations.Values)
+    var railIdCopy = resolvedRailId;
+    var targetIdCopy = targetStation.StationId;
+
+    RegisterFocusable(CreateButton(_contentRoot, $"Save / Connect Using Placed Poles ({_editingPoleIds.Count} Poles — Free)", () =>
     {
-      if (string.Equals(candidate.StationId, station.StationId, StringComparison.Ordinal)) continue;
+      // Re-validate stations and poles at save time against mid-edit removal
+      if (!controller.Simulation.Graph.TryGetStation(station.StationId, out _) ||
+          !controller.Simulation.Graph.TryGetStation(targetIdCopy, out _))
+      {
+        _editingTargetStationId = string.Empty;
+        _editingLineId = string.Empty;
+        SetStatus("Connection point was removed — UI refreshed.");
+        RebuildContent(resetScroll: true);
+        return;
+      }
 
-      var targetStation = candidate;
-      var fromId = _stationDirectionChoice == StationDirectionChoice.Inbound ? targetStation.StationId : station.StationId;
-      var toId = _stationDirectionChoice == StationDirectionChoice.Inbound ? station.StationId : targetStation.StationId;
-      var dirMode = _stationDirectionChoice == StationDirectionChoice.BiDirectional
-        ? RailLineDirectionMode.BiDirectional
-        : RailLineDirectionMode.OneWay;
+      var orderedPositions = new List<Vector3>(_editingPoleIds.Count);
+      for (var i = 0; i < _editingPoleIds.Count; i++)
+      {
+        if (!controller.Simulation.GuidePoles.TryGetValue(_editingPoleIds[i], out var p) || p == null)
+        {
+          SetStatus("Connection point was removed — UI refreshed.");
+          RebuildContent(resetScroll: false);
+          return;
+        }
+        orderedPositions.Add(p.Position);
+      }
 
-      var fromPos = _stationDirectionChoice == StationDirectionChoice.Inbound ? targetStation.Position : station.Position;
-      var toPos = _stationDirectionChoice == StationDirectionChoice.Inbound ? station.Position : targetStation.Position;
-
-      var dist = Vector3.Distance(station.Position, targetStation.Position);
-      var corridorHalfWidth = Mathf.Max(50f, graph.MaxPoleSpacing * 0.75f);
-      var placedPoleCount = controller.Simulation.CountCandidatePolesBetween(resolvedRailId, fromId, toId, corridorHalfWidth);
-      var autoPoles = RailSplineEvaluator.GenerateAutoGuidePoles(
-        fromPos,
-        toPos,
-        graph.MinGuidePolesPerLine,
-        graph.MaxPoleSpacing);
-      var totalAutoReqs = BuildRemotePoleRequirements(poleUnitReqs, autoPoles.Count);
-      var autoCostText = FormatRequirementsSummary(totalAutoReqs);
-
-      var dirArrow = _stationDirectionChoice == StationDirectionChoice.BiDirectional
-        ? $"{station.Name} <-> {targetStation.Name}"
-        : (_stationDirectionChoice == StationDirectionChoice.Outbound
-          ? $"{station.Name} -> {targetStation.Name}"
-          : $"{targetStation.Name} -> {station.Name}");
-
-      CreateLabel(_contentRoot, $"{dirArrow} ({dist:F0}m away):", 15, TextAnchor.MiddleLeft, Color.white, bold: true);
-
-      var railIdCopy = resolvedRailId;
-      RegisterFocusable(CreateButton(_contentRoot, $"Connect '{railIdCopy}' ({placedPoleCount} Placed Poles)", () =>
+      if (orderedPositions.Count >= graph.MinGuidePolesPerLine)
+      {
+        if (ZNet.instance != null && ZNet.instance.IsServer())
+        {
+          if (!controller.Server_AddOrUpdateLine(railIdCopy, fromId, toId, orderedPositions, out var err, null, isRemoteBuilt: false, dirMode))
+          {
+            SetStatus(err);
+            return;
+          }
+        }
+        else
+        {
+          RailSystemRPC.RequestAddOrUpdateLine(railIdCopy, fromId, toId, orderedPositions, isRemoteBuilt: false, directionMode: dirMode);
+        }
+        SetStatus($"Saved connection '{railIdCopy}' ({orderedPositions.Count} ordered poles).");
+        _editingTargetStationId = string.Empty;
+        _editingLineId = string.Empty;
+        RebuildContent(resetScroll: true);
+      }
+      else
       {
         if (ZNet.instance != null && ZNet.instance.IsServer())
         {
           if (!controller.Server_ConnectUsingRegisteredPoles(railIdCopy, fromId, toId, out var err, dirMode))
           {
             SetStatus(err);
-          }
-          else
-          {
-            SetStatus($"Connected '{railIdCopy}' ({dirArrow}).");
-            _needsRebuild = true;
+            return;
           }
         }
         else
         {
           RailSystemRPC.RequestConnectUsingRegisteredPoles(railIdCopy, fromId, toId, dirMode);
-          SetStatus($"Requested connecting '{railIdCopy}' ({dirArrow}).");
-          _needsRebuild = true;
         }
-      }));
+        SetStatus($"Connected '{railIdCopy}'.");
+        _editingTargetStationId = string.Empty;
+        _editingLineId = string.Empty;
+        RebuildContent(resetScroll: true);
+      }
+    }));
 
-      RegisterFocusable(CreateButton(_contentRoot, $"Auto-Build '{railIdCopy}' ({autoPoles.Count} Poles: {autoCostText})", () =>
+    RegisterFocusable(CreateButton(_contentRoot, $"Auto-Build Connection ({autoPoles.Count} Poles — Cost: {autoCostText})", () =>
+    {
+      if (!controller.Simulation.Graph.TryGetStation(station.StationId, out _) ||
+          !controller.Simulation.Graph.TryGetStation(targetIdCopy, out _))
       {
-        var player = Player.m_localPlayer;
-        if (player == null)
+        _editingTargetStationId = string.Empty;
+        _editingLineId = string.Empty;
+        SetStatus("Connection point was removed — UI refreshed.");
+        RebuildContent(resetScroll: true);
+        return;
+      }
+
+      var player = Player.m_localPlayer;
+      if (player == null)
+      {
+        SetStatus("No local player found.");
+        return;
+      }
+
+      if (!TryConsumeRequirements(player, totalAutoReqs, out var missingSummary))
+      {
+        SetStatus($"Missing resources for {autoPoles.Count} poles: {missingSummary}");
+        return;
+      }
+
+      if (ZNet.instance != null && ZNet.instance.IsServer())
+      {
+        if (!controller.Server_AddOrUpdateLine(railIdCopy, fromId, toId, autoPoles, out var err, null, isRemoteBuilt: true, dirMode))
         {
-          SetStatus("No local player found.");
+          if (!player.NoCostCheat()) SpawnRefundDropsAtPlayer(player, totalAutoReqs);
+          SetStatus(err);
           return;
         }
+      }
+      else
+      {
+        RailSystemRPC.RequestAddOrUpdateLine(railIdCopy, fromId, toId, autoPoles, isRemoteBuilt: true, directionMode: dirMode);
+      }
 
-        if (!TryConsumeRequirements(player, totalAutoReqs, out var missingSummary))
-        {
-          SetStatus($"Missing resources for {autoPoles.Count} poles: {missingSummary}");
-          return;
-        }
-
-        if (ZNet.instance != null && ZNet.instance.IsServer())
-        {
-          if (!controller.Server_AddOrUpdateLine(railIdCopy, fromId, toId, autoPoles, out var err, null, isRemoteBuilt: true, dirMode))
-          {
-            // Refund if direction rule rejected it!
-            if (!player.NoCostCheat()) SpawnRefundDropsAtPlayer(player, totalAutoReqs);
-            SetStatus(err);
-          }
-          else
-          {
-            SetStatus($"Auto-built '{railIdCopy}' ({autoPoles.Count} poles).");
-            _needsRebuild = true;
-          }
-        }
-        else
-        {
-          RailSystemRPC.RequestAddOrUpdateLine(railIdCopy, fromId, toId, autoPoles, isRemoteBuilt: true, directionMode: dirMode);
-          SetStatus($"Auto-built '{railIdCopy}' ({autoPoles.Count} poles).");
-          _needsRebuild = true;
-        }
-      }));
-    }
-
+      SetStatus($"Auto-built '{railIdCopy}' ({autoPoles.Count} poles).");
+      _editingTargetStationId = string.Empty;
+      _editingLineId = string.Empty;
+      RebuildContent(resetScroll: true);
+    }));
   }
 
   private void SwitchStationTab(StationTab tab)
@@ -1478,7 +1687,12 @@ public class RailUIPanel : MonoBehaviour
     var img = btn.GetComponent<Image>();
     if (img != null && isActive)
     {
-      img.color = new Color(0.95f, 0.65f, 0.2f, 1f);
+      img.color = new Color(0.24f, 0.72f, 0.36f, 1f);
+    }
+    var txt = btn.GetComponentInChildren<Text>();
+    if (txt != null && isActive)
+    {
+      txt.color = new Color(0.92f, 1f, 0.92f, 1f);
     }
     return btn;
   }
