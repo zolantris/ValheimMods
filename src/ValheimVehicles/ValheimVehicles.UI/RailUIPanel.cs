@@ -562,26 +562,42 @@ public class RailUIPanel : MonoBehaviour
       var player = Player.m_localPlayer;
       if (player == null)
       {
-        SetStatus("No local player found.");
+        SetError("No local player found.");
         return;
       }
 
-      if (!TryConsumeRequirements(player, platformReqs, out var missingSummary))
-      {
-        SetStatus($"Missing resources: {missingSummary}");
-        return;
-      }
-
+      RailStationComponent? targetStationComp = null;
       var stations = FindObjectsByType<RailStationComponent>(FindObjectsSortMode.None);
       for (var i = 0; i < stations.Length; i++)
       {
         if (string.Equals(stations[i].StationId, station.StationId, StringComparison.Ordinal))
         {
-          stations[i].SpawnRailPlatformAtDock();
-          SetStatus("Created Rail Vehicle at dock.");
+          targetStationComp = stations[i];
           break;
         }
       }
+
+      if (targetStationComp == null)
+      {
+        SetError("Station is not loaded nearby.");
+        return;
+      }
+
+      if (!TryConsumeRequirements(player, platformReqs, out var missingSummary))
+      {
+        SetError($"Missing resources: {missingSummary}");
+        return;
+      }
+
+      var spawned = targetStationComp.SpawnRailPlatformAtDock();
+      if (spawned == null)
+      {
+        if (!player.NoCostCheat()) SpawnRefundDropsAtPlayer(player, platformReqs);
+        SetError("Failed to spawn Rail Vehicle at dock.");
+        return;
+      }
+
+      SetSaved($"spawned=RailPlatform, station={station.Name}");
     }));
     return;
     }
@@ -633,6 +649,64 @@ public class RailUIPanel : MonoBehaviour
         if (isHere)
         {
           CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — Here ({carStationName}) | {sizeText} | {eitrText}", 14, TextAnchor.MiddleLeft, new Color(0.55f, 1f, 0.65f, 1f));
+
+          var reachableIds = graph.GetReachableStations(station.StationId);
+          var destIds = new List<string>();
+          var destLabels = new List<string>();
+          foreach (var destId in reachableIds)
+          {
+            if (string.Equals(destId, station.StationId, StringComparison.Ordinal)) continue;
+            if (!graph.TryGetStation(destId, out var destSt) || destSt == null) continue;
+            var sendItin = graph.FindShortestTimeItinerary(station.StationId, destId, speed, dwell);
+            if (!sendItin.IsValid || sendItin.Legs.Count == 0) continue;
+            destIds.Add(destId);
+            destLabels.Add($"{destSt.Name} (~{RailMotionTimeline.FormatEta(sendItin.TotalEstimatedSeconds)})");
+          }
+
+          if (destIds.Count > 0)
+          {
+            var carIdCopy = car.CarId;
+            var carNameCopy = car.Name;
+            if (!_selectedSendTargetByCar.TryGetValue(carIdCopy, out var chosenDestId) || !destIds.Contains(chosenDestId))
+            {
+              chosenDestId = destIds[0];
+              _selectedSendTargetByCar[carIdCopy] = chosenDestId;
+            }
+
+            var sendRow = CreateRow(_contentRoot);
+            var selectedIdx = Mathf.Max(0, destIds.IndexOf(chosenDestId));
+            RegisterFocusable(CreateDropdown(sendRow, destLabels, selectedIdx, idx =>
+            {
+              if (idx >= 0 && idx < destIds.Count)
+              {
+                _selectedSendTargetByCar[carIdCopy] = destIds[idx];
+              }
+            }));
+            RegisterFocusable(CreateButton(sendRow, "Send", () =>
+            {
+              if (!_selectedSendTargetByCar.TryGetValue(carIdCopy, out var targetDestId) || string.IsNullOrEmpty(targetDestId))
+              {
+                SetError("Select a destination station.");
+                return;
+              }
+              if (ZNet.instance != null && ZNet.instance.IsServer())
+              {
+                if (!controller.Server_DispatchCar(carIdCopy, targetDestId, isAutoDispatch: false, out var err))
+                {
+                  SetError(err);
+                }
+                else
+                {
+                  SetSaved($"dispatched={carNameCopy}, dest={targetDestId}");
+                }
+              }
+              else
+              {
+                RailSystemRPC.RequestDispatch(carIdCopy, targetDestId, isAutoDispatch: false);
+                SetSaved($"dispatched={carNameCopy}, dest={targetDestId}");
+              }
+            }, 90f));
+          }
           continue;
         }
 
@@ -658,17 +732,17 @@ public class RailUIPanel : MonoBehaviour
           {
             if (!controller.Server_DispatchCar(carIdCopy, station.StationId, isAutoDispatch: true, out var err))
             {
-              SetStatus(err);
+              SetError(err);
             }
             else
             {
-              SetStatus($"Summoning {carNameCopy} to {station.Name}.");
+              SetSaved($"summoned={carNameCopy}, to={station.Name}");
             }
           }
           else
           {
             RailSystemRPC.RequestDispatch(carIdCopy, station.StationId, isAutoDispatch: true);
-            SetStatus($"Requested {carNameCopy} to come to {station.Name}.");
+            SetSaved($"summoned={carNameCopy}, to={station.Name}");
           }
         }));
       }
