@@ -25,7 +25,8 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
     public static float OutputRateDefault = 10f;
     public static float FuelCapacityDefault = 100f;
     public static float FuelEfficiencyDefault = 1f;
-    public static float FuelConsumptionRateDefault = 1f;
+    // max fuel burned per second (0.2 = 1 fuel per 5 seconds).
+    public static float FuelConsumptionRateDefault = 0.1f;
     public static float FuelEnergyYieldDefault = 10f;
     private static readonly float MaxOutputEnergy = 100f;
 
@@ -65,7 +66,8 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
     public void OnPropertiesUpdate()
     {
       FuelEfficiency = GetFuelEfficiency(fuelType);
-      FuelConsumptionRate = MathX.Max(0f, FuelConsumptionRate);
+      // always refresh from the (config-driven) default so instances created before config load don't keep a stale fast burn rate.
+      FuelConsumptionRate = MathX.Max(0f, FuelConsumptionRateDefault);
       OutputRate = MathX.Max(0f, OutputRateDefault);
       FuelCapacity = FuelCapacityDefault;
     }
