@@ -39,6 +39,7 @@ public class LogisticsUIPanel : MonoBehaviour
   private LogisticsCrateSettings _workingSettings = new();
 
   private string _searchQuery = string.Empty;
+  private bool _showAllInventoryItems;
   private string _selectedItemPrefab = string.Empty;
   private int _selectedItemQuantity = 50;
   private int _selectedItemReserve;
@@ -343,32 +344,152 @@ public class LogisticsUIPanel : MonoBehaviour
       CommitWorkingSettings($"Rule saved for {_selectedItemPrefab}.");
     });
 
-    // Quick-pick from player's current inventory (acts as 1-click item detector)
+    // Collect ALL unique items from player's current inventory (sorted alphabetically)
     var player = Player.m_localPlayer;
+    var uniqueInvItems = new List<CatalogItemEntry>();
     if (player != null && player.GetInventory() != null)
     {
       var invItems = player.GetInventory().GetAllItems();
       var seen = new HashSet<string>(StringComparer.Ordinal);
+      for (var i = 0; i < invItems.Count; i++)
+      {
+        var item = invItems[i];
+        var prefab = LogisticsZdoInventoryHelper.GetItemPrefabName(item);
+        if (string.IsNullOrEmpty(prefab) || !seen.Add(prefab)) continue;
+        var displayName = item.m_shared != null && !string.IsNullOrEmpty(item.m_shared.m_name)
+          ? (Localization.instance != null ? Localization.instance.Localize(item.m_shared.m_name) : item.m_shared.m_name)
+          : prefab;
+        var maxStack = item.m_shared != null ? Math.Max(1, item.m_shared.m_maxStackSize) : 50;
+        uniqueInvItems.Add(new CatalogItemEntry
+        {
+          PrefabName = prefab,
+          DisplayName = displayName,
+          MaxStackSize = maxStack
+        });
+      }
+      uniqueInvItems.Sort((a, b) => string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    // Inventory Dropdown + Collapsible "Show all inventory items" toggle
+    var invControlRow = CreateHorizontalRow(_contentRoot, 34f);
+    if (uniqueInvItems.Count > 0)
+    {
+      var dropGo = GUIManager.Instance.CreateDropDown(
+        parent: invControlRow,
+        anchorMin: new Vector2(0.5f, 0.5f),
+        anchorMax: new Vector2(0.5f, 0.5f),
+        position: Vector2.zero,
+        fontSize: 14,
+        width: 420f,
+        height: 32f);
+      var dropLe = dropGo.GetComponent<LayoutElement>() ?? dropGo.AddComponent<LayoutElement>();
+      dropLe.flexibleWidth = 1f;
+      dropLe.preferredHeight = 32f;
+
+      var dropdown = dropGo.GetComponent<Dropdown>();
+      if (dropdown != null)
+      {
+        var options = new List<string>(uniqueInvItems.Count + 1)
+        {
+          $"Select from Inventory ({uniqueInvItems.Count} items)..."
+        };
+        var selectedIdx = 0;
+        for (var i = 0; i < uniqueInvItems.Count; i++)
+        {
+          var entry = uniqueInvItems[i];
+          options.Add($"{entry.DisplayName} ({entry.PrefabName})");
+          if (string.Equals(entry.PrefabName, _selectedItemPrefab, StringComparison.Ordinal))
+          {
+            selectedIdx = i + 1;
+          }
+        }
+        dropdown.ClearOptions();
+        dropdown.AddOptions(options);
+        dropdown.SetValueWithoutNotify(selectedIdx);
+        dropdown.onValueChanged.AddListener(idx =>
+        {
+          if (idx <= 0 || idx > uniqueInvItems.Count) return;
+          var chosen = uniqueInvItems[idx - 1];
+          _selectedItemPrefab = chosen.PrefabName;
+          _selectedItemQuantity = chosen.MaxStackSize;
+          _needsRebuild = true;
+        });
+      }
+
+      var toggleLabel = _showAllInventoryItems
+        ? "Hide Inventory Items"
+        : $"Show All Inventory Items ({uniqueInvItems.Count})";
+      CreateButton(invControlRow, toggleLabel, () =>
+      {
+        _showAllInventoryItems = !_showAllInventoryItems;
+        _needsRebuild = true;
+      });
+    }
+    else
+    {
+      CreateLabel(invControlRow, "Inventory is empty — use Search Items below.", 13, TextAnchor.MiddleLeft, Color.gray, bold: false);
+    }
+
+    // Collapsible bounded scrollable inventory grid (hidden by default, capped height so it never exceeds panel)
+    if (_showAllInventoryItems && uniqueInvItems.Count > 0)
+    {
+      var invScrollGo = new GameObject("InventoryScrollView", typeof(RectTransform), typeof(ScrollRect), typeof(Image), typeof(LayoutElement));
+      invScrollGo.transform.SetParent(_contentRoot, false);
+      var invScrollLe = invScrollGo.GetComponent<LayoutElement>();
+      invScrollLe.preferredHeight = 160f;
+      invScrollLe.minHeight = 90f;
+      invScrollGo.GetComponent<Image>().color = new Color(0.06f, 0.06f, 0.08f, 0.92f);
+
+      var invViewport = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
+      invViewport.transform.SetParent(invScrollGo.transform, false);
+      var invVpRect = invViewport.GetComponent<RectTransform>();
+      invVpRect.anchorMin = Vector2.zero;
+      invVpRect.anchorMax = Vector2.one;
+      invVpRect.offsetMin = new Vector2(6f, 6f);
+      invVpRect.offsetMax = new Vector2(-6f, -6f);
+
+      var invContent = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+      invContent.transform.SetParent(invViewport.transform, false);
+      var invContentRect = invContent.GetComponent<RectTransform>();
+      invContentRect.anchorMin = new Vector2(0f, 1f);
+      invContentRect.anchorMax = new Vector2(1f, 1f);
+      invContentRect.pivot = new Vector2(0.5f, 1f);
+      invContentRect.offsetMin = Vector2.zero;
+      invContentRect.offsetMax = Vector2.zero;
+
+      var invContentLayout = invContent.GetComponent<VerticalLayoutGroup>();
+      invContentLayout.spacing = 6f;
+      invContentLayout.childControlWidth = true;
+      invContentLayout.childControlHeight = true;
+      invContentLayout.childForceExpandWidth = true;
+      invContentLayout.childForceExpandHeight = false;
+
+      var invFitter = invContent.GetComponent<ContentSizeFitter>();
+      invFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+      var invScrollRect = invScrollGo.GetComponent<ScrollRect>();
+      invScrollRect.viewport = invVpRect;
+      invScrollRect.content = invContentRect;
+      invScrollRect.horizontal = false;
+      invScrollRect.vertical = true;
+      invScrollRect.movementType = ScrollRect.MovementType.Clamped;
+      invScrollRect.scrollSensitivity = 28f;
+
       Transform? currentRow = null;
       var colCount = 0;
-
-      for (var i = 0; i < invItems.Count && seen.Count < 8; i++)
+      for (var i = 0; i < uniqueInvItems.Count; i++)
       {
-        var prefab = LogisticsZdoInventoryHelper.GetItemPrefabName(invItems[i]);
-        if (string.IsNullOrEmpty(prefab) || !seen.Add(prefab)) continue;
-
         if (currentRow == null || colCount >= 4)
         {
-          currentRow = CreateHorizontalRow(_contentRoot, 30f);
+          currentRow = CreateHorizontalRow(invContent.transform, 30f);
           colCount = 0;
         }
 
-        var capturedPrefab = prefab;
-        var maxStack = invItems[i].m_shared != null ? Math.Max(1, invItems[i].m_shared.m_maxStackSize) : 50;
-        CreateButton(currentRow, $"[Inv] {capturedPrefab}", () =>
+        var entry = uniqueInvItems[i];
+        CreateButton(currentRow, entry.PrefabName, () =>
         {
-          _selectedItemPrefab = capturedPrefab;
-          _selectedItemQuantity = maxStack;
+          _selectedItemPrefab = entry.PrefabName;
+          _selectedItemQuantity = entry.MaxStackSize;
           _needsRebuild = true;
         });
         colCount++;

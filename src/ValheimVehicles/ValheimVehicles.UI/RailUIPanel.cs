@@ -26,11 +26,19 @@ public class RailUIPanel : MonoBehaviour
     Pole
   }
 
+  private enum StationTab
+  {
+    Overview = 0,
+    Vehicles = 1,
+    Schedules = 2,
+    Routes = 3,
+    RailIds = 4
+  }
+
   private enum CarTab
   {
     Travel = 0,
-    Schedule = 1,
-    Options = 2
+    Options = 1
   }
 
   private enum PoleTab
@@ -43,8 +51,10 @@ public class RailUIPanel : MonoBehaviour
   private bool _needsRebuild;
   private int _lastRenderedVersion = -1;
   private PanelMode _mode = PanelMode.Station;
+  private StationTab _activeStationTab = StationTab.Overview;
   private CarTab _activeCarTab = CarTab.Travel;
   private PoleTab _activePoleTab = PoleTab.AssignRailId;
+  private string _selectedScheduleCarId = string.Empty;
   private string _scheduleItemInput = "Wood";
   private int _scheduleThresholdInput = 10;
   private float _scheduleDurationInput = 30f;
@@ -67,6 +77,7 @@ public class RailUIPanel : MonoBehaviour
 
   private GameObject? _canvasRoot;
   private GameObject? _panelRoot;
+  private Transform? _tabBarRoot;
   private ScrollRect? _scrollRect;
   private RectTransform? _contentRect;
   private Transform? _contentRoot;
@@ -321,6 +332,19 @@ public class RailUIPanel : MonoBehaviour
 
     _titleText = CreateLabel(_panelRoot.transform, "Eitr Rail Network", 24, TextAnchor.MiddleCenter, GUIManager.Instance.ValheimOrange, bold: true);
 
+    // Pinned top tab bar (outside the ScrollView so tabs are always accessible)
+    var tabBarGo = new GameObject("TabBar", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+    tabBarGo.transform.SetParent(_panelRoot.transform, false);
+    var tabHl = tabBarGo.GetComponent<HorizontalLayoutGroup>();
+    tabHl.spacing = 6f;
+    tabHl.childControlWidth = true;
+    tabHl.childControlHeight = true;
+    tabHl.childForceExpandWidth = true;
+    tabHl.childForceExpandHeight = true;
+    var tabLe = tabBarGo.GetComponent<LayoutElement>();
+    tabLe.preferredHeight = 42f;
+    _tabBarRoot = tabBarGo.transform;
+
     // ScrollView container with high-contrast dark charcoal backdrop
     var scrollGo = new GameObject("ScrollView", typeof(RectTransform), typeof(ScrollRect), typeof(Image));
     scrollGo.transform.SetParent(_panelRoot.transform, false);
@@ -385,6 +409,16 @@ public class RailUIPanel : MonoBehaviour
 
     var savedScrollPos = _scrollRect != null ? _scrollRect.verticalNormalizedPosition : 1f;
 
+    if (_tabBarRoot != null)
+    {
+      for (var i = _tabBarRoot.childCount - 1; i >= 0; i--)
+      {
+        var child = _tabBarRoot.GetChild(i);
+        child.SetParent(null, false);
+        Destroy(child.gameObject);
+      }
+    }
+
     for (var i = _contentRoot.childCount - 1; i >= 0; i--)
     {
       var child = _contentRoot.GetChild(i);
@@ -401,7 +435,7 @@ public class RailUIPanel : MonoBehaviour
       {
         PanelMode.Station => "Eitr Rail Station",
         PanelMode.Pole => "Eitr Rail Guide Pole",
-        _ => "Eitr Rail Controller"
+        _ => "Rail Vehicle Controller"
       };
     }
 
@@ -463,6 +497,29 @@ public class RailUIPanel : MonoBehaviour
       return;
     }
 
+    if (_tabBarRoot != null)
+    {
+      RegisterFocusable(CreateTabButton(_tabBarRoot, "Overview", _activeStationTab == StationTab.Overview, () => SwitchStationTab(StationTab.Overview)));
+      RegisterFocusable(CreateTabButton(_tabBarRoot, "Vehicles", _activeStationTab == StationTab.Vehicles, () => SwitchStationTab(StationTab.Vehicles)));
+      RegisterFocusable(CreateTabButton(_tabBarRoot, "Schedules", _activeStationTab == StationTab.Schedules, () => SwitchStationTab(StationTab.Schedules)));
+      RegisterFocusable(CreateTabButton(_tabBarRoot, "Routes", _activeStationTab == StationTab.Routes, () => SwitchStationTab(StationTab.Routes)));
+      RegisterFocusable(CreateTabButton(_tabBarRoot, "Rail IDs", _activeStationTab == StationTab.RailIds, () => SwitchStationTab(StationTab.RailIds)));
+    }
+
+    if (_activeStationTab == StationTab.Schedules)
+    {
+      BuildStationSchedulesTab(controller, station);
+      return;
+    }
+
+    if (_activeStationTab == StationTab.RailIds)
+    {
+      BuildRailIdTableWidget(controller, station.Position, activePoleId: null, currentRailId: string.Empty);
+      return;
+    }
+
+    if (_activeStationTab == StationTab.Overview)
+    {
     CreateLabel(_contentRoot, $"Station: {station.Name} ({station.StationId})", 15, TextAnchor.MiddleLeft, Color.white);
     CreateLabel(_contentRoot, string.IsNullOrEmpty(station.PowerNetworkId)
       ? "Eitr Power Network: Not Connected"
@@ -516,7 +573,11 @@ public class RailUIPanel : MonoBehaviour
         }
       }
     }));
+    return;
+    }
 
+    if (_activeStationTab == StationTab.Vehicles)
+    {
     // Connected Rail Vehicles: status, live ETA when moving, and Bring Here (Eitr) only when not already at this station
     CreateLabel(_contentRoot, "Rail Vehicles on Connected Network:", 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
     var connectedCars = controller.Simulation.GetConnectedCarsForStation(station.StationId);
@@ -601,7 +662,10 @@ public class RailUIPanel : MonoBehaviour
         }));
       }
     }
+    return;
+    }
 
+    // StationTab.Routes
     CreateLabel(_contentRoot, "Station Routes (Inbound / Outbound / Bi-Directional):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
     var stationRoutes = controller.Simulation.BuildStationRoutesTable(station.StationId);
     if (stationRoutes.Count == 0)
@@ -801,8 +865,56 @@ public class RailUIPanel : MonoBehaviour
       }));
     }
 
-    // Shared Rail ID Table widget on Rail Stations as well as Rail Guide Poles (Extenders)
-    BuildRailIdTableWidget(controller, station.Position, activePoleId: null, currentRailId: string.Empty);
+  }
+
+  private void SwitchStationTab(StationTab tab)
+  {
+    _activeStationTab = tab;
+    RebuildContent(resetScroll: true);
+  }
+
+  private void BuildStationSchedulesTab(RailNetworkController controller, RailStationData station)
+  {
+    if (_contentRoot == null) return;
+    var connectedCars = controller.Simulation.GetConnectedCarsForStation(station.StationId);
+    if (connectedCars.Count == 0)
+    {
+      CreateLabel(_contentRoot, "No rail vehicles found on this connected network.", 15, TextAnchor.MiddleLeft, Color.yellow);
+      CreateLabel(_contentRoot, "Create a Rail Vehicle in the Overview tab or connect a line to a station with a vehicle.", 14, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.8f, 1f));
+      return;
+    }
+
+    RailCarState? selectedCar = null;
+    for (var i = 0; i < connectedCars.Count; i++)
+    {
+      if (string.Equals(connectedCars[i].CarId, _selectedScheduleCarId, StringComparison.Ordinal))
+      {
+        selectedCar = connectedCars[i];
+        break;
+      }
+    }
+
+    if (selectedCar == null)
+    {
+      selectedCar = connectedCars[0];
+      _selectedScheduleCarId = selectedCar.CarId;
+    }
+
+    CreateLabel(_contentRoot, "Select Rail Vehicle to Schedule:", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+    var pickerRow = CreateRow(_contentRoot);
+    for (var i = 0; i < connectedCars.Count; i++)
+    {
+      var c = connectedCars[i];
+      var isSelected = string.Equals(c.CarId, selectedCar.CarId, StringComparison.Ordinal);
+      var cId = c.CarId;
+      RegisterFocusable(CreateTabButton(pickerRow, c.Name, isSelected, () =>
+      {
+        _selectedScheduleCarId = cId;
+        RebuildContent(resetScroll: false);
+      }));
+    }
+
+    BuildCarScheduleEditor(controller, selectedCar);
   }
 
   private void BuildPoleContent(RailNetworkController controller)
@@ -824,17 +936,19 @@ public class RailUIPanel : MonoBehaviour
       }
     }
 
-    var tabRow = CreateRow(_contentRoot);
-    RegisterFocusable(CreateTabButton(tabRow, "Assign Rail ID", _activePoleTab == PoleTab.AssignRailId, () =>
+    if (_tabBarRoot != null)
     {
-      _activePoleTab = PoleTab.AssignRailId;
-      _needsRebuild = true;
-    }));
-    RegisterFocusable(CreateTabButton(tabRow, "Pole Info", _activePoleTab == PoleTab.Info, () =>
-    {
-      _activePoleTab = PoleTab.Info;
-      _needsRebuild = true;
-    }));
+      RegisterFocusable(CreateTabButton(_tabBarRoot, "Assign Rail ID", _activePoleTab == PoleTab.AssignRailId, () =>
+      {
+        _activePoleTab = PoleTab.AssignRailId;
+        RebuildContent(resetScroll: true);
+      }));
+      RegisterFocusable(CreateTabButton(_tabBarRoot, "Pole Info", _activePoleTab == PoleTab.Info, () =>
+      {
+        _activePoleTab = PoleTab.Info;
+        RebuildContent(resetScroll: true);
+      }));
+    }
 
     if (_activePoleTab == PoleTab.Info)
     {
@@ -1011,28 +1125,19 @@ public class RailUIPanel : MonoBehaviour
       : $"Eitr: {car.OnboardEitr:F1}/{car.OnboardEitrCapacity:F0}";
     CreateLabel(_contentRoot, $"Wood Fuel: {car.LocalWoodFuel:F1}/{car.LocalWoodCapacity:F0}  |  {eitrDisplay}", 14, TextAnchor.MiddleLeft, Color.white);
 
-    // Tab bar for Rail Controller
-    var carTabRow = CreateRow(_contentRoot);
-    RegisterFocusable(CreateTabButton(carTabRow, "Travel", _activeCarTab == CarTab.Travel, () =>
+    // Pinned tab bar for Rail Vehicle Controller
+    if (_tabBarRoot != null)
     {
-      _activeCarTab = CarTab.Travel;
-      _needsRebuild = true;
-    }));
-    RegisterFocusable(CreateTabButton(carTabRow, "Schedule", _activeCarTab == CarTab.Schedule, () =>
-    {
-      _activeCarTab = CarTab.Schedule;
-      _needsRebuild = true;
-    }));
-    RegisterFocusable(CreateTabButton(carTabRow, "Options", _activeCarTab == CarTab.Options, () =>
-    {
-      _activeCarTab = CarTab.Options;
-      _needsRebuild = true;
-    }));
-
-    if (_activeCarTab == CarTab.Schedule)
-    {
-      BuildCarScheduleTab(controller, car);
-      return;
+      RegisterFocusable(CreateTabButton(_tabBarRoot, "Travel", _activeCarTab == CarTab.Travel, () =>
+      {
+        _activeCarTab = CarTab.Travel;
+        RebuildContent(resetScroll: true);
+      }));
+      RegisterFocusable(CreateTabButton(_tabBarRoot, "Options", _activeCarTab == CarTab.Options, () =>
+      {
+        _activeCarTab = CarTab.Options;
+        RebuildContent(resetScroll: true);
+      }));
     }
 
     if (_activeCarTab == CarTab.Options)
@@ -1137,6 +1242,20 @@ public class RailUIPanel : MonoBehaviour
       SetStatus("Continue requested.");
     }));
 
+    // Schedule status note & direct interrupt on the vehicle controller
+    var carSched = car.Schedule;
+    if (carSched != null && carSched.Enabled && !carSched.ManualOverridePaused)
+    {
+      var schedRow = CreateRow(_contentRoot);
+      CreateLabel(schedRow, $"Active Schedule: {carSched.Mode} ({carSched.LastStatusReason})", 13, TextAnchor.MiddleLeft, new Color(0.55f, 1f, 0.65f, 1f));
+      RegisterFocusable(CreateButton(schedRow, "Interrupt Schedule", () =>
+      {
+        ApplyCarScheduleEnabled(controller, car.CarId, false);
+        SetStatus("Schedule interrupted. Resume or edit at a Rail Station.");
+      }, 150f));
+    }
+    CreateLabel(_contentRoot, "Tip: Configure automated schedules at any Rail Station (Schedules tab). Manual Stop/Dispatch pauses active schedules.", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f, 1f));
+
     CreateLabel(_contentRoot, "Select Destination (Shortest-Time Route):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
     var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
     var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
@@ -1201,7 +1320,7 @@ public class RailUIPanel : MonoBehaviour
     }
   }
 
-  private void BuildCarScheduleTab(RailNetworkController controller, RailCarState car)
+  private void BuildCarScheduleEditor(RailNetworkController controller, RailCarState car)
   {
     if (_contentRoot == null) return;
     var schedule = car.Schedule ?? new RailPlatformSchedule();
