@@ -16,6 +16,7 @@ public class RailCarMovementDriver : MonoBehaviour
 {
   public const string ZdoKeyCarId = "VV_RailCarId";
   public const string ZdoKeyHeightOffset = "VV_RailHeightOffset";
+  public const string ZdoKeyStationDockOffset = "VV_RailCarDockOffset";
   public const string ZdoKeyYawSmoothing = "VV_RailYawSmoothing";
   public const string ZdoKeyAlignMode = "VV_RailAlignMode";
   private float _lastSavedYawSmoothing = float.NaN;
@@ -30,6 +31,7 @@ public class RailCarMovementDriver : MonoBehaviour
   private VehicleMovementController? _movementController;
   private string _carId = string.Empty;
   private float _lastSavedHeightOffset = float.NaN;
+  private Vector3 _lastSavedStationDockOffset = new(float.NaN, float.NaN, float.NaN);
   private bool _lastSavedUseMinHeight;
   private float _lastSavedMinHeight = float.NaN;
   private bool? _lastSavedDisableDamageColliders;
@@ -74,6 +76,7 @@ public class RailCarMovementDriver : MonoBehaviour
     var defaultHeightOffset = RailConfig.DefaultHeightOffset?.Value ?? 0f;
     var defaultDisableDamage = RailConfig.DisableDamageCollidersByDefault?.Value ?? true;
     var zdoHeightOffset = zdo.GetFloat(ZdoKeyHeightOffset, defaultHeightOffset);
+    var zdoStationDockOffset = zdo.GetVec3(ZdoKeyStationDockOffset, Vector3.zero);
     var zdoYawSmoothing = zdo.GetFloat(ZdoKeyYawSmoothing, RailConfig.YawSmoothingSeconds?.Value ?? 0.5f);
     var zdoAlignMode = (RailVerticalAlignMode)zdo.GetInt(ZdoKeyAlignMode, (int)(RailConfig.VerticalAlignMode?.Value ?? RailVerticalAlignMode.Bottom));
     var zdoUseMinHeight = zdo.GetBool(ZdoKeyUseMinHeight, false);
@@ -94,6 +97,7 @@ public class RailCarMovementDriver : MonoBehaviour
         LocalWoodCapacity = RailConfig.LocalWoodCapacity?.Value ?? 200f,
         OnboardEitrCapacity = RailConfig.OnboardEitrCapacity?.Value ?? 500f,
         HeightOffset = zdoHeightOffset,
+        StationDockOffset = zdoStationDockOffset,
         YawSmoothingSeconds = zdoYawSmoothing,
         VerticalAlignMode = zdoAlignMode,
         UseMinHeight = zdoUseMinHeight,
@@ -180,24 +184,34 @@ public class RailCarMovementDriver : MonoBehaviour
   private static readonly List<RailCarProximitySnapshot> ProximityScratch = new();
   private VehiclePiecesController? _piecesController;
 
+  private VehiclePiecesController? ResolvePiecesController()
+  {
+    if (_piecesController != null) return _piecesController;
+    if (_movementController == null) _movementController = GetComponent<VehicleMovementController>();
+    if (_movementController != null && _movementController.PiecesController != null)
+    {
+      _piecesController = _movementController.PiecesController;
+      return _piecesController;
+    }
+    _piecesController = GetComponentInChildren<VehiclePiecesController>();
+    return _piecesController;
+  }
+
   private void OnEnable()
   {
     if (!ActiveDrivers.Contains(this))
     {
       ActiveDrivers.Add(this);
     }
-    if (_piecesController == null)
-    {
-      _piecesController = GetComponentInChildren<VehiclePiecesController>();
-    }
+    ResolvePiecesController();
   }
 
   private void SyncConvexHullBoundsToCar(RailCarState car, RailNetworkController controller)
   {
-    if (_piecesController == null) _piecesController = GetComponentInChildren<VehiclePiecesController>();
-    if (_piecesController == null) return;
+    var piecesController = ResolvePiecesController();
+    if (piecesController == null) return;
 
-    var bounds = _piecesController.GetVehicleBounds();
+    var bounds = piecesController.GetVehicleBounds();
     if (bounds.size.sqrMagnitude <= 0.01f) return;
 
     var w = Mathf.Max(1f, bounds.size.x);
@@ -257,6 +271,7 @@ public class RailCarMovementDriver : MonoBehaviour
     // Apply upward-only dock stacking & world-space proximity avoidance so vehicles never overlap
     // each other or clip downward into docks, terrain, or water.
     var targetPos = output.Position;
+    var dockStackPadding = RailPassingResolver.DefaultDockStackPadding;
     var extraVerticalOffset = 0f;
     if (car.Status == RailCarStatus.Docked && !string.IsNullOrEmpty(car.CurrentStationId))
     {
@@ -265,7 +280,7 @@ public class RailCarMovementDriver : MonoBehaviour
         car.CarBoundsHeight,
         car.CurrentStationId,
         controller.Simulation.Cars.Values,
-        clearance);
+        dockStackPadding);
     }
 
     ProximityScratch.Clear();
@@ -284,6 +299,7 @@ public class RailCarMovementDriver : MonoBehaviour
       });
     }
 
+    var proximityClearance = car.Status == RailCarStatus.Docked ? dockStackPadding : clearance;
     var proximityOffset = RailPassingResolver.ComputeWorldProximityVerticalOffset(
       car.CarId,
       targetPos,
@@ -291,7 +307,7 @@ public class RailCarMovementDriver : MonoBehaviour
       car.Status == RailCarStatus.Moving,
       ProximityScratch,
       encounterDist,
-      clearance);
+      proximityClearance);
     extraVerticalOffset = Mathf.Max(extraVerticalOffset, proximityOffset);
     if (extraVerticalOffset > 0f)
     {
@@ -384,6 +400,8 @@ public class RailCarMovementDriver : MonoBehaviour
 
     var changed = float.IsNaN(_lastSavedHeightOffset) ||
                   Mathf.Abs(_lastSavedHeightOffset - car.HeightOffset) > 0.001f ||
+                  float.IsNaN(_lastSavedStationDockOffset.x) ||
+                  (_lastSavedStationDockOffset - car.StationDockOffset).sqrMagnitude > 0.0001f ||
                   _lastSavedUseMinHeight != car.UseMinHeight ||
                   float.IsNaN(_lastSavedMinHeight) ||
                   Mathf.Abs(_lastSavedMinHeight - car.MinHeight) > 0.001f ||
@@ -398,6 +416,7 @@ public class RailCarMovementDriver : MonoBehaviour
     if (zdo == null) return;
 
     zdo.Set(ZdoKeyHeightOffset, car.HeightOffset);
+    zdo.Set(ZdoKeyStationDockOffset, car.StationDockOffset);
     zdo.Set(ZdoKeyUseMinHeight, car.UseMinHeight);
     zdo.Set(ZdoKeyMinHeight, car.MinHeight);
     zdo.Set(ZdoKeyDisableDamageColliders, car.DisableDamageColliders);
@@ -407,6 +426,7 @@ public class RailCarMovementDriver : MonoBehaviour
     _lastSavedAlignMode = (int)car.VerticalAlignMode;
 
     _lastSavedHeightOffset = car.HeightOffset;
+    _lastSavedStationDockOffset = car.StationDockOffset;
     _lastSavedUseMinHeight = car.UseMinHeight;
     _lastSavedMinHeight = car.MinHeight;
     _lastSavedDisableDamageColliders = car.DisableDamageColliders;

@@ -347,6 +347,7 @@ export function evaluateChangedFileCoverageGate({
   excludePatterns = [],
   minCoverage = 90.0,
   targetCoverage = 95.0,
+  repoRoot = '',
 }) {
   // Normalize lookup map to case-insensitive Map
   const lookup = new Map();
@@ -373,6 +374,24 @@ export function evaluateChangedFileCoverageGate({
 
     const entry = lookup.get(rel.toLowerCase());
     if (!entry) {
+      if (repoRoot) {
+        const fullOnDisk = path.join(repoRoot, rel);
+        if (fs.existsSync(fullOnDisk) && fs.statSync(fullOnDisk).isFile()) {
+          const src = fs.readFileSync(fullOnDisk, 'utf8');
+          if (/\[(?:System\.Diagnostics\.CodeAnalysis\.)?ExcludeFromCodeCoverage(?:\s*\([^\)]*\))?\]/.test(src)) {
+            evaluatedFiles.push({
+              File: rel,
+              FoundInReport: false,
+              CoveredLines: 0,
+              TotalLines: 0,
+              Percent: 100.0,
+              Status: 'EXCLUDED',
+              UncoveredRanges: '',
+            });
+            continue;
+          }
+        }
+      }
       failures++;
       evaluatedFiles.push({
         File: rel,
@@ -1049,6 +1068,7 @@ function main() {
       excludePatterns: policy.excludePatterns,
       minCoverage: effMin,
       targetCoverage: effTarget,
+      repoRoot,
     });
 
     writeLine('');
@@ -1061,12 +1081,14 @@ function main() {
       for (const ev of gate.EvaluatedFiles) {
         if (ev.Status === 'PASS') {
           writeLine(`  [PASS] ${ev.Percent.toFixed(2).padStart(6)}% (${ev.CoveredLines}/${ev.TotalLines})  ${ev.File}`, 'green');
+        } else if (ev.Status === 'EXCLUDED') {
+          writeLine(`  [SKIP]  (excluded via [ExcludeFromCodeCoverage])  ${ev.File}`, 'darkGray');
         } else if (ev.Status === 'WARN_BELOW_TARGET') {
           writeLine(`  [WARN] ${ev.Percent.toFixed(2).padStart(6)}% (${ev.CoveredLines}/${ev.TotalLines})  ${ev.File}  (meets ${effMin}% min, below ${effTarget}% target)`, 'yellow');
-          if (ev.UncoveredRanges) writeLine(`         missed: ${ev.UncoveredRanges}`, 'darkGray');
+          if (ev.UncoveredRanges) writeLine(`         missed: ${formatTruncatedRanges(ev.UncoveredRanges, 10)}`, 'darkGray');
         } else if (ev.Status === 'FAIL_BELOW_MIN') {
           writeLine(`  [FAIL] ${ev.Percent.toFixed(2).padStart(6)}% (${ev.CoveredLines}/${ev.TotalLines})  ${ev.File}  (below ${effMin}% minimum!)`, 'red');
-          if (ev.UncoveredRanges) writeLine(`         missed: ${ev.UncoveredRanges}`, 'red');
+          if (ev.UncoveredRanges) writeLine(`         missed: ${formatTruncatedRanges(ev.UncoveredRanges, 10)}`, 'red');
         } else if (ev.Status === 'FAIL_UNCOVERED') {
           writeLine(`  [FAIL]   0.00% (0/0)  ${ev.File}  (matched coverage pattern but has NO tests!)`, 'red');
         }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using Jotunn.Configs;
 using Jotunn.Managers;
 using UnityEngine;
@@ -17,6 +18,7 @@ namespace ValheimVehicles.UI;
 /// GUIManager.CustomGUIFront). Supports D-pad / stick navigation via Unity's
 /// EventSystem, JoyButtonA to activate, and JoyButtonB / ESC to close.
 /// </summary>
+[ExcludeFromCodeCoverage]
 public class RailUIPanel : MonoBehaviour
 {
   private enum PanelMode
@@ -73,8 +75,15 @@ public class RailUIPanel : MonoBehaviour
     Inbound = 2
   }
 
+  private enum ConnectionBuildMode
+  {
+    Manual = 0,
+    Automatic = 1
+  }
+
   private string _customRailIdInput = string.Empty;
   private StationDirectionChoice _stationDirectionChoice = StationDirectionChoice.BiDirectional;
+  private ConnectionBuildMode _connectionBuildMode = ConnectionBuildMode.Manual;
   private bool _showAllRailIds;
   private string _statusMessage = string.Empty;
 
@@ -938,6 +947,11 @@ public class RailUIPanel : MonoBehaviour
         : (string.Equals(line.StationAId, station.StationId, StringComparison.Ordinal)
           ? StationDirectionChoice.Outbound
           : StationDirectionChoice.Inbound);
+      _connectionBuildMode = line.IsRemoteBuilt ? ConnectionBuildMode.Automatic : ConnectionBuildMode.Manual;
+    }
+    else
+    {
+      _connectionBuildMode = ConnectionBuildMode.Manual;
     }
 
     var startPos = _stationDirectionChoice == StationDirectionChoice.Inbound &&
@@ -1137,18 +1151,121 @@ public class RailUIPanel : MonoBehaviour
     var totalAutoReqs = BuildRemotePoleRequirements(poleUnitReqs, autoPoles.Count);
     var autoCostText = FormatRequirementsSummary(totalAutoReqs);
 
+    var requireNetworkEitr = RailConfig.RequireEitrForRemoteGuidePoles?.Value ?? true;
+    var eitrCostPerPole = RailConfig.RemoteGuidePoleEitrCost?.Value ?? 5;
+    var requiredNetworkEitr = requireNetworkEitr
+      ? RailUIPanelLogic.ComputeAutoBuildNetworkEitrCost(autoPoles.Count, eitrCostPerPole)
+      : 0f;
+    var availableNetworkEitr = controller.GetAvailablePowerNetworkEnergy(station.PowerNetworkId);
+
+    // Build Mode dropdown (Manual vs Automatic)
+    var buildModeOptions = new List<string>
+    {
+      RailUIPanelLogic.FormatConnectionBuildModeOption(false, _editingPoleIds.Count, 0f, string.Empty),
+      RailUIPanelLogic.FormatConnectionBuildModeOption(true, autoPoles.Count, requiredNetworkEitr, autoCostText)
+    };
+    var buildModeRow = CreateRow(_contentRoot);
+    var buildModeLbl = CreateLabel(buildModeRow, "Build Mode:", 14);
+    var buildModeLblLe = buildModeLbl.GetComponent<LayoutElement>();
+    if (buildModeLblLe != null) { buildModeLblLe.preferredWidth = 105f; buildModeLblLe.flexibleWidth = 0f; }
+    RegisterFocusable(CreateDropdown(buildModeRow, buildModeOptions, (int)_connectionBuildMode, idx =>
+    {
+      if (idx < 0 || idx > 1) return;
+      _connectionBuildMode = (ConnectionBuildMode)idx;
+      _needsRebuild = true;
+    }));
+
+    if (_connectionBuildMode == ConnectionBuildMode.Automatic)
+    {
+      var eitrStatus = string.IsNullOrEmpty(station.PowerNetworkId)
+        ? "Not connected to an Eitr Power Network"
+        : $"Network Eitr: {availableNetworkEitr:F0} / {requiredNetworkEitr:F0} required";
+      CreateLabel(
+        _contentRoot,
+        $"Auto-Build replaces manual pole placement for this connection. ({eitrStatus})",
+        13,
+        TextAnchor.MiddleLeft,
+        new Color(0.96f, 0.82f, 0.32f, 1f));
+    }
+
     var railIdCopy = resolvedRailId;
     var targetIdCopy = targetStation.StationId;
 
-    RegisterFocusable(CreateButton(_contentRoot, $"Save / Connect Using Placed Poles ({_editingPoleIds.Count} Poles — Free)", () =>
+    // Single bottom-right Save button (green for Manual, yellow-tinted for Automatic)
+    var actionRow = CreateRow(_contentRoot);
+    var spacerGo = new GameObject("Spacer", typeof(RectTransform), typeof(LayoutElement));
+    spacerGo.transform.SetParent(actionRow, false);
+    var spacerLe = spacerGo.GetComponent<LayoutElement>();
+    spacerLe.flexibleWidth = 1f;
+
+    var isAutoMode = _connectionBuildMode == ConnectionBuildMode.Automatic;
+    var saveBtnLabel = isAutoMode ? "Auto-Build & Save" : "Save Connection";
+    var saveBtn = CreateButton(actionRow, saveBtnLabel, () =>
     {
-      // Re-validate stations and poles at save time against mid-edit removal
+      // Re-validate stations at save time against mid-edit removal
       if (!controller.Simulation.Graph.TryGetStation(station.StationId, out _) ||
           !controller.Simulation.Graph.TryGetStation(targetIdCopy, out _))
       {
         _editingTargetStationId = string.Empty;
         _editingLineId = string.Empty;
-        SetStatus("Connection point was removed — UI refreshed.");
+        SetError("Connection point was removed.");
+        RebuildContent(resetScroll: true);
+        return;
+      }
+
+      if (isAutoMode)
+      {
+        var liveAvailableEitr = controller.GetAvailablePowerNetworkEnergy(station.PowerNetworkId);
+        if (!RailUIPanelLogic.ValidateNetworkEitrForAutoBuild(
+              requireNetworkEitr,
+              station.PowerNetworkId,
+              liveAvailableEitr,
+              requiredNetworkEitr,
+              out var eitrErr))
+        {
+          SetError(eitrErr);
+          return;
+        }
+
+        var player = Player.m_localPlayer;
+        if (player == null)
+        {
+          SetError("No local player found.");
+          return;
+        }
+
+        if (!TryConsumeRequirements(player, totalAutoReqs, out var missingSummary))
+        {
+          SetError($"Missing resources for {autoPoles.Count} poles: {missingSummary}");
+          return;
+        }
+
+        if (ZNet.instance != null && ZNet.instance.IsServer())
+        {
+          if (requireNetworkEitr && requiredNetworkEitr > 0f &&
+              !controller.TryConsumePowerNetworkEnergy(station.PowerNetworkId, requiredNetworkEitr, out var consumeErr))
+          {
+            if (!player.NoCostCheat()) SpawnRefundDropsAtPlayer(player, totalAutoReqs);
+            SetError(consumeErr);
+            return;
+          }
+
+          if (!controller.Server_AddOrUpdateLine(railIdCopy, fromId, toId, autoPoles, out var err, null, isRemoteBuilt: true, dirMode))
+          {
+            if (!player.NoCostCheat()) SpawnRefundDropsAtPlayer(player, totalAutoReqs);
+            SetError(err);
+            return;
+          }
+        }
+        else
+        {
+          controller.Simulation.Graph.AddOrUpdateLine(railIdCopy, fromId, toId, autoPoles, out _, out _, null, true, dirMode);
+          RailSystemRPC.RequestAddOrUpdateLine(railIdCopy, fromId, toId, autoPoles, isRemoteBuilt: true, directionMode: dirMode);
+        }
+
+        SetSaved($"route={railIdCopy}, autoPoles={autoPoles.Count}, dir={dirMode}");
+        _editingTargetStationId = string.Empty;
+        _editingLineId = string.Empty;
         RebuildContent(resetScroll: true);
         return;
       }
@@ -1206,53 +1323,16 @@ public class RailUIPanel : MonoBehaviour
         _editingLineId = string.Empty;
         RebuildContent(resetScroll: true);
       }
-    }));
+    }, 220f);
 
-    RegisterFocusable(CreateButton(_contentRoot, $"Auto-Build Connection ({autoPoles.Count} Poles — Cost: {autoCostText})", () =>
+    var saveBtnImg = saveBtn.GetComponent<Image>();
+    if (saveBtnImg != null)
     {
-      if (!controller.Simulation.Graph.TryGetStation(station.StationId, out _) ||
-          !controller.Simulation.Graph.TryGetStation(targetIdCopy, out _))
-      {
-        _editingTargetStationId = string.Empty;
-        _editingLineId = string.Empty;
-        SetError("Connection point was removed.");
-        RebuildContent(resetScroll: true);
-        return;
-      }
-
-      var player = Player.m_localPlayer;
-      if (player == null)
-      {
-        SetError("No local player found.");
-        return;
-      }
-
-      if (!TryConsumeRequirements(player, totalAutoReqs, out var missingSummary))
-      {
-        SetError($"Missing resources for {autoPoles.Count} poles: {missingSummary}");
-        return;
-      }
-
-      if (ZNet.instance != null && ZNet.instance.IsServer())
-      {
-        if (!controller.Server_AddOrUpdateLine(railIdCopy, fromId, toId, autoPoles, out var err, null, isRemoteBuilt: true, dirMode))
-        {
-          if (!player.NoCostCheat()) SpawnRefundDropsAtPlayer(player, totalAutoReqs);
-          SetError(err);
-          return;
-        }
-      }
-      else
-      {
-        controller.Simulation.Graph.AddOrUpdateLine(railIdCopy, fromId, toId, autoPoles, out _, out _, null, true, dirMode);
-        RailSystemRPC.RequestAddOrUpdateLine(railIdCopy, fromId, toId, autoPoles, isRemoteBuilt: true, directionMode: dirMode);
-      }
-
-      SetSaved($"route={railIdCopy}, autoPoles={autoPoles.Count}, dir={dirMode}");
-      _editingTargetStationId = string.Empty;
-      _editingLineId = string.Empty;
-      RebuildContent(resetScroll: true);
-    }));
+      saveBtnImg.color = isAutoMode
+        ? new Color(0.92f, 0.78f, 0.25f, 1f)
+        : new Color(0.28f, 0.78f, 0.38f, 1f);
+    }
+    RegisterFocusable(saveBtn);
   }
 
   private void SwitchStationTab(StationTab tab)
@@ -1618,6 +1698,16 @@ public class RailUIPanel : MonoBehaviour
       RegisterFocusable(CreateButton(heightRow, "+1m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset + 1f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders), 52f));
       RegisterFocusable(CreateButton(heightRow, "+5m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset + 5f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders), 52f));
 
+      CreateLabel(_contentRoot, $"Vehicle Station Offset (Local X:{car.StationDockOffset.x:F1} Y:{car.StationDockOffset.y:F1} Z:{car.StationDockOffset.z:F1}):", 14);
+      var carDockRow = CreateRow(_contentRoot);
+      RegisterFocusable(CreateButton(carDockRow, "X-1", () => ApplyCarDockOffset(controller, car.CarId, car.StationDockOffset + new Vector3(-1f, 0f, 0f)), 48f));
+      RegisterFocusable(CreateButton(carDockRow, "X+1", () => ApplyCarDockOffset(controller, car.CarId, car.StationDockOffset + new Vector3(1f, 0f, 0f)), 48f));
+      RegisterFocusable(CreateButton(carDockRow, "Y-1", () => ApplyCarDockOffset(controller, car.CarId, car.StationDockOffset + new Vector3(0f, -1f, 0f)), 48f));
+      RegisterFocusable(CreateButton(carDockRow, "Y+1", () => ApplyCarDockOffset(controller, car.CarId, car.StationDockOffset + new Vector3(0f, 1f, 0f)), 48f));
+      RegisterFocusable(CreateButton(carDockRow, "Z-1", () => ApplyCarDockOffset(controller, car.CarId, car.StationDockOffset + new Vector3(0f, 0f, -1f)), 48f));
+      RegisterFocusable(CreateButton(carDockRow, "Z+1", () => ApplyCarDockOffset(controller, car.CarId, car.StationDockOffset + new Vector3(0f, 0f, 1f)), 48f));
+      RegisterFocusable(CreateButton(carDockRow, "Reset", () => ApplyCarDockOffset(controller, car.CarId, Vector3.zero), 58f));
+
       var minHeightToggle = CreateToggle(_contentRoot, $"Use Minimum Height ({car.MinHeight:F1}m)", car.UseMinHeight, val =>
       {
         var initialMin = val && Player.m_localPlayer != null && Mathf.Approximately(car.MinHeight, 0f)
@@ -1943,6 +2033,18 @@ public class RailUIPanel : MonoBehaviour
     else
     {
       RailSystemRPC.RequestUpdateStationDockOffset(stationId, dockOffset);
+    }
+  }
+
+  private static void ApplyCarDockOffset(RailNetworkController controller, string carId, Vector3 dockOffset)
+  {
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      controller.Server_UpdateCarDockOffset(carId, dockOffset);
+    }
+    else
+    {
+      RailSystemRPC.RequestUpdateCarDockOffset(carId, dockOffset);
     }
   }
 

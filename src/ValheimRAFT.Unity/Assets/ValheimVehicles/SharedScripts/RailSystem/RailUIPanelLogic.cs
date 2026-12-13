@@ -72,5 +72,60 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var safeItemHeight = Mathf.Max(16f, itemHeight);
       return Mathf.Clamp(Mathf.Max(1, optionCount) * safeItemHeight + 16f, 80f, 260f);
     }
+
+    public static float ComputeAutoBuildNetworkEitrCost(int autoPoleCount, int eitrCostPerPole)
+    {
+      if (autoPoleCount <= 0 || eitrCostPerPole <= 0) return 0f;
+      return autoPoleCount * (float)eitrCostPerPole;
+    }
+
+    public static bool ValidateNetworkEitrForAutoBuild(
+      bool requireEitr,
+      string? powerNetworkId,
+      float availableNetworkEitr,
+      float requiredNetworkEitr,
+      out string error)
+    {
+      if (!requireEitr || requiredNetworkEitr <= 0f)
+      {
+        error = string.Empty;
+        return true;
+      }
+
+      if (string.IsNullOrEmpty(powerNetworkId))
+      {
+        error = $"Station is not connected to an Eitr Power Network (need {requiredNetworkEitr:F0} Eitr to auto-build).";
+        return false;
+      }
+
+      var clampedAvailable = Mathf.Max(0f, availableNetworkEitr);
+      if (clampedAvailable + 0.0001f < requiredNetworkEitr)
+      {
+        error = $"Not enough Eitr on power network ({clampedAvailable:F0}/{requiredNetworkEitr:F0} Eitr required to auto-build).";
+        return false;
+      }
+
+      error = string.Empty;
+      return true;
+    }
+
+    public static string FormatConnectionBuildModeOption(
+      bool isAutomatic,
+      int poleCount,
+      float requiredNetworkEitr,
+      string resourceCostSummary)
+    {
+      if (!isAutomatic)
+      {
+        return $"Manual Connection ({poleCount} Placed Poles — Free)";
+      }
+
+      if (requiredNetworkEitr > 0f)
+      {
+        return $"Automatic Connection ({poleCount} Poles — {requiredNetworkEitr:F0} Network Eitr, {resourceCostSummary})";
+      }
+
+      return $"Automatic Connection ({poleCount} Poles — {resourceCostSummary})";
+    }
   }
 }

@@ -22,6 +22,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
   /// </summary>
   public static class RailPassingResolver
   {
+    public const float DefaultDockStackPadding = 1.5f;
     public static float ToCanonicalProgress(float progressDistance, float lineLength, RailTravelDirection direction)
     {
       var clampedLength = Mathf.Max(0f, lineLength);
@@ -100,7 +101,6 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       var safePadding = Mathf.Max(0f, clearancePadding);
-      var safeSubjectHeight = Mathf.Max(1f, subjectBoundsHeight);
       var cumulativeOffset = 0f;
 
       foreach (var other in allCars)
@@ -109,11 +109,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         if (!string.Equals(other.CurrentStationId, stationId, StringComparison.Ordinal)) continue;
         if (string.Equals(other.CarId, subjectCarId, StringComparison.Ordinal)) continue;
 
-        // Deterministic ordering: lower CarId (or empty subjectCarId for a brand-new spawn) yields upward.
+        // Deterministic ordering: lower CarId stays at dock; higher CarId (or empty subjectCarId for a brand-new spawn) yields upward.
         if (string.IsNullOrEmpty(subjectCarId) ||
             string.CompareOrdinal(subjectCarId, other.CarId) > 0)
         {
-          var stepHeight = Mathf.Max(safeSubjectHeight, Mathf.Max(1f, other.CarBoundsHeight)) + safePadding;
+          // Upper car only needs to clear the lower car's actual bounds height + padding.
+          var stepHeight = Mathf.Max(1f, other.CarBoundsHeight) + safePadding;
           cumulativeOffset += stepHeight;
         }
       }
@@ -161,7 +162,10 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
         var t = 1f - Mathf.Clamp01(horizontalDist / encounterDistance);
         var smooth = t * t * (3f - 2f * t);
-        var targetClearance = Mathf.Max(safeSubjectHeight, Mathf.Max(1f, other.CarBoundsHeight)) + safePadding;
+        var baseHeight = !subjectIsMoving && !other.IsMoving
+          ? Mathf.Max(1f, other.CarBoundsHeight)
+          : Mathf.Max(safeSubjectHeight, Mathf.Max(1f, other.CarBoundsHeight));
+        var targetClearance = baseHeight + safePadding;
         var offset = smooth * targetClearance;
         if (offset > maxOffset)
         {

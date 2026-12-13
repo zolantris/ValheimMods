@@ -62,15 +62,23 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     /// Returns the world-space docking midpoint alongside the station where a rail
     /// vehicle's center aligns for loading/unloading without overlapping the station.
     /// </summary>
-    public Vector3 GetDockWorldPosition()
+    public Vector3 GetDockWorldPosition() => GetDockWorldPosition(Vector3.zero);
+
+    /// <summary>
+    /// Returns the world-space docking position combining the station's universal
+    /// <see cref="DockOffset"/> with a per-vehicle local <paramref name="carLocalDockOffset"/>.
+    /// </summary>
+    public Vector3 GetDockWorldPosition(Vector3 carLocalDockOffset)
     {
-      var offset = RailSplineEvaluator.IsFinite(DockOffset) ? DockOffset : DefaultDockOffset;
+      var stationOffset = RailSplineEvaluator.IsFinite(DockOffset) ? DockOffset : DefaultDockOffset;
+      var extraOffset = RailSplineEvaluator.IsFinite(carLocalDockOffset) ? carLocalDockOffset : Vector3.zero;
+      var totalOffset = stationOffset + extraOffset;
       var rad = DockYawDegrees * Mathf.Deg2Rad;
       var cos = Mathf.Cos(rad);
       var sin = Mathf.Sin(rad);
-      var rotatedX = offset.x * cos + offset.z * sin;
-      var rotatedZ = -offset.x * sin + offset.z * cos;
-      return new Vector3(Position.x + rotatedX, Position.y + offset.y, Position.z + rotatedZ);
+      var rotatedX = totalOffset.x * cos + totalOffset.z * sin;
+      var rotatedZ = -totalOffset.x * sin + totalOffset.z * cos;
+      return new Vector3(Position.x + rotatedX, Position.y + totalOffset.y, Position.z + rotatedZ);
     }
   }
 
@@ -242,6 +250,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public float CarBoundsMinY = 0f;
 
     public float HeightOffset;
+    public Vector3 StationDockOffset = Vector3.zero;
     public bool UseMinHeight;
     public float MinHeight;
     public bool DisableDamageColliders = true;

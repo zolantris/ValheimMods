@@ -1,4 +1,6 @@
 using System.Collections;
+using UnityEngine;
+using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.SharedScripts;
 using Zolantris.Shared;
 namespace ValheimVehicles.RPC;
@@ -7,6 +9,7 @@ public static class PlayerEitrRPC
 {
   public static RPCEntity AddEitr_RPCInstance;
   public static RPCEntity UseEitr_RPCInstance;
+  private static float _nextGodModeNoticeTime;
 
   public static void RegisterAll()
   {
@@ -43,8 +46,7 @@ public static class PlayerEitrRPC
     // skip invoking on self.
     if (Player.m_localPlayer != null && Player.m_localPlayer.GetOwner() == playerPeerId)
     {
-      // if the player is local player, we can just use the local player's eitr.
-      Player.m_localPlayer.UseEitr(amount);
+      ApplyLocalUseEitr(Player.m_localPlayer, amount);
       return;
     }
 
@@ -52,6 +54,29 @@ public static class PlayerEitrRPC
     pkg.Write(amount);
 
     UseEitr_RPCInstance.Send(playerPeerId, pkg);
+  }
+
+  private static void ApplyLocalUseEitr(Player player, float amount)
+  {
+    if (player == null || amount <= 0f) return;
+
+    if (player.InGodMode())
+    {
+      if (PowerSystemConfig.PowerPlate_IgnoreGodModeForEitrDrain?.Value == true)
+      {
+        player.m_eitr = Mathf.Max(0f, player.m_eitr - amount);
+        return;
+      }
+
+      if (MessageHud.instance != null && Time.unscaledTime >= _nextGodModeNoticeTime)
+      {
+        _nextGodModeNoticeTime = Time.unscaledTime + 3f;
+        MessageHud.instance.ShowMessage(MessageHud.MessageType.TopLeft, "Draining free Eitr from God Mode");
+      }
+      return;
+    }
+
+    player.UseEitr(amount);
   }
 
   private static IEnumerator RPC_UseEitr(long sender, ZPackage pkg)
@@ -62,7 +87,7 @@ public static class PlayerEitrRPC
 #if DEBUG
     LoggerProvider.LogDebug($"Used Eitr for player {Player.m_localPlayer.GetPlayerName()}");
 #endif
-    Player.m_localPlayer.UseEitr(amount);
+    ApplyLocalUseEitr(Player.m_localPlayer, amount);
   }
 
   private static IEnumerator RPC_AddEitr(long sender, ZPackage pkg)

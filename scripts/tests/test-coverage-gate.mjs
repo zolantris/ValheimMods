@@ -195,6 +195,32 @@ describe('Changed-file coverage gate', () => {
     assert.equal(res.Passed, false);
     assert.equal(res.EvaluatedFiles[0].Status, 'FAIL_UNCOVERED');
   });
+
+  it('skips files marked with [ExcludeFromCodeCoverage] when uninstrumented', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'valheim-excl-test-'));
+    try {
+      const uiDir = path.join(tempDir, 'src', 'Shared');
+      fs.mkdirSync(uiDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(uiDir, 'UnityAdapter.cs'),
+        'using System.Diagnostics.CodeAnalysis;\n[ExcludeFromCodeCoverage]\npublic class UnityAdapter {}\n',
+        'utf8',
+      );
+      const res = evaluateChangedFileCoverageGate({
+        changedFiles: ['src/Shared/UnityAdapter.cs'],
+        coverageByFile: covMap,
+        includePatterns: includes,
+        excludePatterns: excludes,
+        minCoverage: 90,
+        targetCoverage: 95,
+        repoRoot: tempDir,
+      });
+      assert.equal(res.Passed, true);
+      assert.equal(res.EvaluatedFiles[0].Status, 'EXCLUDED');
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('Path-scoped test filter resolution', () => {

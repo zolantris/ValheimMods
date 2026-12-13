@@ -34,6 +34,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     private RailTravelDirection _cachedDirection = RailTravelDirection.Forward;
     private int _cachedPoleCount = -1;
     private float _cachedLineLength = -1f;
+    private Vector3 _cachedStationAPos;
+    private Vector3 _cachedStationBPos;
     private float _currentYawDegrees;
     private bool _hasInitializedYaw;
 
@@ -76,7 +78,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
         _currentYawDegrees = dockStation.DockYawDegrees;
         _hasInitializedYaw = true;
-        var dockPos = dockStation.GetDockWorldPosition();
+        var dockPos = dockStation.GetDockWorldPosition(car.StationDockOffset);
         dockPos.y = ApplyHeightConstraints(dockPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight)
           + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
         output = new RailDriverStepOutput
@@ -103,7 +105,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
-      EnsureSplineBuilt(line, stationA.GetDockWorldPosition(), stationB.GetDockWorldPosition(), car.Direction, graph.SplineSubdivisions);
+      EnsureSplineBuilt(
+        line,
+        stationA.GetDockWorldPosition(car.StationDockOffset),
+        stationB.GetDockWorldPosition(car.StationDockOffset),
+        car.Direction,
+        graph.SplineSubdivisions);
 
       var progressDistance = RailMotionTimeline.ComputeProgressDistance(car, currentTicks, out var hasArrived);
 
@@ -258,7 +265,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (string.Equals(_cachedLineId, line.LineId, StringComparison.Ordinal) &&
           _cachedDirection == direction &&
           _cachedPoleCount == poleCount &&
-          Mathf.Abs(_cachedLineLength - line.CachedArcLength) < 0.001f)
+          Mathf.Abs(_cachedLineLength - line.CachedArcLength) < 0.001f &&
+          (_cachedStationAPos - stationAPos).sqrMagnitude < 0.0001f &&
+          (_cachedStationBPos - stationBPos).sqrMagnitude < 0.0001f)
       {
         return;
       }
@@ -269,6 +278,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       _cachedDirection = direction;
       _cachedPoleCount = poleCount;
       _cachedLineLength = line.CachedArcLength;
+      _cachedStationAPos = stationAPos;
+      _cachedStationBPos = stationBPos;
     }
   }
 }

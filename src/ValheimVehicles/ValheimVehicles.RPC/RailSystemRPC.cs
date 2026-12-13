@@ -38,6 +38,7 @@ public static class RailSystemRPC
   private static RPCEntity _requestConnectUsingPolesRpc = null!;
   private static RPCEntity _requestAssignPoleLineRpc = null!;
   private static RPCEntity _requestUpdateStationDockOffsetRpc = null!;
+  private static RPCEntity _requestUpdateCarDockOffsetRpc = null!;
   private static RPCEntity _requestRemoveCarRpc = null!;
   private static RPCEntity _requestUpdateCarScheduleRpc = null!;
   private static RPCEntity _requestSetCarScheduleEnabledRpc = null!;
@@ -64,6 +65,7 @@ public static class RailSystemRPC
     _requestConnectUsingPolesRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestConnectUsingRegisteredPoles), RPC_Rail_RequestConnectUsingRegisteredPoles);
     _requestAssignPoleLineRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestAssignGuidePoleToLine), RPC_Rail_RequestAssignGuidePoleToLine);
     _requestUpdateStationDockOffsetRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestUpdateStationDockOffset), RPC_Rail_RequestUpdateStationDockOffset);
+    _requestUpdateCarDockOffsetRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestUpdateCarDockOffset), RPC_Rail_RequestUpdateCarDockOffset);
     _requestRemoveCarRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRemoveCar), RPC_Rail_RequestRemoveCar);
     _requestUpdateCarScheduleRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestUpdateCarSchedule), RPC_Rail_RequestUpdateCarSchedule);
     _requestSetCarScheduleEnabledRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestSetCarScheduleEnabled), RPC_Rail_RequestSetCarScheduleEnabled);
@@ -514,6 +516,25 @@ public static class RailSystemRPC
     var stationId = pkg.ReadString();
     var dockOffset = pkg.ReadVector3();
     RailNetworkController.EnsureInstance()?.Server_UpdateStationDockOffset(stationId, dockOffset);
+  }
+
+  public static void RequestUpdateCarDockOffset(string carId, Vector3 dockOffset)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    if (string.IsNullOrWhiteSpace(carId)) return;
+    var pkg = new ZPackage();
+    pkg.Write(carId);
+    pkg.Write(dockOffset);
+    _requestUpdateCarDockOffsetRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  private static IEnumerator RPC_Rail_RequestUpdateCarDockOffset(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var carId = pkg.ReadString();
+    var dockOffset = pkg.ReadVector3();
+    RailNetworkController.EnsureInstance()?.Server_UpdateCarDockOffset(carId, dockOffset);
   }
 
   public static void RequestUpdateCarSchedule(string carId, RailPlatformSchedule schedule)

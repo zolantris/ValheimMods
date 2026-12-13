@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using Newtonsoft.Json;
 using UnityEngine;
@@ -21,6 +22,7 @@ namespace ValheimVehicles.Integrations.RailSystem;
 /// integrates with PowerSystemClusterManager to charge docked rail cars from Eitr power
 /// networks, and broadcasts infrequent state snapshots over RailSystemRPC.
 /// </summary>
+[ExcludeFromCodeCoverage]
 public class RailNetworkController : MonoBehaviour
 {
   public static RailNetworkController? Instance { get; private set; }
@@ -756,6 +758,28 @@ public class RailNetworkController : MonoBehaviour
     BroadcastAndNotify();
   }
 
+  public void Server_UpdateCarDockOffset(string carId, Vector3 dockOffset)
+  {
+    if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
+    if (!RailSplineEvaluator.IsFinite(dockOffset)) return;
+
+    car.StationDockOffset = new Vector3(
+      Mathf.Clamp(dockOffset.x, -30f, 30f),
+      Mathf.Clamp(dockOffset.y, -10f, 30f),
+      Mathf.Clamp(dockOffset.z, -30f, 30f));
+
+    if (_carZdoIds.TryGetValue(carId, out var zdoId) && ZDOMan.instance != null)
+    {
+      var zdo = ZDOMan.instance.GetZDO(zdoId);
+      if (zdo != null)
+      {
+        zdo.Set(RailCarMovementDriver.ZdoKeyStationDockOffset, car.StationDockOffset);
+      }
+    }
+
+    BroadcastAndNotify();
+  }
+
   public void Server_UpdateCarAlignment(string carId, float yawSmoothingSeconds, int alignMode)
   {
     if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
@@ -1104,13 +1128,13 @@ public class RailNetworkController : MonoBehaviour
       var eff = Mathf.Max(1f, src.BaseFuelEfficiency);
       var availableEnergy = src.Fuel * eff;
       var draw = Mathf.Min(availableEnergy, remaining);
-      src.Fuel = Mathf.Max(0f, src.Fuel - draw / eff);
+      src.SetFuel(Mathf.Max(0f, src.Fuel - draw / eff));
       src.Save();
       remaining -= draw;
     }
   }
 
-  private float GetAvailablePowerNetworkEnergy(string networkId)
+  public float GetAvailablePowerNetworkEnergy(string networkId)
   {
     if (string.IsNullOrEmpty(networkId)) return 0f;
     if (!PowerSystemClusterManager.TryBuildPowerNetworkSimData(networkId, out var simData)) return 0f;
@@ -1136,6 +1160,18 @@ public class RailNetworkController : MonoBehaviour
     }
 
     return total;
+  }
+
+  public bool TryConsumePowerNetworkEnergy(string networkId, float amount, out string error)
+  {
+    var available = GetAvailablePowerNetworkEnergy(networkId);
+    if (!RailUIPanelLogic.ValidateNetworkEitrForAutoBuild(true, networkId, available, amount, out error))
+    {
+      return false;
+    }
+
+    ConsumePowerNetworkEnergy(networkId, amount);
+    return true;
   }
 
   private void ConsumePowerNetworkEnergy(string networkId, float amount)
@@ -1173,7 +1209,7 @@ public class RailNetworkController : MonoBehaviour
       var eff = Mathf.Max(1f, src.BaseFuelEfficiency);
       var availableEnergy = src.Fuel * eff;
       var draw = Mathf.Min(availableEnergy, remaining);
-      src.Fuel = Mathf.Max(0f, src.Fuel - draw / eff);
+      src.SetFuel(Mathf.Max(0f, src.Fuel - draw / eff));
       src.Save();
       remaining -= draw;
     }

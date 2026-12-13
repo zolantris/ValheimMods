@@ -484,11 +484,15 @@ namespace ValheimVehicles.Tests.RailSystem
 
       // Lowest CarId stays at baseline dock (0f — never negative/underground/underwater)
       Assert.That(RailPassingResolver.ComputeDockStackVerticalOffset("car_a", 4f, "stA", cars, 6f), Is.EqualTo(0f));
-      // Second docked car stacks cleanly upward above car_a (max(5,4) + 6 = 11)
-      Assert.That(RailPassingResolver.ComputeDockStackVerticalOffset("car_b", 5f, "stA", cars, 6f), Is.EqualTo(11f));
-      // Brand-new spawn (empty subjectCarId) stacks above both car_a and car_b
+      // Second docked car stacks cleanly upward above car_a (car_a height 4 + padding 6 = 10)
+      Assert.That(RailPassingResolver.ComputeDockStackVerticalOffset("car_b", 5f, "stA", cars, 6f), Is.EqualTo(10f));
+      // Brand-new spawn (empty subjectCarId) stacks above both car_a (4+6=10) and car_b (5+6=11) => 21
       var newSpawnOffset = RailPassingResolver.ComputeDockStackVerticalOffset(string.Empty, 4f, "stA", cars, 6f);
       Assert.That(newSpawnOffset, Is.EqualTo(21f));
+      // Growing car_a height pushes car_b higher dynamically
+      cars[0].CarBoundsHeight = 9f;
+      Assert.That(RailPassingResolver.ComputeDockStackVerticalOffset("car_b", 5f, "stA", cars, RailPassingResolver.DefaultDockStackPadding),
+        Is.EqualTo(9f + RailPassingResolver.DefaultDockStackPadding).Within(0.001f));
 
       // Proximity avoidance: moving car approaching docked car rises upward; docked car stays at 0
       var others = new List<RailCarProximitySnapshot>
@@ -500,12 +504,66 @@ namespace ValheimVehicles.Tests.RailSystem
       Assert.That(RailPassingResolver.ComputeWorldProximityVerticalOffset("car_a", Vector3.zero, 4f, false, null, 40f, 6f), Is.EqualTo(0f));
       // Docked car_a does not yield to moving car_b
       Assert.That(RailPassingResolver.ComputeWorldProximityVerticalOffset("car_a", Vector3.zero, 4f, false, others, 40f, 6f), Is.EqualTo(0f));
+      // Docked car_z overlapping docked car_a uses lower car height (4) + dock padding (1.5) = 5.5
+      var dockedOverlapOffset = RailPassingResolver.ComputeWorldProximityVerticalOffset("car_z", Vector3.zero, 10f, false, others, 40f, RailPassingResolver.DefaultDockStackPadding);
+      Assert.That(dockedOverlapOffset, Is.EqualTo(4f + RailPassingResolver.DefaultDockStackPadding).Within(0.01f));
       // Moving car_z right next to docked car_a rises upward by full clearance (4 + 6 = 10)
       var fullOffset = RailPassingResolver.ComputeWorldProximityVerticalOffset("car_z", Vector3.zero, 4f, true, others, 40f, 6f);
       Assert.That(fullOffset, Is.EqualTo(10f).Within(0.01f));
       // Moving car_z halfway inside encounter distance rises smoothly (> 0, < 10)
       var midOffset = RailPassingResolver.ComputeWorldProximityVerticalOffset("car_z", new Vector3(20f, 0f, 0f), 4f, true, others, 40f, 6f);
       Assert.That(midOffset, Is.GreaterThan(0f).And.LessThan(10f));
+    }
+
+    [Test]
+    public void StationDockOffset_AppliesPerVehicleOffsetOnTopOfUniversalStationOffset()
+    {
+      var station = new RailStationData(
+        "stA",
+        "Alpha",
+        new Vector3(10f, 2f, 20f),
+        dockYawDegrees: 90f,
+        dockOffset: new Vector3(5f, 1f, 0f));
+
+      // Universal dock position (yaw 90 deg: local +X rotates to world -Z)
+      var baseDock = station.GetDockWorldPosition();
+      Assert.That(baseDock.x, Is.EqualTo(10f).Within(0.01f));
+      Assert.That(baseDock.y, Is.EqualTo(3f).Within(0.01f));
+      Assert.That(baseDock.z, Is.EqualTo(15f).Within(0.01f));
+
+      // Per-vehicle local offset (2, 3, 4) added on top of universal (5, 1, 0) => total (7, 4, 4)
+      // At yaw 90 deg: rotatedX = 7*0 + 4*1 = 4, rotatedZ = -7*1 + 4*0 = -7
+      var customDock = station.GetDockWorldPosition(new Vector3(2f, 3f, 4f));
+      Assert.That(customDock.x, Is.EqualTo(14f).Within(0.01f));
+      Assert.That(customDock.y, Is.EqualTo(6f).Within(0.01f));
+      Assert.That(customDock.z, Is.EqualTo(13f).Within(0.01f));
+
+      // Non-finite per-vehicle offset falls back cleanly to universal dock position
+      var nanDock = station.GetDockWorldPosition(new Vector3(float.NaN, 1f, 0f));
+      Assert.That(nanDock, Is.EqualTo(baseDock));
+
+      // Driver core uses car.StationDockOffset when docked and defaults to universal position when zero
+      var graph = new RailNetworkGraph();
+      graph.AddOrUpdateStation(station, out _);
+      var driver = new RailCarMovementDriverCore();
+
+      var car1 = new RailCarState { CarId = "car1", CurrentStationId = "stA", Status = RailCarStatus.Docked };
+      Assert.That(driver.TryStep(car1, graph, 0, 0.02f, null, 40f, 6f, 90f, out var out1), Is.True);
+      Assert.That(out1.Position.x, Is.EqualTo(baseDock.x).Within(0.01f));
+      Assert.That(out1.Position.y, Is.EqualTo(baseDock.y).Within(0.01f));
+      Assert.That(out1.Position.z, Is.EqualTo(baseDock.z).Within(0.01f));
+
+      var car2 = new RailCarState
+      {
+        CarId = "car2",
+        CurrentStationId = "stA",
+        Status = RailCarStatus.Docked,
+        StationDockOffset = new Vector3(2f, 3f, 4f)
+      };
+      Assert.That(driver.TryStep(car2, graph, 0, 0.02f, null, 40f, 6f, 90f, out var out2), Is.True);
+      Assert.That(out2.Position.x, Is.EqualTo(customDock.x).Within(0.01f));
+      Assert.That(out2.Position.y, Is.EqualTo(customDock.y).Within(0.01f));
+      Assert.That(out2.Position.z, Is.EqualTo(customDock.z).Within(0.01f));
     }
   }
 }

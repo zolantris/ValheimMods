@@ -128,13 +128,12 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
     // Spawn cleanly above any already-docked rail vehicles at this station (never downward into dock/terrain/water)
     if (controller != null)
     {
-      var clearance = RailConfig.PassingVerticalClearance?.Value ?? 6f;
       var stackOffset = RailPassingResolver.ComputeDockStackVerticalOffset(
         string.Empty,
-        4f,
+        1f,
         _stationId,
         controller.Simulation.Cars.Values,
-        clearance);
+        RailPassingResolver.DefaultDockStackPadding);
       if (stackOffset > 0f)
       {
         dockWorldPos += Vector3.up * stackOffset;
