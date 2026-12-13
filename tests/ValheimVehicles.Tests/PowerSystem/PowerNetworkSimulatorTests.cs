@@ -183,7 +183,7 @@ public class PowerSimulationTests
     var storage = new PowerStorageData { Energy = 0f, EnergyCapacity = 800f };
     simulationData.Storages.Add(storage);
 
-    var source = new PowerSourceData { Fuel = 10f, FuelEnergyYield = 10f, FuelEfficiency = 1f };
+    var source = new PowerSourceData { Fuel = 10f, FuelEnergyYield = 10f, FuelEfficiency = 1f, FuelConsumptionRate = 1f };
     simulationData.Sources.Add(source);
 
     var maxTicks = 40;

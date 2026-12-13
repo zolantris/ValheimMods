@@ -17,7 +17,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
     {
       if (simData == null) return "";
       GetRates(simData, out var generation, out var demand);
-      var state = generation <= 0f ? "<color=red>No fuel</color>" : demand <= 0f ? "<color=grey>Idle</color>" : generation >= demand ? "<color=green>Meeting demand</color>" : "<color=orange>Under-supplied</color>";
+      var state = generation <= 0f ? "<color=#FF4040>No fuel</color>" : demand <= 0f ? "<color=#AAAAAA>Idle</color>" : generation >= demand ? "<color=#00FF00>Meeting demand</color>" : "<color=#FFA500>Under-supplied</color>";
       return $"Eitr/s: +{generation:F1} gen / -{demand:F1} demand ({state})";
     }
 
@@ -46,7 +46,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
     {
       var sb = new StringBuilder();
       var hasNetId = !string.IsNullOrEmpty(networkId);
-      sb.AppendLine($"<color=cyan>--- Power Flow Debug (Net: {(hasNetId ? networkId : "None")}) ---</color>");
+      sb.AppendLine($"<color=#00FFFF>--- Power Flow Debug (Net: {(hasNetId ? networkId : "None")}) ---</color>");
 
       if (simData == null)
       {

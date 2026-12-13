@@ -1003,7 +1003,6 @@ public class RailNetworkController : MonoBehaviour
   {
     var anyChanged = false;
     var storages = PowerSystemRegistry.GetAllStorages();
-    var sources = PowerSystemRegistry.GetAllSources();
 
     foreach (var car in Simulation.Cars.Values)
     {
@@ -1025,20 +1024,6 @@ public class RailNetworkController : MonoBehaviour
           var cap = Mathf.Max(0f, Mathf.Max(storage.EnergyCapacity, zdoCap));
           totalEnergy += energy;
           totalCapacity += cap;
-        }
-
-        for (var i = 0; i < sources.Count; i++)
-        {
-          var src = sources[i];
-          var zdo = src?.zdo;
-          if (zdo == null || !zdo.IsValid()) continue;
-          if (zdo.GetInt(VehicleZdoVars.MBParentId, 0) != persistentId) continue;
-
-          var fuel = Mathf.Max(0f, src!.Fuel);
-          if (fuel > 0f)
-          {
-            totalEnergy += fuel * Mathf.Max(1f, src.BaseFuelEfficiency);
-          }
         }
       }
 
@@ -1072,20 +1057,6 @@ public class RailNetworkController : MonoBehaviour
       total += Mathf.Max(0f, Mathf.Max(storage.Energy, zdoEnergy));
     }
 
-    var sources = PowerSystemRegistry.GetAllSources();
-    for (var i = 0; i < sources.Count; i++)
-    {
-      var src = sources[i];
-      var zdo = src?.zdo;
-      if (zdo == null || !zdo.IsValid()) continue;
-      if (zdo.GetInt(VehicleZdoVars.MBParentId, 0) != persistentId) continue;
-
-      if (src!.Fuel > 0f)
-      {
-        total += src.Fuel * Mathf.Max(1f, src.BaseFuelEfficiency);
-      }
-    }
-
     return total;
   }
 
@@ -1116,22 +1087,7 @@ public class RailNetworkController : MonoBehaviour
       remaining -= draw;
     }
 
-    var sources = PowerSystemRegistry.GetAllSources();
-    for (var i = 0; i < sources.Count && remaining > 0.0001f; i++)
-    {
-      var src = sources[i];
-      var zdo = src?.zdo;
-      if (zdo == null || !zdo.IsValid()) continue;
-      if (zdo.GetInt(VehicleZdoVars.MBParentId, 0) != persistentId) continue;
-
-      if (src!.Fuel <= 0f) continue;
-      var eff = Mathf.Max(1f, src.BaseFuelEfficiency);
-      var availableEnergy = src.Fuel * eff;
-      var draw = Mathf.Min(availableEnergy, remaining);
-      src.SetFuel(Mathf.Max(0f, src.Fuel - draw / eff));
-      src.Save();
-      remaining -= draw;
-    }
+    // Generator fuel is never drawn directly: generators only feed storages via the power simulation (rate-capped).
   }
 
   public float GetAvailablePowerNetworkEnergy(string networkId)
@@ -1149,15 +1105,7 @@ public class RailNetworkController : MonoBehaviour
       total += Mathf.Max(0f, Mathf.Max(storage.Energy, zdoEnergy));
     }
 
-    // Also count available fuel energy inside connected Eitr Power Generators (Sources).
-    for (var i = 0; i < simData.Sources.Count; i++)
-    {
-      var src = simData.Sources[i];
-      if (src.Fuel > 0f)
-      {
-        total += src.Fuel * Mathf.Max(1f, src.BaseFuelEfficiency);
-      }
-    }
+    // Only stored energy counts. Generator fuel is not spendable power; generators fill storages at a capped rate.
 
     return total;
   }
@@ -1201,18 +1149,6 @@ public class RailNetworkController : MonoBehaviour
       remaining -= draw;
     }
 
-    // If storages weren't enough, burn fuel directly from connected Eitr Power Generators.
-    for (var i = 0; i < simData.Sources.Count && remaining > 0.0001f; i++)
-    {
-      var src = simData.Sources[i];
-      if (src.Fuel <= 0f) continue;
-      var eff = Mathf.Max(1f, src.BaseFuelEfficiency);
-      var availableEnergy = src.Fuel * eff;
-      var draw = Mathf.Min(availableEnergy, remaining);
-      src.SetFuel(Mathf.Max(0f, src.Fuel - draw / eff));
-      src.Save();
-      remaining -= draw;
-    }
   }
 
   private void Server_UpdateUnloadedCarZdoPositions(long currentTicks)

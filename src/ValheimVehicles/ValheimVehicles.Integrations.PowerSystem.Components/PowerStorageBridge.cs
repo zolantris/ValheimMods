@@ -115,7 +115,7 @@ namespace ValheimVehicles.Integrations
             if (car.OnboardEitr + 0.01f < car.OnboardEitrCapacity)
             {
               chargingCars++;
-              sb.AppendLine($"<color=orange>  -> Charging Rail Car '{car.Name}' at {st.Name}: {car.OnboardEitr:F1}/{car.OnboardEitrCapacity:F0}</color>");
+              sb.AppendLine($"<color=#FFA500>  -> Charging Rail Car '{car.Name}' at {st.Name}: {car.OnboardEitr:F1}/{car.OnboardEitrCapacity:F0}</color>");
             }
           }
         }
