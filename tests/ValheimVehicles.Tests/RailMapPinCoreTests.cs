@@ -90,6 +90,35 @@ public class RailMapPinCoreTests
   }
 
   [Test]
+  public void BuildRouteAndPolePins_OmitsLabels_WhenIncludeRouteLabelsIsFalse()
+  {
+    var graph = new RailNetworkGraph();
+    graph.AddOrUpdateStation(new RailStationData { StationId = "A", Name = "Alpha", Position = Vector3.zero }, out _);
+    graph.AddOrUpdateStation(new RailStationData { StationId = "B", Name = "Beta", Position = new Vector3(0f, 0f, 100f) }, out _);
+    graph.AddOrUpdateLine(
+      "IronLine",
+      "A",
+      "B",
+      new List<Vector3> { new Vector3(0f, 0f, 30f), new Vector3(0f, 0f, 70f) },
+      out _,
+      out _);
+
+    var allPoles = new Dictionary<string, RailGuidePoleData>
+    {
+      ["p-draft"] = new RailGuidePoleData { PoleId = "p-draft", AssignedLineId = "Draft", Position = new Vector3(50f, 0f, 10f) },
+      ["p-stray"] = new RailGuidePoleData { PoleId = "p-stray", AssignedLineId = "", Position = new Vector3(-40f, 0f, -40f) }
+    };
+
+    var pins = RailMapPinCore.BuildRouteAndPolePins(graph, allPoles, includeRouteLabels: false);
+
+    Assert.That(pins, Has.Count.EqualTo(4));
+    foreach (var pin in pins)
+    {
+      Assert.That(pin.Label, Is.EqualTo(string.Empty));
+    }
+  }
+
+  [Test]
   public void BuildRouteAndPolePins_UsesDefaultColorAndIncludesUnlinkedAndUnassignedPoles()
   {
     var graph = new RailNetworkGraph();
@@ -138,39 +167,51 @@ public class RailMapPinCoreTests
     Assert.That(strayPin.ColorHex, Is.EqualTo(RailMapPinCore.UnassignedPoleColorHex));
   }
 
-  [TestCase(0.05f, 25f)]
-  [TestCase(0.5f, 187.5f)]
-  [TestCase(5.0f, 600f)]
-  [TestCase(0f, 25f)]
-  [TestCase(-1f, 25f)]
-  [TestCase(float.NaN, 25f)]
-  [TestCase(float.PositiveInfinity, 25f)]
-  public void ComputeMapClickRadius_ClampsAndHandlesInvalidZoom(float largeZoom, float expected)
+  [Test]
+  public void WorldToMapUv_MapsOriginToCenterAndHandlesInvalidSpan()
   {
-    var radius = RailMapPinCore.ComputeMapClickRadius(largeZoom);
-    Assert.That(radius, Is.EqualTo(expected).Within(0.01f));
+    var center = RailMapPinCore.WorldToMapUv(Vector3.zero, 2048, 12f);
+    Assert.That(center.x, Is.EqualTo(0.5f).Within(1e-5f));
+    Assert.That(center.y, Is.EqualTo(0.5f).Within(1e-5f));
+
+    var east = RailMapPinCore.WorldToMapUv(new Vector3(12288f, 0f, -12288f), 2048, 12f);
+    Assert.That(east.x, Is.EqualTo(1.0f).Within(1e-5f));
+    Assert.That(east.y, Is.EqualTo(0.0f).Within(1e-5f));
+
+    var invalid = RailMapPinCore.WorldToMapUv(new Vector3(100f, 0f, 100f), 0, 12f);
+    Assert.That(invalid, Is.EqualTo(new Vector2(0.5f, 0.5f)));
   }
 
   [Test]
-  public void FindClickedStation_PicksClosestStationInXZAndExcludesSourceStation()
+  public void ViewportProjectionAndPanZoom_WorkAccurately()
   {
-    var graph = new RailNetworkGraph();
-    graph.AddOrUpdateStation(new RailStationData { StationId = "src", Name = "Source", Position = new Vector3(0f, 0f, 0f) }, out _);
-    graph.AddOrUpdateStation(new RailStationData { StationId = "near", Name = "Near", Position = new Vector3(15f, 999f, 0f) }, out _);
-    graph.AddOrUpdateStation(new RailStationData { StationId = "far", Name = "Far", Position = new Vector3(80f, 0f, 0f) }, out _);
+    var uvRect = RailMapPinCore.ComputeUvRect(new Vector2(0.5f, 0.5f), 0.2f, 800f, 400f);
+    Assert.That(uvRect.height, Is.EqualTo(0.2f).Within(1e-5f));
+    Assert.That(uvRect.width, Is.EqualTo(0.4f).Within(1e-5f));
 
-    // Click right on source, but exclude source -> should pick "near" within 50m (ignoring Y)
-    var picked = RailMapPinCore.FindClickedStation(graph, new Vector3(2f, 0f, 0f), maxWorldRadius: 50f, excludeStationId: "src");
-    Assert.That(picked, Is.Not.Null);
-    Assert.That(picked!.StationId, Is.EqualTo("near"));
+    // Center UV maps to (0, 0) local pixels
+    var centerPx = RailMapPinCore.MapUvToLocalPos(new Vector2(0.5f, 0.5f), uvRect, 800f, 400f);
+    Assert.That(centerPx.x, Is.EqualTo(0f).Within(1e-3f));
+    Assert.That(centerPx.y, Is.EqualTo(0f).Within(1e-3f));
 
-    // Click far away from all stations -> returns null
-    var none = RailMapPinCore.FindClickedStation(graph, new Vector3(500f, 0f, 500f), maxWorldRadius: 50f, excludeStationId: "src");
-    Assert.That(none, Is.Null);
+    // Zero-size uvRect returns zero
+    Assert.That(RailMapPinCore.MapUvToLocalPos(new Vector2(0.5f, 0.5f), new Rect(0, 0, 0, 0), 800f, 400f), Is.EqualTo(Vector2.zero));
 
-    // Invalid inputs return null
-    Assert.That(RailMapPinCore.FindClickedStation(null, Vector3.zero, 50f), Is.Null);
-    Assert.That(RailMapPinCore.FindClickedStation(graph, Vector3.zero, 0f), Is.Null);
-    Assert.That(RailMapPinCore.FindClickedStation(graph, Vector3.zero, float.NaN), Is.Null);
+    // Panning right moves center UV left
+    var panned = RailMapPinCore.PanCenterUv(new Vector2(0.5f, 0.5f), new Vector2(100f, 0f), uvRect, 800f, 400f);
+    Assert.That(panned.x, Is.LessThan(0.5f));
+    Assert.That(panned.y, Is.EqualTo(0.5f).Within(1e-5f));
+
+    // Invalid viewport returns unchanged center
+    Assert.That(RailMapPinCore.PanCenterUv(new Vector2(0.5f, 0.5f), new Vector2(100f, 0f), uvRect, 0f, 400f), Is.EqualTo(new Vector2(0.5f, 0.5f)));
+
+    // Zoom clamping
+    Assert.That(RailMapPinCore.ClampZoom(0.001f), Is.EqualTo(RailMapPinCore.MinMapZoom));
+    Assert.That(RailMapPinCore.ClampZoom(5f), Is.EqualTo(RailMapPinCore.MaxMapZoom));
+    Assert.That(RailMapPinCore.ClampZoom(float.NaN), Is.EqualTo(0.15f));
+
+    // Viewport bounds check
+    Assert.That(RailMapPinCore.IsInsideViewport(Vector2.zero, 800f, 400f), Is.True);
+    Assert.That(RailMapPinCore.IsInsideViewport(new Vector2(600f, 0f), 800f, 400f), Is.False);
   }
 }

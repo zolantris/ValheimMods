@@ -24,17 +24,4 @@ public static class RailNetwork_Patches
   {
     RailNetworkController.Instance?.Server_SaveToDisk();
   }
-
-  [HarmonyPatch(typeof(Minimap), nameof(Minimap.OnMapLeftClick))]
-  [HarmonyPrefix]
-  private static bool Minimap_OnMapLeftClick_RailStationPicker(Minimap __instance)
-  {
-    if (__instance == null) return true;
-    var mapPins = RailMapPinController.Instance;
-    if (mapPins != null && mapPins.TryHandleMapLeftClick(__instance))
-    {
-      return false;
-    }
-    return true;
-  }
 }

@@ -873,7 +873,11 @@ public class RailUIPanel : MonoBehaviour
     RegisterFocusable(CreateButton(routesHeaderRow, "Pick Station on Map", () =>
     {
       LaunchInteractiveStationMapPicker(controller, station, stationRoutes);
-    }, 175f));
+    }, 170f));
+    RegisterFocusable(CreateButton(routesHeaderRow, "Pick Route on Map", () =>
+    {
+      LaunchInteractiveRouteMapPicker(controller, station);
+    }, 155f));
     var connectedTargetIds = new HashSet<string>(StringComparer.Ordinal);
     if (stationRoutes.Count == 0)
     {
@@ -943,6 +947,16 @@ public class RailUIPanel : MonoBehaviour
     }
   }
 
+  private RailInteractiveMapOverlay GetOrCreateMapOverlay()
+  {
+    var overlay = GetComponent<RailInteractiveMapOverlay>();
+    if (overlay == null)
+    {
+      overlay = gameObject.AddComponent<RailInteractiveMapOverlay>();
+    }
+    return overlay;
+  }
+
   private void SuspendPanelForMap()
   {
     _isOpen = false;
@@ -954,7 +968,6 @@ public class RailUIPanel : MonoBehaviour
     {
       EventSystem.current.SetSelectedGameObject(null);
     }
-    GUIManager.BlockInput(false);
   }
 
   private void LaunchInteractiveStationMapPicker(
@@ -962,13 +975,7 @@ public class RailUIPanel : MonoBehaviour
     RailStationData station,
     List<StationRouteTableEntry> stationRoutes)
   {
-    var mapPins = RailMapPinController.Instance;
-    if (mapPins == null || Minimap.instance == null)
-    {
-      SetStatus("Error: World map is not available.");
-      return;
-    }
-
+    var overlay = GetOrCreateMapOverlay();
     var stationIdCopy = station.StationId;
     var existingLineByTarget = new Dictionary<string, string>(StringComparer.Ordinal);
     for (var i = 0; i < stationRoutes.Count; i++)
@@ -981,10 +988,11 @@ public class RailUIPanel : MonoBehaviour
     }
 
     SuspendPanelForMap();
-    var started = mapPins.BeginStationPickMode(
+    var started = overlay.Open(
+      RailInteractiveMapMode.PickStation,
       stationIdCopy,
       station.Position,
-      pickedStationId =>
+      onStationPicked: pickedStationId =>
       {
         _activeStationId = stationIdCopy;
         _activeStationTab = StationTab.Routes;
@@ -1000,7 +1008,7 @@ public class RailUIPanel : MonoBehaviour
           SetStatus($"Selected '{pickedName}' from map.");
         }
       },
-      () =>
+      onClosed: () =>
       {
         _activeStationId = stationIdCopy;
         _activeStationTab = StationTab.Routes;
@@ -1012,24 +1020,71 @@ public class RailUIPanel : MonoBehaviour
     if (!started)
     {
       ShowPanel();
-      SetStatus("Error: Could not open world map.");
+      SetStatus("Error: World map texture is not available yet.");
+    }
+  }
+
+  private void LaunchInteractiveRouteMapPicker(
+    RailNetworkController controller,
+    RailStationData station)
+  {
+    var overlay = GetOrCreateMapOverlay();
+    var stationIdCopy = station.StationId;
+
+    SuspendPanelForMap();
+    var started = overlay.Open(
+      RailInteractiveMapMode.PickRoute,
+      stationIdCopy,
+      station.Position,
+      onRoutePicked: pickedLineId =>
+      {
+        _activeStationId = stationIdCopy;
+        _activeStationTab = StationTab.Routes;
+        _mode = PanelMode.Station;
+        ShowPanel();
+        if (controller.Simulation.Graph.TryGetLine(pickedLineId, out var line) && line != null)
+        {
+          // If the route connects to the current station, edit it from here; otherwise jump to StationA of that route
+          var anchorStationId = string.Equals(line.StationAId, stationIdCopy, StringComparison.Ordinal) ||
+                                string.Equals(line.StationBId, stationIdCopy, StringComparison.Ordinal)
+            ? stationIdCopy
+            : line.StationAId;
+          var targetStationId = string.Equals(line.StationAId, anchorStationId, StringComparison.Ordinal)
+            ? line.StationBId
+            : line.StationAId;
+          if (controller.Simulation.Graph.TryGetStation(anchorStationId, out var anchorStation) && anchorStation != null)
+          {
+            _activeStationId = anchorStationId;
+            OpenConnectionEditor(controller, anchorStation, targetStationId, line.LineId);
+            SetStatus($"Selected route '{line.LineId}' from map.");
+          }
+        }
+      },
+      onClosed: () =>
+      {
+        _activeStationId = stationIdCopy;
+        _activeStationTab = StationTab.Routes;
+        _mode = PanelMode.Station;
+        ShowPanel();
+        SetStatus("Map route selection cancelled.");
+      });
+
+    if (!started)
+    {
+      ShowPanel();
+      SetStatus("Error: World map texture is not available yet.");
     }
   }
 
   private void LaunchMapViewFromEditor(RailStationData station, Vector3 centerPoint)
   {
-    var mapPins = RailMapPinController.Instance;
-    if (mapPins == null || Minimap.instance == null)
-    {
-      SetStatus("Error: World map is not available.");
-      return;
-    }
-
+    var overlay = GetOrCreateMapOverlay();
     SuspendPanelForMap();
-    var started = mapPins.BeginMapViewMode(
+    var started = overlay.Open(
+      RailInteractiveMapMode.ViewOnly,
       station.StationId,
       centerPoint,
-      () =>
+      onClosed: () =>
       {
         ShowPanel();
       });
@@ -1037,7 +1092,7 @@ public class RailUIPanel : MonoBehaviour
     if (!started)
     {
       ShowPanel();
-      SetStatus("Error: Could not open world map.");
+      SetStatus("Error: World map texture is not available yet.");
     }
   }
 

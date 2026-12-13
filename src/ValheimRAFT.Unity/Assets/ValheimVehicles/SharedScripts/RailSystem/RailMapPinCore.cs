@@ -12,6 +12,13 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     RailCar = 3
   }
 
+  public enum RailInteractiveMapMode
+  {
+    PickStation = 0,
+    PickRoute = 1,
+    ViewOnly = 2
+  }
+
   public readonly struct RailMapPinDescriptor
   {
     public readonly RailMapPinKind Kind;
@@ -39,15 +46,17 @@ namespace ValheimVehicles.SharedScripts.RailSystem
   }
 
   /// <summary>
-  /// Pure C# helper for building Valheim world-map pin descriptors for rail stations,
-  /// ordered route guide poles, unlinked poles, and performing 2D XZ click hit-testing
-  /// for interactive station selection on the world map.
+  /// Pure C# helper for building world-map pin descriptors for rail stations,
+  /// ordered route guide poles, unlinked poles, and projecting world coordinates
+  /// onto a custom interactive uGUI map viewport.
   /// </summary>
   public static class RailMapPinCore
   {
     public const string DefaultRouteColorHex = "#3498DB";
     public const string UnlinkedRouteColorHex = "#F39C12";
     public const string UnassignedPoleColorHex = "#95A5A6";
+    public const float MinMapZoom = 0.02f;
+    public const float MaxMapZoom = 1.0f;
     private const float CoveredPoleMatchDistSq = 1.0f;
 
     public static List<RailMapPinDescriptor> BuildStationPins(
@@ -79,14 +88,15 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
     public static List<RailMapPinDescriptor> BuildRouteAndPolePins(
       RailNetworkGraph? graph,
-      IReadOnlyDictionary<string, RailGuidePoleData>? allGuidePoles = null)
+      IReadOnlyDictionary<string, RailGuidePoleData>? allGuidePoles = null,
+      bool includeRouteLabels = true)
     {
       var result = new List<RailMapPinDescriptor>();
       if (graph == null) return result;
 
       var coveredPositions = new List<Vector3>();
 
-      // 1. Connected routes: render each guide pole with route title + 1-based order
+      // 1. Connected routes: render each guide pole with optional route title + 1-based order
       foreach (var line in graph.Lines.Values)
       {
         if (line == null || line.GuidePoles == null || line.GuidePoles.Count == 0) continue;
@@ -99,7 +109,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           var pos = line.GuidePoles[i];
           coveredPositions.Add(pos);
           var order = i + 1;
-          var label = $"{routeTitle} #{order}";
+          var label = includeRouteLabels ? $"{routeTitle} #{order}" : string.Empty;
           result.Add(new RailMapPinDescriptor(
             RailMapPinKind.RoutePole,
             line.LineId,
@@ -147,11 +157,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         {
           var pole = ordered[i];
           var order = i + 1;
+          var label = includeRouteLabels ? $"{lineId} (unlinked) #{order}" : string.Empty;
           result.Add(new RailMapPinDescriptor(
             RailMapPinKind.UnlinkedPole,
             pole.PoleId,
             pole.Position,
-            $"{lineId} (unlinked) #{order}",
+            label,
             UnlinkedRouteColorHex,
             order));
         }
@@ -160,62 +171,97 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       for (var i = 0; i < unassignedPoles.Count; i++)
       {
         var pole = unassignedPoles[i];
+        var label = includeRouteLabels ? "Pole (unassigned)" : string.Empty;
         result.Add(new RailMapPinDescriptor(
           RailMapPinKind.UnlinkedPole,
           pole.PoleId,
           pole.Position,
-          "Pole (unassigned)",
+          label,
           UnassignedPoleColorHex));
       }
 
       return result;
     }
 
-    public static float ComputeMapClickRadius(
-      float largeZoom,
-      float baseRadius = 150f,
-      float minRadius = 25f,
-      float maxRadius = 600f)
+    /// <summary>
+    /// Converts a Valheim world XZ position to normalized [0..1] map texture UV coordinates.
+    /// </summary>
+    public static Vector2 WorldToMapUv(Vector3 worldPos, int textureSize, float pixelSize)
     {
-      if (float.IsNaN(largeZoom) || float.IsInfinity(largeZoom) || largeZoom <= 0f)
+      var worldSpan = textureSize * pixelSize;
+      if (worldSpan <= 0f || float.IsNaN(worldSpan) || float.IsInfinity(worldSpan))
       {
-        return minRadius;
+        return new Vector2(0.5f, 0.5f);
       }
-      return Mathf.Clamp(largeZoom * baseRadius * 2.5f, minRadius, maxRadius);
+
+      var u = 0.5f + worldPos.x / worldSpan;
+      var v = 0.5f + worldPos.z / worldSpan;
+      return new Vector2(u, v);
     }
 
-    public static RailStationData? FindClickedStation(
-      RailNetworkGraph? graph,
-      Vector3 worldClickPos,
-      float maxWorldRadius,
-      string? excludeStationId = null)
+    /// <summary>
+    /// Computes the clamped UV rect for a custom uGUI RawImage map viewport given center UV,
+    /// zoom factor (fraction of map height visible), and viewport aspect ratio.
+    /// </summary>
+    public static Rect ComputeUvRect(Vector2 centerUv, float zoom, float viewportWidth, float viewportHeight)
     {
-      if (graph == null || maxWorldRadius <= 0f || float.IsNaN(maxWorldRadius)) return null;
+      var clampedZoom = ClampZoom(zoom);
+      var aspect = (viewportHeight > 0f && viewportWidth > 0f) ? (viewportWidth / viewportHeight) : 1f;
+      var uvH = clampedZoom;
+      var uvW = Mathf.Clamp(clampedZoom * aspect, MinMapZoom, 1f);
 
-      var maxDistSq = maxWorldRadius * maxWorldRadius;
-      RailStationData? closest = null;
-      var bestDistSq = maxDistSq;
+      var halfW = uvW * 0.5f;
+      var halfH = uvH * 0.5f;
+      var cx = Mathf.Clamp(centerUv.x, halfW, 1f - halfW);
+      var cy = Mathf.Clamp(centerUv.y, halfH, 1f - halfH);
 
-      foreach (var station in graph.Stations.Values)
+      return new Rect(cx - halfW, cy - halfH, uvW, uvH);
+    }
+
+    /// <summary>
+    /// Projects a normalized map UV coordinate into local anchored position (pixels)
+    /// relative to the center of the map viewport.
+    /// </summary>
+    public static Vector2 MapUvToLocalPos(Vector2 uv, Rect uvRect, float viewportWidth, float viewportHeight)
+    {
+      if (uvRect.width <= 0f || uvRect.height <= 0f)
       {
-        if (station == null) continue;
-        if (!string.IsNullOrEmpty(excludeStationId) &&
-            string.Equals(station.StationId, excludeStationId, StringComparison.Ordinal))
-        {
-          continue;
-        }
-
-        var dx = station.Position.x - worldClickPos.x;
-        var dz = station.Position.z - worldClickPos.z;
-        var distSq = dx * dx + dz * dz;
-        if (distSq <= bestDistSq)
-        {
-          bestDistSq = distSq;
-          closest = station;
-        }
+        return Vector2.zero;
       }
 
-      return closest;
+      var normX = (uv.x - uvRect.x) / uvRect.width;
+      var normY = (uv.y - uvRect.y) / uvRect.height;
+      return new Vector2(
+        (normX - 0.5f) * viewportWidth,
+        (normY - 0.5f) * viewportHeight);
+    }
+
+    /// <summary>
+    /// Adjusts the map center UV by a screen-space pixel drag delta.
+    /// </summary>
+    public static Vector2 PanCenterUv(Vector2 centerUv, Vector2 dragDeltaPx, Rect uvRect, float viewportWidth, float viewportHeight)
+    {
+      if (viewportWidth <= 0f || viewportHeight <= 0f) return centerUv;
+
+      var du = -(dragDeltaPx.x / viewportWidth) * uvRect.width;
+      var dv = -(dragDeltaPx.y / viewportHeight) * uvRect.height;
+      return new Vector2(
+        Mathf.Clamp01(centerUv.x + du),
+        Mathf.Clamp01(centerUv.y + dv));
+    }
+
+    public static float ClampZoom(float zoom)
+    {
+      if (float.IsNaN(zoom) || float.IsInfinity(zoom)) return 0.15f;
+      return Mathf.Clamp(zoom, MinMapZoom, MaxMapZoom);
+    }
+
+    public static bool IsInsideViewport(Vector2 localPos, float viewportWidth, float viewportHeight, float margin = 24f)
+    {
+      var halfW = viewportWidth * 0.5f + margin;
+      var halfH = viewportHeight * 0.5f + margin;
+      return localPos.x >= -halfW && localPos.x <= halfW &&
+             localPos.y >= -halfH && localPos.y <= halfH;
     }
 
     private static bool IsPositionCovered(Vector3 pos, List<Vector3> coveredPositions)

@@ -6,7 +6,6 @@ using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
 using ValheimVehicles.Enums;
 using ValheimVehicles.Integrations.RailSystem;
-using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.RailSystem;
 using Zolantris.Shared;
 
@@ -121,12 +120,6 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     piece.m_canRotate = true;
 
     prefab.AddComponent<RailStationComponent>();
-    // disabled as this likely should not get damaged as it breaks important things.
-    // var stationWnt = PrefabRegistryHelpers.SetWearNTear(prefab, 3);
-    // stationWnt.m_noRoofWear = true;
-    // stationWnt.m_noSupportWear = true;
-    // stationWnt.m_ashDamageImmune = true;
-    // stationWnt.m_burnable = false;
     PrefabRegistryHelpers.FixCollisionLayers(prefab);
 
     PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
@@ -163,12 +156,6 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     piece.m_canRotate = true;
 
     prefab.AddComponent<RailGuidePoleComponent>();
-    // disabled as this likely should not get damaged as it breaks important things.
-    // var poleWnt = PrefabRegistryHelpers.SetWearNTear(prefab, 2);
-    // poleWnt.m_noRoofWear = true;
-    // poleWnt.m_noSupportWear = true;
-    // poleWnt.m_ashDamageImmune = true;
-    // poleWnt.m_burnable = false;
     PrefabRegistryHelpers.FixCollisionLayers(prefab);
 
     PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
@@ -197,8 +184,6 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     piece.m_canRotate = true;
 
     prefab.AddComponent<RailControllerComponent>();
-    // disabled as this likely should not get damaged as it breaks important things.
-    // PrefabRegistryHelpers.SetWearNTear(prefab, 2);
     PrefabRegistryHelpers.FixCollisionLayers(prefab);
 
     PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
