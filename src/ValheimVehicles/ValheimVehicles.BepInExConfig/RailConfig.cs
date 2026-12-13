@@ -39,7 +39,7 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
   {
     return new Vector3(
       DefaultStationDockOffsetX?.Value ?? 5.5f,
-      DefaultStationDockOffsetY?.Value ?? 0.5f,
+      DefaultStationDockOffsetY?.Value ?? 0f,
       DefaultStationDockOffsetZ?.Value ?? 0f);
   }
 
@@ -280,7 +280,7 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
     DefaultStationDockOffsetY = config.BindUnique(
       SectionKey,
       "DefaultStationDockOffsetY",
-      0.5f,
+      0f,
       ConfigHelpers.CreateConfigDescription(
         "Default local Y dock height offset (meters) at a Rail Station.",
         true,

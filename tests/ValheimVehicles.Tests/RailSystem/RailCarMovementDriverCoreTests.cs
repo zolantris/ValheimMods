@@ -223,4 +223,28 @@ public class RailCarMovementDriverCoreTests
 
     Assert.That(liftedPose.Position.y - initialPose.Position.y, Is.EqualTo(2.5f).Within(0.001f));
   }
+
+  [Test]
+  public void TryParseCarIdZdo_ValidAndInvalidFormats_ParsesCorrectly()
+  {
+    Assert.That(RailCarMovementDriverCore.TryParseCarIdZdo("railcar_12345_67", out var userId, out var id), Is.True);
+    Assert.That(userId, Is.EqualTo(12345L));
+    Assert.That(id, Is.EqualTo(67u));
+
+    Assert.That(RailCarMovementDriverCore.TryParseCarIdZdo("railcar_-987654321_42", out userId, out id), Is.True);
+    Assert.That(userId, Is.EqualTo(-987654321L));
+    Assert.That(id, Is.EqualTo(42u));
+
+    Assert.That(RailCarMovementDriverCore.TryParseCarIdZdo("railcar_0_0", out _, out _), Is.False);
+    Assert.That(RailCarMovementDriverCore.TryParseCarIdZdo("railcar_abcdef12", out _, out _), Is.False);
+    Assert.That(RailCarMovementDriverCore.TryParseCarIdZdo("railcar_123_", out _, out _), Is.False);
+    Assert.That(RailCarMovementDriverCore.TryParseCarIdZdo("other_123_45", out _, out _), Is.False);
+    Assert.That(RailCarMovementDriverCore.TryParseCarIdZdo(string.Empty, out _, out _), Is.False);
+  }
+
+  [Test]
+  public void DefaultStationDockOffset_AlignsVerticallyWithPlatform()
+  {
+    Assert.That(RailStationData.DefaultDockOffset.y, Is.EqualTo(0f));
+  }
 }

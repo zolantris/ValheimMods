@@ -30,6 +30,7 @@ public class RailCarMovementDriver : MonoBehaviour
   private ZNetView? _nview;
   private VehicleMovementController? _movementController;
   private string _carId = string.Empty;
+  private ZDOID _zdoId = ZDOID.None;
   private float _lastSavedHeightOffset = float.NaN;
   private Vector3 _lastSavedStationDockOffset = new(float.NaN, float.NaN, float.NaN);
   private bool _lastSavedUseMinHeight;
@@ -37,6 +38,7 @@ public class RailCarMovementDriver : MonoBehaviour
   private bool? _lastSavedDisableDamageColliders;
 
   public string CarId => _carId;
+  public ZDOID ZdoId => _zdoId;
 
   private void Awake()
   {
@@ -70,6 +72,7 @@ public class RailCarMovementDriver : MonoBehaviour
     var controller = RailNetworkController.EnsureInstance();
     if (controller == null) return;
 
+    _zdoId = zdo.m_uid;
     controller.RegisterCarZdo(_carId, zdo.m_uid);
 
     // Load persisted per-vehicle ZDO settings (matching VehicleConfigSyncComponent pattern).
@@ -132,6 +135,15 @@ public class RailCarMovementDriver : MonoBehaviour
     {
       wnt.m_onDestroyed -= HandleVehicleDestroyed;
     }
+
+    if (!string.IsNullOrEmpty(_carId) && !_zdoId.IsNone() && ZDOMan.instance != null)
+    {
+      var zdo = ZDOMan.instance.GetZDO(_zdoId);
+      if (zdo == null || !zdo.IsValid())
+      {
+        HandleVehicleDestroyed();
+      }
+    }
   }
 
   private void HandleVehicleDestroyed()
@@ -180,7 +192,7 @@ public class RailCarMovementDriver : MonoBehaviour
     }
   }
 
-  private static readonly List<RailCarMovementDriver> ActiveDrivers = new();
+  internal static readonly List<RailCarMovementDriver> ActiveDrivers = new();
   private static readonly List<RailCarProximitySnapshot> ProximityScratch = new();
   private VehiclePiecesController? _piecesController;
 

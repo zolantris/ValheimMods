@@ -195,6 +195,27 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return y;
     }
 
+    public static bool TryParseCarIdZdo(string carId, out long userId, out uint id)
+    {
+      userId = 0L;
+      id = 0u;
+      if (string.IsNullOrEmpty(carId) || !carId.StartsWith("railcar_", StringComparison.Ordinal))
+      {
+        return false;
+      }
+
+      var rest = carId.Substring("railcar_".Length);
+      var sep = rest.IndexOf('_');
+      if (sep <= 0 || sep >= rest.Length - 1)
+      {
+        return false;
+      }
+
+      return long.TryParse(rest.Substring(0, sep), out userId) &&
+             uint.TryParse(rest.Substring(sep + 1), out id) &&
+             (userId != 0L || id != 0u);
+    }
+
     public static bool IsWithinDockingRange(Vector3 carPosition, Vector3 stationPosition, float maxDockingDistance)
     {
       if (maxDockingDistance <= 0f || float.IsNaN(maxDockingDistance) || float.IsInfinity(maxDockingDistance))

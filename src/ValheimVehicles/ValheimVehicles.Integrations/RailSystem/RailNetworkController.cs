@@ -678,12 +678,41 @@ public class RailNetworkController : MonoBehaviour
         zdoId = new ZDOID(car.ZdoUserId, car.ZdoId);
         _carZdoIds[car.CarId] = zdoId;
       }
+      else if (RailCarMovementDriverCore.TryParseCarIdZdo(car.CarId, out var parsedUserId, out var parsedId))
+      {
+        zdoId = new ZDOID(parsedUserId, parsedId);
+        car.ZdoUserId = parsedUserId;
+        car.ZdoId = parsedId;
+        _carZdoIds[car.CarId] = zdoId;
+      }
       else
       {
-        continue;
+        // Legacy or orphaned car with no ZDOID: adopt from a loaded driver if one exists, otherwise prune.
+        var adopted = false;
+        for (var i = 0; i < RailCarMovementDriver.ActiveDrivers.Count; i++)
+        {
+          var drv = RailCarMovementDriver.ActiveDrivers[i];
+          if (drv != null && string.Equals(drv.CarId, car.CarId, StringComparison.Ordinal) && !drv.ZdoId.IsNone())
+          {
+            zdoId = drv.ZdoId;
+            car.ZdoUserId = zdoId.UserID;
+            car.ZdoId = zdoId.ID;
+            _carZdoIds[car.CarId] = zdoId;
+            adopted = true;
+            break;
+          }
+        }
+
+        if (!adopted)
+        {
+          toRemove.Add(car.CarId);
+          continue;
+        }
+        zdoId = _carZdoIds[car.CarId];
       }
 
-      if (ZDOMan.instance.GetZDO(zdoId) == null)
+      var zdo = ZDOMan.instance.GetZDO(zdoId);
+      if (zdo == null || !zdo.IsValid())
       {
         toRemove.Add(car.CarId);
       }

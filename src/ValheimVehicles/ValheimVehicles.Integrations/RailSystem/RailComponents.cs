@@ -151,6 +151,13 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
     var carId = $"railcar_{Guid.NewGuid():N}".Substring(0, 16);
     driver.InitializeCarId(carId);
 
+    var nview = instance.GetComponent<ZNetView>();
+    var zdo = nview != null && nview.IsValid() ? nview.GetZDO() : null;
+    if (controller != null && zdo != null)
+    {
+      controller.RegisterCarZdo(carId, zdo.m_uid);
+    }
+
     if (controller != null)
     {
       var carState = new RailCarState
@@ -165,7 +172,9 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
         HeightOffset = RailConfig.DefaultHeightOffset?.Value ?? 0f,
         DisableDamageColliders = RailConfig.DisableDamageCollidersByDefault?.Value ?? true,
         YawSmoothingSeconds = RailConfig.YawSmoothingSeconds?.Value ?? 0.5f,
-        VerticalAlignMode = RailConfig.VerticalAlignMode?.Value ?? RailVerticalAlignMode.Bottom
+        VerticalAlignMode = RailConfig.VerticalAlignMode?.Value ?? RailVerticalAlignMode.Bottom,
+        ZdoUserId = zdo != null ? zdo.m_uid.UserID : 0L,
+        ZdoId = zdo != null ? zdo.m_uid.ID : 0u
       };
 
       if (ZNet.instance != null && ZNet.instance.IsServer())

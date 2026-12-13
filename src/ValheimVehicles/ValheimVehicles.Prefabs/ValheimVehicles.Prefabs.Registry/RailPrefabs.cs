@@ -107,9 +107,12 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     var prefab = CreatePlaceholderRoot(RailPrefabNames.RailStation);
 
     // Placeholder cube dock platform + glowing cyan terminal pedestal + boarding-edge strip on +X
-    AddCubePart(prefab.transform, "StationPlatform", new Vector3(0f, 0.2f, 0f), new Vector3(4f, 0.4f, 4f), new Color(0.25f, 0.28f, 0.34f));
-    AddCubePart(prefab.transform, "StationTerminal", new Vector3(-1.4f, 1.1f, 0f), new Vector3(0.6f, 1.4f, 0.6f), new Color(0.2f, 0.78f, 0.88f));
-    AddCubePart(prefab.transform, "BoardingEdgeStrip", new Vector3(1.9f, 0.42f, 0f), new Vector3(0.22f, 0.08f, 3.9f), new Color(0.95f, 0.72f, 0.18f), withCollider: false);
+    AddCubePart(prefab.transform, "StationPlatform", new Vector3(0f, 0.2f, 0f), new Vector3(4f, 0.4f, 4f),
+      new Color(0.25f, 0.28f, 0.34f));
+    AddCubePart(prefab.transform, "StationTerminal", new Vector3(-1.4f, 1.1f, 0f), new Vector3(0.6f, 1.4f, 0.6f),
+      new Color(0.2f, 0.78f, 0.88f));
+    AddCubePart(prefab.transform, "BoardingEdgeStrip", new Vector3(1.9f, 0.42f, 0f), new Vector3(0.22f, 0.08f, 3.9f),
+      new Color(0.95f, 0.72f, 0.18f), false);
 
     var stationNetView = PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
     if (stationNetView != null) stationNetView.m_distant = true;
@@ -118,11 +121,12 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     piece.m_canRotate = true;
 
     prefab.AddComponent<RailStationComponent>();
-    var stationWnt = PrefabRegistryHelpers.SetWearNTear(prefab, 3);
-    stationWnt.m_noRoofWear = true;
-    stationWnt.m_noSupportWear = true;
-    stationWnt.m_ashDamageImmune = true;
-    stationWnt.m_burnable = false;
+    // disabled as this likely should not get damaged as it breaks important things.
+    // var stationWnt = PrefabRegistryHelpers.SetWearNTear(prefab, 3);
+    // stationWnt.m_noRoofWear = true;
+    // stationWnt.m_noSupportWear = true;
+    // stationWnt.m_ashDamageImmune = true;
+    // stationWnt.m_burnable = false;
     PrefabRegistryHelpers.FixCollisionLayers(prefab);
 
     PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
@@ -140,8 +144,10 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     var prefab = CreatePlaceholderRoot(RailPrefabNames.RailGuidePole);
 
     // Placeholder pole post (tall cube) + top wire insulator cap + wire LineRenderer
-    AddCubePart(prefab.transform, "PolePost", new Vector3(0f, 2f, 0f), new Vector3(0.25f, 4f, 0.25f), new Color(0.32f, 0.32f, 0.36f));
-    AddCubePart(prefab.transform, "WireCap", new Vector3(0f, 3.8f, 0f), new Vector3(0.42f, 0.3f, 0.42f), new Color(0.22f, 0.85f, 0.95f), withCollider: false);
+    AddCubePart(prefab.transform, "PolePost", new Vector3(0f, 2f, 0f), new Vector3(0.25f, 4f, 0.25f),
+      new Color(0.32f, 0.32f, 0.36f));
+    AddCubePart(prefab.transform, "WireCap", new Vector3(0f, 3.8f, 0f), new Vector3(0.42f, 0.3f, 0.42f),
+      new Color(0.22f, 0.85f, 0.95f), false);
 
     var wire = prefab.AddComponent<LineRenderer>();
     wire.startWidth = 0.08f;
@@ -157,11 +163,12 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     piece.m_canRotate = true;
 
     prefab.AddComponent<RailGuidePoleComponent>();
-    var poleWnt = PrefabRegistryHelpers.SetWearNTear(prefab, 2);
-    poleWnt.m_noRoofWear = true;
-    poleWnt.m_noSupportWear = true;
-    poleWnt.m_ashDamageImmune = true;
-    poleWnt.m_burnable = false;
+    // disabled as this likely should not get damaged as it breaks important things.
+    // var poleWnt = PrefabRegistryHelpers.SetWearNTear(prefab, 2);
+    // poleWnt.m_noRoofWear = true;
+    // poleWnt.m_noSupportWear = true;
+    // poleWnt.m_ashDamageImmune = true;
+    // poleWnt.m_burnable = false;
     PrefabRegistryHelpers.FixCollisionLayers(prefab);
 
     PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
@@ -179,8 +186,10 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     var prefab = CreatePlaceholderRoot(RailPrefabNames.RailController);
 
     // Placeholder console body cube + amber/cyan indicator cube
-    AddCubePart(prefab.transform, "ControllerBody", new Vector3(0f, 0.6f, 0f), new Vector3(0.7f, 1.2f, 0.5f), new Color(0.28f, 0.24f, 0.2f));
-    AddCubePart(prefab.transform, "ControllerIndicator", new Vector3(0f, 1.25f, 0f), new Vector3(0.45f, 0.18f, 0.35f), new Color(0.95f, 0.65f, 0.15f), withCollider: false);
+    AddCubePart(prefab.transform, "ControllerBody", new Vector3(0f, 0.6f, 0f), new Vector3(0.7f, 1.2f, 0.5f),
+      new Color(0.28f, 0.24f, 0.2f));
+    AddCubePart(prefab.transform, "ControllerIndicator", new Vector3(0f, 1.25f, 0f), new Vector3(0.45f, 0.18f, 0.35f),
+      new Color(0.95f, 0.65f, 0.15f), false);
 
     PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
     var piece = PrefabRegistryHelpers.AddPieceForPrefab(RailPrefabNames.RailController, prefab);
@@ -188,7 +197,8 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     piece.m_canRotate = true;
 
     prefab.AddComponent<RailControllerComponent>();
-    PrefabRegistryHelpers.SetWearNTear(prefab, 2);
+    // disabled as this likely should not get damaged as it breaks important things.
+    // PrefabRegistryHelpers.SetWearNTear(prefab, 2);
     PrefabRegistryHelpers.FixCollisionLayers(prefab);
 
     PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
@@ -215,10 +225,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     vehicleManager.gameObject.layer = LayerHelpers.CustomRaftLayer;
 
     var rb = prefab.GetComponent<Rigidbody>();
-    if (rb != null)
-    {
-      rb.isKinematic = true;
-    }
+    if (rb != null) rb.isKinematic = true;
 
     prefab.AddComponent<RailCarMovementDriver>();
 

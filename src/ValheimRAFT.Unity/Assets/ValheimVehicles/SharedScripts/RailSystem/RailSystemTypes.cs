@@ -28,7 +28,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
   [Serializable]
   public class RailStationData
   {
-    public static readonly Vector3 DefaultDockOffset = new(5.5f, 0.5f, 0f);
+    public static readonly Vector3 DefaultDockOffset = new(5.5f, 0f, 0f);
 
     public string StationId = string.Empty;
     public string Name = string.Empty;
