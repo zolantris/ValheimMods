@@ -859,7 +859,9 @@ public class SailComponent : MonoBehaviour, Interactable, Hoverable, INetView
       return;
     }
 
-    m_sailCorners = data.SailCorners.Select(corner => corner.ToVector3()).ToList();
+    m_sailCorners = (data.SailCorners ?? new List<SerializableVector3>())
+      .Select(corner => corner.ToVector3())
+      .ToList();
 
     /*
      * Old saves (or previously-buggy creator logic) can contain sails whose
@@ -1632,21 +1634,14 @@ public class SailComponent : MonoBehaviour, Interactable, Hoverable, INetView
   /**
    * Using a single ReadColor per stream is not super efficient but it will eliminate any order dependent issues per ZDO sync
    */
-  public Color GetColorFromByteStream(byte[] bytes)
+  public Color GetColorFromByteStream(byte[]? bytes)
   {
-    var stream = new MemoryStream(bytes);
-    var reader = new BinaryReader(stream);
-    return reader.ReadColor();
+    return StoredSailColorCodec.DecodeColor(bytes);
   }
 
   public byte[] ConvertColorToByteStream(Color inputColor)
   {
-    var stream = new MemoryStream();
-    var writer = new BinaryWriter(stream);
-
-    writer.Write(inputColor);
-
-    return stream.ToArray();
+    return StoredSailColorCodec.EncodeColor(inputColor);
   }
 
   private StoredSailData CreateStoredSailData()

@@ -21,6 +21,7 @@
   using ValheimVehicles.Shared.Constants;
   using ValheimVehicles.SharedScripts;
   using ValheimVehicles.Serialization;
+  using ZdoWatcher;
   using Zolantris.Shared;
   // Assume you want the shared scripts style.
   using Object = UnityEngine.Object;
@@ -77,6 +78,7 @@
       public int? PersistentId;
       public StoredSwivelCustomConfig? SwivelConfigData;
       public StoredSailData? SailData; // Optional component data
+      public StoredRopeData? RopeData; // Optional rope connection data
     }
 
     private static string GetVehicleFilePath(string vehicleName)
@@ -190,31 +192,41 @@
     public static void AddCustomPieceData(StoredPieceData storedPieceData, GameObject piecePrefabInstance)
     {
       var netView = piecePrefabInstance.GetComponent<ZNetView>();
-      if (!netView || netView.GetZDO() == null)
+      if (netView == null || netView.GetZDO() == null)
       {
         return;
       }
 
-      if (piecePrefabInstance.name.StartsWith(PrefabNames.Tier1CustomSailName))
+      var zdo = netView.GetZDO();
+
+      var sail = piecePrefabInstance.GetComponent<SailComponent>();
+      if (sail != null && sail.m_nview != null)
       {
-        var sail = piecePrefabInstance.GetComponent<SailComponent>();
-        if (sail != null && sail.m_nview != null)
+        var sailZdo = sail.m_nview.GetZDO();
+        if (sailZdo != null)
         {
-          var zdo = sail.m_nview.GetZDO();
-          if (zdo != null)
-          {
-            storedPieceData.SailData = StoredSailDataExtensions.GetSerializableData(zdo, sail);
-          }
+          storedPieceData.SailData = StoredSailDataExtensions.GetSerializableData(sailZdo, sail);
         }
       }
 
       var swivel = piecePrefabInstance.GetComponent<SwivelComponentBridge>();
-      if (swivel)
+      if (swivel != null)
       {
         storedPieceData.SwivelConfigData = swivel.Config.SerializeToJson();
         storedPieceData.PersistentId = swivel.GetPersistentId();
       }
-      var swivelParentId = netView.GetZDO().GetInt(VehicleZdoVars.SwivelParentId);
+      else if (ZdoWatchController.GetPersistentID(zdo, out var persistentId))
+      {
+        storedPieceData.PersistentId = persistentId;
+      }
+
+      var ropeAnchor = piecePrefabInstance.GetComponent<RopeAnchorComponent>();
+      if (ropeAnchor != null)
+      {
+        storedPieceData.RopeData = StoredRopeDataSerializer.FromTargets(ropeAnchor.GetSerializedRopeTargets());
+      }
+
+      var swivelParentId = zdo.GetInt(VehicleZdoVars.SwivelParentId);
       if (swivelParentId != 0)
       {
         storedPieceData.PrefabSwivelParentId = swivelParentId;
@@ -223,10 +235,10 @@
 
     public static void InitPieceCustomData(StoredPieceData vehicleDataPiece, GameObject piecePrefabInstance)
     {
-      if (vehicleDataPiece.PrefabName.StartsWith(PrefabNames.Tier1CustomSailName))
+      if (vehicleDataPiece.SailData != null)
       {
         var sail = piecePrefabInstance.GetComponent<SailComponent>();
-        if (sail != null && vehicleDataPiece.SailData != null && sail.m_nview != null && sail.m_nview.GetZDO() != null)
+        if (sail != null && sail.m_nview != null && sail.m_nview.GetZDO() != null)
         {
           sail.ApplyLoadedSailData(vehicleDataPiece.SailData);
 
@@ -407,6 +419,10 @@
       // old persistentId to new swivelPiece.
       var instantiatedSwivelPieces = new Dictionary<int, SwivelComponentBridge>();
 
+      // old persistentId to new persistentId for remapping cross-piece references (e.g. ropes).
+      var oldToNewPersistentIds = new Dictionary<int, int>();
+      var pendingRopeRestores = new List<(RopeAnchorComponent Anchor, StoredRopeData RopeData, int SelfNewPersistentId)>();
+
       foreach (var pieceWithSwivelParent in piecesWithSwivelParents)
       {
         if (!pieceWithSwivelParent.PrefabSwivelParentId.HasValue) continue;
@@ -470,13 +486,32 @@
           }
 
           var netView = piecePrefabInstance.GetComponent<ZNetView>();
+          var newPersistentId = 0;
           if (netView != null)
           {
             netView.ClaimOwnership();
+            var pieceZdo = netView.GetZDO();
+            if (pieceZdo != null && vehicleDataPiece.PersistentId.HasValue && vehicleDataPiece.PersistentId.Value != 0)
+            {
+              newPersistentId = ZdoWatchController.Instance.GetOrCreatePersistentID(pieceZdo);
+              if (newPersistentId != 0)
+              {
+                oldToNewPersistentIds[vehicleDataPiece.PersistentId.Value] = newPersistentId;
+              }
+            }
           }
 
           // all custom checks done here.
           InitPieceCustomData(vehicleDataPiece, piecePrefabInstance);
+
+          if (vehicleDataPiece.RopeData != null)
+          {
+            var ropeAnchor = piecePrefabInstance.GetComponent<RopeAnchorComponent>();
+            if (ropeAnchor != null)
+            {
+              pendingRopeRestores.Add((ropeAnchor, vehicleDataPiece.RopeData, newPersistentId));
+            }
+          }
 
           if (vehicleDataPiece.PrefabSwivelParentId.HasValue && swivelComponentInstance != null)
           {
@@ -497,6 +532,21 @@
         catch (Exception e)
         {
           LoggerProvider.LogError($"Failed to add piece {piecePrefab.name} to vehicle {vehiclePrefabInstance.name} \n {e}");
+        }
+      }
+
+      for (var i = 0; i < pendingRopeRestores.Count; i++)
+      {
+        var (anchor, ropeData, selfNewPersistentId) = pendingRopeRestores[i];
+        if (anchor == null) continue;
+
+        var remappedTargets = StoredRopeDataSerializer.RemapConnections(
+          ropeData,
+          oldToNewPersistentIds,
+          selfNewPersistentId);
+        if (remappedTargets.Count > 0)
+        {
+          anchor.ApplySerializedRopes(remappedTargets);
         }
       }
 

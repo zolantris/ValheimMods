@@ -644,6 +644,51 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
     }
   }
 
+  /// <summary>
+  /// Returns the current rope attachment targets for vehicle serialization.
+  /// Falls back to reading from ZDO if runtime rope objects have not been hydrated yet.
+  /// </summary>
+  public List<RopeAttachmentTarget> GetSerializedRopeTargets()
+  {
+    var targets = new List<RopeAttachmentTarget>(m_ropes.Count);
+    if (m_ropes.Count > 0)
+    {
+      for (var i = 0; i < m_ropes.Count; i++)
+      {
+        targets.Add(m_ropes[i].m_ropeAnchorTarget);
+      }
+      return targets;
+    }
+
+    if (m_nview != null && m_nview.m_zdo != null)
+    {
+      GetRopesFromZDO(targets);
+    }
+
+    return targets;
+  }
+
+  /// <summary>
+  /// Replaces current ropes with remapped serialized targets, persists to ZDO,
+  /// and resolves target transforms/springs.
+  /// </summary>
+  public void ApplySerializedRopes(IReadOnlyList<RopeAttachmentTarget>? targets)
+  {
+    RemoveAllRopes();
+    m_updatingRopes.Clear();
+
+    if (targets != null)
+    {
+      for (var i = 0; i < targets.Count; i++)
+      {
+        CreateNewRope(targets[i]);
+      }
+    }
+
+    SaveToZDO();
+    CheckRopes();
+  }
+
   public bool UseItem(Humanoid user, ItemDrop.ItemData item)
   {
     return false;
