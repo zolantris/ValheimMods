@@ -229,6 +229,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public float Speed = 12f;
     public float LineLength;
     public float StopProgressDistance;
+    public float ConsumedDistance;
 
     public List<string> ItineraryStationIds = new();
     public int CurrentLegIndex;

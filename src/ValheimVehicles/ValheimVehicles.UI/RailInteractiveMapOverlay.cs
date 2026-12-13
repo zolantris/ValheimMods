@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using ValheimVehicles.Integrations.RailSystem;
+using ValheimVehicles.Prefabs;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.UI;
@@ -60,6 +61,8 @@ public class RailInteractiveMapOverlay : MonoBehaviour
   private RectTransform? _stationLayer;
   private RectTransform? _routeLayer;
   private Sprite? _circleSprite;
+  private Sprite? _pylonSprite;
+  private Sprite? _stationSprite;
 
   public bool IsOpen => _isOpen;
 
@@ -345,11 +348,12 @@ public class RailInteractiveMapOverlay : MonoBehaviour
 
       var canClickRoute = routesInteractive && desc.Kind == RailMapPinKind.RoutePole && !string.IsNullOrEmpty(desc.EntityId);
       var lineIdCopy = desc.EntityId;
+      var pylonSprite = GetPylonMapSprite();
       CreateMarker(
         _routeLayer,
         localPos,
-        size: canClickRoute ? 20f : 12f,
-        color: dotColor,
+        size: canClickRoute ? 24f : 18f,
+        color: pylonSprite != null ? Color.white : dotColor,
         label: desc.Label,
         interactive: canClickRoute,
         onClick: canClickRoute ? () =>
@@ -357,11 +361,14 @@ public class RailInteractiveMapOverlay : MonoBehaviour
           var cb = _onRoutePicked;
           Close(invokeOnClosed: false);
           cb?.Invoke(lineIdCopy);
-        } : null);
+        } : null,
+        customSprite: pylonSprite,
+        rotationDegrees: pylonSprite != null ? desc.RotationDegrees : 0f);
     }
 
     // 2. Render Stations
     var stationsInteractive = _mode == RailInteractiveMapMode.PickStation;
+    var stationSprite = GetStationMapSprite();
     var stationPins = RailMapPinCore.BuildStationPins(graph, _sourceStationId);
     for (var i = 0; i < stationPins.Count; i++)
     {
@@ -374,14 +381,14 @@ public class RailInteractiveMapOverlay : MonoBehaviour
       var canClickStation = stationsInteractive && !isSource;
       var stationColor = isSource
         ? new Color(0.35f, 0.85f, 1f, 1f)
-        : (stationsInteractive ? new Color(1f, 0.78f, 0.22f, 1f) : new Color(0.85f, 0.85f, 0.85f, 0.65f));
+        : (stationsInteractive ? Color.white : new Color(0.85f, 0.85f, 0.85f, 0.75f));
       var stationIdCopy = desc.EntityId;
 
       CreateMarker(
         _stationLayer,
         localPos,
-        size: stationsInteractive ? 26f : 18f,
-        color: stationColor,
+        size: stationsInteractive ? 28f : 22f,
+        color: stationSprite != null ? stationColor : (isSource ? new Color(0.35f, 0.85f, 1f, 1f) : (stationsInteractive ? new Color(1f, 0.78f, 0.22f, 1f) : new Color(0.85f, 0.85f, 0.85f, 0.65f))),
         label: desc.Label,
         interactive: canClickStation,
         onClick: canClickStation ? () =>
@@ -389,8 +396,29 @@ public class RailInteractiveMapOverlay : MonoBehaviour
           var cb = _onStationPicked;
           Close(invokeOnClosed: false);
           cb?.Invoke(stationIdCopy);
-        } : null);
+        } : null,
+        customSprite: stationSprite);
     }
+  }
+
+  private Sprite? GetPylonMapSprite()
+  {
+    if (_pylonSprite != null) return _pylonSprite;
+    if (LoadValheimVehicleAssets.VehicleSprites != null)
+    {
+      _pylonSprite = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.PowerPylonMapIcon);
+    }
+    return _pylonSprite;
+  }
+
+  private Sprite? GetStationMapSprite()
+  {
+    if (_stationSprite != null) return _stationSprite;
+    if (LoadValheimVehicleAssets.VehicleSprites != null)
+    {
+      _stationSprite = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.RailStation);
+    }
+    return _stationSprite;
   }
 
   private void CreateMarker(
@@ -400,9 +428,11 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     Color color,
     string label,
     bool interactive,
-    Action? onClick)
+    Action? onClick,
+    Sprite? customSprite = null,
+    float rotationDegrees = 0f)
   {
-    var go = new GameObject("Marker", typeof(RectTransform), typeof(Image));
+    var go = new GameObject("Marker", typeof(RectTransform));
     go.transform.SetParent(parent, false);
     var rt = go.GetComponent<RectTransform>();
     rt.anchorMin = new Vector2(0.5f, 0.5f);
@@ -411,14 +441,24 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     rt.anchoredPosition = localPos;
     rt.sizeDelta = new Vector2(size, size);
 
-    var img = go.GetComponent<Image>();
-    img.sprite = _circleSprite;
+    var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+    iconGo.transform.SetParent(go.transform, false);
+    var iconRt = iconGo.GetComponent<RectTransform>();
+    iconRt.anchorMin = Vector2.zero;
+    iconRt.anchorMax = Vector2.one;
+    iconRt.offsetMin = Vector2.zero;
+    iconRt.offsetMax = Vector2.zero;
+    iconRt.pivot = new Vector2(0.5f, 0.5f);
+    iconRt.localRotation = Quaternion.Euler(0f, 0f, rotationDegrees);
+
+    var img = iconGo.GetComponent<Image>();
+    img.sprite = customSprite != null ? customSprite : _circleSprite;
     img.color = color;
     img.raycastTarget = interactive;
 
     if (interactive && onClick != null)
     {
-      var btn = go.AddComponent<Button>();
+      var btn = iconGo.AddComponent<Button>();
       btn.targetGraphic = img;
       var colors = btn.colors;
       colors.normalColor = Color.white;

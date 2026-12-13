@@ -11,6 +11,7 @@ using ValheimVehicles.Helpers;
 using ValheimVehicles.Prefabs;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.Controllers;
+using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.Structs;
 using Zolantris.Shared;
@@ -24,6 +25,22 @@ public class WaterZoneController : CreativeModeColliderComponent
   public static readonly Dictionary<ZDOID, WaterZoneController> Instances = [];
 
   private VehicleDebugHelpers? _debugComponent;
+  private MeshCollider? _meshCollider;
+  private Mesh? _generatedHullMesh;
+  private static Material? _debugEditMaterial;
+
+  private static Material GetDebugEditMaterial()
+  {
+    if (_debugEditMaterial == null)
+    {
+      _debugEditMaterial = new Material(LoadValheimVehicleAssets.DoubleSidedTransparentMat)
+      {
+        color = new Color(0f, 0.55f, 1f, 0.35f)
+      };
+    }
+
+    return _debugEditMaterial;
+  }
 
   public static Dictionary<ZDOID, WaterZoneCharacterData>
     WaterZoneCharacterData = new();
@@ -158,6 +175,11 @@ public class WaterZoneController : CreativeModeColliderComponent
   private new void OnDestroy()
   {
     base.OnDestroy();
+    if (_generatedHullMesh != null)
+    {
+      Destroy(_generatedHullMesh);
+      _generatedHullMesh = null;
+    }
     Instances.Remove(instanceZdoid);
   }
 
@@ -191,24 +213,28 @@ public class WaterZoneController : CreativeModeColliderComponent
   public static void OnToggleEditMode(bool isDebug)
   {
     foreach (var waterMaskComponent in Instances.Values.ToList())
+    {
+      if (waterMaskComponent == null) continue;
       if (isDebug)
-        waterMaskComponent?.UseDebugComponents();
+        waterMaskComponent.UseDebugComponents();
       else
-        waterMaskComponent?.UseHiddenComponents();
+        waterMaskComponent.UseHiddenComponents();
+    }
   }
 
   private void CreateDebugHelperComponent()
   {
+    if (_meshCollider != null) return;
+
     if (_debugComponent == null)
       _debugComponent = gameObject.AddComponent<VehicleDebugHelpers>();
 
-    if (!collider) collider = GetComponent<BoxCollider>();
-
-    if (collider == null) return;
+    var boxCollider = GetComponent<BoxCollider>();
+    if (boxCollider == null) return;
 
     _debugComponent.AddColliderToRerender(new DrawTargetColliders
     {
-      collider = collider,
+      collider = boxCollider,
       parent = transform,
       lineColor = new Color(0, 0.5f, 1f, 0.8f),
       width = 1f
@@ -218,20 +244,31 @@ public class WaterZoneController : CreativeModeColliderComponent
 
   /// <summary>
   /// Meant to show the mask in a "Debug mode" by swapping shaders
-  /// Makes the component breakable
+  /// Makes the component breakable and raycastable.
   /// </summary>
   public void UseDebugComponents()
   {
     CreateDebugHelperComponent();
+    var meshRenderer = GetComponent<MeshRenderer>();
+    if (meshRenderer != null)
+    {
+      meshRenderer.sharedMaterial = GetDebugEditMaterial();
+    }
     gameObject.layer = LayerHelpers.PieceNonSolidLayer;
   }
 
   /// <summary>
-  /// Makes the component untouchable.
+  /// Makes the component untouchable and restores the invisible water-mask shader.
   /// </summary>
   public void UseHiddenComponents()
   {
     if (_debugComponent != null) Destroy(_debugComponent);
+
+    var meshRenderer = GetComponent<MeshRenderer>();
+    if (meshRenderer != null)
+    {
+      meshRenderer.sharedMaterial = CubeMaskMaterial;
+    }
 
     gameObject.layer = LayerHelpers.IgnoreRaycastLayer;
   }
@@ -283,9 +320,135 @@ public class WaterZoneController : CreativeModeColliderComponent
     Destroy(primitive);
   }
 
+  public void ApplyConvexHullMesh(Vector3[] vertices, int[] triangles)
+  {
+    if (_generatedHullMesh == null)
+    {
+      _generatedHullMesh = new Mesh
+      {
+        name = "CustomWaterMaskConvexHull"
+      };
+    }
+    else
+    {
+      _generatedHullMesh.Clear();
+    }
+
+    _generatedHullMesh.vertices = vertices;
+    _generatedHullMesh.triangles = triangles;
+    _generatedHullMesh.RecalculateNormals();
+    _generatedHullMesh.RecalculateBounds();
+
+    var meshFilter = GetComponent<MeshFilter>();
+    if (meshFilter != null)
+    {
+      meshFilter.sharedMesh = _generatedHullMesh;
+    }
+
+    transform.localScale = Vector3.one;
+
+    var legacyBox = GetComponent<BoxCollider>();
+    if (legacyBox != null)
+    {
+      legacyBox.enabled = false;
+    }
+
+    if (_meshCollider == null)
+    {
+      _meshCollider = GetComponent<MeshCollider>();
+      if (_meshCollider == null)
+      {
+        _meshCollider = gameObject.AddComponent<MeshCollider>();
+      }
+    }
+
+    _meshCollider.sharedMesh = null;
+    _meshCollider.sharedMesh = _generatedHullMesh;
+    _meshCollider.convex = true;
+    _meshCollider.isTrigger = true;
+    _meshCollider.includeLayers = LayerHelpers.CharacterLayer;
+    _meshCollider.excludeLayers = LayerHelpers.PhysicalLayerMask;
+    collider = _meshCollider;
+
+    if (IsEditMode)
+      UseDebugComponents();
+    else
+      UseHiddenComponents();
+  }
+
+  public bool RegenerateConvexHull(WaterMaskHullData hullData)
+  {
+    if (hullData == null || hullData.Vertices.Length < 4 || hullData.Triangles.Length < 12)
+      return false;
+
+    if (transform.parent != null)
+    {
+      transform.localPosition = hullData.LocalCenter;
+    }
+    else
+    {
+      transform.position = hullData.LocalCenter;
+    }
+
+    if (netView != null && netView.IsValid())
+    {
+      if (!netView.IsOwner())
+      {
+        netView.ClaimOwnership();
+      }
+
+      var zdo = netView.GetZDO();
+      if (zdo != null)
+      {
+        var hullBytes = CustomMeshCreatorCore.SerializeHullData(hullData.Vertices, hullData.Triangles);
+        zdo.SetPosition(transform.position);
+        zdo.SetRotation(transform.rotation);
+        zdo.Set(VehicleZdoVars.CustomMeshScale, hullData.LocalSize);
+        zdo.Set(VehicleZdoVars.CustomMeshHullData, hullBytes);
+      }
+    }
+
+    ApplyConvexHullMesh(hullData.Vertices, hullData.Triangles);
+    return true;
+  }
+
+  public bool RegenerateFromExistingData()
+  {
+    if (netView != null && netView.IsValid())
+    {
+      var zdo = netView.GetZDO();
+      if (zdo != null)
+      {
+        var hullBytes = zdo.GetByteArray(VehicleZdoVars.CustomMeshHullData);
+        if (CustomMeshCreatorCore.TryDeserializeHullData(hullBytes, out var vertices, out var triangles))
+        {
+          ApplyConvexHullMesh(vertices, triangles);
+          return true;
+        }
+      }
+    }
+
+    InitPrimitive();
+    if (IsEditMode)
+      UseDebugComponents();
+    else
+      UseHiddenComponents();
+    return true;
+  }
+
   public void InitMaskFromNetview()
   {
-    if (ZNetView.m_forceDisableInit || netView?.GetZDO() == null) return;
+    if (ZNetView.m_forceDisableInit || netView == null || !netView.IsValid()) return;
+    var zdo = netView.GetZDO();
+    if (zdo == null) return;
+
+    var hullBytes = zdo.GetByteArray(VehicleZdoVars.CustomMeshHullData);
+    if (CustomMeshCreatorCore.TryDeserializeHullData(hullBytes, out var vertices, out var triangles))
+    {
+      ApplyConvexHullMesh(vertices, triangles);
+      return;
+    }
+
     InitPrimitive();
 
     if (IsEditMode)

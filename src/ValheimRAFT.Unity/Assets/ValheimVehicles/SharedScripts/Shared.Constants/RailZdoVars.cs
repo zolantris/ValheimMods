@@ -1,6 +1,3 @@
-// ReSharper disable ArrangeNamespaceBody
-// ReSharper disable NamespaceStyle
-
 using UnityEngine;
 
 namespace ValheimVehicles.Shared.Constants
@@ -38,6 +35,7 @@ namespace ValheimVehicles.Shared.Constants
   {
     // Rail Car (RailPlatform)
     public const string RailCarId = "ValheimVehicles_RailCarId";
+    public const string RailCarStationId = "ValheimVehicles_RailCarStationId";
     public const string RailHeightOffset = "ValheimVehicles_RailHeightOffset";
     public const string RailCarDockOffset = "ValheimVehicles_RailCarDockOffset";
     public const string RailYawSmoothing = "ValheimVehicles_RailYawSmoothing";

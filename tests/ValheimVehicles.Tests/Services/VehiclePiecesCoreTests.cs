@@ -118,5 +118,9 @@ public class VehiclePiecesCoreTests
 
     Assert.That(SpriteNames.SailDeleteIcon, Is.EqualTo("remove_sails"));
     Assert.That(SpriteNames.WaterOpacityBucketReset, Is.EqualTo("water_opacity_bucket_reset"));
+    Assert.That(SpriteNames.GetRamBladeName("top"), Is.EqualTo("ram_blade_top"));
+    Assert.That(SpriteNames.GetCustomMastName(PrefabNames.MastLevels.ONE), Is.EqualTo(PrefabNames.GetMastByLevelFromAssetBundle(PrefabNames.MastLevels.ONE)));
+    Assert.That(SpriteNames.GetRamStakeName("wood", 1), Is.EqualTo("ram_stake_wood_1x2"));
+    Assert.That(SpriteNames.GetRamStakeName("iron", 2), Is.EqualTo("ram_stake_iron_2x4"));
   }
 }

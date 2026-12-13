@@ -1,15 +1,18 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.RPC;
+using ValheimVehicles.Serialization;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts.RailSystem;
 using ZdoWatcher;
 
 namespace ValheimVehicles.Integrations.RailSystem;
 
+[ExcludeFromCodeCoverage]
 public static class RailUIEvents
 {
   public static event Action<string>? OpenStationRequested;
@@ -26,14 +29,19 @@ public static class RailUIEvents
 /// bridges nearby Eitr Power Networks for docked rail car charging, spawns buildable
 /// Rail Platforms, and opens the Rail Station GUI.
 /// </summary>
+[ExcludeFromCodeCoverage]
 public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
 {
+  public static readonly Dictionary<string, RailStationComponent> ActiveById = new();
+
   private ZNetView? _nview;
   private string _stationId = string.Empty;
   private string _stationName = "Rail Station";
+  private RailPylonTowerController? _pylonForwarder;
 
   public string StationId => _stationId;
   public string StationName => _stationName;
+  public RailPylonTowerController? PylonForwarder => _pylonForwarder;
 
   public void ApplyStationName(string newName)
   {
@@ -52,6 +60,7 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
   private void Awake()
   {
     _nview = GetComponent<ZNetView>();
+    _pylonForwarder = GetComponentInChildren<RailPylonTowerController>(true);
   }
 
   private void Start()
@@ -73,7 +82,7 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
       }
     }
 
-    _stationName = zdo.GetString(RailZdoVars.RailStationName, $"Station {_stationId.Substring(Mathf.Max(0, _stationId.Length - 4))}");
+    ActiveById[_stationId] = this;
 
     var wnt = GetComponent<WearNTear>();
     if (wnt != null)
@@ -82,6 +91,36 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
     }
 
     var controller = RailNetworkController.EnsureInstance();
+    var persistedStationName = zdo.GetString(RailZdoVars.RailStationName, string.Empty);
+    if (!string.IsNullOrWhiteSpace(persistedStationName))
+    {
+      _stationName = persistedStationName.Trim();
+    }
+    else if (controller != null && controller.Simulation.Graph.TryGetStation(_stationId, out var loadedStation) && loadedStation != null && !string.IsNullOrWhiteSpace(loadedStation.Name))
+    {
+      _stationName = loadedStation.Name;
+    }
+    else
+    {
+      var existingStationNames = new List<string>();
+      if (controller != null)
+      {
+        foreach (var st in controller.Simulation.Graph.Stations.Values)
+        {
+          if (st != null && !string.IsNullOrWhiteSpace(st.Name))
+          {
+            existingStationNames.Add(st.Name);
+          }
+        }
+      }
+
+      _stationName = RailNameCatalog.PickUniqueDockStationName(existingStationNames, _stationId);
+      if (_nview.IsOwner())
+      {
+        zdo.Set(RailZdoVars.RailStationName, _stationName);
+      }
+    }
+
     if (controller != null && ZNet.instance != null && ZNet.instance.IsServer())
     {
       // Preserve existing station name/network if already loaded from world persistence.
@@ -104,6 +143,13 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
 
   private void OnDestroy()
   {
+    if (!string.IsNullOrEmpty(_stationId) &&
+        ActiveById.TryGetValue(_stationId, out var existing) &&
+        existing == this)
+    {
+      ActiveById.Remove(_stationId);
+    }
+
     var wnt = GetComponent<WearNTear>();
     if (wnt != null)
     {
@@ -170,12 +216,39 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
       controller.RegisterCarZdo(carId, zdo.m_uid);
     }
 
+    var existingVehicleName = zdo != null ? zdo.GetString(VehicleCustomConfig.Key_VehicleName, string.Empty) : string.Empty;
+    string initialCarName;
+    if (!string.IsNullOrWhiteSpace(existingVehicleName))
+    {
+      initialCarName = RailCarNaming.ResolveCarName(existingVehicleName, carId);
+    }
+    else
+    {
+      var existingCarNames = new List<string>();
+      if (controller != null)
+      {
+        foreach (var existing in controller.Simulation.Cars.Values)
+        {
+          if (existing != null && !string.IsNullOrWhiteSpace(existing.Name))
+          {
+            existingCarNames.Add(existing.Name);
+          }
+        }
+      }
+
+      initialCarName = RailNameCatalog.PickUniqueVehicleName(existingCarNames, carId);
+      if (zdo != null)
+      {
+        zdo.Set(VehicleCustomConfig.Key_VehicleName, initialCarName);
+      }
+    }
+
     if (controller != null)
     {
       var carState = new RailCarState
       {
         CarId = carId,
-        Name = $"Rail Car ({_stationName})",
+        Name = initialCarName,
         CurrentStationId = _stationId,
         Status = RailCarStatus.Docked,
         Speed = RailConfig.DefaultRailSpeed?.Value ?? 12f,
@@ -255,6 +328,7 @@ public class RailStationComponent : MonoBehaviour, Interactable, Hoverable
 /// World-placed Rail Guide Pole marker. Players can place poles along a biome path
 /// and register them into a line from any Rail Station GUI.
 /// </summary>
+[ExcludeFromCodeCoverage]
 public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
 {
   public static readonly List<RailGuidePoleComponent> ActivePoles = new();
@@ -395,6 +469,7 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
 /// - Shift+E: Quick Stop / Continue toggle
 /// - Use Wood/Coal item: Refuel local firebox
 /// </summary>
+[ExcludeFromCodeCoverage]
 public class RailControllerComponent : MonoBehaviour, Interactable, Hoverable
 {
   private RailCarMovementDriver? _driver;

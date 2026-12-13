@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.RPC;
+using ValheimVehicles.Serialization;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts.RailSystem;
 
@@ -22,6 +24,7 @@ public class RailCarMovementDriver : MonoBehaviour
   private Rigidbody? _body;
   private ZNetView? _nview;
   private VehicleMovementController? _movementController;
+  private VehicleConfigSyncComponent? _vehicleConfigSync;
   private string _carId = string.Empty;
   private ZDOID _zdoId = ZDOID.None;
   private float _lastSavedHeightOffset = float.NaN;
@@ -64,6 +67,12 @@ public class RailCarMovementDriver : MonoBehaviour
       wnt.m_onDestroyed += HandleVehicleDestroyed;
     }
 
+    _vehicleConfigSync = GetComponent<VehicleConfigSyncComponent>();
+    if (_vehicleConfigSync != null)
+    {
+      _vehicleConfigSync.OnLoadSubscriptions += HandleVehicleConfigLoaded;
+    }
+
     var controller = RailNetworkController.EnsureInstance();
     if (controller == null) return;
 
@@ -71,6 +80,8 @@ public class RailCarMovementDriver : MonoBehaviour
     controller.RegisterCarZdo(_carId, zdo.m_uid);
 
     // Load persisted per-vehicle ZDO settings (matching VehicleConfigSyncComponent pattern).
+    var zdoVehicleName = zdo.GetString(VehicleCustomConfig.Key_VehicleName, string.Empty);
+    var resolvedCarName = RailCarNaming.ResolveCarName(zdoVehicleName, _carId);
     var defaultHeightOffset = RailConfig.DefaultHeightOffset?.Value ?? 0f;
     var defaultDisableDamage = RailConfig.DisableDamageCollidersByDefault?.Value ?? true;
     var zdoHeightOffset = zdo.GetFloat(RailZdoVars.RailHeightOffset, defaultHeightOffset);
@@ -84,11 +95,26 @@ public class RailCarMovementDriver : MonoBehaviour
     // If built directly with the Vehicle Hammer, register and auto-dock to the nearest Rail Station within 40m.
     if (!controller.Simulation.TryGetCar(_carId, out var existingCar) || existingCar == null)
     {
+      if (string.IsNullOrWhiteSpace(zdoVehicleName))
+      {
+        var existingCarNames = new List<string>(controller.Simulation.Cars.Count);
+        foreach (var existing in controller.Simulation.Cars.Values)
+        {
+          if (existing != null && !string.IsNullOrWhiteSpace(existing.Name))
+          {
+            existingCarNames.Add(existing.Name);
+          }
+        }
+
+        resolvedCarName = RailNameCatalog.PickUniqueVehicleName(existingCarNames, _carId);
+        ApplyVehicleName(resolvedCarName);
+      }
+
       var nearestStationId = FindNearestStationId(controller, transform.position, 40f);
       var carState = new RailCarState
       {
         CarId = _carId,
-        Name = $"Rail Car {_carId.Substring(Mathf.Max(0, _carId.Length - 4))}",
+        Name = resolvedCarName,
         CurrentStationId = nearestStationId,
         Status = RailCarStatus.Docked,
         Speed = RailConfig.DefaultRailSpeed?.Value ?? 12f,
@@ -118,13 +144,71 @@ public class RailCarMovementDriver : MonoBehaviour
     {
       existingCar.ZdoUserId = zdo.m_uid.UserID;
       existingCar.ZdoId = zdo.m_uid.ID;
+      // Keep RailCarState.Name synchronized with the vehicle's canonical VehicleName ZDO key.
+      if (!string.IsNullOrWhiteSpace(zdoVehicleName) && !string.Equals(existingCar.Name, resolvedCarName, StringComparison.Ordinal))
+      {
+        SyncVehicleNameToRailNetwork(resolvedCarName);
+      }
       // Ensure ZDO reflects authoritative car settings (or restore from ZDO if server state had defaults).
       SyncSettingsToZdoIfOwned(existingCar);
     }
   }
 
+  public void ApplyVehicleName(string newName)
+  {
+    var resolved = RailCarNaming.ResolveCarName(newName, _carId);
+    if (_vehicleConfigSync != null)
+    {
+      _vehicleConfigSync.Config.VehicleName = resolved;
+    }
+
+    if (_nview != null && _nview.IsValid() && _nview.IsOwner())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null)
+      {
+        zdo.Set(VehicleCustomConfig.Key_VehicleName, resolved);
+      }
+    }
+  }
+
+  public void SyncVehicleNameToRailNetwork(string? vehicleName)
+  {
+    if (string.IsNullOrEmpty(_carId)) return;
+    var resolved = RailCarNaming.ResolveCarName(vehicleName, _carId);
+    var controller = RailNetworkController.Instance;
+    if (controller != null && controller.Simulation.TryGetCar(_carId, out var car) && car != null)
+    {
+      if (string.Equals(car.Name, resolved, StringComparison.Ordinal)) return;
+    }
+
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      controller?.Server_RenameCar(_carId, resolved);
+    }
+    else
+    {
+      RailSystemRPC.RequestRenameCar(_carId, resolved);
+    }
+  }
+
+  private void HandleVehicleConfigLoaded()
+  {
+    if (_vehicleConfigSync == null) return;
+    var vehicleName = _vehicleConfigSync.Config.VehicleName;
+    if (!string.IsNullOrWhiteSpace(vehicleName))
+    {
+      SyncVehicleNameToRailNetwork(vehicleName);
+    }
+  }
+
   private void OnDestroy()
   {
+    if (_vehicleConfigSync != null)
+    {
+      _vehicleConfigSync.OnLoadSubscriptions -= HandleVehicleConfigLoaded;
+    }
+
     var wnt = GetComponent<WearNTear>();
     if (wnt != null)
     {

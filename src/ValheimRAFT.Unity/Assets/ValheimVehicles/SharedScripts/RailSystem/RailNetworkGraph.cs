@@ -224,8 +224,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       if (!RailSplineEvaluator.ValidateGuidePoles(
-            stationA.Position,
-            stationB.Position,
+            stationA.GetDockWorldPosition(),
+            stationB.GetDockWorldPosition(),
             guidePoles,
             MinGuidePolesPerLine,
             MaxPoleSpacing,

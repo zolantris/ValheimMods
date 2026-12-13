@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using Jotunn.Managers;
 using UnityEngine;
 using UnityEngine.UI;
@@ -16,6 +17,7 @@ namespace ValheimVehicles.UI;
 /// JSON presets, and overriding per-crate settings (Radius, Docked-Only, Dwell, Stack Rate).
 /// Mirrors RailUIPanel.cs layout and Jötunn GUIManager conventions.
 /// </summary>
+[ExcludeFromCodeCoverage]
 public class LogisticsUIPanel : MonoBehaviour
 {
   private enum ActiveTab
@@ -25,32 +27,18 @@ public class LogisticsUIPanel : MonoBehaviour
     Settings = 2
   }
 
-  private struct CatalogItemEntry
-  {
-    public string PrefabName;
-    public string DisplayName;
-    public int MaxStackSize;
-  }
-
   private bool _isOpen;
   private bool _needsRebuild;
   private ActiveTab _tab = ActiveTab.Rules;
   private LogisticsCrateComponent? _activeCrate;
   private LogisticsCrateSettings _workingSettings = new();
 
-  private string _searchQuery = string.Empty;
-  private bool _showAllInventoryItems;
-  private string _selectedItemPrefab = string.Empty;
-  private int _selectedItemQuantity = 50;
-  private int _selectedItemReserve;
+  private readonly LogisticsItemPickerWidget.PickerState _pickerState = new() { Quantity = 50 };
   private string _presetNameInput = string.Empty;
   private LogisticsPresetScope _presetSaveScope = LogisticsPresetScope.Local;
   private LogisticsPresetScope? _presetFilterScope;
   private string _channelInput = LogisticsCrateSettings.DefaultChannelId;
   private string _statusMessage = string.Empty;
-
-  private readonly List<CatalogItemEntry> _itemCatalog = new();
-  private bool _catalogBuilt;
 
   private GameObject? _canvasRoot;
   private GameObject? _panelRoot;
@@ -94,7 +82,7 @@ public class LogisticsUIPanel : MonoBehaviour
     _statusMessage = string.Empty;
     _tab = ActiveTab.Rules;
 
-    EnsureCatalogBuilt();
+    LogisticsItemPickerWidget.EnsureCatalogBuilt();
     EnsurePanelCreated();
     if (_panelRoot == null) return;
 
@@ -135,38 +123,6 @@ public class LogisticsUIPanel : MonoBehaviour
     if (!_isOpen || !_needsRebuild) return;
     _needsRebuild = false;
     RebuildContent();
-  }
-
-  private void EnsureCatalogBuilt()
-  {
-    if (_catalogBuilt || ObjectDB.instance == null) return;
-    _itemCatalog.Clear();
-
-    var items = ObjectDB.instance.m_items;
-    if (items == null) return;
-
-    for (var i = 0; i < items.Count; i++)
-    {
-      var go = items[i];
-      if (go == null) continue;
-      var drop = go.GetComponent<ItemDrop>();
-      if (drop == null || drop.m_itemData?.m_shared == null) continue;
-
-      var shared = drop.m_itemData.m_shared;
-      var localized = Localization.instance != null
-        ? Localization.instance.Localize(shared.m_name)
-        : shared.m_name;
-
-      _itemCatalog.Add(new CatalogItemEntry
-      {
-        PrefabName = go.name,
-        DisplayName = string.IsNullOrWhiteSpace(localized) ? go.name : localized,
-        MaxStackSize = Math.Max(1, shared.m_maxStackSize)
-      });
-    }
-
-    _itemCatalog.Sort((a, b) => string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase));
-    _catalogBuilt = true;
   }
 
   private void EnsurePanelCreated()
@@ -321,215 +277,35 @@ public class LogisticsUIPanel : MonoBehaviour
   {
     if (_contentRoot == null) return;
 
-    // 1-Slot Item Detector (quick-detect from player's held/inventory items without consuming)
-    CreateLabel(_contentRoot, "1-Slot Item Detector (Select from Inventory or Search Below)", 16, TextAnchor.MiddleLeft, Color.cyan, bold: true);
-    var detectorRow = CreateHorizontalRow(_contentRoot, 34f);
-    var detectedLabel = string.IsNullOrEmpty(_selectedItemPrefab)
-      ? "Selected Item: (none)"
-      : $"Selected: {_selectedItemPrefab} | Qty: {_selectedItemQuantity} | Reserve: {_selectedItemReserve}";
-    CreateLabel(detectorRow, detectedLabel, 14, TextAnchor.MiddleLeft, Color.white, bold: false);
-    CreateButton(detectorRow, "-10", () => { _selectedItemQuantity = Math.Max(0, _selectedItemQuantity - 10); _needsRebuild = true; });
-    CreateButton(detectorRow, "+10", () => { _selectedItemQuantity += 10; _needsRebuild = true; });
-    CreateButton(detectorRow, "+50", () => { _selectedItemQuantity += 50; _needsRebuild = true; });
-    CreateButton(detectorRow, "Add / Update Rule", () =>
-    {
-      if (string.IsNullOrWhiteSpace(_selectedItemPrefab))
+    LogisticsItemPickerWidget.Build(
+      _contentRoot,
+      _pickerState,
+      new LogisticsItemPickerWidget.PickerOptions
       {
-        _statusMessage = "Select an item from inventory or search results first.";
-        _needsRebuild = true;
-        return;
-      }
-
-      _workingSettings.UpsertRule(new LogisticsItemRule(_selectedItemPrefab, _selectedItemQuantity, _selectedItemReserve));
-      CommitWorkingSettings($"Rule saved for {_selectedItemPrefab}.");
-    });
-
-    // Collect ALL unique items from player's current inventory (sorted alphabetically)
-    var player = Player.m_localPlayer;
-    var uniqueInvItems = new List<CatalogItemEntry>();
-    if (player != null && player.GetInventory() != null)
-    {
-      var invItems = player.GetInventory().GetAllItems();
-      var seen = new HashSet<string>(StringComparer.Ordinal);
-      for (var i = 0; i < invItems.Count; i++)
-      {
-        var item = invItems[i];
-        var prefab = LogisticsZdoInventoryHelper.GetItemPrefabName(item);
-        if (string.IsNullOrEmpty(prefab) || !seen.Add(prefab)) continue;
-        var displayName = item.m_shared != null && !string.IsNullOrEmpty(item.m_shared.m_name)
-          ? (Localization.instance != null ? Localization.instance.Localize(item.m_shared.m_name) : item.m_shared.m_name)
-          : prefab;
-        var maxStack = item.m_shared != null ? Math.Max(1, item.m_shared.m_maxStackSize) : 50;
-        uniqueInvItems.Add(new CatalogItemEntry
+        HeaderTitle = "1-Slot Item Detector (Select from Inventory or Search Below)",
+        QuantityLabel = "Qty",
+        MinQuantity = 0,
+        ShowQuantityControls = true,
+        ShowReserve = true,
+        AllowAnyItem = false,
+        PrimaryActionLabel = "Add / Update Rule",
+        OnPrimaryAction = () =>
         {
-          PrefabName = prefab,
-          DisplayName = displayName,
-          MaxStackSize = maxStack
-        });
-      }
-      uniqueInvItems.Sort((a, b) => string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase));
-    }
-
-    // Inventory Dropdown + Collapsible "Show all inventory items" toggle
-    var invControlRow = CreateHorizontalRow(_contentRoot, 34f);
-    if (uniqueInvItems.Count > 0)
-    {
-      var dropGo = GUIManager.Instance.CreateDropDown(
-        parent: invControlRow,
-        anchorMin: new Vector2(0.5f, 0.5f),
-        anchorMax: new Vector2(0.5f, 0.5f),
-        position: Vector2.zero,
-        fontSize: 14,
-        width: 420f,
-        height: 32f);
-      var dropLe = dropGo.GetComponent<LayoutElement>() ?? dropGo.AddComponent<LayoutElement>();
-      dropLe.flexibleWidth = 1f;
-      dropLe.preferredHeight = 32f;
-
-      var dropdown = dropGo.GetComponent<Dropdown>();
-      if (dropdown != null)
-      {
-        var options = new List<string>(uniqueInvItems.Count + 1)
-        {
-          $"Select from Inventory ({uniqueInvItems.Count} items)..."
-        };
-        var selectedIdx = 0;
-        for (var i = 0; i < uniqueInvItems.Count; i++)
-        {
-          var entry = uniqueInvItems[i];
-          options.Add($"{entry.DisplayName} ({entry.PrefabName})");
-          if (string.Equals(entry.PrefabName, _selectedItemPrefab, StringComparison.Ordinal))
+          if (string.IsNullOrWhiteSpace(_pickerState.SelectedItemPrefab))
           {
-            selectedIdx = i + 1;
+            _statusMessage = "Select an item from inventory or search results first.";
+            _needsRebuild = true;
+            return;
           }
-        }
-        dropdown.ClearOptions();
-        dropdown.AddOptions(options);
-        dropdown.SetValueWithoutNotify(selectedIdx);
-        dropdown.onValueChanged.AddListener(idx =>
-        {
-          if (idx <= 0 || idx > uniqueInvItems.Count) return;
-          var chosen = uniqueInvItems[idx - 1];
-          _selectedItemPrefab = chosen.PrefabName;
-          _selectedItemQuantity = chosen.MaxStackSize;
-          _needsRebuild = true;
-        });
-      }
 
-      var toggleLabel = _showAllInventoryItems
-        ? "Hide Inventory Items"
-        : $"Show All Inventory Items ({uniqueInvItems.Count})";
-      CreateButton(invControlRow, toggleLabel, () =>
-      {
-        _showAllInventoryItems = !_showAllInventoryItems;
-        _needsRebuild = true;
+          _workingSettings.UpsertRule(new LogisticsItemRule(
+            _pickerState.SelectedItemPrefab,
+            _pickerState.Quantity,
+            _pickerState.Reserve));
+          CommitWorkingSettings($"Rule saved for {_pickerState.SelectedItemPrefab}.");
+        },
+        OnChanged = () => _needsRebuild = true
       });
-    }
-    else
-    {
-      CreateLabel(invControlRow, "Inventory is empty — use Search Items below.", 13, TextAnchor.MiddleLeft, Color.gray, bold: false);
-    }
-
-    // Collapsible bounded scrollable inventory grid (hidden by default, capped height so it never exceeds panel)
-    if (_showAllInventoryItems && uniqueInvItems.Count > 0)
-    {
-      var invScrollGo = new GameObject("InventoryScrollView", typeof(RectTransform), typeof(ScrollRect), typeof(Image), typeof(LayoutElement));
-      invScrollGo.transform.SetParent(_contentRoot, false);
-      var invScrollLe = invScrollGo.GetComponent<LayoutElement>();
-      invScrollLe.preferredHeight = 160f;
-      invScrollLe.minHeight = 90f;
-      invScrollGo.GetComponent<Image>().color = new Color(0.06f, 0.06f, 0.08f, 0.92f);
-
-      var invViewport = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
-      invViewport.transform.SetParent(invScrollGo.transform, false);
-      var invVpRect = invViewport.GetComponent<RectTransform>();
-      invVpRect.anchorMin = Vector2.zero;
-      invVpRect.anchorMax = Vector2.one;
-      invVpRect.offsetMin = new Vector2(6f, 6f);
-      invVpRect.offsetMax = new Vector2(-6f, -6f);
-
-      var invContent = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
-      invContent.transform.SetParent(invViewport.transform, false);
-      var invContentRect = invContent.GetComponent<RectTransform>();
-      invContentRect.anchorMin = new Vector2(0f, 1f);
-      invContentRect.anchorMax = new Vector2(1f, 1f);
-      invContentRect.pivot = new Vector2(0.5f, 1f);
-      invContentRect.offsetMin = Vector2.zero;
-      invContentRect.offsetMax = Vector2.zero;
-
-      var invContentLayout = invContent.GetComponent<VerticalLayoutGroup>();
-      invContentLayout.spacing = 6f;
-      invContentLayout.childControlWidth = true;
-      invContentLayout.childControlHeight = true;
-      invContentLayout.childForceExpandWidth = true;
-      invContentLayout.childForceExpandHeight = false;
-
-      var invFitter = invContent.GetComponent<ContentSizeFitter>();
-      invFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-      var invScrollRect = invScrollGo.GetComponent<ScrollRect>();
-      invScrollRect.viewport = invVpRect;
-      invScrollRect.content = invContentRect;
-      invScrollRect.horizontal = false;
-      invScrollRect.vertical = true;
-      invScrollRect.movementType = ScrollRect.MovementType.Clamped;
-      invScrollRect.scrollSensitivity = 28f;
-
-      Transform? currentRow = null;
-      var colCount = 0;
-      for (var i = 0; i < uniqueInvItems.Count; i++)
-      {
-        if (currentRow == null || colCount >= 4)
-        {
-          currentRow = CreateHorizontalRow(invContent.transform, 30f);
-          colCount = 0;
-        }
-
-        var entry = uniqueInvItems[i];
-        CreateButton(currentRow, entry.PrefabName, () =>
-        {
-          _selectedItemPrefab = entry.PrefabName;
-          _selectedItemQuantity = entry.MaxStackSize;
-          _needsRebuild = true;
-        });
-        colCount++;
-      }
-    }
-
-    // Search catalog
-    var searchRow = CreateHorizontalRow(_contentRoot, 34f);
-    CreateLabel(searchRow, "Search Items:", 14, TextAnchor.MiddleLeft, Color.white, bold: false);
-    CreateInputField(searchRow, _searchQuery, "Type item name (e.g. Wood, Iron)...", val =>
-    {
-      _searchQuery = val ?? string.Empty;
-      _needsRebuild = true;
-    });
-
-    if (!string.IsNullOrWhiteSpace(_searchQuery))
-    {
-      var q = _searchQuery.Trim();
-      var shown = 0;
-      for (var i = 0; i < _itemCatalog.Count && shown < 8; i++)
-      {
-        var entry = _itemCatalog[i];
-        if (entry.DisplayName.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 &&
-            entry.PrefabName.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0)
-        {
-          continue;
-        }
-
-        var matchRow = CreateHorizontalRow(_contentRoot, 28f);
-        CreateLabel(matchRow, $"{entry.DisplayName} ({entry.PrefabName}) [MaxStack: {entry.MaxStackSize}]", 13, TextAnchor.MiddleLeft, Color.white, bold: false);
-        var cap = entry;
-        CreateButton(matchRow, "Select", () =>
-        {
-          _selectedItemPrefab = cap.PrefabName;
-          _selectedItemQuantity = cap.MaxStackSize;
-          _needsRebuild = true;
-        });
-        shown++;
-      }
-    }
 
     // Active Rules List
     CreateLabel(_contentRoot, $"Active Rules ({_workingSettings.ItemRules.Count})", 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);

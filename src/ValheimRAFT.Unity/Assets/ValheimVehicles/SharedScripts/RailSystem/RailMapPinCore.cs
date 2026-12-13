@@ -27,6 +27,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public readonly string Label;
     public readonly string ColorHex;
     public readonly int OrderIndex;
+    public readonly float RotationDegrees;
 
     public RailMapPinDescriptor(
       RailMapPinKind kind,
@@ -34,7 +35,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       Vector3 position,
       string label,
       string colorHex = "",
-      int orderIndex = 0)
+      int orderIndex = 0,
+      float rotationDegrees = 0f)
     {
       Kind = kind;
       EntityId = entityId ?? string.Empty;
@@ -42,6 +44,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       Label = label ?? string.Empty;
       ColorHex = colorHex ?? string.Empty;
       OrderIndex = orderIndex;
+      RotationDegrees = rotationDegrees;
     }
   }
 
@@ -103,11 +106,16 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
         var routeTitle = string.IsNullOrWhiteSpace(line.LineId) ? "Route" : line.LineId;
         var colorHex = string.IsNullOrWhiteSpace(line.ColorHex) ? DefaultRouteColorHex : line.ColorHex;
+        graph.TryGetStation(line.StationAId, out var stationA);
+        graph.TryGetStation(line.StationBId, out var stationB);
 
         for (var i = 0; i < line.GuidePoles.Count; i++)
         {
           var pos = line.GuidePoles[i];
           coveredPositions.Add(pos);
+          var prevPos = i > 0 ? line.GuidePoles[i - 1] : (stationA != null ? stationA.Position : pos);
+          var nextPos = i + 1 < line.GuidePoles.Count ? line.GuidePoles[i + 1] : (stationB != null ? stationB.Position : pos);
+          var rotationDeg = ComputeRailAngleDegrees(prevPos, pos, nextPos);
           var order = i + 1;
           var label = includeRouteLabels ? $"{routeTitle} #{order}" : string.Empty;
           result.Add(new RailMapPinDescriptor(
@@ -116,7 +124,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
             pos,
             label,
             colorHex,
-            order));
+            order,
+            rotationDeg));
         }
       }
 
@@ -156,6 +165,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         for (var i = 0; i < ordered.Count; i++)
         {
           var pole = ordered[i];
+          var prevPos = i > 0 ? ordered[i - 1].Position : pole.Position;
+          var nextPos = i + 1 < ordered.Count ? ordered[i + 1].Position : pole.Position;
+          var rotationDeg = ComputeRailAngleDegrees(prevPos, pole.Position, nextPos);
           var order = i + 1;
           var label = includeRouteLabels ? $"{lineId} (unlinked) #{order}" : string.Empty;
           result.Add(new RailMapPinDescriptor(
@@ -164,7 +176,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
             pole.Position,
             label,
             UnlinkedRouteColorHex,
-            order));
+            order,
+            rotationDeg));
         }
       }
 
@@ -181,6 +194,34 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       return result;
+    }
+
+    /// <summary>
+    /// Computes the 2D UI Z-rotation angle (in degrees) for a map marker so its local +Y axis
+    /// aligns with the connected rail tangent in the XZ plane (North/+Z = 0 deg, East/+X = -90 deg).
+    /// </summary>
+    public static float ComputeRailAngleDegrees(Vector3 prevPos, Vector3 currentPos, Vector3 nextPos)
+    {
+      var dx = nextPos.x - prevPos.x;
+      var dz = nextPos.z - prevPos.z;
+      if (dx * dx + dz * dz < 1e-6f)
+      {
+        dx = nextPos.x - currentPos.x;
+        dz = nextPos.z - currentPos.z;
+      }
+
+      if (dx * dx + dz * dz < 1e-6f)
+      {
+        dx = currentPos.x - prevPos.x;
+        dz = currentPos.z - prevPos.z;
+      }
+
+      if (dx * dx + dz * dz < 1e-6f)
+      {
+        return 0f;
+      }
+
+      return Mathf.Atan2(dz, dx) * Mathf.Rad2Deg - 90f;
     }
 
     /// <summary>

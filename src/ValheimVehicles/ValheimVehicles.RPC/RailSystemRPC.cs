@@ -25,6 +25,7 @@ public static class RailSystemRPC
   private static RPCEntity _requestAddOrUpdateLineRpc = null!;
   private static RPCEntity _requestRemoveLineRpc = null!;
   private static RPCEntity _requestRenameStationRpc = null!;
+  private static RPCEntity _requestRenameCarRpc = null!;
   private static RPCEntity _requestAddWoodFuelRpc = null!;
   private static RPCEntity _requestRegisterCarRpc = null!;
   private static RPCEntity _requestDockCarRpc = null!;
@@ -52,6 +53,7 @@ public static class RailSystemRPC
     _requestAddOrUpdateLineRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestAddOrUpdateLine), RPC_Rail_RequestAddOrUpdateLine);
     _requestRemoveLineRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRemoveLine), RPC_Rail_RequestRemoveLine);
     _requestRenameStationRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRenameStation), RPC_Rail_RequestRenameStation);
+    _requestRenameCarRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRenameCar), RPC_Rail_RequestRenameCar);
     _requestAddWoodFuelRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestAddWoodFuel), RPC_Rail_RequestAddWoodFuel);
     _requestRegisterCarRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRegisterCar), RPC_Rail_RequestRegisterCar);
     _requestDockCarRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestDockCarToStation), RPC_Rail_RequestDockCarToStation);
@@ -148,6 +150,15 @@ public static class RailSystemRPC
     pkg.Write(stationId ?? string.Empty);
     pkg.Write(newName ?? string.Empty);
     _requestRenameStationRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestRenameCar(string carId, string newName)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(carId ?? string.Empty);
+    pkg.Write(newName ?? string.Empty);
+    _requestRenameCarRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
   public static void RequestAddWoodFuel(string carId, string itemPrefabName, int count)
@@ -380,6 +391,15 @@ public static class RailSystemRPC
     var stationId = pkg.ReadString();
     var newName = pkg.ReadString();
     RailNetworkController.EnsureInstance()?.Server_RenameStation(stationId, newName);
+  }
+
+  private static IEnumerator RPC_Rail_RequestRenameCar(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var carId = pkg.ReadString();
+    var newName = pkg.ReadString();
+    RailNetworkController.EnsureInstance()?.Server_RenameCar(carId, newName);
   }
 
   private static IEnumerator RPC_Rail_RequestAddWoodFuel(long sender, ZPackage pkg)

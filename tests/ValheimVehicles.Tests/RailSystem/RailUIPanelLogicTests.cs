@@ -110,4 +110,102 @@ public class RailUIPanelLogicTests
       RailUIPanelLogic.FormatConnectionBuildModeOption(true, 2, 0f, "12 Wood"),
       Is.EqualTo("Automatic Connection (2 Poles — 12 Wood)"));
   }
+
+  [Test]
+  public void FormatConditionTypeLabel_CoversAllConditionTypes()
+  {
+    Assert.That(RailUIPanelLogic.FormatConditionTypeLabel(RailScheduleConditionType.TimeElapsed), Is.EqualTo("Time Elapsed"));
+    Assert.That(RailUIPanelLogic.FormatConditionTypeLabel(RailScheduleConditionType.TimeOfDayWindow), Is.EqualTo("Time of Day"));
+    Assert.That(RailUIPanelLogic.FormatConditionTypeLabel(RailScheduleConditionType.StationSupplyAvailable), Is.EqualTo("Station Supply"));
+    Assert.That(RailUIPanelLogic.FormatConditionTypeLabel(RailScheduleConditionType.StationDemandActive), Is.EqualTo("Station Demand"));
+    Assert.That(RailUIPanelLogic.FormatConditionTypeLabel(RailScheduleConditionType.OnboardCargoAtLeast), Is.EqualTo("Cargo >="));
+    Assert.That(RailUIPanelLogic.FormatConditionTypeLabel(RailScheduleConditionType.OnboardCargoEmpty), Is.EqualTo("Cargo Empty"));
+    Assert.That(RailUIPanelLogic.FormatConditionTypeLabel(RailScheduleConditionType.OnboardCargoFull), Is.EqualTo("Cargo Full"));
+    Assert.That(RailUIPanelLogic.FormatConditionTypeLabel((RailScheduleConditionType)999), Is.EqualTo("999"));
+  }
+
+  [Test]
+  public void ConditionCapabilityHelpers_ClassifyTypesCorrectly()
+  {
+    Assert.That(RailUIPanelLogic.ConditionUsesItemPicker(RailScheduleConditionType.StationSupplyAvailable), Is.True);
+    Assert.That(RailUIPanelLogic.ConditionUsesItemPicker(RailScheduleConditionType.StationDemandActive), Is.True);
+    Assert.That(RailUIPanelLogic.ConditionUsesItemPicker(RailScheduleConditionType.OnboardCargoAtLeast), Is.True);
+    Assert.That(RailUIPanelLogic.ConditionUsesItemPicker(RailScheduleConditionType.OnboardCargoEmpty), Is.True);
+    Assert.That(RailUIPanelLogic.ConditionUsesItemPicker(RailScheduleConditionType.TimeElapsed), Is.False);
+    Assert.That(RailUIPanelLogic.ConditionUsesItemPicker(RailScheduleConditionType.OnboardCargoFull), Is.False);
+
+    Assert.That(RailUIPanelLogic.ConditionUsesThreshold(RailScheduleConditionType.StationSupplyAvailable), Is.True);
+    Assert.That(RailUIPanelLogic.ConditionUsesThreshold(RailScheduleConditionType.StationDemandActive), Is.True);
+    Assert.That(RailUIPanelLogic.ConditionUsesThreshold(RailScheduleConditionType.OnboardCargoAtLeast), Is.True);
+    Assert.That(RailUIPanelLogic.ConditionUsesThreshold(RailScheduleConditionType.OnboardCargoEmpty), Is.False);
+
+    Assert.That(RailUIPanelLogic.ConditionUsesReferenceStation(RailScheduleConditionType.StationSupplyAvailable), Is.True);
+    Assert.That(RailUIPanelLogic.ConditionUsesReferenceStation(RailScheduleConditionType.StationDemandActive), Is.True);
+    Assert.That(RailUIPanelLogic.ConditionUsesReferenceStation(RailScheduleConditionType.OnboardCargoAtLeast), Is.False);
+  }
+
+  [Test]
+  public void FormatConditionSummary_FormatsAllConditionTypesAndNull()
+  {
+    Assert.That(RailUIPanelLogic.FormatConditionSummary(null), Is.EqualTo("  • (Invalid condition)"));
+
+    Assert.That(
+      RailUIPanelLogic.FormatConditionSummary(new RailScheduleCondition { Type = RailScheduleConditionType.TimeElapsed, DurationSeconds = 45f }),
+      Is.EqualTo("  • Time >= 45s"));
+
+    Assert.That(
+      RailUIPanelLogic.FormatConditionSummary(new RailScheduleCondition { Type = RailScheduleConditionType.TimeOfDayWindow, DayFractionStart = 0.2f, DayFractionEnd = 0.75f }),
+      Is.EqualTo("  • Day Window 0.20-0.75"));
+
+    Assert.That(
+      RailUIPanelLogic.FormatConditionSummary(
+        new RailScheduleCondition { Type = RailScheduleConditionType.StationSupplyAvailable, ReferenceStationId = "st-1", ItemPrefabName = "Iron", ThresholdCount = 20 },
+        id => id == "st-1" ? "MINE" : id),
+      Is.EqualTo("  • Supply @ MINE: Iron >= 20"));
+
+    Assert.That(
+      RailUIPanelLogic.FormatConditionSummary(
+        new RailScheduleCondition { Type = RailScheduleConditionType.StationDemandActive, ReferenceStationId = "st-2", ItemPrefabName = "", ThresholdCount = 5 }),
+      Is.EqualTo("  • Demand @ st-2: Any >= 5"));
+
+    Assert.That(
+      RailUIPanelLogic.FormatConditionSummary(new RailScheduleCondition { Type = RailScheduleConditionType.OnboardCargoAtLeast, ItemPrefabName = "Wood", ThresholdCount = 50 }),
+      Is.EqualTo("  • Cargo >= Wood (50)"));
+
+    Assert.That(
+      RailUIPanelLogic.FormatConditionSummary(new RailScheduleCondition { Type = RailScheduleConditionType.OnboardCargoEmpty, ItemPrefabName = "" }),
+      Is.EqualTo("  • Cargo Empty (Any)"));
+
+    Assert.That(
+      RailUIPanelLogic.FormatConditionSummary(new RailScheduleCondition { Type = RailScheduleConditionType.OnboardCargoFull, FillRatioThreshold = 0.85f }),
+      Is.EqualTo("  • Cargo Full >= 85%"));
+
+    Assert.That(
+      RailUIPanelLogic.FormatConditionSummary(new RailScheduleCondition { Type = (RailScheduleConditionType)999 }),
+      Is.EqualTo("  • 999"));
+  }
+
+  [Test]
+  public void SanitizeDwellRange_ClampsInvalidAndEnsuresMaxNotLessThanMin()
+  {
+    Assert.That(RailUIPanelLogic.SanitizeDwellRange(-5f, 60f), Is.EqualTo((0f, 60f)));
+    Assert.That(RailUIPanelLogic.SanitizeDwellRange(float.NaN, float.PositiveInfinity), Is.EqualTo((0f, 0f)));
+    Assert.That(RailUIPanelLogic.SanitizeDwellRange(45f, 20f), Is.EqualTo((45f, 45f)));
+    Assert.That(RailUIPanelLogic.SanitizeDwellRange(30f, 0f), Is.EqualTo((30f, 0f)));
+  }
+
+  [Test]
+  public void CountUnreachableStops_CountsOnlyInaccessibleStations()
+  {
+    Assert.That(RailUIPanelLogic.CountUnreachableStops(null, _ => false), Is.EqualTo(0));
+
+    var schedule = new RailPlatformSchedule();
+    schedule.Stops.Add(new RailScheduleStop { StationId = "A" });
+    schedule.Stops.Add(new RailScheduleStop { StationId = "B" });
+    schedule.Stops.Add(new RailScheduleStop { StationId = " " });
+    schedule.Stops.Add(new RailScheduleStop { StationId = "C" });
+
+    Assert.That(RailUIPanelLogic.CountUnreachableStops(schedule, null), Is.EqualTo(0));
+    Assert.That(RailUIPanelLogic.CountUnreachableStops(schedule, id => id == "A" || id == "C"), Is.EqualTo(1));
+  }
 }

@@ -64,6 +64,9 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
   public static ConfigEntry<float> DefaultScheduleMaxDwellSeconds = null!;
   public static ConfigEntry<float> ScheduleDispatchCooldownSeconds = null!;
 
+  // Self-Destruct
+  public static ConfigEntry<int> RailSelfDestructMaxPiecesForPlayers = null!;
+
   public static RailScheduleConfig GetScheduleConfig()
   {
     return new RailScheduleConfig
@@ -100,6 +103,16 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
         true,
         false,
         new AcceptableValueRange<int>(0, 20)));
+
+    RailSelfDestructMaxPiecesForPlayers = config.BindUnique(
+      SectionKey,
+      "RailSelfDestructMaxPiecesForPlayers",
+      5,
+      ConfigHelpers.CreateConfigDescription(
+        "Maximum number of pieces on a Rail Vehicle that any non-admin player is allowed to self-destruct from the Vehicle Menu. Above this threshold, self-destruct is admin-only.",
+        true,
+        false,
+        new AcceptableValueRange<int>(0, 1000)));
 
     MaxPoleSpacing = config.BindUnique(
       SectionKey,

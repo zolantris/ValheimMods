@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace ValheimVehicles.SharedScripts.RailSystem
@@ -126,6 +127,100 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       return $"Automatic Connection ({poleCount} Poles — {resourceCostSummary})";
+    }
+
+    public static string FormatConditionTypeLabel(RailScheduleConditionType type)
+    {
+      return type switch
+      {
+        RailScheduleConditionType.TimeElapsed => "Time Elapsed",
+        RailScheduleConditionType.TimeOfDayWindow => "Time of Day",
+        RailScheduleConditionType.StationSupplyAvailable => "Station Supply",
+        RailScheduleConditionType.StationDemandActive => "Station Demand",
+        RailScheduleConditionType.OnboardCargoAtLeast => "Cargo >=",
+        RailScheduleConditionType.OnboardCargoEmpty => "Cargo Empty",
+        RailScheduleConditionType.OnboardCargoFull => "Cargo Full",
+        _ => type.ToString()
+      };
+    }
+
+    public static bool ConditionUsesItemPicker(RailScheduleConditionType type)
+    {
+      return type == RailScheduleConditionType.StationSupplyAvailable ||
+             type == RailScheduleConditionType.StationDemandActive ||
+             type == RailScheduleConditionType.OnboardCargoAtLeast ||
+             type == RailScheduleConditionType.OnboardCargoEmpty;
+    }
+
+    public static bool ConditionUsesThreshold(RailScheduleConditionType type)
+    {
+      return type == RailScheduleConditionType.StationSupplyAvailable ||
+             type == RailScheduleConditionType.StationDemandActive ||
+             type == RailScheduleConditionType.OnboardCargoAtLeast;
+    }
+
+    public static bool ConditionUsesReferenceStation(RailScheduleConditionType type)
+    {
+      return type == RailScheduleConditionType.StationSupplyAvailable ||
+             type == RailScheduleConditionType.StationDemandActive;
+    }
+
+    public static string FormatConditionSummary(
+      RailScheduleCondition? cond,
+      Func<string, string>? resolveStationName = null)
+    {
+      if (cond == null) return "  • (Invalid condition)";
+
+      var itemLabel = string.IsNullOrWhiteSpace(cond.ItemPrefabName) ? "Any" : cond.ItemPrefabName.Trim();
+      var stationSuffix = string.Empty;
+      if (!string.IsNullOrWhiteSpace(cond.ReferenceStationId))
+      {
+        var stName = resolveStationName != null
+          ? resolveStationName(cond.ReferenceStationId)
+          : cond.ReferenceStationId;
+        stationSuffix = $" @ {stName}";
+      }
+
+      return cond.Type switch
+      {
+        RailScheduleConditionType.TimeElapsed => $"  • Time >= {Mathf.Max(0f, cond.DurationSeconds):F0}s",
+        RailScheduleConditionType.TimeOfDayWindow => $"  • Day Window {Mathf.Clamp01(cond.DayFractionStart):F2}-{Mathf.Clamp01(cond.DayFractionEnd):F2}",
+        RailScheduleConditionType.StationSupplyAvailable => $"  • Supply{stationSuffix}: {itemLabel} >= {Math.Max(1, cond.ThresholdCount)}",
+        RailScheduleConditionType.StationDemandActive => $"  • Demand{stationSuffix}: {itemLabel} >= {Math.Max(1, cond.ThresholdCount)}",
+        RailScheduleConditionType.OnboardCargoAtLeast => $"  • Cargo >= {itemLabel} ({Math.Max(1, cond.ThresholdCount)})",
+        RailScheduleConditionType.OnboardCargoEmpty => $"  • Cargo Empty ({itemLabel})",
+        RailScheduleConditionType.OnboardCargoFull => $"  • Cargo Full >= {Mathf.RoundToInt(Mathf.Clamp01(cond.FillRatioThreshold) * 100f)}%",
+        _ => $"  • {cond.Type}"
+      };
+    }
+
+    public static (float MinDwell, float MaxDwell) SanitizeDwellRange(float minDwell, float maxDwell)
+    {
+      var min = float.IsNaN(minDwell) || float.IsInfinity(minDwell) || minDwell < 0f ? 0f : minDwell;
+      var max = float.IsNaN(maxDwell) || float.IsInfinity(maxDwell) || maxDwell < 0f ? 0f : maxDwell;
+      if (max > 0f && max < min)
+      {
+        max = min;
+      }
+
+      return (min, max);
+    }
+
+    public static int CountUnreachableStops(RailPlatformSchedule? schedule, Func<string, bool>? canReachStation)
+    {
+      if (schedule == null || schedule.Stops == null || canReachStation == null) return 0;
+      var count = 0;
+      for (var i = 0; i < schedule.Stops.Count; i++)
+      {
+        var stop = schedule.Stops[i];
+        if (stop == null || string.IsNullOrWhiteSpace(stop.StationId)) continue;
+        if (!canReachStation(stop.StationId))
+        {
+          count++;
+        }
+      }
+
+      return count;
     }
   }
 }

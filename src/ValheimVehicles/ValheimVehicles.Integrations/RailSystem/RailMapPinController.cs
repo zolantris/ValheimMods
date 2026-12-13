@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Prefabs;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.Integrations.RailSystem;
@@ -15,7 +16,10 @@ namespace ValheimVehicles.Integrations.RailSystem;
 public class RailMapPinController : MonoBehaviour
 {
   private readonly List<Minimap.PinData> _managedPins = new();
+  private readonly List<(Minimap.PinData Pin, float RotationDegrees)> _rotatedPins = new();
   private readonly Dictionary<string, Sprite> _colorSprites = new();
+  private Sprite? _pylonSprite;
+  private Sprite? _stationSprite;
   private float _nextRefresh;
   private const float RefreshInterval = 2f;
 
@@ -51,6 +55,19 @@ public class RailMapPinController : MonoBehaviour
     RebuildPins();
   }
 
+  private void LateUpdate()
+  {
+    if (_rotatedPins.Count == 0 || Minimap.instance == null) return;
+    for (var i = 0; i < _rotatedPins.Count; i++)
+    {
+      var entry = _rotatedPins[i];
+      if (entry.Pin != null && entry.Pin.m_iconElement != null)
+      {
+        entry.Pin.m_iconElement.rectTransform.localRotation = Quaternion.Euler(0f, 0f, entry.RotationDegrees);
+      }
+    }
+  }
+
   public void RebuildPins()
   {
     ClearPins();
@@ -61,6 +78,7 @@ public class RailMapPinController : MonoBehaviour
     var graph = controller.Simulation.Graph;
 
     // 1. Station pins (with station name underneath)
+    var stationSprite = GetStationMapSprite();
     var stationPins = RailMapPinCore.BuildStationPins(graph);
     for (var i = 0; i < stationPins.Count; i++)
     {
@@ -68,6 +86,7 @@ public class RailMapPinController : MonoBehaviour
       var pin = Minimap.instance.AddPin(desc.Position, Minimap.PinType.Icon3, desc.Label, false, false);
       if (pin != null)
       {
+        if (stationSprite != null) pin.m_icon = stationSprite;
         _managedPins.Add(pin);
       }
     }
@@ -75,16 +94,21 @@ public class RailMapPinController : MonoBehaviour
     // 2. Color-coded route guideway poles (with route title + 1-based pole order) + unlinked poles
     if (RailConfig.ShowRoutesOnMap?.Value ?? true)
     {
+      var pylonSprite = GetPylonMapSprite();
       var polePins = RailMapPinCore.BuildRouteAndPolePins(graph, controller.Simulation.GuidePoles, includeRouteLabels: true);
       for (var i = 0; i < polePins.Count; i++)
       {
         var desc = polePins[i];
-        var sprite = GetOrCreateColorDotSprite(desc.ColorHex);
+        var sprite = pylonSprite != null ? pylonSprite : GetOrCreateColorDotSprite(desc.ColorHex);
         var pin = Minimap.instance.AddPin(desc.Position, Minimap.PinType.Icon4, desc.Label, false, false);
         if (pin != null)
         {
           if (sprite != null) pin.m_icon = sprite;
           _managedPins.Add(pin);
+          if (pylonSprite != null)
+          {
+            _rotatedPins.Add((pin, desc.RotationDegrees));
+          }
         }
       }
     }
@@ -121,6 +145,27 @@ public class RailMapPinController : MonoBehaviour
       }
     }
     _managedPins.Clear();
+    _rotatedPins.Clear();
+  }
+
+  private Sprite? GetPylonMapSprite()
+  {
+    if (_pylonSprite != null) return _pylonSprite;
+    if (LoadValheimVehicleAssets.VehicleSprites != null)
+    {
+      _pylonSprite = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.PowerPylonMapIcon);
+    }
+    return _pylonSprite;
+  }
+
+  private Sprite? GetStationMapSprite()
+  {
+    if (_stationSprite != null) return _stationSprite;
+    if (LoadValheimVehicleAssets.VehicleSprites != null)
+    {
+      _stationSprite = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.RailStation);
+    }
+    return _stationSprite;
   }
 
   private Sprite? GetOrCreateColorDotSprite(string colorHex)

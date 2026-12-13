@@ -1432,11 +1432,16 @@ public class VehicleCommands : ConsoleCommand
     return new Vector3(position.x, position.y + creativeHeightOffset, position.z);
   }
 
+  public static void SetColliderEditMode(bool enabled)
+  {
+    if (CreativeModeColliderComponent.IsEditMode == enabled) return;
+    CreativeModeColliderComponent.SetEditMode(enabled);
+    WaterZoneController.OnToggleEditMode(CreativeModeColliderComponent.IsEditMode);
+  }
+
   public static void ToggleColliderEditMode()
   {
-    CreativeModeColliderComponent.ToggleEditMode();
-    WaterZoneController.OnToggleEditMode(CreativeModeColliderComponent
-      .IsEditMode);
+    SetColliderEditMode(!CreativeModeColliderComponent.IsEditMode);
   }
 
   public static void DestroyCurrentVehicle()
@@ -1457,6 +1462,72 @@ public class VehicleCommands : ConsoleCommand
     closestVehicle.Instance.m_nview.Destroy();
 
     LoggerProvider.LogMessage("Completed destroy vehicle command.");
+  }
+
+  private static int _pendingSelfDestructVehicleId;
+  private static float _pendingSelfDestructExpiresAt;
+
+  /// <summary>
+  /// GUI-only self-destruct action for Rail Vehicles.
+  /// Any player may self-destruct a rail vehicle at or below the configured piece
+  /// threshold; above that threshold it is admin-only and requires a 2-step warning confirmation.
+  /// </summary>
+  public static void SelfDestructCurrentVehicle()
+  {
+    if (!Player.m_localPlayer) return;
+    var closestVehicle = GetNearestVehicleManager();
+    if (closestVehicle == null || closestVehicle.PiecesController == null)
+    {
+      Player.m_localPlayer.Message(MessageHud.MessageType.Center, "No nearby Rail Vehicle found.");
+      return;
+    }
+
+    var pieceCount = closestVehicle.PiecesController.GetPieceCount();
+    var maxPlayerPieces = RailConfig.RailSelfDestructMaxPiecesForPlayers?.Value
+                          ?? SharedScripts.RailSystem.RailSelfDestructPolicy.DefaultMaxPlayerPieces;
+    var isAdmin = Jotunn.Managers.SynchronizationManager.Instance.PlayerIsAdmin ||
+                  (ZNet.instance != null && ZNet.instance.IsServer());
+
+    var check = SharedScripts.RailSystem.RailSelfDestructPolicy.Evaluate(
+      closestVehicle.IsRailVehicle,
+      pieceCount,
+      isAdmin,
+      maxPlayerPieces);
+
+    if (check == SharedScripts.RailSystem.RailSelfDestructCheckResult.NotARailVehicle)
+    {
+      Player.m_localPlayer.Message(
+        MessageHud.MessageType.Center,
+        "Self-Destruct is only available for Rail Vehicles.");
+      return;
+    }
+
+    if (check == SharedScripts.RailSystem.RailSelfDestructCheckResult.AdminRequiredForManyPieces)
+    {
+      Player.m_localPlayer.Message(
+        MessageHud.MessageType.Center,
+        $"Admin required to self-destruct a Rail Vehicle with more than {maxPlayerPieces} pieces ({pieceCount} pieces).");
+      return;
+    }
+
+    if (SharedScripts.RailSystem.RailSelfDestructPolicy.ShouldShowManyPiecesWarning(pieceCount, maxPlayerPieces))
+    {
+      var vehicleId = closestVehicle.PersistentZdoId;
+      if (_pendingSelfDestructVehicleId != vehicleId || Time.unscaledTime > _pendingSelfDestructExpiresAt)
+      {
+        _pendingSelfDestructVehicleId = vehicleId;
+        _pendingSelfDestructExpiresAt = Time.unscaledTime + 10f;
+        Player.m_localPlayer.Message(
+          MessageHud.MessageType.Center,
+          SharedScripts.RailSystem.RailSelfDestructPolicy.FormatWarningMessage(pieceCount));
+        return;
+      }
+
+      _pendingSelfDestructVehicleId = 0;
+      _pendingSelfDestructExpiresAt = 0f;
+    }
+
+    VehicleSelfDestructController.StartSelfDestruct(closestVehicle);
   }
 
   public static void ClearAllVehicleBoundaryChunks()

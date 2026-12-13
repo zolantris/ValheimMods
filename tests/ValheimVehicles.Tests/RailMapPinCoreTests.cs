@@ -214,4 +214,60 @@ public class RailMapPinCoreTests
     Assert.That(RailMapPinCore.IsInsideViewport(Vector2.zero, 800f, 400f), Is.True);
     Assert.That(RailMapPinCore.IsInsideViewport(new Vector2(600f, 0f), 800f, 400f), Is.False);
   }
+
+  [Test]
+  public void ComputeRailAngleDegrees_OrientsAlongCardinalAndFallbackTangents()
+  {
+    // North (+Z) => 0 deg
+    Assert.That(
+      RailMapPinCore.ComputeRailAngleDegrees(Vector3.zero, new Vector3(0f, 0f, 10f), new Vector3(0f, 0f, 20f)),
+      Is.EqualTo(0f).Within(1e-3f));
+
+    // East (+X) => -90 deg
+    Assert.That(
+      RailMapPinCore.ComputeRailAngleDegrees(Vector3.zero, new Vector3(10f, 0f, 0f), new Vector3(20f, 0f, 0f)),
+      Is.EqualTo(-90f).Within(1e-3f));
+
+    // West (-X) => +90 deg
+    Assert.That(
+      RailMapPinCore.ComputeRailAngleDegrees(Vector3.zero, new Vector3(-10f, 0f, 0f), new Vector3(-20f, 0f, 0f)),
+      Is.EqualTo(90f).Within(1e-3f));
+
+    // Hairpin where prev == next falls back to (next - current)
+    Assert.That(
+      RailMapPinCore.ComputeRailAngleDegrees(Vector3.zero, new Vector3(-10f, 0f, 0f), Vector3.zero),
+      Is.EqualTo(-90f).Within(1e-3f));
+
+    // Coincident prev/current/next returns 0 deg
+    Assert.That(
+      RailMapPinCore.ComputeRailAngleDegrees(Vector3.one, Vector3.one, Vector3.one),
+      Is.EqualTo(0f).Within(1e-3f));
+  }
+
+  [Test]
+  public void BuildRouteAndPolePins_AssignsRotationDegreesFromConnectedRail()
+  {
+    var graph = new RailNetworkGraph();
+    graph.AddOrUpdateStation(new RailStationData { StationId = "A", Name = "West", Position = new Vector3(0f, 0f, 0f) }, out _);
+    graph.AddOrUpdateStation(new RailStationData { StationId = "B", Name = "East", Position = new Vector3(100f, 0f, 0f) }, out _);
+    var ok = graph.AddOrUpdateLine(
+      "EastLine",
+      "A",
+      "B",
+      new List<Vector3>
+      {
+        new Vector3(25f, 0f, 0f),
+        new Vector3(50f, 0f, 0f),
+        new Vector3(75f, 0f, 0f)
+      },
+      out _,
+      out var err);
+    Assert.That(ok, Is.True, err);
+
+    var pins = RailMapPinCore.BuildRouteAndPolePins(graph);
+    Assert.That(pins, Has.Count.EqualTo(3));
+    Assert.That(pins[0].RotationDegrees, Is.EqualTo(-90f).Within(1e-3f));
+    Assert.That(pins[1].RotationDegrees, Is.EqualTo(-90f).Within(1e-3f));
+    Assert.That(pins[2].RotationDegrees, Is.EqualTo(-90f).Within(1e-3f));
+  }
 }

@@ -21,7 +21,6 @@ public abstract class SpriteNames
   public const string VehicleBorderAdd = "border_all";
   public const string VehicleBorderErase = "border_clear";
   public const string SailDeleteIcon = "remove_sails";
-  public const string SailDeleteIcon = "remove_sails";
   public const string WaterFloatationHeight = "sailing_boat_float";
   public const string TankTreadIcon = "tank_tread_icon";
   public const string ShipRudderAdvancedWood = "rudder_advanced_single_wood";
@@ -89,6 +88,8 @@ public abstract class SpriteNames
   // Mechanisms
   public const string MechanismSwitch = "mechanism_switch";
   public const string PowerPylon = "mechanism_power_pylon";
+  public const string PowerPylonMapIcon = "power_pylon";
+  public const string RailStation = "station";
   public const string PowerSourceCoal = "mechanism_power_source_coal";
   public const string PowerSourceEitr = "mechanism_power_source_eitr";
   public const string PowerStorageEitr = "mechanism_power_storage_eitr";

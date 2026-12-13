@@ -27,6 +27,7 @@ namespace ValheimVehicles.Integrations
     internal static readonly Dictionary<string, List<ZDO>> _networks = new();
     public static IReadOnlyDictionary<string, List<ZDO>> Networks => _networks;
     internal static readonly Dictionary<string, PowerSimulationData> _cachedSimulateData = new();
+    public static Action<ZDO, string, string> SetZdoString = ValheimExtensions.SetDelta;
 
     public static void Init()
     {
@@ -75,12 +76,12 @@ namespace ValheimVehicles.Integrations
 
     public static void RegisterPowerData(ZDO zdo)
     {
-      if (zdo == null || !_powerHashes.Contains(zdo.m_prefab)) return;
+      if (zdo == null || !_powerHashes.Contains(zdo.GetPrefab())) return;
       if (PowerSystemRegistry.ContainsZDO(zdo)) return; // already registered
 
       PowerSystemComputeData data = null;
 
-      switch (zdo.m_prefab)
+      switch (zdo.GetPrefab())
       {
         case var p when p == PrefabNameHashes.Mechanism_Power_Conduit_Charge_Plate:
         case var p2 when p2 == PrefabNameHashes.Mechanism_Power_Conduit_Drain_Plate:
@@ -112,8 +113,14 @@ namespace ValheimVehicles.Integrations
     private static void RemovePowerData(ZDO? zdo)
     {
       if (zdo == null) return;
-      if (!_powerHashes.Contains(zdo.m_prefab) || !PowerSystemRegistry.ContainsZDO(zdo)) return;
+      if (!_powerHashes.Contains(zdo.GetPrefab()) || !PowerSystemRegistry.ContainsZDO(zdo)) return;
       PowerSystemRegistry.Unregister(zdo);
+    }
+
+    public static int GetVehicleId(ZDO? zdo)
+    {
+      if (zdo == null) return 0;
+      return zdo.GetInt(VehicleZdoVars.MBParentId, 0);
     }
 
     // --- Cluster/network rebuilds and logging ---
@@ -123,58 +130,27 @@ namespace ValheimVehicles.Integrations
       _networks.Clear();
       ResetPowerNetworkSimDataCache();
 
-      var zdos = PowerSystemRegistry.GetAllZDOs();
-      var unvisited = new HashSet<ZDO>(zdos);
+      var zdos = new List<ZDO>(PowerSystemRegistry.GetAllZDOs());
+      var clusters = PowerClusterBuilder.BuildClusters(
+        zdos,
+        zdo => zdo.GetPosition(),
+        GetVehicleId,
+        MaxJoinSqr);
 
-      while (unvisited.Count > 0)
+      foreach (var cluster in clusters)
       {
-        // Pick any unvisited ZDO as the root for a new cluster
-        var root = unvisited.First();
-        var cluster = new List<ZDO>();
-        var foundNetworkIds = new HashSet<string>();
-        var pending = new Queue<ZDO>();
+        var networkId = Guid.NewGuid().ToString();
 
-        pending.Enqueue(root);
-        unvisited.Remove(root);
-
-        // 1. Gather all ZDOs in the cluster and any persisted network IDs
-        while (pending.Count > 0)
-        {
-          var current = pending.Dequeue();
-          cluster.Add(current);
-
-          foreach (var other in unvisited.ToList())
-          {
-            if ((current.GetPosition() - other.GetPosition()).sqrMagnitude <= MaxJoinSqr)
-            {
-              pending.Enqueue(other);
-              unvisited.Remove(other);
-            }
-          }
-        }
-
-        // 2. Determine which network ID to use for this cluster
-        string networkId;
-        if (foundNetworkIds.Count > 0)
-        {
-          // If multiple, you might prefer deterministic selection
-          networkId = foundNetworkIds.OrderBy(x => x).First();
-        }
-        else
-        {
-          networkId = Guid.NewGuid().ToString();
-        }
-
-        // 3. Assign the chosen network ID to every ZDO in the cluster
+        // Assign the chosen network ID to every ZDO in the cluster
         foreach (var zdo in cluster)
         {
-          ValheimExtensions.SetDelta(zdo, VehicleZdoVars.PowerSystem_NetworkId, networkId);
+          SetZdoString(zdo, VehicleZdoVars.PowerSystem_NetworkId, networkId);
         }
 
-        // 4. Register the cluster
+        // Register the cluster
         _networks[networkId] = cluster;
 
-        // 5. (Optional) Warn if cluster is unusually large
+        // (Optional) Warn if cluster is unusually large
         if (cluster.Count > 0)
         {
           var maxDist = cluster.Max(z => Vector3.Distance(z.GetPosition(), cluster[0].GetPosition()));
@@ -199,7 +175,7 @@ namespace ValheimVehicles.Integrations
         keyValuePair.Value.ForEach(zdo =>
         {
           if (zdo == null) return;
-          if (!_powerHashToName.TryGetValue(zdo.m_prefab, out var prefabName))
+          if (!_powerHashToName.TryGetValue(zdo.GetPrefab(), out var prefabName))
           {
             prefabName = "Unknown";
           }
@@ -208,7 +184,7 @@ namespace ValheimVehicles.Integrations
             nearest = $"\nPosition: {zdo.GetPosition()}";
             loggerString += nearest;
           }
-          loggerString += $"\n\tPrefabName: <{prefabName}>, Hash: <{zdo.m_prefab}>";
+          loggerString += $"\n\tPrefabName: <{prefabName}>, Hash: <{zdo.GetPrefab()}>";
         });
         LoggerProvider.LogDebugDebounced(loggerString);
       }

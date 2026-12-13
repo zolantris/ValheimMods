@@ -766,6 +766,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       car.ItineraryStationIds.Clear();
       car.CurrentLegIndex = 0;
       _dwellUntilTicks.Remove(car.CarId);
+      car.ConsumedDistance = 0f;
       _lastConsumedDistance[car.CarId] = 0f;
 
       if (clearCurrentStation)
@@ -888,6 +889,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       var firstLeg = itinerary.Legs[0];
       RailMotionTimeline.StartLeg(car, firstLeg.LineId, firstLeg.Direction, firstLeg.ArcLength, speed, currentTicks, isAutoDispatch);
+      car.ConsumedDistance = 0f;
       _lastConsumedDistance[carId] = 0f;
       if (!isAutoDispatch && car.Schedule != null && car.Schedule.Enabled)
       {
@@ -1143,12 +1145,15 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         if (car.Status == RailCarStatus.Moving)
         {
           var progress = RailMotionTimeline.ComputeProgressDistance(car, currentTicks, out var hasArrived);
-          var prevConsumed = _lastConsumedDistance.TryGetValue(car.CarId, out var prev) ? prev : 0f;
+          var prevConsumed = Mathf.Max(
+            car.ConsumedDistance,
+            _lastConsumedDistance.TryGetValue(car.CarId, out var prev) ? prev : 0f);
           var deltaDist = Mathf.Max(0f, progress - prevConsumed);
 
           if (deltaDist > 0f)
           {
             var hasFuel = RailPowerAndFuelModel.ConsumeForDistance(car, deltaDist, car.IsAutoDispatch, in fuelConfig);
+            car.ConsumedDistance = progress;
             _lastConsumedDistance[car.CarId] = progress;
             if (!hasFuel)
             {
@@ -1376,7 +1381,13 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           if (car != null && !string.IsNullOrWhiteSpace(car.CarId))
           {
             _cars[car.CarId] = car;
-            _lastConsumedDistance[car.CarId] = car.StopProgressDistance;
+            _lastConsumedDistance[car.CarId] = Mathf.Max(car.ConsumedDistance, car.StopProgressDistance);
+            if (car.Status == RailCarStatus.Docked &&
+                car.ItineraryStationIds != null &&
+                car.ItineraryStationIds.Count > car.CurrentLegIndex + 1)
+            {
+              _dwellUntilTicks[car.CarId] = 0L;
+            }
           }
         }
       }
@@ -1413,6 +1424,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       car.StopProgressDistance = 0f;
       car.Status = RailCarStatus.Docked;
       car.CurrentLegIndex++;
+      car.ConsumedDistance = 0f;
       _lastConsumedDistance[car.CarId] = 0f;
 
       // More legs in itinerary? Schedule dwell before next leg.
@@ -1457,6 +1469,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var speed = car.Speed > 0.1f ? car.Speed : defaultSpeed;
       var direction = line.GetDirection(fromId, toId);
       RailMotionTimeline.StartLeg(car, line.LineId, direction, line.CachedArcLength, speed, currentTicks, car.IsAutoDispatch);
+      car.ConsumedDistance = 0f;
       _lastConsumedDistance[car.CarId] = 0f;
       return true;
     }

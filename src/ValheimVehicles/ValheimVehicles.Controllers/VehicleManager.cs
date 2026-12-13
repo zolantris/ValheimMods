@@ -976,10 +976,18 @@
     private void InitStarterPiece()
     {
       if (PiecesController == null) return;
-      if (!CanInitHullPiece)
+      if (!CanInitHullPiece || IsRailVehicle)
       {
-        m_nview.GetZDO().Set(
-          VehicleZdoVars.ZdoKeyBaseVehicleInitState, true);
+        if (m_nview != null && m_nview.IsValid())
+        {
+          m_nview.GetZDO().Set(
+            VehicleZdoVars.ZdoKeyBaseVehicleInitState, true);
+        }
+
+        if (IsRailVehicle)
+        {
+          PiecesController.IsInitialPieceActivationComplete = true;
+        }
         return;
       }
 

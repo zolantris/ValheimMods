@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.IO;
+using BepInEx;
 using Jotunn.Configs;
 using Jotunn.Managers;
 using UnityEngine;
@@ -61,14 +64,24 @@ public class RailUIPanel : MonoBehaviour
   private string _editingTargetStationId = string.Empty;
   private string _editingLineId = string.Empty;
   private readonly List<string> _editingPoleIds = new();
-  private string _scheduleItemInput = "Wood";
-  private int _scheduleThresholdInput = 10;
-  private float _scheduleDurationInput = 30f;
-  private RailScheduleConditionType _scheduleNewConditionType = RailScheduleConditionType.TimeElapsed;
+  private string _editingConditionCarId = string.Empty;
+  private int _editingConditionStopIndex = -1;
+  private int _editingConditionIndex = -1;
+  private RailScheduleCondition? _editingConditionDraft;
+  private readonly LogisticsItemPickerWidget.PickerState _conditionItemPicker = new() { Quantity = 10 };
+  private string _editingDwellCarId = string.Empty;
+  private int _editingDwellStopIndex = -1;
+  private string _editingMinDwellInput = string.Empty;
+  private string _editingMaxDwellInput = string.Empty;
+  private bool _editingRequireLogisticsIdle = true;
+  private string _copiedScheduleJson = string.Empty;
+  private string _schedulePresetNameInput = string.Empty;
+  private bool _showSavedSchedulePresets;
   private string _activeStationId = string.Empty;
   private string _activeCarId = string.Empty;
   private string _activePoleId = string.Empty;
   private string _stationNameInput = string.Empty;
+  private string _carNameInput = string.Empty;
   private enum StationDirectionChoice
   {
     BiDirectional = 0,
@@ -166,6 +179,7 @@ public class RailUIPanel : MonoBehaviour
     _editingLineId = string.Empty;
     _editingPoleIds.Clear();
     ClearPendingScheduleOverride();
+    ResetScheduleSubEditors();
     _mode = PanelMode.Station;
     SetStatus(string.Empty);
 
@@ -187,8 +201,21 @@ public class RailUIPanel : MonoBehaviour
     _activeCarId = carId ?? string.Empty;
     _activeStationId = string.Empty;
     _activePoleId = string.Empty;
+    _activeCarTab = CarTab.Travel;
+    ResetScheduleSubEditors();
     _mode = PanelMode.Car;
-    _statusMessage = string.Empty;
+    SetStatus(string.Empty);
+
+    var controller = RailNetworkController.Instance;
+    if (controller != null && controller.Simulation.TryGetCar(_activeCarId, out var car) && car != null)
+    {
+      _carNameInput = car.Name;
+    }
+    else
+    {
+      _carNameInput = string.Empty;
+    }
+
     ShowPanel();
   }
 
@@ -197,6 +224,7 @@ public class RailUIPanel : MonoBehaviour
     _activePoleId = poleId ?? string.Empty;
     _activeStationId = string.Empty;
     _activeCarId = string.Empty;
+    ResetScheduleSubEditors();
     _mode = PanelMode.Pole;
     _statusMessage = string.Empty;
 
@@ -679,7 +707,8 @@ public class RailUIPanel : MonoBehaviour
       {
         var car = connectedCars[i];
         var carStationName = graph.TryGetStation(car.CurrentStationId, out var carSt) && carSt != null ? carSt.Name : car.CurrentStationId;
-        var isHere = string.Equals(car.CurrentStationId, station.StationId, StringComparison.Ordinal);
+        var isHere = car.Status == RailCarStatus.Docked &&
+          string.Equals(car.CurrentStationId, station.StationId, StringComparison.Ordinal);
 
         var sizeText = $"Size: {car.CarBoundsWidth:F1}W x {car.CarBoundsHeight:F1}H x {car.CarBoundsLength:F1}Lm";
         var eitrText = car.OnboardStorageCapacity > 0f
@@ -711,7 +740,9 @@ public class RailUIPanel : MonoBehaviour
         }
 
         var carLabelColor = isHere ? new Color(0.55f, 1f, 0.65f, 1f) : Color.white;
-        var locLabel = isHere ? $"Here ({carStationName})" : $"At: {carStationName}";
+        var locLabel = isHere
+          ? $"Here ({carStationName})"
+          : (car.Status == RailCarStatus.Docked ? $"At: {carStationName}" : $"On track (from {carStationName})");
         // Compact 2-line info header + full-width action row so dropdowns and buttons never clip or overlap.
         CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — {locLabel}{relPosText}", 13, TextAnchor.MiddleLeft, carLabelColor);
         CreateLabel(_contentRoot, $"    {sizeText} | {eitrText}", 12, TextAnchor.MiddleLeft, isHere ? new Color(0.7f, 0.95f, 0.75f, 0.95f) : new Color(0.85f, 0.85f, 0.9f, 0.95f));
@@ -1885,6 +1916,23 @@ public class RailUIPanel : MonoBehaviour
       // Persisted vehicle options
       CreateLabel(_contentRoot, "Vehicle Options (Persisted):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
 
+      var carNameRow = CreateRow(_contentRoot);
+      var carNameInput = CreateInputField(carNameRow, _carNameInput, "Vehicle Name", val => _carNameInput = val);
+      RegisterFocusable(carNameInput);
+      RegisterFocusable(CreateButton(carNameRow, "Save Name", () =>
+      {
+        if (!RailCarNaming.TryNormalizeRequestedName(_carNameInput, out var normalizedName))
+        {
+          SetError("Vehicle name cannot be empty.");
+          return;
+        }
+
+        _carNameInput = normalizedName;
+        ApplyCarRename(controller, car, normalizedName);
+        SetSaved($"name={normalizedName}");
+        RebuildContent(resetScroll: false);
+      }, 110f));
+
       var damageToggle = CreateToggle(_contentRoot, "Disable Damage Colliders (Pass Through Safely)", car.DisableDamageColliders, val =>
       {
         ApplyCarSettings(controller, car.CarId, car.HeightOffset, car.UseMinHeight, car.MinHeight, val);
@@ -2070,6 +2118,51 @@ public class RailUIPanel : MonoBehaviour
     }
   }
 
+  private void ResetScheduleSubEditors()
+  {
+    _editingConditionCarId = string.Empty;
+    _editingConditionStopIndex = -1;
+    _editingConditionIndex = -1;
+    _editingConditionDraft = null;
+    _conditionItemPicker.Reset(string.Empty, 10, 0);
+    _editingDwellCarId = string.Empty;
+    _editingDwellStopIndex = -1;
+    _editingMinDwellInput = string.Empty;
+    _editingMaxDwellInput = string.Empty;
+    _editingRequireLogisticsIdle = true;
+    _showSavedSchedulePresets = false;
+  }
+
+  private static string GetSchedulePresetsDirectory()
+  {
+    return Path.Combine(Paths.ConfigPath, "ValheimVehicles", "RailSchedules");
+  }
+
+  private void BeginEditCondition(string carId, int stopIndex, int conditionIndex, RailScheduleCondition? existing)
+  {
+    _editingConditionCarId = carId;
+    _editingConditionStopIndex = stopIndex;
+    _editingConditionIndex = conditionIndex;
+    _editingConditionDraft = existing != null
+      ? existing.Clone()
+      : new RailScheduleCondition
+      {
+        Type = RailScheduleConditionType.TimeElapsed,
+        DurationSeconds = 30f,
+        ThresholdCount = 10,
+        FillRatioThreshold = 0.95f,
+        DayFractionStart = 0.20f,
+        DayFractionEnd = 0.75f
+      };
+
+    _conditionItemPicker.Reset(
+      _editingConditionDraft.ItemPrefabName,
+      Math.Max(1, _editingConditionDraft.ThresholdCount),
+      0);
+    _editingDwellStopIndex = -1;
+    _needsRebuild = true;
+  }
+
   private void BuildCarScheduleEditor(RailNetworkController controller, RailCarState car)
   {
     if (_contentRoot == null) return;
@@ -2089,6 +2182,7 @@ public class RailUIPanel : MonoBehaviour
       CreateLabel(_contentRoot, "Note: Logistics system inactive — item conditions will hold until enabled.", 13, TextAnchor.MiddleLeft, new Color(0.85f, 0.85f, 0.6f, 1f));
     }
 
+    // Enable/Pause + Copy/Paste/Presets toolbar
     var enableRow = CreateRow(_contentRoot);
     var toggleLabel = schedule.Enabled && !schedule.ManualOverridePaused ? "Pause Schedule" : "Enable / Resume Schedule";
     RegisterFocusable(CreateButton(enableRow, toggleLabel, () =>
@@ -2097,6 +2191,48 @@ public class RailUIPanel : MonoBehaviour
       ApplyCarScheduleEnabled(controller, car.CarId, nextEnabled);
       SetStatus(nextEnabled ? "Schedule enabled." : "Schedule paused.");
     }));
+    RegisterFocusable(CreateButton(enableRow, "Copy Schedule", () =>
+    {
+      var json = RailScheduleSerializer.SerializeSchedule(schedule, car.Name, pretty: false);
+      _copiedScheduleJson = json;
+      GUIUtility.systemCopyBuffer = json;
+      SetStatus($"Copied schedule ({schedule.Stops.Count} stops) to clipboard.", ToastSavedColor);
+    }, 130f));
+    RegisterFocusable(CreateButton(enableRow, "Paste Schedule", () =>
+    {
+      var raw = !string.IsNullOrWhiteSpace(GUIUtility.systemCopyBuffer)
+        ? GUIUtility.systemCopyBuffer
+        : _copiedScheduleJson;
+      if (!RailScheduleSerializer.TryDeserializeSchedule(raw, out var pasted, out _, out var err))
+      {
+        SetError(err);
+        return;
+      }
+
+      var unreachable = RailUIPanelLogic.CountUnreachableStops(
+        pasted,
+        stId => controller.Simulation.CanCarAccessStation(car, stId));
+      ApplyCarSchedule(controller, car.CarId, pasted);
+      ResetScheduleSubEditors();
+      if (unreachable > 0)
+      {
+        SetStatus($"Pasted schedule ({pasted.Stops.Count} stops) — warning: {unreachable} stop(s) not reachable by this vehicle.", ToastDefaultColor);
+      }
+      else
+      {
+        SetSaved($"pasted={pasted.Stops.Count} stops");
+      }
+    }, 130f));
+    RegisterFocusable(CreateButton(enableRow, _showSavedSchedulePresets ? "Hide Presets" : "Presets", () =>
+    {
+      _showSavedSchedulePresets = !_showSavedSchedulePresets;
+      _needsRebuild = true;
+    }, 105f));
+
+    if (_showSavedSchedulePresets)
+    {
+      BuildSchedulePresetsSection(controller, car, schedule);
+    }
 
     var modeRow = CreateRow(_contentRoot);
     CreateLabel(modeRow, $"Mode: {schedule.Mode}", 14);
@@ -2105,13 +2241,25 @@ public class RailUIPanel : MonoBehaviour
       var updated = schedule.Clone();
       updated.Mode = RailScheduleMode.TimetableLoop;
       ApplyCarSchedule(controller, car.CarId, updated);
+      SetSaved("mode=TimetableLoop");
     }, 130f));
     RegisterFocusable(CreateButton(modeRow, "Demand Shuttle", () =>
     {
       var updated = schedule.Clone();
       updated.Mode = RailScheduleMode.DemandShuttle;
       ApplyCarSchedule(controller, car.CarId, updated);
+      SetSaved("mode=DemandShuttle");
     }, 130f));
+
+    // Inline Condition Editor sub-view (replaces the old "New Condition Template" footer)
+    if (_editingConditionDraft != null &&
+        string.Equals(_editingConditionCarId, car.CarId, StringComparison.Ordinal) &&
+        _editingConditionStopIndex >= 0 &&
+        _editingConditionStopIndex < schedule.Stops.Count)
+    {
+      BuildInlineConditionEditor(controller, car, schedule, _editingConditionStopIndex);
+      return;
+    }
 
     CreateLabel(_contentRoot, $"Stops ({schedule.Stops.Count}):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
     for (var i = 0; i < schedule.Stops.Count; i++)
@@ -2121,17 +2269,25 @@ public class RailUIPanel : MonoBehaviour
       var stName = graph.TryGetStation(stop.StationId, out var st) && st != null ? st.Name : stop.StationId;
       var row = CreateRow(_contentRoot);
       CreateLabel(row, $"{idx + 1}. {stName} (Dwell {stop.MinDwellSeconds:F0}s-{stop.MaxDwellSeconds:F0}s, {stop.Combinator}, {stop.Conditions.Count} cond)", 13);
+      RegisterFocusable(CreateButton(row, "Dwell", () =>
+      {
+        if (_editingDwellStopIndex == idx && string.Equals(_editingDwellCarId, car.CarId, StringComparison.Ordinal))
+        {
+          _editingDwellStopIndex = -1;
+        }
+        else
+        {
+          _editingDwellCarId = car.CarId;
+          _editingDwellStopIndex = idx;
+          _editingMinDwellInput = stop.MinDwellSeconds.ToString("F0", CultureInfo.InvariantCulture);
+          _editingMaxDwellInput = stop.MaxDwellSeconds.ToString("F0", CultureInfo.InvariantCulture);
+          _editingRequireLogisticsIdle = stop.RequireLogisticsIdle;
+        }
+        _needsRebuild = true;
+      }, 58f));
       RegisterFocusable(CreateButton(row, "+Cond", () =>
       {
-        var updated = schedule.Clone();
-        updated.Stops[idx].Conditions.Add(new RailScheduleCondition
-        {
-          Type = _scheduleNewConditionType,
-          ItemPrefabName = _scheduleItemInput,
-          ThresholdCount = _scheduleThresholdInput,
-          DurationSeconds = _scheduleDurationInput
-        });
-        ApplyCarSchedule(controller, car.CarId, updated);
+        BeginEditCondition(car.CarId, idx, -1, null);
       }, 64f));
       RegisterFocusable(CreateButton(row, "AND/OR", () =>
       {
@@ -2140,41 +2296,44 @@ public class RailUIPanel : MonoBehaviour
           ? RailConditionCombinator.Any
           : RailConditionCombinator.All;
         ApplyCarSchedule(controller, car.CarId, updated);
+        SetSaved($"combinator={updated.Stops[idx].Combinator}");
       }, 72f));
       RegisterFocusable(CreateButton(row, "X", () =>
       {
         var updated = schedule.Clone();
         updated.Stops.RemoveAt(idx);
         ApplyCarSchedule(controller, car.CarId, updated);
+        ResetScheduleSubEditors();
+        SetSaved($"removedStop={stName}");
       }, 36f));
+
+      if (_editingDwellStopIndex == idx && string.Equals(_editingDwellCarId, car.CarId, StringComparison.Ordinal))
+      {
+        BuildInlineDwellEditor(controller, car, schedule, idx);
+      }
 
       for (var c = 0; c < stop.Conditions.Count; c++)
       {
         var cIdx = c;
         var cond = stop.Conditions[cIdx];
         var cRow = CreateRow(_contentRoot);
-        var condDesc = cond.Type == RailScheduleConditionType.TimeElapsed
-          ? $"  • Time >= {cond.DurationSeconds:F0}s"
-          : cond.Type == RailScheduleConditionType.TimeOfDayWindow
-            ? $"  • Day {cond.DayFractionStart:F2}-{cond.DayFractionEnd:F2}"
-            : $"  • {cond.Type}: {(string.IsNullOrEmpty(cond.ItemPrefabName) ? "Any" : cond.ItemPrefabName)} >= {cond.ThresholdCount}";
+        var condDesc = RailUIPanelLogic.FormatConditionSummary(
+          cond,
+          stId => graph.TryGetStation(stId, out var refSt) && refSt != null ? refSt.Name : stId);
         CreateLabel(cRow, condDesc, 13, TextAnchor.MiddleLeft, new Color(0.85f, 0.92f, 1f, 1f));
+        RegisterFocusable(CreateButton(cRow, "Edit", () =>
+        {
+          BeginEditCondition(car.CarId, idx, cIdx, cond);
+        }, 52f));
         RegisterFocusable(CreateButton(cRow, "Del", () =>
         {
           var updated = schedule.Clone();
           updated.Stops[idx].Conditions.RemoveAt(cIdx);
           ApplyCarSchedule(controller, car.CarId, updated);
+          SetSaved($"deletedCond={cIdx}");
         }, 46f));
       }
     }
-
-    CreateLabel(_contentRoot, $"New Condition Template: {_scheduleNewConditionType}", 14, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
-    var condTypeRow = CreateRow(_contentRoot);
-    RegisterFocusable(CreateButton(condTypeRow, "Time", () => { _scheduleNewConditionType = RailScheduleConditionType.TimeElapsed; _needsRebuild = true; }, 62f));
-    RegisterFocusable(CreateButton(condTypeRow, "Supply", () => { _scheduleNewConditionType = RailScheduleConditionType.StationSupplyAvailable; _needsRebuild = true; }, 70f));
-    RegisterFocusable(CreateButton(condTypeRow, "Demand", () => { _scheduleNewConditionType = RailScheduleConditionType.StationDemandActive; _needsRebuild = true; }, 74f));
-    RegisterFocusable(CreateButton(condTypeRow, "Cargo>=", () => { _scheduleNewConditionType = RailScheduleConditionType.OnboardCargoAtLeast; _needsRebuild = true; }, 74f));
-    RegisterFocusable(CreateButton(condTypeRow, "Empty", () => { _scheduleNewConditionType = RailScheduleConditionType.OnboardCargoEmpty; _needsRebuild = true; }, 64f));
 
     CreateLabel(_contentRoot, "Add Station Stop:", 14, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
     foreach (var st in graph.Stations.Values)
@@ -2192,8 +2351,344 @@ public class RailUIPanel : MonoBehaviour
           MaxDwellSeconds = RailConfig.DefaultScheduleMaxDwellSeconds?.Value ?? 120f
         });
         ApplyCarSchedule(controller, car.CarId, updated);
-        SetStatus($"Added stop {stName}.");
+        SetSaved($"addedStop={stName}");
       }));
+    }
+  }
+
+  private void BuildInlineDwellEditor(
+    RailNetworkController controller,
+    RailCarState car,
+    RailPlatformSchedule schedule,
+    int stopIndex)
+  {
+    if (_contentRoot == null) return;
+    var dwellRow = CreateRow(_contentRoot);
+    CreateLabel(dwellRow, "  Min (s):", 13);
+    CreateInputField(dwellRow, _editingMinDwellInput, "10", val => _editingMinDwellInput = val ?? "0");
+    CreateLabel(dwellRow, "Max (s):", 13);
+    CreateInputField(dwellRow, _editingMaxDwellInput, "120", val => _editingMaxDwellInput = val ?? "0");
+    RegisterFocusable(CreateButton(dwellRow, _editingRequireLogisticsIdle ? "Idle: On" : "Idle: Off", () =>
+    {
+      _editingRequireLogisticsIdle = !_editingRequireLogisticsIdle;
+      _needsRebuild = true;
+    }, 84f));
+    RegisterFocusable(CreateButton(dwellRow, "Save", () =>
+    {
+      if (!float.TryParse(_editingMinDwellInput, NumberStyles.Float, CultureInfo.InvariantCulture, out var minDwell) ||
+          !float.TryParse(_editingMaxDwellInput, NumberStyles.Float, CultureInfo.InvariantCulture, out var maxDwell))
+      {
+        SetError("Dwell values must be valid numbers.");
+        return;
+      }
+
+      var sanitized = RailUIPanelLogic.SanitizeDwellRange(minDwell, maxDwell);
+      var updated = schedule.Clone();
+      updated.Stops[stopIndex].MinDwellSeconds = sanitized.MinDwell;
+      updated.Stops[stopIndex].MaxDwellSeconds = sanitized.MaxDwell;
+      updated.Stops[stopIndex].RequireLogisticsIdle = _editingRequireLogisticsIdle;
+      ApplyCarSchedule(controller, car.CarId, updated);
+      _editingDwellStopIndex = -1;
+      SetSaved($"dwell={sanitized.MinDwell:F0}s-{sanitized.MaxDwell:F0}s");
+    }, 64f));
+    RegisterFocusable(CreateButton(dwellRow, "Cancel", () =>
+    {
+      _editingDwellStopIndex = -1;
+      _needsRebuild = true;
+    }, 70f));
+  }
+
+  private void BuildInlineConditionEditor(
+    RailNetworkController controller,
+    RailCarState car,
+    RailPlatformSchedule schedule,
+    int stopIndex)
+  {
+    if (_contentRoot == null || _editingConditionDraft == null) return;
+    var graph = controller.Simulation.Graph;
+    var stop = schedule.Stops[stopIndex];
+    var stName = graph.TryGetStation(stop.StationId, out var st) && st != null ? st.Name : stop.StationId;
+    var actionHeader = _editingConditionIndex < 0 ? "Add Condition" : $"Edit Condition #{_editingConditionIndex + 1}";
+
+    CreateLabel(_contentRoot, $"{actionHeader} — {stName}", 16, TextAnchor.MiddleLeft, Color.cyan);
+    CreateLabel(_contentRoot, "1. Select Condition Type:", 14, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+
+    var typeRow1 = CreateRow(_contentRoot);
+    BuildConditionTypeButton(typeRow1, RailScheduleConditionType.TimeElapsed);
+    BuildConditionTypeButton(typeRow1, RailScheduleConditionType.TimeOfDayWindow);
+    BuildConditionTypeButton(typeRow1, RailScheduleConditionType.StationSupplyAvailable);
+    BuildConditionTypeButton(typeRow1, RailScheduleConditionType.StationDemandActive);
+
+    var typeRow2 = CreateRow(_contentRoot);
+    BuildConditionTypeButton(typeRow2, RailScheduleConditionType.OnboardCargoAtLeast);
+    BuildConditionTypeButton(typeRow2, RailScheduleConditionType.OnboardCargoEmpty);
+    BuildConditionTypeButton(typeRow2, RailScheduleConditionType.OnboardCargoFull);
+
+    CreateLabel(_contentRoot, $"2. Configure {RailUIPanelLogic.FormatConditionTypeLabel(_editingConditionDraft.Type)}:", 14, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+
+    switch (_editingConditionDraft.Type)
+    {
+      case RailScheduleConditionType.TimeElapsed:
+      {
+        var durRow = CreateRow(_contentRoot);
+        CreateLabel(durRow, $"Duration: {_editingConditionDraft.DurationSeconds:F0}s", 14);
+        RegisterFocusable(CreateButton(durRow, "-10s", () =>
+        {
+          _editingConditionDraft.DurationSeconds = Mathf.Max(0f, _editingConditionDraft.DurationSeconds - 10f);
+          _needsRebuild = true;
+        }, 56f));
+        RegisterFocusable(CreateButton(durRow, "+10s", () =>
+        {
+          _editingConditionDraft.DurationSeconds += 10f;
+          _needsRebuild = true;
+        }, 56f));
+        RegisterFocusable(CreateButton(durRow, "+30s", () =>
+        {
+          _editingConditionDraft.DurationSeconds += 30f;
+          _needsRebuild = true;
+        }, 56f));
+        RegisterFocusable(CreateButton(durRow, "+60s", () =>
+        {
+          _editingConditionDraft.DurationSeconds += 60f;
+          _needsRebuild = true;
+        }, 56f));
+
+        var inputRow = CreateRow(_contentRoot);
+        CreateLabel(inputRow, "Exact Seconds:", 13);
+        CreateInputField(
+          inputRow,
+          _editingConditionDraft.DurationSeconds.ToString("F0", CultureInfo.InvariantCulture),
+          "Seconds (e.g. 30)",
+          val =>
+          {
+            if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && parsed >= 0f)
+            {
+              _editingConditionDraft.DurationSeconds = parsed;
+              _needsRebuild = true;
+            }
+          });
+        break;
+      }
+
+      case RailScheduleConditionType.TimeOfDayWindow:
+      {
+        var winRow = CreateRow(_contentRoot);
+        CreateLabel(winRow, "Start (0.0-1.0):", 13);
+        CreateInputField(
+          winRow,
+          _editingConditionDraft.DayFractionStart.ToString("F2", CultureInfo.InvariantCulture),
+          "0.20",
+          val =>
+          {
+            if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+            {
+              _editingConditionDraft.DayFractionStart = Mathf.Clamp01(parsed);
+            }
+          });
+        CreateLabel(winRow, "End (0.0-1.0):", 13);
+        CreateInputField(
+          winRow,
+          _editingConditionDraft.DayFractionEnd.ToString("F2", CultureInfo.InvariantCulture),
+          "0.75",
+          val =>
+          {
+            if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+            {
+              _editingConditionDraft.DayFractionEnd = Mathf.Clamp01(parsed);
+            }
+          });
+
+        var presetRow = CreateRow(_contentRoot);
+        RegisterFocusable(CreateButton(presetRow, "Dawn (0.00-0.25)", () => { _editingConditionDraft.DayFractionStart = 0.00f; _editingConditionDraft.DayFractionEnd = 0.25f; _needsRebuild = true; }));
+        RegisterFocusable(CreateButton(presetRow, "Day (0.20-0.75)", () => { _editingConditionDraft.DayFractionStart = 0.20f; _editingConditionDraft.DayFractionEnd = 0.75f; _needsRebuild = true; }));
+        RegisterFocusable(CreateButton(presetRow, "Dusk (0.75-0.90)", () => { _editingConditionDraft.DayFractionStart = 0.75f; _editingConditionDraft.DayFractionEnd = 0.90f; _needsRebuild = true; }));
+        RegisterFocusable(CreateButton(presetRow, "Night (0.85-0.15)", () => { _editingConditionDraft.DayFractionStart = 0.85f; _editingConditionDraft.DayFractionEnd = 0.15f; _needsRebuild = true; }));
+        break;
+      }
+
+      case RailScheduleConditionType.OnboardCargoFull:
+      {
+        var pct = Mathf.RoundToInt(Mathf.Clamp01(_editingConditionDraft.FillRatioThreshold) * 100f);
+        var fillRow = CreateRow(_contentRoot);
+        CreateLabel(fillRow, $"Fill Threshold: {pct}%", 14);
+        RegisterFocusable(CreateButton(fillRow, "50%", () => { _editingConditionDraft.FillRatioThreshold = 0.50f; _needsRebuild = true; }, 56f));
+        RegisterFocusable(CreateButton(fillRow, "75%", () => { _editingConditionDraft.FillRatioThreshold = 0.75f; _needsRebuild = true; }, 56f));
+        RegisterFocusable(CreateButton(fillRow, "95%", () => { _editingConditionDraft.FillRatioThreshold = 0.95f; _needsRebuild = true; }, 56f));
+        RegisterFocusable(CreateButton(fillRow, "100%", () => { _editingConditionDraft.FillRatioThreshold = 1.00f; _needsRebuild = true; }, 60f));
+        break;
+      }
+
+      default:
+      {
+        // StationSupplyAvailable, StationDemandActive, OnboardCargoAtLeast, OnboardCargoEmpty
+        if (RailUIPanelLogic.ConditionUsesReferenceStation(_editingConditionDraft.Type))
+        {
+          var refName = string.IsNullOrWhiteSpace(_editingConditionDraft.ReferenceStationId)
+            ? $"Current Stop ({stName})"
+            : (graph.TryGetStation(_editingConditionDraft.ReferenceStationId, out var refSt) && refSt != null
+              ? refSt.Name
+              : _editingConditionDraft.ReferenceStationId);
+          CreateLabel(_contentRoot, $"Target Station: {refName}", 13, TextAnchor.MiddleLeft, Color.white);
+          var stRow = CreateRow(_contentRoot);
+          RegisterFocusable(CreateButton(stRow, "Current Stop", () =>
+          {
+            _editingConditionDraft.ReferenceStationId = string.Empty;
+            _needsRebuild = true;
+          }, 120f));
+          foreach (var candidate in graph.Stations.Values)
+          {
+            if (!controller.Simulation.CanCarAccessStation(car, candidate.StationId)) continue;
+            var candId = candidate.StationId;
+            var candName = candidate.Name;
+            RegisterFocusable(CreateButton(stRow, candName, () =>
+            {
+              _editingConditionDraft.ReferenceStationId = candId;
+              _needsRebuild = true;
+            }, 115f));
+          }
+        }
+
+        if (RailUIPanelLogic.ConditionUsesItemPicker(_editingConditionDraft.Type))
+        {
+          var usesThreshold = RailUIPanelLogic.ConditionUsesThreshold(_editingConditionDraft.Type);
+          LogisticsItemPickerWidget.Build(
+            _contentRoot,
+            _conditionItemPicker,
+            new LogisticsItemPickerWidget.PickerOptions
+            {
+              HeaderTitle = usesThreshold
+                ? "Item & Threshold (Reused from Logistics Crate UI)"
+                : "Optional Item Filter (Leave 'Any Item' for all cargo)",
+              QuantityLabel = "Threshold",
+              MinQuantity = 1,
+              ShowQuantityControls = usesThreshold,
+              ShowReserve = false,
+              AllowAnyItem = true,
+              OnChanged = () => _needsRebuild = true
+            });
+        }
+        break;
+      }
+    }
+
+    var saveRow = CreateRow(_contentRoot);
+    RegisterFocusable(CreateButton(saveRow, "Save Condition", () =>
+    {
+      if (RailUIPanelLogic.ConditionUsesItemPicker(_editingConditionDraft.Type))
+      {
+        _editingConditionDraft.ItemPrefabName = _conditionItemPicker.SelectedItemPrefab;
+        if (RailUIPanelLogic.ConditionUsesThreshold(_editingConditionDraft.Type))
+        {
+          _editingConditionDraft.ThresholdCount = Math.Max(1, _conditionItemPicker.Quantity);
+        }
+      }
+
+      _editingConditionDraft.Normalize();
+      var updated = schedule.Clone();
+      if (_editingConditionIndex >= 0 && _editingConditionIndex < updated.Stops[stopIndex].Conditions.Count)
+      {
+        updated.Stops[stopIndex].Conditions[_editingConditionIndex] = _editingConditionDraft.Clone();
+      }
+      else
+      {
+        updated.Stops[stopIndex].Conditions.Add(_editingConditionDraft.Clone());
+      }
+
+      ApplyCarSchedule(controller, car.CarId, updated);
+      ResetScheduleSubEditors();
+      SetSaved($"cond={_editingConditionDraft.Type}");
+    }));
+    RegisterFocusable(CreateButton(saveRow, "Cancel", () =>
+    {
+      ResetScheduleSubEditors();
+      _needsRebuild = true;
+    }, 100f));
+  }
+
+  private void BuildConditionTypeButton(Transform parent, RailScheduleConditionType type)
+  {
+    if (_editingConditionDraft == null) return;
+    var isSelected = _editingConditionDraft.Type == type;
+    var label = RailUIPanelLogic.FormatConditionTypeLabel(type);
+    var display = isSelected ? $"[ {label} ]" : label;
+    var btn = CreateButton(parent, display, () =>
+    {
+      if (_editingConditionDraft == null) return;
+      _editingConditionDraft.Type = type;
+      _needsRebuild = true;
+    });
+    if (isSelected)
+    {
+      var img = btn.GetComponent<Image>();
+      if (img != null) img.color = new Color(0.28f, 0.55f, 0.35f, 0.95f);
+    }
+    RegisterFocusable(btn);
+  }
+
+  private void BuildSchedulePresetsSection(
+    RailNetworkController controller,
+    RailCarState car,
+    RailPlatformSchedule schedule)
+  {
+    if (_contentRoot == null) return;
+    var dir = GetSchedulePresetsDirectory();
+    CreateLabel(_contentRoot, "Saved Schedule Presets (JSON):", 14, TextAnchor.MiddleLeft, Color.cyan);
+
+    var saveRow = CreateRow(_contentRoot);
+    CreateInputField(saveRow, _schedulePresetNameInput, "Schedule preset name...", val => _schedulePresetNameInput = val ?? string.Empty);
+    RegisterFocusable(CreateButton(saveRow, "Save Preset", () =>
+    {
+      if (!RailScheduleSerializer.SaveLocalPreset(dir, _schedulePresetNameInput, schedule, out _, out var err))
+      {
+        SetError(err);
+        return;
+      }
+
+      _schedulePresetNameInput = string.Empty;
+      SetSaved("presetSaved");
+      _needsRebuild = true;
+    }, 110f));
+
+    var presets = RailScheduleSerializer.LoadLocalPresets(dir);
+    if (presets.Count == 0)
+    {
+      CreateLabel(_contentRoot, "  (No saved schedule presets yet)", 13, TextAnchor.MiddleLeft, Color.gray);
+      return;
+    }
+
+    for (var i = 0; i < presets.Count; i++)
+    {
+      var preset = presets[i];
+      var pRow = CreateRow(_contentRoot);
+      CreateLabel(pRow, $"  • {preset.Name} ({preset.Schedule.Mode}, {preset.Schedule.Stops.Count} stops)", 13);
+      RegisterFocusable(CreateButton(pRow, "Load", () =>
+      {
+        var loaded = preset.Schedule.Clone();
+        var unreachable = RailUIPanelLogic.CountUnreachableStops(
+          loaded,
+          stId => controller.Simulation.CanCarAccessStation(car, stId));
+        ApplyCarSchedule(controller, car.CarId, loaded);
+        ResetScheduleSubEditors();
+        if (unreachable > 0)
+        {
+          SetStatus($"Loaded '{preset.Name}' — warning: {unreachable} stop(s) not reachable by this vehicle.", ToastDefaultColor);
+        }
+        else
+        {
+          SetSaved($"loadedPreset={preset.Name}");
+        }
+      }, 64f));
+      RegisterFocusable(CreateButton(pRow, "Del", () =>
+      {
+        if (!RailScheduleSerializer.DeleteLocalPreset(preset.FilePath, out var err))
+        {
+          SetError(err);
+          return;
+        }
+
+        SetSaved($"deletedPreset={preset.Name}");
+        _needsRebuild = true;
+      }, 48f));
     }
   }
 
@@ -2272,6 +2767,19 @@ public class RailUIPanel : MonoBehaviour
     else
     {
       RailSystemRPC.RequestUpdateCarAlignment(carId, yawSmoothing, alignMode);
+    }
+  }
+
+  private static void ApplyCarRename(RailNetworkController controller, RailCarState car, string newName)
+  {
+    car.Name = newName;
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      controller.Server_RenameCar(car.CarId, newName);
+    }
+    else
+    {
+      RailSystemRPC.RequestRenameCar(car.CarId, newName);
     }
   }
 

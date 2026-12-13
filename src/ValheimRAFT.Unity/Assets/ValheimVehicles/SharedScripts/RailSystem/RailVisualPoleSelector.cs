@@ -44,19 +44,21 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         if (!graph.TryGetStation(line.StationAId, out var stationA) || stationA == null) continue;
         if (!graph.TryGetStation(line.StationBId, out var stationB) || stationB == null) continue;
 
+        var stationADockPos = stationA.GetDockWorldPosition();
+        var stationBDockPos = stationB.GetDockWorldPosition();
         var poleCount = line.GuidePoles.Count;
         for (var i = 0; i < poleCount; i++)
         {
           var polePos = line.GuidePoles[i];
           if (!IsWithinAnyFocus(polePos, focusPositions, radiusSq)) continue;
 
-          var nextPoint = i + 1 < poleCount ? line.GuidePoles[i + 1] : stationB.Position;
+          var nextPoint = i + 1 < poleCount ? line.GuidePoles[i + 1] : stationBDockPos;
           results.Add(new RailVisualPoleInstanceData
           {
             LineId = line.LineId,
             PoleIndex = i,
             Position = polePos,
-            PrevPoint = i == 0 ? stationA.Position : line.GuidePoles[i - 1],
+            PrevPoint = i == 0 ? stationADockPos : line.GuidePoles[i - 1],
             HasPrevPoint = i == 0,
             NextPoint = nextPoint,
             HasNextPoint = true,

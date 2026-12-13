@@ -111,6 +111,11 @@ public static class VehicleGUIItems
     {
       title = ModTranslations.VehicleCommand_DestroyVehicle ?? "Destroy Current Vehicle",
       OnButtonPress = VehicleCommands.DestroyCurrentVehicle
+    },
+    new()
+    {
+      title = "Self-Destruct Rail Vehicle (Refund to Chest)",
+      OnButtonPress = VehicleCommands.SelfDestructCurrentVehicle
     }
   ];
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Jotunn;
 using TMPro;
 using UnityEngine;
@@ -12,6 +13,7 @@ namespace ValheimVehicles.Prefabs;
 /// <summary>
 /// Loads all ValheimVehicles assets. All assets are strings with their type. `.material` or `.shader` or `.prefab` are optional
 /// </summary>
+[ExcludeFromCodeCoverage]
 public class LoadValheimVehicleAssets : ILoadAssets
 {
   // CustomSail
@@ -57,6 +59,10 @@ public class LoadValheimVehicleAssets : ILoadAssets
   public static GameObject VehicleLand = null!;
   public static GameObject WheelSingle = null!;
   public static GameObject TankTreadsSingle = null!;
+  public static GameObject? RailThrusterLeft;
+  public static GameObject? RailThrusterRight;
+  public static GameObject? HullFloor4X4IronAsset;
+  public static GameObject? PylonTower;
 
   // slabs (act as hulls too)
   public static GameObject ShipHullSlab2X2WoodAsset = null!;
@@ -376,6 +382,18 @@ public class LoadValheimVehicleAssets : ILoadAssets
     VehicleLand =
       assetBundle.LoadAsset<GameObject>(
         $"vehicle_land.prefab");
+    RailThrusterLeft =
+      assetBundle.LoadAsset<GameObject>("RailThrusterLeft.prefab") ??
+      assetBundle.LoadAsset<GameObject>("RailThrusterLeft");
+    RailThrusterRight =
+      assetBundle.LoadAsset<GameObject>("RailThrusterRight.prefab") ??
+      assetBundle.LoadAsset<GameObject>("RailThrusterRight");
+    HullFloor4X4IronAsset =
+      assetBundle.LoadAsset<GameObject>("hull_floor_4x4_iron.prefab") ??
+      assetBundle.LoadAsset<GameObject>("hull_floor_4x4_iron");
+    PylonTower =
+      assetBundle.LoadAsset<GameObject>("pylon_tower.prefab") ??
+      assetBundle.LoadAsset<GameObject>("pylon_tower");
 
     LiberationSansFontAsset = assetBundle.LoadAsset<TMP_FontAsset>("LiberationSans SDF.asset");
 

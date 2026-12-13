@@ -579,6 +579,15 @@
       {
         LoggerProvider.LogError($"{e}");
       }
+
+      if (Manager != null && Manager.IsRailVehicle)
+      {
+        var chassis = Manager.GetComponent<Integrations.RailSystem.RailVehicleChassisController>();
+        if (chassis != null)
+        {
+          chassis.RebuildChassis(GetPieceCount() > 0 ? BaseControllerPieceBounds : null);
+        }
+      }
     }
 
     /// <summary>
@@ -1180,6 +1189,16 @@
 
       if (pieceCount > 0 || m_nview == null) return;
       if (Manager == null) return;
+
+      if (Manager.IsRailVehicle)
+      {
+        var chassis = Manager.GetComponent<Integrations.RailSystem.RailVehicleChassisController>();
+        if (chassis != null)
+        {
+          chassis.RebuildChassis(null);
+        }
+        return;
+      }
 
       var wntShip = Manager.GetComponent<WearNTear>();
       if ((bool)wntShip) wntShip.Destroy();
@@ -3754,6 +3773,12 @@
           return false;
         }
 
+        // Rail vehicles have a persistent generated chassis and must not auto-delete at 0 pieces.
+        if (vehicleController.IsRailVehicle)
+        {
+          return false;
+        }
+
         var hasPendingPieces =
           m_pendingPieces.TryGetValue(vehicleController.PersistentZdoId,
             out var pendingPieces);
@@ -4663,6 +4688,15 @@
       {
         LoggerProvider.LogError($"{e}");
       }
+
+      if (Manager != null && Manager.IsRailVehicle)
+      {
+        var chassis = Manager.GetComponent<Integrations.RailSystem.RailVehicleChassisController>();
+        if (chassis != null)
+        {
+          chassis.RebuildChassis(GetPieceCount() > 0 ? BaseControllerPieceBounds : null);
+        }
+      }
     }
 
     public float m_lastOwnerSwitch = 0f;
@@ -4844,6 +4878,15 @@
     protected override void FinalizeBoundsGenerationAfterShift()
     {
       BaseControllerPieceBounds = convexHullComponent.GetConvexHullBounds(true);
+
+      if (Manager != null && Manager.IsRailVehicle)
+      {
+        var chassis = Manager.GetComponent<Integrations.RailSystem.RailVehicleChassisController>();
+        if (chassis != null)
+        {
+          chassis.RebuildChassis(GetPieceCount() > 0 ? BaseControllerPieceBounds : null);
+        }
+      }
 
       if (HasClusterMeshesEnabled && m_pieces.Count >= MinClusterThreshold)
       {
@@ -5135,6 +5178,7 @@
 
     public bool CanDestroy()
     {
+      if (Manager != null && Manager.IsRailVehicle) return false;
       return GetPieceCount() == 0;
     }
 

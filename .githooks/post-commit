@@ -1,7 +1,11 @@
+# 1. Write the merged .githooks/post-commit file using PowerShell
+@'
 #!/bin/sh
-# Post-commit hook: if AI modified the commit message, print the
-# final commit message (and original draft, if any) so changes are never silent.
+# Post-commit hook: run Git LFS, then print AI commit message changes if modified.
 set -e
+
+command -v git-lfs >/dev/null 2>&1 || { printf >&2 "\n%s\n\n" "This repository is configured for Git LFS but 'git-lfs' was not found on your path. If you no longer wish to use Git LFS, remove this hook by deleting the 'post-commit' file in the hooks directory (set by 'core.hookspath'; usually '.git/hooks')."; exit 2; }
+git lfs post-commit "$@"
 
 git_dir="$(git rev-parse --git-dir)"
 marker="$git_dir/.ai-commit-modified"
@@ -24,3 +28,31 @@ echo "  Final:"
 printf '%s\n' "$final_msg" | sed 's/^/    /'
 echo "  (To edit: git commit --amend -n)"
 echo ""
+'@ | Set-Content -Path ".githooks\post-commit" -NoNewline
+
+# 2. Create pre-push, post-checkout, and post-merge in .githooks
+foreach ($hook in @("pre-push", "post-checkout", "post-merge")) {
+@"
+#!/bin/sh
+command -v git-lfs >/dev/null 2>&1 || { printf >&2 "\n%s\n\n" "This repository is configured for Git LFS but 'git-lfs' was not found on your path. If you no longer wish to use Git LFS, remove this hook by deleting the '$hook' file in the hooks directory (set by 'core.hookspath'; usually '.git/hooks')."; exit 2; }
+git lfs $hook "`$@"
+"@ | Set-Content -Path ".githooks\$hook" -NoNewline
+}
+
+# 3. Initialize LFS globally without touching .githooks
+git lfs install --skip-repo
+
+# 4. Track the AssetBundle file and folder cleanly
+git lfs track "AssetBundle/valheim-vehicles"
+git lfs track "AssetBundle/*"
+
+# 5. Stage .gitattributes and hooks (and mark hooks executable in Git index)
+git add .gitattributes .githooks/
+git update-index --chmod=+x .githooks/post-commit .githooks/pre-push .githooks/post-checkout .githooks/post-merge
+git commit -m "chore: configure Git LFS and hooks for AssetBundles"
+
+# 6. Migrate ONLY your unpushed commits on this branch into LFS
+git lfs migrate import --include="AssetBundle/valheim-vehicles,AssetBundle/*" origin/main..HEAD
+
+# 7. Verify LFS now tracks the file (this MUST output AssetBundle/valheim-vehicles)
+git lfs ls-files

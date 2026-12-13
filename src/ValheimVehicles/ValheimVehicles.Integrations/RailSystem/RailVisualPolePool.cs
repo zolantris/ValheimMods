@@ -1,23 +1,37 @@
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Prefabs;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.Integrations.RailSystem;
 
 /// <summary>
-/// Client-side proximity pool that spawns temporary placeholder pole cubes
-/// connected by wire LineRenderers near the local player and active rail cars.
-/// Keeps long cross-biome lines free of ZDO overhead.
+/// Client-side proximity pool that spawns Rail Pylon Towers (pylon_tower) along rail
+/// lines near the local player, aims each turret_pivot along the bisected route angle,
+/// connects StationA/StationB built-in pylon forwarders, and drives dual non-crossing
+/// lightning LineRenderers that expand around passing RailVehicleChassisController thrusters.
 /// </summary>
+[ExcludeFromCodeCoverage]
 public class RailVisualPolePool : MonoBehaviour
 {
-  private const float WireAttachHeight = 3.8f;
+  private const float FallbackCoilHeight = 3.8f;
+  private const float FallbackCoilHalfWidth = 0.45f;
+  private const float RefreshInterval = 0.5f;
+  private const float StaticBeamRefreshInterval = 0.15f;
+  private const float HighDetailLodDistanceSq = 60f * 60f;
+  private const float VehicleSpanLateralTolerance = 14f;
+  private const float VehicleSpanEndPadding = 6f;
+
   private readonly List<Vector3> _focusBuffer = new();
   private readonly List<RailVisualPoleInstanceData> _visibleBuffer = new();
   private readonly List<GameObject> _pool = new();
+  private readonly List<RailPylonTowerController> _activeControllers = new();
+  private readonly Dictionary<(string lineId, int poleIndex), RailPylonTowerController> _activeLookup = new();
+
   private float _nextRefresh;
-  private const float RefreshInterval = 0.5f;
+  private float _nextStaticBeamRefresh;
 
   private void Update()
   {
@@ -28,6 +42,8 @@ public class RailVisualPolePool : MonoBehaviour
     if (controller == null)
     {
       DeactivateUnused(0);
+      _activeControllers.Clear();
+      _activeLookup.Clear();
       return;
     }
 
@@ -40,11 +56,13 @@ public class RailVisualPolePool : MonoBehaviour
     var renderRadius = RailConfig.VisualPoleRenderRadius?.Value ?? 120f;
     RailVisualPoleSelector.CollectVisiblePoles(controller.Simulation.Graph, _focusBuffer, renderRadius, _visibleBuffer);
 
-    var showWires = RailConfig.EnableGuideBeams?.Value ?? true;
+    _activeControllers.Clear();
+    _activeLookup.Clear();
+
     for (var i = 0; i < _visibleBuffer.Count; i++)
     {
       var data = _visibleBuffer[i];
-      var go = GetOrCreatePooledPole(i);
+      var go = GetOrCreatePooledPylon(i);
       go.SetActive(true);
       go.transform.position = data.Position;
 
@@ -54,83 +72,214 @@ public class RailVisualPolePool : MonoBehaviour
         hover.LineId = data.LineId;
       }
 
-      var lr = go.GetComponent<LineRenderer>();
-      if (lr != null)
+      var pylonCtrl = go.GetComponent<RailPylonTowerController>();
+      if (pylonCtrl != null)
       {
-        lr.enabled = showWires && data.HasNextPoint;
-        if (lr.enabled)
-        {
-          if (data.HasPrevPoint)
-          {
-            // First pole on line: continuous wire StationA -> Pole[0] -> NextPoint
-            lr.positionCount = 3;
-            lr.SetPosition(0, data.PrevPoint + Vector3.up * WireAttachHeight);
-            lr.SetPosition(1, data.Position + Vector3.up * WireAttachHeight);
-            lr.SetPosition(2, data.NextPoint + Vector3.up * WireAttachHeight);
-          }
-          else
-          {
-            lr.positionCount = 2;
-            lr.SetPosition(0, data.Position + Vector3.up * WireAttachHeight);
-            lr.SetPosition(1, data.NextPoint + Vector3.up * WireAttachHeight);
-          }
-
-          if (ColorUtility.TryParseHtmlString(data.ColorHex, out var lineColor))
-          {
-            lr.startColor = lineColor;
-            lr.endColor = lineColor;
-          }
-        }
+        pylonCtrl.AimTurret(data.PrevPoint, data.HasNextPoint ? data.NextPoint : (Vector3?)null);
+        _activeControllers.Add(pylonCtrl);
+        _activeLookup[(data.LineId, data.PoleIndex)] = pylonCtrl;
       }
     }
 
     DeactivateUnused(_visibleBuffer.Count);
+    AimActiveStationForwarders(controller.Simulation.Graph);
   }
 
-  private GameObject GetOrCreatePooledPole(int index)
+  private void LateUpdate()
+  {
+    var controller = RailNetworkController.Instance;
+    if (controller == null || _visibleBuffer.Count == 0) return;
+
+    var showWires = RailConfig.EnableGuideBeams?.Value ?? true;
+    var now = Time.time;
+    var updateStatic = now >= _nextStaticBeamRefresh;
+    if (updateStatic)
+    {
+      _nextStaticBeamRefresh = now + StaticBeamRefreshInterval;
+    }
+
+    var playerPos = Player.m_localPlayer != null ? Player.m_localPlayer.transform.position : Vector3.zero;
+    var hasPlayer = Player.m_localPlayer != null;
+    var graph = controller.Simulation.Graph;
+
+    for (var i = 0; i < _visibleBuffer.Count; i++)
+    {
+      if (i >= _activeControllers.Count) break;
+      var data = _visibleBuffer[i];
+      var pylonCtrl = _activeControllers[i];
+      if (pylonCtrl == null) continue;
+
+      if (!showWires || !data.HasNextPoint)
+      {
+        pylonCtrl.SetBeamsEnabled(false);
+        continue;
+      }
+
+      var lineColor = ColorUtility.TryParseHtmlString(data.ColorHex, out var parsed)
+        ? parsed
+        : new Color(0.22f, 0.85f, 0.95f);
+
+      ResolveTargetEntryAnchors(graph, data, out var targetEntry0, out var targetEntry1);
+
+      var occupyingVehicle = FindOccupyingVehicle(data.Position, data.NextPoint);
+      if (occupyingVehicle != null &&
+          occupyingVehicle.TryGetThrusterBeamAnchors(out var lRear, out var lFront, out var rRear, out var rFront))
+      {
+        pylonCtrl.UpdateVehicleExpandedBeams(
+          lRear, lFront, rRear, rFront,
+          targetEntry0, targetEntry1,
+          lineColor, now, data.PoleIndex * 3.1f);
+      }
+      else if (updateStatic)
+      {
+        var highDetail = !hasPlayer || (data.Position - playerPos).sqrMagnitude <= HighDetailLodDistanceSq;
+        pylonCtrl.UpdateStaticBeams(
+          targetEntry0, targetEntry1,
+          lineColor, now, highDetail, data.PoleIndex * 3.1f);
+      }
+
+      // If this is the first pole on the line, also drive StationA's built-in pylon forwarder
+      if (data.HasPrevPoint &&
+          graph.Lines.TryGetValue(data.LineId, out var line) &&
+          line != null &&
+          RailStationComponent.ActiveById.TryGetValue(line.StationAId, out var stationA) &&
+          stationA != null &&
+          stationA.PylonForwarder != null)
+      {
+        pylonCtrl.GetEntryAnchors(out var firstPoleEntry0, out var firstPoleEntry1);
+        var stationVehicle = FindOccupyingVehicle(stationA.transform.position, data.Position);
+        if (stationVehicle != null &&
+            stationVehicle.TryGetThrusterBeamAnchors(out var slRear, out var slFront, out var srRear, out var srFront))
+        {
+          stationA.PylonForwarder.UpdateVehicleExpandedBeams(
+            slRear, slFront, srRear, srFront,
+            firstPoleEntry0, firstPoleEntry1,
+            lineColor, now, 0.7f);
+        }
+        else if (updateStatic)
+        {
+          var highDetail = !hasPlayer || (stationA.transform.position - playerPos).sqrMagnitude <= HighDetailLodDistanceSq;
+          stationA.PylonForwarder.UpdateStaticBeams(
+            firstPoleEntry0, firstPoleEntry1,
+            lineColor, now, highDetail, 0.7f);
+        }
+      }
+    }
+  }
+
+  private void AimActiveStationForwarders(RailNetworkGraph graph)
+  {
+    foreach (var line in graph.Lines.Values)
+    {
+      if (line == null || line.GuidePoles == null || line.GuidePoles.Count == 0) continue;
+
+      if (RailStationComponent.ActiveById.TryGetValue(line.StationAId, out var stationA) &&
+          stationA != null &&
+          stationA.PylonForwarder != null)
+      {
+        stationA.PylonForwarder.AimTurret(null, line.GuidePoles[0]);
+      }
+
+      if (RailStationComponent.ActiveById.TryGetValue(line.StationBId, out var stationB) &&
+          stationB != null &&
+          stationB.PylonForwarder != null)
+      {
+        stationB.PylonForwarder.AimTurret(line.GuidePoles[line.GuidePoles.Count - 1], null);
+      }
+    }
+  }
+
+  private void ResolveTargetEntryAnchors(
+    RailNetworkGraph graph,
+    RailVisualPoleInstanceData data,
+    out Vector3 entry0,
+    out Vector3 entry1)
+  {
+    if (_activeLookup.TryGetValue((data.LineId, data.PoleIndex + 1), out var nextPylon) && nextPylon != null)
+    {
+      nextPylon.GetEntryAnchors(out entry0, out entry1);
+      return;
+    }
+
+    if (graph.Lines.TryGetValue(data.LineId, out var line) &&
+        line != null &&
+        data.PoleIndex + 1 >= line.GuidePoles.Count &&
+        RailStationComponent.ActiveById.TryGetValue(line.StationBId, out var stationB) &&
+        stationB != null &&
+        stationB.PylonForwarder != null)
+    {
+      stationB.PylonForwarder.GetEntryAnchors(out entry0, out entry1);
+      return;
+    }
+
+    // Fallback when next pylon/station is outside load range
+    var forward = RailPylonBeamMath.NormalizeHorizontal(data.NextPoint - data.Position);
+    var side = forward.sqrMagnitude > 1e-6f ? Vector3.Cross(Vector3.up, forward) : Vector3.right;
+    var center = data.NextPoint + Vector3.up * FallbackCoilHeight;
+    entry0 = center - side * FallbackCoilHalfWidth;
+    entry1 = center + side * FallbackCoilHalfWidth;
+  }
+
+  private static RailVehicleChassisController? FindOccupyingVehicle(Vector3 spanStart, Vector3 spanEnd)
+  {
+    var instances = RailVehicleChassisController.ActiveInstances;
+    for (var i = 0; i < instances.Count; i++)
+    {
+      var chassis = instances[i];
+      if (chassis == null || !chassis.isActiveAndEnabled) continue;
+
+      if (RailPylonBeamMath.IsVehicleOnSpan(
+            spanStart,
+            spanEnd,
+            chassis.transform.position,
+            VehicleSpanLateralTolerance,
+            VehicleSpanEndPadding))
+      {
+        return chassis;
+      }
+    }
+
+    return null;
+  }
+
+  private GameObject GetOrCreatePooledPylon(int index)
   {
     while (_pool.Count <= index)
     {
-      var root = new GameObject("VV_TempRailGuidePole");
-      root.transform.SetParent(transform, false);
+      GameObject root;
+      if (LoadValheimVehicleAssets.PylonTower != null)
+      {
+        root = Instantiate(LoadValheimVehicleAssets.PylonTower, transform, false);
+        root.name = "VV_PooledRailPylonTower";
 
-      var baseMat = Prefabs.LoadValheimAssets.woodFloorPiece != null
-        ? Prefabs.LoadValheimAssets.woodFloorPiece.GetComponentInChildren<MeshRenderer>(true)?.sharedMaterial
-        : null;
-      var postMat = baseMat != null
-        ? new Material(baseMat) { color = new Color(0.32f, 0.32f, 0.36f) }
-        : new Material(Shader.Find("Custom/Piece") ?? Shader.Find("Sprites/Default"));
-      var capMat = baseMat != null
-        ? new Material(baseMat) { color = new Color(0.22f, 0.85f, 0.95f) }
-        : new Material(Shader.Find("Custom/Piece") ?? Shader.Find("Sprites/Default"));
+        var nestedNview = root.GetComponent<ZNetView>();
+        if (nestedNview != null) Destroy(nestedNview);
+        var nestedPiece = root.GetComponent<Piece>();
+        if (nestedPiece != null) Destroy(nestedPiece);
+        var nestedWnt = root.GetComponent<WearNTear>();
+        if (nestedWnt != null) Destroy(nestedWnt);
+      }
+      else
+      {
+        root = new GameObject("VV_PooledRailPylonTower");
+        root.transform.SetParent(transform, false);
 
-      // Placeholder pole post (cube)
-      var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
-      post.name = "PolePost";
-      post.transform.SetParent(root.transform, false);
-      post.transform.localPosition = new Vector3(0f, 2f, 0f);
-      post.transform.localScale = new Vector3(0.25f, 4f, 0.25f);
-      var postRenderer = post.GetComponent<Renderer>();
-      if (postRenderer != null) postRenderer.sharedMaterial = postMat;
+        var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        post.name = "PolePost";
+        post.transform.SetParent(root.transform, false);
+        post.transform.localPosition = new Vector3(0f, 2f, 0f);
+        post.transform.localScale = new Vector3(0.25f, 4f, 0.25f);
+      }
 
-      // Placeholder top wire insulator cap (cube)
-      var cap = GameObject.CreatePrimitive(PrimitiveType.Cube);
-      cap.name = "WireCap";
-      var capCol = cap.GetComponent<Collider>();
-      if (capCol != null) Destroy(capCol);
-      cap.transform.SetParent(root.transform, false);
-      cap.transform.localPosition = new Vector3(0f, WireAttachHeight, 0f);
-      cap.transform.localScale = new Vector3(0.42f, 0.3f, 0.42f);
-      var capRenderer = cap.GetComponent<Renderer>();
-      if (capRenderer != null) capRenderer.sharedMaterial = capMat;
+      if (root.GetComponent<RailTempPoleHover>() == null)
+      {
+        root.AddComponent<RailTempPoleHover>();
+      }
 
-      root.AddComponent<RailTempPoleHover>();
-
-      var lr = root.AddComponent<LineRenderer>();
-      lr.startWidth = 0.08f;
-      lr.endWidth = 0.08f;
-      lr.useWorldSpace = true;
-      lr.material = new Material(Shader.Find("Sprites/Default"));
+      if (root.GetComponent<RailPylonTowerController>() == null)
+      {
+        root.AddComponent<RailPylonTowerController>();
+      }
 
       root.SetActive(false);
       _pool.Add(root);
@@ -145,24 +294,31 @@ public class RailVisualPolePool : MonoBehaviour
     {
       if (_pool[i] != null && _pool[i].activeSelf)
       {
+        var ctrl = _pool[i].GetComponent<RailPylonTowerController>();
+        if (ctrl != null) ctrl.SetBeamsEnabled(false);
         _pool[i].SetActive(false);
       }
     }
   }
 }
 
+[ExcludeFromCodeCoverage]
 public class RailTempPoleHover : MonoBehaviour, Hoverable
 {
   public string LineId = string.Empty;
 
   public string GetHoverText()
   {
-    var routeName = RailNetworkController.Instance != null
-      ? RailNetworkController.Instance.Simulation.GetLineDisplayName(LineId)
-      : LineId;
-    return $"Eitr Guide Pole (Auto-Built)\nRoute: {routeName}\nRemove & refund via either connected Rail Station GUI";
+    return $"Rail Pylon Tower\nRoute: {LineId}";
   }
 
-  public string GetHoverName() => "Eitr Guide Pole (Auto-Built)";
-  public float GetHoverOffset() => 0f;
+  public string GetHoverName()
+  {
+    return "Rail Pylon Tower";
+  }
+
+  public float GetHoverOffset()
+  {
+    return 0f;
+  }
 }

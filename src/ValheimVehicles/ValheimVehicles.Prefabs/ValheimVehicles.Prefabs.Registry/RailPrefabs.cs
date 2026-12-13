@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Jotunn.Configs;
 using Jotunn.Entities;
 using Jotunn.Managers;
@@ -19,24 +20,31 @@ namespace ValheimVehicles.Prefabs.Registry;
 /// 3. Rail Controller (ValheimVehicles_RailController)
 /// 4. Rail Platform (ValheimVehicles_RailPlatform) - buildable kinematic vehicle hull
 /// </summary>
+[ExcludeFromCodeCoverage]
 public class RailPrefabs : RegisterPrefab<RailPrefabs>
 {
   public override void OnRegister()
   {
     RegisterPieceData();
     RegisterRailStation();
-    RegisterRailGuidePole();
+    RegisterRailPylonTower();
     RegisterRailController();
     RegisterRailPlatform();
   }
 
   private static void RegisterPieceData()
   {
+    var stationIcon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.RailStation);
+    if (stationIcon == null)
+    {
+      stationIcon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.Dock);
+    }
+
     PrefabRegistryHelpers.PieceDataDictionary[RailPrefabNames.RailStation] = new PrefabRegistryHelpers.PieceData
     {
       Name = "$valheim_vehicles_rail_station",
       Description = "$valheim_vehicles_rail_station_desc",
-      Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.Dock)
+      Icon = stationIcon
     };
 
     PrefabRegistryHelpers.PieceDataDictionary[RailPrefabNames.RailGuidePole] = new PrefabRegistryHelpers.PieceData
@@ -113,6 +121,9 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     AddCubePart(prefab.transform, "BoardingEdgeStrip", new Vector3(1.9f, 0.42f, 0f), new Vector3(0.22f, 0.08f, 3.9f),
       new Color(0.95f, 0.72f, 0.18f), false);
 
+    // Built-in pylon_tower forwarder so every station emits/receives dual lightning streams
+    AttachPylonTowerChild(prefab.transform, "StationPylonForwarder", new Vector3(-1.4f, 0.4f, 0f));
+
     var stationNetView = PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
     if (stationNetView != null) stationNetView.m_distant = true;
     var piece = PrefabRegistryHelpers.AddPieceForPrefab(RailPrefabNames.RailStation, prefab);
@@ -122,32 +133,61 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     prefab.AddComponent<RailStationComponent>();
     PrefabRegistryHelpers.FixCollisionLayers(prefab);
 
+    var stationIcon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.RailStation);
+    if (stationIcon == null)
+    {
+      stationIcon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.Dock);
+    }
+
     PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
     {
       PieceTable = PrefabRegistryController.GetPieceTableName(),
       Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Vehicles),
-      Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.Dock),
+      Icon = stationIcon,
       Enabled = true,
       Requirements = PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailStation)
     }));
   }
 
-  private static void RegisterRailGuidePole()
+  private static void AttachPylonTowerChild(Transform parent, string childName, Vector3 localPosition)
+  {
+    if (LoadValheimVehicleAssets.PylonTower == null) return;
+
+    var pylonChild = Object.Instantiate(LoadValheimVehicleAssets.PylonTower, parent, false);
+    pylonChild.name = childName;
+    pylonChild.transform.localPosition = localPosition;
+    pylonChild.transform.localRotation = Quaternion.identity;
+
+    // Strip piece/network components so the parent station/pole owns persistence
+    var nestedNview = pylonChild.GetComponent<ZNetView>();
+    if (nestedNview != null) Object.DestroyImmediate(nestedNview);
+    var nestedPiece = pylonChild.GetComponent<Piece>();
+    if (nestedPiece != null) Object.DestroyImmediate(nestedPiece);
+    var nestedWnt = pylonChild.GetComponent<WearNTear>();
+    if (nestedWnt != null) Object.DestroyImmediate(nestedWnt);
+
+    if (pylonChild.GetComponent<RailPylonTowerController>() == null)
+    {
+      pylonChild.AddComponent<RailPylonTowerController>();
+    }
+  }
+
+  private static void RegisterRailPylonTower()
   {
     var prefab = CreatePlaceholderRoot(RailPrefabNames.RailGuidePole);
 
-    // Placeholder pole post (tall cube) + top wire insulator cap + wire LineRenderer
-    AddCubePart(prefab.transform, "PolePost", new Vector3(0f, 2f, 0f), new Vector3(0.25f, 4f, 0.25f),
-      new Color(0.32f, 0.32f, 0.36f));
-    AddCubePart(prefab.transform, "WireCap", new Vector3(0f, 3.8f, 0f), new Vector3(0.42f, 0.3f, 0.42f),
-      new Color(0.22f, 0.85f, 0.95f), false);
-
-    var wire = prefab.AddComponent<LineRenderer>();
-    wire.startWidth = 0.08f;
-    wire.endWidth = 0.08f;
-    wire.useWorldSpace = true;
-    wire.enabled = false;
-    wire.material = new Material(Shader.Find("Sprites/Default"));
+    if (LoadValheimVehicleAssets.PylonTower != null)
+    {
+      AttachPylonTowerChild(prefab.transform, "PylonTowerVisual", Vector3.zero);
+    }
+    else
+    {
+      // Fallback placeholder pole post if pylon_tower asset is unavailable
+      AddCubePart(prefab.transform, "PolePost", new Vector3(0f, 2f, 0f), new Vector3(0.25f, 4f, 0.25f),
+        new Color(0.32f, 0.32f, 0.36f));
+      AddCubePart(prefab.transform, "WireCap", new Vector3(0f, 3.8f, 0f), new Vector3(0.42f, 0.3f, 0.42f),
+        new Color(0.22f, 0.85f, 0.95f), false);
+    }
 
     var poleNetView = PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
     if (poleNetView != null) poleNetView.m_distant = true;
@@ -213,6 +253,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     if (rb != null) rb.isKinematic = true;
 
     prefab.AddComponent<RailCarMovementDriver>();
+    prefab.AddComponent<RailVehicleChassisController>();
 
     var piece = PrefabRegistryHelpers.AddPieceForPrefab(RailPrefabNames.RailPlatform, prefab);
     piece.m_primaryTarget = false;

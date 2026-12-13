@@ -12,6 +12,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
   {
     private readonly List<Vector3> _samples = new();
     private readonly List<float> _cumulativeLengths = new();
+    private bool _useSmoothTangents;
 
     public float TotalLength { get; private set; }
     public IReadOnlyList<Vector3> Samples => _samples;
@@ -184,6 +185,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       var steps = Mathf.Max(1, subdivisionsPerSegment);
+      _useSmoothTangents = steps > 1;
       var count = controlPoints.Count;
 
       _samples.Add(controlPoints[0]);
@@ -271,14 +273,30 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var position = Vector3.Lerp(a, b, localT);
       position.y += verticalOffset;
 
-      var rawTangent = b - a;
-      var horizontal = new Vector3(rawTangent.x, 0f, rawTangent.z);
+      Vector3 blendedHorizontal;
+      if (_useSmoothTangents)
+      {
+        var startTangent = ComputeBisectedSampleTangent(segmentIndex);
+        var endTangent = ComputeBisectedSampleTangent(segmentIndex + 1);
+        blendedHorizontal = Vector3.Lerp(startTangent, endTangent, localT);
+        if (blendedHorizontal.sqrMagnitude <= 0.000001f)
+        {
+          var rawTangent = b - a;
+          blendedHorizontal = new Vector3(rawTangent.x, 0f, rawTangent.z);
+        }
+      }
+      else
+      {
+        var rawTangent = b - a;
+        blendedHorizontal = new Vector3(rawTangent.x, 0f, rawTangent.z);
+      }
+
       float yaw;
       Vector3 normalizedHorizontal;
 
-      if (horizontal.sqrMagnitude > 0.000001f)
+      if (blendedHorizontal.sqrMagnitude > 0.000001f)
       {
-        normalizedHorizontal = horizontal.normalized;
+        normalizedHorizontal = blendedHorizontal.normalized;
         yaw = Mathf.Atan2(normalizedHorizontal.x, normalizedHorizontal.z) * Mathf.Rad2Deg;
       }
       else
@@ -298,6 +316,33 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         VerticalOffset = verticalOffset,
         IsComplete = clampedDist >= TotalLength - 0.0001f
       };
+    }
+
+    private Vector3 ComputeBisectedSampleTangent(int sampleIndex)
+    {
+      var hasPrev = sampleIndex > 0;
+      var hasNext = sampleIndex < _samples.Count - 1;
+
+      var inDir = hasPrev
+        ? RailPylonBeamMath.NormalizeHorizontal(_samples[sampleIndex] - _samples[sampleIndex - 1])
+        : Vector3.zero;
+      var outDir = hasNext
+        ? RailPylonBeamMath.NormalizeHorizontal(_samples[sampleIndex + 1] - _samples[sampleIndex])
+        : Vector3.zero;
+
+      if (inDir.sqrMagnitude > 0.000001f && outDir.sqrMagnitude > 0.000001f)
+      {
+        var bisected = RailPylonBeamMath.NormalizeHorizontal(inDir + outDir);
+        if (bisected.sqrMagnitude > 0.000001f)
+        {
+          return bisected;
+        }
+        return outDir;
+      }
+
+      if (outDir.sqrMagnitude > 0.000001f) return outDir;
+      if (inDir.sqrMagnitude > 0.000001f) return inDir;
+      return Vector3.zero;
     }
 
     private int FindSegmentIndex(float distance)

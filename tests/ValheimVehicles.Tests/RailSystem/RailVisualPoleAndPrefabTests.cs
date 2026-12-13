@@ -26,8 +26,10 @@ public class RailVisualPoleAndPrefabTests
     var graph = new RailNetworkGraph { MinGuidePolesPerLine = 2, MaxPoleSpacing = 120f };
     var pA = new Vector3(0f, 0f, 0f);
     var pB = new Vector3(300f, 0f, 0f);
-    graph.AddOrUpdateStation(new RailStationData("a", "A", pA), out _);
-    graph.AddOrUpdateStation(new RailStationData("b", "B", pB), out _);
+    var stationA = new RailStationData("a", "A", pA) { DockOffset = new Vector3(8f, 0f, 2f) };
+    var stationB = new RailStationData("b", "B", pB, 90f, dockOffset: new Vector3(6f, 0f, -3f));
+    graph.AddOrUpdateStation(stationA, out _);
+    graph.AddOrUpdateStation(stationB, out _);
     graph.AddOrUpdateLine("l1", "a", "b", new[]
     {
       new Vector3(100f, 0f, 0f),
@@ -36,21 +38,23 @@ public class RailVisualPoleAndPrefabTests
 
     var results = new List<RailVisualPoleInstanceData>();
 
-    // Focus near pole 0 (100,0,0) with radius 60m -> only pole 0 selected (includes Station A wire back-link)
+    // Focus near pole 0 (100,0,0) with radius 60m -> only pole 0 selected (includes Station A dock-offset wire back-link)
     RailVisualPoleSelector.CollectVisiblePoles(graph, new[] { new Vector3(90f, 0f, 0f) }, 60f, results);
     Assert.That(results.Count, Is.EqualTo(1));
     Assert.That(results[0].PoleIndex, Is.EqualTo(0));
     Assert.That(results[0].HasPrevPoint, Is.True);
-    Assert.That(results[0].PrevPoint, Is.EqualTo(pA));
+    Assert.That(results[0].PrevPoint, Is.EqualTo(stationA.GetDockWorldPosition()));
+    Assert.That(results[0].PrevPoint, Is.Not.EqualTo(pA));
     Assert.That(results[0].NextPoint, Is.EqualTo(new Vector3(200f, 0f, 0f)));
     Assert.That(results[0].HasNextPoint, Is.True);
 
-    // Focus near pole 1 (200,0,0) -> next point is Station B (300,0,0)
+    // Focus near pole 1 (200,0,0) -> next point is Station B dock world position (not raw station origin)
     RailVisualPoleSelector.CollectVisiblePoles(graph, new[] { new Vector3(210f, 0f, 0f) }, 60f, results);
     Assert.That(results.Count, Is.EqualTo(1));
     Assert.That(results[0].PoleIndex, Is.EqualTo(1));
     Assert.That(results[0].HasPrevPoint, Is.False);
-    Assert.That(results[0].NextPoint, Is.EqualTo(pB));
+    Assert.That(results[0].NextPoint, Is.EqualTo(stationB.GetDockWorldPosition()));
+    Assert.That(results[0].NextPoint, Is.Not.EqualTo(pB));
 
     // Guard cases
     RailVisualPoleSelector.CollectVisiblePoles(null, new[] { Vector3.zero }, 60f, results);

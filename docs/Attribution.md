@@ -52,5 +52,7 @@ assets. Be sure to follow open source guidelines for attribution.
 <a href="https://www.flaticon.com/free-icons/dock" title="dock icons">Dock icons
 created by Smashicons - Flaticon</a>
 
+<a href="https://www.flaticon.com/free-icons/electrical-tower" title="electrical tower icons">Electrical tower icons created by Upnow Graphic - Flaticon</a>
+
 Many google icons.
 https://fonts.google.com/icons

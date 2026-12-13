@@ -1,11 +1,11 @@
 ManifestFileVersion: 0
 UnityVersion: 6000.1.8f1
-CRC: 680112743
+CRC: 3811571061
 Compression: LZMA
 Hashes:
   AssetFileHash:
     serializedVersion: 2
-    Hash: 74611289ee393c8c206e82d6b6b5e872
+    Hash: 0eb7b255395ee71d48ae02b9a5d97d24
   TypeTreeHash:
     serializedVersion: 2
     Hash: 00000000000000000000000000000000
@@ -290,6 +290,7 @@ Assets:
 - Assets/ValheimVehicles/Prefabs/hull_rib_corner_2x2x4_left_wood.prefab
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_seal_expander_left_iron.prefab
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_rail_45deg_wood.prefab
+- Assets/ValheimVehicles/ExternalAssets/RailVehicle/RailThrusterLeft.prefab
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_rib_aft_right_wood.prefab
 - Assets/ValheimVehicles/Material/iron_metal_custom_single.mat
 - Assets/ValheimVehicles/Material/bronze_metal.mat
@@ -320,6 +321,7 @@ Assets:
 - Assets/ValheimVehicles/Material/wood_piece_valheim_4x4.mat
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_floor_keel_4x2_right_wood.prefab
 - Assets/ValheimVehicles/Prefabs/ram_stake_tier3_2x4.prefab
+- Assets/ValheimVehicles/Prefabs/pylon_tower.prefab
 - Assets/ValheimVehicles/Material/blackmetal.mat
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_bow_curved_right_iron.prefab
 - Assets/ValheimVehicles/Prefabs/vehicle_ship_pieces.prefab
@@ -421,6 +423,7 @@ Assets:
 - Assets/ValheimVehicles/Material/WaterHeightMaterial.mat
 - Assets/ValheimVehicles/Prefabs/nautilus_glass.prefab
 - Assets/ValheimVehicles/Prefabs/hull_rib_2x2x2_iron.prefab
+- Assets/ValheimVehicles/ExternalAssets/RailVehicle/RailThrusterRight.prefab
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_rail_prow_corner_right_wood.prefab
 - Assets/ValheimVehicles/Material/wood_alt_piece_pole_horizontal.mat
 - Assets/ValheimVehicles/Prefabs/powder_barrel.prefab
