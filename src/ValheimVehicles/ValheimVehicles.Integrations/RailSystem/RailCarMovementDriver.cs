@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Controllers;
@@ -15,6 +16,7 @@ namespace ValheimVehicles.Integrations.RailSystem;
 /// Evaluates deterministic time-based spline position & oncoming vertical clearance
 /// on all clients with zero vehicle physics simulation.
 /// </summary>
+[ExcludeFromCodeCoverage]
 public class RailCarMovementDriver : MonoBehaviour
 {
   private float _lastSavedYawSmoothing = float.NaN;
@@ -354,7 +356,8 @@ public class RailCarMovementDriver : MonoBehaviour
     var clearance = RailConfig.PassingVerticalClearance?.Value ?? 6f;
     var yawSpeed = RailConfig.YawTurnSpeed?.Value ?? 90f;
 
-    if (!_core.TryStep(car, controller.Simulation.Graph, currentTicks, Time.fixedDeltaTime, passingSnapshots, encounterDist, clearance, yawSpeed, out var output, car.YawSmoothingSeconds, car.VerticalAlignMode) || !output.HasValidPose)
+    const float DefaultPylonClearanceHeight = 7.5f;
+    if (!_core.TryStep(car, controller.Simulation.Graph, currentTicks, Time.fixedDeltaTime, passingSnapshots, encounterDist, clearance, yawSpeed, out var output, car.YawSmoothingSeconds, car.VerticalAlignMode, DefaultPylonClearanceHeight) || !output.HasValidPose)
     {
       return;
     }

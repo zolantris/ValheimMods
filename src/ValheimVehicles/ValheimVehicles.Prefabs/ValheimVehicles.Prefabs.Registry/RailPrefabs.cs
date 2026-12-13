@@ -178,6 +178,15 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
 
     if (LoadValheimVehicleAssets.PylonTower != null)
     {
+      // Jotunn's CreateEmptyPrefab attaches a default 1x1x1 cube MeshFilter/MeshRenderer to the root;
+      // strip it so only the pylon_tower asset renders.
+      var rootRenderer = prefab.GetComponent<MeshRenderer>();
+      if (rootRenderer != null) Object.DestroyImmediate(rootRenderer);
+      var rootFilter = prefab.GetComponent<MeshFilter>();
+      if (rootFilter != null) Object.DestroyImmediate(rootFilter);
+      var rootBoxCol = prefab.GetComponent<BoxCollider>();
+      if (rootBoxCol != null) Object.DestroyImmediate(rootBoxCol);
+
       AttachPylonTowerChild(prefab.transform, "PylonTowerVisual", Vector3.zero);
     }
     else

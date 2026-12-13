@@ -210,4 +210,27 @@ public class RailPylonBeamMathTests
       prevYaw = yaw;
     }
   }
+
+  [Test]
+  public void RailCarMovementDriverCore_LiftsVehicleAboveIntermediatePylonsWhileDockingAtStationHeight()
+  {
+    var graph = new RailNetworkGraph { MinGuidePolesPerLine = 1, MaxPoleSpacing = 120f, SplineSubdivisions = 4 };
+    graph.AddOrUpdateStation(new RailStationData("a", "A", new Vector3(0f, 0f, 0f)), out _);
+    graph.AddOrUpdateStation(new RailStationData("b", "B", new Vector3(0f, 0f, 100f)), out _);
+    graph.AddOrUpdateLine("l_ab", "a", "b", new List<Vector3> { new Vector3(0f, 0f, 50f) }, out var line, out _);
+
+    var t0 = 1_000_000_000L;
+    var car = new RailCarState { CarId = "c1", CurrentStationId = "a" };
+    RailMotionTimeline.StartLeg(car, "l_ab", RailTravelDirection.Forward, line!.CachedArcLength, speed: 10f, startTicks: t0, isAutoDispatch: true);
+
+    var driver = new RailCarMovementDriverCore();
+    // At t0 (departing Station A), height is at station dock level (~0)
+    Assert.That(driver.TryStep(car, graph, t0, 0.1f, null, 40f, 6f, 90f, out var atStart, 0f, RailVerticalAlignMode.Bottom, pylonClearanceHeight: 7.5f), Is.True);
+    Assert.That(atStart.Position.y, Is.EqualTo(0f).Within(0.5f));
+
+    // At midpoint over the pylon (t = 5s -> 50m), vehicle is lifted above the pylon (~7.5m)
+    var tMid = t0 + System.TimeSpan.FromSeconds(5).Ticks;
+    Assert.That(driver.TryStep(car, graph, tMid, 0.1f, null, 40f, 6f, 90f, out var overPylon, 0f, RailVerticalAlignMode.Bottom, pylonClearanceHeight: 7.5f), Is.True);
+    Assert.That(overPylon.Position.y, Is.GreaterThan(6.5f));
+  }
 }

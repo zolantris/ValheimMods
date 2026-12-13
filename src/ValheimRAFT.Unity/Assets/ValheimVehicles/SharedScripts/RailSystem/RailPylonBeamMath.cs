@@ -270,6 +270,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var dir = NormalizeHorizontal(end - start);
       var side = dir.sqrMagnitude > EpsilonSq ? Vector3.Cross(Vector3.up, dir) : Vector3.right;
 
+      var tick = Mathf.Floor(time * 18f);
       for (var i = 1; i < count - 1; i++)
       {
         var t = i / (float)(count - 1);
@@ -277,10 +278,10 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         if (jitterAmplitude > 0f)
         {
           var envelope = Mathf.Sin(t * Mathf.PI);
-          var waveA = Mathf.Sin(time * 23f + i * 2.13f + phaseSeed);
-          var waveB = Mathf.Cos(time * 19f + i * 3.07f + phaseSeed * 1.3f);
-          pt += side * (waveA * jitterAmplitude * envelope);
-          pt.y += waveB * (jitterAmplitude * 0.5f * envelope);
+          var kinkSide = HashSigned(i * 19.31f + tick * 7.13f + phaseSeed);
+          var kinkUp = HashSigned(i * 31.73f + tick * 11.41f + phaseSeed * 1.7f);
+          pt += side * (kinkSide * jitterAmplitude * envelope);
+          pt.y += kinkUp * (jitterAmplitude * 0.65f * envelope);
         }
 
         buffer[i] = pt;
@@ -329,6 +330,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         Mathf.Lerp(vehExit.y, pylonBEntry.y, 0.5f),
         Mathf.Lerp(vehExit.z, pylonBEntry.z, 0.65f));
 
+      var tick = Mathf.Floor(time * 20f);
       for (var i = 0; i < count; i++)
       {
         Vector3 pt;
@@ -359,7 +361,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         {
           var t = (i - approachEndIdx) / (float)thrusterSegments;
           pt = Vector3.Lerp(vehEntry, vehExit, t);
-          localEnvelope = Mathf.Sin(t * Mathf.PI) * 0.25f;
+          localEnvelope = Mathf.Sin(t * Mathf.PI) * 0.35f;
         }
         else if (i == thrusterEndIdx)
         {
@@ -375,16 +377,23 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
         if (jitterAmplitude > 0f && localEnvelope > 0f)
         {
-          var waveA = Mathf.Sin(time * 27f + i * 2.31f + phaseSeed);
-          var waveB = Mathf.Cos(time * 21f + i * 3.17f + phaseSeed * 1.1f);
-          pt += side * (waveA * jitterAmplitude * localEnvelope);
-          pt.y += waveB * (jitterAmplitude * 0.45f * localEnvelope);
+          var kinkSide = HashSigned(i * 23.17f + tick * 9.37f + phaseSeed);
+          var kinkUp = HashSigned(i * 37.91f + tick * 13.19f + phaseSeed * 1.3f);
+          pt += side * (kinkSide * jitterAmplitude * localEnvelope);
+          pt.y += kinkUp * (jitterAmplitude * 0.65f * localEnvelope);
         }
 
         buffer[i] = pt;
       }
 
       return count;
+    }
+
+    private static float HashSigned(float seed)
+    {
+      var s = Mathf.Sin(seed) * 43758.5453f;
+      var frac = s - Mathf.Floor(s);
+      return frac * 2f - 1f;
     }
 
     private static Vector3 EvaluateQuadraticBezier(Vector3 p0, Vector3 p1, Vector3 p2, float t)

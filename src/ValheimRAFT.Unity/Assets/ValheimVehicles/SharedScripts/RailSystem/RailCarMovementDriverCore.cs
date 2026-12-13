@@ -38,6 +38,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     private Vector3 _cachedStationBPos;
     private float _currentYawDegrees;
     private bool _hasInitializedYaw;
+    private float _cachedPylonClearanceHeight = -1f;
 
     public float CurrentYawDegrees => _currentYawDegrees;
 
@@ -46,6 +47,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       _cachedLineId = string.Empty;
       _cachedPoleCount = -1;
       _cachedLineLength = -1f;
+      _cachedPylonClearanceHeight = -1f;
       _hasInitializedYaw = false;
     }
 
@@ -60,7 +62,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       float yawTurnSpeedDegreesPerSec,
       out RailDriverStepOutput output,
       float yawSmoothingSeconds = 0f,
-      RailVerticalAlignMode alignMode = RailVerticalAlignMode.Bottom)
+      RailVerticalAlignMode alignMode = RailVerticalAlignMode.Bottom,
+      float pylonClearanceHeight = 0f)
     {
       output = default;
       if (car == null || graph == null)
@@ -110,7 +113,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         stationA.GetDockWorldPosition(car.StationDockOffset),
         stationB.GetDockWorldPosition(car.StationDockOffset),
         car.Direction,
-        graph.SplineSubdivisions);
+        graph.SplineSubdivisions,
+        pylonClearanceHeight);
 
       var progressDistance = RailMotionTimeline.ComputeProgressDistance(car, currentTicks, out var hasArrived);
 
@@ -280,13 +284,16 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       Vector3 stationAPos,
       Vector3 stationBPos,
       RailTravelDirection direction,
-      int subdivisions)
+      int subdivisions,
+      float pylonClearanceHeight)
     {
       var poleCount = line.GuidePoles?.Count ?? 0;
+      var clampedClearance = Mathf.Max(0f, pylonClearanceHeight);
       if (string.Equals(_cachedLineId, line.LineId, StringComparison.Ordinal) &&
           _cachedDirection == direction &&
           _cachedPoleCount == poleCount &&
           Mathf.Abs(_cachedLineLength - line.CachedArcLength) < 0.001f &&
+          Mathf.Abs(_cachedPylonClearanceHeight - clampedClearance) < 0.001f &&
           (_cachedStationAPos - stationAPos).sqrMagnitude < 0.0001f &&
           (_cachedStationBPos - stationBPos).sqrMagnitude < 0.0001f)
       {
@@ -294,11 +301,22 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       var controlPoints = RailSplineEvaluator.BuildControlPoints(stationAPos, stationBPos, line.GuidePoles, direction);
+      if (clampedClearance > 0f && controlPoints.Count > 2)
+      {
+        for (var i = 1; i < controlPoints.Count - 1; i++)
+        {
+          var pt = controlPoints[i];
+          pt.y += clampedClearance;
+          controlPoints[i] = pt;
+        }
+      }
+
       _spline.Build(controlPoints, subdivisions);
       _cachedLineId = line.LineId;
       _cachedDirection = direction;
       _cachedPoleCount = poleCount;
       _cachedLineLength = line.CachedArcLength;
+      _cachedPylonClearanceHeight = clampedClearance;
       _cachedStationAPos = stationAPos;
       _cachedStationBPos = stationBPos;
     }

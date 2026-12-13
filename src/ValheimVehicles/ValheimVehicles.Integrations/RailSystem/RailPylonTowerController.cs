@@ -15,10 +15,12 @@ public sealed class RailPylonTowerController : MonoBehaviour
 {
   private const float FallbackCoilHeight = 3.8f;
   private const float FallbackCoilHalfWidth = 0.45f;
-  private const int StaticDetailVertices = 8;
-  private const int VehicleDetailVertices = 18;
-  private const float StaticJitterAmplitude = 0.08f;
-  private const float VehicleJitterAmplitude = 0.14f;
+  private const int StaticDetailVertices = 14;
+  private const int VehicleDetailVertices = 24;
+  private const float StaticJitterAmplitude = 0.35f;
+  private const float VehicleJitterAmplitude = 0.45f;
+  private const int LightningSheetRows = 8;
+  private static readonly int MainTexStId = Shader.PropertyToID("_MainTex_ST");
 
   private static Material? _sharedLightningMaterial;
 
@@ -31,6 +33,7 @@ public sealed class RailPylonTowerController : MonoBehaviour
   private LineRenderer? _leftBeam;
   private LineRenderer? _rightBeam;
   private readonly Vector3[] _beamBuffer = new Vector3[VehicleDetailVertices];
+  private MaterialPropertyBlock? _propBlock;
   private bool _initialized;
 
   private void Awake()
@@ -54,6 +57,53 @@ public sealed class RailPylonTowerController : MonoBehaviour
 
     _leftBeam = CreateBeamRenderer("PylonBeam_Left");
     _rightBeam = CreateBeamRenderer("PylonBeam_Right");
+    FixUnsupportedShaders();
+  }
+
+  private void FixUnsupportedShaders()
+  {
+    var fallbackShader = LoadValheimAssets.CustomPieceShader != null
+      ? LoadValheimAssets.CustomPieceShader
+      : Shader.Find("Custom/Piece");
+    if (fallbackShader == null) return;
+
+    var renderers = GetComponentsInChildren<Renderer>(true);
+    for (var i = 0; i < renderers.Length; i++)
+    {
+      var renderer = renderers[i];
+      if (renderer == null || renderer is LineRenderer) continue;
+
+      var mats = renderer.sharedMaterials;
+      if (mats == null || mats.Length == 0) continue;
+
+      var changed = false;
+      for (var m = 0; m < mats.Length; m++)
+      {
+        var mat = mats[m];
+        if (mat == null)
+        {
+          mats[m] = new Material(fallbackShader);
+          changed = true;
+          continue;
+        }
+
+        var shader = mat.shader;
+        if (shader == null ||
+            !shader.isSupported ||
+            shader.name == "Hidden/InternalErrorShader" ||
+            shader.name.StartsWith("Universal Render Pipeline"))
+        {
+          var fixedMat = new Material(mat) { shader = fallbackShader };
+          mats[m] = fixedMat;
+          changed = true;
+        }
+      }
+
+      if (changed)
+      {
+        renderer.sharedMaterials = mats;
+      }
+    }
   }
 
   public void AimTurret(Vector3? prevPoint, Vector3? nextPoint)
@@ -169,6 +219,7 @@ public sealed class RailPylonTowerController : MonoBehaviour
     lr.SetPositions(_beamBuffer);
     lr.startColor = color;
     lr.endColor = color;
+    ApplyLightningSheetFrame(lr, time, phaseSeed);
   }
 
   private void ApplyVehicleStream(
@@ -203,6 +254,7 @@ public sealed class RailPylonTowerController : MonoBehaviour
     lr.SetPositions(_beamBuffer);
     lr.startColor = color;
     lr.endColor = color;
+    ApplyLightningSheetFrame(lr, time, phaseSeed);
   }
 
   private void GetFallbackAnchors(out Vector3 left, out Vector3 right)
@@ -230,13 +282,23 @@ public sealed class RailPylonTowerController : MonoBehaviour
 
     var lr = beamObj.GetComponent<LineRenderer>() ?? beamObj.AddComponent<LineRenderer>();
     lr.useWorldSpace = true;
-    lr.startWidth = 0.12f;
-    lr.endWidth = 0.12f;
+    lr.startWidth = 0.28f;
+    lr.endWidth = 0.28f;
     lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     lr.receiveShadows = false;
     lr.sharedMaterial = GetSharedLightningMaterial();
     lr.enabled = false;
     return lr;
+  }
+
+  private void ApplyLightningSheetFrame(LineRenderer lr, float time, float phaseSeed)
+  {
+    _propBlock ??= new MaterialPropertyBlock();
+    var row = Mathf.Abs(Mathf.FloorToInt(time * 20f + phaseSeed)) % LightningSheetRows;
+    var invRows = 1f / LightningSheetRows;
+    lr.GetPropertyBlock(_propBlock);
+    _propBlock.SetVector(MainTexStId, new Vector4(1f, invRows, 0f, row * invRows));
+    lr.SetPropertyBlock(_propBlock);
   }
 
   private static Material GetSharedLightningMaterial()
@@ -245,7 +307,10 @@ public sealed class RailPylonTowerController : MonoBehaviour
 
     if (LoadValheimVehicleAssets.LightningMaterial != null)
     {
-      _sharedLightningMaterial = LoadValheimVehicleAssets.LightningMaterial;
+      _sharedLightningMaterial = new Material(LoadValheimVehicleAssets.LightningMaterial)
+      {
+        mainTextureScale = new Vector2(1f, 1f / LightningSheetRows)
+      };
     }
     else
     {
