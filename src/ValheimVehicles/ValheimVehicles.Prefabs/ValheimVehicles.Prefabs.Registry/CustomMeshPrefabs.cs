@@ -36,6 +36,8 @@ public class CustomMeshPrefabs : RegisterPrefab<CustomMeshPrefabs>
     RegisterShipChunkBoundaryFromMultiplier(8);
     RegisterShipChunkBoundaryFromMultiplier(16);
     RegisterShipChunkBoundaryEraser();
+    RegisterShipSailEraser();
+    RegisterShipWaterMaskEraser();
 
     if (CustomMeshConfig.EnableCustomWaterMeshTestPrefabs.Value)
     {
@@ -451,6 +453,54 @@ public class CustomMeshPrefabs : RegisterPrefab<CustomMeshPrefabs>
 
     ChunkPrefabSharedSetup(prefab, piece, Vector3.one * 4, CachedBoundaryEraserColor);
 
+
+    PrefabRegistryController.AddPiece(new CustomPiece(prefab, false,
+      new PieceConfig
+      {
+        PieceTable = PrefabRegistryController.GetPieceTableName(),
+        Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Tools),
+        Enabled = true
+      }));
+  }
+
+  private static void RegisterShipSailEraser()
+  {
+    var prefab =
+      PrefabManager.Instance.CreateEmptyPrefab(PrefabNames.ShipSailEraser);
+
+    var piece = prefab.AddComponent<Piece>();
+
+    piece.m_name = "$valheim_vehicles_sail_eraser";
+    piece.m_description = "$valheim_vehicles_sail_eraser_desc";
+    piece.m_icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.SailDeleteIcon);
+    piece.m_placeEffect = LoadValheimAssets.woodFloorPiece.m_placeEffect;
+    piece.m_canRotate = true;
+
+    ChunkPrefabSharedSetup(prefab, piece, Vector3.one * 4, CachedBoundaryEraserColor);
+
+    PrefabRegistryController.AddPiece(new CustomPiece(prefab, false,
+      new PieceConfig
+      {
+        PieceTable = PrefabRegistryController.GetPieceTableName(),
+        Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Tools),
+        Enabled = true
+      }));
+  }
+
+  private static void RegisterShipWaterMaskEraser()
+  {
+    var prefab =
+      PrefabManager.Instance.CreateEmptyPrefab(PrefabNames.ShipWaterMaskEraser);
+
+    var piece = prefab.AddComponent<Piece>();
+
+    piece.m_name = "$valheim_vehicles_water_mask_eraser";
+    piece.m_description = "$valheim_vehicles_water_mask_eraser_desc";
+    piece.m_icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.VehicleBorderErase);
+    piece.m_placeEffect = LoadValheimAssets.woodFloorPiece.m_placeEffect;
+    piece.m_canRotate = true;
+
+    ChunkPrefabSharedSetup(prefab, piece, Vector3.one * 4, CachedBoundaryEraserColor);
 
     PrefabRegistryController.AddPiece(new CustomPiece(prefab, false,
       new PieceConfig

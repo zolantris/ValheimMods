@@ -1,11 +1,11 @@
 ManifestFileVersion: 0
 UnityVersion: 6000.1.8f1
-CRC: 3738298360
+CRC: 680112743
 Compression: LZMA
 Hashes:
   AssetFileHash:
     serializedVersion: 2
-    Hash: 6fc9f1f05791480e115c6a890d0480d8
+    Hash: 74611289ee393c8c206e82d6b6b5e872
   TypeTreeHash:
     serializedVersion: 2
     Hash: 00000000000000000000000000000000

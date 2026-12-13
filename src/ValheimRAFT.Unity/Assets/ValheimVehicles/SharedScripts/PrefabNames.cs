@@ -124,6 +124,12 @@
       public static readonly string ShipChunkBoundaryEraser =
         $"{ValheimVehiclesPrefix}_ShipChunkBoundaryEraser";
 
+      public static readonly string ShipSailEraser =
+        $"{ValheimVehiclesPrefix}_ShipSailEraser";
+
+      public static readonly string ShipWaterMaskEraser =
+        $"{ValheimVehiclesPrefix}_ShipWaterMaskEraser";
+
       public static readonly string CustomWaterMask =
         $"{ValheimVehiclesPrefix}_CustomWaterMask";
 

@@ -19,6 +19,7 @@ public abstract class SpriteNames
   public const string Construction = "construction";
   public const string VehicleBorderAdd = "border_all";
   public const string VehicleBorderErase = "border_clear";
+  public const string SailDeleteIcon = "SailDeleteIcon";
   public const string WaterFloatationHeight = "sailing_boat_float";
   public const string TankTreadIcon = "tank_tread_icon";
   public const string ShipRudderAdvancedWood = "rudder_advanced_single_wood";
