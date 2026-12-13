@@ -424,7 +424,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var lenSq = Mathf.Max(0.01f, seg.sqrMagnitude);
       var corridorSq = corridorHalfWidth * corridorHalfWidth;
 
-      var candidates = new List<(float proj, RailGuidePoleData pole)>();
+      var candidatePoles = new List<RailGuidePoleData>();
       foreach (var pole in _guidePoles.Values)
       {
         var explicitlyAssignedHere = !string.IsNullOrEmpty(lineId) &&
@@ -445,14 +445,14 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           if ((pole.Position - closestOnSeg).sqrMagnitude > corridorSq) continue;
         }
 
-        candidates.Add((t, pole));
+        candidatePoles.Add(pole);
       }
 
-      candidates.Sort((a, b) => a.proj.CompareTo(b.proj));
-      var orderedPositions = new List<Vector3>(candidates.Count);
-      for (var i = 0; i < candidates.Count; i++)
+      var orderedPoles = OrderPolesByNearestChain(fromPos, candidatePoles);
+      var orderedPositions = new List<Vector3>(orderedPoles.Count);
+      for (var i = 0; i < orderedPoles.Count; i++)
       {
-        orderedPositions.Add(candidates[i].pole.Position);
+        orderedPositions.Add(orderedPoles[i].Position);
       }
 
       if (!Graph.AddOrUpdateLine(lineId, stationAId, stationBId, orderedPositions, out createdLine, out error, null, false, directionMode))
@@ -461,13 +461,54 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       // Designate every used pole to this line so nearby lines cannot steal them.
-      for (var i = 0; i < candidates.Count; i++)
+      for (var i = 0; i < orderedPoles.Count; i++)
       {
-        candidates[i].pole.AssignedLineId = lineId;
+        orderedPoles[i].AssignedLineId = lineId;
       }
 
       IsDirty = true;
       return true;
+    }
+
+    /// <summary>
+    /// Orders <paramref name="poles"/> greedily by shortest linear distance starting from
+    /// <paramref name="startPosition"/>, recursively stepping to the nearest unvisited pole.
+    /// </summary>
+    public static List<RailGuidePoleData> OrderPolesByNearestChain(
+      Vector3 startPosition,
+      IReadOnlyList<RailGuidePoleData>? poles)
+    {
+      var ordered = new List<RailGuidePoleData>();
+      if (poles == null || poles.Count == 0) return ordered;
+
+      var remaining = new List<RailGuidePoleData>(poles.Count);
+      for (var i = 0; i < poles.Count; i++)
+      {
+        if (poles[i] != null) remaining.Add(poles[i]);
+      }
+
+      var current = startPosition;
+      while (remaining.Count > 0)
+      {
+        var bestIdx = 0;
+        var bestDistSq = (remaining[0].Position - current).sqrMagnitude;
+        for (var i = 1; i < remaining.Count; i++)
+        {
+          var dSq = (remaining[i].Position - current).sqrMagnitude;
+          if (dSq < bestDistSq)
+          {
+            bestDistSq = dSq;
+            bestIdx = i;
+          }
+        }
+
+        var next = remaining[bestIdx];
+        ordered.Add(next);
+        current = next.Position;
+        remaining.RemoveAt(bestIdx);
+      }
+
+      return ordered;
     }
 
     /// <summary>

@@ -335,13 +335,26 @@ public class RailCarMovementDriver : MonoBehaviour
 
   private void ApplyDamageColliderState(bool disableDamageColliders)
   {
+    var shouldBeActive = !disableDamageColliders;
+
+    // Disable ImpactEffect components (added by VehicleMovementController.SetupImpactEffect)
+    // so Rail Platforms never deal collision/impact damage to station supports or nearby pieces.
+    var impactEffects = GetComponentsInChildren<ImpactEffect>(true);
+    for (var i = 0; i < impactEffects.Length; i++)
+    {
+      var impact = impactEffects[i];
+      if (impact != null && impact.enabled != shouldBeActive)
+      {
+        impact.enabled = shouldBeActive;
+      }
+    }
+
     if (_movementController == null)
     {
       _movementController = GetComponent<VehicleMovementController>();
     }
     if (_movementController == null) return;
 
-    var shouldBeActive = !disableDamageColliders;
     var damageColliders = _movementController.DamageColliders;
     if (damageColliders != null && damageColliders.gameObject.activeSelf != shouldBeActive)
     {
@@ -349,9 +362,16 @@ public class RailCarMovementDriver : MonoBehaviour
     }
 
     var ram = _movementController.vehicleRam;
-    if (ram != null && ram.enabled != shouldBeActive)
+    if (ram != null)
     {
-      ram.enabled = shouldBeActive;
+      if (ram.enabled != shouldBeActive)
+      {
+        ram.enabled = shouldBeActive;
+      }
+      if (ram.gameObject != gameObject && ram.gameObject.activeSelf != shouldBeActive)
+      {
+        ram.gameObject.SetActive(shouldBeActive);
+      }
     }
   }
 

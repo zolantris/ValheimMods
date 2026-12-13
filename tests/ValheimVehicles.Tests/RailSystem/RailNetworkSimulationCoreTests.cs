@@ -498,4 +498,24 @@ public class RailNetworkSimulationCoreTests
     Assert.That(allRoutes[0].PoleCount, Is.EqualTo(2));
     Assert.That(allRoutes[0].IsWithinRange, Is.False);
   }
+
+  [Test]
+  public void OrderPolesByNearestChain_OrdersScrambledCurvedRouteByShortestStep()
+  {
+    Assert.That(RailNetworkSimulationCore.OrderPolesByNearestChain(Vector3.zero, null), Is.Empty);
+    Assert.That(RailNetworkSimulationCore.OrderPolesByNearestChain(Vector3.zero, Array.Empty<RailGuidePoleData>()), Is.Empty);
+
+    var p1 = new RailGuidePoleData("p1", new Vector3(10f, 0f, 0f), "Rail-1");
+    var p2 = new RailGuidePoleData("p2", new Vector3(25f, 0f, 10f), "Rail-1");
+    var p3 = new RailGuidePoleData("p3", new Vector3(25f, 0f, 30f), "Rail-1");
+    var p4 = new RailGuidePoleData("p4", new Vector3(45f, 0f, 35f), "Rail-1");
+
+    // Pass scrambled order
+    var ordered = RailNetworkSimulationCore.OrderPolesByNearestChain(Vector3.zero, new[] { p3, p1, p4, p2 });
+    Assert.That(ordered.Count, Is.EqualTo(4));
+    Assert.That(ordered[0].PoleId, Is.EqualTo("p1"));
+    Assert.That(ordered[1].PoleId, Is.EqualTo("p2"));
+    Assert.That(ordered[2].PoleId, Is.EqualTo("p3"));
+    Assert.That(ordered[3].PoleId, Is.EqualTo("p4"));
+  }
 }

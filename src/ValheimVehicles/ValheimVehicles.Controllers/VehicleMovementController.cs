@@ -506,7 +506,7 @@ using Zolantris.Shared;
 
     private void OnCollisionEnter(Collision collision)
     {
-      if (PiecesController == null || vehicleRam == null) return;
+      if (PiecesController == null || vehicleRam == null || !vehicleRam.enabled) return;
       if (collision.collider.gameObject.layer == LayerHelpers.TerrainLayer) return;
 
       if (TryAddVehicleWithinBoat(collision)) return;

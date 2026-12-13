@@ -146,8 +146,12 @@ public class RailUIPanel : MonoBehaviour
     _activeStationId = stationId ?? string.Empty;
     _activeCarId = string.Empty;
     _activePoleId = string.Empty;
+    _activeStationTab = StationTab.Overview;
+    _editingTargetStationId = string.Empty;
+    _editingLineId = string.Empty;
+    _editingPoleIds.Clear();
     _mode = PanelMode.Station;
-    _statusMessage = string.Empty;
+    SetStatus(string.Empty);
 
     var controller = RailNetworkController.Instance;
     if (controller != null && controller.Simulation.Graph.TryGetStation(_activeStationId, out var st) && st != null)
@@ -208,6 +212,9 @@ public class RailUIPanel : MonoBehaviour
   {
     if (!_isOpen) return;
     _isOpen = false;
+    _editingTargetStationId = string.Empty;
+    _editingLineId = string.Empty;
+    _editingPoleIds.Clear();
     if (_panelRoot != null)
     {
       _panelRoot.SetActive(false);
@@ -804,20 +811,32 @@ public class RailUIPanel : MonoBehaviour
           : StationDirectionChoice.Inbound);
     }
 
-    PopulateEditorPolesForRailId(controller, _customRailIdInput);
+    var startPos = _stationDirectionChoice == StationDirectionChoice.Inbound &&
+                   controller.Simulation.Graph.TryGetStation(_editingTargetStationId, out var targetSt) &&
+                   targetSt != null
+      ? targetSt.Position
+      : station.Position;
+    PopulateEditorPolesForRailId(controller, _customRailIdInput, startPos);
     RebuildContent(resetScroll: true);
   }
 
-  private void PopulateEditorPolesForRailId(RailNetworkController controller, string railId)
+  private void PopulateEditorPolesForRailId(RailNetworkController controller, string railId, Vector3 startPosition)
   {
     _editingPoleIds.Clear();
+    var matching = new List<RailGuidePoleData>();
     foreach (var pole in controller.Simulation.GuidePoles.Values)
     {
       if (pole == null) continue;
       if (string.Equals(pole.AssignedLineId, railId, StringComparison.Ordinal))
       {
-        _editingPoleIds.Add(pole.PoleId);
+        matching.Add(pole);
       }
+    }
+
+    var ordered = RailNetworkSimulationCore.OrderPolesByNearestChain(startPosition, matching);
+    for (var i = 0; i < ordered.Count; i++)
+    {
+      _editingPoleIds.Add(ordered[i].PoleId);
     }
   }
 
@@ -901,6 +920,14 @@ public class RailUIPanel : MonoBehaviour
     var resolvedRailId = railIdOptionValues[selectedRailIdx];
     _customRailIdInput = resolvedRailId;
 
+    var fromId = _stationDirectionChoice == StationDirectionChoice.Inbound ? targetStation.StationId : station.StationId;
+    var toId = _stationDirectionChoice == StationDirectionChoice.Inbound ? station.StationId : targetStation.StationId;
+    var fromName = _stationDirectionChoice == StationDirectionChoice.Inbound ? targetStation.Name : station.Name;
+    var toName = _stationDirectionChoice == StationDirectionChoice.Inbound ? station.Name : targetStation.Name;
+    var dirMode = _stationDirectionChoice == StationDirectionChoice.BiDirectional ? RailLineDirectionMode.BiDirectional : RailLineDirectionMode.OneWay;
+    var fromPos = _stationDirectionChoice == StationDirectionChoice.Inbound ? targetStation.Position : station.Position;
+    var toPos = _stationDirectionChoice == StationDirectionChoice.Inbound ? station.Position : targetStation.Position;
+
     var bindIdRow = CreateRow(_contentRoot);
     var bindIdLbl = CreateLabel(bindIdRow, "Rail ID:", 14);
     var bindIdLblLe = bindIdLbl.GetComponent<LayoutElement>();
@@ -909,7 +936,7 @@ public class RailUIPanel : MonoBehaviour
     {
       if (idx < 0 || idx >= railIdOptionValues.Count) return;
       _customRailIdInput = railIdOptionValues[idx];
-      PopulateEditorPolesForRailId(controller, _customRailIdInput);
+      PopulateEditorPolesForRailId(controller, _customRailIdInput, fromPos);
       _needsRebuild = true;
     }));
 
@@ -923,18 +950,40 @@ public class RailUIPanel : MonoBehaviour
     {
       if (idx < 0 || idx > 2) return;
       _stationDirectionChoice = (StationDirectionChoice)idx;
+      var newFromPos = _stationDirectionChoice == StationDirectionChoice.Inbound ? targetStation.Position : station.Position;
+      PopulateEditorPolesForRailId(controller, _customRailIdInput, newFromPos);
       _needsRebuild = true;
     }));
 
-    // Ordered Guide Poles section
+    // Ordered Guide Poles section (with Prev / Next distances including start/end stations)
     CreateLabel(_contentRoot, $"Connection Pole Order ({_editingPoleIds.Count} assigned to '{resolvedRailId}'):", 14, TextAnchor.MiddleLeft, Color.cyan);
     for (var i = 0; i < _editingPoleIds.Count; i++)
     {
       var idx = i;
       var poleId = _editingPoleIds[idx];
       if (!controller.Simulation.GuidePoles.TryGetValue(poleId, out var poleData) || poleData == null) continue;
+
+      var prevPos = fromPos;
+      var prevLabel = fromName;
+      if (idx > 0 && controller.Simulation.GuidePoles.TryGetValue(_editingPoleIds[idx - 1], out var prevPole) && prevPole != null)
+      {
+        prevPos = prevPole.Position;
+        prevLabel = $"P{idx}";
+      }
+
+      var nextPos = toPos;
+      var nextLabel = toName;
+      if (idx < _editingPoleIds.Count - 1 && controller.Simulation.GuidePoles.TryGetValue(_editingPoleIds[idx + 1], out var nextPole) && nextPole != null)
+      {
+        nextPos = nextPole.Position;
+        nextLabel = $"P{idx + 2}";
+      }
+
+      var prevDist = Vector3.Distance(prevPos, poleData.Position);
+      var nextDist = Vector3.Distance(poleData.Position, nextPos);
+
       var pRow = CreateRow(_contentRoot);
-      CreateLabel(pRow, $"{idx + 1}. {poleId} ({poleData.Position.x:F0}, {poleData.Position.y:F0}, {poleData.Position.z:F0})", 13);
+      CreateLabel(pRow, $"{idx + 1}. {poleId} | Prev ({prevLabel}): {prevDist:F0}m | Next ({nextLabel}): {nextDist:F0}m", 13);
       RegisterFocusable(CreateButton(pRow, "Up", () =>
       {
         if (idx <= 0) return;
@@ -953,12 +1002,6 @@ public class RailUIPanel : MonoBehaviour
         _needsRebuild = true;
       }, 36f));
     }
-
-    var fromId = _stationDirectionChoice == StationDirectionChoice.Inbound ? targetStation.StationId : station.StationId;
-    var toId = _stationDirectionChoice == StationDirectionChoice.Inbound ? station.StationId : targetStation.StationId;
-    var dirMode = _stationDirectionChoice == StationDirectionChoice.BiDirectional ? RailLineDirectionMode.BiDirectional : RailLineDirectionMode.OneWay;
-    var fromPos = _stationDirectionChoice == StationDirectionChoice.Inbound ? targetStation.Position : station.Position;
-    var toPos = _stationDirectionChoice == StationDirectionChoice.Inbound ? station.Position : targetStation.Position;
 
     var poleUnitReqs = PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailGuidePole);
     var autoPoles = RailSplineEvaluator.GenerateAutoGuidePoles(fromPos, toPos, graph.MinGuidePolesPerLine, graph.MaxPoleSpacing);
@@ -999,15 +1042,18 @@ public class RailUIPanel : MonoBehaviour
         {
           if (!controller.Server_AddOrUpdateLine(railIdCopy, fromId, toId, orderedPositions, out var err, null, isRemoteBuilt: false, dirMode))
           {
-            SetStatus(err);
+            SetError(err);
             return;
           }
         }
         else
         {
+          // Optimistically update local graph so UI immediately reflects Connected while server syncs.
+          controller.Simulation.Graph.AddOrUpdateLine(railIdCopy, fromId, toId, orderedPositions, out _, out _, null, false, dirMode);
+          controller.Simulation.SyncPoleAssignmentsForLine(railIdCopy, orderedPositions);
           RailSystemRPC.RequestAddOrUpdateLine(railIdCopy, fromId, toId, orderedPositions, isRemoteBuilt: false, directionMode: dirMode);
         }
-        SetStatus($"Saved connection '{railIdCopy}' ({orderedPositions.Count} ordered poles).");
+        SetSaved($"route={railIdCopy}, poles={orderedPositions.Count}, dir={dirMode}");
         _editingTargetStationId = string.Empty;
         _editingLineId = string.Empty;
         RebuildContent(resetScroll: true);
@@ -1018,7 +1064,7 @@ public class RailUIPanel : MonoBehaviour
         {
           if (!controller.Server_ConnectUsingRegisteredPoles(railIdCopy, fromId, toId, out var err, dirMode))
           {
-            SetStatus(err);
+            SetError(err);
             return;
           }
         }
@@ -1026,7 +1072,7 @@ public class RailUIPanel : MonoBehaviour
         {
           RailSystemRPC.RequestConnectUsingRegisteredPoles(railIdCopy, fromId, toId, dirMode);
         }
-        SetStatus($"Connected '{railIdCopy}'.");
+        SetSaved($"route={railIdCopy}, dir={dirMode}");
         _editingTargetStationId = string.Empty;
         _editingLineId = string.Empty;
         RebuildContent(resetScroll: true);
@@ -1040,7 +1086,7 @@ public class RailUIPanel : MonoBehaviour
       {
         _editingTargetStationId = string.Empty;
         _editingLineId = string.Empty;
-        SetStatus("Connection point was removed — UI refreshed.");
+        SetError("Connection point was removed.");
         RebuildContent(resetScroll: true);
         return;
       }
@@ -1048,13 +1094,13 @@ public class RailUIPanel : MonoBehaviour
       var player = Player.m_localPlayer;
       if (player == null)
       {
-        SetStatus("No local player found.");
+        SetError("No local player found.");
         return;
       }
 
       if (!TryConsumeRequirements(player, totalAutoReqs, out var missingSummary))
       {
-        SetStatus($"Missing resources for {autoPoles.Count} poles: {missingSummary}");
+        SetError($"Missing resources for {autoPoles.Count} poles: {missingSummary}");
         return;
       }
 
@@ -1063,16 +1109,17 @@ public class RailUIPanel : MonoBehaviour
         if (!controller.Server_AddOrUpdateLine(railIdCopy, fromId, toId, autoPoles, out var err, null, isRemoteBuilt: true, dirMode))
         {
           if (!player.NoCostCheat()) SpawnRefundDropsAtPlayer(player, totalAutoReqs);
-          SetStatus(err);
+          SetError(err);
           return;
         }
       }
       else
       {
+        controller.Simulation.Graph.AddOrUpdateLine(railIdCopy, fromId, toId, autoPoles, out _, out _, null, true, dirMode);
         RailSystemRPC.RequestAddOrUpdateLine(railIdCopy, fromId, toId, autoPoles, isRemoteBuilt: true, directionMode: dirMode);
       }
 
-      SetStatus($"Auto-built '{railIdCopy}' ({autoPoles.Count} poles).");
+      SetSaved($"route={railIdCopy}, autoPoles={autoPoles.Count}, dir={dirMode}");
       _editingTargetStationId = string.Empty;
       _editingLineId = string.Empty;
       RebuildContent(resetScroll: true);
@@ -1795,13 +1842,34 @@ public class RailUIPanel : MonoBehaviour
     }
   }
 
-  private void SetStatus(string msg)
+  private static readonly Color ToastDefaultColor = new(1f, 0.9f, 0.45f, 1f);
+  private static readonly Color ToastErrorColor = new(1f, 0.35f, 0.35f, 1f);
+  private static readonly Color ToastSavedColor = new(0.45f, 1f, 0.55f, 1f);
+
+  private void SetStatus(string msg, Color? color = null)
   {
-    _statusMessage = msg;
+    _statusMessage = msg ?? string.Empty;
     if (_statusText != null)
     {
-      _statusText.text = msg;
+      _statusText.text = _statusMessage;
+      _statusText.color = color ?? ToastDefaultColor;
     }
+  }
+
+  private void SetError(string message)
+  {
+    var trimmed = string.IsNullOrWhiteSpace(message) ? "Unknown error." : message.Trim();
+    SetStatus($"Error: {trimmed}", ToastErrorColor);
+  }
+
+  private void SetSaved(string? debugFields = null)
+  {
+#if DEBUG
+    var msg = string.IsNullOrWhiteSpace(debugFields) ? "Saved" : $"Saved ({debugFields})";
+#else
+    var msg = "Saved";
+#endif
+    SetStatus(msg, ToastSavedColor);
   }
 
   private void RegisterFocusable(Selectable selectable)
@@ -1956,17 +2024,21 @@ public class RailUIPanel : MonoBehaviour
 
   private static Dropdown CreateDropdown(Transform parent, List<string> options, int selectedIndex, Action<int> onChanged)
   {
+    const float buttonHeight = 44f;
+    const float itemHeight = 38f;
+    const int fontSize = 18;
+
     var dropGo = GUIManager.Instance.CreateDropDown(
       parent: parent,
       anchorMin: new Vector2(0.5f, 0.5f),
       anchorMax: new Vector2(0.5f, 0.5f),
       position: Vector2.zero,
-      fontSize: 16,
+      fontSize: fontSize,
       width: 420f,
-      height: 40f);
+      height: buttonHeight);
 
     var le = dropGo.GetComponent<LayoutElement>() ?? dropGo.AddComponent<LayoutElement>();
-    le.preferredHeight = 40f;
+    le.preferredHeight = buttonHeight;
     le.flexibleWidth = 1f;
 
     var dropdown = dropGo.GetComponent<Dropdown>();
@@ -1975,20 +2047,48 @@ public class RailUIPanel : MonoBehaviour
     dropdown.SetValueWithoutNotify(Mathf.Clamp(selectedIndex, 0, Mathf.Max(0, options.Count - 1)));
     if (dropdown.captionText != null)
     {
+      dropdown.captionText.fontSize = fontSize;
+      dropdown.captionText.alignment = TextAnchor.MiddleLeft;
       dropdown.captionText.horizontalOverflow = HorizontalWrapMode.Wrap;
       dropdown.captionText.verticalOverflow = VerticalWrapMode.Truncate;
       dropdown.captionText.resizeTextForBestFit = true;
-      dropdown.captionText.resizeTextMinSize = 11;
-      dropdown.captionText.resizeTextMaxSize = 16;
+      dropdown.captionText.resizeTextMinSize = 14;
+      dropdown.captionText.resizeTextMaxSize = fontSize;
     }
     if (dropdown.itemText != null)
     {
+      dropdown.itemText.fontSize = fontSize;
+      dropdown.itemText.alignment = TextAnchor.MiddleLeft;
       dropdown.itemText.horizontalOverflow = HorizontalWrapMode.Wrap;
       dropdown.itemText.verticalOverflow = VerticalWrapMode.Truncate;
       dropdown.itemText.resizeTextForBestFit = true;
-      dropdown.itemText.resizeTextMinSize = 11;
-      dropdown.itemText.resizeTextMaxSize = 16;
+      dropdown.itemText.resizeTextMinSize = 14;
+      dropdown.itemText.resizeTextMaxSize = fontSize;
     }
+
+    // Enlarge dropdown list template and each option's click hitbox so selecting items is easy.
+    if (dropdown.template != null)
+    {
+      var templateHeight = Mathf.Clamp(Mathf.Max(1, options.Count) * itemHeight + 16f, 80f, 260f);
+      dropdown.template.sizeDelta = new Vector2(dropdown.template.sizeDelta.x, templateHeight);
+
+      var content = dropdown.template.Find("Viewport/Content") as RectTransform;
+      if (content != null)
+      {
+        content.sizeDelta = new Vector2(content.sizeDelta.x, itemHeight + 8f);
+      }
+
+      var itemToggle = dropdown.template.GetComponentInChildren<Toggle>(true);
+      if (itemToggle != null)
+      {
+        var itemRect = itemToggle.GetComponent<RectTransform>();
+        if (itemRect != null)
+        {
+          itemRect.sizeDelta = new Vector2(itemRect.sizeDelta.x, itemHeight);
+        }
+      }
+    }
+
     dropdown.onValueChanged.AddListener(idx => onChanged(idx));
     return dropdown;
   }
