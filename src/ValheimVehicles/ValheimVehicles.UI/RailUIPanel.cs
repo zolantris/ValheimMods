@@ -89,6 +89,10 @@ public class RailUIPanel : MonoBehaviour
   private readonly List<Selectable> _focusables = new();
   private readonly List<LiveEtaBinding> _liveEtaBindings = new();
   private readonly Dictionary<string, string> _selectedSendTargetByCar = new(StringComparer.Ordinal);
+  private string _pendingOverrideCarId = string.Empty;
+  private string _pendingOverrideDestId = string.Empty;
+  private string _pendingOverrideDestName = string.Empty;
+  private bool _pendingOverrideIsAuto;
   private float _nextEtaRefreshTime;
 
   private readonly struct LiveEtaBinding
@@ -151,6 +155,7 @@ public class RailUIPanel : MonoBehaviour
     _editingTargetStationId = string.Empty;
     _editingLineId = string.Empty;
     _editingPoleIds.Clear();
+    ClearPendingScheduleOverride();
     _mode = PanelMode.Station;
     SetStatus(string.Empty);
 
@@ -216,6 +221,7 @@ public class RailUIPanel : MonoBehaviour
     _editingTargetStationId = string.Empty;
     _editingLineId = string.Empty;
     _editingPoleIds.Clear();
+    ClearPendingScheduleOverride();
     if (_panelRoot != null)
     {
       _panelRoot.SetActive(false);
@@ -629,6 +635,12 @@ public class RailUIPanel : MonoBehaviour
           ? $"Eitr: {car.TotalAvailableEitr:F0}/{car.TotalEitrCapacity:F0} (Storage: {car.OnboardStorageEitr:F0}/{car.OnboardStorageCapacity:F0})"
           : $"Eitr: {car.OnboardEitr:F0}/{car.OnboardEitrCapacity:F0}";
 
+        var hasCarPos = TryGetVehicleWorldPosition(car, graph, out var carPos);
+        var playerPos = Player.m_localPlayer != null ? Player.m_localPlayer.transform.position : station.Position;
+        var relPosText = hasCarPos
+          ? $" | {Vector3.Distance(playerPos, carPos):F0}m player, {Vector3.Distance(station.Position, carPos):F0}m station"
+          : string.Empty;
+
         if (car.Status == RailCarStatus.Moving)
         {
           var destId = RailMotionTimeline.GetDestinationStationId(car);
@@ -641,33 +653,102 @@ public class RailUIPanel : MonoBehaviour
           var prefix = isHeadingHere
             ? $"• {car.Name} [Moving -> Here] — ETA: "
             : $"• {car.Name} [Moving -> {destName}] — ETA to Here: ";
-          var suffix = $" | {sizeText} | {eitrText}";
+          var suffix = $"{relPosText} | {sizeText} | {eitrText}";
           var movingLabel = CreateLabel(_contentRoot, $"{prefix}{etaText}{suffix}", 14, TextAnchor.MiddleLeft, Color.cyan);
           _liveEtaBindings.Add(new LiveEtaBinding(movingLabel, car.CarId, station.StationId, prefix, suffix));
           continue;
         }
 
-        if (isHere)
-        {
-          CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — Here ({carStationName}) | {sizeText} | {eitrText}", 14, TextAnchor.MiddleLeft, new Color(0.55f, 1f, 0.65f, 1f));
+        var carLabelColor = isHere ? new Color(0.55f, 1f, 0.65f, 1f) : Color.white;
+        var locLabel = isHere ? $"Here ({carStationName})" : $"At: {carStationName}";
+        CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — {locLabel}{relPosText} | {sizeText} | {eitrText}", 14, TextAnchor.MiddleLeft, carLabelColor);
 
-          var reachableIds = graph.GetReachableStations(station.StationId);
+        var carOriginStationId = car.CurrentStationId;
+        var sendCarIdCopy = car.CarId;
+        var sendCarNameCopy = car.Name;
+        var hasActiveSchedule = car.Schedule != null && car.Schedule.Enabled && !car.Schedule.ManualOverridePaused;
+
+        // If the user clicked Bring Here / Send To on a scheduled vehicle, show inline confirmation first.
+        if (string.Equals(_pendingOverrideCarId, sendCarIdCopy, StringComparison.Ordinal) &&
+            !string.IsNullOrEmpty(_pendingOverrideDestId))
+        {
+          var confirmDestId = _pendingOverrideDestId;
+          var confirmDestName = _pendingOverrideDestName;
+          var confirmIsAuto = _pendingOverrideIsAuto;
+          CreateLabel(_contentRoot, $"  ⚠ '{sendCarNameCopy}' is on an active schedule. Disable schedule and send to {confirmDestName}?", 13, TextAnchor.MiddleLeft, new Color(1f, 0.8f, 0.3f, 1f));
+          var confirmRow = CreateRow(_contentRoot);
+          RegisterFocusable(CreateButton(confirmRow, "Disable Schedule & Dispatch", () =>
+          {
+            if (car.Schedule != null)
+            {
+              car.Schedule.Enabled = false;
+              car.Schedule.ManualOverridePaused = true;
+              if (ZNet.instance != null && ZNet.instance.IsServer())
+              {
+                controller.Server_UpdateCarSchedule(sendCarIdCopy, car.Schedule);
+              }
+              else
+              {
+                RailSystemRPC.RequestUpdateCarSchedule(sendCarIdCopy, car.Schedule);
+              }
+            }
+            ClearPendingScheduleOverride();
+            DispatchVehicleFromStationUI(controller, sendCarIdCopy, sendCarNameCopy, confirmDestId, confirmDestName, confirmIsAuto);
+            _needsRebuild = true;
+          }, 220f));
+          RegisterFocusable(CreateButton(confirmRow, "Cancel", () =>
+          {
+            ClearPendingScheduleOverride();
+            _needsRebuild = true;
+          }, 90f));
+          continue;
+        }
+
+        // Bring Here button (only when not already at this station, uses full Eitr/power checks)
+        if (!isHere && RailMotionTimeline.CanSummonCarToStation(car, station.StationId))
+        {
+          var bringItinerary = graph.FindShortestTimeItinerary(carOriginStationId, station.StationId, speed, dwell);
+          if (bringItinerary.IsValid && bringItinerary.Legs.Count > 0)
+          {
+            var etaLabel = RailMotionTimeline.FormatEta(bringItinerary.TotalEstimatedSeconds);
+            RegisterFocusable(CreateButton(_contentRoot, $"Bring {sendCarNameCopy} Here (Eitr, ~{etaLabel})", () =>
+            {
+              if (hasActiveSchedule)
+              {
+                _pendingOverrideCarId = sendCarIdCopy;
+                _pendingOverrideDestId = station.StationId;
+                _pendingOverrideDestName = station.Name;
+                _pendingOverrideIsAuto = true;
+                _needsRebuild = true;
+                return;
+              }
+              DispatchVehicleFromStationUI(controller, sendCarIdCopy, sendCarNameCopy, station.StationId, station.Name, isAutoDispatch: true);
+            }));
+          }
+        }
+
+        // Send To dropdown + Send button (shows distance from vehicle and from current station)
+        if (!string.IsNullOrEmpty(carOriginStationId))
+        {
+          var reachableIds = graph.GetReachableStations(carOriginStationId);
           var destIds = new List<string>();
+          var destNames = new List<string>();
           var destLabels = new List<string>();
           foreach (var destId in reachableIds)
           {
-            if (string.Equals(destId, station.StationId, StringComparison.Ordinal)) continue;
+            if (string.Equals(destId, carOriginStationId, StringComparison.Ordinal)) continue;
             if (!graph.TryGetStation(destId, out var destSt) || destSt == null) continue;
-            var sendItin = graph.FindShortestTimeItinerary(station.StationId, destId, speed, dwell);
+            var sendItin = graph.FindShortestTimeItinerary(carOriginStationId, destId, speed, dwell);
             if (!sendItin.IsValid || sendItin.Legs.Count == 0) continue;
             destIds.Add(destId);
-            destLabels.Add($"{destSt.Name} (~{RailMotionTimeline.FormatEta(sendItin.TotalEstimatedSeconds)})");
+            destNames.Add(destSt.Name);
+            var distFromVehicle = hasCarPos ? Vector3.Distance(carPos, destSt.Position) : sendItin.TotalDistance;
+            var distFromCurrentStation = Vector3.Distance(station.Position, destSt.Position);
+            destLabels.Add($"{destSt.Name} ({distFromVehicle:F0}m car / {distFromCurrentStation:F0}m here, ~{RailMotionTimeline.FormatEta(sendItin.TotalEstimatedSeconds)})");
           }
 
           if (destIds.Count > 0)
           {
-            var sendCarIdCopy = car.CarId;
-            var sendCarNameCopy = car.Name;
             if (!_selectedSendTargetByCar.TryGetValue(sendCarIdCopy, out var chosenDestId) || !destIds.Contains(chosenDestId))
             {
               chosenDestId = destIds[0];
@@ -683,69 +764,28 @@ public class RailUIPanel : MonoBehaviour
                 _selectedSendTargetByCar[sendCarIdCopy] = destIds[idx];
               }
             }));
-            RegisterFocusable(CreateButton(sendRow, "Send", () =>
+            RegisterFocusable(CreateButton(sendRow, "Send To", () =>
             {
               if (!_selectedSendTargetByCar.TryGetValue(sendCarIdCopy, out var targetDestId) || string.IsNullOrEmpty(targetDestId))
               {
                 SetError("Select a destination station.");
                 return;
               }
-              if (ZNet.instance != null && ZNet.instance.IsServer())
+              var destIdx = destIds.IndexOf(targetDestId);
+              var targetDestName = destIdx >= 0 && destIdx < destNames.Count ? destNames[destIdx] : targetDestId;
+              if (hasActiveSchedule)
               {
-                if (!controller.Server_DispatchCar(sendCarIdCopy, targetDestId, isAutoDispatch: false, out var err))
-                {
-                  SetError(err);
-                }
-                else
-                {
-                  SetSaved($"dispatched={sendCarNameCopy}, dest={targetDestId}");
-                }
+                _pendingOverrideCarId = sendCarIdCopy;
+                _pendingOverrideDestId = targetDestId;
+                _pendingOverrideDestName = targetDestName;
+                _pendingOverrideIsAuto = !isHere;
+                _needsRebuild = true;
+                return;
               }
-              else
-              {
-                RailSystemRPC.RequestDispatch(sendCarIdCopy, targetDestId, isAutoDispatch: false);
-                SetSaved($"dispatched={sendCarNameCopy}, dest={targetDestId}");
-              }
-            }, 90f));
+              DispatchVehicleFromStationUI(controller, sendCarIdCopy, sendCarNameCopy, targetDestId, targetDestName, isAutoDispatch: !isHere);
+            }, 96f));
           }
-          continue;
         }
-
-        CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — At: {carStationName} | {sizeText} | {eitrText}", 14, TextAnchor.MiddleLeft, Color.white);
-
-        if (!RailMotionTimeline.CanSummonCarToStation(car, station.StationId))
-        {
-          continue;
-        }
-
-        var carIdCopy = car.CarId;
-        var carNameCopy = car.Name;
-        var bringItinerary = graph.FindShortestTimeItinerary(car.CurrentStationId, station.StationId, speed, dwell);
-        if (!bringItinerary.IsValid || bringItinerary.Legs.Count == 0)
-        {
-          continue;
-        }
-
-        var etaLabel = RailMotionTimeline.FormatEta(bringItinerary.TotalEstimatedSeconds);
-        RegisterFocusable(CreateButton(_contentRoot, $"Bring {carNameCopy} Here (Eitr, ~{etaLabel})", () =>
-        {
-          if (ZNet.instance != null && ZNet.instance.IsServer())
-          {
-            if (!controller.Server_DispatchCar(carIdCopy, station.StationId, isAutoDispatch: true, out var err))
-            {
-              SetError(err);
-            }
-            else
-            {
-              SetSaved($"summoned={carNameCopy}, to={station.Name}");
-            }
-          }
-          else
-          {
-            RailSystemRPC.RequestDispatch(carIdCopy, station.StationId, isAutoDispatch: true);
-            SetSaved($"summoned={carNameCopy}, to={station.Name}");
-          }
-        }));
       }
     }
 
@@ -767,24 +807,17 @@ public class RailUIPanel : MonoBehaviour
     }
     else
     {
+      var playerPos = Player.m_localPlayer != null ? Player.m_localPlayer.transform.position : station.Position;
       for (var i = 0; i < otherCars.Count; i++)
       {
         var other = otherCars[i];
         var loc = !string.IsNullOrEmpty(other.CurrentStationId) && graph.TryGetStation(other.CurrentStationId, out var otherSt) && otherSt != null
           ? $"At: {otherSt.Name}"
           : "Not docked";
-        var row = CreateRow(_contentRoot);
-        CreateLabel(row, $"• {other.Name} [{other.Status}] — {loc} | Size: {other.CarBoundsWidth:F1}W x {other.CarBoundsHeight:F1}H x {other.CarBoundsLength:F1}Lm (Net: {other.SubscribedNetworkId})", 13, TextAnchor.MiddleLeft, new Color(0.85f, 0.85f, 0.9f, 1f));
-        if (string.IsNullOrEmpty(other.CurrentStationId))
-        {
-          var carIdCopy = other.CarId;
-          var carNameCopy = other.Name;
-          RegisterFocusable(CreateButton(row, "Dock Here", () =>
-          {
-            RailSystemRPC.RequestDockCarToStation(carIdCopy, station.StationId);
-            SetStatus($"Docking {carNameCopy} at {station.Name}...");
-          }, 96f));
-        }
+        var distSuffix = TryGetVehicleWorldPosition(other, graph, out var otherPos)
+          ? $" | {Vector3.Distance(playerPos, otherPos):F0}m player, {Vector3.Distance(station.Position, otherPos):F0}m station"
+          : string.Empty;
+        CreateLabel(_contentRoot, $"• {other.Name} [{other.Status}] — {loc}{distSuffix} | Size: {other.CarBoundsWidth:F1}W x {other.CarBoundsHeight:F1}H x {other.CarBoundsLength:F1}Lm (Net: {other.SubscribedNetworkId})", 13, TextAnchor.MiddleLeft, new Color(0.85f, 0.85f, 0.9f, 1f));
       }
     }
     return;
@@ -1915,6 +1948,66 @@ public class RailUIPanel : MonoBehaviour
     {
       RailSystemRPC.RequestUpdateCarSettings(carId, heightOffset, useMinHeight, minHeight, disableDamageColliders);
     }
+  }
+
+  private void ClearPendingScheduleOverride()
+  {
+    _pendingOverrideCarId = string.Empty;
+    _pendingOverrideDestId = string.Empty;
+    _pendingOverrideDestName = string.Empty;
+    _pendingOverrideIsAuto = false;
+  }
+
+  private void DispatchVehicleFromStationUI(
+    RailNetworkController controller,
+    string carId,
+    string carName,
+    string destStationId,
+    string destStationName,
+    bool isAutoDispatch)
+  {
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      if (!controller.Server_DispatchCar(carId, destStationId, isAutoDispatch, out var err))
+      {
+        SetError(err);
+      }
+      else
+      {
+        SetSaved($"dispatched={carName}, to={destStationName}");
+      }
+    }
+    else
+    {
+      RailSystemRPC.RequestDispatch(carId, destStationId, isAutoDispatch);
+      SetSaved($"dispatched={carName}, to={destStationName}");
+    }
+  }
+
+  private static bool TryGetVehicleWorldPosition(RailCarState car, RailNetworkGraph graph, out Vector3 position)
+  {
+    position = Vector3.zero;
+    if (car == null) return false;
+
+    if ((car.ZdoUserId != 0 || car.ZdoId != 0) && ZDOMan.instance != null)
+    {
+      var zdo = ZDOMan.instance.GetZDO(new ZDOID(car.ZdoUserId, car.ZdoId));
+      if (zdo != null && zdo.IsValid())
+      {
+        position = zdo.GetPosition();
+        return true;
+      }
+    }
+
+    if (!string.IsNullOrEmpty(car.CurrentStationId) &&
+        graph.TryGetStation(car.CurrentStationId, out var st) &&
+        st != null)
+    {
+      position = st.Position;
+      return true;
+    }
+
+    return false;
   }
 
   private static readonly Color ToastDefaultColor = new(1f, 0.9f, 0.45f, 1f);
