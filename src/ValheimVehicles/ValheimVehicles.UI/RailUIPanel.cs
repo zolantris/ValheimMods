@@ -670,8 +670,13 @@ public class RailUIPanel : MonoBehaviour
 
         var carLabelColor = isHere ? new Color(0.55f, 1f, 0.65f, 1f) : Color.white;
         var locLabel = isHere ? $"Here ({carStationName})" : $"At: {carStationName}";
-        CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — {locLabel}{relPosText}", 14, TextAnchor.MiddleLeft, carLabelColor);
-        CreateLabel(_contentRoot, $"    {sizeText} | {eitrText}", 12, TextAnchor.MiddleLeft, new Color(0.8f, 0.85f, 0.9f, 1f));
+        // Single horizontal card row: [info (2 lines, flexible)] [Bring Here] [destination dropdown] [Send To]
+        var carRow = CreateRow(_contentRoot);
+        carRow.GetComponent<LayoutElement>().preferredHeight = 64f;
+        var infoLabel = CreateLabel(carRow, $"• {car.Name} [{car.Status}] — {locLabel}{relPosText}\n    {sizeText} | {eitrText}", 12, TextAnchor.MiddleLeft, carLabelColor);
+        var infoLe = infoLabel.GetComponent<LayoutElement>();
+        infoLe.minWidth = 260f;
+        infoLe.preferredHeight = 64f;
 
         var carOriginStationId = car.CurrentStationId;
         var sendCarIdCopy = car.CarId;
@@ -719,7 +724,7 @@ public class RailUIPanel : MonoBehaviour
           if (bringItinerary.IsValid && bringItinerary.Legs.Count > 0)
           {
             var etaLabel = RailMotionTimeline.FormatEta(bringItinerary.TotalEstimatedSeconds);
-            RegisterFocusable(CreateButton(_contentRoot, $"Bring {sendCarNameCopy} Here (Eitr, ~{etaLabel})", () =>
+            RegisterFocusable(CreateButton(carRow, $"Bring Here (~{etaLabel})", () =>
             {
               if (hasActiveSchedule)
               {
@@ -731,7 +736,7 @@ public class RailUIPanel : MonoBehaviour
                 return;
               }
               DispatchVehicleFromStationUI(controller, sendCarIdCopy, sendCarNameCopy, station.StationId, station.Name, isAutoDispatch: true);
-            }));
+            }, 150f));
           }
         }
 
@@ -763,15 +768,19 @@ public class RailUIPanel : MonoBehaviour
               _selectedSendTargetByCar[sendCarIdCopy] = chosenDestId;
             }
 
-            var sendRow = CreateRow(_contentRoot);
+            var sendRow = carRow;
             var selectedIdx = Mathf.Max(0, destIds.IndexOf(chosenDestId));
-            RegisterFocusable(CreateDropdown(sendRow, destLabels, selectedIdx, idx =>
+            var sendDropdown = CreateDropdown(sendRow, destLabels, selectedIdx, idx =>
             {
               if (idx >= 0 && idx < destIds.Count)
               {
                 _selectedSendTargetByCar[sendCarIdCopy] = destIds[idx];
               }
-            }));
+            });
+            var dropLe = sendDropdown.GetComponent<LayoutElement>();
+            dropLe.flexibleWidth = 0f;
+            dropLe.preferredWidth = 260f;
+            RegisterFocusable(sendDropdown);
             RegisterFocusable(CreateButton(sendRow, "Send To", () =>
             {
               if (!_selectedSendTargetByCar.TryGetValue(sendCarIdCopy, out var targetDestId) || string.IsNullOrEmpty(targetDestId))

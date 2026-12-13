@@ -5,6 +5,7 @@ using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.ModSupport;
 using ValheimVehicles.RPC;
+using ValheimVehicles.Integrations.PowerSystem;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.PowerSystem;
 using ValheimVehicles.SharedScripts.PowerSystem.Compute;
@@ -236,8 +237,19 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
     return false;
   }
 
+  private bool _showPowerFlowDebug;
+  private float _lastDebugToggleTime;
+
   public bool Interact(Humanoid user, bool hold, bool alt)
   {
+    // hold toggles the power flow debugger (debounced since hold repeats).
+    if (hold)
+    {
+      if (Time.unscaledTime - _lastDebugToggleTime < 0.75f) return true;
+      _lastDebugToggleTime = Time.unscaledTime;
+      _showPowerFlowDebug = !_showPowerFlowDebug;
+      return true;
+    }
     if (PowerSourceInteract(user, hold, alt))
       return true;
 
@@ -298,6 +310,22 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
     {
       outString += "\nNetwork Data";
       outString += PowerNetworkController.GetNetworkPowerStatusString(_powerSourceComponent.NetworkId);
+    }
+
+    var netId = HasPowerStorage ? _powerStorageComponent.NetworkId : HasPowerSource ? _powerSourceComponent.NetworkId : "";
+    PowerSimulationData simData = null;
+    if (!string.IsNullOrEmpty(netId))
+    {
+      PowerSystemClusterManager.TryBuildPowerNetworkSimData(netId, out simData);
+    }
+    if (simData != null)
+    {
+      outString += "\n" + PowerFlowDebugFormatter.FormatRateStatus(simData);
+    }
+    outString += $"\n[<color=yellow><b>Hold E</b></color>] {(_showPowerFlowDebug ? "Hide" : "Show")} Power Flow Debugger";
+    if (_showPowerFlowDebug)
+    {
+      outString += "\n" + PowerFlowDebugFormatter.Format(netId, simData);
     }
 
     return outString;

@@ -90,54 +90,13 @@ namespace ValheimVehicles.Integrations
         return sb.ToString().TrimEnd();
       }
 
-      sb.AppendLine($"<color=cyan>--- Power Flow Debug (Net: {(string.IsNullOrEmpty(netId) ? "None" : netId)}) ---</color>");
-
-      if (!string.IsNullOrEmpty(netId) && PowerSystemClusterManager.TryBuildPowerNetworkSimData(netId, out var simData))
+      PowerSimulationData simData = null;
+      if (!string.IsNullOrEmpty(netId))
       {
-        var totalStorage = 0f;
-        var totalCap = 0f;
-        for (var i = 0; i < simData.Storages.Count; i++)
-        {
-          totalStorage += simData.Storages[i].Energy;
-          totalCap += simData.Storages[i].EnergyCapacity;
-        }
-        sb.AppendLine($"Storages: {simData.Storages.Count} ({totalStorage:F1}/{totalCap:F0} Eitr)");
-
-        var activeSources = 0;
-        var totalFuel = 0f;
-        for (var i = 0; i < simData.Sources.Count; i++)
-        {
-          if (simData.Sources[i].Fuel > 0f) activeSources++;
-          totalFuel += simData.Sources[i].Fuel;
-        }
-        sb.AppendLine($"Sources: {simData.Sources.Count} (Active: {activeSources}, Fuel: {totalFuel:F1})");
-
-        var drainConduits = 0;
-        var chargeConduits = 0;
-        var activePlayers = 0;
-        for (var i = 0; i < simData.Conduits.Count; i++)
-        {
-          var c = simData.Conduits[i];
-          if (c.Mode == PowerConduitMode.Drain) drainConduits++;
-          else chargeConduits++;
-          activePlayers += c.PlayerPeerToData.Count;
-        }
-        sb.AppendLine($"Conduits: {drainConduits} Drain / {chargeConduits} Charge (Players: {activePlayers})");
-
-        var activeConsumers = 0;
-        var consumerDemand = 0f;
-        for (var i = 0; i < simData.Consumers.Count; i++)
-        {
-          var req = simData.Consumers[i].GetRequestedEnergy(1f);
-          if (req > 0f) activeConsumers++;
-          consumerDemand += req;
-        }
-        sb.AppendLine($"Consumers: {simData.Consumers.Count} (Active: {activeConsumers}, ~{consumerDemand:F1}/s)");
+        PowerSystemClusterManager.TryBuildPowerNetworkSimData(netId, out simData);
       }
-      else
-      {
-        sb.AppendLine("Network simulation data unavailable.");
-      }
+      if (simData != null) sb.AppendLine(PowerFlowDebugFormatter.FormatRateStatus(simData));
+      sb.AppendLine(PowerFlowDebugFormatter.Format(netId, simData));
 
       // Show any Rail Stations & docked Rail Cars drawing Eitr from this network
       var railCtrl = RailNetworkController.Instance;

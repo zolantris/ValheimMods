@@ -89,6 +89,16 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
       MarkDirty(VehicleZdoVars.PowerSystem_Fuel);
     }
 
+    /// <summary>
+    /// Max Eitr/second this source can generate right now (mirrors RequestAvailablePower caps). 0 when out of fuel.
+    /// </summary>
+    public float GetMaxOutputPerSecond()
+    {
+      if (Fuel <= 0.0001f) return 0f;
+      var fuelCap = FuelConsumptionRate * FuelEnergyYield * FuelEfficiency;
+      return MathX.Max(0f, MathX.Min(MaxOutputEnergy, fuelCap));
+    }
+
     public float GetMaxPotentialOutput(float deltaTime)
     {
       if (Fuel <= 0f) return 0f;
