@@ -151,6 +151,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     {
       _rootObj.SetActive(false);
     }
+    GUIManager.BlockInput(false);
 
     if (invokeOnClosed)
     {

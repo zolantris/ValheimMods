@@ -820,6 +820,29 @@ public class RailNetworkController : MonoBehaviour
       if (!string.IsNullOrEmpty(zdoCarId) && !string.Equals(zdoCarId, car.CarId, StringComparison.Ordinal))
       {
         toRemove.Add(car.CarId);
+        continue;
+      }
+
+      // Prune orphaned 0-piece RailPlatform ZDOs (e.g. left behind after all pieces were destroyed).
+      if (zdo.GetInt(VehicleZdoVars.MBPieceCount, -1) == 0)
+      {
+        if (ZNetScene.instance != null)
+        {
+          var inst = ZNetScene.instance.FindInstance(zdoId);
+          if (inst != null)
+          {
+            ZNetScene.instance.Destroy(inst);
+          }
+          else
+          {
+            ZDOMan.instance.DestroyZDO(zdo);
+          }
+        }
+        else
+        {
+          ZDOMan.instance.DestroyZDO(zdo);
+        }
+        toRemove.Add(car.CarId);
       }
     }
 

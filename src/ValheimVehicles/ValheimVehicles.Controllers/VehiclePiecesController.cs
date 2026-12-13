@@ -2560,7 +2560,10 @@
 
       if ((bool)wntVehicle)
         wntVehicle.Destroy();
-      else if (gameObject) Destroy(gameObject);
+      else if (ZNetScene.instance != null && m_nview != null && m_nview.IsValid())
+        ZNetScene.instance.Destroy(m_nview.gameObject);
+      else if (gameObject)
+        Destroy(gameObject);
     }
 
     public void AddPendingPieceToActiveVehicle(int vehicleId, ZNetView piece,

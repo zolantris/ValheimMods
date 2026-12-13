@@ -50,6 +50,7 @@ public class RailUIPanel : MonoBehaviour
   }
 
   private bool _isOpen;
+  private int _openedFrame = -1;
   private bool _needsRebuild;
   private int _lastRenderedVersion = -1;
   private PanelMode _mode = PanelMode.Station;
@@ -218,6 +219,7 @@ public class RailUIPanel : MonoBehaviour
     if (_panelRoot == null) return;
 
     _isOpen = true;
+    _openedFrame = Time.frameCount;
     _panelRoot.SetActive(true);
     GUIManager.BlockInput(true);
     RebuildContent(resetScroll: true);
@@ -245,6 +247,9 @@ public class RailUIPanel : MonoBehaviour
   private void Update()
   {
     if (!_isOpen) return;
+
+    // Ignore Escape on the exact frame the panel was re-opened (e.g. returning from the map overlay)
+    if (Time.frameCount == _openedFrame) return;
 
     // Close via Escape on keyboard or B / Menu on gamepad
     if (Input.GetKeyDown(KeyCode.Escape) ||
@@ -414,7 +419,44 @@ public class RailUIPanel : MonoBehaviour
     scrollRect.horizontal = false;
     scrollRect.vertical = true;
     scrollRect.movementType = ScrollRect.MovementType.Clamped;
-    scrollRect.scrollSensitivity = 30f;
+    scrollRect.scrollSensitivity = 90f;
+
+    // Draggable vertical scrollbar on the right edge for rapid scrolling through long lists
+    var scrollbarGo = new GameObject("VerticalScrollbar", typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+    scrollbarGo.transform.SetParent(scrollGo.transform, false);
+    var sbRect = scrollbarGo.GetComponent<RectTransform>();
+    sbRect.anchorMin = new Vector2(1f, 0f);
+    sbRect.anchorMax = new Vector2(1f, 1f);
+    sbRect.pivot = new Vector2(1f, 0.5f);
+    sbRect.sizeDelta = new Vector2(14f, 0f);
+    sbRect.anchoredPosition = Vector2.zero;
+    scrollbarGo.GetComponent<Image>().color = new Color(0.14f, 0.14f, 0.18f, 0.9f);
+
+    var slidingArea = new GameObject("SlidingArea", typeof(RectTransform));
+    slidingArea.transform.SetParent(scrollbarGo.transform, false);
+    var slidingRect = slidingArea.GetComponent<RectTransform>();
+    slidingRect.anchorMin = Vector2.zero;
+    slidingRect.anchorMax = Vector2.one;
+    slidingRect.offsetMin = new Vector2(2f, 2f);
+    slidingRect.offsetMax = new Vector2(-2f, -2f);
+
+    var handleGo = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+    handleGo.transform.SetParent(slidingArea.transform, false);
+    var handleRect = handleGo.GetComponent<RectTransform>();
+    handleRect.anchorMin = Vector2.zero;
+    handleRect.anchorMax = Vector2.one;
+    handleRect.offsetMin = Vector2.zero;
+    handleRect.offsetMax = Vector2.zero;
+    var handleImg = handleGo.GetComponent<Image>();
+    handleImg.color = new Color(0.75f, 0.58f, 0.28f, 0.9f);
+
+    var scrollbar = scrollbarGo.GetComponent<Scrollbar>();
+    scrollbar.handleRect = handleRect;
+    scrollbar.targetGraphic = handleImg;
+    scrollbar.direction = Scrollbar.Direction.BottomToTop;
+    scrollRect.verticalScrollbar = scrollbar;
+    scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport;
+    scrollRect.verticalScrollbarSpacing = 4f;
 
     _scrollRect = scrollRect;
     _contentRect = contentRect;
@@ -959,6 +1001,7 @@ public class RailUIPanel : MonoBehaviour
 
   private void SuspendPanelForMap()
   {
+    if (!_isOpen) return;
     _isOpen = false;
     if (_panelRoot != null)
     {
@@ -968,6 +1011,7 @@ public class RailUIPanel : MonoBehaviour
     {
       EventSystem.current.SetSelectedGameObject(null);
     }
+    GUIManager.BlockInput(false);
   }
 
   private void LaunchInteractiveStationMapPicker(
