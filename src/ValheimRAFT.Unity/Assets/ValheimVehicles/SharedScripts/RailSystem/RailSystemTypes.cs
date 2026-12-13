@@ -247,6 +247,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public string SubscribedNetworkId = "default";
     public long ZdoUserId;
     public uint ZdoId;
+    public RailPlatformSchedule Schedule = new();
   }
 
   public struct RailPose

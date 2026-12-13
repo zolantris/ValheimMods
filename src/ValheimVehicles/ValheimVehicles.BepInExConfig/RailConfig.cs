@@ -58,6 +58,25 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
   public static ConfigEntry<bool> ShowRailCarsOnMap = null!;
   public static ConfigEntry<float> UnloadedZoneSyncIntervalSeconds = null!;
 
+  // Scheduling
+  public static ConfigEntry<bool> EnableRailScheduling = null!;
+  public static ConfigEntry<float> ScheduleEvaluationIntervalSeconds = null!;
+  public static ConfigEntry<float> DefaultScheduleMinDwellSeconds = null!;
+  public static ConfigEntry<float> DefaultScheduleMaxDwellSeconds = null!;
+  public static ConfigEntry<float> ScheduleDispatchCooldownSeconds = null!;
+
+  public static RailScheduleConfig GetScheduleConfig()
+  {
+    return new RailScheduleConfig
+    {
+      EnableRailScheduling = EnableRailScheduling?.Value ?? true,
+      ScheduleEvaluationIntervalSeconds = ScheduleEvaluationIntervalSeconds?.Value ?? 1.0f,
+      DefaultMinDwellSeconds = DefaultScheduleMinDwellSeconds?.Value ?? 10f,
+      DefaultMaxDwellSeconds = DefaultScheduleMaxDwellSeconds?.Value ?? 120f,
+      DispatchCooldownSeconds = ScheduleDispatchCooldownSeconds?.Value ?? 5f
+    };
+  }
+
   public static RailFuelConfig GetFuelConfig()
   {
     return new RailFuelConfig
@@ -383,5 +402,54 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
         true,
         false,
         new AcceptableValueRange<float>(1f, 30f)));
+
+    EnableRailScheduling = config.BindUnique(
+      SectionKey,
+      "EnableRailScheduling",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "Enable automated time-based and logistics-based scheduling for Rail Platforms.",
+        true,
+        false));
+
+    ScheduleEvaluationIntervalSeconds = config.BindUnique(
+      SectionKey,
+      "ScheduleEvaluationIntervalSeconds",
+      1.0f,
+      ConfigHelpers.CreateConfigDescription(
+        "Interval (seconds) between server-side schedule condition evaluations.",
+        true,
+        false,
+        new AcceptableValueRange<float>(0.25f, 30f)));
+
+    DefaultScheduleMinDwellSeconds = config.BindUnique(
+      SectionKey,
+      "DefaultScheduleMinDwellSeconds",
+      10f,
+      ConfigHelpers.CreateConfigDescription(
+        "Default minimum dwell time (seconds) a scheduled rail platform stays docked before departing.",
+        true,
+        false,
+        new AcceptableValueRange<float>(0f, 600f)));
+
+    DefaultScheduleMaxDwellSeconds = config.BindUnique(
+      SectionKey,
+      "DefaultScheduleMaxDwellSeconds",
+      120f,
+      ConfigHelpers.CreateConfigDescription(
+        "Default maximum dwell timeout (seconds) before a scheduled rail platform departs (0 = no timeout).",
+        true,
+        false,
+        new AcceptableValueRange<float>(0f, 3600f)));
+
+    ScheduleDispatchCooldownSeconds = config.BindUnique(
+      SectionKey,
+      "ScheduleDispatchCooldownSeconds",
+      5f,
+      ConfigHelpers.CreateConfigDescription(
+        "Minimum cooldown (seconds) between automated schedule dispatch attempts for a rail platform.",
+        true,
+        false,
+        new AcceptableValueRange<float>(0f, 120f)));
   }
 }

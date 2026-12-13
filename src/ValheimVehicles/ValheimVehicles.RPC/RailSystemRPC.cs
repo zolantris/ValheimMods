@@ -39,6 +39,8 @@ public static class RailSystemRPC
   private static RPCEntity _requestAssignPoleLineRpc = null!;
   private static RPCEntity _requestUpdateStationDockOffsetRpc = null!;
   private static RPCEntity _requestRemoveCarRpc = null!;
+  private static RPCEntity _requestUpdateCarScheduleRpc = null!;
+  private static RPCEntity _requestSetCarScheduleEnabledRpc = null!;
 
   public static void RegisterAll()
   {
@@ -63,6 +65,8 @@ public static class RailSystemRPC
     _requestAssignPoleLineRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestAssignGuidePoleToLine), RPC_Rail_RequestAssignGuidePoleToLine);
     _requestUpdateStationDockOffsetRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestUpdateStationDockOffset), RPC_Rail_RequestUpdateStationDockOffset);
     _requestRemoveCarRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRemoveCar), RPC_Rail_RequestRemoveCar);
+    _requestUpdateCarScheduleRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestUpdateCarSchedule), RPC_Rail_RequestUpdateCarSchedule);
+    _requestSetCarScheduleEnabledRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestSetCarScheduleEnabled), RPC_Rail_RequestSetCarScheduleEnabled);
   }
 
   public static void BroadcastSnapshot(RailNetworkSnapshot snapshot, long targetPeer = ZRoutedRpc.Everybody)
@@ -512,11 +516,54 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_UpdateStationDockOffset(stationId, dockOffset);
   }
 
+  public static void RequestUpdateCarSchedule(string carId, RailPlatformSchedule schedule)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    if (string.IsNullOrWhiteSpace(carId) || schedule == null) return;
+    var json = RailJsonSerializer.Serialize(schedule);
+    var pkg = new ZPackage();
+    pkg.Write(carId);
+    pkg.Write(json);
+    _requestUpdateCarScheduleRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestSetCarScheduleEnabled(string carId, bool enabled)
+  {
+    if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    if (string.IsNullOrWhiteSpace(carId)) return;
+    var pkg = new ZPackage();
+    pkg.Write(carId);
+    pkg.Write(enabled);
+    _requestSetCarScheduleEnabledRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
   private static IEnumerator RPC_Rail_RequestRemoveCar(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
     pkg.SetPos(0);
     var carId = pkg.ReadString();
     RailNetworkController.EnsureInstance()?.Server_RemoveCar(carId);
+  }
+
+  private static IEnumerator RPC_Rail_RequestUpdateCarSchedule(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var carId = pkg.ReadString();
+    var json = pkg.ReadString();
+    var schedule = RailJsonSerializer.Deserialize<RailPlatformSchedule>(json);
+    if (schedule != null)
+    {
+      RailNetworkController.EnsureInstance()?.Server_UpdateCarSchedule(carId, schedule);
+    }
+  }
+
+  private static IEnumerator RPC_Rail_RequestSetCarScheduleEnabled(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var carId = pkg.ReadString();
+    var enabled = pkg.ReadBool();
+    RailNetworkController.EnsureInstance()?.Server_SetCarScheduleEnabled(carId, enabled);
   }
 }

@@ -103,10 +103,13 @@ public class RailNetworkController : MonoBehaviour
     _nextServerTick = now + ServerTickInterval;
 
     ApplyConfigToGraph();
+    EnsureLogisticsProviderWired();
     var ticks = ZNet.instance.GetTime().Ticks;
     var fuelConfig = RailConfig.GetFuelConfig();
+    var scheduleConfig = RailConfig.GetScheduleConfig();
     var defaultSpeed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
     var dwellSeconds = RailConfig.StationDwellSeconds?.Value ?? 5f;
+    var dayFraction = EnvMan.instance != null ? EnvMan.instance.GetDayFraction() : 0.5f;
 
     var changed = Simulation.ServerStep(
       ticks,
@@ -115,7 +118,11 @@ public class RailNetworkController : MonoBehaviour
       dwellSeconds,
       in fuelConfig,
       GetAvailablePowerNetworkEnergy,
-      ConsumePowerNetworkEnergy);
+      ConsumePowerNetworkEnergy,
+      scheduleConfig,
+      dayFraction,
+      GetAvailableOnboardCarEnergy,
+      ConsumeOnboardCarEnergy);
 
     if (changed || Simulation.IsDirty)
     {
@@ -396,6 +403,40 @@ public class RailNetworkController : MonoBehaviour
     if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
     var baseValue = RailConfig.BaseWoodItemFuelValue?.Value ?? 10f;
     if (RailPowerAndFuelModel.AddWoodFuel(car, itemPrefabName, count, baseValue) > 0f)
+    {
+      BroadcastAndNotify();
+    }
+  }
+
+  public void SetLogisticsQueryProvider(IRailLogisticsQueryProvider? provider)
+  {
+    Simulation.LogisticsProvider = provider ?? new StubRailLogisticsQueryProvider(false);
+  }
+
+  private void EnsureLogisticsProviderWired()
+  {
+    if (Simulation.LogisticsProvider is StubRailLogisticsQueryProvider &&
+        Logistics.LogisticsManager.Instance != null)
+    {
+      Simulation.LogisticsProvider = new LogisticsRailQueryAdapter(Simulation);
+    }
+  }
+
+  public void Server_UpdateCarSchedule(string carId, RailPlatformSchedule schedule)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    var ticks = ZNet.instance.GetTime().Ticks;
+    if (Simulation.UpdateCarSchedule(carId, schedule, ticks))
+    {
+      BroadcastAndNotify();
+    }
+  }
+
+  public void Server_SetCarScheduleEnabled(string carId, bool enabled)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    var ticks = ZNet.instance.GetTime().Ticks;
+    if (Simulation.SetCarScheduleEnabled(carId, enabled, ticks))
     {
       BroadcastAndNotify();
     }

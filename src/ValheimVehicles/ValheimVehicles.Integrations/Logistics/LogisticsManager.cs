@@ -41,6 +41,7 @@ public class LogisticsManager : MonoBehaviour
   public static LogisticsManager? Instance { get; private set; }
 
   public LogisticsPresetRepository Presets { get; } = new();
+  public IReadOnlyDictionary<string, LogisticsContainerSnapshot> LatestSnapshots => _snapshotScratch;
   public event Action? OnPresetsChanged;
 
   private readonly LogisticsSpatialGrid _spatialGrid = new(16f);

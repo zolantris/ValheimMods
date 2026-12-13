@@ -52,7 +52,10 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public RailNetworkGraph Graph { get; } = new();
     public IReadOnlyDictionary<string, RailCarState> Cars => _cars;
     public IReadOnlyDictionary<string, RailGuidePoleData> GuidePoles => _guidePoles;
+    public IRailLogisticsQueryProvider LogisticsProvider { get; set; } = new StubRailLogisticsQueryProvider(false);
     public bool IsDirty { get; set; }
+
+    private long _lastScheduleEvalTicks;
 
     public void Clear()
     {
@@ -807,6 +810,11 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var firstLeg = itinerary.Legs[0];
       RailMotionTimeline.StartLeg(car, firstLeg.LineId, firstLeg.Direction, firstLeg.ArcLength, speed, currentTicks, isAutoDispatch);
       _lastConsumedDistance[carId] = 0f;
+      if (!isAutoDispatch && car.Schedule != null && car.Schedule.Enabled)
+      {
+        car.Schedule.ManualOverridePaused = true;
+        car.Schedule.LastStatusReason = "Paused by manual dispatch";
+      }
       IsDirty = true;
       error = string.Empty;
       return true;
@@ -885,6 +893,51 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (car.Status != RailCarStatus.Moving) return false;
 
       RailMotionTimeline.PauseAtCurrentTime(car, currentTicks, RailCarStatus.Stopped);
+      if (car.Schedule != null && car.Schedule.Enabled)
+      {
+        car.Schedule.ManualOverridePaused = true;
+        car.Schedule.LastStatusReason = "Paused by manual stop";
+      }
+      IsDirty = true;
+      return true;
+    }
+
+    public bool UpdateCarSchedule(string carId, RailPlatformSchedule? schedule, long currentTicks = 0)
+    {
+      if (!TryGetCar(carId, out var car) || car == null) return false;
+
+      var next = schedule != null ? schedule.Clone() : new RailPlatformSchedule();
+      next.Normalize();
+      if (car.Status == RailCarStatus.Docked && next.DockedSinceTicks <= 0 && currentTicks > 0)
+      {
+        next.DockedSinceTicks = currentTicks;
+      }
+
+      car.Schedule = next;
+      IsDirty = true;
+      return true;
+    }
+
+    public bool SetCarScheduleEnabled(string carId, bool enabled, long currentTicks = 0)
+    {
+      if (!TryGetCar(carId, out var car) || car == null) return false;
+
+      car.Schedule ??= new RailPlatformSchedule();
+      car.Schedule.Enabled = enabled;
+      if (enabled)
+      {
+        car.Schedule.ManualOverridePaused = false;
+        car.Schedule.LastStatusReason = "Schedule active";
+        if (car.Status == RailCarStatus.Docked && currentTicks > 0)
+        {
+          car.Schedule.DockedSinceTicks = currentTicks;
+        }
+      }
+      else
+      {
+        car.Schedule.LastStatusReason = "Schedule disabled";
+      }
+
       IsDirty = true;
       return true;
     }
@@ -998,7 +1051,11 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       float dwellSeconds,
       in RailFuelConfig fuelConfig,
       Func<string, float>? getAvailableStationEnergy = null,
-      Action<string, float>? consumeStationEnergy = null)
+      Action<string, float>? consumeStationEnergy = null,
+      RailScheduleConfig? scheduleConfig = null,
+      float dayFraction = 0.5f,
+      Func<string, float>? getOnboardCarEnergy = null,
+      Action<string, float>? consumeOnboardCarEnergy = null)
     {
       var stateChanged = false;
 
@@ -1059,12 +1116,100 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         }
       }
 
+      if (scheduleConfig.HasValue)
+      {
+        var schedCfg = scheduleConfig.Value;
+        schedCfg.Sanitize();
+        if (schedCfg.EnableRailScheduling)
+        {
+          var intervalTicks = TimeSpan.FromSeconds(schedCfg.ScheduleEvaluationIntervalSeconds).Ticks;
+          if (_lastScheduleEvalTicks <= 0 || currentTicks - _lastScheduleEvalTicks >= intervalTicks)
+          {
+            _lastScheduleEvalTicks = currentTicks;
+            stateChanged |= EvaluateSchedules(
+              currentTicks,
+              defaultSpeed,
+              dwellSeconds,
+              in fuelConfig,
+              in schedCfg,
+              dayFraction,
+              getAvailableStationEnergy,
+              consumeStationEnergy,
+              getOnboardCarEnergy,
+              consumeOnboardCarEnergy);
+          }
+        }
+      }
+
       if (stateChanged)
       {
         IsDirty = true;
       }
 
       return stateChanged;
+    }
+
+    private bool EvaluateSchedules(
+      long currentTicks,
+      float defaultSpeed,
+      float dwellSeconds,
+      in RailFuelConfig fuelConfig,
+      in RailScheduleConfig scheduleConfig,
+      float dayFraction,
+      Func<string, float>? getAvailableStationEnergy,
+      Action<string, float>? consumeStationEnergy,
+      Func<string, float>? getOnboardCarEnergy,
+      Action<string, float>? consumeOnboardCarEnergy)
+    {
+      var anyDispatched = false;
+      foreach (var car in _cars.Values)
+      {
+        if (car.Status != RailCarStatus.Docked) continue;
+        if (_dwellUntilTicks.ContainsKey(car.CarId)) continue;
+        if (car.Schedule == null || !car.Schedule.Enabled) continue;
+
+        var result = RailScheduleEvaluator.EvaluateCar(
+          car,
+          currentTicks,
+          dayFraction,
+          in scheduleConfig,
+          LogisticsProvider);
+
+        car.Schedule.LastStatusReason = result.StatusReason;
+
+        if (!result.ShouldDispatch || string.IsNullOrEmpty(result.TargetStationId))
+        {
+          continue;
+        }
+
+        if (DispatchCarToStation(
+              car.CarId,
+              result.TargetStationId,
+              currentTicks,
+              isAutoDispatch: true,
+              defaultSpeed,
+              dwellSeconds,
+              in fuelConfig,
+              out _,
+              out var dispatchError,
+              getAvailableStationEnergy,
+              consumeStationEnergy,
+              getOnboardCarEnergy,
+              consumeOnboardCarEnergy))
+        {
+          car.Schedule.ActiveStopIndex = result.NextStopIndex;
+          car.Schedule.LastDispatchTicks = currentTicks;
+          car.Schedule.LastStatusReason = result.StatusReason;
+          anyDispatched = true;
+        }
+        else
+        {
+          car.Schedule.LastDispatchTicks = currentTicks;
+          car.Schedule.LastStatusReason = dispatchError;
+        }
+      }
+
+      return anyDispatched;
     }
 
     public IReadOnlyList<RailCarPassingSnapshot> BuildActivePassingSnapshots(long currentTicks)
@@ -1201,6 +1346,10 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       {
         car.ItineraryStationIds.Clear();
         car.CurrentLegIndex = 0;
+        if (car.Schedule != null)
+        {
+          car.Schedule.DockedSinceTicks = currentTicks;
+        }
       }
 
       return true;

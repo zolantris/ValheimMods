@@ -26,10 +26,29 @@ public class RailUIPanel : MonoBehaviour
     Pole
   }
 
+  private enum CarTab
+  {
+    Travel = 0,
+    Schedule = 1,
+    Options = 2
+  }
+
+  private enum PoleTab
+  {
+    AssignRailId = 0,
+    Info = 1
+  }
+
   private bool _isOpen;
   private bool _needsRebuild;
   private int _lastRenderedVersion = -1;
   private PanelMode _mode = PanelMode.Station;
+  private CarTab _activeCarTab = CarTab.Travel;
+  private PoleTab _activePoleTab = PoleTab.AssignRailId;
+  private string _scheduleItemInput = "Wood";
+  private int _scheduleThresholdInput = 10;
+  private float _scheduleDurationInput = 30f;
+  private RailScheduleConditionType _scheduleNewConditionType = RailScheduleConditionType.TimeElapsed;
   private string _activeStationId = string.Empty;
   private string _activeCarId = string.Empty;
   private string _activePoleId = string.Empty;
@@ -805,10 +824,28 @@ public class RailUIPanel : MonoBehaviour
       }
     }
 
-    CreateLabel(_contentRoot, $"Guide Pole: {pole.PoleId}", 16, TextAnchor.MiddleLeft, Color.white);
-    CreateLabel(_contentRoot, $"Position: ({pole.Position.x:F0}, {pole.Position.y:F0}, {pole.Position.z:F0})", 15, TextAnchor.MiddleLeft, Color.cyan);
-    CreateLabel(_contentRoot, $"Current Rail ID: {controller.Simulation.GetLineDisplayName(pole.AssignedLineId)}", 15, TextAnchor.MiddleLeft, Color.white);
+    var tabRow = CreateRow(_contentRoot);
+    RegisterFocusable(CreateTabButton(tabRow, "Assign Rail ID", _activePoleTab == PoleTab.AssignRailId, () =>
+    {
+      _activePoleTab = PoleTab.AssignRailId;
+      _needsRebuild = true;
+    }));
+    RegisterFocusable(CreateTabButton(tabRow, "Pole Info", _activePoleTab == PoleTab.Info, () =>
+    {
+      _activePoleTab = PoleTab.Info;
+      _needsRebuild = true;
+    }));
 
+    if (_activePoleTab == PoleTab.Info)
+    {
+      CreateLabel(_contentRoot, $"Guide Pole: {pole.PoleId}", 16, TextAnchor.MiddleLeft, Color.white);
+      CreateLabel(_contentRoot, $"Position: ({pole.Position.x:F0}, {pole.Position.y:F0}, {pole.Position.z:F0})", 15, TextAnchor.MiddleLeft, Color.cyan);
+      CreateLabel(_contentRoot, $"Current Rail ID: {controller.Simulation.GetLineDisplayName(pole.AssignedLineId)}", 15, TextAnchor.MiddleLeft, Color.white);
+      CreateLabel(_contentRoot, $"Network: {pole.RailNetworkId}", 15, TextAnchor.MiddleLeft, Color.white);
+      return;
+    }
+
+    CreateLabel(_contentRoot, $"Assigned Rail ID: {controller.Simulation.GetLineDisplayName(pole.AssignedLineId)}", 15, TextAnchor.MiddleLeft, Color.cyan);
     BuildRailIdTableWidget(controller, pole.Position, activePoleId: pole.PoleId, currentRailId: pole.AssignedLineId);
   }
 
@@ -974,53 +1011,82 @@ public class RailUIPanel : MonoBehaviour
       : $"Eitr: {car.OnboardEitr:F1}/{car.OnboardEitrCapacity:F0}";
     CreateLabel(_contentRoot, $"Wood Fuel: {car.LocalWoodFuel:F1}/{car.LocalWoodCapacity:F0}  |  {eitrDisplay}", 14, TextAnchor.MiddleLeft, Color.white);
 
-    // Persisted vehicle options
-    CreateLabel(_contentRoot, "Vehicle Options (Persisted):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
-
-    var damageToggle = CreateToggle(_contentRoot, "Disable Damage Colliders (Pass Through Safely)", car.DisableDamageColliders, val =>
+    // Tab bar for Rail Controller
+    var carTabRow = CreateRow(_contentRoot);
+    RegisterFocusable(CreateTabButton(carTabRow, "Travel", _activeCarTab == CarTab.Travel, () =>
     {
-      ApplyCarSettings(controller, car.CarId, car.HeightOffset, car.UseMinHeight, car.MinHeight, val);
-      SetStatus(val ? "Damage colliders disabled." : "Damage colliders enabled.");
-    });
-    RegisterFocusable(damageToggle);
-
-    var alignRow = CreateRow(_contentRoot);
-    CreateLabel(alignRow, $"Align To Line: {car.VerticalAlignMode}", 14);
-    foreach (var mode in new[] { RailVerticalAlignMode.Bottom, RailVerticalAlignMode.Center, RailVerticalAlignMode.Top })
+      _activeCarTab = CarTab.Travel;
+      _needsRebuild = true;
+    }));
+    RegisterFocusable(CreateTabButton(carTabRow, "Schedule", _activeCarTab == CarTab.Schedule, () =>
     {
-      var m = mode;
-      RegisterFocusable(CreateButton(alignRow, m.ToString(), () => ApplyCarAlignment(controller, car.CarId, car.YawSmoothingSeconds, (int)m), 72f));
+      _activeCarTab = CarTab.Schedule;
+      _needsRebuild = true;
+    }));
+    RegisterFocusable(CreateTabButton(carTabRow, "Options", _activeCarTab == CarTab.Options, () =>
+    {
+      _activeCarTab = CarTab.Options;
+      _needsRebuild = true;
+    }));
+
+    if (_activeCarTab == CarTab.Schedule)
+    {
+      BuildCarScheduleTab(controller, car);
+      return;
     }
 
-    var smoothRow = CreateRow(_contentRoot);
-    CreateLabel(smoothRow, $"Turn Smoothing: {car.YawSmoothingSeconds:F1}s", 14);
-    RegisterFocusable(CreateButton(smoothRow, "-0.25", () => ApplyCarAlignment(controller, car.CarId, car.YawSmoothingSeconds - 0.25f, (int)car.VerticalAlignMode), 60f));
-    RegisterFocusable(CreateButton(smoothRow, "+0.25", () => ApplyCarAlignment(controller, car.CarId, car.YawSmoothingSeconds + 0.25f, (int)car.VerticalAlignMode), 60f));
-
-    var heightRow = CreateRow(_contentRoot);
-    CreateLabel(heightRow, $"Height Offset: {car.HeightOffset:F1}m", 14);
-    RegisterFocusable(CreateButton(heightRow, "-5m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset - 5f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders), 52f));
-    RegisterFocusable(CreateButton(heightRow, "-1m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset - 1f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders), 52f));
-    RegisterFocusable(CreateButton(heightRow, "+1m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset + 1f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders), 52f));
-    RegisterFocusable(CreateButton(heightRow, "+5m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset + 5f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders), 52f));
-
-    var minHeightToggle = CreateToggle(_contentRoot, $"Use Minimum Height ({car.MinHeight:F1}m)", car.UseMinHeight, val =>
+    if (_activeCarTab == CarTab.Options)
     {
-      var initialMin = val && Player.m_localPlayer != null && Mathf.Approximately(car.MinHeight, 0f)
-        ? Mathf.Round(Player.m_localPlayer.transform.position.y)
-        : car.MinHeight;
-      ApplyCarSettings(controller, car.CarId, car.HeightOffset, val, initialMin, car.DisableDamageColliders);
-    });
-    RegisterFocusable(minHeightToggle);
+      // Persisted vehicle options
+      CreateLabel(_contentRoot, "Vehicle Options (Persisted):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
 
-    if (car.UseMinHeight)
-    {
-      var minRow = CreateRow(_contentRoot);
-      CreateLabel(minRow, $"Min Height: {car.MinHeight:F1}m", 14);
-      RegisterFocusable(CreateButton(minRow, "-5m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset, true, car.MinHeight - 5f, car.DisableDamageColliders), 52f));
-      RegisterFocusable(CreateButton(minRow, "-1m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset, true, car.MinHeight - 1f, car.DisableDamageColliders), 52f));
-      RegisterFocusable(CreateButton(minRow, "+1m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset, true, car.MinHeight + 1f, car.DisableDamageColliders), 52f));
-      RegisterFocusable(CreateButton(minRow, "+5m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset, true, car.MinHeight + 5f, car.DisableDamageColliders), 52f));
+      var damageToggle = CreateToggle(_contentRoot, "Disable Damage Colliders (Pass Through Safely)", car.DisableDamageColliders, val =>
+      {
+        ApplyCarSettings(controller, car.CarId, car.HeightOffset, car.UseMinHeight, car.MinHeight, val);
+        SetStatus(val ? "Damage colliders disabled." : "Damage colliders enabled.");
+      });
+      RegisterFocusable(damageToggle);
+
+      var alignRow = CreateRow(_contentRoot);
+      CreateLabel(alignRow, $"Align To Line: {car.VerticalAlignMode}", 14);
+      foreach (var mode in new[] { RailVerticalAlignMode.Bottom, RailVerticalAlignMode.Center, RailVerticalAlignMode.Top })
+      {
+        var m = mode;
+        RegisterFocusable(CreateButton(alignRow, m.ToString(), () => ApplyCarAlignment(controller, car.CarId, car.YawSmoothingSeconds, (int)m), 72f));
+      }
+
+      var smoothRow = CreateRow(_contentRoot);
+      CreateLabel(smoothRow, $"Turn Smoothing: {car.YawSmoothingSeconds:F1}s", 14);
+      RegisterFocusable(CreateButton(smoothRow, "-0.25", () => ApplyCarAlignment(controller, car.CarId, car.YawSmoothingSeconds - 0.25f, (int)car.VerticalAlignMode), 60f));
+      RegisterFocusable(CreateButton(smoothRow, "+0.25", () => ApplyCarAlignment(controller, car.CarId, car.YawSmoothingSeconds + 0.25f, (int)car.VerticalAlignMode), 60f));
+
+      var heightRow = CreateRow(_contentRoot);
+      CreateLabel(heightRow, $"Height Offset: {car.HeightOffset:F1}m", 14);
+      RegisterFocusable(CreateButton(heightRow, "-5m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset - 5f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders), 52f));
+      RegisterFocusable(CreateButton(heightRow, "-1m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset - 1f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders), 52f));
+      RegisterFocusable(CreateButton(heightRow, "+1m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset + 1f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders), 52f));
+      RegisterFocusable(CreateButton(heightRow, "+5m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset + 5f, car.UseMinHeight, car.MinHeight, car.DisableDamageColliders), 52f));
+
+      var minHeightToggle = CreateToggle(_contentRoot, $"Use Minimum Height ({car.MinHeight:F1}m)", car.UseMinHeight, val =>
+      {
+        var initialMin = val && Player.m_localPlayer != null && Mathf.Approximately(car.MinHeight, 0f)
+          ? Mathf.Round(Player.m_localPlayer.transform.position.y)
+          : car.MinHeight;
+        ApplyCarSettings(controller, car.CarId, car.HeightOffset, val, initialMin, car.DisableDamageColliders);
+      });
+      RegisterFocusable(minHeightToggle);
+
+      if (car.UseMinHeight)
+      {
+        var minRow = CreateRow(_contentRoot);
+        CreateLabel(minRow, $"Min Height: {car.MinHeight:F1}m", 14);
+        RegisterFocusable(CreateButton(minRow, "-5m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset, true, car.MinHeight - 5f, car.DisableDamageColliders), 52f));
+        RegisterFocusable(CreateButton(minRow, "-1m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset, true, car.MinHeight - 1f, car.DisableDamageColliders), 52f));
+        RegisterFocusable(CreateButton(minRow, "+1m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset, true, car.MinHeight + 1f, car.DisableDamageColliders), 52f));
+        RegisterFocusable(CreateButton(minRow, "+5m", () => ApplyCarSettings(controller, car.CarId, car.HeightOffset, true, car.MinHeight + 5f, car.DisableDamageColliders), 52f));
+      }
+
+      return;
     }
 
     if (!hasStation)
@@ -1133,6 +1199,169 @@ public class RailUIPanel : MonoBehaviour
     {
       CreateLabel(_contentRoot, "  (No reachable stations on this network)", 14);
     }
+  }
+
+  private void BuildCarScheduleTab(RailNetworkController controller, RailCarState car)
+  {
+    if (_contentRoot == null) return;
+    var schedule = car.Schedule ?? new RailPlatformSchedule();
+    var graph = controller.Simulation.Graph;
+
+    var statusColor = schedule.Enabled && !schedule.ManualOverridePaused
+      ? new Color(0.55f, 1f, 0.65f, 1f)
+      : Color.yellow;
+    var statusLabel = string.IsNullOrEmpty(schedule.LastStatusReason)
+      ? (schedule.Enabled ? "Active" : "Inactive")
+      : schedule.LastStatusReason;
+    CreateLabel(_contentRoot, $"Schedule Status: {statusLabel}", 15, TextAnchor.MiddleLeft, statusColor);
+
+    if (!controller.Simulation.LogisticsProvider.IsLogisticsAvailable)
+    {
+      CreateLabel(_contentRoot, "Note: Logistics system inactive — item conditions will hold until enabled.", 13, TextAnchor.MiddleLeft, new Color(0.85f, 0.85f, 0.6f, 1f));
+    }
+
+    var enableRow = CreateRow(_contentRoot);
+    var toggleLabel = schedule.Enabled && !schedule.ManualOverridePaused ? "Pause Schedule" : "Enable / Resume Schedule";
+    RegisterFocusable(CreateButton(enableRow, toggleLabel, () =>
+    {
+      var nextEnabled = !(schedule.Enabled && !schedule.ManualOverridePaused);
+      ApplyCarScheduleEnabled(controller, car.CarId, nextEnabled);
+      SetStatus(nextEnabled ? "Schedule enabled." : "Schedule paused.");
+    }));
+
+    var modeRow = CreateRow(_contentRoot);
+    CreateLabel(modeRow, $"Mode: {schedule.Mode}", 14);
+    RegisterFocusable(CreateButton(modeRow, "Timetable Loop", () =>
+    {
+      var updated = schedule.Clone();
+      updated.Mode = RailScheduleMode.TimetableLoop;
+      ApplyCarSchedule(controller, car.CarId, updated);
+    }, 130f));
+    RegisterFocusable(CreateButton(modeRow, "Demand Shuttle", () =>
+    {
+      var updated = schedule.Clone();
+      updated.Mode = RailScheduleMode.DemandShuttle;
+      ApplyCarSchedule(controller, car.CarId, updated);
+    }, 130f));
+
+    CreateLabel(_contentRoot, $"Stops ({schedule.Stops.Count}):", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+    for (var i = 0; i < schedule.Stops.Count; i++)
+    {
+      var idx = i;
+      var stop = schedule.Stops[idx];
+      var stName = graph.TryGetStation(stop.StationId, out var st) && st != null ? st.Name : stop.StationId;
+      var row = CreateRow(_contentRoot);
+      CreateLabel(row, $"{idx + 1}. {stName} (Dwell {stop.MinDwellSeconds:F0}s-{stop.MaxDwellSeconds:F0}s, {stop.Combinator}, {stop.Conditions.Count} cond)", 13);
+      RegisterFocusable(CreateButton(row, "+Cond", () =>
+      {
+        var updated = schedule.Clone();
+        updated.Stops[idx].Conditions.Add(new RailScheduleCondition
+        {
+          Type = _scheduleNewConditionType,
+          ItemPrefabName = _scheduleItemInput,
+          ThresholdCount = _scheduleThresholdInput,
+          DurationSeconds = _scheduleDurationInput
+        });
+        ApplyCarSchedule(controller, car.CarId, updated);
+      }, 64f));
+      RegisterFocusable(CreateButton(row, "AND/OR", () =>
+      {
+        var updated = schedule.Clone();
+        updated.Stops[idx].Combinator = updated.Stops[idx].Combinator == RailConditionCombinator.All
+          ? RailConditionCombinator.Any
+          : RailConditionCombinator.All;
+        ApplyCarSchedule(controller, car.CarId, updated);
+      }, 72f));
+      RegisterFocusable(CreateButton(row, "X", () =>
+      {
+        var updated = schedule.Clone();
+        updated.Stops.RemoveAt(idx);
+        ApplyCarSchedule(controller, car.CarId, updated);
+      }, 36f));
+
+      for (var c = 0; c < stop.Conditions.Count; c++)
+      {
+        var cIdx = c;
+        var cond = stop.Conditions[cIdx];
+        var cRow = CreateRow(_contentRoot);
+        var condDesc = cond.Type == RailScheduleConditionType.TimeElapsed
+          ? $"  • Time >= {cond.DurationSeconds:F0}s"
+          : cond.Type == RailScheduleConditionType.TimeOfDayWindow
+            ? $"  • Day {cond.DayFractionStart:F2}-{cond.DayFractionEnd:F2}"
+            : $"  • {cond.Type}: {(string.IsNullOrEmpty(cond.ItemPrefabName) ? "Any" : cond.ItemPrefabName)} >= {cond.ThresholdCount}";
+        CreateLabel(cRow, condDesc, 13, TextAnchor.MiddleLeft, new Color(0.85f, 0.92f, 1f, 1f));
+        RegisterFocusable(CreateButton(cRow, "Del", () =>
+        {
+          var updated = schedule.Clone();
+          updated.Stops[idx].Conditions.RemoveAt(cIdx);
+          ApplyCarSchedule(controller, car.CarId, updated);
+        }, 46f));
+      }
+    }
+
+    CreateLabel(_contentRoot, $"New Condition Template: {_scheduleNewConditionType}", 14, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+    var condTypeRow = CreateRow(_contentRoot);
+    RegisterFocusable(CreateButton(condTypeRow, "Time", () => { _scheduleNewConditionType = RailScheduleConditionType.TimeElapsed; _needsRebuild = true; }, 62f));
+    RegisterFocusable(CreateButton(condTypeRow, "Supply", () => { _scheduleNewConditionType = RailScheduleConditionType.StationSupplyAvailable; _needsRebuild = true; }, 70f));
+    RegisterFocusable(CreateButton(condTypeRow, "Demand", () => { _scheduleNewConditionType = RailScheduleConditionType.StationDemandActive; _needsRebuild = true; }, 74f));
+    RegisterFocusable(CreateButton(condTypeRow, "Cargo>=", () => { _scheduleNewConditionType = RailScheduleConditionType.OnboardCargoAtLeast; _needsRebuild = true; }, 74f));
+    RegisterFocusable(CreateButton(condTypeRow, "Empty", () => { _scheduleNewConditionType = RailScheduleConditionType.OnboardCargoEmpty; _needsRebuild = true; }, 64f));
+
+    CreateLabel(_contentRoot, "Add Station Stop:", 14, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+    foreach (var st in graph.Stations.Values)
+    {
+      if (!controller.Simulation.CanCarAccessStation(car, st.StationId)) continue;
+      var stId = st.StationId;
+      var stName = st.Name;
+      RegisterFocusable(CreateButton(_contentRoot, $"+ Add Stop: {stName}", () =>
+      {
+        var updated = schedule.Clone();
+        updated.Stops.Add(new RailScheduleStop
+        {
+          StationId = stId,
+          MinDwellSeconds = RailConfig.DefaultScheduleMinDwellSeconds?.Value ?? 10f,
+          MaxDwellSeconds = RailConfig.DefaultScheduleMaxDwellSeconds?.Value ?? 120f
+        });
+        ApplyCarSchedule(controller, car.CarId, updated);
+        SetStatus($"Added stop {stName}.");
+      }));
+    }
+  }
+
+  private static void ApplyCarSchedule(RailNetworkController controller, string carId, RailPlatformSchedule schedule)
+  {
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      controller.Server_UpdateCarSchedule(carId, schedule);
+    }
+    else
+    {
+      RailSystemRPC.RequestUpdateCarSchedule(carId, schedule);
+    }
+  }
+
+  private static void ApplyCarScheduleEnabled(RailNetworkController controller, string carId, bool enabled)
+  {
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      controller.Server_SetCarScheduleEnabled(carId, enabled);
+    }
+    else
+    {
+      RailSystemRPC.RequestSetCarScheduleEnabled(carId, enabled);
+    }
+  }
+
+  private static Button CreateTabButton(Transform parent, string label, bool isActive, Action onClick)
+  {
+    var display = isActive ? $"[ {label} ]" : label;
+    var btn = CreateButton(parent, display, onClick);
+    var img = btn.GetComponent<Image>();
+    if (img != null && isActive)
+    {
+      img.color = new Color(0.95f, 0.65f, 0.2f, 1f);
+    }
+    return btn;
   }
 
   private static void ApplyStationDockOffset(RailNetworkController controller, string stationId, Vector3 dockOffset)
