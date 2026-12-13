@@ -237,6 +237,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
     public bool IsAutoDispatch;
     public float CarBoundsHeight = 4f;
+    public float CarBoundsWidth = 4f;
+    public float CarBoundsLength = 6f;
 
     public float HeightOffset;
     public bool UseMinHeight;

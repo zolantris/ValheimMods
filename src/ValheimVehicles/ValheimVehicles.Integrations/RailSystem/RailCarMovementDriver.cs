@@ -178,12 +178,43 @@ public class RailCarMovementDriver : MonoBehaviour
 
   private static readonly List<RailCarMovementDriver> ActiveDrivers = new();
   private static readonly List<RailCarProximitySnapshot> ProximityScratch = new();
+  private VehiclePiecesController? _piecesController;
 
   private void OnEnable()
   {
     if (!ActiveDrivers.Contains(this))
     {
       ActiveDrivers.Add(this);
+    }
+    if (_piecesController == null)
+    {
+      _piecesController = GetComponentInChildren<VehiclePiecesController>();
+    }
+  }
+
+  private void SyncConvexHullBoundsToCar(RailCarState car, RailNetworkController controller)
+  {
+    if (_piecesController == null) _piecesController = GetComponentInChildren<VehiclePiecesController>();
+    if (_piecesController == null) return;
+
+    var bounds = _piecesController.GetVehicleBounds();
+    if (bounds.size.sqrMagnitude <= 0.01f) return;
+
+    var w = Mathf.Max(1f, bounds.size.x);
+    var h = Mathf.Max(1f, bounds.size.y);
+    var l = Mathf.Max(1f, bounds.size.z);
+
+    if (Mathf.Abs(car.CarBoundsWidth - w) > 0.05f ||
+        Mathf.Abs(car.CarBoundsHeight - h) > 0.05f ||
+        Mathf.Abs(car.CarBoundsLength - l) > 0.05f)
+    {
+      car.CarBoundsWidth = w;
+      car.CarBoundsHeight = h;
+      car.CarBoundsLength = l;
+      if (ZNet.instance != null && ZNet.instance.IsServer())
+      {
+        controller.Simulation.IsDirty = true;
+      }
     }
   }
 
@@ -206,6 +237,7 @@ public class RailCarMovementDriver : MonoBehaviour
     }
 
     ApplyDamageColliderState(car.DisableDamageColliders);
+    SyncConvexHullBoundsToCar(car, controller);
     SyncSettingsToZdoIfOwned(car);
 
     var currentTicks = ZNet.instance.GetTime().Ticks;

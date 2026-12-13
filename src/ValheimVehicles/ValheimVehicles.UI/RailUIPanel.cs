@@ -600,6 +600,7 @@ public class RailUIPanel : MonoBehaviour
         var carStationName = graph.TryGetStation(car.CurrentStationId, out var carSt) && carSt != null ? carSt.Name : car.CurrentStationId;
         var isHere = string.Equals(car.CurrentStationId, station.StationId, StringComparison.Ordinal);
 
+        var sizeText = $"Size: {car.CarBoundsWidth:F1}W x {car.CarBoundsHeight:F1}H x {car.CarBoundsLength:F1}Lm";
         var eitrText = car.OnboardStorageCapacity > 0f
           ? $"Eitr: {car.TotalAvailableEitr:F0}/{car.TotalEitrCapacity:F0} (Storage: {car.OnboardStorageEitr:F0}/{car.OnboardStorageCapacity:F0})"
           : $"Eitr: {car.OnboardEitr:F0}/{car.OnboardEitrCapacity:F0}";
@@ -616,7 +617,7 @@ public class RailUIPanel : MonoBehaviour
           var prefix = isHeadingHere
             ? $"• {car.Name} [Moving -> Here] — ETA: "
             : $"• {car.Name} [Moving -> {destName}] — ETA to Here: ";
-          var suffix = $" | {eitrText}";
+          var suffix = $" | {sizeText} | {eitrText}";
           var movingLabel = CreateLabel(_contentRoot, $"{prefix}{etaText}{suffix}", 14, TextAnchor.MiddleLeft, Color.cyan);
           _liveEtaBindings.Add(new LiveEtaBinding(movingLabel, car.CarId, station.StationId, prefix, suffix));
           continue;
@@ -624,11 +625,11 @@ public class RailUIPanel : MonoBehaviour
 
         if (isHere)
         {
-          CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — Here ({carStationName}) | {eitrText}", 14, TextAnchor.MiddleLeft, new Color(0.55f, 1f, 0.65f, 1f));
+          CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — Here ({carStationName}) | {sizeText} | {eitrText}", 14, TextAnchor.MiddleLeft, new Color(0.55f, 1f, 0.65f, 1f));
           continue;
         }
 
-        CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — At: {carStationName} | {eitrText}", 14, TextAnchor.MiddleLeft, Color.white);
+        CreateLabel(_contentRoot, $"• {car.Name} [{car.Status}] — At: {carStationName} | {sizeText} | {eitrText}", 14, TextAnchor.MiddleLeft, Color.white);
 
         if (!RailMotionTimeline.CanSummonCarToStation(car, station.StationId))
         {
@@ -691,7 +692,7 @@ public class RailUIPanel : MonoBehaviour
           ? $"At: {otherSt.Name}"
           : "Not docked";
         var row = CreateRow(_contentRoot);
-        CreateLabel(row, $"• {other.Name} [{other.Status}] — {loc} (Net: {other.SubscribedNetworkId})", 13, TextAnchor.MiddleLeft, new Color(0.85f, 0.85f, 0.9f, 1f));
+        CreateLabel(row, $"• {other.Name} [{other.Status}] — {loc} | Size: {other.CarBoundsWidth:F1}W x {other.CarBoundsHeight:F1}H x {other.CarBoundsLength:F1}Lm (Net: {other.SubscribedNetworkId})", 13, TextAnchor.MiddleLeft, new Color(0.85f, 0.85f, 0.9f, 1f));
         if (string.IsNullOrEmpty(other.CurrentStationId))
         {
           var carIdCopy = other.CarId;
