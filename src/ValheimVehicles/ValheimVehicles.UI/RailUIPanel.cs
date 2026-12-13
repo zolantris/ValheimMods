@@ -867,8 +867,13 @@ public class RailUIPanel : MonoBehaviour
       return;
     }
 
-    CreateLabel(_contentRoot, "Connected Routes:", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+    var routesHeaderRow = CreateRow(_contentRoot);
+    CreateLabel(routesHeaderRow, "Connected Routes:", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
     var stationRoutes = controller.Simulation.BuildStationRoutesTable(station.StationId);
+    RegisterFocusable(CreateButton(routesHeaderRow, "Pick Station on Map", () =>
+    {
+      LaunchInteractiveStationMapPicker(controller, station, stationRoutes);
+    }, 175f));
     var connectedTargetIds = new HashSet<string>(StringComparer.Ordinal);
     if (stationRoutes.Count == 0)
     {
@@ -935,6 +940,104 @@ public class RailUIPanel : MonoBehaviour
     if (!anyAvailable)
     {
       CreateLabel(_contentRoot, "  (No unconnected stations available)", 14);
+    }
+  }
+
+  private void SuspendPanelForMap()
+  {
+    _isOpen = false;
+    if (_panelRoot != null)
+    {
+      _panelRoot.SetActive(false);
+    }
+    if (EventSystem.current != null)
+    {
+      EventSystem.current.SetSelectedGameObject(null);
+    }
+    GUIManager.BlockInput(false);
+  }
+
+  private void LaunchInteractiveStationMapPicker(
+    RailNetworkController controller,
+    RailStationData station,
+    List<StationRouteTableEntry> stationRoutes)
+  {
+    var mapPins = RailMapPinController.Instance;
+    if (mapPins == null || Minimap.instance == null)
+    {
+      SetStatus("Error: World map is not available.");
+      return;
+    }
+
+    var stationIdCopy = station.StationId;
+    var existingLineByTarget = new Dictionary<string, string>(StringComparer.Ordinal);
+    for (var i = 0; i < stationRoutes.Count; i++)
+    {
+      var r = stationRoutes[i];
+      if (!existingLineByTarget.ContainsKey(r.OtherStationId))
+      {
+        existingLineByTarget[r.OtherStationId] = r.RailId;
+      }
+    }
+
+    SuspendPanelForMap();
+    var started = mapPins.BeginStationPickMode(
+      stationIdCopy,
+      station.Position,
+      pickedStationId =>
+      {
+        _activeStationId = stationIdCopy;
+        _activeStationTab = StationTab.Routes;
+        _mode = PanelMode.Station;
+        ShowPanel();
+        if (controller.Simulation.Graph.TryGetStation(stationIdCopy, out var currentStation) && currentStation != null)
+        {
+          existingLineByTarget.TryGetValue(pickedStationId, out var existingLineId);
+          OpenConnectionEditor(controller, currentStation, pickedStationId, existingLineId ?? string.Empty);
+          var pickedName = controller.Simulation.Graph.TryGetStation(pickedStationId, out var pickedSt) && pickedSt != null
+            ? pickedSt.Name
+            : pickedStationId;
+          SetStatus($"Selected '{pickedName}' from map.");
+        }
+      },
+      () =>
+      {
+        _activeStationId = stationIdCopy;
+        _activeStationTab = StationTab.Routes;
+        _mode = PanelMode.Station;
+        ShowPanel();
+        SetStatus("Map station selection cancelled.");
+      });
+
+    if (!started)
+    {
+      ShowPanel();
+      SetStatus("Error: Could not open world map.");
+    }
+  }
+
+  private void LaunchMapViewFromEditor(RailStationData station, Vector3 centerPoint)
+  {
+    var mapPins = RailMapPinController.Instance;
+    if (mapPins == null || Minimap.instance == null)
+    {
+      SetStatus("Error: World map is not available.");
+      return;
+    }
+
+    SuspendPanelForMap();
+    var started = mapPins.BeginMapViewMode(
+      station.StationId,
+      centerPoint,
+      () =>
+      {
+        ShowPanel();
+      });
+
+    if (!started)
+    {
+      ShowPanel();
+      SetStatus("Error: Could not open world map.");
     }
   }
 
@@ -1030,6 +1133,11 @@ public class RailUIPanel : MonoBehaviour
     var hdrRow = CreateRow(_contentRoot);
     var dist = Vector3.Distance(station.Position, targetStation.Position);
     CreateLabel(hdrRow, $"Connection Editor: {station.Name} <-> {targetStation.Name} ({dist:F0}m)", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);
+    RegisterFocusable(CreateButton(hdrRow, "View on Map", () =>
+    {
+      var midPoint = (station.Position + targetStation.Position) * 0.5f;
+      LaunchMapViewFromEditor(station, midPoint);
+    }, 115f));
     RegisterFocusable(CreateButton(hdrRow, "Back to Routes", () =>
     {
       _editingTargetStationId = string.Empty;

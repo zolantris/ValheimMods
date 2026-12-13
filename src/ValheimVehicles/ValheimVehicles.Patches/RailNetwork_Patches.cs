@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Integrations.RailSystem;
@@ -9,6 +10,7 @@ namespace ValheimVehicles.Patches;
 /// network snapshot per world, joining clients automatically request a full sync,
 /// and Rail Stations / Guide Poles ignore WearNTear damage when configured.
 /// </summary>
+[ExcludeFromCodeCoverage]
 public static class RailNetwork_Patches
 {
   [HarmonyPatch(typeof(ZNet), nameof(ZNet.Start))]
@@ -38,6 +40,19 @@ public static class RailNetwork_Patches
       return false;
     }
 
+    return true;
+  }
+
+  [HarmonyPatch(typeof(Minimap), nameof(Minimap.OnMapLeftClick))]
+  [HarmonyPrefix]
+  private static bool Minimap_OnMapLeftClick_RailStationPicker(Minimap __instance)
+  {
+    if (__instance == null) return true;
+    var mapPins = RailMapPinController.Instance;
+    if (mapPins != null && mapPins.TryHandleMapLeftClick(__instance))
+    {
+      return false;
+    }
     return true;
   }
 }

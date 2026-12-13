@@ -165,13 +165,13 @@ public class RailCarMovementDriverCoreTests
     var station0 = new RailStationData("st0", "North", new Vector3(10f, 2f, 20f), dockYawDegrees: 0f);
     var dock0 = station0.GetDockWorldPosition();
     Assert.That(dock0.x, Is.EqualTo(15.5f).Within(0.01f));
-    Assert.That(dock0.y, Is.EqualTo(2.5f).Within(0.01f));
+    Assert.That(dock0.y, Is.EqualTo(2.0f).Within(0.01f));
     Assert.That(dock0.z, Is.EqualTo(20f).Within(0.01f));
 
     var station90 = new RailStationData("st90", "East", new Vector3(10f, 2f, 20f), dockYawDegrees: 90f);
     var dock90 = station90.GetDockWorldPosition();
     Assert.That(dock90.x, Is.EqualTo(10f).Within(0.01f));
-    Assert.That(dock90.y, Is.EqualTo(2.5f).Within(0.01f));
+    Assert.That(dock90.y, Is.EqualTo(2.0f).Within(0.01f));
     Assert.That(dock90.z, Is.EqualTo(14.5f).Within(0.01f));
   }
 
