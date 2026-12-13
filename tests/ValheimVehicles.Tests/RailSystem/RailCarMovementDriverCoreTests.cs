@@ -184,4 +184,43 @@ public class RailCarMovementDriverCoreTests
   {
     Assert.That(RailCarMovementDriverCore.ComputeAlignOffset(mode, height), Is.EqualTo(expected).Within(0.001f));
   }
+
+  [TestCase(RailVerticalAlignMode.Bottom, 6f, -2.5f, 2.5f)]
+  [TestCase(RailVerticalAlignMode.Center, 6f, -2.5f, -0.5f)]
+  [TestCase(RailVerticalAlignMode.Top, 6f, -2.5f, -3.5f)]
+  [TestCase(RailVerticalAlignMode.Bottom, 4f, 1.0f, -1.0f)]
+  [TestCase(RailVerticalAlignMode.Bottom, 4f, float.NaN, 0f)]
+  [TestCase(RailVerticalAlignMode.Bottom, 4f, float.PositiveInfinity, 0f)]
+  public void ComputeAlignOffset_WithBoundsMinY_LiftsHullToPreventCollision(
+    RailVerticalAlignMode mode, float height, float minY, float expected)
+  {
+    Assert.That(RailCarMovementDriverCore.ComputeAlignOffset(mode, height, minY), Is.EqualTo(expected).Within(0.001f));
+  }
+
+  [Test]
+  public void TryStep_DockedCar_LiftsWhenHullExpandsBelowPivot()
+  {
+    var graph = new RailNetworkGraph();
+    var station = new RailStationData("stA", "Dock A", new Vector3(0f, 10f, 0f), dockYawDegrees: 0f);
+    graph.AddOrUpdateStation(station, out _);
+
+    var car = new RailCarState
+    {
+      CarId = "car-docked",
+      Status = RailCarStatus.Docked,
+      CurrentStationId = "stA",
+      CarBoundsHeight = 4f,
+      CarBoundsMinY = 0f
+    };
+
+    var driver = new RailCarMovementDriverCore();
+    Assert.That(driver.TryStep(car, graph, 0L, 0.02f, null, 40f, 6f, 90f, out var initialPose, alignMode: RailVerticalAlignMode.Bottom), Is.True);
+
+    // Hull expands 2.5m below the platform pivot
+    car.CarBoundsHeight = 6.5f;
+    car.CarBoundsMinY = -2.5f;
+    Assert.That(driver.TryStep(car, graph, 0L, 0.02f, null, 40f, 6f, 90f, out var liftedPose, alignMode: RailVerticalAlignMode.Bottom), Is.True);
+
+    Assert.That(liftedPose.Position.y - initialPose.Position.y, Is.EqualTo(2.5f).Within(0.001f));
+  }
 }

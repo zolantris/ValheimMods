@@ -88,6 +88,7 @@ public class RailUIPanel : MonoBehaviour
   private Text? _statusText;
   private readonly List<Selectable> _focusables = new();
   private readonly List<LiveEtaBinding> _liveEtaBindings = new();
+  private readonly Dictionary<string, string> _selectedSendTargetByCar = new(StringComparer.Ordinal);
   private float _nextEtaRefreshTime;
 
   private readonly struct LiveEtaBinding
@@ -665,12 +666,12 @@ public class RailUIPanel : MonoBehaviour
 
           if (destIds.Count > 0)
           {
-            var carIdCopy = car.CarId;
-            var carNameCopy = car.Name;
-            if (!_selectedSendTargetByCar.TryGetValue(carIdCopy, out var chosenDestId) || !destIds.Contains(chosenDestId))
+            var sendCarIdCopy = car.CarId;
+            var sendCarNameCopy = car.Name;
+            if (!_selectedSendTargetByCar.TryGetValue(sendCarIdCopy, out var chosenDestId) || !destIds.Contains(chosenDestId))
             {
               chosenDestId = destIds[0];
-              _selectedSendTargetByCar[carIdCopy] = chosenDestId;
+              _selectedSendTargetByCar[sendCarIdCopy] = chosenDestId;
             }
 
             var sendRow = CreateRow(_contentRoot);
@@ -679,31 +680,31 @@ public class RailUIPanel : MonoBehaviour
             {
               if (idx >= 0 && idx < destIds.Count)
               {
-                _selectedSendTargetByCar[carIdCopy] = destIds[idx];
+                _selectedSendTargetByCar[sendCarIdCopy] = destIds[idx];
               }
             }));
             RegisterFocusable(CreateButton(sendRow, "Send", () =>
             {
-              if (!_selectedSendTargetByCar.TryGetValue(carIdCopy, out var targetDestId) || string.IsNullOrEmpty(targetDestId))
+              if (!_selectedSendTargetByCar.TryGetValue(sendCarIdCopy, out var targetDestId) || string.IsNullOrEmpty(targetDestId))
               {
                 SetError("Select a destination station.");
                 return;
               }
               if (ZNet.instance != null && ZNet.instance.IsServer())
               {
-                if (!controller.Server_DispatchCar(carIdCopy, targetDestId, isAutoDispatch: false, out var err))
+                if (!controller.Server_DispatchCar(sendCarIdCopy, targetDestId, isAutoDispatch: false, out var err))
                 {
                   SetError(err);
                 }
                 else
                 {
-                  SetSaved($"dispatched={carNameCopy}, dest={targetDestId}");
+                  SetSaved($"dispatched={sendCarNameCopy}, dest={targetDestId}");
                 }
               }
               else
               {
-                RailSystemRPC.RequestDispatch(carIdCopy, targetDestId, isAutoDispatch: false);
-                SetSaved($"dispatched={carNameCopy}, dest={targetDestId}");
+                RailSystemRPC.RequestDispatch(sendCarIdCopy, targetDestId, isAutoDispatch: false);
+                SetSaved($"dispatched={sendCarNameCopy}, dest={targetDestId}");
               }
             }, 90f));
           }

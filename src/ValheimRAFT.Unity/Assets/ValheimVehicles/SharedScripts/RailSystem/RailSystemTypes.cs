@@ -239,6 +239,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public float CarBoundsHeight = 4f;
     public float CarBoundsWidth = 4f;
     public float CarBoundsLength = 6f;
+    public float CarBoundsMinY = 0f;
 
     public float HeightOffset;
     public bool UseMinHeight;

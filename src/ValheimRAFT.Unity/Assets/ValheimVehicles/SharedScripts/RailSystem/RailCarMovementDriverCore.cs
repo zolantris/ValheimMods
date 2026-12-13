@@ -77,7 +77,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         _currentYawDegrees = dockStation.DockYawDegrees;
         _hasInitializedYaw = true;
         var dockPos = dockStation.GetDockWorldPosition();
-        dockPos.y = ApplyHeightConstraints(dockPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight);
+        dockPos.y = ApplyHeightConstraints(dockPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight)
+          + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
         output = new RailDriverStepOutput
         {
           HasValidPose = true,
@@ -126,7 +127,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var fallbackYaw = _hasInitializedYaw ? _currentYawDegrees : stationA.DockYawDegrees;
       var pose = _spline.EvaluateAtDistance(progressDistance, 0f, fallbackYaw);
       var finalPos = pose.Position;
-      finalPos.y = ApplyHeightConstraints(finalPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight) + verticalOffset + ComputeAlignOffset(alignMode, car.CarBoundsHeight);
+      finalPos.y = ApplyHeightConstraints(finalPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight)
+        + verticalOffset
+        + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
 
       if (!_hasInitializedYaw || yawTurnSpeedDegreesPerSec <= 0f || deltaTime <= 0f)
       {
@@ -159,16 +162,19 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     }
 
     /// <summary>
-    /// Vertical shift so the car's bottom/center/top (pivot assumed at the bottom) sits on the guide line.
+    /// Vertical shift so the car's bottom/center/top sits on the guide line / dock.
+    /// Accounts for local-space hull bottom (<paramref name="boundsMinY"/>) so building
+    /// below the platform pivot lifts the vehicle to prevent collisions.
     /// </summary>
-    public static float ComputeAlignOffset(RailVerticalAlignMode mode, float boundsHeight)
+    public static float ComputeAlignOffset(RailVerticalAlignMode mode, float boundsHeight, float boundsMinY = 0f)
     {
       if (float.IsNaN(boundsHeight) || float.IsInfinity(boundsHeight) || boundsHeight <= 0f) return 0f;
+      var safeMinY = float.IsNaN(boundsMinY) || float.IsInfinity(boundsMinY) ? 0f : boundsMinY;
       switch (mode)
       {
-        case RailVerticalAlignMode.Center: return -boundsHeight * 0.5f;
-        case RailVerticalAlignMode.Top: return -boundsHeight;
-        default: return 0f;
+        case RailVerticalAlignMode.Center: return -(safeMinY + boundsHeight * 0.5f);
+        case RailVerticalAlignMode.Top: return -(safeMinY + boundsHeight);
+        default: return -safeMinY;
       }
     }
 

@@ -203,14 +203,17 @@ public class RailCarMovementDriver : MonoBehaviour
     var w = Mathf.Max(1f, bounds.size.x);
     var h = Mathf.Max(1f, bounds.size.y);
     var l = Mathf.Max(1f, bounds.size.z);
+    var minY = float.IsNaN(bounds.min.y) || float.IsInfinity(bounds.min.y) ? 0f : bounds.min.y;
 
     if (Mathf.Abs(car.CarBoundsWidth - w) > 0.05f ||
         Mathf.Abs(car.CarBoundsHeight - h) > 0.05f ||
-        Mathf.Abs(car.CarBoundsLength - l) > 0.05f)
+        Mathf.Abs(car.CarBoundsLength - l) > 0.05f ||
+        Mathf.Abs(car.CarBoundsMinY - minY) > 0.05f)
     {
       car.CarBoundsWidth = w;
       car.CarBoundsHeight = h;
       car.CarBoundsLength = l;
+      car.CarBoundsMinY = minY;
       if (ZNet.instance != null && ZNet.instance.IsServer())
       {
         controller.Simulation.IsDirty = true;
@@ -321,7 +324,7 @@ public class RailCarMovementDriver : MonoBehaviour
       RailCarMovementDriverCore.ComputeSafeKinematicStep(
         transform.position,
         transform.rotation,
-        output.Position,
+        targetPos,
         output.Rotation,
         maxKinematicSpeed,
         yawSpeed,
