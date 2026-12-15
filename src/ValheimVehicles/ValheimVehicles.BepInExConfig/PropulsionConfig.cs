@@ -98,6 +98,7 @@ public class PropulsionConfig : BepInExBaseConfig<PropulsionConfig>
   } = null!;
 
   public static ConfigEntry<VehiclePhysicsMode> DefaultPhysicsMode = null!;
+  public static ConfigEntry<int> CustomSailRenderQueue = null!;
 
   private const string GenericSectionName = "Propulsion";
   private const string PropulsionSpeedSection = "Propulsion";
@@ -120,8 +121,23 @@ public class PropulsionConfig : BepInExBaseConfig<PropulsionConfig>
     AllowSailCollisions = config.BindUnique<bool>(GenericSectionName, "AllowSailCollisions", false,
       ConfigHelpers.CreateConfigDescription(
         "Allow sails to have colliders which a player or other objects cannot passthrough.", true, false));
-    AllowSailCollisions.SettingChanged += (sender, args) => SailComponent.Config_AllowMeshCollision = AllowSailCollisions.Value;
+    AllowSailCollisions.SettingChanged += (sender, args) =>
+    {
+      SailComponent.Config_AllowMeshCollision = AllowSailCollisions.Value;
+      SailComponent.RefreshAllMeshColliders();
+    };
     SailComponent.Config_AllowMeshCollision = AllowSailCollisions.Value;
+
+    CustomSailRenderQueue = config.BindUnique(GenericSectionName, "CustomSailRenderQueue", 2450,
+      ConfigHelpers.CreateConfigDescription(
+        "Overrides the Unity material renderQueue for custom sails at runtime (e.g. 2000 = Geometry, 2450 = AlphaTest, 2500 = GeometryLast, 3000 = Transparent). Values above 2500 skip the opaque depth buffer and can cause water to render over sails.",
+        false, true, new AcceptableValueRange<int>(1000, 4000)));
+    CustomSailRenderQueue.SettingChanged += (sender, args) =>
+    {
+      SailComponent.RenderQueueLevel = CustomSailRenderQueue.Value;
+      SailComponent.RefreshAllMaterialRenderQueues();
+    };
+    SailComponent.RenderQueueLevel = CustomSailRenderQueue.Value;
 
     SailingMassPercentageFactor = config.BindUnique(GenericSectionName, "MassPercentage", 0.5f,
       ConfigHelpers.CreateConfigDescription(

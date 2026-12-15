@@ -14,6 +14,7 @@
   using ValheimVehicles.Helpers;
   using ValheimVehicles.Interfaces;
   using ValheimVehicles.Propulsion.Rudder;
+  using ValheimVehicles.Services;
   using ValheimVehicles.SharedScripts;
   using ValheimVehicles.Controllers;
   using Zolantris.Shared;
@@ -91,6 +92,31 @@
       return PlacedPiece(obj);
     }
 
+    [HarmonyPatch(typeof(Player), "Awake")]
+    [HarmonyPostfix]
+    public static void Player_Awake_AttachHammerListener(Player __instance)
+    {
+      if (__instance == null) return;
+      if (__instance.GetComponent<VehicleHammerInputListener>() == null)
+      {
+        __instance.gameObject.AddComponent<VehicleHammerInputListener>();
+      }
+    }
+
+    [HarmonyPatch(typeof(Hud), nameof(Hud.UpdateCrosshair))]
+    [HarmonyPostfix]
+    public static void Hud_UpdateCrosshair_WaterMeshPrompt(Hud __instance, Player player)
+    {
+      if (__instance == null || __instance.m_hoverName == null || player == null) return;
+      if (!string.IsNullOrEmpty(__instance.m_hoverName.text)) return;
+
+      var prompt = VehicleHammerInputListener.GetWaterMeshReticleHoverText(player);
+      if (!string.IsNullOrEmpty(prompt))
+      {
+        __instance.m_hoverName.text = prompt;
+      }
+    }
+
     [HarmonyPatch(typeof(Player), nameof(Player.TryPlacePiece))]
     [HarmonyTranspiler]
     public static IEnumerable<CodeInstruction> TryPlacePieceTranspiler(IEnumerable<CodeInstruction> instructions)
@@ -139,6 +165,19 @@
         var pieceController = PatchSharedData.PlayerLastRayPiece.GetComponentInParent<VehiclePiecesController>();
         if (pieceController != null)
         {
+          var ghostName = player.m_placementGhost.name;
+          if (global::ValheimVehicles.SharedScripts.RailSystem.RailPrefabNames.IsDisallowedOnVehicle(ghostName))
+          {
+            player.Message(
+              MessageHud.MessageType.Center,
+              Localization.instance.Localize("$valheim_vehicles_unable_to_place_on_vehicle_message"),
+              amount,
+              icon,
+              flash
+            );
+            return;
+          }
+
           var ghostPiece = player.m_placementGhost.GetComponent<Piece>();
           if (ghostPiece != null)
           {
@@ -148,8 +187,7 @@
             if (isBuildModeDisabled)
             {
               // Bypasses check for utility toggles or water floats
-              var ghostName = player.m_placementGhost.name;
-              if (!ghostName.StartsWith(PrefabNames.CustomWaterFloatation) && !ghostName.StartsWith(PrefabNames.BuildModeToggle))
+              if (!global::ValheimVehicles.Services.WaterZoneEditModeCore.ShouldBypassBuildModeRestriction(ghostName))
               {
                 // Push your vehicle custom localized center-screen warning string
                 player.Message(
@@ -179,7 +217,7 @@
 
       // BYPASS: If they are trying to place a build mode toggle or a water flotation device, don't lock it out
       var ghostName = __instance.m_placementGhost.name;
-      if (ghostName.StartsWith(PrefabNames.BuildModeToggle))
+      if (global::ValheimVehicles.Services.WaterZoneEditModeCore.ShouldBypassBuildModeRestriction(ghostName))
       {
         return; // let placing these prefabs happen as these are critical to toggling build mode and it would trap users.
       }
@@ -188,6 +226,13 @@
       var pieceController = PatchSharedData.PlayerLastRayPiece.GetComponentInParent<VehiclePiecesController>();
       if (pieceController != null)
       {
+        if (global::ValheimVehicles.SharedScripts.RailSystem.RailPrefabNames.IsDisallowedOnVehicle(ghostName))
+        {
+          __instance.m_placementStatus = Player.PlacementStatus.Invalid;
+          __instance.SetPlacementGhostValid(false);
+          return;
+        }
+
         // Safely extract the Piece settings belonging to the ghost prefab template
         var ghostPiece = __instance.m_placementGhost.GetComponent<Piece>();
         if (ghostPiece != null)
@@ -232,7 +277,7 @@
         {
           // BYPASS: Never block removing utility toggles or floatation items
           var pieceName = targetedPiece.gameObject.name;
-          if (pieceName.StartsWith(PrefabNames.CustomWaterFloatation) || pieceName.StartsWith(PrefabNames.BuildModeToggle))
+          if (global::ValheimVehicles.Services.WaterZoneEditModeCore.ShouldBypassBuildModeRestriction(pieceName))
           {
             return true; // Allow the removal to proceed normally
           }
@@ -350,6 +395,11 @@
       var pieceController = PatchSharedData.PlayerLastRayPiece.GetComponentInParent<IPieceController>();
       if (pieceController != null)
       {
+        if (gameObject.name.StartsWith(PrefabNames.WaterMaskEditModeToggle))
+        {
+          return gameObject;
+        }
+
         if (gameObject.name.StartsWith(PrefabNames.CustomWaterFloatation) || gameObject.name.StartsWith(PrefabNames.BuildModeToggle))
         {
           pieceController.AddTempUtilityPiece(gameObject);
@@ -848,7 +898,34 @@
         break;
       }
 
+      var noInWaterField = AccessTools.Field(typeof(Piece), nameof(Piece.m_noInWater));
+      var shouldBlockPlacementInWater = AccessTools.Method(
+        typeof(Player_Patch),
+        nameof(ShouldBlockPlacementInWater));
+
+      if (noInWaterField != null && shouldBlockPlacementInWater != null)
+      {
+        for (var i = 0; i < list.Count; i++)
+        {
+          if (list[i].LoadsField(noInWaterField))
+          {
+            list[i].opcode = OpCodes.Call;
+            list[i].operand = shouldBlockPlacementInWater;
+          }
+        }
+      }
+
       return list;
+    }
+
+    public static bool ShouldBlockPlacementInWater(Piece? piece)
+    {
+      if (piece == null) return false;
+      var mode = WaterConfig.UnderwaterAccessMode != null
+        ? WaterConfig.UnderwaterAccessMode.Value
+        : WaterConfig.UnderwaterAccessModeType.Disabled;
+      var isInWaterFreeZone = WaterZoneController.IsPointInWaterFreeZone(piece.transform.position);
+      return WaterZoneAccessCore.ShouldEnforceNoInWater(piece.m_noInWater, mode, isInWaterFreeZone);
     }
 
     [HarmonyPatch(typeof(Player), "GetControlledShip")]

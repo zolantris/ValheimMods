@@ -1,0 +1,366 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using NSubstitute;
+using NUnit.Framework;
+using ValheimVehicles.Serialization.Snapshots;
+using ValheimVehicles.UI.State;
+
+namespace ValheimVehicles.Tests;
+
+[TestFixture]
+public class VehicleSnapshotTests
+{
+  [Test]
+  public void SchemaContractGuard_DetectsBreakingChangesWithoutVersionBumpAndMigration()
+  {
+    // CI / Release Guard:
+    // If you add/remove/rename a serialized property on VehicleSnapshotDocument or VehicleSnapshotPiece,
+    // you MUST bump VehicleSnapshotSchema.CurrentVersion, register a migration in
+    // VehicleSnapshotMigrationRunner.CreateDefaultMigrations(), and update this expected contract.
+    Assert.That(VehicleSnapshotSchema.CurrentVersion, Is.EqualTo(2));
+
+    var docProps = typeof(VehicleSnapshotDocument)
+      .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+      .Select(p => $"{p.Name}:{p.PropertyType.Name}")
+      .OrderBy(s => s, StringComparer.Ordinal)
+      .ToArray();
+
+    var expectedDocProps = new[]
+    {
+      "CreatedAtUtc:String",
+      "ModVersion:String",
+      "Origin:VehicleSnapshotOrigin",
+      "Pieces:List`1",
+      "RequiredMods:List`1",
+      "SchemaVersion:Int32",
+      "VehicleName:String"
+    };
+    Assert.That(docProps, Is.EqualTo(expectedDocProps),
+      "Breaking schema change detected on VehicleSnapshotDocument! Bump VehicleSnapshotSchema.CurrentVersion and add a migration.");
+
+    var pieceProps = typeof(VehicleSnapshotPiece)
+      .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+      .Select(p => $"{p.Name}:{p.PropertyType.Name}")
+      .OrderBy(s => s, StringComparer.Ordinal)
+      .ToArray();
+
+    var expectedPieceProps = new[]
+    {
+      "PosX:Single",
+      "PosY:Single",
+      "PosZ:Single",
+      "PrefabId:Int32",
+      "PrefabName:String",
+      "RequiredModGuid:String",
+      "RequiredModName:String",
+      "RotW:Single",
+      "RotX:Single",
+      "RotY:Single",
+      "RotZ:Single"
+    };
+    Assert.That(pieceProps, Is.EqualTo(expectedPieceProps),
+      "Breaking schema change detected on VehicleSnapshotPiece! Bump VehicleSnapshotSchema.CurrentVersion and add a migration.");
+
+    // Verify a contiguous migration chain exists from v1 to CurrentVersion
+    var runner = new VehicleSnapshotMigrationRunner();
+    var pending = runner.GetPendingMigrations(1);
+    Assert.That(pending.Count, Is.EqualTo(VehicleSnapshotSchema.CurrentVersion - 1));
+    Assert.That(pending.Last().ToVersion, Is.EqualTo(VehicleSnapshotSchema.CurrentVersion));
+  }
+
+  [Test]
+  public void ValidateJson_ValidV2Document_Passes()
+  {
+    var doc = new VehicleSnapshotDocument
+    {
+      SchemaVersion = 2,
+      ModVersion = "3.0.0",
+      VehicleName = "Longship_Mk1",
+      CreatedAtUtc = "2026-01-01T00:00:00Z",
+      Origin = new VehicleSnapshotOrigin
+      {
+        Type = VehicleSnapshotOriginType.GitHub,
+        Source = "zolantris/ValheimMods",
+        PackName = "DefaultShips"
+      },
+      RequiredMods = new List<VehicleSnapshotModDependency>
+      {
+        new() { Guid = "zolantris.ValheimRAFT", Name = "ValheimRAFT", MinVersion = "3.0.0" }
+      },
+      Pieces = new List<VehicleSnapshotPiece>
+      {
+        new() { PrefabName = "wood_floor", PrefabId = 1, PosX = 1, PosY = 2, PosZ = 3, RotW = 1 }
+      }
+    };
+
+    var json = JsonConvert.SerializeObject(doc);
+    var result = VehicleSnapshotValidator.ValidateJson(json);
+
+    Assert.That(result.IsValid, Is.True);
+    Assert.That(result.NeedsMigration, Is.False);
+    Assert.That(result.DetectedSchemaVersion, Is.EqualTo(2));
+    Assert.That(result.Document, Is.Not.Null);
+    Assert.That(result.Document!.Origin.PackName, Is.EqualTo("DefaultShips"));
+    Assert.That(result.Document!.RequiredMods[0].MinVersion, Is.EqualTo("3.0.0"));
+  }
+
+  [Test]
+  public void ValidateJson_HandlesErrorsAndEdgeCases()
+  {
+    Assert.That(VehicleSnapshotValidator.ValidateJson(null).IsValid, Is.False);
+    Assert.That(VehicleSnapshotValidator.ValidateJson("{not valid json").IsValid, Is.False);
+    Assert.That(VehicleSnapshotValidator.ValidateJson("{\"SchemaVersion\":0,\"VehicleName\":\"A\",\"Pieces\":[]}").IsValid, Is.False);
+    Assert.That(VehicleSnapshotValidator.ValidateJson("{\"SchemaVersion\":999,\"VehicleName\":\"A\",\"Pieces\":[]}").IsValid, Is.False);
+
+    // Oversized JSON
+    var huge = "{\"VehicleName\":\"" + new string('a', VehicleSnapshotSchema.MaxJsonByteLength + 10) + "\"}";
+    Assert.That(VehicleSnapshotValidator.ValidateJson(huge).IsValid, Is.False);
+
+    // Legacy v1 triggers NeedsMigration warning
+    var v1Result = VehicleSnapshotValidator.ValidateJson("{\"VehicleName\":\"OldBoat\",\"Pieces\":[]}");
+    Assert.That(v1Result.IsValid, Is.True);
+    Assert.That(v1Result.NeedsMigration, Is.True);
+    Assert.That(v1Result.DetectedSchemaVersion, Is.EqualTo(1));
+
+    // Legacy v1 without VehicleName or Pieces uses fallbackVehicleName and assumes v1
+    var legacyMinimal = VehicleSnapshotValidator.ValidateJson("{}", "FallbackBoat");
+    Assert.That(legacyMinimal.IsValid, Is.True);
+    Assert.That(legacyMinimal.NeedsMigration, Is.True);
+    Assert.That(legacyMinimal.DetectedSchemaVersion, Is.EqualTo(1));
+    Assert.That(legacyMinimal.Document!.VehicleName, Is.EqualTo("FallbackBoat"));
+
+    // Deserialization failure (Pieces is wrong type)
+    var badDeser = VehicleSnapshotValidator.ValidateJson("{\"SchemaVersion\":2,\"VehicleName\":\"A\",\"Pieces\":\"not_an_array\"}");
+    Assert.That(badDeser.IsValid, Is.False);
+  }
+
+  [Test]
+  public void ValidateDocument_RejectsInvalidFieldsAndBounds()
+  {
+    Assert.That(VehicleSnapshotValidator.ValidateDocument(null).IsValid, Is.False);
+
+    var badVersion = new VehicleSnapshotDocument { SchemaVersion = 99, VehicleName = "A" };
+    Assert.That(VehicleSnapshotValidator.ValidateDocument(badVersion).IsValid, Is.False);
+
+    var legacyDoc = new VehicleSnapshotDocument { SchemaVersion = 1, VehicleName = "Legacy" };
+    var legacyRes = VehicleSnapshotValidator.ValidateDocument(legacyDoc);
+    Assert.That(legacyRes.IsValid, Is.True);
+    Assert.That(legacyRes.NeedsMigration, Is.True);
+
+    var badName = new VehicleSnapshotDocument { VehicleName = "../evil" };
+    Assert.That(VehicleSnapshotValidator.ValidateDocument(badName).IsValid, Is.False);
+
+    var emptyName = new VehicleSnapshotDocument { VehicleName = " " };
+    Assert.That(VehicleSnapshotValidator.ValidateDocument(emptyName).IsValid, Is.False);
+
+    var nullPieces = new VehicleSnapshotDocument { VehicleName = "A", Pieces = null! };
+    Assert.That(VehicleSnapshotValidator.ValidateDocument(nullPieces).IsValid, Is.False);
+
+    var tooMany = new VehicleSnapshotDocument
+    {
+      VehicleName = "Huge",
+      Pieces = Enumerable.Range(0, VehicleSnapshotSchema.MaxPieceCount + 1)
+        .Select(i => new VehicleSnapshotPiece { PrefabName = "p" })
+        .ToList()
+    };
+    Assert.That(VehicleSnapshotValidator.ValidateDocument(tooMany).IsValid, Is.False);
+
+    var badPieces = new VehicleSnapshotDocument
+    {
+      VehicleName = "BadPieces",
+      Pieces = new List<VehicleSnapshotPiece>
+      {
+        null!,
+        new() { PrefabName = "" },
+        new() { PrefabName = "p1", PosX = float.NaN },
+        new() { PrefabName = "p2", PosY = 99999f },
+        new() { PrefabName = "p3", RotW = float.PositiveInfinity }
+      }
+    };
+    var badPiecesRes = VehicleSnapshotValidator.ValidateDocument(badPieces);
+    Assert.That(badPiecesRes.IsValid, Is.False);
+    Assert.That(badPiecesRes.Errors.Count, Is.GreaterThanOrEqualTo(5));
+  }
+
+  [Test]
+  public void ModDependencyChecker_DetectsMissingDocumentAndPieceMods()
+  {
+    Assert.That(VehicleModDependencyChecker.FindMissingMods(null, null), Is.Empty);
+
+    var provider = Substitute.For<IInstalledModProvider>();
+    provider.IsModInstalled("installed.mod").Returns(true);
+    provider.IsModInstalled("missing.mod").Returns(false);
+    provider.IsModInstalled("piece.only.mod").Returns(false);
+
+    var doc = new VehicleSnapshotDocument
+    {
+      VehicleName = "ModdedShip",
+      RequiredMods = new List<VehicleSnapshotModDependency>
+      {
+        null!,
+        new() { Guid = "", Name = "Empty" },
+        new() { Guid = "installed.mod", Name = "Installed" },
+        new() { Guid = "missing.mod", Name = "Missing Mod" }
+      },
+      Pieces = new List<VehicleSnapshotPiece>
+      {
+        null!,
+        new() { PrefabName = "a", RequiredModGuid = "installed.mod" },
+        new() { PrefabName = "b", RequiredModGuid = "missing.mod", RequiredModName = "Missing Mod" },
+        new() { PrefabName = "c", RequiredModGuid = "piece.only.mod", RequiredModName = "" }
+      }
+    };
+
+    var missing = VehicleModDependencyChecker.FindMissingMods(doc, provider);
+    Assert.That(missing.Count, Is.EqualTo(2));
+    var m1 = missing.First(m => m.Guid == "missing.mod");
+    Assert.That(m1.Name, Is.EqualTo("Missing Mod"));
+    Assert.That(m1.AffectedPieceCount, Is.EqualTo(1));
+
+    var m2 = missing.First(m => m.Guid == "piece.only.mod");
+    Assert.That(m2.Name, Is.EqualTo("piece.only.mod"));
+    Assert.That(m2.AffectedPieceCount, Is.EqualTo(1));
+  }
+
+  [Test]
+  public void MigrationRunner_MigratesV1ToV2_AndCreatesBackupOnDisk()
+  {
+    var runner = new VehicleSnapshotMigrationRunner();
+    Assert.Throws<ArgumentNullException>(() => new V1ToV2SnapshotMigration().Migrate(null!));
+
+    Assert.That(runner.MigrateJson(null).Success, Is.False);
+    Assert.That(runner.MigrateJson("{bad").Success, Is.False);
+    Assert.That(runner.MigrateJson("{\"SchemaVersion\":99,\"VehicleName\":\"A\",\"Pieces\":[]}").Success, Is.False);
+    Assert.That(runner.MigrateJson("{\"VehicleName\":\"../bad\",\"Pieces\":[]}").Success, Is.False);
+
+    // Missing migration step
+    var emptyRunner = new VehicleSnapshotMigrationRunner(Array.Empty<IVehicleSnapshotMigration>());
+    Assert.That(emptyRunner.GetPendingMigrations(1), Is.Empty);
+    Assert.That(emptyRunner.MigrateJson("{\"VehicleName\":\"Old\",\"Pieces\":[]}").Success, Is.False);
+
+    // Valid v1 -> v2 migration
+    var v1Json = "{\"ModVersion\":\"2.5.0\",\"VehicleName\":\"ClassicRaft\",\"Pieces\":[{\"PrefabName\":\"wood_floor\",\"PosX\":0,\"PosY\":0,\"PosZ\":0,\"RotW\":1}]}";
+    var res = runner.MigrateJson(v1Json);
+    Assert.That(res.Success, Is.True);
+    Assert.That(res.FromVersion, Is.EqualTo(1));
+    Assert.That(res.ToVersion, Is.EqualTo(2));
+    Assert.That(res.AppliedMigrations.Count, Is.EqualTo(1));
+    Assert.That(res.MigratedJson, Does.Contain("\"SchemaVersion\": 2"));
+
+    // File migration with backup
+    Assert.That(runner.MigrateFileWithBackup("nonexistent_file_12345.json").Success, Is.False);
+
+    var tempDir = Path.Combine(Path.GetTempPath(), $"vv_mig_test_{Guid.NewGuid():N}");
+    Directory.CreateDirectory(tempDir);
+    try
+    {
+      var filePath = Path.Combine(tempDir, "classic.json");
+      File.WriteAllText(filePath, v1Json);
+
+      var fileRes = runner.MigrateFileWithBackup(filePath);
+      Assert.That(fileRes.Success, Is.True);
+      Assert.That(fileRes.BackupFilePath, Is.Not.Null);
+      Assert.That(File.Exists(fileRes.BackupFilePath!), Is.True);
+      Assert.That(File.ReadAllText(fileRes.BackupFilePath!), Is.EqualTo(v1Json));
+      Assert.That(File.ReadAllText(filePath), Does.Contain("\"SchemaVersion\": 2"));
+
+      // Invalid file on disk fails cleanly
+      var badPath = Path.Combine(tempDir, "bad.json");
+      File.WriteAllText(badPath, "{invalid");
+      Assert.That(runner.MigrateFileWithBackup(badPath).Success, Is.False);
+    }
+    finally
+    {
+      Directory.Delete(tempDir, true);
+    }
+  }
+
+  [Test]
+  public void CatalogFilter_SearchesAndSortsByDateNameVersionAndPack()
+  {
+    Assert.That(VehicleSnapshotCatalogFilter.FilterAndSort(null, null, SnapshotSortField.Date, true), Is.Empty);
+
+    var entries = new List<VehicleSnapshotCatalogEntry>
+    {
+      new()
+      {
+        FilePath = "a.json",
+        VehicleName = "Zephyr",
+        PieceCount = 50,
+        OriginType = VehicleSnapshotOriginType.GitHub,
+        OriginSource = "zolantris/ValheimMods",
+        PackName = "Airships",
+        ModVersion = "3.1.0",
+        SchemaVersion = 2,
+        SavedAtUtc = new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc)
+      },
+      new()
+      {
+        FilePath = "b.json",
+        VehicleName = "Alpha",
+        PieceCount = 12,
+        OriginType = VehicleSnapshotOriginType.Local,
+        PackName = "Boats",
+        ModVersion = "2.9.0",
+        SchemaVersion = 1,
+        SavedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        MissingMods = new List<MissingModDependency> { new("m1", "Mod1", 2) }
+      }
+    };
+
+    Assert.That(entries[1].NeedsMigration, Is.True);
+    Assert.That(entries[1].HasMissingMods, Is.True);
+
+    var byNameAsc = VehicleSnapshotCatalogFilter.FilterAndSort(entries, null, SnapshotSortField.Name, true);
+    Assert.That(byNameAsc[0].VehicleName, Is.EqualTo("Alpha"));
+    var byNameDesc = VehicleSnapshotCatalogFilter.FilterAndSort(entries, null, SnapshotSortField.Name, false);
+    Assert.That(byNameDesc[0].VehicleName, Is.EqualTo("Zephyr"));
+
+    var byDateAsc = VehicleSnapshotCatalogFilter.FilterAndSort(entries, null, SnapshotSortField.Date, true);
+    Assert.That(byDateAsc[0].VehicleName, Is.EqualTo("Alpha"));
+    var byDateDesc = VehicleSnapshotCatalogFilter.FilterAndSort(entries, null, SnapshotSortField.Date, false);
+    Assert.That(byDateDesc[0].VehicleName, Is.EqualTo("Zephyr"));
+
+    var byVerAsc = VehicleSnapshotCatalogFilter.FilterAndSort(entries, null, SnapshotSortField.Version, true);
+    Assert.That(byVerAsc[0].SchemaVersion, Is.EqualTo(1));
+    var byVerDesc = VehicleSnapshotCatalogFilter.FilterAndSort(entries, null, SnapshotSortField.Version, false);
+    Assert.That(byVerDesc[0].SchemaVersion, Is.EqualTo(2));
+
+    var byPackAsc = VehicleSnapshotCatalogFilter.FilterAndSort(entries, null, SnapshotSortField.Pack, true);
+    Assert.That(byPackAsc[0].PackName, Is.EqualTo("Airships"));
+    var byPackDesc = VehicleSnapshotCatalogFilter.FilterAndSort(entries, null, SnapshotSortField.Pack, false);
+    Assert.That(byPackDesc[0].PackName, Is.EqualTo("Boats"));
+
+    var searched = VehicleSnapshotCatalogFilter.FilterAndSort(entries, "github", SnapshotSortField.Name, true);
+    Assert.That(searched.Count, Is.EqualTo(1));
+    Assert.That(searched[0].VehicleName, Is.EqualTo("Zephyr"));
+
+    // RenameSnapshotFile tests
+    Assert.That(VehicleSnapshotCatalogFilter.RenameSnapshotFile("missing.json", "New", out _, out _), Is.False);
+    var tmpDir = Path.Combine(Path.GetTempPath(), $"vv_ren_{Guid.NewGuid():N}");
+    Directory.CreateDirectory(tmpDir);
+    try
+    {
+      var p1 = Path.Combine(tmpDir, "old.json");
+      var p2 = Path.Combine(tmpDir, "existing.json");
+      File.WriteAllText(p1, "{}");
+      File.WriteAllText(p2, "{}");
+
+      Assert.That(VehicleSnapshotCatalogFilter.RenameSnapshotFile(p1, "../bad", out _, out _), Is.False);
+      Assert.That(VehicleSnapshotCatalogFilter.RenameSnapshotFile(p1, "existing", out _, out _), Is.False);
+      Assert.That(VehicleSnapshotCatalogFilter.RenameSnapshotFile(p1, "old.json", out _, out _), Is.True);
+      Assert.That(VehicleSnapshotCatalogFilter.RenameSnapshotFile(p1, "renamed.json", out var newPath, out _), Is.True);
+      Assert.That(File.Exists(newPath), Is.True);
+      Assert.That(File.Exists(p1), Is.False);
+    }
+    finally
+    {
+      Directory.Delete(tmpDir, true);
+    }
+  }
+}

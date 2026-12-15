@@ -21,6 +21,7 @@
   using ValheimVehicles.Shared.Constants;
   using ValheimVehicles.SharedScripts;
   using ValheimVehicles.Serialization;
+  using ZdoWatcher;
   using Zolantris.Shared;
   // Assume you want the shared scripts style.
   using Object = UnityEngine.Object;
@@ -51,6 +52,7 @@
     [Serializable]
     public class StoredVehicleData
     {
+      public int SchemaVersion = global::ValheimVehicles.Serialization.Snapshots.VehicleSnapshotSchema.CurrentVersion;
       public string ModVersion;
       public string VehicleName;
       public VehicleSettings Settings;
@@ -77,6 +79,7 @@
       public int? PersistentId;
       public StoredSwivelCustomConfig? SwivelConfigData;
       public StoredSailData? SailData; // Optional component data
+      public StoredRopeData? RopeData; // Optional rope anchor connections
     }
 
     private static string GetVehicleFilePath(string vehicleName)
@@ -214,10 +217,22 @@
         storedPieceData.SwivelConfigData = swivel.Config.SerializeToJson();
         storedPieceData.PersistentId = swivel.GetPersistentId();
       }
-      var swivelParentId = netView.GetZDO().GetInt(VehicleZdoVars.SwivelParentId);
+      var pieceZdo = netView.GetZDO();
+      var swivelParentId = pieceZdo.GetInt(VehicleZdoVars.SwivelParentId);
       if (swivelParentId != 0)
       {
         storedPieceData.PrefabSwivelParentId = swivelParentId;
+      }
+
+      var ropeAnchor = piecePrefabInstance.GetComponent<RopeAnchorComponent>();
+      if (ropeAnchor != null)
+      {
+        storedPieceData.RopeData = StoredRopeDataExtensions.FromTargets(ropeAnchor.GetRopeTargets());
+      }
+
+      if (!storedPieceData.PersistentId.HasValue && ZdoWatchController.GetPersistentID(pieceZdo, out var persistentId))
+      {
+        storedPieceData.PersistentId = persistentId;
       }
     }
 
@@ -406,6 +421,9 @@
 
       // old persistentId to new swivelPiece.
       var instantiatedSwivelPieces = new Dictionary<int, SwivelComponentBridge>();
+      // old persistentId to new persistentId for remapping intra-vehicle references (e.g. ropes).
+      var oldToNewPersistentIdMap = new Dictionary<int, int>();
+      var pendingRopeAnchors = new List<(RopeAnchorComponent Anchor, StoredRopeData RopeData)>();
 
       foreach (var pieceWithSwivelParent in piecesWithSwivelParents)
       {
@@ -473,6 +491,27 @@
           if (netView != null)
           {
             netView.ClaimOwnership();
+
+            var zdo = netView.GetZDO();
+            if (zdo != null && vehicleDataPiece.PersistentId.HasValue && vehicleDataPiece.PersistentId.Value != 0)
+            {
+              var newPersistentId = ZdoWatchController.Instance.GetOrCreatePersistentID(zdo);
+              if (newPersistentId != 0)
+              {
+                oldToNewPersistentIdMap[vehicleDataPiece.PersistentId.Value] = newPersistentId;
+              }
+            }
+          }
+
+          if (vehicleDataPiece.RopeData != null &&
+              vehicleDataPiece.RopeData.Connections != null &&
+              vehicleDataPiece.RopeData.Connections.Count > 0)
+          {
+            var ropeAnchor = piecePrefabInstance.GetComponent<RopeAnchorComponent>();
+            if (ropeAnchor != null)
+            {
+              pendingRopeAnchors.Add((ropeAnchor, vehicleDataPiece.RopeData));
+            }
           }
 
           // all custom checks done here.
@@ -497,6 +536,15 @@
         catch (Exception e)
         {
           LoggerProvider.LogError($"Failed to add piece {piecePrefab.name} to vehicle {vehiclePrefabInstance.name} \n {e}");
+        }
+      }
+
+      foreach (var (ropeAnchor, ropeData) in pendingRopeAnchors)
+      {
+        var remappedTargets = StoredRopeDataExtensions.RemapTargets(ropeData, oldToNewPersistentIdMap);
+        if (remappedTargets.Count > 0)
+        {
+          ropeAnchor.ApplyLoadedRopes(remappedTargets);
         }
       }
 

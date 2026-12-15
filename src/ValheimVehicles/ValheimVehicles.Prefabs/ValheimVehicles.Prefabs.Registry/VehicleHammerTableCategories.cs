@@ -22,13 +22,15 @@ namespace ValheimVehicles.Prefabs.Registry
     public const string Power = "Power";
     public const string Structure = "Structure";
     public const string Hull = "Hull";
+    public const string Storage = "Storage";
+    public const string RailSystem = "RailSystem";
     public const string Deprecated = "Deprecated";
 
     /// <summary>
     /// Default order of canonical IDs (used to append any missing that user omitted).
     /// </summary>
     public static readonly List<string> AllVehicleHammerCategoriesFallbackNames =
-      new() { Tools, Hull, Structure, Power, Propulsion, Vehicles, Deprecated };
+      new() { Tools, Hull, Structure, Power, Propulsion, Vehicles, Storage, RailSystem, Deprecated };
 
     /// <summary>
     /// English canonical -> localization key ($key) mapping.
@@ -43,6 +45,8 @@ namespace ValheimVehicles.Prefabs.Registry
         { Power, "$valheim_vehicles_build_hammer_category_power" },
         { Propulsion, "$valheim_vehicles_build_hammer_category_propulsion" },
         { Vehicles, "$valheim_vehicles_build_hammer_category_vehicles" },
+        { Storage, "$valheim_vehicles_build_hammer_category_storage" },
+        { RailSystem, "$valheim_vehicles_build_hammer_category_railsystem" },
         { Deprecated, "$valheim_vehicles_build_hammer_category_deprecated" }
       };
 

@@ -1,0 +1,234 @@
+using NSubstitute;
+using NUnit.Framework;
+using ValheimVehicles.UI.State;
+
+namespace ValheimVehicles.Tests;
+
+[TestFixture]
+public class VehicleGuiStateTests
+{
+  [Test]
+  public void Open_WithoutTargetTab_RestoresLastActiveTab()
+  {
+    var state = new VehicleGuiState();
+    state.Open(VehicleGuiTab.Debugger, 42);
+    Assert.That(state.IsOpen, Is.True);
+    Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.Debugger));
+    Assert.That(state.BoundVehicleNetId, Is.EqualTo(42));
+
+    state.Close();
+    Assert.That(state.IsOpen, Is.False);
+    Assert.That(state.LastActiveTab, Is.EqualTo(VehicleGuiTab.Debugger));
+
+    state.Open();
+    Assert.That(state.IsOpen, Is.True);
+    Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.Debugger));
+    Assert.That(state.BoundVehicleNetId, Is.Null);
+  }
+
+  [Test]
+  public void Open_WithExplicitTargetTab_OverridesLastActiveTab()
+  {
+    var state = new VehicleGuiState();
+    state.SelectTab(VehicleGuiTab.ModInfo);
+    state.Open(VehicleGuiTab.LocalSettings, 7);
+
+    Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.LocalSettings));
+    Assert.That(state.LastActiveTab, Is.EqualTo(VehicleGuiTab.LocalSettings));
+    Assert.That(state.BoundVehicleNetId, Is.EqualTo(7));
+  }
+
+  [Test]
+  public void OpenAndClose_ClearTransientConfirmationAndStatus()
+  {
+    var state = new VehicleGuiState();
+    state.Open();
+    state.RequestConfirmation("delete_sails");
+    state.SetErrorStatus("No vehicle found");
+
+    Assert.That(state.PendingConfirmationAction, Is.EqualTo("delete_sails"));
+    Assert.That(state.StatusIsError, Is.True);
+    Assert.That(state.StatusMessage, Is.EqualTo("Error: No vehicle found"));
+
+    state.Close();
+    Assert.That(state.PendingConfirmationAction, Is.Null);
+    Assert.That(state.StatusMessage, Is.Empty);
+    Assert.That(state.StatusIsError, Is.False);
+  }
+
+  [Test]
+  public void SelectSubTabs_AndConfirmationLifecycle_WorkAsExpected()
+  {
+    var state = new VehicleGuiState();
+    var events = 0;
+    state.StateChanged += () => events++;
+
+    state.RequestConfirmation("delete_vehicle");
+    state.SelectSnapshotsSubTab(SnapshotsSubTab.Migrations);
+    Assert.That(state.ActiveSnapshotsSubTab, Is.EqualTo(SnapshotsSubTab.Migrations));
+    Assert.That(state.PendingConfirmationAction, Is.Null);
+
+    state.RequestConfirmation("  ");
+    Assert.That(state.PendingConfirmationAction, Is.Null);
+
+    state.RequestConfirmation("rebuild");
+    state.SelectModInfoSubTab(ModInfoSubTab.AdditionalInfo);
+    Assert.That(state.ActiveModInfoSubTab, Is.EqualTo(ModInfoSubTab.AdditionalInfo));
+    Assert.That(state.PendingConfirmationAction, Is.Null);
+
+    state.RequestConfirmation("x");
+    state.ClearConfirmation();
+    Assert.That(state.PendingConfirmationAction, Is.Null);
+    Assert.That(events, Is.GreaterThanOrEqualTo(6));
+  }
+
+  [Test]
+  public void StatusHelpers_FormatSavedAndErrorMessages()
+  {
+    var state = new VehicleGuiState();
+
+    state.SetSavedStatus();
+    Assert.That(state.StatusIsError, Is.False);
+    Assert.That(state.StatusMessage, Is.EqualTo("Saved"));
+
+    state.SetSavedStatus("tab=LocalSettings");
+    Assert.That(state.StatusIsError, Is.False);
+#if DEBUG
+    Assert.That(state.StatusMessage, Is.EqualTo("Saved (tab=LocalSettings)"));
+#else
+    Assert.That(state.StatusMessage, Is.EqualTo("Saved"));
+#endif
+
+    state.SetErrorStatus("Error: Already prefixed");
+    Assert.That(state.StatusIsError, Is.True);
+    Assert.That(state.StatusMessage, Is.EqualTo("Error: Already prefixed"));
+
+    state.SetErrorStatus("   ");
+    Assert.That(state.StatusIsError, Is.True);
+    Assert.That(state.StatusMessage, Is.EqualTo("Error: Unknown error"));
+  }
+
+  [Test]
+  public void VehicleAdminGate_EvaluatesAdminAndNonAdmin()
+  {
+    var adminProvider = Substitute.For<IAdminPermissionProvider>();
+    adminProvider.IsLocalPlayerAdmin().Returns(true);
+    var adminBadge = VehicleAdminGate.Evaluate(adminProvider);
+    Assert.That(adminBadge.IsAdmin, Is.True);
+    Assert.That(adminBadge.IsInteractable, Is.True);
+    Assert.That(adminBadge.BadgeText, Is.EqualTo("[Admin]"));
+
+    var nonAdminProvider = Substitute.For<IAdminPermissionProvider>();
+    nonAdminProvider.IsLocalPlayerAdmin().Returns(false);
+    var nonAdminBadge = VehicleAdminGate.Evaluate(nonAdminProvider);
+    Assert.That(nonAdminBadge.IsAdmin, Is.False);
+    Assert.That(nonAdminBadge.IsInteractable, Is.False);
+    Assert.That(nonAdminBadge.BadgeText, Is.EqualTo("[Admin Only]"));
+
+    var nullBadge = VehicleAdminGate.Evaluate(null);
+    Assert.That(nullBadge.IsAdmin, Is.False);
+    Assert.That(nullBadge.IsInteractable, Is.False);
+    Assert.That(nullBadge.BadgeText, Is.EqualTo("[Admin Only]"));
+  }
+
+  [Test]
+  public void CanCloseOnEscape_GuardsConsoleAndRequiresInteractionOrDelay()
+  {
+    var state = new VehicleGuiState();
+    Assert.That(state.AllowEscapeToClose, Is.False);
+    Assert.That(state.IsClientSettingsOpen, Is.False);
+
+    state.ToggleClientSettings();
+    Assert.That(state.IsClientSettingsOpen, Is.True);
+
+    Assert.That(state.CanCloseOnEscape(10f, false), Is.False);
+
+    state.Open(VehicleGuiTab.Debugger);
+    Assert.That(state.IsClientSettingsOpen, Is.False);
+    // Disabled by default even after 10s
+    Assert.That(state.CanCloseOnEscape(10f, false), Is.False);
+
+    state.AllowEscapeToClose = true;
+    Assert.That(state.CanCloseOnEscape(0f, true), Is.False);
+    Assert.That(state.CanCloseOnEscape(10f, true), Is.False);
+    Assert.That(state.CanCloseOnEscape(1f, false), Is.False);
+    Assert.That(state.CanCloseOnEscape(VehicleGuiState.EscapeCloseDelaySeconds, false), Is.True);
+
+    state.MarkInteracted();
+    Assert.That(state.HasUserInteracted, Is.True);
+    Assert.That(state.CanCloseOnEscape(0.1f, false), Is.True);
+    Assert.That(state.CanCloseOnEscape(0.1f, true), Is.False);
+
+    state.Close();
+    Assert.That(state.HasUserInteracted, Is.False);
+  }
+
+  [Test]
+  public void PanelResizeMath_ClampsAndHandlesNonFiniteInputs()
+  {
+    var min = new UnityEngine.Vector2(600f, 400f);
+    var max = new UnityEngine.Vector2(1600f, 950f);
+
+    // Dragging right (+100) and down (-80) grows width and height
+    var grown = PanelResizeMath.ComputeClampedSize(new UnityEngine.Vector2(900f, 600f), new UnityEngine.Vector2(100f, -80f), min, max);
+    Assert.That(grown.x, Is.EqualTo(1000f));
+    Assert.That(grown.y, Is.EqualTo(680f));
+
+    // Clamps to min and max
+    var clampedMin = PanelResizeMath.ComputeClampedSize(new UnityEngine.Vector2(900f, 600f), new UnityEngine.Vector2(-500f, 500f), min, max);
+    Assert.That(clampedMin, Is.EqualTo(min));
+
+    var clampedMax = PanelResizeMath.ComputeClampedSize(new UnityEngine.Vector2(900f, 600f), new UnityEngine.Vector2(1500f, -1500f), min, max);
+    Assert.That(clampedMax, Is.EqualTo(max));
+
+    // Non-finite inputs fall back safely
+    var safe = PanelResizeMath.ComputeClampedSize(
+      new UnityEngine.Vector2(float.NaN, float.PositiveInfinity),
+      new UnityEngine.Vector2(float.NaN, float.NegativeInfinity),
+      new UnityEngine.Vector2(float.NaN, float.NaN),
+      new UnityEngine.Vector2(float.NaN, float.NaN));
+    Assert.That(safe.x, Is.EqualTo(400f));
+    Assert.That(safe.y, Is.EqualTo(300f));
+
+    // ClampAnchoredPositionToParent refuses dragging any edge off-screen
+    var parent = new UnityEngine.Vector2(1920f, 1080f);
+    var panel = new UnityEngine.Vector2(1000f, 600f);
+    // maxOffsetX = (1920-1000)/2 - 8 = 452, maxOffsetY = (1080-600)/2 - 8 = 232
+    var clampedPos = PanelResizeMath.ClampAnchoredPositionToParent(new UnityEngine.Vector2(9999f, -9999f), panel, parent);
+    Assert.That(clampedPos.x, Is.EqualTo(452f));
+    Assert.That(clampedPos.y, Is.EqualTo(-232f));
+
+    var safePos = PanelResizeMath.ClampAnchoredPositionToParent(
+      new UnityEngine.Vector2(float.NaN, float.PositiveInfinity),
+      new UnityEngine.Vector2(-1f, float.NaN),
+      new UnityEngine.Vector2(0f, float.NaN),
+      -5f);
+    Assert.That(safePos, Is.EqualTo(UnityEngine.Vector2.zero));
+  }
+
+  [Test]
+  public void VehicleTargetResolver_ResolvesLookedAtOrOnboard_AndErrorsOnMultiple()
+  {
+    var none = VehicleTargetResolver.Resolve<string>(null, null);
+    Assert.That(none.Success, Is.False);
+    Assert.That(none.IsAmbiguous, Is.False);
+    Assert.That(none.ErrorMessage, Does.StartWith("Error:"));
+
+    var lookedAtOnly = VehicleTargetResolver.Resolve(new[] { "ShipA", null!, "ShipA" }, null);
+    Assert.That(lookedAtOnly.Success, Is.True);
+    Assert.That(lookedAtOnly.Target, Is.EqualTo("ShipA"));
+
+    var onboardOnly = VehicleTargetResolver.Resolve<string>(null, "ShipB");
+    Assert.That(onboardOnly.Success, Is.True);
+    Assert.That(onboardOnly.Target, Is.EqualTo("ShipB"));
+
+    var sameBoth = VehicleTargetResolver.Resolve(new[] { "ShipA" }, "ShipA");
+    Assert.That(sameBoth.Success, Is.True);
+    Assert.That(sameBoth.Target, Is.EqualTo("ShipA"));
+
+    var ambiguous = VehicleTargetResolver.Resolve(new[] { "ShipA" }, "ShipB");
+    Assert.That(ambiguous.Success, Is.False);
+    Assert.That(ambiguous.IsAmbiguous, Is.True);
+    Assert.That(ambiguous.ErrorMessage, Does.Contain("Multiple vehicles detected"));
+  }
+}

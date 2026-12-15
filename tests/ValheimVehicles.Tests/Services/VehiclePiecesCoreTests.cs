@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using ValheimVehicles.Controllers;
+using ValheimVehicles.Prefabs;
 using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
 
@@ -62,5 +64,63 @@ public class VehiclePiecesCoreTests
     Assert.That(VehiclePiecesCore.TryComputeCombinedBounds(boundsList, out var combined), Is.True);
     Assert.That(combined.min, Is.EqualTo(new Vector3(-3f, -1f, -1f)));
     Assert.That(combined.max, Is.EqualTo(new Vector3(5f, 3f, 1f)));
+  }
+
+  [Test]
+  public void GetEraserAreaSize_UsesAbsoluteScaleOrFallsBackToDefault()
+  {
+    Assert.That(VehiclePiecesCore.GetEraserAreaSize(new Vector3(4f, 6f, 8f)), Is.EqualTo(new Vector3(4f, 6f, 8f)));
+    Assert.That(VehiclePiecesCore.GetEraserAreaSize(new Vector3(-2f, -3f, -5f)), Is.EqualTo(new Vector3(2f, 3f, 5f)));
+    Assert.That(VehiclePiecesCore.GetEraserAreaSize(Vector3.zero), Is.EqualTo(Vector3.one * VehiclePiecesCore.DefaultEraserAreaSize));
+    Assert.That(
+      VehiclePiecesCore.GetEraserAreaSize(new Vector3(float.NaN, float.PositiveInfinity, float.NegativeInfinity)),
+      Is.EqualTo(Vector3.one * VehiclePiecesCore.DefaultEraserAreaSize));
+  }
+
+  [Test]
+  public void IsTargetOverlappingEraserArea_ChecksPointContainmentAndBoundsIntersection()
+  {
+    var eraserArea = new Bounds(Vector3.zero, new Vector3(4f, 4f, 4f));
+
+    // Point inside area, no bounds provided
+    Assert.That(VehiclePiecesCore.IsTargetOverlappingEraserArea(eraserArea, new Vector3(1f, 0f, -1f)), Is.True);
+
+    // Point outside area, no bounds provided
+    Assert.That(VehiclePiecesCore.IsTargetOverlappingEraserArea(eraserArea, new Vector3(10f, 0f, 0f)), Is.False);
+
+    // Point outside area, but target bounds overlap eraser area
+    var overlappingTarget = new Bounds(new Vector3(5f, 0f, 0f), new Vector3(8f, 2f, 2f));
+    Assert.That(
+      VehiclePiecesCore.IsTargetOverlappingEraserArea(eraserArea, new Vector3(5f, 0f, 0f), overlappingTarget),
+      Is.True);
+
+    // Point outside area and target bounds disjoint
+    var disjointTarget = new Bounds(new Vector3(20f, 0f, 0f), new Vector3(2f, 2f, 2f));
+    Assert.That(
+      VehiclePiecesCore.IsTargetOverlappingEraserArea(eraserArea, new Vector3(20f, 0f, 0f), disjointTarget),
+      Is.False);
+  }
+
+  [Test]
+  public void EraserPrefabMatchers_MatchSailAndWaterMaskErasersAndSpriteName()
+  {
+    Assert.That(VehicleChunkController.IsShipSailEraser(PrefabNames.ShipSailEraser), Is.True);
+    Assert.That(VehicleChunkController.IsShipSailEraser(PrefabNames.ShipSailEraser + "(Clone)"), Is.True);
+    Assert.That(VehicleChunkController.IsShipSailEraser(PrefabNames.ShipChunkBoundaryEraser), Is.False);
+    Assert.That(VehicleChunkController.IsShipSailEraser(""), Is.False);
+    Assert.That(VehicleChunkController.IsShipSailEraser(null!), Is.False);
+
+    Assert.That(VehicleChunkController.IsShipWaterMaskEraser(PrefabNames.ShipWaterMaskEraser), Is.True);
+    Assert.That(VehicleChunkController.IsShipWaterMaskEraser(PrefabNames.ShipWaterMaskEraser + "(Clone)"), Is.True);
+    Assert.That(VehicleChunkController.IsShipWaterMaskEraser(PrefabNames.ShipChunkBoundaryEraser), Is.False);
+    Assert.That(VehicleChunkController.IsShipWaterMaskEraser(""), Is.False);
+    Assert.That(VehicleChunkController.IsShipWaterMaskEraser(null!), Is.False);
+
+    Assert.That(SpriteNames.SailDeleteIcon, Is.EqualTo("remove_sails"));
+    Assert.That(SpriteNames.WaterOpacityBucketReset, Is.EqualTo("water_opacity_bucket_reset"));
+    Assert.That(SpriteNames.GetRamBladeName("top"), Is.EqualTo("ram_blade_top"));
+    Assert.That(SpriteNames.GetCustomMastName(PrefabNames.MastLevels.ONE), Is.EqualTo(PrefabNames.GetMastByLevelFromAssetBundle(PrefabNames.MastLevels.ONE)));
+    Assert.That(SpriteNames.GetRamStakeName("wood", 1), Is.EqualTo("ram_stake_wood_1x2"));
+    Assert.That(SpriteNames.GetRamStakeName("iron", 2), Is.EqualTo("ram_stake_iron_2x4"));
   }
 }

@@ -70,6 +70,12 @@ namespace ValheimVehicles.Shared.Constants
     public static string CustomMeshPrimitiveType =
       "ValheimVehicles_CustomMeshPrimitiveType";
 
+    public static string CustomMeshHullData =
+      "ValheimVehicles_CustomMeshHullData";
+
+    public static string CustomMeshWaterZoneMode =
+      "ValheimVehicles_CustomMeshWaterZoneMode";
+
     public static readonly int MBCultivatableParentIdHash =
       "MBCultivatableParentId".GetStableHashCode();
 

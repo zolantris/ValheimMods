@@ -14,35 +14,8 @@ public static class ValheimContainerTracker
   public static Action<Container>? OnContainerAddSubscriptions = null;
   public static Action<Container>? OnContainerRemoveSubscriptions = null;
 
-  /// <summary>
-  /// Pure predicate evaluating whether a container is a valid, networked world/vehicle
-  /// container rather than a non-networked or player-attached proxy container (e.g. backpack proxies).
-  /// </summary>
-  public static bool IsTrackableContainerState(
-    bool isContainerValid,
-    bool hasInventory,
-    bool hasValidZNetView,
-    bool isUnderPlayer)
-  {
-    return isContainerValid && hasInventory && hasValidZNetView && !isUnderPlayer;
-  }
-
-  /// <summary>
-  /// Returns true only for active world/vehicle containers with a valid ZNetView/ZDO
-  /// and not parented under a <see cref="Player"/>.
-  /// </summary>
-  public static bool IsTrackableContainer(Container? container)
-  {
-    if (container == null) return false;
-    var hasInventory = container.m_inventory != null || container.GetInventory() != null;
-    var hasValidZNetView = container.m_nview != null && container.m_nview.IsValid();
-    var isUnderPlayer = container.GetComponentInParent<Player>() != null;
-    return IsTrackableContainerState(true, hasInventory, hasValidZNetView, isUnderPlayer);
-  }
-
   public static void AddContainer(Container container)
   {
-    if (!IsTrackableContainer(container)) return;
     _activeContainers.Add(container);
     SanitizeContainers();
 
@@ -52,7 +25,6 @@ public static class ValheimContainerTracker
 
   public static void RemoveContainer(Container container)
   {
-    if (ReferenceEquals(container, null)) return;
     _activeContainers.Remove(container);
     SanitizeContainers();
 

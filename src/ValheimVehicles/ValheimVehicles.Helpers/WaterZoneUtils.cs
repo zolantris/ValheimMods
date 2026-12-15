@@ -9,6 +9,7 @@ using ValheimVehicles.Patches;
 using ValheimVehicles.Prefabs;
 using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
+using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
 using Zolantris.Shared;
 
@@ -293,10 +294,19 @@ public static class WaterZoneUtils
 
     var isOnboard =
       IsOnboard(character, out var waterZoneData);
+    var isWaterFreeZone =
+      WaterZoneController.IsCharacterInWaterFreeZone(character);
+
+    if (isWaterFreeZone && !isOnboard)
+    {
+      return UpdateDepthValues(character, 0f, liquidType, true);
+    }
+
     var liquidDepth =
       GetLiquidDepthFromBounds(waterZoneData?.OnboardController,
         character);
-    return UpdateDepthValues(character, liquidDepth, liquidType, isOnboard);
+    return UpdateDepthValues(character, liquidDepth, liquidType,
+      isOnboard || isWaterFreeZone);
   }
 
   public static bool UpdateDepthValues(Character character,
@@ -509,57 +519,56 @@ public static class WaterZoneUtils
     LiquidType type = LiquidType.Water)
   {
     if (WaterConfig.IsDisabled) return false;
-    if (WaterConfig.UnderwaterAccessMode.Value ==
-        WaterConfig.UnderwaterAccessModeType.Everywhere)
-    {
-      // we do not need to set liquid level to anything besides 0
-      // 2 is swim level, so higher allows for swimming in theory
-      // todo confirm this works
-      UpdateDepthValues(character, 0, LiquidType.Water);
-      return true;
-    }
 
-    if (WaterConfig.UnderwaterAccessMode.Value ==
-        WaterConfig.UnderwaterAccessModeType.DEBUG_WaterZoneOnly)
-    {
-      var isInWaterFreeZone =
-        WaterZoneController.IsCharacterInWaterFreeZone(character);
-      if (!isInWaterFreeZone) return false;
-      // setting to 0 depth for water free zone. Might be inaccurate for a partial underwater base...will fix in future
-      UpdateDepthValues(character, 0f, type);
-      return true;
-    }
+    var mode = WaterConfig.UnderwaterAccessMode.Value;
+    var isInWaterZone = WaterZoneController.IsInWaterFreeZone(character);
+    var isOnVehicle = false;
+    VehicleOnboardController? controller = null;
 
-    if (WaterConfig.UnderwaterAccessMode.Value ==
-        WaterConfig.UnderwaterAccessModeType.OnboardOnly)
+    if (mode == WaterConfig.UnderwaterAccessModeType.OnboardOnly ||
+        mode == WaterConfig.UnderwaterAccessModeType.OnboardOrWaterMask)
     {
-      var isOnVehicle =
-        VehicleOnboardController.GetCharacterVehicleMovementController(
-          character.GetZDOID(), out var controller);
-
-      // these apparently need to be manually set
-      if (!isOnVehicle || controller?.OnboardCollider?.bounds == null)
+      if (!isInWaterZone)
       {
+        isOnVehicle =
+          VehicleOnboardController.GetCharacterVehicleMovementController(
+            character.GetZDOID(), out controller) &&
+          controller?.OnboardCollider?.bounds != null;
+      }
+    }
+
+    var resolution =
+      WaterZoneAccessCore.ResolveDepthMode(mode, isOnVehicle, isInWaterZone);
+
+    switch (resolution)
+    {
+      case WaterDepthResolution.Disabled:
+        return false;
+
+      case WaterDepthResolution.WaterFreeEverywhere:
+        UpdateDepthValues(character, 0f, type, true);
+        return true;
+
+      case WaterDepthResolution.UseVanillaWater:
         UpdateDepthValues(character, level, LiquidType.Water, false);
         return true;
-      }
 
-      var liquidDepth =
-        GetLowestDepthFromVehicle(character, level,
-          controller);
+      case WaterDepthResolution.UseVehicleBounds:
+        var liquidDepth =
+          GetLowestDepthFromVehicle(character, level, controller!);
 
+        // TODO determine if need to update the water or if should leave alone in this block
+        if (Mathf.Approximately(liquidDepth, 0f))
+        {
+          return true;
+        }
 
-      // TODO determine if need to update the water or if should leave alone in this block
-      if (Mathf.Approximately(liquidDepth, 0f))
-      {
+        UpdateDepthValues(character, 0f, LiquidType.Water);
         return true;
-      }
 
-      UpdateDepthValues(character, 0f, LiquidType.Water);
-      return true;
+      default:
+        return false;
     }
-
-    return false;
   }
 
   public static Dictionary<ZDOID, WaterVolume> CharacterWaterVolumeRefs = [];

@@ -1,11 +1,11 @@
 ManifestFileVersion: 0
 UnityVersion: 6000.1.8f1
-CRC: 3738298360
+CRC: 3740981571
 Compression: LZMA
 Hashes:
   AssetFileHash:
     serializedVersion: 2
-    Hash: 6fc9f1f05791480e115c6a890d0480d8
+    Hash: 63af54d8b7e686ce2b37072e542ea384
   TypeTreeHash:
     serializedVersion: 2
     Hash: 00000000000000000000000000000000
@@ -206,6 +206,7 @@ SerializeReferenceClassIdentifiers:
 Assets:
 - Assets/ValheimVehicles/Prefabs/rudder_advanced_single_wood.prefab
 - Assets/ValheimVehicles/Prefabs/rudder_advanced_single_iron.prefab
+- Assets/ValheimVehicles/Prefabs/EitrStorageNetwork/storage-demand.prefab
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_rail_straight_iron.prefab
 - Assets/ValheimVehicles/Material/DoubleSidedTransparentStencilMask.mat
 - Assets/ValheimVehicles/Prefabs/hull_slab_wood_4x4.prefab
@@ -229,6 +230,7 @@ Assets:
 - Assets/ValheimVehicles/Prefabs/GUI/edit_texture_panel.prefab
 - Assets/ValheimVehicles/Prefabs/vehicle_land.prefab
 - Assets/ValheimVehicles/Material/wood_piece_valheim_2x4.mat
+- Assets/ValheimVehicles/Prefabs/hulls-v4/hull_floor_2x2_iron.prefab
 - Assets/ValheimVehicles/Prefabs/hull_rib_prow_sleek_2x2x8_left_wood.prefab
 - Assets/ValheimVehicles/Prefabs/shared_hull_slab_4x4_new.prefab
 - Assets/ValheimVehicles/Prefabs/hull_rib_corner_2x1x8_right_iron.prefab
@@ -236,6 +238,7 @@ Assets:
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_bow_tri_right_wood.prefab
 - Assets/ValheimVehicles/Material/glass_nautilus_green.mat
 - Assets/ValheimVehicles/Prefabs/mechanism_power_source_eitr.prefab
+- Assets/ValheimVehicles/Prefabs/hulls-v4/hull_wall_2x2_wood.prefab
 - Assets/ValheimVehicles/Material/wood_alt_piece_bg_masked.mat
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_seal_bow_left_iron.prefab
 - Assets/ValheimVehicles/Prefabs/hull_corner_floor_2x4_right_iron.prefab
@@ -252,6 +255,7 @@ Assets:
 - Assets/ValheimVehicles/Material/wood_piece_valheim_2x2.mat
 - Assets/ValheimVehicles/Prefabs/ram_stake_tier1_2x4.prefab
 - Assets/ValheimVehicles/Prefabs/cannon_turret.prefab
+- Assets/ValheimVehicles/Prefabs/hulls-v4/hull_wall_2x2_iron.prefab
 - Assets/ValheimVehicles/Prefabs/GUI/edit_texture_panel 1.prefab
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_rail_45deg_iron.prefab
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_seal_expander_right_wood.prefab
@@ -290,6 +294,7 @@ Assets:
 - Assets/ValheimVehicles/Prefabs/hull_rib_corner_2x2x4_left_wood.prefab
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_seal_expander_left_iron.prefab
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_rail_45deg_wood.prefab
+- Assets/ValheimVehicles/Prefabs/RailVehicle/RailThrusterLeft.prefab
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_rib_aft_right_wood.prefab
 - Assets/ValheimVehicles/Material/iron_metal_custom_single.mat
 - Assets/ValheimVehicles/Material/bronze_metal.mat
@@ -320,12 +325,16 @@ Assets:
 - Assets/ValheimVehicles/Material/wood_piece_valheim_4x4.mat
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_floor_keel_4x2_right_wood.prefab
 - Assets/ValheimVehicles/Prefabs/ram_stake_tier3_2x4.prefab
+- Assets/ValheimVehicles/Prefabs/pylon_tower.prefab
 - Assets/ValheimVehicles/Material/blackmetal.mat
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_bow_curved_right_iron.prefab
 - Assets/ValheimVehicles/Prefabs/vehicle_ship_pieces.prefab
 - Assets/ValheimVehicles/Prefabs/anchor_chain.prefab
+- Assets/ValheimVehicles/Prefabs/vehicle_rail.prefab
 - Assets/ValheimVehicles/Prefabs/telescope.prefab
+- Assets/ValheimVehicles/VFX/EitrTransferBeam/M_EitrTransferBeam.mat
 - Assets/ValheimVehicles/Prefabs/GUI/hud_anchor.prefab
+- Assets/ValheimVehicles/Prefabs/rail_station.prefab
 - Assets/ValheimVehicles/Prefabs/hull_corner_floor_2x4_left_wood.prefab
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_floor_4x4_wood.prefab
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_bow_curved_left_iron.prefab
@@ -343,6 +352,7 @@ Assets:
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_rail_connector_wood.prefab
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_rail_prow_corner_left_wood.prefab
 - Assets/ValheimVehicles/Material/iron_metal.mat
+- Assets/ValheimVehicles/Prefabs/rail_vehicle_controls.prefab
 - Assets/ValheimVehicles/Prefabs/ram_stake_tier3_1x2.prefab
 - Assets/ValheimVehicles/Prefabs/shared_tank_tread.prefab
 - Assets/ValheimVehicles/Prefabs/hull_rib_prow_cutter_2x2x8_right_iron.prefab
@@ -398,6 +408,8 @@ Assets:
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_rib_aft_left_iron.prefab
 - Assets/ValheimVehicles/Prefabs/rudder_advanced_double_iron.prefab
 - Assets/ValheimVehicles/Prefabs/cannon_fixed.prefab
+- Assets/ValheimVehicles/Prefabs/hulls-v4/hull_floor_2x2_wood.prefab
+- Assets/ValheimVehicles/VFX/EitrTransferBeam/S_EitrTransferBeam.shader
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_seal_bow_right_wood.prefab
 - Assets/ValheimVehicles/Texture/sail_hide_normal.png
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_seal_expander_right_iron.prefab
@@ -421,6 +433,7 @@ Assets:
 - Assets/ValheimVehicles/Material/WaterHeightMaterial.mat
 - Assets/ValheimVehicles/Prefabs/nautilus_glass.prefab
 - Assets/ValheimVehicles/Prefabs/hull_rib_2x2x2_iron.prefab
+- Assets/ValheimVehicles/Prefabs/RailVehicle/RailThrusterRight.prefab
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_rail_prow_corner_right_wood.prefab
 - Assets/ValheimVehicles/Material/wood_alt_piece_pole_horizontal.mat
 - Assets/ValheimVehicles/Prefabs/powder_barrel.prefab
@@ -430,6 +443,7 @@ Assets:
 - Assets/ValheimVehicles/Material/bronze_nautilus_metal Variant.mat
 - Assets/ValheimVehicles/Material/iron Variant.mat
 - Assets/ValheimVehicles/Prefabs/test/corner_windows_wide.prefab
+- Assets/ValheimVehicles/Shaders/UnderwaterShell.shader
 - Assets/ValheimVehicles/Material/StandardStencilCutout.shader
 - Assets/ValheimVehicles/Prefabs/anchor_full_wood_test_variant.prefab
 - Assets/ValheimVehicles/Prefabs/hull_rib_2x1x8_iron.prefab
@@ -458,14 +472,18 @@ Assets:
 - Assets/ValheimVehicles/Prefabs/anchor_chain_wheel.prefab
 - Assets/ValheimVehicles/ExternalAssets/Sounds/explosion-fx.mp3
 - Assets/ValheimVehicles/Prefabs/hulls-v4/hull_rail_straight_wood.prefab
+- Assets/ValheimVehicles/Prefabs/hulls-v4/hull_wall_4x4_iron.prefab
 - Assets/ValheimVehicles/Material/wood_alt_piece_pole_vert.mat
 - Assets/ValheimVehicles/Material/wood_alt_piece_bg_rib Variant.mat
 - Assets/ValheimVehicles/Prefabs/keel.prefab
+- Assets/ValheimVehicles/Prefabs/EitrStorageNetwork/storage-supply.prefab
 - Assets/ValheimVehicles/Prefabs/shared_nautilus.prefab
 - Assets/ValheimVehicles/Prefabs/GUI/ship_compass.prefab
+- Assets/ValheimVehicles/Prefabs/EitrStorageNetwork/storage-buffer.prefab
 - Assets/ValheimVehicles/Material/wood_alt_piece_bg_valheim_wood.mat
 - Assets/ValheimVehicles/Prefabs/hull_rib_corner_2x2x2_iron.prefab
 - Assets/ValheimVehicles/Material/wood_alt_piece_bg_rib_2x2.mat
+- Assets/ValheimVehicles/Prefabs/hulls-v4/hull_wall_4x4_wood.prefab
 - Assets/ValheimVehicles/Material/bronze_nautilus_metal_rib.mat
 - Assets/ValheimVehicles/Material/SailMat.mat
 - Assets/ValheimVehicles/Prefabs/anchor_base.prefab

@@ -1,0 +1,174 @@
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using UnityEngine;
+using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Prefabs;
+using ValheimVehicles.SharedScripts.RailSystem;
+
+namespace ValheimVehicles.Integrations.RailSystem;
+
+/// <summary>
+/// Renders Rail Stations (with station names), color-coded ordered route guide poles
+/// (with route title + pole order), unlinked poles, and live Rail Car icons on
+/// Valheim's Minimap/World Map.
+/// </summary>
+[ExcludeFromCodeCoverage]
+public class RailMapPinController : MonoBehaviour
+{
+  private readonly List<Minimap.PinData> _managedPins = new();
+  private readonly List<(Minimap.PinData Pin, float RotationDegrees)> _rotatedPins = new();
+  private readonly Dictionary<string, Sprite> _colorSprites = new();
+  private Sprite? _pylonSprite;
+  private Sprite? _stationSprite;
+  private float _nextRefresh;
+  private const float RefreshInterval = 2f;
+
+  private void OnEnable()
+  {
+    var controller = RailNetworkController.Instance;
+    if (controller != null) controller.OnNetworkChanged += MarkDirty;
+  }
+
+  private void OnDisable()
+  {
+    var controller = RailNetworkController.Instance;
+    if (controller != null) controller.OnNetworkChanged -= MarkDirty;
+    ClearPins();
+  }
+
+  private void MarkDirty()
+  {
+    _nextRefresh = 0f;
+  }
+
+  private void Update()
+  {
+    if (Minimap.instance == null || RailNetworkController.Instance == null) return;
+    if (Time.time < _nextRefresh) return;
+    _nextRefresh = Time.time + RefreshInterval;
+    RebuildPins();
+  }
+
+  private void LateUpdate()
+  {
+    if (_rotatedPins.Count == 0 || Minimap.instance == null) return;
+    for (var i = 0; i < _rotatedPins.Count; i++)
+    {
+      var entry = _rotatedPins[i];
+      if (entry.Pin != null && entry.Pin.m_iconElement != null)
+        entry.Pin.m_iconElement.rectTransform.localRotation = Quaternion.Euler(0f, 0f, entry.RotationDegrees);
+    }
+  }
+
+  public void RebuildPins()
+  {
+    ClearPins();
+    if (Minimap.instance == null) return;
+    var controller = RailNetworkController.Instance;
+    if (controller == null) return;
+
+    var graph = controller.Simulation.Graph;
+
+    // 1. Station pins (with station name underneath)
+    var stationSprite = GetStationMapSprite();
+    var stationPins = RailMapPinCore.BuildStationPins(graph);
+    for (var i = 0; i < stationPins.Count; i++)
+    {
+      var desc = stationPins[i];
+      var pin = Minimap.instance.AddPin(desc.Position, Minimap.PinType.Icon3, desc.Label, false, false);
+      if (pin != null)
+      {
+        if (stationSprite != null) pin.m_icon = stationSprite;
+        _managedPins.Add(pin);
+      }
+    }
+
+    // 2. Color-coded route guideway poles (with route title + 1-based pole order) + unlinked poles
+    if (RailConfig.ShowRoutesOnMap?.Value ?? true)
+    {
+      var pylonSprite = GetPylonMapSprite();
+      var polePins = RailMapPinCore.BuildRouteAndPolePins(graph, controller.Simulation.GuidePoles, true);
+      for (var i = 0; i < polePins.Count; i++)
+      {
+        var desc = polePins[i];
+        var sprite = pylonSprite != null ? pylonSprite : GetOrCreateColorDotSprite(desc.ColorHex);
+        var pin = Minimap.instance.AddPin(desc.Position, Minimap.PinType.Icon4, desc.Label, false, false);
+        if (pin != null)
+        {
+          if (sprite != null) pin.m_icon = sprite;
+          _managedPins.Add(pin);
+          if (pylonSprite != null) _rotatedPins.Add((pin, desc.RotationDegrees));
+        }
+      }
+    }
+
+    // 3. Live Rail Car pins
+    if ((RailConfig.ShowRailCarsOnMap?.Value ?? true) && ZNet.instance != null)
+    {
+      var ticks = ZNet.instance.GetTime().Ticks;
+      var evaluator = new RailCarMovementDriverCore();
+      foreach (var car in controller.Simulation.Cars.Values)
+        if (evaluator.TryStep(car, graph, ticks, 0f, null, 0f, 0f, 0f, out var pose) && pose.HasValidPose)
+        {
+          var pin = Minimap.instance.AddPin(pose.Position, Minimap.PinType.Icon4, $"Rail: {car.Name}", false, false);
+          if (pin != null) _managedPins.Add(pin);
+        }
+    }
+  }
+
+  private void ClearPins()
+  {
+    if (Minimap.instance != null && Minimap.instance.m_pins != null)
+      for (var i = 0; i < _managedPins.Count; i++)
+        if (Minimap.instance.m_pins.Contains(_managedPins[i]))
+          Minimap.instance.RemovePin(_managedPins[i]);
+
+    _managedPins.Clear();
+    _rotatedPins.Clear();
+  }
+
+  private Sprite? GetPylonMapSprite()
+  {
+    if (_pylonSprite != null) return _pylonSprite;
+    if (LoadValheimVehicleAssets.VehicleSprites != null)
+      _pylonSprite = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.PylonTowerMapIcon);
+    return _pylonSprite;
+  }
+
+  private Sprite? GetStationMapSprite()
+  {
+    if (_stationSprite != null) return _stationSprite;
+    if (LoadValheimVehicleAssets.VehicleSprites != null)
+      _stationSprite = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.RailStationMapIcon)
+                       ?? LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.RailStation);
+    return _stationSprite;
+  }
+
+  private Sprite? GetOrCreateColorDotSprite(string colorHex)
+  {
+    var key = string.IsNullOrEmpty(colorHex) ? RailMapPinCore.DefaultRouteColorHex : colorHex;
+    if (_colorSprites.TryGetValue(key, out var existing) && existing != null) return existing;
+
+    if (!ColorUtility.TryParseHtmlString(key, out var color)) color = Color.cyan;
+
+    const int size = 16;
+    var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+    var center = (size - 1) * 0.5f;
+    var radiusSq = size * 0.42f * (size * 0.42f);
+
+    for (var y = 0; y < size; y++)
+    for (var x = 0; x < size; x++)
+    {
+      var dx = x - center;
+      var dy = y - center;
+      var distSq = dx * dx + dy * dy;
+      tex.SetPixel(x, y, distSq <= radiusSq ? color : Color.clear);
+    }
+
+    tex.Apply();
+
+    var sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+    _colorSprites[key] = sprite;
+    return sprite;
+  }
+}

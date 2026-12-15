@@ -1,0 +1,1048 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using Jotunn.Managers;
+using Newtonsoft.Json;
+using UnityEngine;
+using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Components;
+using static ValheimVehicles.Controllers.VehicleStorageController;
+using ValheimVehicles.Helpers;
+using ValheimVehicles.Integrations;
+using ValheimVehicles.Integrations.Logistics;
+using ValheimVehicles.Integrations.RailSystem;
+using ValheimVehicles.Patches;
+using ValheimVehicles.Prefabs;
+using ValheimVehicles.RPC;
+using ValheimVehicles.Serialization;
+using ValheimVehicles.Shared.Constants;
+using ValheimVehicles.SharedScripts;
+using ValheimVehicles.SharedScripts.Fabrication;
+using ValheimVehicles.SharedScripts.RailSystem;
+using ZdoWatcher;
+using Zolantris.Shared;
+
+namespace ValheimVehicles.Controllers;
+
+/// <summary>
+/// Server-authoritative controller for Rail Station Vehicle Fabrication.
+/// Manages pinned blueprints, cached cost computation, resource/power validation,
+/// and phased animated vehicle construction with physics freeze and RopeAnchor restoration.
+/// </summary>
+[ExcludeFromCodeCoverage]
+public static class VehicleFabricationController
+{
+  public static readonly FabricationStateMachine StateMachine = new();
+  public static readonly FabricationBlueprintCache BlueprintCache = new(64);
+
+  private static readonly int BuildZoneOffsetZdoHash = "VV_Fab_BuildZoneOffset".GetStableHashCode();
+  private static readonly int BuildZoneYawZdoHash = "VV_Fab_BuildZoneYaw".GetStableHashCode();
+  private static readonly int BuildZoneConfiguredZdoHash = "VV_Fab_BuildZoneSet".GetStableHashCode();
+
+  private static readonly Dictionary<string, StoredVehicleData> _stationPinnedBlueprints = new(StringComparer.Ordinal);
+  private static readonly Dictionary<string, byte[]> _stationCompressedPayloads = new(StringComparer.Ordinal);
+  private static readonly Dictionary<string, StationFabricationSnapshot> _clientSnapshots = new(StringComparer.Ordinal);
+  private static readonly HashSet<int> _fabricatingVehicleIds = new();
+  private static readonly HashSet<string> _hydratedStations = new(StringComparer.Ordinal);
+
+  public static event Action<string, StationFabricationSnapshot>? OnStationStateChanged;
+
+  public static bool IsVehicleFabricating(int vehiclePersistentId)
+  {
+    return vehiclePersistentId > 0 && _fabricatingVehicleIds.Contains(vehiclePersistentId);
+  }
+
+  public static StationFabricationSnapshot GetStationSnapshot(string stationId)
+  {
+    if (string.IsNullOrWhiteSpace(stationId))
+    {
+      return new StationFabricationSnapshot();
+    }
+
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      EnsureStationHydratedFromZdo(stationId);
+      return StateMachine.GetOrCreateStation(stationId);
+    }
+
+    return _clientSnapshots.TryGetValue(stationId, out var snap)
+      ? snap
+      : new StationFabricationSnapshot { StationId = stationId };
+  }
+
+  public static StoredVehicleData? GetPinnedBlueprintData(string stationId)
+  {
+    if (string.IsNullOrWhiteSpace(stationId))
+    {
+      return null;
+    }
+
+    return _stationPinnedBlueprints.TryGetValue(stationId, out var data) ? data : null;
+  }
+
+  public static IReadOnlyList<FabricationRecipeRequirement> LookupPrefabRequirements(string prefabName)
+  {
+    if (string.IsNullOrWhiteSpace(prefabName) || PrefabManager.Instance == null)
+    {
+      return Array.Empty<FabricationRecipeRequirement>();
+    }
+
+    var prefab = PrefabManager.Instance.GetPrefab(prefabName);
+    if (prefab == null)
+    {
+      return Array.Empty<FabricationRecipeRequirement>();
+    }
+
+    var piece = prefab.GetComponent<Piece>();
+    if (piece == null || piece.m_resources == null || piece.m_resources.Length == 0)
+    {
+      return Array.Empty<FabricationRecipeRequirement>();
+    }
+
+    var list = new List<FabricationRecipeRequirement>(piece.m_resources.Length);
+    for (var i = 0; i < piece.m_resources.Length; i++)
+    {
+      var req = piece.m_resources[i];
+      if (req == null || req.m_resItem == null || req.m_amount <= 0)
+      {
+        continue;
+      }
+
+      var resName = req.m_resItem.gameObject != null ? req.m_resItem.gameObject.name : req.m_resItem.name;
+      if (string.IsNullOrWhiteSpace(resName))
+      {
+        continue;
+      }
+
+      list.Add(new FabricationRecipeRequirement(resName, req.m_amount, req.m_recover));
+    }
+
+    return list;
+  }
+
+  public static List<FabricationPieceDescriptor> BuildPieceDescriptors(StoredVehicleData vehicleData)
+  {
+    var list = new List<FabricationPieceDescriptor>();
+    if (vehicleData?.Pieces == null)
+    {
+      return list;
+    }
+
+    for (var i = 0; i < vehicleData.Pieces.Count; i++)
+    {
+      var p = vehicleData.Pieces[i];
+      if (p == null)
+      {
+        continue;
+      }
+
+      list.Add(new FabricationPieceDescriptor
+      {
+        OriginalIndex = i,
+        PrefabName = p.PrefabName ?? string.Empty,
+        PersistentId = p.PersistentId ?? 0,
+        SwivelParentId = p.PrefabSwivelParentId ?? 0,
+        HasSwivel = p.SwivelConfigData != null,
+        HasRope = p.RopeData != null,
+        HasSail = p.SailData != null
+      });
+    }
+
+    return list;
+  }
+
+  public static FabricationPlanSummary ComputeOrGetCachedPlan(string rawJson, StoredVehicleData vehicleData)
+  {
+    var hash = FabricationPayloadCodec.ComputeContentHash(rawJson);
+    if (BlueprintCache.TryGet(hash, out var cached))
+    {
+      return cached;
+    }
+
+    var descriptors = BuildPieceDescriptors(vehicleData);
+    var summary = FabricationCostCalculator.ComputePlanSummary(
+      hash,
+      vehicleData.VehicleName,
+      string.Empty,
+      descriptors,
+      LookupPrefabRequirements,
+      FabricationConfig.GetPowerConfig());
+
+    BlueprintCache.Set(hash, summary);
+    return summary;
+  }
+
+  public static void Server_PinBlueprint(string stationId, string rawBlueprintJson)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer())
+    {
+      return;
+    }
+
+    try
+    {
+      var vehicleData = JsonConvert.DeserializeObject<StoredVehicleData>(rawBlueprintJson);
+      if (vehicleData == null || vehicleData.Pieces == null || vehicleData.Pieces.Count == 0)
+      {
+        LoggerProvider.LogWarning($"[VehicleFabrication] Rejected empty or invalid blueprint for station {stationId}.");
+        return;
+      }
+
+      var summary = ComputeOrGetCachedPlan(rawBlueprintJson, vehicleData);
+      if (!StateMachine.TryPinBlueprint(stationId, summary, out var error))
+      {
+        LoggerProvider.LogWarning($"[VehicleFabrication] Pin rejected for station {stationId}: {error}");
+        return;
+      }
+
+      _stationPinnedBlueprints[stationId] = vehicleData;
+      _stationCompressedPayloads[stationId] = FabricationPayloadCodec.CompressJson(rawBlueprintJson);
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+    }
+    catch (Exception ex)
+    {
+      LoggerProvider.LogError($"[VehicleFabrication] Error pinning blueprint on station {stationId}: {ex.Message}");
+    }
+  }
+
+  public static void Server_SetBuildZone(string stationId, float offsetX, float offsetY, float offsetZ, float yawDegrees)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer() || string.IsNullOrWhiteSpace(stationId))
+    {
+      return;
+    }
+
+    var maxDist = FabricationConfig.MaxBuildZoneDistance != null
+      ? FabricationConfig.MaxBuildZoneDistance.Value
+      : 60f;
+    StateMachine.SetBuildZone(stationId, offsetX, offsetY, offsetZ, yawDegrees, maxDist);
+    _hydratedStations.Add(stationId);
+
+    var snap = StateMachine.GetOrCreateStation(stationId);
+    SaveBuildZoneToStationZdo(
+      stationId,
+      new Vector3(snap.BuildZoneOffsetX, snap.BuildZoneOffsetY, snap.BuildZoneOffsetZ),
+      snap.BuildZoneYaw);
+
+    Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+  }
+
+  private static void EnsureStationHydratedFromZdo(string stationId)
+  {
+    if (string.IsNullOrWhiteSpace(stationId) || _hydratedStations.Contains(stationId))
+    {
+      return;
+    }
+
+    var zdo = TryGetStationZdo(stationId);
+    if (zdo == null || !zdo.IsValid())
+    {
+      return;
+    }
+
+    _hydratedStations.Add(stationId);
+    if (!zdo.GetBool(BuildZoneConfiguredZdoHash, false))
+    {
+      return;
+    }
+
+    var offset = zdo.GetVec3(BuildZoneOffsetZdoHash, new Vector3(0f, 2f, 12f));
+    var yaw = zdo.GetFloat(BuildZoneYawZdoHash, 0f);
+    var maxDist = FabricationConfig.MaxBuildZoneDistance != null
+      ? FabricationConfig.MaxBuildZoneDistance.Value
+      : 60f;
+    StateMachine.SetBuildZone(stationId, offset.x, offset.y, offset.z, yaw, maxDist);
+  }
+
+  private static void SaveBuildZoneToStationZdo(string stationId, Vector3 offset, float yaw)
+  {
+    var zdo = TryGetStationZdo(stationId);
+    if (zdo == null || !zdo.IsValid())
+    {
+      return;
+    }
+
+    zdo.SetOwner(ZDOMan.GetSessionID());
+    zdo.Set(BuildZoneConfiguredZdoHash, true);
+    zdo.Set(BuildZoneOffsetZdoHash, offset);
+    zdo.Set(BuildZoneYawZdoHash, yaw);
+  }
+
+  private static ZDO? TryGetStationZdo(string stationId)
+  {
+    if (RailStationComponent.ActiveById.TryGetValue(stationId, out var station) && station != null)
+    {
+      var nv = station.GetComponent<ZNetView>() ?? station.GetComponentInParent<ZNetView>();
+      if (nv != null && nv.IsValid())
+      {
+        return nv.GetZDO();
+      }
+    }
+
+    return null;
+  }
+
+  public static void Server_UnpinBlueprint(string stationId)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer())
+    {
+      return;
+    }
+
+    if (!StateMachine.TryUnpinBlueprint(stationId, out var error))
+    {
+      LoggerProvider.LogWarning($"[VehicleFabrication] Unpin rejected for station {stationId}: {error}");
+      return;
+    }
+
+    _stationPinnedBlueprints.Remove(stationId);
+    _stationCompressedPayloads.Remove(stationId);
+    Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+  }
+
+  public static void Server_BroadcastStationState(string stationId, long targetPeer)
+  {
+    EnsureStationHydratedFromZdo(stationId);
+    var snapshot = StateMachine.GetOrCreateStation(stationId);
+    _stationCompressedPayloads.TryGetValue(stationId, out var compressed);
+    FabricationRPC.BroadcastStationState(targetPeer, snapshot, compressed);
+
+    if (targetPeer == ZRoutedRpc.Everybody)
+    {
+      OnStationStateChanged?.Invoke(stationId, snapshot);
+    }
+  }
+
+  public static void Client_ApplyBroadcastState(StationFabricationSnapshot snapshot, byte[] compressedBlueprint)
+  {
+    if (snapshot == null || string.IsNullOrWhiteSpace(snapshot.StationId))
+    {
+      return;
+    }
+
+    _clientSnapshots[snapshot.StationId] = snapshot;
+
+    if (compressedBlueprint != null && compressedBlueprint.Length > 0)
+    {
+      try
+      {
+        var json = FabricationPayloadCodec.DecompressJson(compressedBlueprint);
+        var vehicleData = JsonConvert.DeserializeObject<StoredVehicleData>(json);
+        if (vehicleData != null)
+        {
+          _stationPinnedBlueprints[snapshot.StationId] = vehicleData;
+        }
+      }
+      catch (Exception ex)
+      {
+        LoggerProvider.LogWarning($"[VehicleFabrication] Failed to decode broadcast blueprint: {ex.Message}");
+      }
+    }
+    else if (snapshot.PinnedPlan == null)
+    {
+      _stationPinnedBlueprints.Remove(snapshot.StationId);
+    }
+
+    OnStationStateChanged?.Invoke(snapshot.StationId, snapshot);
+  }
+
+  public static Dictionary<string, int> ScanAvailableResources(
+    RailStationComponent station,
+    Player? player,
+    out List<Container> nearbyContainers)
+  {
+    nearbyContainers = FindNearbyContainers(station);
+    var totals = new Dictionary<string, int>(StringComparer.Ordinal);
+
+    if (player != null)
+    {
+      var inv = player.GetInventory();
+      if (inv != null)
+      {
+        AccumulateInventory(inv, totals);
+      }
+    }
+
+    for (var i = 0; i < nearbyContainers.Count; i++)
+    {
+      var container = nearbyContainers[i];
+      if (container == null)
+      {
+        continue;
+      }
+
+      var inv = container.GetInventory();
+      if (inv != null)
+      {
+        AccumulateInventory(inv, totals);
+      }
+    }
+
+    return totals;
+  }
+
+  public static List<Container> FindNearbyContainers(RailStationComponent station)
+  {
+    var results = new List<Container>();
+    if (station == null)
+    {
+      return results;
+    }
+
+    var radius = FabricationConfig.StationContainerScanRadius != null
+      ? FabricationConfig.StationContainerScanRadius.Value
+      : 30f;
+    var radiusSqr = radius * radius;
+    var origin = station.transform.position;
+
+    var allContainers = UnityEngine.Object.FindObjectsOfType<Container>();
+    for (var i = 0; i < allContainers.Length; i++)
+    {
+      var c = allContainers[i];
+      if (c == null || c.GetInventory() == null)
+      {
+        continue;
+      }
+
+      if ((c.transform.position - origin).sqrMagnitude <= radiusSqr)
+      {
+        results.Add(c);
+      }
+    }
+
+    return results;
+  }
+
+  public static float GetStationAvailableEitr(RailStationComponent station)
+  {
+    if (station == null || RailNetworkController.Instance == null)
+    {
+      return 0f;
+    }
+
+    if (!RailNetworkController.Instance.Simulation.Graph.TryGetStation(station.StationId, out var record) || record == null)
+    {
+      return 0f;
+    }
+
+    var networkIds = RailNetworkController.Instance.GetStationConnectedPowerNetworkIds(station.StationId);
+    if (networkIds.Count == 0)
+    {
+      return 0f;
+    }
+
+    var total = 0f;
+    for (var i = 0; i < networkIds.Count; i++)
+    {
+      var networkId = networkIds[i];
+      if (Integrations.PowerSystemClusterManager.Networks.TryGetValue(networkId, out var zdos) && zdos != null)
+      {
+        total += zdos.Count * 100f;
+      }
+    }
+
+    return total;
+  }
+
+  public static void Server_StartFabrication(string stationId, long requestingPeer)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer())
+    {
+      return;
+    }
+
+    if (!RailStationComponent.ActiveById.TryGetValue(stationId, out var station) || station == null)
+    {
+      LoggerProvider.LogWarning($"[VehicleFabrication] Station {stationId} not found.");
+      return;
+    }
+
+    if (!_stationPinnedBlueprints.TryGetValue(stationId, out var vehicleData) || vehicleData == null)
+    {
+      LoggerProvider.LogWarning($"[VehicleFabrication] No pinned blueprint on station {stationId}.");
+      return;
+    }
+
+    var snapshot = StateMachine.GetOrCreateStation(stationId);
+    if (snapshot.PinnedPlan == null)
+    {
+      return;
+    }
+
+    // Guard state BEFORE consuming any resources so mid-scrap or mid-build can NEVER eat items.
+    if (snapshot.State != FabricationState.Pinned)
+    {
+      snapshot.StatusMessage = snapshot.State == FabricationState.Scrapping
+        ? "Cannot build while scrapping is in progress."
+        : "Station is currently busy.";
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      return;
+    }
+
+    var localPlayer = Player.m_localPlayer;
+    var available = ScanAvailableResources(station, localPlayer, out var nearbyContainers);
+    if (!FabricationCostCalculator.HasAllResources(snapshot.PinnedPlan.ResourceCosts, available))
+    {
+      snapshot.StatusMessage = "Missing required fabrication resources.";
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      return;
+    }
+
+    var availableEitr = GetStationAvailableEitr(station);
+    available.TryGetValue("Coal", out var availableCoal);
+    var allowCoal = FabricationConfig.AllowCoalFallback == null || FabricationConfig.AllowCoalFallback.Value;
+
+    if (!FabricationCostCalculator.HasSufficientPower(snapshot.PinnedPlan, availableEitr, availableCoal, allowCoal))
+    {
+      snapshot.StatusMessage = "Insufficient Eitr power or Coal for fabrication.";
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      return;
+    }
+
+    // Combine resource costs + Coal fallback (if needed) into ONE atomic consumption call
+    // so partial failure always rolls back 100% of items.
+    var totalCosts = new Dictionary<string, int>(snapshot.PinnedPlan.ResourceCosts, StringComparer.Ordinal);
+    if (availableEitr < snapshot.PinnedPlan.RequiredPowerEitr && allowCoal && snapshot.PinnedPlan.RequiredCoalFallback > 0)
+    {
+      totalCosts["Coal"] = totalCosts.TryGetValue("Coal", out var existingCoal)
+        ? existingCoal + snapshot.PinnedPlan.RequiredCoalFallback
+        : snapshot.PinnedPlan.RequiredCoalFallback;
+    }
+
+    if (!TryConsumeResourcesAtomic(totalCosts, localPlayer, nearbyContainers))
+    {
+      snapshot.StatusMessage = "Failed to consume resources cleanly (rolled back).";
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      return;
+    }
+
+    if (!StateMachine.TryBeginFabrication(stationId, out var error))
+    {
+      LoggerProvider.LogWarning($"[VehicleFabrication] Could not start fabrication: {error}");
+      return;
+    }
+
+    Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+    station.StartCoroutine(FabricateVehicleCoroutine(stationId, station, vehicleData));
+  }
+
+  private static IEnumerator FabricateVehicleCoroutine(
+    string stationId,
+    RailStationComponent station,
+    StoredVehicleData vehicleData)
+  {
+    var descriptors = BuildPieceDescriptors(vehicleData);
+    var sorted = FabricationPieceSorter.SortForFabrication(descriptors);
+
+    var instant = FabricationConfig.InstantFabrication != null && FabricationConfig.InstantFabrication.Value;
+    var snap = StateMachine.GetOrCreateStation(stationId);
+    var buildOffset = new Vector3(snap.BuildZoneOffsetX, snap.BuildZoneOffsetY, snap.BuildZoneOffsetZ);
+    var spawnPos = station.transform.TransformPoint(buildOffset);
+    var spawnRot = station.transform.rotation * Quaternion.Euler(0f, snap.BuildZoneYaw, 0f);
+    var stationOrigin = station.transform.position + Vector3.up * 2.5f;
+
+    var prevCanInitHull = VehicleManager.CanInitHullPiece;
+    VehicleManager.CanInitHullPiece = false;
+
+    VehicleManager? vehicleManager = null;
+    var vehiclePersistentId = 0;
+
+    try
+    {
+      var hullPrefab = VehicleStorageController.GetVehicleTypeFromVehicleData(vehicleData);
+      if (hullPrefab == null)
+      {
+        StateMachine.AbortFabrication(stationId, "Vehicle hull prefab not found.");
+        Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+        yield break;
+      }
+
+      var hullGo = UnityEngine.Object.Instantiate(hullPrefab, spawnPos, spawnRot);
+      vehicleManager = hullGo.GetComponent<VehicleManager>();
+      if (vehicleManager == null)
+      {
+        ZNetScene.instance?.Destroy(hullGo);
+        StateMachine.AbortFabrication(stationId, "Spawned hull missing VehicleManager.");
+        Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+        yield break;
+      }
+
+      var hullNview = hullGo.GetComponent<ZNetView>();
+      if (hullNview != null && hullNview.IsValid())
+      {
+        hullNview.ClaimOwnership();
+        vehiclePersistentId = ZdoWatchController.Instance.GetOrCreatePersistentID(hullNview.GetZDO());
+        _fabricatingVehicleIds.Add(vehiclePersistentId);
+      }
+
+      SetVehicleFrozen(vehicleManager, spawnPos, spawnRot, frozen: true);
+    }
+    finally
+    {
+      VehicleManager.CanInitHullPiece = prevCanInitHull;
+    }
+
+    var oldToNewPersistentIdMap = new Dictionary<int, int>();
+    var instantiatedSwivelPieces = new Dictionary<int, SwivelComponentBridge>();
+    var pendingRopeAnchors = new List<(RopeAnchorComponent Anchor, StoredRopeData RopeData)>();
+    var protectedPieceNetViews = new List<ZNetView>();
+    var builtCount = 0;
+
+    void AttachPieceToVehicle(
+      StoredPieceData pieceData,
+      GameObject pieceGo,
+      SwivelComponentBridge? swivelParent)
+    {
+      if (pieceData.PrefabName == PrefabNames.SwivelPrefabName &&
+          pieceData.PersistentId.HasValue &&
+          pieceData.SwivelConfigData != null)
+      {
+        var swivel = pieceGo.GetComponent<SwivelComponentBridge>();
+        if (swivel != null)
+        {
+          swivel.Config.DeserializeFromJson(pieceData.SwivelConfigData);
+          if (swivel.m_nview == null)
+          {
+            swivel.WaitForZNetView(nv => swivel.prefabConfigSync.Save(nv.GetZDO()));
+          }
+          else
+          {
+            swivel.prefabConfigSync.Save(swivel.m_nview.GetZDO());
+          }
+
+          instantiatedSwivelPieces[pieceData.PersistentId.Value] = swivel;
+        }
+      }
+
+      var nview = pieceGo.GetComponent<ZNetView>();
+      if (nview != null && nview.IsValid())
+      {
+        nview.ClaimOwnership();
+        var zdo = nview.GetZDO();
+        if (zdo != null && pieceData.PersistentId.HasValue && pieceData.PersistentId.Value != 0)
+        {
+          var newPid = ZdoWatchController.Instance.GetOrCreatePersistentID(zdo);
+          if (newPid != 0)
+          {
+            oldToNewPersistentIdMap[pieceData.PersistentId.Value] = newPid;
+          }
+        }
+      }
+
+      if (pieceData.RopeData != null &&
+          pieceData.RopeData.Connections != null &&
+          pieceData.RopeData.Connections.Count > 0)
+      {
+        var ropeAnchor = pieceGo.GetComponent<RopeAnchorComponent>();
+        if (ropeAnchor != null)
+        {
+          pendingRopeAnchors.Add((ropeAnchor, pieceData.RopeData));
+        }
+      }
+
+      VehicleStorageController.InitPieceCustomData(pieceData, pieceGo);
+
+      if (pieceData.PrefabSwivelParentId.HasValue && swivelParent != null)
+      {
+        swivelParent.AddNewPiece(pieceGo);
+      }
+      else if (vehicleManager != null && vehicleManager.PiecesController != null)
+      {
+        vehicleManager.PiecesController.AddNewPiece(pieceGo);
+      }
+    }
+
+    const int ConcurrentBatchSize = 3;
+    const float FlyDurationSeconds = 0.25f;
+
+    // Spawn and attach the first piece synchronously on the same frame as the hull
+    // so the vehicle never has 0 pieces and cannot self-delete before animation begins.
+    var startIndex = 0;
+    if (sorted.Count > 0 && vehicleManager != null)
+    {
+      var firstPieceData = vehicleData.Pieces[sorted[0].OriginalIndex];
+      var firstPrefab = PrefabManager.Instance?.GetPrefab(firstPieceData.PrefabName);
+      if (firstPrefab != null)
+      {
+        var firstPos = vehicleManager.transform.TransformPoint(firstPieceData.Position.ToVector3());
+        var firstRot = vehicleManager.transform.rotation * firstPieceData.Rotation.ToQuaternion();
+        var firstGo = UnityEngine.Object.Instantiate(firstPrefab, firstPos, firstRot, vehicleManager.transform);
+        AttachPieceToVehicle(firstPieceData, firstGo, null);
+      }
+
+      builtCount = 1;
+      startIndex = 1;
+      StateMachine.UpdateFabricationProgress(stationId, builtCount);
+    }
+
+    for (var i = startIndex; i < sorted.Count;)
+    {
+      if (vehicleManager == null || station == null)
+      {
+        break;
+      }
+
+      var animated = new List<(
+        StoredPieceData PieceData,
+        GameObject Go,
+        SwivelComponentBridge? SwivelParent,
+        Vector3 StartPos,
+        Vector3 TargetPos,
+        Vector3 TargetScale,
+        Collider[] DisabledColliders,
+        LineRenderer? Beam)>(ConcurrentBatchSize);
+
+      // Keep the vehicle pinned at the exact build zone transform so every piece aligns perfectly.
+      SetVehicleFrozen(vehicleManager, spawnPos, spawnRot, frozen: true);
+
+      for (var b = 0; b < ConcurrentBatchSize && i < sorted.Count; b++, i++)
+      {
+        var desc = sorted[i];
+        var pieceData = vehicleData.Pieces[desc.OriginalIndex];
+
+        // If this piece depends on a swivel that is still flying in the current batch,
+        // stop adding to this batch so the parent swivel finishes attaching first.
+        if (pieceData.PrefabSwivelParentId.HasValue &&
+            pieceData.PrefabSwivelParentId.Value != 0 &&
+            !instantiatedSwivelPieces.ContainsKey(pieceData.PrefabSwivelParentId.Value) &&
+            animated.Count > 0)
+        {
+          break;
+        }
+
+        var prefab = PrefabManager.Instance?.GetPrefab(pieceData.PrefabName);
+        if (prefab != null)
+        {
+          var parentTransform = vehicleManager.transform;
+          SwivelComponentBridge? swivelParent = null;
+          if (pieceData.PrefabSwivelParentId.HasValue &&
+              pieceData.PrefabSwivelParentId.Value != 0 &&
+              instantiatedSwivelPieces.TryGetValue(pieceData.PrefabSwivelParentId.Value, out swivelParent) &&
+              swivelParent != null)
+          {
+            parentTransform = swivelParent.transform;
+          }
+
+          var targetWorldPos = parentTransform.TransformPoint(pieceData.Position.ToVector3());
+          var targetWorldRot = parentTransform.rotation * pieceData.Rotation.ToQuaternion();
+          var isSwivelPiece = pieceData.PrefabName == PrefabNames.SwivelPrefabName;
+          var initialPos = (instant || isSwivelPiece) ? targetWorldPos : stationOrigin;
+          var pieceGo = UnityEngine.Object.Instantiate(prefab, initialPos, targetWorldRot, parentTransform);
+          var pieceNv = pieceGo.GetComponent<ZNetView>();
+          if (pieceNv != null)
+          {
+            FabricationWearNTearGuard.MarkProtected(pieceNv);
+            protectedPieceNetViews.Add(pieceNv);
+          }
+
+          if (!instant &&
+              !isSwivelPiece &&
+              pieceGo.GetComponent<Rigidbody>() == null &&
+              pieceGo.GetComponentInChildren<Rigidbody>() == null)
+          {
+            // Disable colliders while flying so pieces never collide with or damage the vehicle.
+            var cols = pieceGo.GetComponentsInChildren<Collider>(true);
+            for (var c = 0; c < cols.Length; c++)
+            {
+              if (cols[c] != null)
+              {
+                cols[c].enabled = false;
+              }
+            }
+
+            var targetScale = pieceGo.transform.localScale;
+            pieceGo.transform.localScale = targetScale * 0.05f;
+            var beam = CreateFabricationLightningBeam(stationOrigin, initialPos);
+            FabricationRPC.BroadcastPieceLightningVfx(stationOrigin, initialPos, targetWorldPos, FlyDurationSeconds);
+            animated.Add((pieceData, pieceGo, swivelParent, initialPos, targetWorldPos, targetScale, cols, beam));
+          }
+          else
+          {
+            pieceGo.transform.position = targetWorldPos;
+            AttachPieceToVehicle(pieceData, pieceGo, swivelParent);
+          }
+        }
+
+        builtCount++;
+      }
+
+      if (animated.Count > 0)
+      {
+        var elapsed = 0f;
+        while (elapsed < FlyDurationSeconds)
+        {
+          if (vehicleManager != null)
+          {
+            SetVehicleFrozen(vehicleManager, spawnPos, spawnRot, frozen: true);
+          }
+
+          elapsed += Time.deltaTime;
+          var t = Mathf.Clamp01(elapsed / FlyDurationSeconds);
+          var ease = t * t * (3f - 2f * t);
+          var arcHeight = Mathf.Sin(t * Mathf.PI) * 1.5f;
+
+          for (var a = 0; a < animated.Count; a++)
+          {
+            var item = animated[a];
+            if (item.Go == null)
+            {
+              continue;
+            }
+
+            var pos = Vector3.Lerp(item.StartPos, item.TargetPos, ease);
+            pos.y += arcHeight;
+            item.Go.transform.position = pos;
+            item.Go.transform.localScale = Vector3.Lerp(item.TargetScale * 0.05f, item.TargetScale, ease);
+
+            if (item.Beam != null)
+            {
+              UpdateFabricationLightningArc(item.Beam, stationOrigin, pos);
+            }
+          }
+
+          yield return null;
+        }
+
+        for (var a = 0; a < animated.Count; a++)
+        {
+          var item = animated[a];
+          if (item.Beam != null)
+          {
+            UnityEngine.Object.Destroy(item.Beam.gameObject);
+          }
+
+          if (item.Go != null)
+          {
+            item.Go.transform.position = item.TargetPos;
+            item.Go.transform.localScale = item.TargetScale;
+
+            for (var c = 0; c < item.DisabledColliders.Length; c++)
+            {
+              if (item.DisabledColliders[c] != null)
+              {
+                item.DisabledColliders[c].enabled = true;
+              }
+            }
+
+            AttachPieceToVehicle(item.PieceData, item.Go, item.SwivelParent);
+          }
+        }
+      }
+
+      StateMachine.UpdateFabricationProgress(stationId, builtCount);
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+    }
+
+    // Restore complex post-fabrication connections (e.g. RopeAnchors).
+    for (var i = 0; i < pendingRopeAnchors.Count; i++)
+    {
+      var (anchor, ropeData) = pendingRopeAnchors[i];
+      if (anchor == null)
+      {
+        continue;
+      }
+
+      var remapped = StoredRopeDataExtensions.RemapTargets(ropeData, oldToNewPersistentIdMap);
+      anchor.ApplyLoadedRopes(remapped);
+    }
+
+    // Re-enable WearNTear on all fabricated pieces once the vehicle is fully assembled.
+    for (var i = 0; i < protectedPieceNetViews.Count; i++)
+    {
+      FabricationWearNTearGuard.UnmarkProtected(protectedPieceNetViews[i]);
+    }
+
+    if (vehicleManager != null)
+    {
+      if (vehicleManager.PiecesController != null)
+      {
+        vehicleManager.PiecesController.StartActivatePendingPieces();
+      }
+
+      SetVehicleFrozen(vehicleManager, spawnPos, spawnRot, frozen: false);
+    }
+
+    if (vehiclePersistentId > 0)
+    {
+      _fabricatingVehicleIds.Remove(vehiclePersistentId);
+    }
+
+    StateMachine.CompleteFabrication(stationId);
+    Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+  }
+
+  private static void SetVehicleFrozen(VehicleManager vehicleManager, Vector3 pos, Quaternion rot, bool frozen)
+  {
+    if (vehicleManager == null)
+    {
+      return;
+    }
+
+    if (vehicleManager.MovementController != null)
+    {
+      vehicleManager.MovementController.enabled = !frozen;
+    }
+
+    var bodies = vehicleManager.GetComponentsInChildren<Rigidbody>(true);
+    for (var i = 0; i < bodies.Length; i++)
+    {
+      var rb = bodies[i];
+      if (rb == null)
+      {
+        continue;
+      }
+
+      if (frozen)
+      {
+        if (!rb.isKinematic)
+        {
+          rb.velocity = Vector3.zero;
+          rb.angularVelocity = Vector3.zero;
+        }
+
+        rb.isKinematic = true;
+        rb.constraints = RigidbodyConstraints.FreezeAll;
+      }
+      else
+      {
+        rb.constraints = RigidbodyConstraints.None;
+        rb.isKinematic = false;
+      }
+    }
+
+    if (frozen)
+    {
+      vehicleManager.transform.SetPositionAndRotation(pos, rot);
+    }
+  }
+
+  private static LineRenderer CreateFabricationLightningBeam(Vector3 start, Vector3 end)
+  {
+    var go = new GameObject("FabricationLightningBeam");
+    var lr = go.AddComponent<LineRenderer>();
+    lr.positionCount = 18;
+    lr.startWidth = 0.16f;
+    lr.endWidth = 0.05f;
+    lr.useWorldSpace = true;
+
+    var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
+    if (shader != null)
+    {
+      lr.material = new Material(shader);
+    }
+
+    lr.startColor = new Color(0.45f, 0.90f, 1f, 1f);
+    lr.endColor = new Color(1f, 1f, 1f, 0.95f);
+    UpdateFabricationLightningArc(lr, start, end);
+    return lr;
+  }
+
+  private static void UpdateFabricationLightningArc(LineRenderer lr, Vector3 start, Vector3 end)
+  {
+    var segments = lr.positionCount;
+    var delta = end - start;
+    var dist = delta.magnitude;
+    var dir = dist > 0.001f ? delta / dist : Vector3.forward;
+    var refUp = Mathf.Abs(Vector3.Dot(dir, Vector3.up)) > 0.95f ? Vector3.right : Vector3.up;
+    var right = Vector3.Cross(dir, refUp).normalized;
+    var up = Vector3.Cross(right, dir).normalized;
+    var amplitude = Mathf.Clamp(dist * 0.08f, 0.35f, 1.35f);
+
+    for (var i = 0; i < segments; i++)
+    {
+      var t = i / (float)(segments - 1);
+      var pt = Vector3.Lerp(start, end, t);
+      if (i > 0 && i < segments - 1)
+      {
+        var envelope = Mathf.Sin(t * Mathf.PI);
+        var zigSign = (i % 2 == 0) ? 1f : -1f;
+        var zigOffset = right * (zigSign * amplitude * UnityEngine.Random.Range(0.45f, 1.0f) * envelope);
+        var verticalOffset = up * (UnityEngine.Random.Range(-1f, 1f) * amplitude * 0.75f * envelope);
+        var frizz = UnityEngine.Random.insideUnitSphere * (amplitude * 0.35f * envelope);
+        pt += zigOffset + verticalOffset + frizz;
+      }
+
+      lr.SetPosition(i, pt);
+    }
+  }
+
+  private static void AccumulateInventory(Inventory inv, Dictionary<string, int> totals)
+  {
+    var items = inv.GetAllItems();
+    if (items == null)
+    {
+      return;
+    }
+
+    for (var i = 0; i < items.Count; i++)
+    {
+      var item = items[i];
+      if (item == null || item.m_dropPrefab == null || item.m_stack <= 0)
+      {
+        continue;
+      }
+
+      var key = item.m_dropPrefab.name;
+      totals[key] = totals.TryGetValue(key, out var cur) ? cur + item.m_stack : item.m_stack;
+    }
+  }
+
+  private static bool TryConsumeResourcesAtomic(
+    Dictionary<string, int> costs,
+    Player? player,
+    List<Container> containers)
+  {
+    var taken = new List<(Inventory Source, List<ItemDrop.ItemData> Items)>();
+
+    foreach (var kvp in costs)
+    {
+      var remaining = kvp.Value;
+      if (remaining <= 0)
+      {
+        continue;
+      }
+
+      if (player != null && player.GetInventory() != null)
+      {
+        var inv = player.GetInventory();
+        var takenCount = LogisticsZdoInventoryHelper.TryTakeMatchingItems(inv, kvp.Key, remaining, false, 0, out var removed);
+        if (takenCount > 0)
+        {
+          taken.Add((inv, removed));
+          remaining -= takenCount;
+        }
+      }
+
+      for (var c = 0; c < containers.Count && remaining > 0; c++)
+      {
+        var container = containers[c];
+        if (container == null || container.GetInventory() == null)
+        {
+          continue;
+        }
+
+        var inv = container.GetInventory();
+        var takenCount = LogisticsZdoInventoryHelper.TryTakeMatchingItems(inv, kvp.Key, remaining, false, 0, out var removed);
+        if (takenCount > 0)
+        {
+          taken.Add((inv, removed));
+          remaining -= takenCount;
+        }
+      }
+
+      if (remaining > 0)
+      {
+        // Rollback all taken items to guarantee zero item loss.
+        for (var t = 0; t < taken.Count; t++)
+        {
+          LogisticsZdoInventoryHelper.TryAddItems(taken[t].Source, taken[t].Items, out _);
+        }
+
+        return false;
+      }
+    }
+
+    return true;
+  }
+}

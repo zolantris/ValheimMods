@@ -313,8 +313,8 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
 
 
     Graphics_AllowSailsFadeInFog = config.BindUnique("Graphics", "Sails Fade In Fog",
-      true,
-      "Allow sails to fade in fog. Unchecking this will be slightly better FPS but less realistic. Should be fine to keep enabled");
+      false,
+      "Allow sails to fade in fog using mist alpha dithering. Disabled by default because render queue 2999 blends with Mistlands fog natively.");
 
 
     MakeAllPiecesWaterProof = config.BindUnique<bool>("Server config",

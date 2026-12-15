@@ -128,6 +128,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="Keys per Ollama request (default: 20).",
     )
     parser.add_argument(
+        "--timeout",
+        type=float,
+        default=180.0,
+        help="Per-request Ollama HTTP timeout in seconds (default: 180).",
+    )
+    parser.add_argument(
         "--export-missing",
         type=Path,
         default=None,
@@ -303,6 +309,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     on_batch_done=flush_batch,
                     verbose=args.verbose,
                     key_contexts=key_contexts,
+                    timeout=args.timeout,
                 )
                 target_data.update(translated)
                 if failed:
@@ -325,6 +332,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     batch_size=args.batch_size,
                     key_contexts=verify_contexts,
                     verbose=args.verbose,
+                    timeout=args.timeout,
                 )
                 if not issues:
                     print(f"{colorize('[QA OK]', ANSI_GREEN)} {rel}")

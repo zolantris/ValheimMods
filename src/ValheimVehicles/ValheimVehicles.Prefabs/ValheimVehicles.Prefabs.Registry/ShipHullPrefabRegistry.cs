@@ -28,7 +28,8 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
 
   public PrefabNames.PrefabSizeVariant GetV4PrefabSizeVariant(string prefabName)
   {
-    if (prefabName.Contains("rail")) return PrefabNames.PrefabSizeVariant.TwoByTwo;
+    if (prefabName.Contains("rail") || prefabName.Contains("2x2")) return PrefabNames.PrefabSizeVariant.TwoByTwo;
+    if (prefabName.Contains("4x4")) return PrefabNames.PrefabSizeVariant.FourByFour;
 
     if (prefabName.Contains("seal_expander")) return PrefabNames.PrefabSizeVariant.FourByFour;
     if (prefabName.Contains("seal") || prefabName.Contains("aft")) return PrefabNames.PrefabSizeVariant.TwoByThree;
@@ -63,8 +64,12 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
 
     var v4Hulls = new List<string>
     {
+      "hull_floor_2x2_wood",
+      "hull_floor_2x2_iron",
       "hull_floor_4x4_wood",
       "hull_floor_4x4_iron",
+      "hull_wall_2x2_iron",
+      "hull_wall_4x4_iron",
       "hull_floor_keel_4x2_left_wood",
       "hull_floor_keel_4x2_right_wood",
       "hull_floor_keel_4x2_left_iron",
@@ -137,6 +142,20 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
         {
           Name = "$valheim_vehicles_hull_slab $valheim_vehicles_material_iron 4x4",
           Description = "$valheim_vehicles_hull_slab_desc"
+        }
+      },
+      {
+        "hull_wall_2x2_iron", new TranslationData
+        {
+          Name = "$valheim_vehicles_hull_wall $valheim_vehicles_material_iron 2x2",
+          Description = "$valheim_vehicles_hull_wall_desc"
+        }
+      },
+      {
+        "hull_wall_4x4_iron", new TranslationData
+        {
+          Name = "$valheim_vehicles_hull_wall $valheim_vehicles_material_iron 4x4",
+          Description = "$valheim_vehicles_hull_wall_desc"
         }
       },
       {
@@ -803,7 +822,7 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
     wnt.m_support = 2000f;
     wnt.m_noSupportWear = true;
     wnt.m_roof = wnt.gameObject;
-    wnt.m_noRoofWear = true;
+    wnt.m_noRoofWear = false;
     wnt.m_hitEffect = LoadValheimAssets.woodFloorPieceWearNTear.m_hitEffect;
     wnt.m_switchEffect =
       LoadValheimAssets.woodFloorPieceWearNTear.m_switchEffect;

@@ -396,3 +396,11 @@ modSync*.json5
 
 mod-releases
 .pr-risks/
+
+# AI ignores
+.junie/
+
+# These must be built locally they get way too big and update too frequently. 
+# - Use archives/published versions to retrieve last stable bundle.
+AssetBundle/
+**/AssetBundles/

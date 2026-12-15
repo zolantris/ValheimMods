@@ -1,0 +1,1073 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using BepInEx;
+using UnityEngine;
+using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Integrations.RailSystem;
+using ValheimVehicles.RPC;
+using ValheimVehicles.Shared.Constants;
+using ValheimVehicles.SharedScripts.Logistics;
+using ValheimVehicles.SharedScripts.RailSystem;
+using ValheimVehicles.UI;
+using ZdoWatcher;
+using Zolantris.Shared;
+
+namespace ValheimVehicles.Integrations.Logistics;
+
+/// <summary>
+/// Server-authoritative ZDO-level Logistics Manager.
+/// - Tracks all Supply / Demand / Buffer crate ZDOs across loaded AND unloaded zones.
+/// - Resolves unloaded vehicle-mounted crate positions from parent vehicle ZDO poses.
+/// - Executes transfers directly on ZDOVars.s_items for unloaded/server-owned crates, and uses
+///   a 2-step atomic RPC commit (with automatic rollback) when a remote peer owns a loaded Container.
+/// - Manages Local (BepInEx config folder) and ServerSynced (world-scoped) JSON presets.
+/// </summary>
+public class LogisticsManager : MonoBehaviour
+{
+  private sealed class PendingRemoteTransfer
+  {
+    public string TransferId = string.Empty;
+    public LogisticsTransferOrder Order;
+    public ZDOID SourceZdoId;
+    public ZDOID DestZdoId;
+    public Vector3 SourcePos;
+    public Vector3 DestPos;
+    public double CreatedAtSeconds;
+    public string TakenItemsBase64 = string.Empty;
+    public int TakenCount;
+  }
+
+  public static LogisticsManager? Instance { get; private set; }
+
+  public LogisticsPresetRepository Presets { get; } = new();
+  public IReadOnlyDictionary<string, LogisticsContainerSnapshot> LatestSnapshots => _snapshotScratch;
+  public event Action? OnPresetsChanged;
+
+  private readonly LogisticsSpatialGrid _spatialGrid = new(16f);
+  private readonly LogisticsTransferPlanner _planner = new();
+  private readonly Dictionary<ZDOID, LogisticsCrateComponent> _loadedCrates = new();
+  private readonly Dictionary<string, ZDOID> _crateIdToZdoId = new(StringComparer.Ordinal);
+  private readonly Dictionary<string, double> _lastTransferTimes = new(StringComparer.Ordinal);
+  private readonly Dictionary<int, bool> _vehicleDockedStates = new();
+  private readonly Dictionary<string, PendingRemoteTransfer> _pendingTransfers = new(StringComparer.Ordinal);
+  private readonly HashSet<long> _syncedPresetPeers = new();
+
+  private readonly Dictionary<string, LogisticsContainerSnapshot> _snapshotScratch = new(StringComparer.Ordinal);
+  private readonly List<LogisticsTransferOrder> _orderScratch = new(32);
+  private readonly List<LogisticsTransferVisualEvent> _visualBatchScratch = new(32);
+  private readonly List<ZDO> _crateZdoCache = new(64);
+
+  private static readonly int SupplyHash = LogisticsPrefabNames.SupplyCrate.GetStableHashCode();
+  private static readonly int DemandHash = LogisticsPrefabNames.DemandCrate.GetStableHashCode();
+  private static readonly int BufferHash = LogisticsPrefabNames.BufferCrate.GetStableHashCode();
+
+  private float _nextServerTick;
+  private float _nextZdoScanTime;
+  private string _loadedWorldKey = string.Empty;
+  private const float ServerTickInterval = 0.5f;
+  private const float ZdoScanInterval = 2.0f;
+  private const double PendingTransferTimeoutSeconds = 8.0;
+
+  public static LogisticsManager? EnsureInstance()
+  {
+    if (Instance != null) return Instance;
+    var go = new GameObject("ValheimVehicles_LogisticsManager");
+    DontDestroyOnLoad(go);
+    Instance = go.AddComponent<LogisticsManager>();
+    go.AddComponent<LogisticsTransferVisualPool>();
+    go.AddComponent<LogisticsUIPanel>();
+    return Instance;
+  }
+
+  private void Awake()
+  {
+    if (Instance != null && Instance != this)
+    {
+      Destroy(gameObject);
+      return;
+    }
+    Instance = this;
+    LoadLocalPresetsFromDisk();
+  }
+
+  private void OnDestroy()
+  {
+    if (Instance == this)
+    {
+      Instance = null;
+    }
+  }
+
+  public void OnWorldStarted()
+  {
+    _loadedWorldKey = string.Empty;
+    _syncedPresetPeers.Clear();
+    _pendingTransfers.Clear();
+    _lastTransferTimes.Clear();
+    _planner.LoopDetector.ClearAll();
+    LoadLocalPresetsFromDisk();
+
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      Server_LoadPresetsFromDisk();
+    }
+    else
+    {
+      LogisticsRPC.RequestFullPresetSync();
+    }
+  }
+
+  /// <summary>
+  /// Resolves the nearest loaded LogisticsCrateComponent within <paramref name="maxDistance"/>
+  /// and returns its <c>eitr-pylon-connection-point</c> world position and root transform.
+  /// </summary>
+  public bool TryResolveConnectionPoint(
+    Vector3 approxWorldPos,
+    out Vector3 connectionPointPos,
+    out Transform? crateRoot,
+    float maxDistance = 2.5f)
+  {
+    var bestDistSqr = maxDistance * maxDistance;
+    LogisticsCrateComponent? best = null;
+
+    foreach (var kvp in _loadedCrates)
+    {
+      var crate = kvp.Value;
+      if (crate == null) continue;
+      var distSqr = (crate.transform.position - approxWorldPos).sqrMagnitude;
+      if (distSqr <= bestDistSqr)
+      {
+        bestDistSqr = distSqr;
+        best = crate;
+      }
+    }
+
+    if (best != null)
+    {
+      connectionPointPos = best.GetConnectionPointWorldPosition();
+      crateRoot = best.transform;
+      return true;
+    }
+
+    connectionPointPos = approxWorldPos + Vector3.up * 0.9f;
+    crateRoot = null;
+    return false;
+  }
+
+  /// <summary>
+  /// Lightweight client/host query of nearby loaded logistics crates on the same channel
+  /// within effective transfer range, used for live hover status indicators.
+  /// </summary>
+  public void QueryNearbyLinks(
+    LogisticsCrateComponent self,
+    LogisticsCrateSettings selfSettings,
+    LogisticsGlobalDefaults defaults,
+    out bool hasSupplyInRange,
+    out bool hasDemandInRange)
+  {
+    hasSupplyInRange = false;
+    hasDemandInRange = false;
+    if (self == null || selfSettings == null || !selfSettings.Enabled) return;
+
+    var selfPos = self.transform.position;
+    var selfRadius = selfSettings.ResolveTransferRadius(defaults);
+    var selfChannel = selfSettings.NormalizedChannelId;
+
+    foreach (var kvp in _loadedCrates)
+    {
+      var other = kvp.Value;
+      if (other == null || other == self) continue;
+
+      var otherSettings = other.GetCurrentSettings();
+      if (!otherSettings.Enabled) continue;
+      if (!string.Equals(selfChannel, otherSettings.NormalizedChannelId, StringComparison.Ordinal)) continue;
+
+      var effectiveRadius = Mathf.Min(selfRadius, otherSettings.ResolveTransferRadius(defaults));
+      if ((other.transform.position - selfPos).sqrMagnitude > effectiveRadius * effectiveRadius) continue;
+
+      switch (self.DefaultRole)
+      {
+        case LogisticsCrateRole.Demand:
+          if (other.DefaultRole == LogisticsCrateRole.Supply || other.DefaultRole == LogisticsCrateRole.Buffer)
+          {
+            hasSupplyInRange = true;
+          }
+          break;
+        case LogisticsCrateRole.Supply:
+          if (other.DefaultRole == LogisticsCrateRole.Demand || other.DefaultRole == LogisticsCrateRole.Buffer)
+          {
+            hasDemandInRange = true;
+          }
+          break;
+        case LogisticsCrateRole.Buffer:
+          if (other.DefaultRole == LogisticsCrateRole.Supply) hasSupplyInRange = true;
+          else if (other.DefaultRole == LogisticsCrateRole.Demand) hasDemandInRange = true;
+          break;
+      }
+
+      if (hasSupplyInRange && hasDemandInRange) return;
+    }
+  }
+
+  public void RegisterLoadedCrate(LogisticsCrateComponent crate)
+  {
+    if (crate == null) return;
+    var id = crate.ZdoId;
+    if (!id.IsNone())
+    {
+      _loadedCrates[id] = crate;
+    }
+  }
+
+  public void UnregisterLoadedCrate(LogisticsCrateComponent crate)
+  {
+    if (crate == null) return;
+    var id = crate.ZdoId;
+    if (!id.IsNone())
+    {
+      _loadedCrates.Remove(id);
+    }
+  }
+
+  /// <summary>
+  /// Vehicle/station callback hook for non-rail vehicles or custom docking pads.
+  /// Rail cars are also automatically queried via RailNetworkController.
+  /// </summary>
+  public void SetVehicleDockedState(int persistentVehicleId, bool isDocked)
+  {
+    if (persistentVehicleId == 0) return;
+    _vehicleDockedStates[persistentVehicleId] = isDocked;
+  }
+
+  private void Update()
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    if (!(LogisticsConfig.EnableLogisticsSystem?.Value ?? true)) return;
+
+    if (string.IsNullOrEmpty(_loadedWorldKey))
+    {
+      Server_LoadPresetsFromDisk();
+    }
+
+    Server_SyncPresetsToNewPeers();
+
+    var now = Time.time;
+    if (now < _nextServerTick) return;
+    var tickInterval = Mathf.Clamp(LogisticsConfig.ServerTickIntervalSeconds?.Value ?? ServerTickInterval, 0.25f, 10f);
+    _nextServerTick = now + tickInterval;
+
+    CleanupTimedOutTransfers(now);
+
+    if (now >= _nextZdoScanTime)
+    {
+      _nextZdoScanTime = now + ZdoScanInterval;
+      Server_RefreshCrateZdoCache();
+    }
+
+    Server_StepLogistics(now);
+  }
+
+  private void Server_RefreshCrateZdoCache()
+  {
+    _crateZdoCache.Clear();
+    if (ZDOMan.instance == null) return;
+
+    foreach (var zdo in ZDOMan.instance.m_objectsByID.Values)
+    {
+      if (zdo == null || !zdo.IsValid()) continue;
+      var hash = zdo.GetPrefab();
+      if (hash == SupplyHash || hash == DemandHash || hash == BufferHash)
+      {
+        _crateZdoCache.Add(zdo);
+      }
+    }
+  }
+
+  private void Server_StepLogistics(double nowSeconds)
+  {
+    if (_crateZdoCache.Count < 2) return;
+
+    var defaults = LogisticsConfig.BuildGlobalDefaults();
+    var maxTransfers = Mathf.Clamp(LogisticsConfig.MaxTransfersPerTick?.Value ?? 32, 1, 256);
+
+    _snapshotScratch.Clear();
+    _crateIdToZdoId.Clear();
+    _spatialGrid.Clear();
+
+    for (var i = 0; i < _crateZdoCache.Count; i++)
+    {
+      var zdo = _crateZdoCache[i];
+      if (zdo == null || !zdo.IsValid()) continue;
+      if (!TryGetRoleFromHash(zdo.GetPrefab(), out var role)) continue;
+
+      var crateId = LogisticsCrateZdoCodec.GetOrCreateCrateId(zdo, writeIfMissing: false);
+      if (string.IsNullOrEmpty(crateId)) continue;
+
+      var settings = LogisticsCrateZdoCodec.ReadSettings(zdo, role);
+      var parentVehicleId = zdo.GetInt(VehicleZdoVars.MBParentId, 0);
+      var worldPos = ResolveCrateWorldPosition(zdo, parentVehicleId);
+      var isDocked = parentVehicleId != 0 && IsVehicleDocked(parentVehicleId);
+      var (w, h) = LogisticsConfig.GetContainerDimensions(role);
+
+      var isInUse = zdo.GetBool(ZDOVars.s_inUse, false);
+      Inventory inv;
+      if (_loadedCrates.TryGetValue(zdo.m_uid, out var loaded) &&
+          loaded != null &&
+          loaded.NativeContainer != null)
+      {
+        isInUse = isInUse || loaded.NativeContainer.IsInUse();
+        inv = loaded.NativeContainer.GetInventory();
+        w = loaded.NativeContainer.m_width;
+        h = loaded.NativeContainer.m_height;
+      }
+      else
+      {
+        inv = LogisticsZdoInventoryHelper.DecodeFromZdo(zdo, w, h);
+      }
+
+      var snap = new LogisticsContainerSnapshot
+      {
+        CrateId = crateId,
+        Position = worldPos,
+        ParentVehicleId = parentVehicleId,
+        IsVehicleDocked = isDocked,
+        IsInUse = isInUse,
+        Width = w,
+        Height = h,
+        Settings = settings,
+        LastTransferTimeSeconds = _lastTransferTimes.TryGetValue(crateId, out var lastT)
+          ? lastT
+          : double.NegativeInfinity
+      };
+      LogisticsZdoInventoryHelper.PopulateSlotSnapshots(inv, snap.Slots);
+
+      _snapshotScratch[crateId] = snap;
+      _crateIdToZdoId[crateId] = zdo.m_uid;
+      _spatialGrid.Upsert(crateId, worldPos);
+    }
+
+    _orderScratch.Clear();
+    _planner.PlanTransfers(_snapshotScratch, _spatialGrid, defaults, nowSeconds, maxTransfers, _orderScratch);
+
+    // Sync loop warnings back to crate ZDOs (and clear stale persisted flags when no longer flagged)
+    foreach (var kvp in _crateIdToZdoId)
+    {
+      var zdo = ZDOMan.instance?.GetZDO(kvp.Value);
+      if (zdo == null) continue;
+
+      if (_planner.LoopDetector.TryGetFlag(kvp.Key, out var loopStatus))
+      {
+        if (!zdo.GetBool(LogisticsCrateZdoCodec.ZdoKeyLoopFlagged, false))
+        {
+          LogisticsCrateZdoCodec.WriteLoopStatus(zdo, loopStatus);
+          if (_loadedCrates.TryGetValue(kvp.Value, out var comp) && comp != null)
+          {
+            comp.RefreshStatusIndicator();
+          }
+        }
+      }
+      else if (zdo.GetBool(LogisticsCrateZdoCodec.ZdoKeyLoopFlagged, false))
+      {
+        LogisticsCrateZdoCodec.WriteLoopStatus(zdo, default);
+        if (_loadedCrates.TryGetValue(kvp.Value, out var comp) && comp != null)
+        {
+          comp.RefreshStatusIndicator();
+        }
+      }
+    }
+
+    _visualBatchScratch.Clear();
+    for (var i = 0; i < _orderScratch.Count; i++)
+    {
+      ExecutePlannedOrder(_orderScratch[i], defaults, nowSeconds);
+    }
+
+    if (_visualBatchScratch.Count > 0)
+    {
+      LogisticsRPC.BroadcastTransferVisuals(_visualBatchScratch);
+    }
+  }
+
+  private void ExecutePlannedOrder(LogisticsTransferOrder order, LogisticsGlobalDefaults defaults, double nowSeconds)
+  {
+    if (!_crateIdToZdoId.TryGetValue(order.SourceCrateId, out var srcZdoId)) return;
+    if (!_crateIdToZdoId.TryGetValue(order.DestCrateId, out var dstZdoId)) return;
+    if (ZDOMan.instance == null) return;
+
+    var srcZdo = ZDOMan.instance.GetZDO(srcZdoId);
+    var dstZdo = ZDOMan.instance.GetZDO(dstZdoId);
+    if (srcZdo == null || dstZdo == null) return;
+
+    var srcPos = _snapshotScratch.TryGetValue(order.SourceCrateId, out var srcSnap) ? srcSnap.Position : srcZdo.GetPosition();
+    var dstPos = _snapshotScratch.TryGetValue(order.DestCrateId, out var dstSnap) ? dstSnap.Position : dstZdo.GetPosition();
+
+    var mySessionId = ZDOMan.GetSessionID();
+    var srcOwner = srcZdo.GetOwner();
+    var dstOwner = dstZdo.GetOwner();
+
+    var srcIsRemotePeerOwned = srcOwner != 0 && srcOwner != mySessionId;
+    var dstIsRemotePeerOwned = dstOwner != 0 && dstOwner != mySessionId;
+
+    // Fast path: neither side is owned by a remote peer -> execute atomically on server right now
+    if (!srcIsRemotePeerOwned && !dstIsRemotePeerOwned)
+    {
+      if (ExecuteLocalOrZdoTransfer(srcZdo, dstZdo, order, out var movedCount) && movedCount > 0)
+      {
+        RecordCompletedTransfer(order, srcPos, dstPos, movedCount, defaults, nowSeconds, emitVisualDirectly: false);
+      }
+      return;
+    }
+
+    // Remote peer path: 2-step atomic commit via LogisticsRPC
+    var transferId = $"tx_{Guid.NewGuid():N}".Substring(0, 16);
+    var pending = new PendingRemoteTransfer
+    {
+      TransferId = transferId,
+      Order = order,
+      SourceZdoId = srcZdoId,
+      DestZdoId = dstZdoId,
+      SourcePos = srcPos,
+      DestPos = dstPos,
+      CreatedAtSeconds = nowSeconds
+    };
+    _pendingTransfers[transferId] = pending;
+
+    if (srcIsRemotePeerOwned)
+    {
+      LogisticsRPC.SendTryTakeItems(
+        srcOwner,
+        transferId,
+        srcZdoId,
+        order.ItemPrefabName,
+        order.Count,
+        order.MatchExactQuality,
+        order.Quality);
+    }
+    else
+    {
+      // Source is server/unloaded, destination is remote peer-owned
+      if (!TryTakeFromLocalOrZdo(srcZdo, order.SourceRole, order.ItemPrefabName, order.Count, order.MatchExactQuality, order.Quality, out var takenItems) ||
+          takenItems.Count == 0)
+      {
+        _pendingTransfers.Remove(transferId);
+        return;
+      }
+
+      pending.TakenCount = CountTotalStack(takenItems);
+      pending.TakenItemsBase64 = LogisticsZdoInventoryHelper.SerializeItemsToBase64(takenItems);
+      LogisticsRPC.SendTryAddItems(dstOwner, transferId, dstZdoId, pending.TakenItemsBase64);
+    }
+  }
+
+  private bool ExecuteLocalOrZdoTransfer(ZDO srcZdo, ZDO dstZdo, LogisticsTransferOrder order, out int movedCount)
+  {
+    movedCount = 0;
+    if (srcZdo.GetBool(ZDOVars.s_inUse, false) || dstZdo.GetBool(ZDOVars.s_inUse, false)) return false;
+
+    if (!TryTakeFromLocalOrZdo(srcZdo, order.SourceRole, order.ItemPrefabName, order.Count, order.MatchExactQuality, order.Quality, out var takenItems) ||
+        takenItems.Count == 0)
+    {
+      return false;
+    }
+
+    var added = TryAddToLocalOrZdo(dstZdo, order.DestRole, takenItems, out var remainder);
+    if (remainder.Count > 0)
+    {
+      // Refund any unplaced remainder back to source -> zero item loss
+      TryAddToLocalOrZdo(srcZdo, order.SourceRole, remainder, out _);
+    }
+
+    movedCount = added;
+    return added > 0;
+  }
+
+  private bool TryTakeFromLocalOrZdo(
+    ZDO zdo,
+    LogisticsCrateRole role,
+    string itemPrefabName,
+    int count,
+    bool matchExactQuality,
+    int quality,
+    out List<ItemDrop.ItemData> taken)
+  {
+    taken = new List<ItemDrop.ItemData>();
+    if (_loadedCrates.TryGetValue(zdo.m_uid, out var loaded) &&
+        loaded != null &&
+        loaded.NativeContainer != null)
+    {
+      if (loaded.NativeContainer.IsInUse()) return false;
+      var removed = LogisticsZdoInventoryHelper.TryTakeMatchingItems(
+        loaded.NativeContainer.GetInventory(),
+        itemPrefabName,
+        count,
+        matchExactQuality,
+        quality,
+        out taken);
+      if (removed > 0)
+      {
+        loaded.NativeContainer.Save();
+      }
+      return removed > 0;
+    }
+
+    var (w, h) = LogisticsConfig.GetContainerDimensions(role);
+    var inv = LogisticsZdoInventoryHelper.DecodeFromZdo(zdo, w, h);
+    var took = LogisticsZdoInventoryHelper.TryTakeMatchingItems(inv, itemPrefabName, count, matchExactQuality, quality, out taken);
+    if (took > 0)
+    {
+      LogisticsZdoInventoryHelper.SaveToZdo(zdo, inv);
+    }
+    return took > 0;
+  }
+
+  private int TryAddToLocalOrZdo(
+    ZDO zdo,
+    LogisticsCrateRole role,
+    List<ItemDrop.ItemData> items,
+    out List<ItemDrop.ItemData> remainder)
+  {
+    if (_loadedCrates.TryGetValue(zdo.m_uid, out var loaded) &&
+        loaded != null &&
+        loaded.NativeContainer != null)
+    {
+      if (loaded.NativeContainer.IsInUse())
+      {
+        remainder = new List<ItemDrop.ItemData>(items);
+        return 0;
+      }
+
+      var addedLive = LogisticsZdoInventoryHelper.TryAddItems(loaded.NativeContainer.GetInventory(), items, out remainder);
+      if (addedLive > 0)
+      {
+        loaded.NativeContainer.Save();
+      }
+      return addedLive;
+    }
+
+    var (w, h) = LogisticsConfig.GetContainerDimensions(role);
+    var inv = LogisticsZdoInventoryHelper.DecodeFromZdo(zdo, w, h);
+    var added = LogisticsZdoInventoryHelper.TryAddItems(inv, items, out remainder);
+    if (added > 0)
+    {
+      LogisticsZdoInventoryHelper.SaveToZdo(zdo, inv);
+    }
+    return added;
+  }
+
+  // --- Remote Peer 2-Step Atomic Commit Handlers ---
+
+  public void Peer_HandleTryTakeItems(
+    string transferId,
+    ZDOID sourceZdoId,
+    string itemPrefabName,
+    int count,
+    bool matchExactQuality,
+    int quality)
+  {
+    if (!_loadedCrates.TryGetValue(sourceZdoId, out var crate) ||
+        crate == null ||
+        crate.NativeContainer == null ||
+        crate.NativeContainer.IsInUse())
+    {
+      LogisticsRPC.SendTakeItemsAck(transferId, false, 0, string.Empty);
+      return;
+    }
+
+    var takenCount = LogisticsZdoInventoryHelper.TryTakeMatchingItems(
+      crate.NativeContainer.GetInventory(),
+      itemPrefabName,
+      count,
+      matchExactQuality,
+      quality,
+      out var taken);
+
+    if (takenCount > 0)
+    {
+      crate.NativeContainer.Save();
+      var payload = LogisticsZdoInventoryHelper.SerializeItemsToBase64(taken);
+      LogisticsRPC.SendTakeItemsAck(transferId, true, takenCount, payload);
+    }
+    else
+    {
+      LogisticsRPC.SendTakeItemsAck(transferId, false, 0, string.Empty);
+    }
+  }
+
+  public void Server_HandleTakeItemsAck(string transferId, bool success, int takenCount, string serializedItemsBase64)
+  {
+    if (!_pendingTransfers.TryGetValue(transferId, out var pending)) return;
+    if (!success || takenCount <= 0 || string.IsNullOrEmpty(serializedItemsBase64))
+    {
+      _pendingTransfers.Remove(transferId);
+      return;
+    }
+
+    pending.TakenCount = takenCount;
+    pending.TakenItemsBase64 = serializedItemsBase64;
+
+    var dstZdo = ZDOMan.instance?.GetZDO(pending.DestZdoId);
+    if (dstZdo == null)
+    {
+      RefundToSource(pending, serializedItemsBase64);
+      _pendingTransfers.Remove(transferId);
+      return;
+    }
+
+    var mySessionId = ZDOMan.GetSessionID();
+    var dstOwner = dstZdo.GetOwner();
+    if (dstOwner != 0 && dstOwner != mySessionId)
+    {
+      LogisticsRPC.SendTryAddItems(dstOwner, transferId, pending.DestZdoId, serializedItemsBase64);
+      return;
+    }
+
+    // Destination is server/unloaded
+    var items = LogisticsZdoInventoryHelper.DeserializeItemsFromBase64(serializedItemsBase64);
+    var added = TryAddToLocalOrZdo(dstZdo, pending.Order.DestRole, items, out var remainder);
+    if (remainder.Count > 0)
+    {
+      RefundToSource(pending, LogisticsZdoInventoryHelper.SerializeItemsToBase64(remainder));
+    }
+
+    if (added > 0)
+    {
+      RecordCompletedTransfer(
+        pending.Order,
+        pending.SourcePos,
+        pending.DestPos,
+        added,
+        LogisticsConfig.BuildGlobalDefaults(),
+        Time.time,
+        emitVisualDirectly: true);
+    }
+
+    _pendingTransfers.Remove(transferId);
+  }
+
+  public void Peer_HandleTryAddItems(string transferId, ZDOID destZdoId, string serializedItemsBase64)
+  {
+    if (string.IsNullOrEmpty(serializedItemsBase64))
+    {
+      LogisticsRPC.SendAddItemsAck(transferId, 0, string.Empty);
+      return;
+    }
+
+    if (!_loadedCrates.TryGetValue(destZdoId, out var crate) ||
+        crate == null ||
+        crate.NativeContainer == null ||
+        crate.NativeContainer.IsInUse())
+    {
+      LogisticsRPC.SendAddItemsAck(transferId, 0, serializedItemsBase64);
+      return;
+    }
+
+    var items = LogisticsZdoInventoryHelper.DeserializeItemsFromBase64(serializedItemsBase64);
+    var added = LogisticsZdoInventoryHelper.TryAddItems(crate.NativeContainer.GetInventory(), items, out var remainder);
+    if (added > 0)
+    {
+      crate.NativeContainer.Save();
+    }
+
+    var remBase64 = LogisticsZdoInventoryHelper.SerializeItemsToBase64(remainder);
+    LogisticsRPC.SendAddItemsAck(transferId, added, remBase64);
+  }
+
+  public void Server_HandleAddItemsAck(string transferId, int addedCount, string remainderItemsBase64)
+  {
+    if (!_pendingTransfers.TryGetValue(transferId, out var pending)) return;
+    _pendingTransfers.Remove(transferId);
+
+    if (!string.IsNullOrEmpty(remainderItemsBase64))
+    {
+      RefundToSource(pending, remainderItemsBase64);
+    }
+
+    if (addedCount > 0)
+    {
+      RecordCompletedTransfer(
+        pending.Order,
+        pending.SourcePos,
+        pending.DestPos,
+        addedCount,
+        LogisticsConfig.BuildGlobalDefaults(),
+        Time.time,
+        emitVisualDirectly: true);
+    }
+  }
+
+  private void RefundToSource(PendingRemoteTransfer pending, string remainderBase64)
+  {
+    if (string.IsNullOrEmpty(remainderBase64) || ZDOMan.instance == null) return;
+    var srcZdo = ZDOMan.instance.GetZDO(pending.SourceZdoId);
+    if (srcZdo == null) return;
+
+    var mySessionId = ZDOMan.GetSessionID();
+    var srcOwner = srcZdo.GetOwner();
+    if (srcOwner != 0 && srcOwner != mySessionId)
+    {
+      LogisticsRPC.SendTryAddItems(srcOwner, $"refund_{pending.TransferId}", pending.SourceZdoId, remainderBase64);
+      return;
+    }
+
+    var items = LogisticsZdoInventoryHelper.DeserializeItemsFromBase64(remainderBase64);
+    TryAddToLocalOrZdo(srcZdo, pending.Order.SourceRole, items, out _);
+  }
+
+  private void RecordCompletedTransfer(
+    LogisticsTransferOrder order,
+    Vector3 srcPos,
+    Vector3 dstPos,
+    int movedCount,
+    LogisticsGlobalDefaults defaults,
+    double nowSeconds,
+    bool emitVisualDirectly)
+  {
+    _lastTransferTimes[order.SourceCrateId] = nowSeconds;
+    _lastTransferTimes[order.DestCrateId] = nowSeconds;
+
+    // Buffer crates legitimately act as intermediaries (Supply -> Buffer -> Demand) in the strict DAG,
+    // so receiving from Supply and delivering to Demand is normal flow, not a churn loop.
+    if (order.SourceRole != LogisticsCrateRole.Buffer)
+    {
+      _planner.LoopDetector.RecordTransferAndCheckChurn(
+        order.SourceCrateId,
+        order.ItemPrefabName,
+        isInbound: false,
+        nowSeconds,
+        defaults.LoopChurnThreshold,
+        defaults.LoopChurnWindowSeconds,
+        counterpartCrateId: order.DestCrateId);
+    }
+
+    if (order.DestRole != LogisticsCrateRole.Buffer)
+    {
+      _planner.LoopDetector.RecordTransferAndCheckChurn(
+        order.DestCrateId,
+        order.ItemPrefabName,
+        isInbound: true,
+        nowSeconds,
+        defaults.LoopChurnThreshold,
+        defaults.LoopChurnWindowSeconds,
+        counterpartCrateId: order.SourceCrateId);
+    }
+
+    var evt = new LogisticsTransferVisualEvent(
+      srcPos,
+      dstPos,
+      order.ItemPrefabName,
+      movedCount,
+      order.SourceRole,
+      order.DestRole);
+
+    if (emitVisualDirectly)
+    {
+      LogisticsRPC.BroadcastTransferVisuals(new[] { evt });
+    }
+    else
+    {
+      _visualBatchScratch.Add(evt);
+    }
+  }
+
+  private void CleanupTimedOutTransfers(double nowSeconds)
+  {
+    if (_pendingTransfers.Count == 0) return;
+    List<string>? expired = null;
+    foreach (var kvp in _pendingTransfers)
+    {
+      if (nowSeconds - kvp.Value.CreatedAtSeconds > PendingTransferTimeoutSeconds)
+      {
+        expired ??= new List<string>();
+        expired.Add(kvp.Key);
+      }
+    }
+
+    if (expired != null)
+    {
+      for (var i = 0; i < expired.Count; i++)
+      {
+        _pendingTransfers.Remove(expired[i]);
+      }
+    }
+  }
+
+  // --- Crate Config & Loop Flag Server Handlers ---
+
+  public void Server_ApplyCrateSettings(ZDOID zdoId, LogisticsCrateSettings settings)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer() || ZDOMan.instance == null) return;
+    var zdo = ZDOMan.instance.GetZDO(zdoId);
+    if (zdo == null) return;
+
+    LogisticsCrateZdoCodec.WriteSettings(zdo, settings);
+    if (_loadedCrates.TryGetValue(zdoId, out var loaded) && loaded != null)
+    {
+      loaded.RefreshStatusIndicator();
+    }
+    _nextZdoScanTime = 0f; // Ensure newly configured crate is indexed immediately
+  }
+
+  public void Server_ClearLoopFlag(ZDOID zdoId)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer() || ZDOMan.instance == null) return;
+    var zdo = ZDOMan.instance.GetZDO(zdoId);
+    if (zdo == null) return;
+
+    var crateId = LogisticsCrateZdoCodec.GetOrCreateCrateId(zdo, writeIfMissing: false);
+    if (!string.IsNullOrEmpty(crateId))
+    {
+      _planner.LoopDetector.ClearFlag(crateId);
+    }
+    LogisticsCrateZdoCodec.WriteLoopStatus(zdo, default);
+
+    if (_loadedCrates.TryGetValue(zdoId, out var loaded) && loaded != null)
+    {
+      loaded.RefreshStatusIndicator();
+    }
+  }
+
+  // --- Preset Persistence (Local JSON + Server-Synced World JSON) ---
+
+  private static string GetLocalPresetsDirectory()
+  {
+    return Path.Combine(Paths.ConfigPath, "ValheimVehicles", "LogisticsPresets");
+  }
+
+  private static string GetWorldPresetsFilePath()
+  {
+    var worldName = ZNet.instance != null ? ZNet.instance.GetWorldName() : "default";
+    if (string.IsNullOrWhiteSpace(worldName)) worldName = "default";
+    foreach (var c in Path.GetInvalidFileNameChars())
+    {
+      worldName = worldName.Replace(c, '_');
+    }
+    return Path.Combine(Paths.ConfigPath, "ValheimVehicles", "WorldLogisticsPresets", $"{worldName}_presets.json");
+  }
+
+  public void LoadLocalPresetsFromDisk()
+  {
+    try
+    {
+      var dir = GetLocalPresetsDirectory();
+      if (!Directory.Exists(dir)) return;
+
+      var loaded = new List<LogisticsPreset>();
+      foreach (var file in Directory.GetFiles(dir, "*.json"))
+      {
+        var json = File.ReadAllText(file);
+        var preset = LogisticsJsonSerializer.Deserialize<LogisticsPreset>(json);
+        if (preset != null)
+        {
+          preset.Scope = LogisticsPresetScope.Local;
+          loaded.Add(preset);
+        }
+      }
+
+      Presets.ReplaceScope(LogisticsPresetScope.Local, loaded);
+      OnPresetsChanged?.Invoke();
+    }
+    catch (Exception e)
+    {
+      LoggerProvider.LogWarning($"Failed to load local logistics presets: {e.Message}");
+    }
+  }
+
+  public void SaveLocalPresetToDisk(LogisticsPreset preset)
+  {
+    if (preset == null) return;
+    try
+    {
+      var saved = Presets.CreateOrUpdate(preset);
+      saved.Scope = LogisticsPresetScope.Local;
+      var dir = GetLocalPresetsDirectory();
+      Directory.CreateDirectory(dir);
+      var path = Path.Combine(dir, $"{saved.Id}.json");
+      File.WriteAllText(path, LogisticsJsonSerializer.Serialize(saved, pretty: true));
+      OnPresetsChanged?.Invoke();
+    }
+    catch (Exception e)
+    {
+      LoggerProvider.LogError($"Failed to save local logistics preset '{preset.Name}': {e.Message}");
+    }
+  }
+
+  public void DeleteLocalPreset(string presetId)
+  {
+    if (string.IsNullOrWhiteSpace(presetId)) return;
+    Presets.Delete(presetId);
+    try
+    {
+      var path = Path.Combine(GetLocalPresetsDirectory(), $"{presetId.Trim()}.json");
+      if (File.Exists(path)) File.Delete(path);
+    }
+    catch (Exception e)
+    {
+      LoggerProvider.LogWarning($"Failed to delete local preset file '{presetId}': {e.Message}");
+    }
+    OnPresetsChanged?.Invoke();
+  }
+
+  public void Server_LoadPresetsFromDisk()
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    var worldName = ZNet.instance.GetWorldName();
+    if (string.IsNullOrWhiteSpace(worldName)) return;
+    _loadedWorldKey = worldName;
+
+    try
+    {
+      var path = GetWorldPresetsFilePath();
+      if (!File.Exists(path)) return;
+      var json = File.ReadAllText(path);
+      var list = LogisticsJsonSerializer.Deserialize<List<LogisticsPreset>>(json) ?? new List<LogisticsPreset>();
+      Presets.ReplaceScope(LogisticsPresetScope.ServerSynced, list);
+      OnPresetsChanged?.Invoke();
+    }
+    catch (Exception e)
+    {
+      LoggerProvider.LogWarning($"Failed to load world logistics presets: {e.Message}");
+    }
+  }
+
+  public void Server_SavePresetsToDisk()
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    try
+    {
+      var path = GetWorldPresetsFilePath();
+      var dir = Path.GetDirectoryName(path);
+      if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+      var serverPresets = Presets.GetAll(LogisticsPresetScope.ServerSynced);
+      File.WriteAllText(path, LogisticsJsonSerializer.Serialize(serverPresets, pretty: true));
+    }
+    catch (Exception e)
+    {
+      LoggerProvider.LogError($"Failed to save world logistics presets: {e.Message}");
+    }
+  }
+
+  public void Server_UpsertPreset(LogisticsPreset preset)
+  {
+    if (preset == null || ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    preset.Scope = LogisticsPresetScope.ServerSynced;
+    Presets.CreateOrUpdate(preset);
+    Server_SavePresetsToDisk();
+    LogisticsRPC.BroadcastServerPresets(Presets.GetAll(LogisticsPresetScope.ServerSynced));
+    OnPresetsChanged?.Invoke();
+  }
+
+  public void Server_DeletePreset(string presetId)
+  {
+    if (string.IsNullOrWhiteSpace(presetId) || ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    if (Presets.Delete(presetId))
+    {
+      Server_SavePresetsToDisk();
+      LogisticsRPC.BroadcastServerPresets(Presets.GetAll(LogisticsPresetScope.ServerSynced));
+      OnPresetsChanged?.Invoke();
+    }
+  }
+
+  public void Server_SyncPresetsToPeer(long peerId)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    LogisticsRPC.BroadcastServerPresets(Presets.GetAll(LogisticsPresetScope.ServerSynced), peerId);
+  }
+
+  public void Client_ApplyServerPresets(List<LogisticsPreset> presets)
+  {
+    Presets.ReplaceScope(LogisticsPresetScope.ServerSynced, presets);
+    OnPresetsChanged?.Invoke();
+  }
+
+  private void Server_SyncPresetsToNewPeers()
+  {
+    if (ZNet.instance == null) return;
+    var peers = ZNet.instance.GetPeers();
+    if (peers == null) return;
+    for (var i = 0; i < peers.Count; i++)
+    {
+      var peer = peers[i];
+      if (peer == null || !peer.IsReady()) continue;
+      if (_syncedPresetPeers.Add(peer.m_uid))
+      {
+        Server_SyncPresetsToPeer(peer.m_uid);
+      }
+    }
+  }
+
+  // --- Helpers ---
+
+  private Vector3 ResolveCrateWorldPosition(ZDO crateZdo, int parentVehicleId)
+  {
+    if (parentVehicleId != 0 && ZdoWatchController.Instance != null)
+    {
+      var parentZdo = ZdoWatchController.Instance.GetZdo(parentVehicleId);
+      if (parentZdo != null && parentZdo.IsValid())
+      {
+        var localOffset = crateZdo.GetVec3(VehicleZdoVars.MBPositionHash, Vector3.zero);
+        return parentZdo.GetPosition() + parentZdo.GetRotation() * localOffset;
+      }
+    }
+    return crateZdo.GetPosition();
+  }
+
+  private bool IsVehicleDocked(int persistentVehicleId)
+  {
+    if (_vehicleDockedStates.TryGetValue(persistentVehicleId, out var manualDocked) && manualDocked)
+    {
+      return true;
+    }
+
+    var rail = RailNetworkController.Instance;
+    if (rail != null)
+    {
+      foreach (var car in rail.Simulation.Cars.Values)
+      {
+        if (car == null || car.Status != RailCarStatus.Docked) continue;
+        if (ZdoWatchController.Instance != null)
+        {
+          var zdo = ZdoWatchController.Instance.GetZdo(persistentVehicleId);
+          if (zdo != null && zdo.IsValid() &&
+              string.Equals(zdo.GetString(RailZdoVars.RailCarId, string.Empty), car.CarId, StringComparison.Ordinal))
+          {
+            return true;
+          }
+        }
+      }
+    }
+
+    return false;
+  }
+
+  private static bool TryGetRoleFromHash(int prefabHash, out LogisticsCrateRole role)
+  {
+    if (prefabHash == SupplyHash)
+    {
+      role = LogisticsCrateRole.Supply;
+      return true;
+    }
+    if (prefabHash == DemandHash)
+    {
+      role = LogisticsCrateRole.Demand;
+      return true;
+    }
+    if (prefabHash == BufferHash)
+    {
+      role = LogisticsCrateRole.Buffer;
+      return true;
+    }
+    role = LogisticsCrateRole.Supply;
+    return false;
+  }
+
+  private static int CountTotalStack(List<ItemDrop.ItemData> items)
+  {
+    var sum = 0;
+    for (var i = 0; i < items.Count; i++)
+    {
+      if (items[i] != null) sum += items[i].m_stack;
+    }
+    return sum;
+  }
+}

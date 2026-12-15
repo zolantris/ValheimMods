@@ -3,22 +3,8 @@
     <Import Project="$(SolutionDir)build\build_variables.props" Condition="Exists('$(SolutionDir)build\build_variables.props')"/>
     <Import Project="$(SolutionDir)build\run_marker.targets" Condition="Exists('$(SolutionDir)build\run_marker.targets')"/>
 
-    <!--  Either it's Debug or Release for output bucket standardization  -->
-    <PropertyGroup Label="Normalized Configuration">
-        <NormalizedConfiguration Condition="'$(IsRelease)' == 'true'">Release</NormalizedConfiguration>
-        <NormalizedConfiguration Condition="'$(IsRelease)' != 'true'">Debug</NormalizedConfiguration>
-    </PropertyGroup>
-
     <PropertyGroup>
         <DefineConstants>$(DefineConstants);EXTERNAL_UNITY</DefineConstants>
-    </PropertyGroup>
-
-    <PropertyGroup Label="Overrides for MSBuild">
-        <BaseOutputPath>$(SolutionDir)Build\bin\</BaseOutputPath>
-        <BaseIntermediateOutputPath>$(SolutionDir)Build\obj\</BaseIntermediateOutputPath>
-        <!-- Use normalized configuration buckets for outputs -->
-        <OutputPath>$(BaseOutputPath)$(MSBuildProjectName)\$(NormalizedConfiguration)\</OutputPath>
-        <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(MSBuildProjectName)\$(NormalizedConfiguration)\</IntermediateOutputPath>
     </PropertyGroup>
 
     <!-- Default   -->
@@ -63,5 +49,23 @@
         <ErrorReport>prompt</ErrorReport>
         <WarningLevel>4</WarningLevel>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+
+    <!--  Either it's Debug or Release for output bucket standardization.
+          Evaluated AFTER DebugType blocks so SDK default 'portable' is already overridden to 'full'/'pdbonly'
+          for normal builds, while global -p:DebugType=portable (e.g. Coverlet test runs) stays 'portable'
+          and is isolated into its own bucket so it never overwrites Windows PDBs needed by pdb2mdb.exe.  -->
+    <PropertyGroup Label="Normalized Configuration">
+        <NormalizedConfiguration Condition="'$(IsRelease)' == 'true'">Release</NormalizedConfiguration>
+        <NormalizedConfiguration Condition="'$(IsRelease)' != 'true'">Debug</NormalizedConfiguration>
+        <NormalizedConfiguration Condition="'$(DebugType)' == 'portable'">$(NormalizedConfiguration)-Portable</NormalizedConfiguration>
+    </PropertyGroup>
+
+    <PropertyGroup Label="Overrides for MSBuild">
+        <BaseOutputPath>$(SolutionDir)Build\bin\</BaseOutputPath>
+        <BaseIntermediateOutputPath>$(SolutionDir)Build\obj\</BaseIntermediateOutputPath>
+        <!-- Use normalized configuration buckets for outputs -->
+        <OutputPath>$(BaseOutputPath)$(MSBuildProjectName)\$(NormalizedConfiguration)\</OutputPath>
+        <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(MSBuildProjectName)\$(NormalizedConfiguration)\</IntermediateOutputPath>
     </PropertyGroup>
 </Project>

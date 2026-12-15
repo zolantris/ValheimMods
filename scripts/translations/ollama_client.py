@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import subprocess
 import sys
@@ -9,6 +10,15 @@ import time
 import urllib.error
 import urllib.request
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+
+OLLAMA_REQUEST_ERRORS = (
+    urllib.error.URLError,
+    TimeoutError,
+    OSError,
+    http.client.HTTPException,
+    ValueError,
+    json.JSONDecodeError,
+)
 
 from .audit import extract_tokens
 from .context import KeyUsageContext
@@ -166,7 +176,7 @@ def translate_batch_ollama(
     target_lang: str,
     model: str,
     ollama_url: str,
-    timeout: float = 120.0,
+    timeout: float = 180.0,
     stats_out: Optional[Dict[str, float]] = None,
     key_contexts: Optional[Dict[str, KeyUsageContext]] = None,
 ) -> Dict[str, str]:
@@ -226,6 +236,10 @@ def translate_batch_ollama(
     if not isinstance(parsed, dict):
         raise ValueError("Ollama response was not a JSON object")
 
+    # Some models mirror the {"strings": {...}, "code_context": {...}} request wrapper.
+    if isinstance(parsed.get("strings"), dict) and not any(k in parsed for k in batch):
+        parsed = parsed["strings"]
+
     result: Dict[str, str] = {}
     for k in batch:
         if k in parsed and isinstance(parsed[k], str) and parsed[k].strip():
@@ -239,7 +253,7 @@ def verify_batch_ollama(
     target_lang: str,
     model: str,
     ollama_url: str,
-    timeout: float = 120.0,
+    timeout: float = 180.0,
     stats_out: Optional[Dict[str, float]] = None,
 ) -> Dict[str, Dict[str, str]]:
     url = f"{ollama_url.rstrip('/')}/api/chat"
@@ -301,6 +315,7 @@ def translate_keys_with_validation(
     on_batch_done: Optional[Callable[[Dict[str, str]], None]] = None,
     verbose: bool = False,
     key_contexts: Optional[Dict[str, KeyUsageContext]] = None,
+    timeout: float = 180.0,
 ) -> Tuple[Dict[str, str], List[str]]:
     """Translate missing_map in batches, validating tokens and flushing per batch."""
     accepted: Dict[str, str] = {}
@@ -348,10 +363,11 @@ def translate_keys_with_validation(
                         target_lang=target_lang,
                         model=model,
                         ollama_url=ollama_url,
+                        timeout=timeout,
                         stats_out=stats,
                         key_contexts=key_contexts,
                     )
-                except (urllib.error.URLError, ValueError, json.JSONDecodeError) as exc:
+                except OLLAMA_REQUEST_ERRORS as exc:
                     if use_spinner:
                         spinner.stop()
                     print(
@@ -418,6 +434,7 @@ def verify_translations_with_ollama(
     batch_size: int = 20,
     key_contexts: Optional[Dict[str, KeyUsageContext]] = None,
     verbose: bool = False,
+    timeout: float = 180.0,
 ) -> Dict[str, Dict[str, str]]:
     """Run an LLM semantic QA pass comparing target_data against source_data."""
     pairs: Dict[str, Dict[str, str]] = {}
@@ -466,6 +483,7 @@ def verify_translations_with_ollama(
             batch = {k: pairs[k] for k in batch_keys}
             stats: Dict[str, float] = {}
             t0 = time.monotonic()
+            issues: Dict[str, Dict[str, str]] = {}
             try:
                 issues = verify_batch_ollama(
                     batch=batch,
@@ -473,10 +491,48 @@ def verify_translations_with_ollama(
                     target_lang=target_lang,
                     model=model,
                     ollama_url=ollama_url,
+                    timeout=timeout,
                     stats_out=stats,
                 )
                 all_issues.update(issues)
-            except (urllib.error.URLError, ValueError, json.JSONDecodeError) as exc:
+            except TimeoutError as exc:
+                if use_spinner:
+                    spinner.stop()
+                if len(batch_keys) > 1:
+                    mid = len(batch_keys) // 2
+                    print(
+                        f"\n  {colorize('[warn]', ANSI_YELLOW)} Ollama verify batch {idx} timed out ({exc}); retrying as 2 halves ({mid} + {len(batch_keys) - mid} keys)...",
+                        file=sys.stderr,
+                    )
+                    sub_checked = 0
+                    for sub_idx, sub_keys in enumerate((batch_keys[:mid], batch_keys[mid:]), start=1):
+                        sub_batch = {k: pairs[k] for k in sub_keys}
+                        try:
+                            sub_issues = verify_batch_ollama(
+                                batch=sub_batch,
+                                source_lang=source_lang,
+                                target_lang=target_lang,
+                                model=model,
+                                ollama_url=ollama_url,
+                                timeout=timeout,
+                                stats_out=stats,
+                            )
+                            issues.update(sub_issues)
+                            all_issues.update(sub_issues)
+                            sub_checked += len(sub_keys)
+                        except OLLAMA_REQUEST_ERRORS as sub_exc:
+                            print(
+                                f"  {colorize('[warn]', ANSI_YELLOW)} Ollama verify batch {idx}.{sub_idx} failed: {sub_exc}",
+                                file=sys.stderr,
+                            )
+                    checked += sub_checked
+                    continue
+                print(
+                    f"\n  {colorize('[warn]', ANSI_YELLOW)} Ollama verify batch {idx} timed out: {exc}",
+                    file=sys.stderr,
+                )
+                continue
+            except OLLAMA_REQUEST_ERRORS as exc:
                 if use_spinner:
                     spinner.stop()
                 print(

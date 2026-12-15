@@ -1,0 +1,273 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using ValheimVehicles.SharedScripts.RailSystem;
+
+namespace ValheimVehicles.Tests;
+
+[TestFixture]
+public class RailMapPinCoreTests
+{
+  [Test]
+  public void BuildStationPins_ReturnsEmpty_WhenGraphIsNull()
+  {
+    var pins = RailMapPinCore.BuildStationPins(null);
+    Assert.That(pins, Is.Empty);
+  }
+
+  [Test]
+  public void BuildStationPins_UsesStationNameAndHighlightsActiveStation()
+  {
+    var graph = new RailNetworkGraph();
+    graph.AddOrUpdateStation(new RailStationData
+    {
+      StationId = "st-1",
+      Name = "Meadows Hub",
+      Position = new Vector3(10f, 5f, 20f)
+    }, out _);
+    graph.AddOrUpdateStation(new RailStationData
+    {
+      StationId = "st-2",
+      Name = "  ",
+      Position = new Vector3(100f, 5f, 200f)
+    }, out _);
+
+    var pins = RailMapPinCore.BuildStationPins(graph, activeStationId: "st-1");
+
+    Assert.That(pins, Has.Count.EqualTo(2));
+    var st1Pin = pins.Find(p => p.EntityId == "st-1");
+    var st2Pin = pins.Find(p => p.EntityId == "st-2");
+
+    Assert.That(st1Pin.Kind, Is.EqualTo(RailMapPinKind.Station));
+    Assert.That(st1Pin.Label, Is.EqualTo("[Here] Meadows Hub"));
+    Assert.That(st1Pin.Position, Is.EqualTo(new Vector3(10f, 5f, 20f)));
+
+    Assert.That(st2Pin.Kind, Is.EqualTo(RailMapPinKind.Station));
+    Assert.That(st2Pin.Label, Is.EqualTo("st-2"));
+  }
+
+  [Test]
+  public void BuildRouteAndPolePins_ReturnsEmpty_WhenGraphIsNull()
+  {
+    var pins = RailMapPinCore.BuildRouteAndPolePins(null);
+    Assert.That(pins, Is.Empty);
+  }
+
+  [Test]
+  public void BuildRouteAndPolePins_LabelsConnectedRoutePolesWithRouteTitleAndOrder()
+  {
+    var graph = new RailNetworkGraph();
+    graph.AddOrUpdateStation(new RailStationData { StationId = "A", Name = "Alpha", Position = Vector3.zero }, out _);
+    graph.AddOrUpdateStation(new RailStationData { StationId = "B", Name = "Beta", Position = new Vector3(0f, 0f, 100f) }, out _);
+    var ok = graph.AddOrUpdateLine(
+      "IronLine",
+      "A",
+      "B",
+      new List<Vector3>
+      {
+        new Vector3(0f, 0f, 25f),
+        new Vector3(0f, 0f, 50f),
+        new Vector3(0f, 0f, 75f)
+      },
+      out _,
+      out var err,
+      colorHexOverride: "#E74C3C");
+    Assert.That(ok, Is.True, err);
+
+    var pins = RailMapPinCore.BuildRouteAndPolePins(graph);
+
+    Assert.That(pins, Has.Count.EqualTo(3));
+    Assert.That(pins[0].Kind, Is.EqualTo(RailMapPinKind.RoutePole));
+    Assert.That(pins[0].Label, Is.EqualTo("IronLine #1"));
+    Assert.That(pins[0].OrderIndex, Is.EqualTo(1));
+    Assert.That(pins[0].ColorHex, Is.EqualTo("#E74C3C"));
+
+    Assert.That(pins[1].Label, Is.EqualTo("IronLine #2"));
+    Assert.That(pins[1].OrderIndex, Is.EqualTo(2));
+
+    Assert.That(pins[2].Label, Is.EqualTo("IronLine #3"));
+    Assert.That(pins[2].OrderIndex, Is.EqualTo(3));
+  }
+
+  [Test]
+  public void BuildRouteAndPolePins_OmitsLabels_WhenIncludeRouteLabelsIsFalse()
+  {
+    var graph = new RailNetworkGraph();
+    graph.AddOrUpdateStation(new RailStationData { StationId = "A", Name = "Alpha", Position = Vector3.zero }, out _);
+    graph.AddOrUpdateStation(new RailStationData { StationId = "B", Name = "Beta", Position = new Vector3(0f, 0f, 100f) }, out _);
+    graph.AddOrUpdateLine(
+      "IronLine",
+      "A",
+      "B",
+      new List<Vector3> { new Vector3(0f, 0f, 30f), new Vector3(0f, 0f, 70f) },
+      out _,
+      out _);
+
+    var allPoles = new Dictionary<string, RailGuidePoleData>
+    {
+      ["p-draft"] = new RailGuidePoleData { PoleId = "p-draft", AssignedLineId = "Draft", Position = new Vector3(50f, 0f, 10f) },
+      ["p-stray"] = new RailGuidePoleData { PoleId = "p-stray", AssignedLineId = "", Position = new Vector3(-40f, 0f, -40f) }
+    };
+
+    var pins = RailMapPinCore.BuildRouteAndPolePins(graph, allPoles, includeRouteLabels: false);
+
+    Assert.That(pins, Has.Count.EqualTo(4));
+    foreach (var pin in pins)
+    {
+      Assert.That(pin.Label, Is.EqualTo(string.Empty));
+    }
+  }
+
+  [Test]
+  public void BuildRouteAndPolePins_UsesDefaultColorAndIncludesUnlinkedAndUnassignedPoles()
+  {
+    var graph = new RailNetworkGraph();
+    graph.AddOrUpdateStation(new RailStationData { StationId = "A", Name = "Alpha", Position = Vector3.zero }, out _);
+    graph.AddOrUpdateStation(new RailStationData { StationId = "B", Name = "Beta", Position = new Vector3(0f, 0f, 100f) }, out _);
+    var ok = graph.AddOrUpdateLine(
+      "Rail-1",
+      "A",
+      "B",
+      new List<Vector3>
+      {
+        new Vector3(0f, 0f, 30f),
+        new Vector3(0f, 0f, 60f)
+      },
+      out var line,
+      out var err);
+    Assert.That(ok, Is.True, err);
+    line!.ColorHex = "";
+
+    var allPoles = new Dictionary<string, RailGuidePoleData>
+    {
+      // Already covered by Rail-1 (within 1m XZ) — should NOT be duplicated
+      ["p-covered"] = new RailGuidePoleData { PoleId = "p-covered", AssignedLineId = "Rail-1", Position = new Vector3(0.2f, 5f, 30.2f) },
+      // Unlinked poles assigned to DraftLine
+      ["p-draft-1"] = new RailGuidePoleData { PoleId = "p-draft-1", AssignedLineId = "DraftLine", Position = new Vector3(50f, 0f, 10f) },
+      ["p-draft-2"] = new RailGuidePoleData { PoleId = "p-draft-2", AssignedLineId = "DraftLine", Position = new Vector3(50f, 0f, 40f) },
+      // Completely unassigned stray pole
+      ["p-stray"] = new RailGuidePoleData { PoleId = "p-stray", AssignedLineId = "", Position = new Vector3(-40f, 0f, -40f) }
+    };
+
+    var pins = RailMapPinCore.BuildRouteAndPolePins(graph, allPoles);
+
+    Assert.That(pins, Has.Count.EqualTo(5));
+    Assert.That(pins[0].ColorHex, Is.EqualTo(RailMapPinCore.DefaultRouteColorHex));
+    Assert.That(pins[0].Label, Is.EqualTo("Rail-1 #1"));
+    Assert.That(pins[1].Label, Is.EqualTo("Rail-1 #2"));
+
+    var draftPins = pins.FindAll(p => p.Label.StartsWith("DraftLine (unlinked)"));
+    Assert.That(draftPins, Has.Count.EqualTo(2));
+    Assert.That(draftPins[0].Label, Is.EqualTo("DraftLine (unlinked) #1"));
+    Assert.That(draftPins[1].Label, Is.EqualTo("DraftLine (unlinked) #2"));
+    Assert.That(draftPins[0].ColorHex, Is.EqualTo(RailMapPinCore.UnlinkedRouteColorHex));
+
+    var strayPin = pins.Find(p => p.EntityId == "p-stray");
+    Assert.That(strayPin.Label, Is.EqualTo("Pole (unassigned)"));
+    Assert.That(strayPin.ColorHex, Is.EqualTo(RailMapPinCore.UnassignedPoleColorHex));
+  }
+
+  [Test]
+  public void WorldToMapUv_MapsOriginToCenterAndHandlesInvalidSpan()
+  {
+    var center = RailMapPinCore.WorldToMapUv(Vector3.zero, 2048, 12f);
+    Assert.That(center.x, Is.EqualTo(0.5f).Within(1e-5f));
+    Assert.That(center.y, Is.EqualTo(0.5f).Within(1e-5f));
+
+    var east = RailMapPinCore.WorldToMapUv(new Vector3(12288f, 0f, -12288f), 2048, 12f);
+    Assert.That(east.x, Is.EqualTo(1.0f).Within(1e-5f));
+    Assert.That(east.y, Is.EqualTo(0.0f).Within(1e-5f));
+
+    var invalid = RailMapPinCore.WorldToMapUv(new Vector3(100f, 0f, 100f), 0, 12f);
+    Assert.That(invalid, Is.EqualTo(new Vector2(0.5f, 0.5f)));
+  }
+
+  [Test]
+  public void ViewportProjectionAndPanZoom_WorkAccurately()
+  {
+    var uvRect = RailMapPinCore.ComputeUvRect(new Vector2(0.5f, 0.5f), 0.2f, 800f, 400f);
+    Assert.That(uvRect.height, Is.EqualTo(0.2f).Within(1e-5f));
+    Assert.That(uvRect.width, Is.EqualTo(0.4f).Within(1e-5f));
+
+    // Center UV maps to (0, 0) local pixels
+    var centerPx = RailMapPinCore.MapUvToLocalPos(new Vector2(0.5f, 0.5f), uvRect, 800f, 400f);
+    Assert.That(centerPx.x, Is.EqualTo(0f).Within(1e-3f));
+    Assert.That(centerPx.y, Is.EqualTo(0f).Within(1e-3f));
+
+    // Zero-size uvRect returns zero
+    Assert.That(RailMapPinCore.MapUvToLocalPos(new Vector2(0.5f, 0.5f), new Rect(0, 0, 0, 0), 800f, 400f), Is.EqualTo(Vector2.zero));
+
+    // Panning right moves center UV left
+    var panned = RailMapPinCore.PanCenterUv(new Vector2(0.5f, 0.5f), new Vector2(100f, 0f), uvRect, 800f, 400f);
+    Assert.That(panned.x, Is.LessThan(0.5f));
+    Assert.That(panned.y, Is.EqualTo(0.5f).Within(1e-5f));
+
+    // Invalid viewport returns unchanged center
+    Assert.That(RailMapPinCore.PanCenterUv(new Vector2(0.5f, 0.5f), new Vector2(100f, 0f), uvRect, 0f, 400f), Is.EqualTo(new Vector2(0.5f, 0.5f)));
+
+    // Zoom clamping
+    Assert.That(RailMapPinCore.ClampZoom(0.001f), Is.EqualTo(RailMapPinCore.MinMapZoom));
+    Assert.That(RailMapPinCore.ClampZoom(5f), Is.EqualTo(RailMapPinCore.MaxMapZoom));
+    Assert.That(RailMapPinCore.ClampZoom(float.NaN), Is.EqualTo(0.15f));
+
+    // Viewport bounds check
+    Assert.That(RailMapPinCore.IsInsideViewport(Vector2.zero, 800f, 400f), Is.True);
+    Assert.That(RailMapPinCore.IsInsideViewport(new Vector2(600f, 0f), 800f, 400f), Is.False);
+  }
+
+  [Test]
+  public void ComputeRailAngleDegrees_OrientsAlongCardinalAndFallbackTangents()
+  {
+    // North (+Z) => 0 deg
+    Assert.That(
+      RailMapPinCore.ComputeRailAngleDegrees(Vector3.zero, new Vector3(0f, 0f, 10f), new Vector3(0f, 0f, 20f)),
+      Is.EqualTo(0f).Within(1e-3f));
+
+    // East (+X) => -90 deg
+    Assert.That(
+      RailMapPinCore.ComputeRailAngleDegrees(Vector3.zero, new Vector3(10f, 0f, 0f), new Vector3(20f, 0f, 0f)),
+      Is.EqualTo(-90f).Within(1e-3f));
+
+    // West (-X) => +90 deg
+    Assert.That(
+      RailMapPinCore.ComputeRailAngleDegrees(Vector3.zero, new Vector3(-10f, 0f, 0f), new Vector3(-20f, 0f, 0f)),
+      Is.EqualTo(90f).Within(1e-3f));
+
+    // Hairpin where prev == next falls back to (next - current)
+    Assert.That(
+      RailMapPinCore.ComputeRailAngleDegrees(Vector3.zero, new Vector3(-10f, 0f, 0f), Vector3.zero),
+      Is.EqualTo(-90f).Within(1e-3f));
+
+    // Coincident prev/current/next returns 0 deg
+    Assert.That(
+      RailMapPinCore.ComputeRailAngleDegrees(Vector3.one, Vector3.one, Vector3.one),
+      Is.EqualTo(0f).Within(1e-3f));
+  }
+
+  [Test]
+  public void BuildRouteAndPolePins_AssignsRotationDegreesFromConnectedRail()
+  {
+    var graph = new RailNetworkGraph();
+    graph.AddOrUpdateStation(new RailStationData { StationId = "A", Name = "West", Position = new Vector3(0f, 0f, 0f) }, out _);
+    graph.AddOrUpdateStation(new RailStationData { StationId = "B", Name = "East", Position = new Vector3(100f, 0f, 0f) }, out _);
+    var ok = graph.AddOrUpdateLine(
+      "EastLine",
+      "A",
+      "B",
+      new List<Vector3>
+      {
+        new Vector3(25f, 0f, 0f),
+        new Vector3(50f, 0f, 0f),
+        new Vector3(75f, 0f, 0f)
+      },
+      out _,
+      out var err);
+    Assert.That(ok, Is.True, err);
+
+    var pins = RailMapPinCore.BuildRouteAndPolePins(graph);
+    Assert.That(pins, Has.Count.EqualTo(3));
+    Assert.That(pins[0].RotationDegrees, Is.EqualTo(-90f).Within(1e-3f));
+    Assert.That(pins[1].RotationDegrees, Is.EqualTo(-90f).Within(1e-3f));
+    Assert.That(pins[2].RotationDegrees, Is.EqualTo(-90f).Within(1e-3f));
+  }
+}

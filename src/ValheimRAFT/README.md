@@ -69,6 +69,10 @@ source the mod on 12/25/2023.
     * [Background](#background)
     * [Contents](#contents)
     * [Features](#features)
+        * [Eitr Rail Network System](#eitr-rail-network-system)
+        * [Storage & Logistics Transfer System](#storage--logistics-transfer-system)
+        * [Underwater Building & Water Displacement](#underwater-building--water-displacement)
+        * [Vehicle Fabrication & Scrapping](#vehicle-fabrication--scrapping)
     * [Community](#community)
     * [Prefabs](#prefabs)
         * [Installation Guide](#installation-guide)
@@ -119,8 +123,10 @@ source the mod on 12/25/2023.
   calculation while Tier 1-3 sails are
   preset values.
 - Vehicles can be made to Fly.
-- Vehicles can go underwater [>=2.4.0]
-- There are tools to hide water. It looks pretty cool, but unrealistic for now
+- Vehicles can go underwater [>=2.4.0] with realistic underwater rendering, water displacement zones, and underwater building [>=6.0.0]
+- **Eitr Rail Network System [>=6.0.0]:** Build automated elevated rail lines between bases with `Rail Station` docks, `Rail Pylon Tower` waypoints with dual Eitr lightning streams, customizable `Rail Platform` cars, schedules, and an interactive rail map overlay.
+- **Storage & Logistics Transfer System [>=6.0.0]:** Automate item transport between bases and vehicles using `Logistics Supply Crate`, `Logistics Demand Crate`, and `Logistics Buffer Crate` with presets and loop protection.
+- **Vehicle Fabrication & Scrapping [>=6.0.0]:** Automated batch vehicle fabrication with hologram preview controls, animated lightning VFX, and vehicle scrapping with container filtering.
 
 ### Cannon Controls
 
@@ -130,6 +136,40 @@ source the mod on 12/25/2023.
 - A/D to swap groups. Each group has a number representing the size.
 - Groups are based on the orientation of the vehicle or the placed vehicle
   control center (telescope direction).
+
+### Eitr Rail Network System
+
+Build automated Eitr-powered rail lines to move players and cargo between bases:
+
+1. **Place Rail Stations:** Build a **Rail Station** at each destination (stations and pylons must be placed on terrain/land, not on vehicles). Link each station to an Eitr power network to charge docked rail cars.
+2. **Connect with Rail Pylon Towers:** Place **Rail Pylon Tower** waypoints along the path between stations. Turrets automatically aim along the route and channel dual Eitr lightning streams between pylons (beam count and route-specific colors are customizable in config).
+3. **Spawn & Customize a Rail Platform:** Open a **Rail Station** UI to spawn a **Rail Platform** chassis, then build on top of it like a normal vehicle (add chests, Logistics Buffer Crates, seats, etc.).
+4. **Control & Automate:**
+   - Place a **Rail Controller** on the Rail Platform for onboard **Stop / Continue**, destination selection, and optional local wood fuel.
+   - Use the **Rail UI** to configure **Schedules**, **Docking Offsets**, **Summon / ETA**, view the **Rail Network Status Table**, and open the **Interactive Rail Map Overlay** to inspect lines and stations.
+
+### Storage & Logistics Transfer System
+
+Automate item sorting and cargo loading/unloading between bases, ships, and rail cars:
+
+1. **Logistics Supply Crate (Export):** Place at your source base and configure which items to export. Automatically pushes configured items to nearby Demand crates and docked vehicle Buffer crates.
+2. **Logistics Demand Crate (Import):** Place at your destination base and configure which items to request. Automatically pulls matching items from nearby Supply crates and docked vehicle Buffer crates.
+3. **Logistics Buffer Crate (Transit):** Place on vehicles or Rail Platforms. Automatically loads from Supply crates when docked at an origin and unloads to Demand crates when arriving at a destination.
+4. **Logistics UI & Presets:** Interact with any logistics crate to filter items via the item picker, save/reuse **Presets**, and manage transfer rules. Built-in loop detection prevents crates from endlessly cycling items back and forth.
+
+### Underwater Building & Water Displacement
+
+Create dry underwater rooms, submarines, and ocean-floor bases:
+
+1. **Create a Water Zone:** Use the **Water Mask creator** (place 8 corner pieces to form a cube) to displace water inside a vehicle or underwater structure.
+2. **Edit Water Zones:** Use the **Water Mask Edit Mode Toggle** to reveal water mask colliders and interact with them to open the **WaterZone Editor GUI** for resizing and tuning.
+3. **Erase Water Meshes:** Use the **Water Mesh Eraser** to cleanly remove custom water displacement meshes overlapping or inside the eraser area.
+4. **Underwater Visuals:** Underwater rendering includes depth-aware underwater shaders, shell distortion, and blur settings configurable in BepInEx config.
+
+### Vehicle Fabrication & Scrapping
+
+- **Fabrication:** Use the Vehicle Fabrication system to construct saved vehicle blueprints in-world with configurable **hologram preview rotation and scaling**, **build zone controls**, and automated concurrent batch building with animated Eitr lightning VFX.
+- **Scrapping:** Dismantle unwanted vehicles automatically with configurable **scrap container filtering** so recovered materials are routed directly into designated chests.
 
 ## Community
 

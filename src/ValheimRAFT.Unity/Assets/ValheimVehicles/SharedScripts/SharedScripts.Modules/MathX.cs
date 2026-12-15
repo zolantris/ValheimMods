@@ -79,6 +79,11 @@ namespace ValheimVehicles.SharedScripts.Modules
       return Math.Max(a, b);
     }
 
+    public static float Abs(float v)
+    {
+      return Math.Abs(v);
+    }
+
     public static float Round(float f)
     {
       return (float)Math.Round(f, MidpointRounding.AwayFromZero);

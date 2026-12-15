@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
 Creates or updates a GitHub Pull Request with AI-generated Description and Risks using a local Ollama Llama model.
 
@@ -56,6 +56,8 @@ Options:
   --save-map <path>    Override path to save per-file map-reduce summaries (default: .pr-risks/latest-map.txt)
   --use-map            Reuse .pr-risks/latest-map.txt (skips per-file AI map phase)
   --map-file <path>    Load pre-computed per-file summaries from a specific file (skips per-file AI map phase)
+  --commits-only       Skip per-file diff map phase and summarize from existing semantic commits + diff stat
+  --commits-from <ref> Pull semantic commits from another branch/ref (implies --commits-only; e.g. pre-squash branch)
   -h, --help           Show this help message
 "@ | Write-Host
 }
@@ -77,6 +79,8 @@ function Parse-PrCliArgs {
         Verbose     = $false
         SaveMap     = $null
         MapFile     = $null
+        CommitsOnly = $false
+        CommitsFrom = $null
         Help        = $false
     }
 
@@ -134,6 +138,16 @@ function Parse-PrCliArgs {
                 $opts.MapFile = $Arguments[$i + 1]
                 $i += 2
             }
+            '^(--commits-only|-CommitsOnly)$' {
+                $opts.CommitsOnly = $true
+                $i++
+            }
+            '^(--commits-from|-CommitsFrom)$' {
+                if ($i + 1 -ge $Arguments.Count) { throw "Missing value for '$arg'." }
+                $opts.CommitsFrom = $Arguments[$i + 1]
+                $opts.CommitsOnly = $true
+                $i += 2
+            }
             '^(--base|-Base)$' {
                 if ($i + 1 -ge $Arguments.Count) { throw "Missing value for '$arg'." }
                 $opts.Base = $Arguments[$i + 1]
@@ -169,15 +183,8 @@ function Invoke-Git {
         [string[]]$GitArgs,
         [switch]$AllowFailure
     )
-    $prevEap = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-        $output = & git -C $script:RepoRoot @GitArgs 2>&1
-        $exitCode = $LASTEXITCODE
-    }
-    finally {
-        $ErrorActionPreference = $prevEap
-    }
+    $output = & git -C $script:RepoRoot @GitArgs 2>&1
+    $exitCode = $LASTEXITCODE
     if (-not $AllowFailure -and $exitCode -ne 0) {
         $msg = ($output | Out-String).Trim()
         throw "git $($GitArgs -join ' ') failed (exit $exitCode): $msg"
@@ -366,6 +373,97 @@ function Format-PrDescriptionMarkdown {
     return ($sections -join "`n`n")
 }
 
+function Invoke-AiCommitHistoryMapReduce {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$BaseBranch,
+        [Parameter(Mandatory = $true)]
+        [string]$CommitSourceRef,
+        [Parameter(Mandatory = $false)]
+        [string]$ModelName = "",
+        [int]$MaxSinglePassChars = 24000,
+        [int]$MaxChunkChars = 12000,
+        [switch]$VerboseLog
+    )
+
+    $rawLog = (Invoke-Git -GitArgs @("log", "origin/$BaseBranch..$CommitSourceRef", "--no-merges", "--pretty=format:===COMMIT===%n%h %s%n%b")).Output
+    $entries = @($rawLog -split '(?m)^===COMMIT===\r?\n?' | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    if ($entries.Count -eq 0) {
+        return ""
+    }
+
+    $combined = ($entries -join "`n`n")
+    if ($combined.Length -le $MaxSinglePassChars) {
+        return "Semantic commit history from $CommitSourceRef ($($entries.Count) commits):`n$combined"
+    }
+
+    $mapSystemPrompt = @'
+You are summarizing a chunk of git commit messages (subjects + bodies) or partial summaries from a large feature branch.
+Group related items by high-level feature area and output AT MOST 5-6 concise markdown bullets (format: `- **Feature Area:** concrete summary of key features, VFX/shaders/beams, UI/config, or bug fixes`).
+Ignore WIP/fixup churn and minor refactors, and NEVER echo individual commit lines verbatim. Return plain markdown bullets only.
+'@
+
+    $items = [System.Collections.Generic.List[string]]::new()
+    foreach ($e in $entries) { $items.Add($e) }
+
+    $maxRounds = 3
+    $round = 1
+    while ($round -le $maxRounds) {
+        $chunks = [System.Collections.Generic.List[string]]::new()
+        $current = [System.Text.StringBuilder]::new()
+        foreach ($item in $items) {
+            if ($current.Length -gt 0 -and ($current.Length + $item.Length + 2) -gt $MaxChunkChars) {
+                $chunks.Add($current.ToString().Trim())
+                [void]$current.Clear()
+            }
+            if ($current.Length -gt 0) {
+                [void]$current.Append("`n`n")
+            }
+            [void]$current.Append($item)
+        }
+        if ($current.Length -gt 0) {
+            $chunks.Add($current.ToString().Trim())
+        }
+
+        Write-Host "[pr] Commit map-reduce round $round`: summarizing $($chunks.Count) chunk(s)..." -ForegroundColor Cyan
+
+        $nextItems = [System.Collections.Generic.List[string]]::new()
+        for ($idx = 0; $idx -lt $chunks.Count; $idx++) {
+            $chunkNum = $idx + 1
+            $chunkPrompt = "Round $round, Chunk $chunkNum of $($chunks.Count) from branch '$CommitSourceRef':`n`n$($chunks[$idx])"
+            $res = Invoke-AiTieredChat `
+                -SystemPrompt $mapSystemPrompt `
+                -UserPrompt $chunkPrompt `
+                -Temperature 0.2 `
+                -TimeoutSec 180 `
+                -ModelOverride $ModelName `
+                -Profile 'Analysis' `
+                -LogPrefix 'pr-commits' `
+                -TaskDescription "Summarizing commit chunk $chunkNum/$($chunks.Count) (round $round)" `
+                -VerboseLog:$VerboseLog
+
+            if ($res.Success -and -not [string]::IsNullOrWhiteSpace($res.Content)) {
+                $nextItems.Add("### Chunk $chunkNum/$($chunks.Count)`n$($res.Content.Trim())")
+            }
+            else {
+                Write-Warning "[pr] Commit chunk $chunkNum/$($chunks.Count) summary failed ($($res.Error)); including raw commit subjects for this chunk."
+                $fallbackSubjects = ($chunks[$idx] -split "`r?`n" | Where-Object { $_ -match '^[0-9a-f]{7,}\s+' }) -join "`n"
+                $nextItems.Add("### Chunk $chunkNum/$($chunks.Count) (subjects)`n$fallbackSubjects")
+            }
+        }
+
+        $items = $nextItems
+        $reducedText = ($items -join "`n`n")
+        if ($reducedText.Length -le $MaxSinglePassChars -or $chunks.Count -le 1) {
+            return "Reduced summaries of $($entries.Count) semantic commits from $CommitSourceRef (consolidate across all sections into final feature-grouped bullets):`n`n$reducedText"
+        }
+        $round++
+    }
+
+    $finalText = ($items -join "`n`n")
+    return "Reduced summaries of $($entries.Count) semantic commits from $CommitSourceRef (consolidate across all sections into final feature-grouped bullets):`n`n$finalText"
+}
+
 function Invoke-OllamaPrSummary {
     param(
         [Parameter(Mandatory = $false)]
@@ -407,15 +505,15 @@ Return ONLY valid JSON matching this exact schema:
 }
 
 Rules for user_facing_changes:
-- CONSOLIDATE AND DEDUPLICATE: Merge all related file changes (e.g. controller + patch + config + tests for the same feature) into ONE concise bullet per feature or bug fix. NEVER write one bullet per file.
-- Aim for 3-7 punchy bullets total (max 8), each 1 short sentence.
-- Start each bullet with a **Bold Feature/Area Lead-In:** (e.g. "**Vehicle Steering:** Fixed rudder input lag when players board a moving ship." or "**Multiplayer Sync:** Added ZDO ownership recovery for sails after reconnect."). Do NOT start bullets with "Users can now..." or "Players will experience...".
-- Be concrete: NEVER write vague filler like "enhanced vehicle handling" or "various improvements"; state the exact feature added or bug fixed.
-- Strictly exclude internal-only changes (unit tests, build scripts, repo tooling) — put those in technical_changes instead. If the PR has no player-facing impact, return [].
+- CONSOLIDATE BY FEATURE AND DEDUPLICATE: Merge all related commits, chunks, and file changes into ONE concise bullet per high-level feature area. When summarizing multiple chunks (Chunk 1, Chunk 2, Chunk 3, ...), you MUST synthesize across ALL chunks — NEVER just copy the first few items from Chunk 1 and ignore later chunks.
+- Aim for 3-7 punchy bullets total (HARD MAX: 8), each 1-2 short sentences covering the whole feature area.
+- Start each bullet with a **Bold Feature/Area Lead-In:** (e.g. "**Rail Network System:** ...", "**Water Displacement & Underwater:** ...", "**Storage & Logistics:** ...", "**Vehicle Fabrication & Scrapping:** ..."). Do NOT start bullets with "Users can now..." or "Players will experience...".
+- Be concrete: NEVER write vague filler like "enhanced vehicle handling" or "various improvements"; state the exact features added or bugs fixed.
+- Strictly exclude internal-only changes (unit tests, build scripts, repo tooling) — put those in technical_changes instead, and NEVER duplicate the same bullets in both sections. If the PR has no player-facing impact, return [].
 - IMPORTANT: When a PR adds or updates tests AND also fixes bugs or changes runtime logic in production/implementation files (e.g. under `src/`), you MUST surface those production bug fixes in `user_facing_changes` (if they affect gameplay/runtime behavior) and in `technical_changes` — NEVER bury or omit them under a generic "added unit tests" bullet.
 
 Rules for technical_changes:
-- CONSOLIDATE AND DEDUPLICATE: Group related code, config, script, and test changes into 3-7 concise bullets total (max 8). Do NOT list every test case or file separately.
+- CONSOLIDATE BY AREA AND DEDUPLICATE: Group related architecture, refactor, config, build/script, and test changes into 3-7 concise bullets total (HARD MAX: 8). NEVER list every commit, test case, or file separately, and NEVER repeat bullets already listed in `user_facing_changes`.
 - Start each bullet with a **Bold Area/Module Lead-In:** and wrap file names, functions, or flags in inline backticks (e.g. "**Physics Sync:** Guarded `VehicleMovementController.FixedUpdate` against null ZNetView instances.").
 
 Rules for risks:
@@ -440,12 +538,14 @@ $DiffPatch
         type       = "object"
         properties = @{
             user_facing_changes = @{
-                type  = "array"
-                items = @{ type = "string" }
+                type     = "array"
+                maxItems = 8
+                items    = @{ type = "string" }
             }
             technical_changes   = @{
-                type  = "array"
-                items = @{ type = "string" }
+                type     = "array"
+                maxItems = 8
+                items    = @{ type = "string" }
             }
             risks               = @{
                 type  = "array"
@@ -689,17 +789,11 @@ function Get-FilteredRemoteDiff {
 
     $resolvedTargetRef = if ([string]::IsNullOrWhiteSpace($TargetRef)) { "origin/$TargetBranch" } else { $TargetRef }
     $range = "origin/$BaseBranch...$resolvedTargetRef"
+    $ignorePathspecs = Get-AiSummaryIgnorePathspecs
     $diffArgs = @(
         "diff", $range, "--",
-        ".",
-        ":(exclude)*package-lock.json",
-        ":(exclude)*pnpm-lock.yaml",
-        ":(exclude)*yarn.lock",
-        ":(exclude)*.min.js",
-        ":(exclude)*.min.css",
-        ":(exclude)*.lcov",
-        ":(exclude)*/editor/dist/*"
-    )
+        "."
+    ) + $ignorePathspecs
     $res = Invoke-Git -GitArgs $diffArgs
     $patch = $res.Output
     if ($MaxChars -gt 0 -and $patch.Length -gt $MaxChars) {
@@ -796,16 +890,8 @@ function Invoke-CreatePrMain {
             if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
                 throw "GitHub CLI (gh) is not installed or not in PATH."
             }
-            $prevEap = $ErrorActionPreference
-            $ErrorActionPreference = "Continue"
-            try {
-                & gh auth status 2>&1 | Out-Null
-                $authExit = $LASTEXITCODE
-            }
-            finally {
-                $ErrorActionPreference = $prevEap
-            }
-            if ($authExit -ne 0) {
+            & gh auth status 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) {
                 throw "GitHub CLI is not authenticated. Run 'gh auth login' first."
             }
         }
@@ -878,10 +964,17 @@ function Invoke-CreatePrMain {
         }
 
         # Gather commit log and diff
-        $logRes = Invoke-Git -GitArgs @("log", "origin/$baseBranch..$targetRef", "--oneline")
+        $commitSourceRef = if (-not [string]::IsNullOrWhiteSpace($opts.CommitsFrom)) { $opts.CommitsFrom.Trim() } else { $targetRef }
+        if (-not [string]::IsNullOrWhiteSpace($opts.CommitsFrom)) {
+            $verifyRes = Invoke-Git -GitArgs @("rev-parse", "--verify", "--quiet", $commitSourceRef) -AllowFailure
+            if ($verifyRes.ExitCode -ne 0) {
+                throw "Ref specified by --commits-from not found: '$commitSourceRef'."
+            }
+        }
+        $logRes = Invoke-Git -GitArgs @("log", "origin/$baseBranch..$commitSourceRef", "--no-merges", "--oneline")
         $commitLines = @($logRes.Lines | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
         if ($commitLines.Count -eq 0) {
-            throw "No commits found on $targetRef ahead of origin/$baseBranch."
+            throw "No commits found on $commitSourceRef ahead of origin/$baseBranch."
         }
 
         $summary = $null
@@ -893,8 +986,18 @@ function Invoke-CreatePrMain {
             $changeScopeSummary = Format-AiChangeScopeSummary -FilePaths $changedFiles
             $perFileSummaries = $null
             $fullDiffPatch = $null
+            $commitHistoryContext = $null
 
-            if (-not [string]::IsNullOrWhiteSpace($opts.MapFile)) {
+            if ($opts.CommitsOnly) {
+                Write-Host "[pr] Summarizing from $($commitLines.Count) semantic commit(s) on '$commitSourceRef' (skipping per-file diff map phase)..." -ForegroundColor Cyan
+                $commitHistoryContext = Invoke-AiCommitHistoryMapReduce `
+                    -BaseBranch $baseBranch `
+                    -CommitSourceRef $commitSourceRef `
+                    -ModelName $opts.Model `
+                    -MaxSinglePassChars $script:MaxDiffChars `
+                    -VerboseLog:$opts.Verbose
+            }
+            elseif (-not [string]::IsNullOrWhiteSpace($opts.MapFile)) {
                 if (-not (Test-Path -LiteralPath $opts.MapFile -PathType Leaf)) {
                     throw "Map file not found: '$($opts.MapFile)'"
                 }
@@ -932,7 +1035,10 @@ function Invoke-CreatePrMain {
                 }
             }
 
-            $diffContext = if (-not [string]::IsNullOrWhiteSpace($perFileSummaries)) {
+            $diffContext = if (-not [string]::IsNullOrWhiteSpace($commitHistoryContext)) {
+                $commitHistoryContext
+            }
+            elseif (-not [string]::IsNullOrWhiteSpace($perFileSummaries)) {
                 "Per-file change summaries (derived from full PR diff):`n$perFileSummaries"
             }
             elseif ($null -ne $fullDiffPatch -and $fullDiffPatch.Length -gt $script:MaxDiffChars) {
@@ -1017,17 +1123,8 @@ function Invoke-CreatePrMain {
             $existingPr = $null
             if ($opts.Update) {
                 Write-Host "Checking for existing PR on branch '$targetBranch'..." -ForegroundColor Cyan
-                $prevEap = $ErrorActionPreference
-                $ErrorActionPreference = "Continue"
-                try {
-                    # Keep stderr separate from stdout so gh CLI hints/warnings never corrupt JSON output.
-                    $prJsonRaw = & gh pr view $targetBranch --json "number,body,url" 2>$null
-                    $prViewExit = $LASTEXITCODE
-                }
-                finally {
-                    $ErrorActionPreference = $prevEap
-                }
-                if ($prViewExit -eq 0) {
+                $prJsonRaw = & gh pr view $targetBranch --json "number,body,url" 2>&1
+                if ($LASTEXITCODE -eq 0) {
                     $existingPr = ($prJsonRaw | Out-String) | ConvertFrom-Json
                 }
                 else {
@@ -1045,17 +1142,9 @@ function Invoke-CreatePrMain {
 
                 Write-Utf8NoBom -Path $tempBodyFile -Content $updatedBody
                 Write-Host "Updating PR #$($existingPr.number) ($($existingPr.url))..." -ForegroundColor Cyan
-                $prevEap = $ErrorActionPreference
-                $ErrorActionPreference = "Continue"
-                try {
-                    $editOut = & gh pr edit $existingPr.number --body-file $tempBodyFile 2>&1
-                    $editExit = $LASTEXITCODE
-                }
-                finally {
-                    $ErrorActionPreference = $prevEap
-                }
-                if ($editExit -ne 0) {
-                    throw "gh pr edit failed with exit code $editExit. Details: $(($editOut | Out-String).Trim())"
+                $editOut = & gh pr edit $existingPr.number --body-file $tempBodyFile 2>&1
+                if ($LASTEXITCODE -ne 0) {
+                    throw "gh pr edit failed with exit code $LASTEXITCODE. Details: $(($editOut | Out-String).Trim())"
                 }
                 Write-Host "Updated PR #$($existingPr.number): $($existingPr.url)" -ForegroundColor Green
             }
@@ -1094,17 +1183,9 @@ function Invoke-CreatePrMain {
                 }
 
                 Write-Host "Creating PR '$title' ($targetBranch -> $baseBranch)..." -ForegroundColor Cyan
-                $prevEap = $ErrorActionPreference
-                $ErrorActionPreference = "Continue"
-                try {
-                    $createOut = & gh @ghArgs 2>&1
-                    $createExit = $LASTEXITCODE
-                }
-                finally {
-                    $ErrorActionPreference = $prevEap
-                }
-                if ($createExit -ne 0) {
-                    throw "gh pr create failed with exit code $createExit. Details: $(($createOut | Out-String).Trim())"
+                $createOut = & gh @ghArgs 2>&1
+                if ($LASTEXITCODE -ne 0) {
+                    throw "gh pr create failed with exit code $LASTEXITCODE. Details: $(($createOut | Out-String).Trim())"
                 }
                 $createOutStr = ($createOut | Out-String).Trim()
                 if (-not [string]::IsNullOrWhiteSpace($createOutStr)) {
@@ -1115,17 +1196,9 @@ function Invoke-CreatePrMain {
             if ($opts.AutoMerge) {
                 $prRef = if ($null -ne $existingPr) { [string]$existingPr.number } else { $targetBranch }
                 Write-Host "Enabling rebase auto-merge on PR '$prRef'..." -ForegroundColor Cyan
-                $prevEap = $ErrorActionPreference
-                $ErrorActionPreference = "Continue"
-                try {
-                    $mergeOut = & gh pr merge $prRef --auto --rebase 2>&1
-                    $mergeExit = $LASTEXITCODE
-                }
-                finally {
-                    $ErrorActionPreference = $prevEap
-                }
-                if ($mergeExit -ne 0) {
-                    throw "gh pr merge --auto --rebase failed with exit code $mergeExit. Details: $(($mergeOut | Out-String).Trim())"
+                $mergeOut = & gh pr merge $prRef --auto --rebase 2>&1
+                if ($LASTEXITCODE -ne 0) {
+                    throw "gh pr merge --auto --rebase failed with exit code $LASTEXITCODE. Details: $(($mergeOut | Out-String).Trim())"
                 }
                 Write-Host "Rebase auto-merge enabled." -ForegroundColor Green
             }

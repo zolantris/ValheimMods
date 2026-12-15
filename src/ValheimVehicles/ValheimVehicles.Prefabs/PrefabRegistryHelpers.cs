@@ -95,7 +95,8 @@ public abstract class PrefabRegistryHelpers
       {
         Name = "$valheim_vehicles_custom_mast $valheim_vehicles_level 1",
         Description = "$valheim_vehicles_custom_mast_desc",
-        Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(PrefabNames.GetMastByLevelFromAssetBundle(PrefabNames.MastLevels.ONE))
+        Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(
+          PrefabNames.GetMastByLevelFromAssetBundle(PrefabNames.MastLevels.ONE))
       });
 
     PieceDataDictionary.Add(PrefabNames.GetMastByLevelName(PrefabNames.MastLevels.TWO),
@@ -103,7 +104,8 @@ public abstract class PrefabRegistryHelpers
       {
         Name = "$valheim_vehicles_custom_mast $valheim_vehicles_level 2",
         Description = "$valheim_vehicles_custom_mast_desc",
-        Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(PrefabNames.GetMastByLevelFromAssetBundle(PrefabNames.MastLevels.TWO))
+        Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(
+          PrefabNames.GetMastByLevelFromAssetBundle(PrefabNames.MastLevels.TWO))
       });
 
     PieceDataDictionary.Add(PrefabNames.GetMastByLevelName(PrefabNames.MastLevels.THREE),
@@ -111,9 +113,11 @@ public abstract class PrefabRegistryHelpers
       {
         Name = "$valheim_vehicles_custom_mast $valheim_vehicles_level 3",
         Description = "$valheim_vehicles_custom_mast_desc",
-        Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(PrefabNames.GetMastByLevelFromAssetBundle(PrefabNames.MastLevels.THREE))
+        Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(
+          PrefabNames.GetMastByLevelFromAssetBundle(PrefabNames.MastLevels.THREE))
       });
   }
+
   private static void RegisterCustomMeshPieces()
   {
     PieceDataDictionary.Add(PrefabNames.CustomWaterFloatation,
@@ -141,6 +145,15 @@ public abstract class PrefabRegistryHelpers
         Description = "$valheim_vehicles_buildmode_toggle_desc",
         Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames
           .Construction)
+      });
+
+    PieceDataDictionary.Add(PrefabNames.WaterMaskEditModeToggle,
+      new PieceData
+      {
+        Name = "$valheim_vehicles_water_mask_edit_mode_toggle",
+        Description = "$valheim_vehicles_water_mask_edit_mode_toggle_desc",
+        Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames
+          .WaterMaskSettings)
       });
   }
 
@@ -327,7 +340,8 @@ public abstract class PrefabRegistryHelpers
     var materialName = materialVariant.ToLower();
     var prefabName = PrefabNames.GetHullRibCornerFloorName(materialVariant,
       directionVariant, sizeVariant);
-    var prefabAssetName = LoadValheimVehicleAssets.GetShipHullCornerFloorAssetName(materialVariant, directionVariant, sizeVariant);
+    var prefabAssetName =
+      LoadValheimVehicleAssets.GetShipHullCornerFloorAssetName(materialVariant, directionVariant, sizeVariant);
 
     const string pieceBaseName = "valheim_vehicles_hull_rib_corner_floor";
     const string pieceName = $"${pieceBaseName}";
@@ -359,12 +373,14 @@ public abstract class PrefabRegistryHelpers
     }
   }
 
-  public static void RegisterHullRibCornerWall(string materialVariant, PrefabNames.DirectionVariant? directionVariant, PrefabNames.PrefabSizeVariant sizeVariant)
+  public static void RegisterHullRibCornerWall(string materialVariant, PrefabNames.DirectionVariant? directionVariant,
+    PrefabNames.PrefabSizeVariant sizeVariant)
   {
     const string pieceBaseName = "valheim_vehicles_hull_rib_corner";
     const string pieceDescription = $"${pieceBaseName}_desc";
 
-    var assetName = LoadValheimVehicleAssets.GetShipHullRibCornerAssetName(materialVariant, directionVariant, sizeVariant);
+    var assetName =
+      LoadValheimVehicleAssets.GetShipHullRibCornerAssetName(materialVariant, directionVariant, sizeVariant);
     var prefabName = PrefabNames.GetHullRibCornerName(materialVariant, directionVariant, sizeVariant);
     var sizeVariantString = PrefabNames.GetPrefabSizeVariantName(sizeVariant);
     var materialName = materialVariant.ToLower();
@@ -372,9 +388,7 @@ public abstract class PrefabRegistryHelpers
     var pieceName = $"${pieceBaseName} {sizeVariantString} $valheim_vehicles_material_{materialName}";
 
     if (directionVariant != null)
-    {
       pieceName += $" $valheim_vehicles_direction_{PrefabNames.GetDirectionName(directionVariant.Value)}";
-    }
 
     var sprite = LoadValheimVehicleAssets.VehicleSprites.GetSprite(
       assetName);
@@ -393,13 +407,9 @@ public abstract class PrefabRegistryHelpers
     };
 
     if (!PieceDataDictionary.ContainsKey(prefabName))
-    {
       PieceDataDictionary.Add(prefabName, pieceData);
-    }
     else
-    {
       LoggerProvider.LogWarning($"HullRibCornerWall already registered: {prefabName}");
-    }
   }
 
   // public static void RegisterHullProws()
@@ -718,10 +728,7 @@ public abstract class PrefabRegistryHelpers
     // this method even creates the Piece component, so a check done there
     // silently finds no Piece yet and never applies. This runs at the one
     // point every piece is guaranteed to already have its Piece component.
-    if (IsEffectListEmpty(piece.m_placeEffect))
-    {
-      piece.m_placeEffect = LoadValheimAssets.woodFloorPiece.m_placeEffect;
-    }
+    if (IsEffectListEmpty(piece.m_placeEffect)) piece.m_placeEffect = LoadValheimAssets.woodFloorPiece.m_placeEffect;
 
     return piece;
   }
@@ -918,10 +925,7 @@ public abstract class PrefabRegistryHelpers
   public static void TryFixSnappointName(Transform t)
   {
     if (t.name.StartsWith("$")) return;
-    if (t.name.StartsWith("hud") && !t.name.Contains("$"))
-    {
-      t.name = t.name.Replace("hud", "$hud");
-    }
+    if (t.name.StartsWith("hud") && !t.name.Contains("$")) t.name = t.name.Replace("hud", "$hud");
   }
 
   /// <summary>
@@ -935,10 +939,7 @@ public abstract class PrefabRegistryHelpers
     for (var i = 0; i < currentParent.childCount; i++)
     {
       var transformObj = currentParent.GetChild(i);
-      if (transformObj.tag != SnappointTag && transformObj.childCount == 0)
-      {
-        continue;
-      }
+      if (transformObj.tag != SnappointTag && transformObj.childCount == 0) continue;
       TryFixSnappointName(transformObj);
       if (transformObj.childCount > 0)
       {
@@ -959,10 +960,7 @@ public abstract class PrefabRegistryHelpers
     string[]? hoistParentNameFilters = null)
   {
     var snappointParent = prefab.transform.Find("snappoints");
-    if (snappointParent == null)
-    {
-      snappointParent = parent.transform.Find("snappoints");
-    }
+    if (snappointParent == null) snappointParent = parent.transform.Find("snappoints");
 
     if (snappointParent != null)
     {

@@ -1,0 +1,1486 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ValheimVehicles.SharedScripts.RailSystem
+{
+  public struct StationRouteTableEntry
+  {
+    public string RailId;
+    public string DirectionType; // "Bi-Dir", "Outbound", "Inbound"
+    public string OtherStationId;
+    public string OtherStationName;
+    public string StatusLabel;   // "Connected" or "In Use (N)"
+    public int PoleCount;
+    public float ArcLength;
+    public bool IsRemoteBuilt;
+  }
+
+  public struct RailIdTableEntry
+  {
+    public string RailId;
+    public string DisplayName;
+    public bool IsConnected;
+    public int ActiveVehicleCount;
+    public int PoleCount;
+    public float NearestAnchorDistance;
+    public bool IsWithinRange;
+  }
+
+  [Serializable]
+  public class RailNetworkSnapshot
+  {
+    public List<RailStationData> Stations = new();
+    public List<RailLineData> Lines = new();
+    public List<RailCarState> Cars = new();
+    public List<RailGuidePoleData> GuidePoles = new();
+  }
+
+  /// <summary>
+  /// Pure C# server-authoritative orchestration core for the Rail Network.
+  /// Manages dispatching, multi-hop leg transitions, dwell pauses, fuel/Eitr
+  /// consumption, station Eitr charging, and snapshot import/export.
+  /// </summary>
+  public class RailNetworkSimulationCore
+  {
+    private readonly Dictionary<string, RailCarState> _cars = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RailGuidePoleData> _guidePoles = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, float> _lastConsumedDistance = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _dwellUntilTicks = new(StringComparer.Ordinal);
+    private readonly List<RailCarPassingSnapshot> _passingBuffer = new();
+
+    public RailNetworkGraph Graph { get; } = new();
+    public IReadOnlyDictionary<string, RailCarState> Cars => _cars;
+    public IReadOnlyDictionary<string, RailGuidePoleData> GuidePoles => _guidePoles;
+    public IRailLogisticsQueryProvider LogisticsProvider { get; set; } = new StubRailLogisticsQueryProvider(false);
+    public bool IsDirty { get; set; }
+
+    private long _lastScheduleEvalTicks;
+
+    public void Clear()
+    {
+      Graph.Clear();
+      _cars.Clear();
+      _guidePoles.Clear();
+      _lastConsumedDistance.Clear();
+      _dwellUntilTicks.Clear();
+      _passingBuffer.Clear();
+      IsDirty = true;
+    }
+
+    public bool RegisterOrUpdateGuidePole(RailGuidePoleData pole)
+    {
+      if (pole == null || string.IsNullOrWhiteSpace(pole.PoleId) || !RailSplineEvaluator.IsFinite(pole.Position))
+      {
+        return false;
+      }
+
+      if (_guidePoles.TryGetValue(pole.PoleId, out var existing))
+      {
+        existing.Position = pole.Position;
+        if (!string.IsNullOrWhiteSpace(pole.AssignedLineId))
+        {
+          existing.AssignedLineId = pole.AssignedLineId;
+        }
+      }
+      else
+      {
+        _guidePoles[pole.PoleId] = pole;
+      }
+
+      IsDirty = true;
+      return true;
+    }
+
+    public bool AssignGuidePoleToLine(string poleId, string lineId)
+    {
+      return AssignGuidePoleToLine(poleId, lineId, out _);
+    }
+
+    /// <summary>
+    /// Assigns a guide pole to a Rail ID (or clears it when empty).
+    /// Enforces MaxPoleSpacing against existing poles/stations on that Rail ID once
+    /// at least one pole is already bound, preventing cross-map mis-binding.
+    /// </summary>
+    public bool AssignGuidePoleToLine(string poleId, string lineId, out string error)
+    {
+      error = string.Empty;
+      if (string.IsNullOrEmpty(poleId) || !_guidePoles.TryGetValue(poleId, out var pole))
+      {
+        error = "Guide pole not found.";
+        return false;
+      }
+
+      var normalized = string.IsNullOrWhiteSpace(lineId) ? string.Empty : lineId.Trim();
+      if (string.IsNullOrEmpty(normalized))
+      {
+        pole.AssignedLineId = string.Empty;
+        IsDirty = true;
+        return true;
+      }
+
+      var maxSpacing = Graph.MaxPoleSpacing > 0f ? Graph.MaxPoleSpacing : 100f;
+      if (!IsPositionWithinRailIdRange(pole.Position, normalized, poleId, maxSpacing, out var nearestDist, out var hasExistingAnchors))
+      {
+        error = $"Pole is {nearestDist:F0}m from the nearest point on '{GetLineDisplayName(normalized)}' (max {maxSpacing:F0}m).";
+        return false;
+      }
+
+      pole.AssignedLineId = normalized;
+      IsDirty = true;
+      return true;
+    }
+
+    public bool IsPositionWithinRailIdRange(
+      Vector3 position,
+      string railId,
+      string? ignorePoleId,
+      float maxSpacing,
+      out float nearestDistance,
+      out bool hasExistingAnchors)
+    {
+      nearestDistance = 0f;
+      hasExistingAnchors = false;
+      if (string.IsNullOrEmpty(railId)) return true;
+
+      var bestDistSq = float.PositiveInfinity;
+
+      foreach (var p in _guidePoles.Values)
+      {
+        if (!string.Equals(p.AssignedLineId, railId, StringComparison.Ordinal)) continue;
+        if (!string.IsNullOrEmpty(ignorePoleId) && string.Equals(p.PoleId, ignorePoleId, StringComparison.Ordinal)) continue;
+        hasExistingAnchors = true;
+        var dSq = (p.Position - position).sqrMagnitude;
+        if (dSq < bestDistSq) bestDistSq = dSq;
+      }
+
+      if (Graph.TryGetLine(railId, out var line) && line != null)
+      {
+        if (Graph.TryGetStation(line.StationAId, out var stA) && stA != null)
+        {
+          hasExistingAnchors = true;
+          var dSq = (stA.Position - position).sqrMagnitude;
+          if (dSq < bestDistSq) bestDistSq = dSq;
+        }
+        if (Graph.TryGetStation(line.StationBId, out var stB) && stB != null)
+        {
+          hasExistingAnchors = true;
+          var dSq = (stB.Position - position).sqrMagnitude;
+          if (dSq < bestDistSq) bestDistSq = dSq;
+        }
+      }
+
+      if (!hasExistingAnchors)
+      {
+        nearestDistance = 0f;
+        return true;
+      }
+
+      nearestDistance = Mathf.Sqrt(bestDistSq);
+      return nearestDistance <= maxSpacing;
+    }
+
+    /// <summary>
+    /// Builds a Rail ID table showing connection status, active vehicle usage, pole count,
+    /// and proximity relative to <paramref name="referencePosition"/>.
+    /// </summary>
+    public List<RailIdTableEntry> BuildRailIdTable(
+      Vector3 referencePosition,
+      bool includeOutOfRange,
+      string? ignorePoleId = null)
+    {
+      var maxSpacing = Graph.MaxPoleSpacing > 0f ? Graph.MaxPoleSpacing : 100f;
+      var options = GetAvailableRouteOptions();
+      var table = new List<RailIdTableEntry>(options.Count);
+
+      for (var i = 0; i < options.Count; i++)
+      {
+        var railId = options[i].LineId;
+        var isConnected = Graph.TryGetLine(railId, out _);
+        var poleCount = 0;
+        foreach (var p in _guidePoles.Values)
+        {
+          if (string.Equals(p.AssignedLineId, railId, StringComparison.Ordinal)) poleCount++;
+        }
+
+        var activeVehicles = 0;
+        foreach (var car in _cars.Values)
+        {
+          if (string.Equals(car.ActiveLineId, railId, StringComparison.Ordinal))
+          {
+            activeVehicles++;
+          }
+        }
+
+        var inRange = IsPositionWithinRailIdRange(referencePosition, railId, ignorePoleId, maxSpacing, out var nearestDist, out _);
+        if (!inRange && !includeOutOfRange) continue;
+
+        table.Add(new RailIdTableEntry
+        {
+          RailId = railId,
+          DisplayName = options[i].DisplayName,
+          IsConnected = isConnected,
+          ActiveVehicleCount = activeVehicles,
+          PoleCount = poleCount,
+          NearestAnchorDistance = nearestDist,
+          IsWithinRange = inRange
+        });
+      }
+
+      return table;
+    }
+
+    /// <summary>
+    /// Builds the route table for a specific station showing every connected
+    /// Inbound, Outbound, and Bi-Directional route touching this station (synced
+    /// automatically at both endpoints from the shared server graph).
+    /// </summary>
+    public List<StationRouteTableEntry> BuildStationRoutesTable(string stationId)
+    {
+      var result = new List<StationRouteTableEntry>();
+      if (string.IsNullOrEmpty(stationId) || !Graph.TryGetStation(stationId, out _))
+      {
+        return result;
+      }
+
+      var lines = Graph.GetLinesForStation(stationId);
+      for (var i = 0; i < lines.Count; i++)
+      {
+        var line = lines[i];
+        var otherId = line.GetOtherStationId(stationId);
+        var otherName = Graph.TryGetStation(otherId, out var other) && other != null ? other.Name : otherId;
+
+        string dirType;
+        if (line.DirectionMode == RailLineDirectionMode.BiDirectional)
+        {
+          dirType = "Bi-Dir";
+        }
+        else if (string.Equals(line.StationAId, stationId, StringComparison.Ordinal))
+        {
+          dirType = "Outbound";
+        }
+        else
+        {
+          dirType = "Inbound";
+        }
+
+        var activeCars = 0;
+        foreach (var car in _cars.Values)
+        {
+          if (string.Equals(car.ActiveLineId, line.LineId, StringComparison.Ordinal))
+          {
+            activeCars++;
+          }
+        }
+
+        result.Add(new StationRouteTableEntry
+        {
+          RailId = line.LineId,
+          DirectionType = dirType,
+          OtherStationId = otherId,
+          OtherStationName = otherName,
+          StatusLabel = activeCars > 0 ? $"In Use ({activeCars})" : "Connected",
+          PoleCount = line.GuidePoles?.Count ?? 0,
+          ArcLength = line.CachedArcLength,
+          IsRemoteBuilt = line.IsRemoteBuilt
+        });
+      }
+
+      result.Sort((a, b) => string.Compare(a.RailId, b.RailId, StringComparison.OrdinalIgnoreCase));
+      return result;
+    }
+
+    public string GetLineDisplayName(string lineId)
+    {
+      if (string.IsNullOrEmpty(lineId))
+      {
+        return "Unassigned";
+      }
+
+      if (Graph.TryGetLine(lineId, out var line) && line != null)
+      {
+        var nameA = Graph.TryGetStation(line.StationAId, out var a) && a != null ? a.Name : line.StationAId;
+        var nameB = Graph.TryGetStation(line.StationBId, out var b) && b != null ? b.Name : line.StationBId;
+        var arrow = line.DirectionMode == RailLineDirectionMode.OneWay ? "->" : "<->";
+        return $"{line.LineId} ({nameA} {arrow} {nameB})";
+      }
+
+      // Custom player-created Rail ID (not yet connected to stations)
+      return lineId;
+    }
+
+    /// <summary>
+    /// Returns ONLY real Rail IDs (connected lines + player-created Rail IDs on poles).
+    /// Stations are never listed as fake Rail IDs.
+    /// </summary>
+    public List<(string LineId, string DisplayName)> GetAvailableRouteOptions()
+    {
+      var seen = new HashSet<string>(StringComparer.Ordinal);
+      var list = new List<(string LineId, string DisplayName)>();
+
+      foreach (var line in Graph.Lines.Values)
+      {
+        if (seen.Add(line.LineId))
+        {
+          list.Add((line.LineId, GetLineDisplayName(line.LineId)));
+        }
+      }
+
+      foreach (var pole in _guidePoles.Values)
+      {
+        if (!string.IsNullOrEmpty(pole.AssignedLineId) && seen.Add(pole.AssignedLineId))
+        {
+          list.Add((pole.AssignedLineId, GetLineDisplayName(pole.AssignedLineId)));
+        }
+      }
+
+      list.Sort((x, y) => string.Compare(x.DisplayName, y.DisplayName, StringComparison.OrdinalIgnoreCase));
+      return list;
+    }
+
+    /// <summary>
+    /// Returns all rail cars currently docked at <paramref name="stationId"/> or at any
+    /// station reachable from <paramref name="stationId"/> on the connected rail graph.
+    /// </summary>
+    public List<RailCarState> GetConnectedCarsForStation(string stationId)
+    {
+      var result = new List<RailCarState>();
+      if (string.IsNullOrEmpty(stationId) || !Graph.TryGetStation(stationId, out _))
+      {
+        return result;
+      }
+
+      var reachable = Graph.GetReachableStations(stationId);
+      reachable.Add(stationId);
+
+      foreach (var car in _cars.Values)
+      {
+        if (!string.IsNullOrEmpty(car.CurrentStationId) && reachable.Contains(car.CurrentStationId))
+        {
+          result.Add(car);
+        }
+      }
+
+      result.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+      return result;
+    }
+
+    public int CountCandidatePolesBetween(string lineId, string stationAId, string stationBId, float corridorHalfWidth)
+    {
+      if (!Graph.TryGetStation(stationAId, out var stationA) || stationA == null ||
+          !Graph.TryGetStation(stationBId, out var stationB) || stationB == null)
+      {
+        return 0;
+      }
+
+      var fromPos = stationA.Position;
+      var toPos = stationB.Position;
+      var seg = toPos - fromPos;
+      var lenSq = Mathf.Max(0.01f, seg.sqrMagnitude);
+      var corridorSq = corridorHalfWidth * corridorHalfWidth;
+      var count = 0;
+
+      foreach (var pole in _guidePoles.Values)
+      {
+        var explicitlyAssignedHere = !string.IsNullOrEmpty(lineId) &&
+                                     string.Equals(pole.AssignedLineId, lineId, StringComparison.Ordinal);
+        if (!explicitlyAssignedHere && !string.IsNullOrEmpty(pole.AssignedLineId)) continue;
+
+        var t = Vector3.Dot(pole.Position - fromPos, seg) / lenSq;
+        if (t <= 0.01f || t >= 0.99f) continue;
+
+        if (!explicitlyAssignedHere)
+        {
+          var closestOnSeg = fromPos + seg * t;
+          if ((pole.Position - closestOnSeg).sqrMagnitude > corridorSq) continue;
+        }
+
+        count++;
+      }
+
+      return count;
+    }
+
+    public bool ConnectStationsUsingRegisteredPoles(
+      string lineId,
+      string stationAId,
+      string stationBId,
+      float corridorHalfWidth,
+      out RailLineData? createdLine,
+      out string error,
+      RailLineDirectionMode directionMode = RailLineDirectionMode.BiDirectional)
+    {
+      createdLine = null;
+      if (!Graph.TryGetStation(stationAId, out var stationA) || stationA == null ||
+          !Graph.TryGetStation(stationBId, out var stationB) || stationB == null)
+      {
+        error = "Both stations must exist before connecting.";
+        return false;
+      }
+
+      var fromPos = stationA.Position;
+      var toPos = stationB.Position;
+      var seg = toPos - fromPos;
+      var lenSq = Mathf.Max(0.01f, seg.sqrMagnitude);
+      var corridorSq = corridorHalfWidth * corridorHalfWidth;
+
+      var candidatePoles = new List<RailGuidePoleData>();
+      foreach (var pole in _guidePoles.Values)
+      {
+        var explicitlyAssignedHere = !string.IsNullOrEmpty(lineId) &&
+                                     string.Equals(pole.AssignedLineId, lineId, StringComparison.Ordinal);
+
+        // Only use unassigned poles or poles explicitly designated for this exact Rail ID.
+        if (!explicitlyAssignedHere && !string.IsNullOrEmpty(pole.AssignedLineId))
+        {
+          continue;
+        }
+
+        var t = Vector3.Dot(pole.Position - fromPos, seg) / lenSq;
+        if (t <= 0.01f || t >= 0.99f) continue;
+
+        if (!explicitlyAssignedHere)
+        {
+          var closestOnSeg = fromPos + seg * t;
+          if ((pole.Position - closestOnSeg).sqrMagnitude > corridorSq) continue;
+        }
+
+        candidatePoles.Add(pole);
+      }
+
+      var orderedPoles = OrderPolesByNearestChain(fromPos, candidatePoles);
+      var orderedPositions = new List<Vector3>(orderedPoles.Count);
+      for (var i = 0; i < orderedPoles.Count; i++)
+      {
+        orderedPositions.Add(orderedPoles[i].Position);
+      }
+
+      if (!Graph.AddOrUpdateLine(lineId, stationAId, stationBId, orderedPositions, out createdLine, out error, null, false, directionMode))
+      {
+        return false;
+      }
+
+      // Designate every used pole to this line so nearby lines cannot steal them.
+      for (var i = 0; i < orderedPoles.Count; i++)
+      {
+        orderedPoles[i].AssignedLineId = lineId;
+      }
+
+      IsDirty = true;
+      return true;
+    }
+
+    /// <summary>
+    /// Orders <paramref name="poles"/> greedily by shortest linear distance starting from
+    /// <paramref name="startPosition"/>, recursively stepping to the nearest unvisited pole.
+    /// </summary>
+    public static List<RailGuidePoleData> OrderPolesByNearestChain(
+      Vector3 startPosition,
+      IReadOnlyList<RailGuidePoleData>? poles)
+    {
+      var ordered = new List<RailGuidePoleData>();
+      if (poles == null || poles.Count == 0) return ordered;
+
+      var remaining = new List<RailGuidePoleData>(poles.Count);
+      for (var i = 0; i < poles.Count; i++)
+      {
+        if (poles[i] != null) remaining.Add(poles[i]);
+      }
+
+      var current = startPosition;
+      while (remaining.Count > 0)
+      {
+        var bestIdx = 0;
+        var bestDistSq = (remaining[0].Position - current).sqrMagnitude;
+        for (var i = 1; i < remaining.Count; i++)
+        {
+          var dSq = (remaining[i].Position - current).sqrMagnitude;
+          if (dSq < bestDistSq)
+          {
+            bestDistSq = dSq;
+            bestIdx = i;
+          }
+        }
+
+        var next = remaining[bestIdx];
+        ordered.Add(next);
+        current = next.Position;
+        remaining.RemoveAt(bestIdx);
+      }
+
+      return ordered;
+    }
+
+    /// <summary>
+    /// Ensures every registered guide pole matching the given <paramref name="guidePolePositions"/>
+    /// (within <paramref name="matchRadius"/>) has its <see cref="RailGuidePoleData.AssignedLineId"/>
+    /// synchronized to <paramref name="lineId"/>.
+    /// </summary>
+    public List<RailGuidePoleData> SyncPoleAssignmentsForLine(
+      string lineId,
+      IReadOnlyList<Vector3>? guidePolePositions,
+      float matchRadius = 2.5f)
+    {
+      var updated = new List<RailGuidePoleData>();
+      if (string.IsNullOrWhiteSpace(lineId) || guidePolePositions == null || guidePolePositions.Count == 0)
+      {
+        return updated;
+      }
+
+      var radiusSq = Mathf.Max(0.01f, matchRadius * matchRadius);
+      foreach (var pole in _guidePoles.Values)
+      {
+        if (pole == null) continue;
+        for (var i = 0; i < guidePolePositions.Count; i++)
+        {
+          if ((pole.Position - guidePolePositions[i]).sqrMagnitude <= radiusSq)
+          {
+            if (!string.Equals(pole.AssignedLineId, lineId, StringComparison.Ordinal))
+            {
+              pole.AssignedLineId = lineId;
+              IsDirty = true;
+            }
+            updated.Add(pole);
+            break;
+          }
+        }
+      }
+
+      return updated;
+    }
+
+    private void ReleasePolesForLine(string lineId)
+    {
+      foreach (var pole in _guidePoles.Values)
+      {
+        if (string.Equals(pole.AssignedLineId, lineId, StringComparison.Ordinal))
+        {
+          pole.AssignedLineId = string.Empty;
+        }
+      }
+    }
+
+    public bool RegisterOrUpdateCar(RailCarState car)
+    {
+      if (car == null || string.IsNullOrWhiteSpace(car.CarId)) return false;
+      _cars[car.CarId] = car;
+      IsDirty = true;
+      return true;
+    }
+
+    public bool RemoveCar(string carId)
+    {
+      if (string.IsNullOrEmpty(carId) || !_cars.Remove(carId)) return false;
+      _lastConsumedDistance.Remove(carId);
+      _dwellUntilTicks.Remove(carId);
+      IsDirty = true;
+      return true;
+    }
+
+    public bool TryGetCar(string carId, out RailCarState? car)
+    {
+      if (string.IsNullOrEmpty(carId))
+      {
+        car = null;
+        return false;
+      }
+
+      return _cars.TryGetValue(carId, out car);
+    }
+
+    public bool RemoveStationAndResetAffectedCars(string stationId, long currentTicks)
+    {
+      if (string.IsNullOrEmpty(stationId)) return false;
+
+      // Capture incident lines before Graph.RemoveStation deletes them.
+      var removedLines = Graph.GetLinesForStation(stationId);
+      var removedLineIds = new HashSet<string>(StringComparer.Ordinal);
+      for (var i = 0; i < removedLines.Count; i++)
+      {
+        removedLineIds.Add(removedLines[i].LineId);
+      }
+
+      if (!Graph.RemoveStation(stationId)) return false;
+
+      foreach (var removedLineId in removedLineIds)
+      {
+        ReleasePolesForLine(removedLineId);
+      }
+
+      foreach (var car in _cars.Values)
+      {
+        var onRemovedLine = !string.IsNullOrEmpty(car.ActiveLineId) && removedLineIds.Contains(car.ActiveLineId);
+        var atRemovedStation = string.Equals(car.CurrentStationId, stationId, StringComparison.Ordinal);
+        var headingToRemovedStation = car.ItineraryStationIds.Contains(stationId);
+
+        if (onRemovedLine || atRemovedStation || headingToRemovedStation)
+        {
+          UnbindAndResetCarPath(car, currentTicks, clearCurrentStation: atRemovedStation || onRemovedLine);
+        }
+      }
+
+      IsDirty = true;
+      return true;
+    }
+
+    public bool RemoveLineAndResetAffectedCars(string lineId, long currentTicks)
+    {
+      if (string.IsNullOrEmpty(lineId)) return false;
+      if (!Graph.TryGetLine(lineId, out var line) || line == null) return false;
+      var stationA = line.StationAId;
+      var stationB = line.StationBId;
+
+      if (!Graph.RemoveLine(lineId)) return false;
+      ReleasePolesForLine(lineId);
+
+      foreach (var car in _cars.Values)
+      {
+        var onRemovedLine = string.Equals(car.ActiveLineId, lineId, StringComparison.Ordinal);
+        var itineraryUsesLine = ItineraryUsesEdge(car.ItineraryStationIds, stationA, stationB);
+
+        if (onRemovedLine || itineraryUsesLine)
+        {
+          UnbindAndResetCarPath(car, currentTicks, clearCurrentStation: onRemovedLine);
+        }
+      }
+
+      IsDirty = true;
+      return true;
+    }
+
+    /// <summary>
+    /// Handles destruction of a physical guide pole at <paramref name="polePosition"/>.
+    /// Removes the matching pole from any line within <paramref name="matchRadius"/>;
+    /// if a line drops below MinGuidePolesPerLine, the line is deleted and affected cars are reset.
+    /// </summary>
+    public bool RemoveGuidePoleAtPosition(Vector3 polePosition, float matchRadius, long currentTicks)
+    {
+      if (matchRadius <= 0f) return false;
+      var matchRadiusSq = matchRadius * matchRadius;
+      var linesToDelete = new List<string>();
+      var anyChanged = false;
+
+      // Also remove matching server-registered physical poles.
+      var poleIdsToRemove = new List<string>();
+      foreach (var kvp in _guidePoles)
+      {
+        if ((kvp.Value.Position - polePosition).sqrMagnitude <= matchRadiusSq)
+        {
+          poleIdsToRemove.Add(kvp.Key);
+        }
+      }
+      for (var i = 0; i < poleIdsToRemove.Count; i++)
+      {
+        _guidePoles.Remove(poleIdsToRemove[i]);
+        anyChanged = true;
+      }
+
+      foreach (var line in Graph.Lines.Values)
+      {
+        if (line.GuidePoles == null || line.GuidePoles.Count == 0) continue;
+
+        var removedFromLine = false;
+        for (var i = line.GuidePoles.Count - 1; i >= 0; i--)
+        {
+          if ((line.GuidePoles[i] - polePosition).sqrMagnitude <= matchRadiusSq)
+          {
+            line.GuidePoles.RemoveAt(i);
+            removedFromLine = true;
+          }
+        }
+
+        if (!removedFromLine) continue;
+        anyChanged = true;
+
+        if (line.GuidePoles.Count < Graph.MinGuidePolesPerLine)
+        {
+          linesToDelete.Add(line.LineId);
+        }
+        else if (Graph.TryGetStation(line.StationAId, out var a) && a != null &&
+                 Graph.TryGetStation(line.StationBId, out var b) && b != null)
+        {
+          var ctrl = RailSplineEvaluator.BuildControlPoints(a.Position, b.Position, line.GuidePoles, RailTravelDirection.Forward);
+          line.CachedArcLength = RailSplineEvaluator.ComputeTotalLength(ctrl, Graph.SplineSubdivisions);
+        }
+      }
+
+      for (var i = 0; i < linesToDelete.Count; i++)
+      {
+        RemoveLineAndResetAffectedCars(linesToDelete[i], currentTicks);
+      }
+
+      if (anyChanged)
+      {
+        IsDirty = true;
+      }
+
+      return anyChanged;
+    }
+
+    public bool SubscribeCarToNetwork(string carId, string railNetworkId, long currentTicks)
+    {
+      if (!TryGetCar(carId, out var car) || car == null) return false;
+      var normalized = string.IsNullOrWhiteSpace(railNetworkId) ? "default" : railNetworkId.Trim();
+      if (string.Equals(car.SubscribedNetworkId, normalized, StringComparison.Ordinal)) return true;
+
+      car.SubscribedNetworkId = normalized;
+      // Unbind from any station/path belonging to the previous network.
+      if (!string.IsNullOrEmpty(car.CurrentStationId) &&
+          Graph.TryGetStation(car.CurrentStationId, out var currentStation) &&
+          currentStation != null &&
+          !string.Equals(currentStation.RailNetworkId, normalized, StringComparison.Ordinal))
+      {
+        UnbindAndResetCarPath(car, currentTicks, clearCurrentStation: true);
+      }
+      else if (!string.IsNullOrEmpty(car.ActiveLineId))
+      {
+        UnbindAndResetCarPath(car, currentTicks, clearCurrentStation: true);
+      }
+
+      IsDirty = true;
+      return true;
+    }
+
+    public bool CanCarAccessStation(RailCarState car, string stationId)
+    {
+      if (car == null || string.IsNullOrEmpty(stationId)) return false;
+      if (!Graph.TryGetStation(stationId, out var station) || station == null) return false;
+      var carNet = string.IsNullOrWhiteSpace(car.SubscribedNetworkId) ? "default" : car.SubscribedNetworkId;
+      var stationNet = string.IsNullOrWhiteSpace(station.RailNetworkId) ? "default" : station.RailNetworkId;
+      return string.Equals(carNet, stationNet, StringComparison.Ordinal);
+    }
+
+    private void UnbindAndResetCarPath(RailCarState car, long currentTicks, bool clearCurrentStation)
+    {
+      if (car.Status == RailCarStatus.Moving)
+      {
+        RailMotionTimeline.PauseAtCurrentTime(car, currentTicks, RailCarStatus.Stopped);
+      }
+      else
+      {
+        car.Status = RailCarStatus.Stopped;
+      }
+
+      car.ActiveLineId = string.Empty;
+      car.StopProgressDistance = 0f;
+      car.ItineraryStationIds.Clear();
+      car.CurrentLegIndex = 0;
+      _dwellUntilTicks.Remove(car.CarId);
+      car.ConsumedDistance = 0f;
+      _lastConsumedDistance[car.CarId] = 0f;
+
+      if (clearCurrentStation)
+      {
+        car.CurrentStationId = string.Empty;
+      }
+    }
+
+    private static bool ItineraryUsesEdge(IReadOnlyList<string> stationIds, string stationA, string stationB)
+    {
+      if (stationIds == null || stationIds.Count < 2) return false;
+      for (var i = 0; i < stationIds.Count - 1; i++)
+      {
+        var from = stationIds[i];
+        var to = stationIds[i + 1];
+        if ((string.Equals(from, stationA, StringComparison.Ordinal) && string.Equals(to, stationB, StringComparison.Ordinal)) ||
+            (string.Equals(from, stationB, StringComparison.Ordinal) && string.Equals(to, stationA, StringComparison.Ordinal)))
+        {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    public bool DispatchCarToStation(
+      string carId,
+      string targetStationId,
+      long currentTicks,
+      bool isAutoDispatch,
+      float speed,
+      float dwellSeconds,
+      in RailFuelConfig fuelConfig,
+      out RailItinerary itinerary,
+      out string error,
+      Func<string, float>? getAvailableStationEnergy = null,
+      Action<string, float>? consumeStationEnergy = null,
+      Func<string, float>? getOnboardCarEnergy = null,
+      Action<string, float>? consumeOnboardCarEnergy = null)
+    {
+      itinerary = RailItinerary.Invalid("Dispatch failed.");
+
+      if (!TryGetCar(carId, out var car) || car == null)
+      {
+        error = $"Rail car '{carId}' not found.";
+        return false;
+      }
+
+      var originStationId = car.CurrentStationId;
+      if (string.IsNullOrEmpty(originStationId))
+      {
+        error = "Rail car must be at a known station to start a new itinerary.";
+        return false;
+      }
+
+      if (car.Status == RailCarStatus.Moving &&
+          string.Equals(RailMotionTimeline.GetDestinationStationId(car), targetStationId, StringComparison.Ordinal))
+      {
+        error = "Rail car is already en route to that destination.";
+        return false;
+      }
+
+      if (car.Status != RailCarStatus.Moving &&
+          string.Equals(originStationId, targetStationId, StringComparison.Ordinal))
+      {
+        error = "Rail car is already at the destination station.";
+        return false;
+      }
+
+      if (!CanCarAccessStation(car, targetStationId))
+      {
+        error = "Target station belongs to a different Rail Network. Subscribe this Rail Controller to that network first.";
+        return false;
+      }
+
+      itinerary = Graph.FindShortestTimeItinerary(originStationId, targetStationId, speed, dwellSeconds);
+      if (!itinerary.IsValid)
+      {
+        error = itinerary.FailureReason;
+        return false;
+      }
+
+      if (itinerary.Legs.Count == 0)
+      {
+        error = "Rail car is already at the destination station.";
+        return false;
+      }
+
+      // Draw Eitr into the car's trip buffer from:
+      // 1) Power Storages / Generators built directly on the Rail Platform vehicle (works for both auto & manual trips).
+      // 2) Any powered Rail Station on the connected rail network (for automated Eitr dispatch).
+      if (fuelConfig.RequireFuel)
+      {
+        var neededEitr = RailPowerAndFuelModel.CalculateRequiredEitr(itinerary.TotalDistance, in fuelConfig);
+        if (car.OnboardEitr + 0.0001f < neededEitr && getOnboardCarEnergy != null)
+        {
+          TryDrawOnboardCarEitrForTrip(car, neededEitr, getOnboardCarEnergy, consumeOnboardCarEnergy);
+        }
+
+        if (isAutoDispatch && fuelConfig.RequireEitrForAutoTravel && getAvailableStationEnergy != null &&
+            car.OnboardEitr + 0.0001f < neededEitr)
+        {
+          TryDrawNetworkEitrForTrip(car, originStationId, targetStationId, neededEitr, getAvailableStationEnergy, consumeStationEnergy);
+        }
+      }
+
+      if (!RailPowerAndFuelModel.CanStartTrip(car, itinerary.TotalDistance, isAutoDispatch, in fuelConfig, out error))
+      {
+        return false;
+      }
+
+      car.ItineraryStationIds.Clear();
+      car.ItineraryStationIds.Add(originStationId);
+      for (var i = 0; i < itinerary.Legs.Count; i++)
+      {
+        car.ItineraryStationIds.Add(itinerary.Legs[i].ToStationId);
+      }
+
+      car.CurrentLegIndex = 0;
+      _dwellUntilTicks.Remove(carId);
+
+      var firstLeg = itinerary.Legs[0];
+      RailMotionTimeline.StartLeg(car, firstLeg.LineId, firstLeg.Direction, firstLeg.ArcLength, speed, currentTicks, isAutoDispatch);
+      car.ConsumedDistance = 0f;
+      _lastConsumedDistance[carId] = 0f;
+      if (!isAutoDispatch && car.Schedule != null && car.Schedule.Enabled)
+      {
+        car.Schedule.ManualOverridePaused = true;
+        car.Schedule.LastStatusReason = "Paused by manual dispatch";
+      }
+      IsDirty = true;
+      error = string.Empty;
+      return true;
+    }
+
+    private static void TryDrawOnboardCarEitrForTrip(
+      RailCarState car,
+      float neededEitr,
+      Func<string, float> getOnboardCarEnergy,
+      Action<string, float>? consumeOnboardCarEnergy)
+    {
+      var shortfall = neededEitr - car.OnboardEitr;
+      if (shortfall <= 0f) return;
+
+      var available = Mathf.Max(0f, getOnboardCarEnergy(car.CarId));
+      if (available <= 0f) return;
+
+      var draw = Mathf.Min(available, shortfall);
+      consumeOnboardCarEnergy?.Invoke(car.CarId, draw);
+      car.OnboardEitr += draw;
+      car.OnboardStorageEitr = Mathf.Max(0f, car.OnboardStorageEitr - draw);
+    }
+
+    private void TryDrawNetworkEitrForTrip(
+      RailCarState car,
+      string originStationId,
+      string targetStationId,
+      float neededEitr,
+      Func<string, float> getAvailableStationEnergy,
+      Action<string, float>? consumeStationEnergy)
+    {
+      var shortfall = neededEitr - car.OnboardEitr;
+      if (shortfall <= 0f) return;
+
+      // Collect all unique PowerNetworkIds attached to any station in the connected rail network
+      // (undirected: Eitr flows across both One-Way and Bi-Directional lines).
+      var powerNetworkIds = Graph.GetConnectedPowerNetworkIds(originStationId);
+      if (!string.IsNullOrEmpty(targetStationId) && !string.Equals(targetStationId, originStationId, StringComparison.Ordinal))
+      {
+        var seenNets = new HashSet<string>(powerNetworkIds, StringComparer.Ordinal);
+        var targetNets = Graph.GetConnectedPowerNetworkIds(targetStationId);
+        for (var i = 0; i < targetNets.Count; i++)
+        {
+          if (seenNets.Add(targetNets[i]))
+          {
+            powerNetworkIds.Add(targetNets[i]);
+          }
+        }
+      }
+
+      var totalAvailable = 0f;
+      for (var i = 0; i < powerNetworkIds.Count; i++)
+      {
+        totalAvailable += Mathf.Max(0f, getAvailableStationEnergy(powerNetworkIds[i]));
+      }
+
+      if (totalAvailable + 0.0001f < shortfall) return;
+
+      var remaining = shortfall;
+      for (var i = 0; i < powerNetworkIds.Count && remaining > 0.0001f; i++)
+      {
+        var netId = powerNetworkIds[i];
+        var avail = Mathf.Max(0f, getAvailableStationEnergy(netId));
+        if (avail <= 0f) continue;
+        var draw = Mathf.Min(avail, remaining);
+        consumeStationEnergy?.Invoke(netId, draw);
+        car.OnboardEitr += draw;
+        remaining -= draw;
+      }
+    }
+
+    public bool StopCar(string carId, long currentTicks)
+    {
+      if (!TryGetCar(carId, out var car) || car == null) return false;
+      if (car.Status != RailCarStatus.Moving) return false;
+
+      RailMotionTimeline.PauseAtCurrentTime(car, currentTicks, RailCarStatus.Stopped);
+      if (car.Schedule != null && car.Schedule.Enabled)
+      {
+        car.Schedule.ManualOverridePaused = true;
+        car.Schedule.LastStatusReason = "Paused by manual stop";
+      }
+      IsDirty = true;
+      return true;
+    }
+
+    public bool UpdateCarSchedule(string carId, RailPlatformSchedule? schedule, long currentTicks = 0)
+    {
+      if (!TryGetCar(carId, out var car) || car == null) return false;
+
+      var next = schedule != null ? schedule.Clone() : new RailPlatformSchedule();
+      next.Normalize();
+      if (car.Status == RailCarStatus.Docked && next.DockedSinceTicks <= 0 && currentTicks > 0)
+      {
+        next.DockedSinceTicks = currentTicks;
+      }
+
+      car.Schedule = next;
+      IsDirty = true;
+      return true;
+    }
+
+    public bool SetCarScheduleEnabled(string carId, bool enabled, long currentTicks = 0)
+    {
+      if (!TryGetCar(carId, out var car) || car == null) return false;
+
+      car.Schedule ??= new RailPlatformSchedule();
+      car.Schedule.Enabled = enabled;
+      if (enabled)
+      {
+        car.Schedule.ManualOverridePaused = false;
+        car.Schedule.LastStatusReason = "Schedule active";
+        if (car.Status == RailCarStatus.Docked && currentTicks > 0)
+        {
+          car.Schedule.DockedSinceTicks = currentTicks;
+        }
+      }
+      else
+      {
+        car.Schedule.LastStatusReason = "Schedule disabled";
+      }
+
+      IsDirty = true;
+      return true;
+    }
+
+    public bool ResumeCar(
+      string carId,
+      long currentTicks,
+      in RailFuelConfig fuelConfig,
+      out string error,
+      Func<string, float>? getOnboardCarEnergy = null,
+      Action<string, float>? consumeOnboardCarEnergy = null)
+    {
+      if (!TryGetCar(carId, out var car) || car == null)
+      {
+        error = $"Rail car '{carId}' not found.";
+        return false;
+      }
+
+      if (car.Status != RailCarStatus.Stopped && car.Status != RailCarStatus.OutOfFuel)
+      {
+        error = "Rail car is not stopped.";
+        return false;
+      }
+
+      var remainingDist = Mathf.Max(0f, car.LineLength - car.StopProgressDistance);
+      if (fuelConfig.RequireFuel && getOnboardCarEnergy != null)
+      {
+        var neededEitr = RailPowerAndFuelModel.CalculateRequiredEitr(remainingDist, in fuelConfig);
+        if (car.OnboardEitr + 0.0001f < neededEitr)
+        {
+          TryDrawOnboardCarEitrForTrip(car, neededEitr, getOnboardCarEnergy, consumeOnboardCarEnergy);
+        }
+      }
+
+      if (!RailPowerAndFuelModel.CanStartTrip(car, remainingDist, car.IsAutoDispatch, in fuelConfig, out error))
+      {
+        return false;
+      }
+
+      RailMotionTimeline.ResumeAtCurrentTime(car, currentTicks);
+      IsDirty = true;
+      error = string.Empty;
+      return true;
+    }
+
+    /// <summary>
+    /// Continues a docked rail car to the next connected station (or resumes if stopped mid-line).
+    /// </summary>
+    public bool ContinueToNextStation(
+      string carId,
+      long currentTicks,
+      float speed,
+      float dwellSeconds,
+      in RailFuelConfig fuelConfig,
+      out string error,
+      Func<string, float>? getAvailableStationEnergy = null,
+      Action<string, float>? consumeStationEnergy = null,
+      Func<string, float>? getOnboardCarEnergy = null,
+      Action<string, float>? consumeOnboardCarEnergy = null)
+    {
+      if (!TryGetCar(carId, out var car) || car == null)
+      {
+        error = $"Rail car '{carId}' not found.";
+        return false;
+      }
+
+      if (car.Status == RailCarStatus.Stopped || car.Status == RailCarStatus.OutOfFuel)
+      {
+        return ResumeCar(carId, currentTicks, in fuelConfig, out error, getOnboardCarEnergy, consumeOnboardCarEnergy);
+      }
+
+      if (car.Status == RailCarStatus.Moving)
+      {
+        error = "Rail car is already moving.";
+        return false;
+      }
+
+      var connectedLines = Graph.GetLinesForStation(car.CurrentStationId);
+      if (connectedLines.Count == 0)
+      {
+        error = "Current station has no connected rail lines.";
+        return false;
+      }
+
+      var nextStationId = connectedLines[0].GetOtherStationId(car.CurrentStationId);
+      return DispatchCarToStation(
+        carId,
+        nextStationId,
+        currentTicks,
+        isAutoDispatch: false,
+        speed,
+        dwellSeconds,
+        in fuelConfig,
+        out _,
+        out error,
+        getAvailableStationEnergy,
+        consumeStationEnergy,
+        getOnboardCarEnergy,
+        consumeOnboardCarEnergy);
+    }
+
+    /// <summary>
+    /// Advances all server-authoritative rail cars: fuel burn, multi-hop leg transitions,
+    /// station dwell pauses, and docked Eitr capacitor charging.
+    /// Returns true if any state changed that should be synced to clients.
+    /// </summary>
+    public bool ServerStep(
+      long currentTicks,
+      float deltaSeconds,
+      float defaultSpeed,
+      float dwellSeconds,
+      in RailFuelConfig fuelConfig,
+      Func<string, float>? getAvailableStationEnergy = null,
+      Action<string, float>? consumeStationEnergy = null,
+      RailScheduleConfig? scheduleConfig = null,
+      float dayFraction = 0.5f,
+      Func<string, float>? getOnboardCarEnergy = null,
+      Action<string, float>? consumeOnboardCarEnergy = null)
+    {
+      var stateChanged = false;
+
+      foreach (var car in _cars.Values)
+      {
+        if (car.Status == RailCarStatus.Moving)
+        {
+          var progress = RailMotionTimeline.ComputeProgressDistance(car, currentTicks, out var hasArrived);
+          var prevConsumed = Mathf.Max(
+            car.ConsumedDistance,
+            _lastConsumedDistance.TryGetValue(car.CarId, out var prev) ? prev : 0f);
+          var deltaDist = Mathf.Max(0f, progress - prevConsumed);
+
+          if (deltaDist > 0f)
+          {
+            var hasFuel = RailPowerAndFuelModel.ConsumeForDistance(car, deltaDist, car.IsAutoDispatch, in fuelConfig);
+            car.ConsumedDistance = progress;
+            _lastConsumedDistance[car.CarId] = progress;
+            if (!hasFuel)
+            {
+              RailMotionTimeline.PauseAtCurrentTime(car, currentTicks, RailCarStatus.OutOfFuel);
+              stateChanged = true;
+              continue;
+            }
+          }
+
+          if (hasArrived)
+          {
+            stateChanged |= HandleLegArrival(car, currentTicks, dwellSeconds);
+          }
+        }
+        else if (car.Status == RailCarStatus.Docked)
+        {
+          // Check if waiting in dwell between multi-hop legs
+          if (_dwellUntilTicks.TryGetValue(car.CarId, out var resumeTicks))
+          {
+            if (currentTicks >= resumeTicks)
+            {
+              _dwellUntilTicks.Remove(car.CarId);
+              stateChanged |= TryStartNextItineraryLeg(car, currentTicks, defaultSpeed, in fuelConfig);
+            }
+          }
+
+          // Top up onboard Eitr capacitor if docked at a station connected to any powered Eitr network
+          // (undirected: Eitr flows across both One-Way and Bi-Directional rail lines).
+          if (deltaSeconds > 0f &&
+              getAvailableStationEnergy != null &&
+              !string.IsNullOrEmpty(car.CurrentStationId))
+          {
+            var connectedPowerNets = Graph.GetConnectedPowerNetworkIds(car.CurrentStationId);
+            for (var n = 0; n < connectedPowerNets.Count; n++)
+            {
+              var netId = connectedPowerNets[n];
+              var available = getAvailableStationEnergy(netId);
+              if (available <= 0f) continue;
+
+              var drawn = RailPowerAndFuelModel.ChargeFromStation(car, available, deltaSeconds, in fuelConfig);
+              if (drawn > 0f)
+              {
+                consumeStationEnergy?.Invoke(netId, drawn);
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      if (scheduleConfig.HasValue)
+      {
+        var schedCfg = scheduleConfig.Value;
+        schedCfg.Sanitize();
+        if (schedCfg.EnableRailScheduling)
+        {
+          var intervalTicks = TimeSpan.FromSeconds(schedCfg.ScheduleEvaluationIntervalSeconds).Ticks;
+          if (_lastScheduleEvalTicks <= 0 || currentTicks - _lastScheduleEvalTicks >= intervalTicks)
+          {
+            _lastScheduleEvalTicks = currentTicks;
+            stateChanged |= EvaluateSchedules(
+              currentTicks,
+              defaultSpeed,
+              dwellSeconds,
+              in fuelConfig,
+              in schedCfg,
+              dayFraction,
+              getAvailableStationEnergy,
+              consumeStationEnergy,
+              getOnboardCarEnergy,
+              consumeOnboardCarEnergy);
+          }
+        }
+      }
+
+      if (stateChanged)
+      {
+        IsDirty = true;
+      }
+
+      return stateChanged;
+    }
+
+    private bool EvaluateSchedules(
+      long currentTicks,
+      float defaultSpeed,
+      float dwellSeconds,
+      in RailFuelConfig fuelConfig,
+      in RailScheduleConfig scheduleConfig,
+      float dayFraction,
+      Func<string, float>? getAvailableStationEnergy,
+      Action<string, float>? consumeStationEnergy,
+      Func<string, float>? getOnboardCarEnergy,
+      Action<string, float>? consumeOnboardCarEnergy)
+    {
+      var anyChanged = false;
+      foreach (var car in _cars.Values)
+      {
+        if (car.Status != RailCarStatus.Docked) continue;
+        if (_dwellUntilTicks.ContainsKey(car.CarId)) continue;
+        if (car.Schedule == null || !car.Schedule.Enabled) continue;
+
+        var prevReason = car.Schedule.LastStatusReason;
+        var result = RailScheduleEvaluator.EvaluateCar(
+          car,
+          currentTicks,
+          dayFraction,
+          in scheduleConfig,
+          LogisticsProvider);
+
+        car.Schedule.LastStatusReason = result.StatusReason;
+
+        if (!result.ShouldDispatch || string.IsNullOrEmpty(result.TargetStationId))
+        {
+          if (!string.Equals(prevReason, car.Schedule.LastStatusReason, StringComparison.Ordinal))
+          {
+            anyChanged = true;
+          }
+          continue;
+        }
+
+        if (DispatchCarToStation(
+              car.CarId,
+              result.TargetStationId,
+              currentTicks,
+              isAutoDispatch: true,
+              defaultSpeed,
+              dwellSeconds,
+              in fuelConfig,
+              out _,
+              out var dispatchError,
+              getAvailableStationEnergy,
+              consumeStationEnergy,
+              getOnboardCarEnergy,
+              consumeOnboardCarEnergy))
+        {
+          car.Schedule.ActiveStopIndex = result.NextStopIndex;
+          car.Schedule.LastDispatchTicks = currentTicks;
+          car.Schedule.LastStatusReason = result.StatusReason;
+          anyChanged = true;
+        }
+        else
+        {
+          car.Schedule.LastDispatchTicks = currentTicks;
+          car.Schedule.LastStatusReason = $"Dispatch failed: {dispatchError}";
+          anyChanged = true;
+        }
+      }
+
+      return anyChanged;
+    }
+
+    public IReadOnlyList<RailCarPassingSnapshot> BuildActivePassingSnapshots(long currentTicks)
+    {
+      _passingBuffer.Clear();
+      foreach (var car in _cars.Values)
+      {
+        if (car.Status != RailCarStatus.Moving && car.Status != RailCarStatus.Stopped) continue;
+        if (string.IsNullOrEmpty(car.ActiveLineId)) continue;
+
+        var progress = RailMotionTimeline.ComputeProgressDistance(car, currentTicks, out _);
+        _passingBuffer.Add(new RailCarPassingSnapshot
+        {
+          CarId = car.CarId,
+          LineId = car.ActiveLineId,
+          Direction = car.Direction,
+          ProgressDistance = progress,
+          LineLength = car.LineLength,
+          CarBoundsHeight = car.CarBoundsHeight,
+          IsActiveOnLine = true
+        });
+      }
+
+      return _passingBuffer;
+    }
+
+    public RailNetworkSnapshot ExportSnapshot()
+    {
+      var snapshot = new RailNetworkSnapshot();
+      foreach (var station in Graph.Stations.Values)
+      {
+        snapshot.Stations.Add(station);
+      }
+
+      foreach (var line in Graph.Lines.Values)
+      {
+        snapshot.Lines.Add(line);
+      }
+
+      foreach (var car in _cars.Values)
+      {
+        snapshot.Cars.Add(car);
+      }
+
+      foreach (var pole in _guidePoles.Values)
+      {
+        snapshot.GuidePoles.Add(pole);
+      }
+
+      return snapshot;
+    }
+
+    public void ImportSnapshot(RailNetworkSnapshot? snapshot)
+    {
+      if (snapshot == null) return;
+
+      Graph.Clear();
+      _cars.Clear();
+      _guidePoles.Clear();
+      _lastConsumedDistance.Clear();
+      _dwellUntilTicks.Clear();
+
+      if (snapshot.Stations != null)
+      {
+        for (var i = 0; i < snapshot.Stations.Count; i++)
+        {
+          Graph.AddOrUpdateStation(snapshot.Stations[i], out _);
+        }
+      }
+
+      if (snapshot.Lines != null)
+      {
+        for (var i = 0; i < snapshot.Lines.Count; i++)
+        {
+          var line = snapshot.Lines[i];
+          Graph.AddOrUpdateLine(line.LineId, line.StationAId, line.StationBId, line.GuidePoles, out _, out _, line.ColorHex, line.IsRemoteBuilt, line.DirectionMode);
+        }
+      }
+
+      if (snapshot.Cars != null)
+      {
+        for (var i = 0; i < snapshot.Cars.Count; i++)
+        {
+          var car = snapshot.Cars[i];
+          if (car != null && !string.IsNullOrWhiteSpace(car.CarId))
+          {
+            _cars[car.CarId] = car;
+            _lastConsumedDistance[car.CarId] = Mathf.Max(car.ConsumedDistance, car.StopProgressDistance);
+            if (car.Status == RailCarStatus.Docked &&
+                car.ItineraryStationIds != null &&
+                car.ItineraryStationIds.Count > car.CurrentLegIndex + 1)
+            {
+              _dwellUntilTicks[car.CarId] = 0L;
+            }
+          }
+        }
+      }
+
+      if (snapshot.GuidePoles != null)
+      {
+        for (var i = 0; i < snapshot.GuidePoles.Count; i++)
+        {
+          var pole = snapshot.GuidePoles[i];
+          if (pole != null && !string.IsNullOrWhiteSpace(pole.PoleId))
+          {
+            _guidePoles[pole.PoleId] = pole;
+          }
+        }
+      }
+
+      IsDirty = false;
+    }
+
+    private bool HandleLegArrival(RailCarState car, long currentTicks, float dwellSeconds)
+    {
+      var arrivedStationId = string.Empty;
+      if (car.ItineraryStationIds.Count > car.CurrentLegIndex + 1)
+      {
+        arrivedStationId = car.ItineraryStationIds[car.CurrentLegIndex + 1];
+      }
+      else if (Graph.TryGetLine(car.ActiveLineId, out var line) && line != null)
+      {
+        arrivedStationId = car.Direction == RailTravelDirection.Forward ? line.StationBId : line.StationAId;
+      }
+
+      car.CurrentStationId = arrivedStationId;
+      car.ActiveLineId = string.Empty;
+      car.StopProgressDistance = 0f;
+      car.Status = RailCarStatus.Docked;
+      car.CurrentLegIndex++;
+      car.ConsumedDistance = 0f;
+      _lastConsumedDistance[car.CarId] = 0f;
+
+      // More legs in itinerary? Schedule dwell before next leg.
+      if (car.ItineraryStationIds.Count > car.CurrentLegIndex + 1)
+      {
+        var dwellTicks = TimeSpan.FromSeconds(Mathf.Max(0f, dwellSeconds)).Ticks;
+        _dwellUntilTicks[car.CarId] = currentTicks + dwellTicks;
+      }
+      else
+      {
+        car.ItineraryStationIds.Clear();
+        car.CurrentLegIndex = 0;
+        if (car.Schedule != null)
+        {
+          car.Schedule.DockedSinceTicks = currentTicks;
+        }
+      }
+
+      return true;
+    }
+
+    private bool TryStartNextItineraryLeg(RailCarState car, long currentTicks, float defaultSpeed, in RailFuelConfig fuelConfig)
+    {
+      if (car.ItineraryStationIds.Count <= car.CurrentLegIndex + 1) return false;
+
+      var fromId = car.ItineraryStationIds[car.CurrentLegIndex];
+      var toId = car.ItineraryStationIds[car.CurrentLegIndex + 1];
+
+      if (!Graph.TryGetLineBetween(fromId, toId, out var line) || line == null)
+      {
+        car.ItineraryStationIds.Clear();
+        car.CurrentLegIndex = 0;
+        return true;
+      }
+
+      if (!RailPowerAndFuelModel.CanStartTrip(car, line.CachedArcLength, car.IsAutoDispatch, in fuelConfig, out _))
+      {
+        car.Status = RailCarStatus.WaitingForPower;
+        return true;
+      }
+
+      var speed = car.Speed > 0.1f ? car.Speed : defaultSpeed;
+      var direction = line.GetDirection(fromId, toId);
+      RailMotionTimeline.StartLeg(car, line.LineId, direction, line.CachedArcLength, speed, currentTicks, car.IsAutoDispatch);
+      car.ConsumedDistance = 0f;
+      _lastConsumedDistance[car.CarId] = 0f;
+      return true;
+    }
+  }
+}

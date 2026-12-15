@@ -1,0 +1,97 @@
+# Files and patterns ignored by AI diff summarizers (commits, PR descriptions, and PR --squash).
+# Uses git pathspec / gitignore-style glob patterns (one per line).
+# Lines starting with '#' and blank lines are ignored.
+# Override the path to this file with the AI_SUMMARY_IGNORE_FILE environment variable.
+
+# Lockfiles
+*package-lock.json
+*pnpm-lock.yaml
+*yarn.lock
+
+# Minified, coverage, and generated files
+*.min.js
+*.min.css
+*.lcov
+*.g.cs
+*.Designer.cs
+*/editor/dist/*
+
+# Unity metadata, scenes, prefabs, and serialized assets
+*.meta
+*.asset
+*.unity
+*.prefab
+*.mat
+*.controller
+*.overrideController
+*.anim
+*.physicMaterial
+*.physicsMaterial2D
+*.shadervariants
+*.lighting
+*.cubemap
+*.renderTexture
+*.flare
+*.guiskin
+*.fontsettings
+*.mixer
+*.spriteatlas
+*.terrainlayer
+*.unitypackage
+
+# Unity AssetBundles
+*.bundle
+*.assetbundle
+**/AssetBundles/**
+**/assetbundles/**
+
+# Images and textures
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.bmp
+*.tga
+*.tif
+*.tiff
+*.psd
+*.ico
+*.svg
+*.dds
+*.exr
+*.hdr
+
+# 3D models
+*.fbx
+*.obj
+*.blend
+*.dae
+*.3ds
+*.glb
+*.gltf
+
+# Audio, video, and fonts
+*.wav
+*.mp3
+*.ogg
+*.flac
+*.mp4
+*.webm
+*.mov
+*.ttf
+*.otf
+*.woff
+*.woff2
+
+# Archives and compiled binaries
+*.zip
+*.7z
+*.tar
+*.gz
+*.dll
+*.exe
+*.pdb
+*.so
+*.dylib
+*.bin

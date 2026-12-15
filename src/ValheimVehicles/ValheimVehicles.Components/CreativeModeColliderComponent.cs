@@ -8,9 +8,10 @@ namespace ValheimVehicles.Components;
 
 public class CreativeModeColliderComponent : MonoBehaviour
 {
-  public BoxCollider collider;
+  public Collider? collider;
   private static List<CreativeModeColliderComponent> Instances = new();
   public static bool IsEditMode = false;
+  public static bool IsManualEditMode = false;
   private static Material? _cubeMaskMaterial;
 
   public Material CubeMaskMaterial => GetCubeMaskMaterial();
@@ -33,8 +34,8 @@ public class CreativeModeColliderComponent : MonoBehaviour
     }
 
     Instances.Add(this);
+    collider = GetComponent<MeshCollider>() as Collider ?? GetComponent<BoxCollider>();
     SetMode(IsEditMode);
-    collider = GetComponent<BoxCollider>();
   }
 
   internal void OnDestroy()
@@ -43,10 +44,10 @@ public class CreativeModeColliderComponent : MonoBehaviour
   }
 
   /// <summary>
-  /// Enables the box collider which allows for editing the watermask, otherwise the user will not be able to interact with box/delete it.
+  /// Enables the collider which allows for editing the watermask, otherwise the user will not be able to interact with/delete it.
   /// </summary>
   /// <param name="val"></param>
-  public void SetMode(bool val)
+  public virtual void SetMode(bool val)
   {
     if (collider == null) return;
     collider.excludeLayers = LayerHelpers.PhysicalLayerMask;
@@ -56,13 +57,21 @@ public class CreativeModeColliderComponent : MonoBehaviour
   {
   }
 
-  public static void ToggleEditMode()
+  public static void SetEditMode(bool enabled)
   {
-    IsEditMode = !IsEditMode;
+    if (IsEditMode == enabled) return;
+    IsEditMode = enabled;
+    Instances.RemoveAll(item => item == null);
     foreach (var creativeModeColliderComponent in Instances)
     {
+      if (creativeModeColliderComponent == null) continue;
       creativeModeColliderComponent.SetMode(IsEditMode);
       creativeModeColliderComponent.OnToggleEditMode();
     }
+  }
+
+  public static void ToggleEditMode()
+  {
+    SetEditMode(!IsEditMode);
   }
 }

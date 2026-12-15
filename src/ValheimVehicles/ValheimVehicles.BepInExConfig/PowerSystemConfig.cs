@@ -20,6 +20,7 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
 
   // plates/conduits
   public static ConfigEntry<bool> PowerPlate_ShowStatus = null!;
+  public static ConfigEntry<bool> PowerPlate_IgnoreGodModeForEitrDrain = null!;
   public static ConfigEntry<float> PowerPlate_TransferRate = null!;
   public static ConfigEntry<float> PowerPlate_EitrDrainCostPerSecond = null!;
   public static ConfigEntry<float> PowerPlate_EnergyGainPerSecond = null!;
@@ -215,6 +216,10 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
     Mechanism_Switch_DefaultAction = config.BindUnique(SectionKey,
       "Mechanism_Switch_DefaultAction", MechanismAction.CommandsHud,
       ConfigHelpers.CreateConfigDescription("Default action of the mechanism switch. This will be overridden by UpdateIntendedAction if a closer matching action is detected nearby."));
+
+    PowerPlate_IgnoreGodModeForEitrDrain = config.BindUnique(SectionKey,
+      "PowerPlate_IgnoreGodModeForEitrDrain", false,
+      ConfigHelpers.CreateConfigDescription("If enabled, Eitr Drain Plates will still drain Eitr from players even while God Mode is active."));
 
     PowerMechanismRange.SettingChanged += (sender, args) => UpdatePowerRanges();
     PowerPylonRange.SettingChanged += (sender, args) => UpdatePowerRanges();

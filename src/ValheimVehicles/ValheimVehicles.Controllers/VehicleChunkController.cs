@@ -58,6 +58,16 @@ public class VehicleChunkController
     return name.StartsWith(PrefabNames.ShipChunkBoundaryEraser);
   }
 
+  public static bool IsShipSailEraser(string name)
+  {
+    return !string.IsNullOrEmpty(name) && name.StartsWith(PrefabNames.ShipSailEraser);
+  }
+
+  public static bool IsShipWaterMaskEraser(string name)
+  {
+    return !string.IsNullOrEmpty(name) && name.StartsWith(PrefabNames.ShipWaterMaskEraser);
+  }
+
   /**
    * Gets the scale for a boundary piece based on its name.
    */

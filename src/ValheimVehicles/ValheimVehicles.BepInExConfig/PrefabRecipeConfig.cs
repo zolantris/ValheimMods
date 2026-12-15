@@ -1,11 +1,15 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Configuration;
 using Jotunn.Configs;
 using UnityEngine;
+using ValheimVehicles.Helpers;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Enums;
 using ValheimVehicles.SharedScripts.Modules;
+using ValheimVehicles.SharedScripts.Logistics;
+using ValheimVehicles.SharedScripts.RailSystem;
 using Zolantris.Shared;
 
 namespace ValheimVehicles.BepInExConfig;
@@ -13,7 +17,9 @@ namespace ValheimVehicles.BepInExConfig;
 public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
 {
   private const string BaseSectionName = "RecipeConfig";
+  private const string SectionNameRecipeEnabled = "RecipeConfig: Enabled";
   private const string SectionNameHullMaterial = "RecipeConfig: HullMaterial";
+  private const string HullMaterialRecipePrefix = "hull_base_recipe_";
   public static ConfigEntry<float> HullMaterialIronRatio = null!;
   public static ConfigEntry<float> HullMaterialBronzeRatio = null!;
   public static ConfigEntry<float> HullMaterialWoodRatio = null!;
@@ -101,6 +107,51 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
       ]
     },
     {
+      RailPrefabNames.RailStation, [
+        new RequirementConfig { Item = "FineWood", Amount = 20, Recover = true },
+        new RequirementConfig { Item = "Iron", Amount = 8, Recover = true },
+        new RequirementConfig { Item = "Eitr", Amount = 4, Recover = true }
+      ]
+    },
+    {
+      RailPrefabNames.RailPylonTower, [
+        new RequirementConfig { Item = "Wood", Amount = 6, Recover = true },
+        new RequirementConfig { Item = "IronNails", Amount = 4, Recover = true }
+      ]
+    },
+    {
+      RailPrefabNames.RailController, [
+        new RequirementConfig { Item = "FineWood", Amount = 8, Recover = true },
+        new RequirementConfig { Item = "Iron", Amount = 4, Recover = true },
+        new RequirementConfig { Item = "SurtlingCore", Amount = 1, Recover = true }
+      ]
+    },
+    {
+      RailPrefabNames.RailPlatform, [
+        new RequirementConfig { Item = "Wood", Amount = 24, Recover = false },
+        new RequirementConfig { Item = "Iron", Amount = 10, Recover = false }
+      ]
+    },
+    {
+      LogisticsPrefabNames.SupplyCrate, [
+        new RequirementConfig { Item = "FineWood", Amount = 10, Recover = true },
+        new RequirementConfig { Item = "IronNails", Amount = 6, Recover = true }
+      ]
+    },
+    {
+      LogisticsPrefabNames.DemandCrate, [
+        new RequirementConfig { Item = "FineWood", Amount = 10, Recover = true },
+        new RequirementConfig { Item = "IronNails", Amount = 6, Recover = true }
+      ]
+    },
+    {
+      LogisticsPrefabNames.BufferCrate, [
+        new RequirementConfig { Item = "FineWood", Amount = 10, Recover = true },
+        new RequirementConfig { Item = "Iron", Amount = 2, Recover = true },
+        new RequirementConfig { Item = "IronNails", Amount = 6, Recover = true }
+      ]
+    },
+    {
       PrefabNames.PowderBarrel, [
         new RequirementConfig { Item = "Wood", Amount = 4, Recover = true },
         new RequirementConfig { Item = "Coal", Amount = 20, Recover = true }
@@ -140,7 +191,21 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
 
   public static string GetHullMaterialRecipe(string hullMaterialVariant)
   {
-    return $"hull_base_recipe_{hullMaterialVariant}";
+    return $"{HullMaterialRecipePrefix}{hullMaterialVariant}";
+  }
+
+  public static bool IsHullMaterialRecipe(string recipeKey)
+  {
+    return !string.IsNullOrEmpty(recipeKey) &&
+           recipeKey.StartsWith(HullMaterialRecipePrefix, StringComparison.Ordinal);
+  }
+
+  public static bool IsDisabledRecipeValue(string? configValue)
+  {
+    if (string.IsNullOrWhiteSpace(configValue)) return false;
+    var trimmed = configValue!.Trim();
+    return string.Equals(trimmed, "disabled", StringComparison.OrdinalIgnoreCase) ||
+           string.Equals(trimmed, "none", StringComparison.OrdinalIgnoreCase);
   }
 
   public static int GetHullMaterialAmountByItem(string ItemId, int materialCount)
@@ -162,7 +227,8 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
     var baseRequirements = GetRequirements(materialRecipeName);
     if (baseRequirements.Length == 0)
     {
-      LoggerProvider.LogError($"No base requirements set for hull material {materialRecipeName} of variant <{hullMaterialVariant}>");
+      LoggerProvider.LogError(
+        $"No base requirements set for hull material {materialRecipeName} of variant <{hullMaterialVariant}>");
       return baseRequirements;
     }
 
@@ -177,12 +243,16 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
 
   // Map: prefabName => config entry
   public static Dictionary<string, ConfigEntry<string>> RecipeRequirementConfigs { get; } = new();
-  private const string ratioDescription = "For configuring hull size ratio. EG materialValue 2x2=4 but ratio 1/4 would get 1 of <itemName>. (rounds to lowets 0 or nearest int). This is meant for the default recipe. Customize the base recipe if you want to override things.";
+  public static Dictionary<string, ConfigEntry<bool>> RecipeEnabledConfigs { get; } = new();
+  public static event Action<string, bool>? OnRecipeEnabledChanged;
+
+  private const string ratioDescription =
+    "For configuring hull size ratio. EG materialValue 2x2=4 but ratio 1/4 would get 1 of <itemName>. (rounds to lowets 0 or nearest int). This is meant for the default recipe. Customize the base recipe if you want to override things.";
+
   private const string ratioDescriptionShort = "For configuring hull size ratio";
 
   public void AddHullRecipeModifierConfig(ConfigFile config)
   {
-
     HullMaterialIronRatio = config.Bind(
       SectionNameHullMaterial,
       "IronRatio",
@@ -230,17 +300,49 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
       var description = isFirst
         ? $"Recipe requirements for {prefabName}.\n" +
           "Format: ItemName,Amount[,Recover][,AmountPerLevel]|... (e.g., BlackPowder,2,true|Bronze,1,true)\n" +
-          "Recover is optional (defaults true). AmountPerLevel is optional (defaults 0). Amount is clamped between 0 and 100. No decimals are allowed."
-        : $"Recipe requirements for {prefabName}.";
+          "Recover is optional (defaults true). AmountPerLevel is optional (defaults 0). Amount is clamped between 0 and 100. No decimals are allowed. Set to 'disabled' or 'none' (or use [RecipeConfig: Enabled]) to disable this recipe."
+        : $"Recipe requirements for {prefabName}. Set to 'disabled' or 'none' to disable.";
 
-      RecipeRequirementConfigs[prefabName] = config.Bind(
+      var reqEntry = config.Bind(
         BaseSectionName,
         prefabName,
         defaultString,
-        description
+        ConfigHelpers.CreateConfigDescription(description, true, false)
       );
+      RecipeRequirementConfigs[prefabName] = reqEntry;
+
+      if (!IsHullMaterialRecipe(prefabName))
+      {
+        var enabledEntry = config.Bind(
+          SectionNameRecipeEnabled,
+          prefabName,
+          true,
+          ConfigHelpers.CreateConfigDescription(
+            $"Enable or disable the {prefabName} recipe. When false, players cannot place or craft this prefab.",
+            true,
+            false)
+        );
+        RecipeEnabledConfigs[prefabName] = enabledEntry;
+        enabledEntry.SettingChanged += (_, _) =>
+          OnRecipeEnabledChanged?.Invoke(prefabName, IsRecipeEnabled(prefabName));
+        reqEntry.SettingChanged += (_, _) =>
+          OnRecipeEnabledChanged?.Invoke(prefabName, IsRecipeEnabled(prefabName));
+      }
+
       isFirst = false;
     }
+  }
+
+  public static bool IsRecipeEnabled(string prefabName)
+  {
+    if (string.IsNullOrWhiteSpace(prefabName)) return false;
+
+    if (RecipeEnabledConfigs.TryGetValue(prefabName, out var enabledEntry) && !enabledEntry.Value) return false;
+
+    if (RecipeRequirementConfigs.TryGetValue(prefabName, out var reqEntry) &&
+        IsDisabledRecipeValue(reqEntry.Value)) return false;
+
+    return true;
   }
 
   public static RequirementConfig[] GetRequirements(string prefabName)
@@ -248,13 +350,15 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
     if (RecipeRequirementConfigs.TryGetValue(prefabName, out var entry))
     {
       var val = entry.Value?.Trim();
+      if (IsDisabledRecipeValue(val)) return [];
       if (!string.IsNullOrEmpty(val))
       {
-        var parsed = ParseRequirements(val);
+        var parsed = ParseRequirements(val!);
         if (parsed.Length > 0)
-          return parsed;
+          return parsed!;
       }
     }
+
     // Fallback to in-memory default array
     return DefaultRequirements.TryGetValue(prefabName, out var def) ? def : [];
   }
@@ -271,9 +375,11 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
         var parts = req.Split(',');
         if (parts.Length < 2)
         {
-          LoggerProvider.LogWarning($"Invalid requirement entry: \"{req}\". Format should be Item,Amount[,Recover][,AmountPerLevel]");
+          LoggerProvider.LogWarning(
+            $"Invalid requirement entry: \"{req}\". Format should be Item,Amount[,Recover][,AmountPerLevel]");
           return false;
         }
+
         return true;
       })
       .Select(req =>

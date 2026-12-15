@@ -25,7 +25,8 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
     public static float OutputRateDefault = 10f;
     public static float FuelCapacityDefault = 100f;
     public static float FuelEfficiencyDefault = 1f;
-    public static float FuelConsumptionRateDefault = 1f;
+    // max fuel burned per second (0.2 = 1 fuel per 5 seconds).
+    public static float FuelConsumptionRateDefault = 0.1f;
     public static float FuelEnergyYieldDefault = 10f;
     private static readonly float MaxOutputEnergy = 100f;
 
@@ -65,7 +66,8 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
     public void OnPropertiesUpdate()
     {
       FuelEfficiency = GetFuelEfficiency(fuelType);
-      FuelConsumptionRate = MathX.Max(0f, FuelConsumptionRate);
+      // always refresh from the (config-driven) default so instances created before config load don't keep a stale fast burn rate.
+      FuelConsumptionRate = MathX.Max(0f, FuelConsumptionRateDefault);
       OutputRate = MathX.Max(0f, OutputRateDefault);
       FuelCapacity = FuelCapacityDefault;
     }
@@ -87,6 +89,16 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
       Fuel = MathX.Clamp(Fuel + PendingFuel, 0f, FuelCapacity);
       PendingFuel = 0f;
       MarkDirty(VehicleZdoVars.PowerSystem_Fuel);
+    }
+
+    /// <summary>
+    /// Max Eitr/second this source can generate right now (mirrors RequestAvailablePower caps). 0 when out of fuel.
+    /// </summary>
+    public float GetMaxOutputPerSecond()
+    {
+      if (Fuel <= 0.0001f) return 0f;
+      var fuelCap = FuelConsumptionRate * FuelEnergyYield * FuelEfficiency;
+      return MathX.Max(0f, MathX.Min(MaxOutputEnergy, fuelCap));
     }
 
     public float GetMaxPotentialOutput(float deltaTime)
@@ -117,6 +129,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
 
       var requiredFuel = energyUsed / (FuelEnergyYield * FuelEfficiency);
       var nextFuel = MathX.Max(0f, Fuel - MathX.Max(0, requiredFuel));
+      ReportLargeFuelDrop("CommitEnergyUsed", Fuel, nextFuel);
 
       if (!Mathf.Approximately(Fuel, nextFuel))
         MarkDirty(VehicleZdoVars.PowerSystem_Fuel);
@@ -129,6 +142,16 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
         MarkDirty(VehicleZdoVars.PowerSystem_Fuel);
       }
     }
+    /// <summary>
+    /// Diagnostics hook: invoked (reason, before, after) when a single call drops more than 1 fuel. Fuel should only burn at FuelConsumptionRate per second.
+    /// </summary>
+    public static Action<string, float, float> OnLargeFuelDrop;
+
+    private static void ReportLargeFuelDrop(string reason, float before, float after)
+    {
+      if (before - after > 1f) OnLargeFuelDrop?.Invoke(reason, before, after);
+    }
+
     public void SetRunning(bool state)
     {
       IsRunning = state;
@@ -218,6 +241,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
     public void SetFuel(float val)
     {
       if (Mathf.Approximately(val, Fuel)) return;
+      ReportLargeFuelDrop("SetFuel", Fuel, val);
       Fuel = MathX.Clamp(val, 0f, FuelCapacity);
       MarkDirty(VehicleZdoVars.PowerSystem_Fuel);
     }

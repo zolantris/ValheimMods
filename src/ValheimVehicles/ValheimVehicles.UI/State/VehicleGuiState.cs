@@ -1,0 +1,168 @@
+using System;
+
+namespace ValheimVehicles.UI.State;
+
+public enum VehicleGuiTab
+{
+  LocalSettings = 0,
+  Snapshots = 1,
+  ModInfo = 2,
+  Debugger = 3,
+  Commands = 4
+}
+
+public enum SnapshotsSubTab
+{
+  Local = 0,
+  Public = 1,
+  Migrations = 2
+}
+
+public enum ModInfoSubTab
+{
+  Docs = 0,
+  Changelog = 1,
+  AdditionalInfo = 2
+}
+
+public enum SnapshotSortField
+{
+  Date = 0,
+  Name = 1,
+  Version = 2,
+  Pack = 3
+}
+
+/// <summary>
+/// Pure C# state machine for the unified tabbed VehicleUIPanel.
+/// Tracks tab persistence, explicit target-tab overrides, transient editor resets,
+/// and bottom toast status messages.
+/// </summary>
+public sealed class VehicleGuiState
+{
+  public const float EscapeCloseDelaySeconds = 5f;
+
+  public bool IsOpen { get; private set; }
+  public bool HasUserInteracted { get; private set; }
+  public bool AllowEscapeToClose { get; set; }
+  public bool IsClientSettingsOpen { get; private set; }
+  public VehicleGuiTab ActiveTab { get; private set; } = VehicleGuiTab.LocalSettings;
+  public VehicleGuiTab LastActiveTab { get; private set; } = VehicleGuiTab.LocalSettings;
+  public SnapshotsSubTab ActiveSnapshotsSubTab { get; private set; } = SnapshotsSubTab.Local;
+  public ModInfoSubTab ActiveModInfoSubTab { get; private set; } = ModInfoSubTab.Docs;
+  public int? BoundVehicleNetId { get; private set; }
+  public string? PendingConfirmationAction { get; private set; }
+  public string StatusMessage { get; private set; } = string.Empty;
+  public bool StatusIsError { get; private set; }
+
+  public event Action? StateChanged;
+
+  public void Open(VehicleGuiTab? targetTab = null, int? vehicleNetId = null)
+  {
+    IsOpen = true;
+    BoundVehicleNetId = vehicleNetId;
+
+    if (targetTab.HasValue)
+    {
+      ActiveTab = targetTab.Value;
+      LastActiveTab = targetTab.Value;
+    }
+    else
+    {
+      ActiveTab = LastActiveTab;
+    }
+
+    ClearTransientState();
+    StateChanged?.Invoke();
+  }
+
+  public void Close()
+  {
+    IsOpen = false;
+    ClearTransientState();
+    StateChanged?.Invoke();
+  }
+
+  public void SelectTab(VehicleGuiTab tab)
+  {
+    ActiveTab = tab;
+    LastActiveTab = tab;
+    PendingConfirmationAction = null;
+    StateChanged?.Invoke();
+  }
+
+  public void SelectSnapshotsSubTab(SnapshotsSubTab subTab)
+  {
+    ActiveSnapshotsSubTab = subTab;
+    PendingConfirmationAction = null;
+    StateChanged?.Invoke();
+  }
+
+  public void SelectModInfoSubTab(ModInfoSubTab subTab)
+  {
+    ActiveModInfoSubTab = subTab;
+    PendingConfirmationAction = null;
+    StateChanged?.Invoke();
+  }
+
+  public void RequestConfirmation(string actionId)
+  {
+    PendingConfirmationAction = string.IsNullOrWhiteSpace(actionId) ? null : actionId;
+    StateChanged?.Invoke();
+  }
+
+  public void ClearConfirmation()
+  {
+    PendingConfirmationAction = null;
+    StateChanged?.Invoke();
+  }
+
+  public void SetSavedStatus(string? debugDetails = null)
+  {
+    StatusIsError = false;
+#if DEBUG
+    StatusMessage = string.IsNullOrWhiteSpace(debugDetails)
+      ? "Saved"
+      : $"Saved ({debugDetails})";
+#else
+    StatusMessage = "Saved";
+#endif
+    StateChanged?.Invoke();
+  }
+
+  public void SetErrorStatus(string reason)
+  {
+    StatusIsError = true;
+    var trimmed = string.IsNullOrWhiteSpace(reason) ? "Unknown error" : reason.Trim();
+    StatusMessage = trimmed.StartsWith("Error:", StringComparison.OrdinalIgnoreCase)
+      ? trimmed
+      : $"Error: {trimmed}";
+    StateChanged?.Invoke();
+  }
+
+  public void ToggleClientSettings()
+  {
+    IsClientSettingsOpen = !IsClientSettingsOpen;
+    StateChanged?.Invoke();
+  }
+
+  public void MarkInteracted()
+  {
+    HasUserInteracted = true;
+  }
+
+  public bool CanCloseOnEscape(float elapsedSecondsSinceOpen, bool isConsoleVisible)
+  {
+    if (!IsOpen || !AllowEscapeToClose || isConsoleVisible) return false;
+    return HasUserInteracted || elapsedSecondsSinceOpen >= EscapeCloseDelaySeconds;
+  }
+
+  private void ClearTransientState()
+  {
+    HasUserInteracted = false;
+    IsClientSettingsOpen = false;
+    PendingConfirmationAction = null;
+    StatusMessage = string.Empty;
+    StatusIsError = false;
+  }
+}

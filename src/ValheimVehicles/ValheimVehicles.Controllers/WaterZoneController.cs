@@ -11,22 +11,109 @@ using ValheimVehicles.Helpers;
 using ValheimVehicles.Prefabs;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.Controllers;
+using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.Structs;
+using ValheimVehicles.UI;
 using Zolantris.Shared;
 using Logger = Jotunn.Logger;
 
 namespace ValheimVehicles.Components;
 
-public class WaterZoneController : CreativeModeColliderComponent
+public class WaterZoneController : CreativeModeColliderComponent, Interactable, Hoverable
 {
+  private const string RpcSetWaterZoneMode = "RPC_SetWaterZoneMode";
   public ZNetView? netView;
+  public WaterZoneMode Mode { get; private set; } = WaterZoneMode.HideWater;
   public static readonly Dictionary<ZDOID, WaterZoneController> Instances = [];
 
   private VehicleDebugHelpers? _debugComponent;
+  private MeshCollider? _meshCollider;
+  private MeshRenderer? _mainMeshRenderer;
+  private Mesh? _generatedHullMesh;
+  private GameObject? _editOverlayObject;
+  private MeshFilter? _editOverlayMeshFilter;
+  private MeshRenderer? _editOverlayRenderer;
+  private MeshCollider? _editOverlayCollider;
+  private MaterialPropertyBlock? _editOverlayPropertyBlock;
+  private HoverFadeText? _floatingLabel;
+  private static readonly int ColorPropId = Shader.PropertyToID("_Color");
+  private static Material? _debugEditMaterial;
+
+  private GameObject? _underwaterShellObject;
+  private MeshFilter? _underwaterShellMeshFilter;
+  private MeshRenderer? _underwaterShellRenderer;
+  private Mesh? _underwaterShellMesh;
+  private MaterialPropertyBlock? _underwaterShellPropertyBlock;
+  private float _nextUnderwaterShellCheckTime;
+  private static Material? _underwaterShellMaterial;
+  private static readonly int WaterLevelPropId = Shader.PropertyToID("_WaterLevel");
+  private static readonly int DensityPropId = Shader.PropertyToID("_Density");
+  private static readonly int DeepStartDistancePropId = Shader.PropertyToID("_DeepStartDistance");
+  private static readonly int DistortionPropId = Shader.PropertyToID("_Distortion");
+  private static readonly int BlurStrengthPropId = Shader.PropertyToID("_BlurStrength");
+  private static readonly int RippleSpeedPropId = Shader.PropertyToID("_RippleSpeed");
+  private static readonly int DryZoneCountPropId = Shader.PropertyToID("_DryZoneCount");
+  private static readonly int DryZoneInvMatricesPropId = Shader.PropertyToID("_DryZoneInvMatrices");
+  private static readonly int SelfDryZoneIndexPropId = Shader.PropertyToID("_SelfDryZoneIndex");
+  private static readonly Matrix4x4[] DryZoneMatrixBuffer = new Matrix4x4[UnderwaterShellCore.MaxShaderDryZones];
+  private static float _nextDryZoneGlobalSyncTime;
+  private int _shaderDryZoneIndex = -1;
+  private static readonly int ShallowColorPropId = Shader.PropertyToID("_ShallowColor");
+  private static readonly int DeepColorPropId = Shader.PropertyToID("_DeepColor");
+  private static readonly int FresnelColorPropId = Shader.PropertyToID("_FresnelColor");
+
+  private static Material GetUnderwaterShellMaterial()
+  {
+    if (_underwaterShellMaterial == null)
+    {
+      if (LoadValheimVehicleAssets.UnderwaterShellMaterial != null)
+      {
+        _underwaterShellMaterial = LoadValheimVehicleAssets.UnderwaterShellMaterial;
+      }
+      else
+      {
+        var shader = Shader.Find("ValheimVehicles/UnderwaterShell");
+        if (shader != null)
+          _underwaterShellMaterial = new Material(shader)
+          {
+            enableInstancing = true
+          };
+        else
+          _underwaterShellMaterial = new Material(LoadValheimVehicleAssets.DoubleSidedTransparentMat)
+          {
+            color = new Color(0.03f, 0.16f, 0.24f, 0.65f),
+            renderQueue = 3001,
+            enableInstancing = true
+          };
+      }
+    }
+
+    return _underwaterShellMaterial;
+  }
+
+  private static Material GetDebugEditMaterial()
+  {
+    if (_debugEditMaterial == null)
+    {
+      _debugEditMaterial = new Material(LoadValheimVehicleAssets.DoubleSidedTransparentMat)
+      {
+        color = new Color(0f, 0.55f, 1f, 0.35f),
+        renderQueue = 3100
+      };
+      if (_debugEditMaterial.HasProperty("_ZWrite")) _debugEditMaterial.SetInt("_ZWrite", 0);
+    }
+
+    return _debugEditMaterial;
+  }
 
   public static Dictionary<ZDOID, WaterZoneCharacterData>
     WaterZoneCharacterData = new();
+
+  private static readonly WaterZoneMembershipCore<ZDOID, WaterZoneController> Membership = new();
+  private static readonly WaterZoneTransitionCore<ZDOID> PendingExits = new();
+  private static readonly List<ZDOID> ExpiredExitBuffer = new();
+  private static int _lastPendingExitFlushFrame = -1;
 
   private ZDOID instanceZdoid = ZDOID.None;
 
@@ -46,6 +133,7 @@ public class WaterZoneController : CreativeModeColliderComponent
   {
     base.Awake();
     netView = GetComponent<ZNetView>();
+    _mainMeshRenderer = GetComponent<MeshRenderer>();
     _onboardController = GetComponentInParent<VehicleOnboardController>();
   }
 
@@ -55,11 +143,12 @@ public class WaterZoneController : CreativeModeColliderComponent
 
     if (netView == null) netView = GetComponent<ZNetView>();
 
-    if (netView != null)
+    if (netView != null && netView.IsValid())
     {
       instanceZdoid = netView.GetZDO().m_uid;
       if (!Instances.ContainsKey(instanceZdoid))
         Instances.Add(instanceZdoid, this);
+      netView.Register<int>(RpcSetWaterZoneMode, RPC_SetWaterZoneMode);
     }
 
     if (_onboardController) zoneType = WaterZoneControllerType.Vehicle;
@@ -67,9 +156,71 @@ public class WaterZoneController : CreativeModeColliderComponent
     InitMaskFromNetview();
   }
 
-  private static bool IsInWaterFreeZone(Character character)
+  private const float ContainmentTolerance = 0.6f;
+
+  public bool ContainsPoint(Vector3 worldPoint, float tolerance = ContainmentTolerance)
   {
-    return WaterZoneCharacterData.ContainsKey(character.GetZDOID());
+    if (this == null || !isActiveAndEnabled || collider == null || !collider.enabled) return false;
+
+    var closestPoint = collider.ClosestPoint(worldPoint);
+    return WaterZoneEditModeCore.IsPointWithinZoneTolerance(worldPoint, closestPoint, tolerance);
+  }
+
+  public static bool IsPointInWaterFreeZone(Vector3 worldPoint, float tolerance = ContainmentTolerance)
+  {
+    if (WaterConfig.UnderwaterAccessMode.Value == WaterConfig.UnderwaterAccessModeType.Disabled)
+      return false;
+
+    if (WaterConfig.UnderwaterAccessMode.Value == WaterConfig.UnderwaterAccessModeType.Everywhere)
+      return true;
+
+    if (Instances.Count == 0) return false;
+
+    foreach (var zone in Instances.Values)
+    {
+      if (zone != null && zone.ContainsPoint(worldPoint, tolerance))
+        return true;
+    }
+
+    return false;
+  }
+
+  private bool IsCharacterInsideCollider(Character character)
+  {
+    if (character == null) return false;
+    return ContainsPoint(character.GetCenterPoint(), ContainmentTolerance);
+  }
+
+  public static bool IsInWaterFreeZone(Character character)
+  {
+    if (WaterZoneCharacterData.Count == 0 || character == null) return false;
+
+    var zdoid = character.GetZDOID();
+    if (!WaterZoneCharacterData.TryGetValue(zdoid, out var data)) return false;
+
+    // Fast path: verify the tracked zone is still alive and actually contains the character.
+    var trackedZone = data.WaterZoneController;
+    if (trackedZone != null && trackedZone.IsCharacterInsideCollider(character)) return true;
+
+    // Stale trigger membership (e.g. missed OnTriggerExit on jump/fly/teleport/delete/rebuild):
+    // evict the stale zone and check if another active zone still contains the character.
+    if (trackedZone != null) Membership.Exit(zdoid, trackedZone);
+
+    var fallbackZone = Membership.GetAnyZone(zdoid);
+    while (fallbackZone != null)
+    {
+      if (fallbackZone.IsCharacterInsideCollider(character))
+      {
+        data.WaterZoneController = fallbackZone;
+        return true;
+      }
+
+      Membership.Exit(zdoid, fallbackZone);
+      fallbackZone = Membership.GetAnyZone(zdoid);
+    }
+
+    WaterZoneCharacterData.Remove(zdoid);
+    return false;
   }
 
   // todo to make an overload that takes vehicleonboard controller.
@@ -111,7 +262,9 @@ public class WaterZoneController : CreativeModeColliderComponent
       WaterConfig.UnderwaterAccessModeType.Disabled => false,
       WaterConfig.UnderwaterAccessModeType.Everywhere => true,
       WaterConfig.UnderwaterAccessModeType.OnboardOnly =>
-        WaterZoneUtils.IsOnboard(character),
+        WaterZoneUtils.IsOnboard(character) || IsInWaterFreeZone(character),
+      WaterConfig.UnderwaterAccessModeType.OnboardOrWaterMask =>
+        WaterZoneUtils.IsOnboard(character) || IsInWaterFreeZone(character),
       WaterConfig.UnderwaterAccessModeType.DEBUG_WaterZoneOnly =>
         IsInWaterFreeZone(
           character),
@@ -137,8 +290,10 @@ public class WaterZoneController : CreativeModeColliderComponent
         waterZoneData = null;
         return false;
       case WaterConfig.UnderwaterAccessModeType.OnboardOnly:
+      case WaterConfig.UnderwaterAccessModeType.OnboardOrWaterMask:
         waterZoneData =
-          VehicleOnboardController.GetOnboardCharacterData(character);
+          VehicleOnboardController.GetOnboardCharacterData(character) ??
+          GetCharacterWaterZoneData(character);
         return waterZoneData != null;
       case WaterConfig.UnderwaterAccessModeType.DEBUG_WaterZoneOnly:
         waterZoneData = GetCharacterWaterZoneData(character);
@@ -155,17 +310,116 @@ public class WaterZoneController : CreativeModeColliderComponent
     return data;
   }
 
+  private void ReleaseAllMembers()
+  {
+    foreach (var released in Membership.RemoveZone(this)) WaterZoneCharacterData.Remove(released);
+
+    foreach (var pair in WaterZoneCharacterData)
+      if (pair.Value.WaterZoneController == this)
+        pair.Value.WaterZoneController = Membership.GetAnyZone(pair.Key);
+  }
+
+  private void OnDisable()
+  {
+    ReleaseAllMembers();
+  }
+
   private new void OnDestroy()
   {
     base.OnDestroy();
+    if (_generatedHullMesh != null)
+    {
+      Destroy(_generatedHullMesh);
+      _generatedHullMesh = null;
+    }
+
+    if (_underwaterShellMesh != null)
+    {
+      Destroy(_underwaterShellMesh);
+      _underwaterShellMesh = null;
+    }
+
+    if (_floatingLabel != null)
+    {
+      Destroy(_floatingLabel.gameObject);
+      _floatingLabel = null;
+    }
+
     Instances.Remove(instanceZdoid);
+    ReleaseAllMembers();
   }
 
-  public void OnTriggerEnter(Collider collider)
+  private static bool TryFindOverlappingZone(
+    Collider? characterCollider,
+    WaterZoneController? excludeZone,
+    out WaterZoneController? overlappingZone)
   {
-    var character = collider.GetComponent<Character>();
+    overlappingZone = null;
+    if (characterCollider == null || !characterCollider.enabled) return false;
+
+    var charBounds = characterCollider.bounds;
+    var charTransform = characterCollider.transform;
+    var charPos = charTransform.position;
+    var charRot = charTransform.rotation;
+
+    foreach (var zone in Instances.Values)
+    {
+      if (zone == null || zone == excludeZone || !zone.isActiveAndEnabled) continue;
+      var zoneCollider = zone.collider;
+      if (zoneCollider == null || !zoneCollider.enabled) continue;
+
+      if (!charBounds.Intersects(zoneCollider.bounds)) continue;
+
+      var zoneTransform = zoneCollider.transform;
+      if (Physics.ComputePenetration(
+            characterCollider, charPos, charRot,
+            zoneCollider, zoneTransform.position, zoneTransform.rotation,
+            out _, out _))
+      {
+        overlappingZone = zone;
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private static void FlushExpiredPendingExits()
+  {
+    var frame = Time.frameCount;
+    if (_lastPendingExitFlushFrame == frame) return;
+    _lastPendingExitFlushFrame = frame;
+
+    if (PendingExits.PendingCount == 0) return;
+
+    var count = PendingExits.CollectExpired(Time.time, ExpiredExitBuffer);
+    for (var i = 0; i < count; i++)
+    {
+      var zdoid = ExpiredExitBuffer[i];
+      if (Membership.GetAnyZone(zdoid) != null) continue;
+
+      if (WaterZoneCharacterData.TryGetValue(zdoid, out var data) &&
+          data.character != null &&
+          TryFindOverlappingZone(data.character.GetCollider(), null, out var overlappingZone) &&
+          overlappingZone != null)
+      {
+        Membership.Enter(zdoid, overlappingZone);
+        data.WaterZoneController = overlappingZone;
+        continue;
+      }
+
+      WaterZoneCharacterData.Remove(zdoid);
+    }
+  }
+
+  public void OnTriggerEnter(Collider characterCollider)
+  {
+    var character = characterCollider.GetComponent<Character>();
     if (character == null) return;
     var characterZdoid = character.GetZDOID();
+
+    Membership.Enter(characterZdoid, this);
+    PendingExits.CancelPendingExit(characterZdoid);
 
     // we do not need to keep transitioning the player between areas. This avoids an exit/entry call continuously fighting for ownership
     if (WaterZoneCharacterData.ContainsKey(characterZdoid)) return;
@@ -174,41 +428,159 @@ public class WaterZoneController : CreativeModeColliderComponent
       new WaterZoneCharacterData(character, this));
   }
 
-  public void OnTriggerExit(Collider collider)
+  public void OnTriggerExit(Collider characterCollider)
   {
-    var character = collider.GetComponent<Character>();
+    var character = characterCollider.GetComponent<Character>();
     if (character == null) return;
 
-    if (!WaterZoneCharacterData.TryGetValue(instanceZdoid, out var data))
-      return;
+    var characterZdoid = character.GetZDOID();
+    var fullyLeft = Membership.Exit(characterZdoid, this);
 
-    // only removes the instance associated with it.
-    if (data.controllerZdoId != instanceZdoid &&
-        Instances.ContainsKey(instanceZdoid)) return;
-    WaterZoneCharacterData.Remove(instanceZdoid);
+    if (fullyLeft)
+    {
+      // Check if the character's entire collider is already overlapping another WaterZone.
+      if (TryFindOverlappingZone(characterCollider, this, out var overlappingZone) &&
+          overlappingZone != null)
+      {
+        Membership.Enter(characterZdoid, overlappingZone);
+        PendingExits.CancelPendingExit(characterZdoid);
+        if (WaterZoneCharacterData.TryGetValue(characterZdoid, out var existingData))
+          existingData.WaterZoneController = overlappingZone;
+        return;
+      }
+
+      // Brief grace window prevents upward buoyancy spikes across tiny seams between adjacent masks.
+      PendingExits.SchedulePendingExit(characterZdoid, Time.time);
+    }
+    else if (WaterZoneCharacterData.TryGetValue(characterZdoid, out var data) &&
+             data.WaterZoneController == this)
+    {
+      data.WaterZoneController = Membership.GetAnyZone(characterZdoid);
+    }
+  }
+
+  public override void SetMode(bool val)
+  {
+    if (collider == null) return;
+    collider.isTrigger = true;
+    collider.includeLayers = LayerHelpers.CharacterLayerMask;
+    collider.excludeLayers = ~LayerHelpers.CharacterLayerMask;
+  }
+
+  public static List<WaterZoneController> GetOrderedActiveMasks(Vector3 referencePosition)
+  {
+    var masks = new List<WaterZoneController>();
+    foreach (var zone in Instances.Values)
+      if (zone != null && zone.gameObject != null)
+        masks.Add(zone);
+
+    masks.Sort((a, b) =>
+    {
+      var distA = (a.GetWorldCenter() - referencePosition).sqrMagnitude;
+      var distB = (b.GetWorldCenter() - referencePosition).sqrMagnitude;
+      return distA.CompareTo(distB);
+    });
+    return masks;
+  }
+
+  public static WaterZoneController? GetLocalPlayerCurrentMask()
+  {
+    var player = Player.m_localPlayer;
+    if (player == null) return null;
+    if (GetWaterZoneController(player, out var currentZone) && currentZone != null) return currentZone;
+
+    if (TryFindOverlappingZone(player.GetCollider(), null, out var overlappingZone)) return overlappingZone;
+
+    return null;
+  }
+
+  public Vector3 GetWorldCenter()
+  {
+    if (collider != null && collider.enabled) return collider.bounds.center;
+
+    return transform.position;
+  }
+
+  public void SetConfiguratorVisuals(int oneBasedIndex, Color overlayColor, bool isCurrentMask)
+  {
+    EnsureEditOverlay();
+    if (_editOverlayRenderer != null)
+    {
+      _editOverlayRenderer.sortingOrder = oneBasedIndex;
+      _editOverlayPropertyBlock ??= new MaterialPropertyBlock();
+      _editOverlayPropertyBlock.SetColor(ColorPropId, overlayColor);
+      _editOverlayRenderer.SetPropertyBlock(_editOverlayPropertyBlock);
+    }
+
+    if (_editOverlayObject != null)
+    {
+      var scaleOffset = WaterMaskConfiguratorCore.ComputeOverlayScaleOffset(oneBasedIndex);
+      _editOverlayObject.transform.localScale = Vector3.one * scaleOffset;
+    }
+
+    if (_floatingLabel == null)
+    {
+      _floatingLabel = HoverFadeText.CreateHoverFadeText(transform);
+      if (_floatingLabel != null)
+      {
+        _floatingLabel.transform.SetGlobalScale(Vector3.one);
+        _floatingLabel.SetFadeTime(9999f);
+      }
+    }
+
+    if (_floatingLabel != null)
+    {
+      _floatingLabel.transform.position = GetWorldCenter() + Vector3.up * 0.5f;
+      _floatingLabel.SetText(
+        WaterMaskConfiguratorCore.FormatFloatingLabel(oneBasedIndex, Mode, isCurrentMask));
+      _floatingLabel.Show();
+    }
+  }
+
+  public static void RefreshAllConfiguratorVisuals()
+  {
+    if (!IsEditMode) return;
+
+    var player = Player.m_localPlayer;
+    var refPos = player != null ? player.transform.position : Vector3.zero;
+    var currentMask = GetLocalPlayerCurrentMask();
+    var masks = GetOrderedActiveMasks(refPos);
+
+    for (var i = 0; i < masks.Count; i++)
+    {
+      var mask = masks[i];
+      var color = WaterMaskConfiguratorCore.GetMaskColor(i, WaterMaskConfiguratorCore.DefaultOverlayAlpha);
+      mask.SetConfiguratorVisuals(i + 1, color, mask == currentMask);
+    }
   }
 
   public static void OnToggleEditMode(bool isDebug)
   {
     foreach (var waterMaskComponent in Instances.Values.ToList())
+    {
+      if (waterMaskComponent == null) continue;
       if (isDebug)
-        waterMaskComponent?.UseDebugComponents();
+        waterMaskComponent.UseDebugComponents();
       else
-        waterMaskComponent?.UseHiddenComponents();
+        waterMaskComponent.UseHiddenComponents();
+    }
+
+    if (isDebug) RefreshAllConfiguratorVisuals();
   }
 
   private void CreateDebugHelperComponent()
   {
+    if (_meshCollider != null) return;
+
     if (_debugComponent == null)
       _debugComponent = gameObject.AddComponent<VehicleDebugHelpers>();
 
-    if (!collider) collider = GetComponent<BoxCollider>();
-
-    if (collider == null) return;
+    var boxCollider = GetComponent<BoxCollider>();
+    if (boxCollider == null) return;
 
     _debugComponent.AddColliderToRerender(new DrawTargetColliders
     {
-      collider = collider,
+      collider = boxCollider,
       parent = transform,
       lineColor = new Color(0, 0.5f, 1f, 0.8f),
       width = 1f
@@ -216,24 +588,366 @@ public class WaterZoneController : CreativeModeColliderComponent
     _debugComponent.autoUpdateColliders = true;
   }
 
+  private void EnsureEditOverlay()
+  {
+    if (_editOverlayObject == null)
+    {
+      _editOverlayObject = new GameObject("WaterMaskEditOverlay");
+      _editOverlayObject.transform.SetParent(transform, false);
+      _editOverlayObject.transform.localPosition = Vector3.zero;
+      _editOverlayObject.transform.localRotation = Quaternion.identity;
+      _editOverlayObject.transform.localScale = Vector3.one;
+      _editOverlayObject.layer = LayerHelpers.PieceNonSolidLayer;
+
+      _editOverlayMeshFilter = _editOverlayObject.AddComponent<MeshFilter>();
+      _editOverlayRenderer = _editOverlayObject.AddComponent<MeshRenderer>();
+      _editOverlayRenderer.sharedMaterial = GetDebugEditMaterial();
+      _editOverlayRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+      _editOverlayRenderer.receiveShadows = false;
+      _editOverlayRenderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+      _editOverlayRenderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+
+      // Raycast-only collider for Hoverable/Interactable in edit mode; excludes all physics layers so it never affects character triggers.
+      _editOverlayCollider = _editOverlayObject.AddComponent<MeshCollider>();
+      _editOverlayCollider.convex = true;
+      _editOverlayCollider.isTrigger = true;
+      _editOverlayCollider.includeLayers = 0;
+      _editOverlayCollider.excludeLayers = ~0;
+    }
+
+    var mainMeshFilter = GetComponent<MeshFilter>();
+    if (mainMeshFilter != null)
+    {
+      if (_editOverlayMeshFilter != null) _editOverlayMeshFilter.sharedMesh = mainMeshFilter.sharedMesh;
+
+      if (_editOverlayCollider != null && mainMeshFilter.sharedMesh != null)
+      {
+        _editOverlayCollider.sharedMesh = null;
+        _editOverlayCollider.sharedMesh = mainMeshFilter.sharedMesh;
+      }
+    }
+  }
+
+  private void SyncMainWaterMaskRenderer()
+  {
+    if (_mainMeshRenderer == null) _mainMeshRenderer = GetComponent<MeshRenderer>();
+    if (_mainMeshRenderer == null) return;
+
+    _mainMeshRenderer.sharedMaterial = CubeMaskMaterial;
+    var decision = EvaluateUnderwaterShellDecision(_mainMeshRenderer);
+    _mainMeshRenderer.enabled = decision.ShouldRenderWaterMask;
+    UpdateUnderwaterShellVisuals(decision);
+  }
+
+  private UnderwaterShellVisualDecision EvaluateUnderwaterShellDecision(MeshRenderer meshRenderer)
+  {
+    var shellEnabled = WaterConfig.UnderwaterShellEnabled != null &&
+                       WaterConfig.UnderwaterShellEnabled.Value;
+    var waterLevel = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : 30f;
+    var bounds = collider != null ? collider.bounds : meshRenderer.bounds;
+    return UnderwaterShellCore.EvaluateVisuals(
+      Mode,
+      shellEnabled,
+      bounds.min.y,
+      bounds.max.y,
+      waterLevel);
+  }
+
+  private void EnsureUnderwaterShell()
+  {
+    if (_underwaterShellObject == null)
+    {
+      _underwaterShellObject = new GameObject("WaterMaskUnderwaterShell");
+      _underwaterShellObject.transform.SetParent(transform, false);
+      _underwaterShellObject.transform.localPosition = Vector3.zero;
+      _underwaterShellObject.transform.localRotation = Quaternion.identity;
+      _underwaterShellObject.transform.localScale = Vector3.one;
+      _underwaterShellObject.layer = LayerHelpers.IgnoreRaycastLayer;
+
+      _underwaterShellMeshFilter = _underwaterShellObject.AddComponent<MeshFilter>();
+      _underwaterShellRenderer = _underwaterShellObject.AddComponent<MeshRenderer>();
+      _underwaterShellRenderer.sharedMaterial = GetUnderwaterShellMaterial();
+      _underwaterShellRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+      _underwaterShellRenderer.receiveShadows = false;
+      _underwaterShellRenderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+      _underwaterShellRenderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+      _underwaterShellPropertyBlock ??= new MaterialPropertyBlock();
+    }
+
+    var padding = WaterConfig.UnderwaterShellPadding != null
+      ? WaterConfig.UnderwaterShellPadding.Value
+      : UnderwaterShellCore.DefaultShellPaddingMeters;
+
+    if (_generatedHullMesh != null)
+    {
+      var inflatedVerts = UnderwaterShellCore.InflateConvexHullVertices(
+        _generatedHullMesh.vertices,
+        _generatedHullMesh.triangles,
+        padding);
+      if (_underwaterShellMesh == null)
+        _underwaterShellMesh = new Mesh
+        {
+          name = "WaterMaskUnderwaterShellHull"
+        };
+      else
+        _underwaterShellMesh.Clear();
+
+      _underwaterShellMesh.vertices = inflatedVerts;
+      _underwaterShellMesh.triangles = _generatedHullMesh.triangles;
+      _underwaterShellMesh.RecalculateNormals();
+      _underwaterShellMesh.RecalculateBounds();
+
+      _underwaterShellObject.transform.localScale = Vector3.one;
+      if (_underwaterShellMeshFilter != null) _underwaterShellMeshFilter.sharedMesh = _underwaterShellMesh;
+    }
+    else
+    {
+      var mainMeshFilter = GetComponent<MeshFilter>();
+      if (mainMeshFilter != null && _underwaterShellMeshFilter != null)
+        _underwaterShellMeshFilter.sharedMesh = mainMeshFilter.sharedMesh;
+
+      _underwaterShellObject.transform.localScale =
+        UnderwaterShellCore.ComputeChildBoxScaleMultiplier(transform.localScale, padding);
+    }
+  }
+
+  private void UpdateUnderwaterShellVisuals(UnderwaterShellVisualDecision decision)
+  {
+    var withinDistance = true;
+    if (decision.ShouldRenderUnderwaterShell && GameCamera.instance != null)
+      withinDistance = UnderwaterShellCore.IsWithinRenderDistance(
+        GetWorldCenter(),
+        GameCamera.instance.transform.position,
+        UnderwaterShellCore.DefaultMaxRenderDistanceMeters);
+
+    if (!decision.ShouldRenderUnderwaterShell || !withinDistance)
+    {
+      if (_underwaterShellObject != null && _underwaterShellObject.activeSelf) _underwaterShellObject.SetActive(false);
+
+      return;
+    }
+
+    EnsureUnderwaterShell();
+    if (_underwaterShellObject == null || _underwaterShellRenderer == null) return;
+
+    if (!_underwaterShellObject.activeSelf) _underwaterShellObject.SetActive(true);
+
+    if (WaterConfig.UnderwaterShellRenderQueue != null &&
+        _underwaterShellRenderer.sharedMaterial != null &&
+        _underwaterShellRenderer.sharedMaterial.renderQueue != WaterConfig.UnderwaterShellRenderQueue.Value)
+      _underwaterShellRenderer.sharedMaterial.renderQueue = WaterConfig.UnderwaterShellRenderQueue.Value;
+
+    _underwaterShellPropertyBlock ??= new MaterialPropertyBlock();
+    var waterLevel = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : 30f;
+    var density = WaterConfig.UnderwaterShellDensity != null
+      ? WaterConfig.UnderwaterShellDensity.Value
+      : 0.065f;
+    var deepStartDistance = WaterConfig.UnderwaterShellDeepStartDistance != null
+      ? WaterConfig.UnderwaterShellDeepStartDistance.Value
+      : 18f;
+    var distortion = WaterConfig.UnderwaterShellDistortion != null
+      ? WaterConfig.UnderwaterShellDistortion.Value
+      : 0.001f;
+    var blurStrength = WaterConfig.UnderwaterShellBlur != null
+      ? WaterConfig.UnderwaterShellBlur.Value
+      : 1.5f;
+    var motionEnabled = WaterConfig.UnderwaterShellMotionEnabled == null ||
+                        WaterConfig.UnderwaterShellMotionEnabled.Value;
+    var motionSpeed = motionEnabled
+      ? WaterConfig.UnderwaterShellMotionSpeed != null ? WaterConfig.UnderwaterShellMotionSpeed.Value : 0.374f
+      : 0f;
+    _underwaterShellPropertyBlock.SetFloat(WaterLevelPropId, waterLevel);
+    _underwaterShellPropertyBlock.SetFloat(DensityPropId, density);
+    _underwaterShellPropertyBlock.SetFloat(DeepStartDistancePropId, deepStartDistance);
+    _underwaterShellPropertyBlock.SetFloat(DistortionPropId, distortion);
+    _underwaterShellPropertyBlock.SetFloat(BlurStrengthPropId, blurStrength);
+    _underwaterShellPropertyBlock.SetFloat(RippleSpeedPropId, motionSpeed);
+    _underwaterShellPropertyBlock.SetFloat(SelfDryZoneIndexPropId, _shaderDryZoneIndex);
+    if (WaterConfig.UnderwaterShellShallowColor != null)
+      _underwaterShellPropertyBlock.SetColor(ShallowColorPropId, WaterConfig.UnderwaterShellShallowColor.Value);
+    if (WaterConfig.UnderwaterShellDeepColor != null)
+      _underwaterShellPropertyBlock.SetColor(DeepColorPropId, WaterConfig.UnderwaterShellDeepColor.Value);
+    if (WaterConfig.UnderwaterShellFresnelColor != null)
+      _underwaterShellPropertyBlock.SetColor(FresnelColorPropId, WaterConfig.UnderwaterShellFresnelColor.Value);
+    _underwaterShellRenderer.SetPropertyBlock(_underwaterShellPropertyBlock);
+  }
+
+  private Matrix4x4 GetNormalizedDryZoneMatrix()
+  {
+    if (_generatedHullMesh != null)
+    {
+      var b = _generatedHullMesh.bounds;
+      return UnderwaterShellCore.ComputeNormalizedDryZoneMatrix(transform.worldToLocalMatrix, b.center, b.size);
+    }
+
+    return UnderwaterShellCore.ComputeNormalizedDryZoneMatrix(transform.worldToLocalMatrix, Vector3.zero, Vector3.one);
+  }
+
+  private static void SyncGlobalDryZoneShaderArray()
+  {
+    if (Time.time < _nextDryZoneGlobalSyncTime) return;
+    _nextDryZoneGlobalSyncTime = Time.time + 0.25f;
+
+    var cam = GameCamera.instance;
+    var camPos = cam != null ? cam.transform.position : Vector3.zero;
+    var count = 0;
+
+    foreach (var zone in Instances.Values)
+    {
+      if (zone == null) continue;
+      if (count >= UnderwaterShellCore.MaxShaderDryZones ||
+          !zone.isActiveAndEnabled ||
+          (cam != null &&
+           !UnderwaterShellCore.IsWithinRenderDistance(
+             zone.GetWorldCenter(), camPos, UnderwaterShellCore.DefaultMaxRenderDistanceMeters)))
+      {
+        zone._shaderDryZoneIndex = -1;
+        continue;
+      }
+
+      zone._shaderDryZoneIndex = count;
+      DryZoneMatrixBuffer[count++] = zone.GetNormalizedDryZoneMatrix();
+    }
+
+    Shader.SetGlobalInt(DryZoneCountPropId, count);
+    if (count > 0) Shader.SetGlobalMatrixArray(DryZoneInvMatricesPropId, DryZoneMatrixBuffer);
+  }
+
+  private void LateUpdate()
+  {
+    FlushExpiredPendingExits();
+    SyncGlobalDryZoneShaderArray();
+
+    if (Time.time < _nextUnderwaterShellCheckTime) return;
+    _nextUnderwaterShellCheckTime = Time.time + 0.25f;
+
+    if (_mainMeshRenderer == null) _mainMeshRenderer = GetComponent<MeshRenderer>();
+    if (_mainMeshRenderer == null) return;
+
+    var decision = EvaluateUnderwaterShellDecision(_mainMeshRenderer);
+    _mainMeshRenderer.enabled = decision.ShouldRenderWaterMask;
+    UpdateUnderwaterShellVisuals(decision);
+  }
+
   /// <summary>
-  /// Meant to show the mask in a "Debug mode" by swapping shaders
-  /// Makes the component breakable
+  /// Shows the edit-mode overlay while keeping the main underwater depth mask and character trigger untouched.
   /// </summary>
   public void UseDebugComponents()
   {
     CreateDebugHelperComponent();
-    gameObject.layer = LayerHelpers.PieceNonSolidLayer;
+    SyncMainWaterMaskRenderer();
+    EnsureEditOverlay();
+    if (_editOverlayObject != null) _editOverlayObject.SetActive(true);
   }
 
   /// <summary>
-  /// Makes the component untouchable.
+  /// Hides the edit-mode overlay without touching the parent WaterZone trigger collider.
   /// </summary>
   public void UseHiddenComponents()
   {
     if (_debugComponent != null) Destroy(_debugComponent);
 
-    gameObject.layer = LayerHelpers.IgnoreRaycastLayer;
+    SyncMainWaterMaskRenderer();
+    if (_editOverlayObject != null) _editOverlayObject.SetActive(false);
+    if (_floatingLabel != null) _floatingLabel.Hide();
+  }
+
+  public bool SetWaterZoneMode(WaterZoneMode mode, out string? error)
+  {
+    error = null;
+    if (this == null || gameObject == null)
+    {
+      error = "Water mask no longer exists";
+      return false;
+    }
+
+    Mode = mode;
+
+    if (netView != null && netView.IsValid())
+    {
+      if (!netView.IsOwner()) netView.ClaimOwnership();
+
+      var zdo = netView.GetZDO();
+      if (zdo != null) zdo.Set(VehicleZdoVars.CustomMeshWaterZoneMode, (int)mode);
+
+      netView.InvokeRPC(ZNetView.Everybody, RpcSetWaterZoneMode, (int)mode);
+    }
+
+    ApplyCurrentVisualState();
+    return true;
+  }
+
+  private void RPC_SetWaterZoneMode(long sender, int rawMode)
+  {
+    Mode = WaterZoneEditModeCore.NormalizeMode(rawMode);
+    ApplyCurrentVisualState();
+  }
+
+  public void ApplyCurrentVisualState()
+  {
+    if (IsEditMode)
+      UseDebugComponents();
+    else
+      UseHiddenComponents();
+  }
+
+  public bool DeleteWaterMask(out string? error)
+  {
+    error = null;
+    if (this == null || gameObject == null)
+    {
+      error = "Water mask no longer exists";
+      return false;
+    }
+
+    if (netView != null && netView.IsValid())
+    {
+      if (!netView.IsOwner()) netView.ClaimOwnership();
+
+      if (ZNetScene.instance != null)
+      {
+        ZNetScene.instance.Destroy(gameObject);
+        return true;
+      }
+
+      netView.Destroy();
+      return true;
+    }
+
+    Destroy(gameObject);
+    return true;
+  }
+
+  public string GetHoverName()
+  {
+    return "Water Mask";
+  }
+
+  public float GetHoverOffset()
+  {
+    return 0f;
+  }
+
+  public string GetHoverText()
+  {
+    if (!IsEditMode) return string.Empty;
+    var modeLabel = WaterZoneEditModeCore.GetModeLabel(Mode);
+    var useKey = Localization.instance != null
+      ? Localization.instance.Localize("[<color=yellow><b>$KEY_Use</b></color>]")
+      : "[E]";
+    return $"Water Mask ({modeLabel})\n{useKey} Edit Water Zone";
+  }
+
+  public bool Interact(Humanoid user, bool hold, bool alt)
+  {
+    if (hold || !IsEditMode) return false;
+    WaterZoneEditorPanel.Show(this);
+    return true;
+  }
+
+  public bool UseItem(Humanoid user, ItemDrop.ItemData item)
+  {
+    return false;
   }
 
   private static PrimitiveType GetPrimitiveTypeFromZdo(ZDO zdo)
@@ -270,7 +984,8 @@ public class WaterZoneController : CreativeModeColliderComponent
     var meshFilter = GetComponent<MeshFilter>();
     collider = GetComponent<BoxCollider>();
     collider.isTrigger = true;
-    collider.includeLayers = LayerHelpers.CharacterLayer;
+    collider.includeLayers = LayerHelpers.CharacterLayerMask;
+    collider.excludeLayers = ~LayerHelpers.CharacterLayerMask;
 
     var primitive = GameObject.CreatePrimitive(primitiveType);
     var primitiveMeshFilter = primitive.GetComponent<MeshFilter>();
@@ -283,14 +998,119 @@ public class WaterZoneController : CreativeModeColliderComponent
     Destroy(primitive);
   }
 
-  public void InitMaskFromNetview()
+  public void ApplyConvexHullMesh(Vector3[] vertices, int[] triangles)
   {
-    if (ZNetView.m_forceDisableInit || netView?.GetZDO() == null) return;
-    InitPrimitive();
+    if (_generatedHullMesh == null)
+      _generatedHullMesh = new Mesh
+      {
+        name = "CustomWaterMaskConvexHull"
+      };
+    else
+      _generatedHullMesh.Clear();
+
+    _generatedHullMesh.vertices = vertices;
+    _generatedHullMesh.triangles = triangles;
+    _generatedHullMesh.RecalculateNormals();
+    _generatedHullMesh.RecalculateBounds();
+
+    var meshFilter = GetComponent<MeshFilter>();
+    if (meshFilter != null) meshFilter.sharedMesh = _generatedHullMesh;
+
+    transform.localScale = Vector3.one;
+
+    var legacyBox = GetComponent<BoxCollider>();
+    if (legacyBox != null) legacyBox.enabled = false;
+
+    if (_meshCollider == null)
+    {
+      _meshCollider = GetComponent<MeshCollider>();
+      if (_meshCollider == null) _meshCollider = gameObject.AddComponent<MeshCollider>();
+    }
+
+    _meshCollider.sharedMesh = null;
+    _meshCollider.sharedMesh = _generatedHullMesh;
+    _meshCollider.convex = true;
+    _meshCollider.isTrigger = true;
+    _meshCollider.includeLayers = LayerHelpers.CharacterLayerMask;
+    _meshCollider.excludeLayers = ~LayerHelpers.CharacterLayerMask;
+    collider = _meshCollider;
 
     if (IsEditMode)
       UseDebugComponents();
     else
       UseHiddenComponents();
+  }
+
+  public bool RegenerateConvexHull(WaterMaskHullData hullData)
+  {
+    if (hullData == null || hullData.Vertices.Length < 4 || hullData.Triangles.Length < 12)
+      return false;
+
+    if (transform.parent != null)
+      transform.localPosition = hullData.LocalCenter;
+    else
+      transform.position = hullData.LocalCenter;
+
+    if (netView != null && netView.IsValid())
+    {
+      if (!netView.IsOwner()) netView.ClaimOwnership();
+
+      var zdo = netView.GetZDO();
+      if (zdo != null)
+      {
+        var hullBytes = CustomMeshCreatorCore.SerializeHullData(hullData.Vertices, hullData.Triangles);
+        zdo.SetPosition(transform.position);
+        zdo.SetRotation(transform.rotation);
+        zdo.Set(VehicleZdoVars.CustomMeshScale, hullData.LocalSize);
+        zdo.Set(VehicleZdoVars.CustomMeshHullData, hullBytes);
+      }
+    }
+
+    ApplyConvexHullMesh(hullData.Vertices, hullData.Triangles);
+    return true;
+  }
+
+  public bool RegenerateFromExistingData()
+  {
+    if (netView != null && netView.IsValid())
+    {
+      var zdo = netView.GetZDO();
+      if (zdo != null)
+      {
+        var hullBytes = zdo.GetByteArray(VehicleZdoVars.CustomMeshHullData);
+        if (CustomMeshCreatorCore.TryDeserializeHullData(hullBytes, out var vertices, out var triangles))
+        {
+          ApplyConvexHullMesh(vertices, triangles);
+          return true;
+        }
+      }
+    }
+
+    InitPrimitive();
+    if (IsEditMode)
+      UseDebugComponents();
+    else
+      UseHiddenComponents();
+    return true;
+  }
+
+  public void InitMaskFromNetview()
+  {
+    if (ZNetView.m_forceDisableInit || netView == null || !netView.IsValid()) return;
+    var zdo = netView.GetZDO();
+    if (zdo == null) return;
+
+    Mode = WaterZoneEditModeCore.NormalizeMode(
+      zdo.GetInt(VehicleZdoVars.CustomMeshWaterZoneMode, (int)WaterZoneMode.HideWater));
+
+    var hullBytes = zdo.GetByteArray(VehicleZdoVars.CustomMeshHullData);
+    if (CustomMeshCreatorCore.TryDeserializeHullData(hullBytes, out var vertices, out var triangles))
+    {
+      ApplyConvexHullMesh(vertices, triangles);
+      return;
+    }
+
+    InitPrimitive();
+    ApplyCurrentVisualState();
   }
 }
