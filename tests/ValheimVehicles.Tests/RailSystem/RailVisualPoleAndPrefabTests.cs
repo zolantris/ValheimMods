@@ -14,7 +14,7 @@ public class RailVisualPoleAndPrefabTests
     Assert.That(RailPrefabNames.IsRailPrefab(RailPrefabNames.RailStation), Is.True);
     Assert.That(RailPrefabNames.IsRailPrefab(RailPrefabNames.RailPylonTower + "(Clone)"), Is.True);
     Assert.That(RailPrefabNames.IsRailPrefab(RailPrefabNames.RailController), Is.True);
-    Assert.That(RailPrefabNames.IsRailPrefab(RailPrefabNames.RailPlatform), Is.True);
+    Assert.That(RailPrefabNames.IsRailPrefab(PrefabNames.RailVehicle), Is.True);
     Assert.That(RailPrefabNames.IsRailPrefab("WoodFloor"), Is.False);
     Assert.That(RailPrefabNames.IsRailPrefab(null), Is.False);
     Assert.That(RailPrefabNames.IsRailPrefab(""), Is.False);
@@ -29,7 +29,7 @@ public class RailVisualPoleAndPrefabTests
     Assert.That(RailPrefabNames.IsDisallowedOnVehicle(RailPrefabNames.RailPylonTower + "(Clone)"), Is.True);
 
     Assert.That(RailPrefabNames.IsDisallowedOnVehicle(RailPrefabNames.RailController), Is.False);
-    Assert.That(RailPrefabNames.IsDisallowedOnVehicle(RailPrefabNames.RailPlatform), Is.False);
+    Assert.That(RailPrefabNames.IsDisallowedOnVehicle(PrefabNames.RailVehicle), Is.False);
     Assert.That(RailPrefabNames.IsDisallowedOnVehicle("WoodFloor"), Is.False);
     Assert.That(RailPrefabNames.IsDisallowedOnVehicle(null), Is.False);
     Assert.That(RailPrefabNames.IsDisallowedOnVehicle(""), Is.False);

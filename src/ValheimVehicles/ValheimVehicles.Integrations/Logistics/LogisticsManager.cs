@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using BepInEx;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Integrations.PowerSystem;
 using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.RPC;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts.Logistics;
+using ValheimVehicles.SharedScripts.PowerSystem.Compute;
 using ValheimVehicles.SharedScripts.RailSystem;
 using ValheimVehicles.UI;
 using ZdoWatcher;
@@ -23,6 +26,7 @@ namespace ValheimVehicles.Integrations.Logistics;
 ///   a 2-step atomic RPC commit (with automatic rollback) when a remote peer owns a loaded Container.
 /// - Manages Local (BepInEx config folder) and ServerSynced (world-scoped) JSON presets.
 /// </summary>
+[ExcludeFromCodeCoverage]
 public class LogisticsManager : MonoBehaviour
 {
   private sealed class PendingRemoteTransfer
@@ -36,6 +40,7 @@ public class LogisticsManager : MonoBehaviour
     public double CreatedAtSeconds;
     public string TakenItemsBase64 = string.Empty;
     public int TakenCount;
+    public List<(PowerStorageData Storage, float Amount)>? ReservedPowerDeductions;
   }
 
   public static LogisticsManager? Instance { get; private set; }
@@ -57,6 +62,9 @@ public class LogisticsManager : MonoBehaviour
   private readonly List<LogisticsTransferOrder> _orderScratch = new(32);
   private readonly List<LogisticsTransferVisualEvent> _visualBatchScratch = new(32);
   private readonly List<ZDO> _crateZdoCache = new(64);
+  private readonly List<float> _srcEnergyScratch = new(8);
+  private readonly List<float> _dstEnergyScratch = new(8);
+  private readonly List<LogisticsStorageDeduction> _deductionScratch = new(8);
 
   private static readonly int SupplyHash = LogisticsPrefabNames.SupplyCrate.GetStableHashCode();
   private static readonly int DemandHash = LogisticsPrefabNames.DemandCrate.GetStableHashCode();
@@ -375,6 +383,11 @@ public class LogisticsManager : MonoBehaviour
           comp.RefreshStatusIndicator();
         }
       }
+
+      if (!defaults.RequireEitrPower && LogisticsCrateZdoCodec.ReadInsufficientPower(zdo))
+      {
+        SetCrateInsufficientPower(zdo, false);
+      }
     }
 
     _visualBatchScratch.Clear();
@@ -402,6 +415,16 @@ public class LogisticsManager : MonoBehaviour
     var srcPos = _snapshotScratch.TryGetValue(order.SourceCrateId, out var srcSnap) ? srcSnap.Position : srcZdo.GetPosition();
     var dstPos = _snapshotScratch.TryGetValue(order.DestCrateId, out var dstSnap) ? dstSnap.Position : dstZdo.GetPosition();
 
+    if (!TryReserveEitrForTransfer(srcZdo, dstZdo, defaults, out var reservedDeductions))
+    {
+      SetCrateInsufficientPower(srcZdo, true);
+      SetCrateInsufficientPower(dstZdo, true);
+      return;
+    }
+
+    SetCrateInsufficientPower(srcZdo, false);
+    SetCrateInsufficientPower(dstZdo, false);
+
     var mySessionId = ZDOMan.GetSessionID();
     var srcOwner = srcZdo.GetOwner();
     var dstOwner = dstZdo.GetOwner();
@@ -416,6 +439,10 @@ public class LogisticsManager : MonoBehaviour
       {
         RecordCompletedTransfer(order, srcPos, dstPos, movedCount, defaults, nowSeconds, emitVisualDirectly: false);
       }
+      else
+      {
+        RefundReservedEitr(reservedDeductions);
+      }
       return;
     }
 
@@ -429,7 +456,8 @@ public class LogisticsManager : MonoBehaviour
       DestZdoId = dstZdoId,
       SourcePos = srcPos,
       DestPos = dstPos,
-      CreatedAtSeconds = nowSeconds
+      CreatedAtSeconds = nowSeconds,
+      ReservedPowerDeductions = reservedDeductions
     };
     _pendingTransfers[transferId] = pending;
 
@@ -450,6 +478,7 @@ public class LogisticsManager : MonoBehaviour
       if (!TryTakeFromLocalOrZdo(srcZdo, order.SourceRole, order.ItemPrefabName, order.Count, order.MatchExactQuality, order.Quality, out var takenItems) ||
           takenItems.Count == 0)
       {
+        RefundReservedEitr(pending.ReservedPowerDeductions);
         _pendingTransfers.Remove(transferId);
         return;
       }
@@ -599,6 +628,7 @@ public class LogisticsManager : MonoBehaviour
     if (!_pendingTransfers.TryGetValue(transferId, out var pending)) return;
     if (!success || takenCount <= 0 || string.IsNullOrEmpty(serializedItemsBase64))
     {
+      RefundReservedEitr(pending.ReservedPowerDeductions);
       _pendingTransfers.Remove(transferId);
       return;
     }
@@ -609,6 +639,7 @@ public class LogisticsManager : MonoBehaviour
     var dstZdo = ZDOMan.instance?.GetZDO(pending.DestZdoId);
     if (dstZdo == null)
     {
+      RefundReservedEitr(pending.ReservedPowerDeductions);
       RefundToSource(pending, serializedItemsBase64);
       _pendingTransfers.Remove(transferId);
       return;
@@ -640,6 +671,10 @@ public class LogisticsManager : MonoBehaviour
         LogisticsConfig.BuildGlobalDefaults(),
         Time.time,
         emitVisualDirectly: true);
+    }
+    else
+    {
+      RefundReservedEitr(pending.ReservedPowerDeductions);
     }
 
     _pendingTransfers.Remove(transferId);
@@ -693,6 +728,10 @@ public class LogisticsManager : MonoBehaviour
         LogisticsConfig.BuildGlobalDefaults(),
         Time.time,
         emitVisualDirectly: true);
+    }
+    else
+    {
+      RefundReservedEitr(pending.ReservedPowerDeductions);
     }
   }
 
@@ -787,9 +826,136 @@ public class LogisticsManager : MonoBehaviour
     {
       for (var i = 0; i < expired.Count; i++)
       {
+        if (_pendingTransfers.TryGetValue(expired[i], out var timedOut))
+        {
+          RefundReservedEitr(timedOut.ReservedPowerDeductions);
+        }
         _pendingTransfers.Remove(expired[i]);
       }
     }
+  }
+
+  private void SetCrateInsufficientPower(ZDO zdo, bool insufficient)
+  {
+    if (zdo == null) return;
+    if (LogisticsCrateZdoCodec.ReadInsufficientPower(zdo) == insufficient) return;
+
+    LogisticsCrateZdoCodec.WriteInsufficientPower(zdo, insufficient);
+    if (_loadedCrates.TryGetValue(zdo.m_uid, out var comp) && comp != null)
+    {
+      comp.RefreshStatusIndicator();
+    }
+  }
+
+  private bool TryReserveEitrForTransfer(
+    ZDO srcZdo,
+    ZDO dstZdo,
+    LogisticsGlobalDefaults defaults,
+    out List<(PowerStorageData Storage, float Amount)>? reservedDeductions)
+  {
+    reservedDeductions = null;
+    var requiredCost = LogisticsPowerCostHelper.GetEffectiveTransferCost(defaults);
+    if (requiredCost <= 0f)
+    {
+      return true;
+    }
+
+    var srcStorages = TryGetNetworkStorages(srcZdo, _srcEnergyScratch, out var srcConnected);
+    var dstStorages = TryGetNetworkStorages(dstZdo, _dstEnergyScratch, out var dstConnected);
+
+    if (!LogisticsPowerCostHelper.TrySelectAndPlanTransferDrain(
+          _srcEnergyScratch,
+          _dstEnergyScratch,
+          srcConnected,
+          dstConnected,
+          defaults,
+          out var paidByDest,
+          _deductionScratch))
+    {
+      return false;
+    }
+
+    var chosenStorages = paidByDest ? dstStorages : srcStorages;
+    if (chosenStorages == null || _deductionScratch.Count == 0)
+    {
+      return true;
+    }
+
+    reservedDeductions = new List<(PowerStorageData Storage, float Amount)>(_deductionScratch.Count);
+    for (var i = 0; i < _deductionScratch.Count; i++)
+    {
+      var deduction = _deductionScratch[i];
+      if (deduction.StorageIndex < 0 || deduction.StorageIndex >= chosenStorages.Count) continue;
+      var storage = chosenStorages[deduction.StorageIndex];
+      if (storage == null) continue;
+
+      var newEnergy = Mathf.Max(0f, storage.Energy - deduction.Amount);
+      storage.SetEnergy(newEnergy);
+      storage.Save();
+      reservedDeductions.Add((storage, deduction.Amount));
+    }
+
+    return true;
+  }
+
+  private static List<PowerStorageData>? TryGetNetworkStorages(ZDO zdo, List<float> energyScratch, out bool isConnected)
+  {
+    energyScratch.Clear();
+    isConnected = false;
+    if (zdo == null || !zdo.IsValid()) return null;
+
+    if (!PowerSystemRegistry.TryGetData<PowerSystemComputeData>(zdo, out var powerData) || powerData == null)
+    {
+      PowerSystemClusterManager.RegisterPowerData(zdo);
+      if (!PowerSystemRegistry.TryGetData<PowerSystemComputeData>(zdo, out powerData) || powerData == null)
+      {
+        return null;
+      }
+    }
+
+    var networkId = powerData.NetworkId;
+    if (string.IsNullOrEmpty(networkId))
+    {
+      return null;
+    }
+
+    if (!PowerSystemClusterManager.TryBuildPowerNetworkSimData(networkId, out var simData) || simData == null)
+    {
+      return null;
+    }
+
+    isConnected = true;
+    var storages = simData.Storages;
+    for (var i = 0; i < storages.Count; i++)
+    {
+      var storage = storages[i];
+      if (storage == null)
+      {
+        energyScratch.Add(0f);
+        continue;
+      }
+
+      storage.Load();
+      energyScratch.Add(storage.Energy);
+    }
+
+    return storages;
+  }
+
+  private static void RefundReservedEitr(List<(PowerStorageData Storage, float Amount)>? reservedDeductions)
+  {
+    if (reservedDeductions == null || reservedDeductions.Count == 0) return;
+    for (var i = 0; i < reservedDeductions.Count; i++)
+    {
+      var (storage, amount) = reservedDeductions[i];
+      if (storage == null || amount <= 0f) continue;
+
+      storage.Load();
+      var refunded = LogisticsPowerCostHelper.ComputeRefundedEnergy(storage.Energy, storage.EnergyCapacity, amount);
+      storage.SetEnergy(refunded);
+      storage.Save();
+    }
+    reservedDeductions.Clear();
   }
 
   // --- Crate Config & Loop Flag Server Handlers ---

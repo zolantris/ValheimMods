@@ -7,6 +7,7 @@ using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
 using ValheimVehicles.Enums;
 using ValheimVehicles.Integrations.RailSystem;
+using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Helpers;
 using ValheimVehicles.SharedScripts.RailSystem;
 using Zolantris.Shared;
@@ -52,7 +53,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     UpdatePieceEnabledState(RailPrefabNames.RailStation, IsRailPieceEnabled(RailPrefabNames.RailStation));
     UpdatePieceEnabledState(RailPrefabNames.RailPylonTower, IsRailPieceEnabled(RailPrefabNames.RailPylonTower));
     UpdatePieceEnabledState(RailPrefabNames.RailController, IsRailPieceEnabled(RailPrefabNames.RailController));
-    UpdatePieceEnabledState(RailPrefabNames.RailPlatform, IsRailPieceEnabled(RailPrefabNames.RailPlatform));
+    UpdatePieceEnabledState(PrefabNames.RailVehicle, IsRailPieceEnabled(PrefabNames.RailVehicle));
   }
 
   private static void OnRecipeEnabledChanged(string prefabName, bool _)
@@ -98,7 +99,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
       Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.MechanismSwitch)
     };
 
-    PrefabRegistryHelpers.PieceDataDictionary[RailPrefabNames.RailPlatform] = new PrefabRegistryHelpers.PieceData
+    PrefabRegistryHelpers.PieceDataDictionary[PrefabNames.RailVehicle] = new PrefabRegistryHelpers.PieceData
     {
       Name = "$valheim_vehicles_rail_platform",
       Description = "$valheim_vehicles_rail_platform_desc",
@@ -339,7 +340,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
   private static void RegisterRailPlatform()
   {
     var prefab = PrefabManager.Instance.CreateClonedPrefab(
-      RailPrefabNames.RailPlatform,
+      PrefabNames.RailVehicle,
       LoadValheimVehicleAssets.VehicleRail);
 
     PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
@@ -355,7 +356,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     prefab.AddComponent<RailCarMovementDriver>();
     prefab.AddComponent<RailVehicleChassisController>();
 
-    var piece = PrefabRegistryHelpers.AddPieceForPrefab(RailPrefabNames.RailPlatform, prefab);
+    var piece = PrefabRegistryHelpers.AddPieceForPrefab(PrefabNames.RailVehicle, prefab);
     piece.m_primaryTarget = false;
     piece.m_randomTarget = true;
     piece.m_targetNonPlayerBuilt = true;
@@ -363,14 +364,14 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     piece.m_noClipping = true;
     piece.m_canRotate = true;
 
-    var platformEnabled = IsRailPieceEnabled(RailPrefabNames.RailPlatform);
+    var platformEnabled = IsRailPieceEnabled(PrefabNames.RailVehicle);
     PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
     {
       PieceTable = PrefabRegistryController.GetPieceTableName(),
       Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Vehicles),
       Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.RailVehicle),
       Enabled = platformEnabled,
-      Requirements = PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailPlatform)
+      Requirements = PrefabRecipeConfig.GetRequirements(PrefabNames.RailVehicle)
     }), platformEnabled);
   }
 }

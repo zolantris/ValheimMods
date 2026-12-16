@@ -20,6 +20,11 @@ public class LogisticsConfig : BepInExBaseConfig<LogisticsConfig>
   public static ConfigEntry<int> LoopChurnThreshold = null!;
   public static ConfigEntry<float> LoopChurnWindowSeconds = null!;
 
+  // Eitr Power Cost
+  public static ConfigEntry<bool> RequireEitrPower = null!;
+  public static ConfigEntry<float> EitrCostPerTransfer = null!;
+  public static ConfigEntry<bool> RequireBothCratesPowered = null!;
+
   // Transfer Rate, Dwell & Sync Mode Defaults
   public static ConfigEntry<float> DefaultTransferIntervalSeconds = null!;
   public static ConfigEntry<int> DefaultStacksPerTransfer = null!;
@@ -70,7 +75,10 @@ public class LogisticsConfig : BepInExBaseConfig<LogisticsConfig>
         ? BufferDefaultRequireDockedAtStation.Value
         : null,
       LoopChurnThreshold = LoopChurnThreshold?.Value ?? 4,
-      LoopChurnWindowSeconds = LoopChurnWindowSeconds?.Value ?? 30.0f
+      LoopChurnWindowSeconds = LoopChurnWindowSeconds?.Value ?? 30.0f,
+      RequireEitrPower = RequireEitrPower?.Value ?? true,
+      EitrCostPerTransfer = EitrCostPerTransfer?.Value ?? 0.1f,
+      RequireBothCratesPowered = RequireBothCratesPowered?.Value ?? false
     };
   }
 
@@ -155,6 +163,34 @@ public class LogisticsConfig : BepInExBaseConfig<LogisticsConfig>
         true,
         false,
         new AcceptableValueRange<float>(5f, 300f)));
+
+    RequireEitrPower = config.BindUnique(
+      SectionKey,
+      "RequireEitrPower",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "When true, logistics crates require an Eitr power network and consume Eitr energy per transfer. Set to false to disable Eitr power requirements and transfer costs.",
+        true,
+        false));
+
+    EitrCostPerTransfer = config.BindUnique(
+      SectionKey,
+      "EitrCostPerTransfer",
+      0.1f,
+      ConfigHelpers.CreateConfigDescription(
+        "Amount of Eitr energy consumed from the connected power network per completed logistics transfer (only applies when RequireEitrPower is true).",
+        true,
+        false,
+        new AcceptableValueRange<float>(0f, 100f)));
+
+    RequireBothCratesPowered = config.BindUnique(
+      SectionKey,
+      "RequireBothCratesPowered",
+      false,
+      ConfigHelpers.CreateConfigDescription(
+        "When true, both source and destination crates must be connected to a powered Eitr network. When false, either crate's connected network can pay the Eitr transfer cost.",
+        true,
+        false));
 
     DefaultTransferIntervalSeconds = config.BindUnique(
       SectionKey,

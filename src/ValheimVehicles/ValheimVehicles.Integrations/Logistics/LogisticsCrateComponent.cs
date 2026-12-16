@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.RPC;
@@ -6,6 +7,7 @@ using ValheimVehicles.SharedScripts.Logistics;
 
 namespace ValheimVehicles.Integrations.Logistics;
 
+[ExcludeFromCodeCoverage]
 public static class LogisticsUIEvents
 {
   public static event Action<LogisticsCrateComponent>? OpenCrateRequested;
@@ -24,6 +26,7 @@ public static class LogisticsUIEvents
 /// Normal Interact (E) delegates to Container; Alt-Interact (Shift+E) opens the Logistics Config & Preset GUI.
 /// Also renders an optional radius preview ring and status indicator light.
 /// </summary>
+[ExcludeFromCodeCoverage]
 public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
 {
   public const string ConnectionPointChildName = "eitr-pylon-connection-point";
@@ -120,6 +123,15 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     var zdo = _nview.GetZDO();
     if (zdo == null) return default;
     return LogisticsCrateZdoCodec.ReadLoopStatus(zdo);
+  }
+
+  public bool IsInsufficientPower()
+  {
+    if (!(LogisticsConfig.RequireEitrPower?.Value ?? true)) return false;
+    if (_nview == null || !_nview.IsValid()) return false;
+    var zdo = _nview.GetZDO();
+    if (zdo == null) return false;
+    return LogisticsCrateZdoCodec.ReadInsufficientPower(zdo);
   }
 
   public void CommitSettingsChange(LogisticsCrateSettings updated)
@@ -223,6 +235,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     if (_indicatorRenderer == null) return;
     var settings = GetCurrentSettings();
     var loop = GetCurrentLoopStatus();
+    var insufficientPower = IsInsufficientPower();
 
     Color tint;
     if (loop.IsLoopFlagged)
@@ -232,6 +245,10 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     else if (!settings.Enabled)
     {
       tint = new Color(0.35f, 0.35f, 0.38f); // Dim gray when disabled
+    }
+    else if (insufficientPower)
+    {
+      tint = new Color(0.72f, 0.25f, 0.95f); // Purple warning when lacking Eitr power
     }
     else
     {
@@ -282,6 +299,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     var settings = GetCurrentSettings();
     var defaults = LogisticsConfig.BuildGlobalDefaults();
     var loop = GetCurrentLoopStatus();
+    var insufficientPower = IsInsufficientPower();
     var isOpen = _container != null && _container.IsInUse();
 
     var hasSupplyInRange = false;
@@ -292,7 +310,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     }
 
     var roleLabel = DefaultRole.ToString();
-    var stateLabel = FormatStatusLabel(settings, defaults, loop, isOpen, hasSupplyInRange, hasDemandInRange);
+    var stateLabel = FormatStatusLabel(settings, defaults, loop, insufficientPower, isOpen, hasSupplyInRange, hasDemandInRange);
 
     var radius = settings.ResolveTransferRadius(defaults);
     var header = $"Logistics {roleLabel} Crate [{settings.NormalizedChannelId}]";
@@ -302,6 +320,11 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     if (loop.IsLoopFlagged && !string.IsNullOrEmpty(loop.Reason))
     {
       extraLine = $"\n<color=#FF6666>{loop.Reason}</color>";
+    }
+    else if (insufficientPower)
+    {
+      var cost = LogisticsPowerCostHelper.GetEffectiveTransferCost(defaults);
+      extraLine = $"\n<color=#CC88FF>Requires Eitr Power ({cost:0.##} Eitr / transfer)</color>";
     }
     else if (isOpen)
     {
@@ -316,6 +339,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     LogisticsCrateSettings settings,
     LogisticsGlobalDefaults defaults,
     LogisticsLoopStatus loop,
+    bool insufficientPower,
     bool isOpen,
     bool hasSupplyInRange,
     bool hasDemandInRange)
@@ -327,6 +351,10 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     if (loop.IsLoopFlagged)
     {
       return "<color=#FF4444>LOOP DETECTED (Paused)</color>";
+    }
+    if (insufficientPower)
+    {
+      return "<color=#CC88FF>No Eitr Power</color>";
     }
     if (isOpen)
     {

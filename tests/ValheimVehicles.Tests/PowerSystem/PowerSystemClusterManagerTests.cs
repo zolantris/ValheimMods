@@ -11,6 +11,7 @@ using ValheimVehicles.Integrations;
 using ValheimVehicles.Integrations.PowerSystem;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
+using ValheimVehicles.SharedScripts.Logistics;
 using ValheimVehicles.SharedScripts.PowerSystem.Compute;
 using ValheimVehicles.Structs;
 using Zolantris.Shared;
@@ -239,5 +240,32 @@ public class PowerSystemClusterManagerTests
     PowerSystemClusterManager.RebuildClusters();
 
     Assert.That(PowerSystemClusterManager.Networks, Has.Count.EqualTo(2));
+  }
+
+  [Test]
+  public void CreatePowerDataForZdo_LogisticsCrates_CreateNonDemandingConsumers()
+  {
+    PowerSystemClusterManager.Init();
+
+    var nameToHash = (Dictionary<string, int>)typeof(PowerSystemClusterManager)
+      .GetField("_powerNameToHash", BindingFlags.Static | BindingFlags.NonPublic)!
+      .GetValue(null)!;
+    var createMethod = typeof(PowerSystemClusterManager)
+      .GetMethod("CreatePowerDataForZdo", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+    var supply = CreateZdo(nameToHash[LogisticsPrefabNames.SupplyCrate], new Vector3(0f, 0f, 0f), vehicleId: 0);
+    var demand = CreateZdo(nameToHash[LogisticsPrefabNames.DemandCrate], new Vector3(2f, 0f, 0f), vehicleId: 0);
+    var buffer = CreateZdo(nameToHash[LogisticsPrefabNames.BufferCrate], new Vector3(4f, 0f, 0f), vehicleId: 0);
+
+    var supplyData = createMethod.Invoke(null, new object[] { supply }) as PowerConsumerData;
+    var demandData = createMethod.Invoke(null, new object[] { demand }) as PowerConsumerData;
+    var bufferData = createMethod.Invoke(null, new object[] { buffer }) as PowerConsumerData;
+
+    Assert.That(supplyData, Is.Not.Null);
+    Assert.That(demandData, Is.Not.Null);
+    Assert.That(bufferData, Is.Not.Null);
+    Assert.That(supplyData!.IsDemanding, Is.False);
+    Assert.That(demandData!.IsDemanding, Is.False);
+    Assert.That(bufferData!.IsDemanding, Is.False);
   }
 }

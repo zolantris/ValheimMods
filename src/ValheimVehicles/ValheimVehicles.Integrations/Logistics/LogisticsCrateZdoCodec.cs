@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using ValheimVehicles.SharedScripts.Logistics;
 
 namespace ValheimVehicles.Integrations.Logistics;
@@ -7,6 +8,7 @@ namespace ValheimVehicles.Integrations.Logistics;
 /// Shared ZDO key and serialization codec used by both loaded LogisticsCrateComponent
 /// instances and the server-side unloaded ZDO logistics manager.
 /// </summary>
+[ExcludeFromCodeCoverage]
 public static class LogisticsCrateZdoCodec
 {
   public const string ZdoKeyCrateId = "VV_LogisticsCrateId";
@@ -15,6 +17,7 @@ public static class LogisticsCrateZdoCodec
   public const string ZdoKeyLoopFlagged = "VV_LogisticsLoopFlagged";
   public const string ZdoKeyLoopReason = "VV_LogisticsLoopReason";
   public const string ZdoKeyLoopItem = "VV_LogisticsLoopItem";
+  public const string ZdoKeyInsufficientPower = "VV_LogisticsInsufficientPower";
 
   public static string GetOrCreateCrateId(ZDO zdo, bool writeIfMissing)
   {
@@ -76,5 +79,17 @@ public static class LogisticsCrateZdoCodec
       zdo.GetString(ZdoKeyLoopReason, string.Empty),
       zdo.GetString(ZdoKeyLoopItem, string.Empty),
       0);
+  }
+
+  public static void WriteInsufficientPower(ZDO zdo, bool insufficient)
+  {
+    if (zdo == null) return;
+    zdo.Set(ZdoKeyInsufficientPower, insufficient);
+  }
+
+  public static bool ReadInsufficientPower(ZDO zdo)
+  {
+    if (zdo == null) return false;
+    return zdo.GetBool(ZdoKeyInsufficientPower, false);
   }
 }

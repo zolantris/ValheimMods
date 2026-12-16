@@ -91,6 +91,7 @@
       public static readonly string DockAttachpoint = $"{ValheimVehiclesPrefix}_DockAttachpoint";
       public static readonly string SailCreator = $"{ValheimVehiclesPrefix}_SailCreator";
       public static readonly string LandVehicle = $"{ValheimVehiclesPrefix}_VehicleLand";
+      public static readonly string RailVehicle = $"{ValheimVehiclesPrefix}_RailVehicle";
       public static readonly string AirVehicle = $"{ValheimVehiclesPrefix}_VehicleAir";
       public static readonly string WheelSet = $"{ValheimVehiclesPrefix}_WheelSet";
 

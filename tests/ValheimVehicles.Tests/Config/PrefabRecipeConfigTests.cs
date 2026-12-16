@@ -53,7 +53,7 @@ public class PrefabRecipeConfigTests
       RailPrefabNames.RailStation,
       RailPrefabNames.RailPylonTower,
       RailPrefabNames.RailController,
-      RailPrefabNames.RailPlatform,
+      PrefabNames.RailVehicle,
       LogisticsPrefabNames.SupplyCrate,
       LogisticsPrefabNames.DemandCrate,
       LogisticsPrefabNames.BufferCrate

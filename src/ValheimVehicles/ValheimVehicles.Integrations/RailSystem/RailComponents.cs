@@ -8,6 +8,7 @@ using ValheimVehicles.Controllers;
 using ValheimVehicles.RPC;
 using ValheimVehicles.Serialization;
 using ValheimVehicles.Shared.Constants;
+using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.RailSystem;
 using ZdoWatcher;
 
@@ -20,9 +21,20 @@ public static class RailUIEvents
   public static event Action<string>? OpenCarRequested;
   public static event Action<string>? OpenPoleRequested;
 
-  public static void RequestOpenStation(string stationId) => OpenStationRequested?.Invoke(stationId);
-  public static void RequestOpenCar(string carId) => OpenCarRequested?.Invoke(carId);
-  public static void RequestOpenPole(string poleId) => OpenPoleRequested?.Invoke(poleId);
+  public static void RequestOpenStation(string stationId)
+  {
+    OpenStationRequested?.Invoke(stationId);
+  }
+
+  public static void RequestOpenCar(string carId)
+  {
+    OpenCarRequested?.Invoke(carId);
+  }
+
+  public static void RequestOpenPole(string poleId)
+  {
+    OpenPoleRequested?.Invoke(poleId);
+  }
 }
 
 /// <summary>
@@ -51,10 +63,7 @@ public class RailStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
     if (_nview != null && _nview.IsValid())
     {
       var zdo = _nview.GetZDO();
-      if (zdo != null)
-      {
-        zdo.Set(RailZdoVars.RailStationName, _stationName);
-      }
+      if (zdo != null) zdo.Set(RailZdoVars.RailStationName, _stationName);
     }
   }
 
@@ -63,10 +72,7 @@ public class RailStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
     _nview = GetComponent<ZNetView>();
     _pylonForwarder = GetComponentInChildren<RailPylonTowerController>(true);
     var embeddedSwitch = GetComponentInChildren<EmbeddedMechanismSwitch>(true);
-    if (embeddedSwitch != null)
-    {
-      embeddedSwitch.BindHandler(this);
-    }
+    if (embeddedSwitch != null) embeddedSwitch.BindHandler(this);
   }
 
   private void Start()
@@ -82,19 +88,13 @@ public class RailStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
     if (string.IsNullOrEmpty(_stationId))
     {
       _stationId = $"station_{zdo.m_uid.UserID}_{zdo.m_uid.ID}";
-      if (_nview.IsOwner())
-      {
-        zdo.Set(RailZdoVars.RailStationId, _stationId);
-      }
+      if (_nview.IsOwner()) zdo.Set(RailZdoVars.RailStationId, _stationId);
     }
 
     ActiveById[_stationId] = this;
 
     var wnt = GetComponent<WearNTear>();
-    if (wnt != null)
-    {
-      wnt.m_onDestroyed += HandleStationDestroyed;
-    }
+    if (wnt != null) wnt.m_onDestroyed += HandleStationDestroyed;
 
     var controller = RailNetworkController.EnsureInstance();
     var persistedStationName = zdo.GetString(RailZdoVars.RailStationName, string.Empty);
@@ -102,7 +102,8 @@ public class RailStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
     {
       _stationName = persistedStationName.Trim();
     }
-    else if (controller != null && controller.Simulation.Graph.TryGetStation(_stationId, out var loadedStation) && loadedStation != null && !string.IsNullOrWhiteSpace(loadedStation.Name))
+    else if (controller != null && controller.Simulation.Graph.TryGetStation(_stationId, out var loadedStation) &&
+             loadedStation != null && !string.IsNullOrWhiteSpace(loadedStation.Name))
     {
       _stationName = loadedStation.Name;
     }
@@ -110,25 +111,15 @@ public class RailStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
     {
       var existingStationNames = new List<string>();
       if (controller != null)
-      {
         foreach (var st in controller.Simulation.Graph.Stations.Values)
-        {
           if (st != null && !string.IsNullOrWhiteSpace(st.Name))
-          {
             existingStationNames.Add(st.Name);
-          }
-        }
-      }
 
       _stationName = RailNameCatalog.PickUniqueDockStationName(existingStationNames, _stationId);
-      if (_nview.IsOwner())
-      {
-        zdo.Set(RailZdoVars.RailStationName, _stationName);
-      }
+      if (_nview.IsOwner()) zdo.Set(RailZdoVars.RailStationName, _stationName);
     }
 
     if (controller != null && ZNet.instance != null && ZNet.instance.IsServer())
-    {
       // Preserve existing station name/network if already loaded from world persistence.
       if (!controller.Simulation.Graph.TryGetStation(_stationId, out _))
       {
@@ -146,7 +137,6 @@ public class RailStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
           dockYawOffset);
         controller.Server_RegisterStation(stationData, out _);
       }
-    }
   }
 
   private void OnDestroy()
@@ -154,40 +144,33 @@ public class RailStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
     if (!string.IsNullOrEmpty(_stationId) &&
         ActiveById.TryGetValue(_stationId, out var existing) &&
         existing == this)
-    {
       ActiveById.Remove(_stationId);
-    }
 
     var wnt = GetComponent<WearNTear>();
-    if (wnt != null)
-    {
-      wnt.m_onDestroyed -= HandleStationDestroyed;
-    }
+    if (wnt != null) wnt.m_onDestroyed -= HandleStationDestroyed;
   }
 
   private void HandleStationDestroyed()
   {
     if (string.IsNullOrEmpty(_stationId)) return;
     if (ZNet.instance != null && ZNet.instance.IsServer())
-    {
       RailNetworkController.Instance?.Server_RemoveStation(_stationId);
-    }
     else
-    {
       RailSystemRPC.RequestRemoveStation(_stationId);
-    }
   }
 
   public GameObject? SpawnRailPlatformAtDock()
   {
     if (ZNetScene.instance == null) return null;
-    var prefab = ZNetScene.instance.GetPrefab(RailPrefabNames.RailPlatform);
+    var prefab = ZNetScene.instance.GetPrefab(PrefabNames.RailVehicle);
     if (prefab == null) return null;
 
-    var dockWorldPos = transform.position + Quaternion.Euler(0f, transform.eulerAngles.y, 0f) * RailConfig.GetDefaultStationDockOffset();
+    var dockWorldPos = transform.position +
+                       Quaternion.Euler(0f, transform.eulerAngles.y, 0f) * RailConfig.GetDefaultStationDockOffset();
     var spawnYaw = transform.eulerAngles.y;
     var controller = RailNetworkController.EnsureInstance();
-    if (controller != null && controller.Simulation.Graph.TryGetStation(_stationId, out var stationData) && stationData != null)
+    if (controller != null && controller.Simulation.Graph.TryGetStation(_stationId, out var stationData) &&
+        stationData != null)
     {
       dockWorldPos = stationData.GetDockWorldPosition();
       spawnYaw = stationData.GetEffectiveDockYawDegrees();
@@ -202,31 +185,23 @@ public class RailStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
         _stationId,
         controller.Simulation.Cars.Values,
         RailPassingResolver.DefaultDockStackPadding);
-      if (stackOffset > 0f)
-      {
-        dockWorldPos += Vector3.up * stackOffset;
-      }
+      if (stackOffset > 0f) dockWorldPos += Vector3.up * stackOffset;
     }
 
     var spawnRot = Quaternion.Euler(0f, spawnYaw, 0f);
     var instance = Instantiate(prefab, dockWorldPos, spawnRot);
     var driver = instance.GetComponent<RailCarMovementDriver>();
-    if (driver == null)
-    {
-      driver = instance.AddComponent<RailCarMovementDriver>();
-    }
+    if (driver == null) driver = instance.AddComponent<RailCarMovementDriver>();
 
     var carId = $"railcar_{Guid.NewGuid():N}".Substring(0, 16);
     driver.InitializeCarId(carId);
 
     var nview = instance.GetComponent<ZNetView>();
     var zdo = nview != null && nview.IsValid() ? nview.GetZDO() : null;
-    if (controller != null && zdo != null)
-    {
-      controller.RegisterCarZdo(carId, zdo.m_uid);
-    }
+    if (controller != null && zdo != null) controller.RegisterCarZdo(carId, zdo.m_uid);
 
-    var existingVehicleName = zdo != null ? zdo.GetString(VehicleCustomConfig.Key_VehicleName, string.Empty) : string.Empty;
+    var existingVehicleName =
+      zdo != null ? zdo.GetString(VehicleCustomConfig.Key_VehicleName, string.Empty) : string.Empty;
     string initialCarName;
     if (!string.IsNullOrWhiteSpace(existingVehicleName))
     {
@@ -236,21 +211,12 @@ public class RailStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
     {
       var existingCarNames = new List<string>();
       if (controller != null)
-      {
         foreach (var existing in controller.Simulation.Cars.Values)
-        {
           if (existing != null && !string.IsNullOrWhiteSpace(existing.Name))
-          {
             existingCarNames.Add(existing.Name);
-          }
-        }
-      }
 
       initialCarName = RailNameCatalog.PickUniqueVehicleName(existingCarNames, carId);
-      if (zdo != null)
-      {
-        zdo.Set(VehicleCustomConfig.Key_VehicleName, initialCarName);
-      }
+      if (zdo != null) zdo.Set(VehicleCustomConfig.Key_VehicleName, initialCarName);
     }
 
     if (controller != null)
@@ -273,13 +239,9 @@ public class RailStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
       };
 
       if (ZNet.instance != null && ZNet.instance.IsServer())
-      {
         controller.Server_RegisterCar(carState);
-      }
       else
-      {
         RailSystemRPC.RequestRegisterCar(carState);
-      }
     }
 
     return instance;
@@ -292,7 +254,10 @@ public class RailStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
     return true;
   }
 
-  public bool OnSwitchUseItem(Humanoid user, ItemDrop.ItemData item) => false;
+  public bool OnSwitchUseItem(Humanoid user, ItemDrop.ItemData item)
+  {
+    return false;
+  }
 
   public string GetSwitchHoverText()
   {
@@ -308,7 +273,10 @@ public class RailStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
     return $"{displayName}\nConnected Lines: {lineCount}\n[<color=yellow><b>E</b></color>] Open Rail Network";
   }
 
-  public string GetSwitchHoverName() => _stationName;
+  public string GetSwitchHoverName()
+  {
+    return _stationName;
+  }
 
   private string FindNearbyPowerNetworkId()
   {
@@ -381,10 +349,7 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
     if (string.IsNullOrEmpty(_poleId))
     {
       _poleId = $"pole_{zdo.m_uid.UserID}_{zdo.m_uid.ID}";
-      if (_nview.IsOwner())
-      {
-        zdo.Set(RailZdoVars.RailPoleId, _poleId);
-      }
+      if (_nview.IsOwner()) zdo.Set(RailZdoVars.RailPoleId, _poleId);
     }
 
     var controller = RailNetworkController.EnsureInstance();
@@ -407,16 +372,10 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
 
   private void OnEnable()
   {
-    if (!ActivePoles.Contains(this))
-    {
-      ActivePoles.Add(this);
-    }
+    if (!ActivePoles.Contains(this)) ActivePoles.Add(this);
 
     var wnt = GetComponent<WearNTear>();
-    if (wnt != null)
-    {
-      wnt.m_onDestroyed += HandlePoleDestroyed;
-    }
+    if (wnt != null) wnt.m_onDestroyed += HandlePoleDestroyed;
   }
 
   private void OnDisable()
@@ -424,23 +383,16 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
     ActivePoles.Remove(this);
 
     var wnt = GetComponent<WearNTear>();
-    if (wnt != null)
-    {
-      wnt.m_onDestroyed -= HandlePoleDestroyed;
-    }
+    if (wnt != null) wnt.m_onDestroyed -= HandlePoleDestroyed;
   }
 
   private void HandlePoleDestroyed()
   {
     var pos = transform.position;
     if (ZNet.instance != null && ZNet.instance.IsServer())
-    {
       RailNetworkController.Instance?.Server_RemoveGuidePoleAt(pos);
-    }
     else
-    {
       RailSystemRPC.RequestRemoveGuidePole(pos);
-    }
   }
 
   public bool Interact(Humanoid user, bool hold, bool alt)
@@ -452,7 +404,10 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
     return true;
   }
 
-  public bool UseItem(Humanoid user, ItemDrop.ItemData item) => false;
+  public bool UseItem(Humanoid user, ItemDrop.ItemData item)
+  {
+    return false;
+  }
 
   public string GetHoverText()
   {
@@ -462,14 +417,20 @@ public class RailGuidePoleComponent : MonoBehaviour, Interactable, Hoverable
     if (controller != null && !string.IsNullOrEmpty(_poleId) &&
         controller.Simulation.GuidePoles.TryGetValue(_poleId, out var pole) &&
         !string.IsNullOrEmpty(pole.AssignedLineId))
-    {
       assigned = controller.Simulation.GetLineDisplayName(pole.AssignedLineId);
-    }
-    return $"Rail Guide Pole\nRoute: {assigned}\nPosition: ({p.x:F0}, {p.y:F0}, {p.z:F0})\n[<color=yellow><b>E</b></color>] Assign Route";
+    return
+      $"Rail Guide Pole\nRoute: {assigned}\nPosition: ({p.x:F0}, {p.y:F0}, {p.z:F0})\n[<color=yellow><b>E</b></color>] Assign Route";
   }
 
-  public string GetHoverName() => "Rail Guide Pole";
-  public float GetHoverOffset() => 0f;
+  public string GetHoverName()
+  {
+    return "Rail Guide Pole";
+  }
+
+  public float GetHoverOffset()
+  {
+    return 0f;
+  }
 }
 
 /// <summary>
@@ -486,10 +447,7 @@ public class RailControllerComponent : MonoBehaviour, IEmbeddedSwitchHandler
   private void Awake()
   {
     var embeddedSwitch = GetComponentInChildren<EmbeddedMechanismSwitch>(true);
-    if (embeddedSwitch != null)
-    {
-      embeddedSwitch.BindHandler(this);
-    }
+    if (embeddedSwitch != null) embeddedSwitch.BindHandler(this);
   }
 
   private RailCarMovementDriver? ResolveDriver()
@@ -500,9 +458,7 @@ public class RailControllerComponent : MonoBehaviour, IEmbeddedSwitchHandler
 
     var piecesController = GetComponentInParent<VehiclePiecesController>();
     if (piecesController != null && piecesController.Manager != null)
-    {
       _driver = piecesController.Manager.GetComponent<RailCarMovementDriver>();
-    }
 
     return _driver;
   }
@@ -518,9 +474,7 @@ public class RailControllerComponent : MonoBehaviour, IEmbeddedSwitchHandler
       var controller = RailNetworkController.Instance;
       var action = RailControlAction.ContinueNext;
       if (controller != null && controller.Simulation.TryGetCar(driver.CarId, out var car) && car != null)
-      {
         action = car.Status == RailCarStatus.Moving ? RailControlAction.Stop : RailControlAction.ContinueNext;
-      }
       RailSystemRPC.RequestControl(driver.CarId, action);
       return true;
     }
@@ -536,10 +490,7 @@ public class RailControllerComponent : MonoBehaviour, IEmbeddedSwitchHandler
     if (driver == null || string.IsNullOrEmpty(driver.CarId)) return false;
 
     var prefabName = item.m_dropPrefab.name;
-    if (RailPowerAndFuelModel.GetWoodItemFuelMultiplier(prefabName) <= 0f)
-    {
-      return false;
-    }
+    if (RailPowerAndFuelModel.GetWoodItemFuelMultiplier(prefabName) <= 0f) return false;
 
     var inventory = user.GetInventory();
     if (inventory == null) return false;
@@ -553,10 +504,7 @@ public class RailControllerComponent : MonoBehaviour, IEmbeddedSwitchHandler
   public string GetSwitchHoverText()
   {
     var driver = ResolveDriver();
-    if (driver == null || string.IsNullOrEmpty(driver.CarId))
-    {
-      return "Rail Controller (Not linked to a Rail Platform)";
-    }
+    if (driver == null || string.IsNullOrEmpty(driver.CarId)) return "Rail Controller (Not linked to a Rail Platform)";
 
     var statusLine = "Status: Unknown";
     var fuelLine = string.Empty;
@@ -564,11 +512,16 @@ public class RailControllerComponent : MonoBehaviour, IEmbeddedSwitchHandler
     if (controller != null && controller.Simulation.TryGetCar(driver.CarId, out var car) && car != null)
     {
       statusLine = $"Status: {car.Status}";
-      fuelLine = $"\nWood Fuel: {car.LocalWoodFuel:F0}/{car.LocalWoodCapacity:F0} | Eitr: {car.OnboardEitr:F0}/{car.OnboardEitrCapacity:F0}";
+      fuelLine =
+        $"\nWood Fuel: {car.LocalWoodFuel:F0}/{car.LocalWoodCapacity:F0} | Eitr: {car.OnboardEitr:F0}/{car.OnboardEitrCapacity:F0}";
     }
 
-    return $"Rail Controller\n{statusLine}{fuelLine}\n[<color=yellow><b>E</b></color>] Open Rail Controls\n[<color=yellow><b>Shift+E</b></color>] Quick Stop / Continue\n[<color=yellow><b>1-8</b></color>] Add Wood Fuel";
+    return
+      $"Rail Controller\n{statusLine}{fuelLine}\n[<color=yellow><b>E</b></color>] Open Rail Controls\n[<color=yellow><b>Shift+E</b></color>] Quick Stop / Continue\n[<color=yellow><b>1-8</b></color>] Add Wood Fuel";
   }
 
-  public string GetSwitchHoverName() => "Rail Controller";
+  public string GetSwitchHoverName()
+  {
+    return "Rail Controller";
+  }
 }

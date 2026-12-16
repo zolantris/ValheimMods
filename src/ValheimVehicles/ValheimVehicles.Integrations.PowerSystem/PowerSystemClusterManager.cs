@@ -9,6 +9,7 @@ using ValheimVehicles.Helpers;
 using ValheimVehicles.Integrations.PowerSystem;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
+using ValheimVehicles.SharedScripts.Logistics;
 using ValheimVehicles.SharedScripts.PowerSystem.Compute;
 using ValheimVehicles.Structs;
 using ZdoWatcher;
@@ -28,6 +29,10 @@ namespace ValheimVehicles.Integrations
     public static IReadOnlyDictionary<string, List<ZDO>> Networks => _networks;
     internal static readonly Dictionary<string, PowerSimulationData> _cachedSimulateData = new();
     public static Action<ZDO, string, string> SetZdoString = ValheimExtensions.SetDelta;
+
+    private static readonly int LogisticsSupplyHash = LogisticsPrefabNames.SupplyCrate.GetStableHashCode();
+    private static readonly int LogisticsDemandHash = LogisticsPrefabNames.DemandCrate.GetStableHashCode();
+    private static readonly int LogisticsBufferHash = LogisticsPrefabNames.BufferCrate.GetStableHashCode();
 
     public static void Init()
     {
@@ -63,6 +68,11 @@ namespace ValheimVehicles.Integrations
 
       // power storages
       RegisterHash(PrefabNameHashes.Mechanism_Power_Storage_Eitr, PrefabNames.Mechanism_Power_Storage_Eitr);
+
+      // logistics storage crates (discrete Eitr consumers on transfer)
+      RegisterHash(LogisticsSupplyHash, LogisticsPrefabNames.SupplyCrate);
+      RegisterHash(LogisticsDemandHash, LogisticsPrefabNames.DemandCrate);
+      RegisterHash(LogisticsBufferHash, LogisticsPrefabNames.BufferCrate);
     }
 
     public static void RegisterHash(int hash, string hashName)
@@ -79,34 +89,40 @@ namespace ValheimVehicles.Integrations
       if (zdo == null || !_powerHashes.Contains(zdo.GetPrefab())) return;
       if (PowerSystemRegistry.ContainsZDO(zdo)) return; // already registered
 
-      PowerSystemComputeData data = null;
+      var data = CreatePowerDataForZdo(zdo);
+      if (data != null)
+      {
+        PowerSystemRegistry.Register(zdo, data);
+      }
+    }
+
+    internal static PowerSystemComputeData? CreatePowerDataForZdo(ZDO? zdo)
+    {
+      if (zdo == null || !_powerHashes.Contains(zdo.GetPrefab())) return null;
 
       switch (zdo.GetPrefab())
       {
         case var p when p == PrefabNameHashes.Mechanism_Power_Conduit_Charge_Plate:
         case var p2 when p2 == PrefabNameHashes.Mechanism_Power_Conduit_Drain_Plate:
-          data = new PowerConduitData(zdo);
-          break;
+          return new PowerConduitData(zdo);
         case var p when p == PrefabNameHashes.Mechanism_Power_Storage_Eitr:
-          data = new PowerStorageData(zdo);
-          break;
+          return new PowerStorageData(zdo);
         case var p when p == PrefabNameHashes.Mechanism_Power_Consumer_Swivel:
-          data = new PowerConsumerData(zdo);
-          break;
+          return new PowerConsumerData(zdo);
+        case var p when p == LogisticsSupplyHash:
+        case var p2 when p2 == LogisticsDemandHash:
+        case var p3 when p3 == LogisticsBufferHash:
+          return new PowerConsumerData(zdo)
+          {
+            IsDemanding = false
+          };
         case var p when p == PrefabNameHashes.Mechanism_Power_Source_Eitr:
         case var p2 when p2 == PrefabNameHashes.Mechanism_Power_Source_Coal:
-          data = new PowerSourceData(zdo);
-          break;
+          return new PowerSourceData(zdo);
         case var p when p == PrefabNameHashes.Mechanism_Power_Pylon:
-          data = new PowerPylonData(zdo);
-          break;
+          return new PowerPylonData(zdo);
         default:
-          return;
-      }
-
-      if (data != null)
-      {
-        PowerSystemRegistry.Register(zdo, data);
+          return null;
       }
     }
 

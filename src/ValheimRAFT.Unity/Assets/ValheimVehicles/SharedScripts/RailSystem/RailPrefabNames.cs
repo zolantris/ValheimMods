@@ -7,7 +7,6 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public const string RailStation = "ValheimVehicles_RailStation";
     public const string RailPylonTower = "ValheimVehicles_RailPylonTower";
     public const string RailController = "ValheimVehicles_RailController";
-    public const string RailPlatform = "ValheimVehicles_RailPlatform";
 
     public static bool IsRailPrefab(string prefabName)
     {
@@ -15,7 +14,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return prefabName.StartsWith(RailStation, StringComparison.Ordinal) ||
              prefabName.StartsWith(RailPylonTower, StringComparison.Ordinal) ||
              prefabName.StartsWith(RailController, StringComparison.Ordinal) ||
-             prefabName.StartsWith(RailPlatform, StringComparison.Ordinal);
+             prefabName.StartsWith(PrefabNames.RailVehicle, StringComparison.Ordinal);
     }
 
     public static bool IsDisallowedOnVehicle(string? prefabName)

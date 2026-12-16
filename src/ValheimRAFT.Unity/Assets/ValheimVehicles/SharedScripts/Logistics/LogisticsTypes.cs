@@ -120,6 +120,11 @@ namespace ValheimVehicles.SharedScripts.Logistics
     public int LoopChurnThreshold = 4;
     public float LoopChurnWindowSeconds = 30.0f;
 
+    // Eitr power cost defaults
+    public bool RequireEitrPower = true;
+    public float EitrCostPerTransfer = 0.1f;
+    public bool RequireBothCratesPowered;
+
     public static LogisticsGlobalDefaults CreateDefault() => new();
 
     public float GetDefaultRadiusForRole(LogisticsCrateRole role)

@@ -127,7 +127,7 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
       ]
     },
     {
-      RailPrefabNames.RailPlatform, [
+      PrefabNames.RailVehicle, [
         new RequirementConfig { Item = "Wood", Amount = 24, Recover = false },
         new RequirementConfig { Item = "Iron", Amount = 10, Recover = false }
       ]
