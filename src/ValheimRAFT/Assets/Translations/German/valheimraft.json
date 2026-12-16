@@ -349,6 +349,8 @@
   "valheim_vehicles_build_hammer_category_propulsion": "Antrieb",
   "valheim_vehicles_build_hammer_category_structure": "Struktur",
   "valheim_vehicles_build_hammer_category_hull": "Hülle",
+  "valheim_vehicles_build_hammer_category_storage": "Lagerung",
+  "valheim_vehicles_build_hammer_category_railsystem": "Schienensystem",
   "valheim_vehicles_build_hammer_category_deprecated": "Veraltet",
   "valheim_vehicles_shared_keys_triangle": "Dreieck",
   "valheim_vehicles_hull_rail": "Hülle-Bahn",

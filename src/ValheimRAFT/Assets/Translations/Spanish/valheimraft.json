@@ -349,6 +349,8 @@
   "valheim_vehicles_build_hammer_category_propulsion": "Propulsión",
   "valheim_vehicles_build_hammer_category_structure": "Estructura",
   "valheim_vehicles_build_hammer_category_hull": "Casco",
+  "valheim_vehicles_build_hammer_category_storage": "Almacenamiento",
+  "valheim_vehicles_build_hammer_category_railsystem": "Sistema ferroviario",
   "valheim_vehicles_build_hammer_category_deprecated": "Desactualizado",
   "valheim_vehicles_shared_keys_triangle": "Triángulo",
   "valheim_vehicles_hull_rail": "Casco-Vía",

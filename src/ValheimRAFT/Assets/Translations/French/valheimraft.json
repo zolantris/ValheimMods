@@ -349,6 +349,8 @@
   "valheim_vehicles_build_hammer_category_propulsion": "Propulsion",
   "valheim_vehicles_build_hammer_category_structure": "Structure",
   "valheim_vehicles_build_hammer_category_hull": "Coque",
+  "valheim_vehicles_build_hammer_category_storage": "Stockage",
+  "valheim_vehicles_build_hammer_category_railsystem": "Système ferroviaire",
   "valheim_vehicles_build_hammer_category_deprecated": "Obsolète",
   "valheim_vehicles_shared_keys_triangle": "Triangle",
   "valheim_vehicles_hull_rail": "Coque-Rail",

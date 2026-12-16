@@ -349,6 +349,8 @@
   "valheim_vehicles_build_hammer_category_propulsion": "Propulsion",
   "valheim_vehicles_build_hammer_category_structure": "Structure",
   "valheim_vehicles_build_hammer_category_hull": "Hull",
+  "valheim_vehicles_build_hammer_category_storage": "Storage",
+  "valheim_vehicles_build_hammer_category_railsystem": "Rail System",
   "valheim_vehicles_build_hammer_category_deprecated": "Deprecated",
   "valheim_vehicles_shared_keys_triangle": "Triangle",
   "valheim_vehicles_hull_rail": "Hull-Rail",

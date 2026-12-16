@@ -349,6 +349,8 @@
   "valheim_vehicles_build_hammer_category_propulsion": "推进",
   "valheim_vehicles_build_hammer_category_structure": "结构",
   "valheim_vehicles_build_hammer_category_hull": "船体",
+  "valheim_vehicles_build_hammer_category_storage": "存储",
+  "valheim_vehicles_build_hammer_category_railsystem": "轨道系统",
   "valheim_vehicles_build_hammer_category_deprecated": "已弃用",
   "valheim_vehicles_shared_keys_triangle": "三角形",
   "valheim_vehicles_hull_rail": "船体轨道",

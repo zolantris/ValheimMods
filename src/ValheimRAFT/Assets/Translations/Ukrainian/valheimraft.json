@@ -349,6 +349,8 @@
   "valheim_vehicles_build_hammer_category_propulsion": "Рух",
   "valheim_vehicles_build_hammer_category_structure": "Конструкції",
   "valheim_vehicles_build_hammer_category_hull": "Корпус",
+  "valheim_vehicles_build_hammer_category_storage": "Сховище",
+  "valheim_vehicles_build_hammer_category_railsystem": "Рейкова система",
   "valheim_vehicles_build_hammer_category_deprecated": "Застарілі",
   "valheim_vehicles_shared_keys_triangle": "Трикутник",
   "valheim_vehicles_hull_rail": "Поручень корпусу",

@@ -42,10 +42,10 @@ namespace ValheimVehicles.Prefabs.Registry
         { Tools, "$valheim_vehicles_build_hammer_category_tools" },
         { Hull, "$valheim_vehicles_build_hammer_category_hull" },
         { Structure, "$valheim_vehicles_build_hammer_category_structure" },
-        { Power, "$valheim_vehicles_build_hammer_category_power" },
         { Propulsion, "$valheim_vehicles_build_hammer_category_propulsion" },
         { Vehicles, "$valheim_vehicles_build_hammer_category_vehicles" },
         { Storage, "$valheim_vehicles_build_hammer_category_storage" },
+        { Power, "$valheim_vehicles_build_hammer_category_power" },
         { RailSystem, "$valheim_vehicles_build_hammer_category_railsystem" },
         { Deprecated, "$valheim_vehicles_build_hammer_category_deprecated" }
       };

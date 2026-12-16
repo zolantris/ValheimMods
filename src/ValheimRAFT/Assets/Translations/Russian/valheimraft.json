@@ -349,6 +349,8 @@
   "valheim_vehicles_build_hammer_category_propulsion": "Двигатель",
   "valheim_vehicles_build_hammer_category_structure": "Строение",
   "valheim_vehicles_build_hammer_category_hull": "Корпус",
+  "valheim_vehicles_build_hammer_category_storage": "Хранилище",
+  "valheim_vehicles_build_hammer_category_railsystem": "Рельсовая система",
   "valheim_vehicles_build_hammer_category_deprecated": "Устаревшее",
   "valheim_vehicles_shared_keys_triangle": "Треугольник",
   "valheim_vehicles_hull_rail": "Корпусная рельса",
