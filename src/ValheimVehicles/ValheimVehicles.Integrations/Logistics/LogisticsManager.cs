@@ -913,10 +913,19 @@ public class LogisticsManager : MonoBehaviour
       }
     }
 
-    var networkId = powerData.NetworkId;
+    var networkId = !string.IsNullOrEmpty(powerData.NetworkId)
+      ? powerData.NetworkId
+      : zdo.GetString(VehicleZdoVars.PowerSystem_NetworkId, string.Empty);
     if (string.IsNullOrEmpty(networkId))
     {
-      return null;
+      PowerSystemClusterManager.RebuildClusters();
+      networkId = !string.IsNullOrEmpty(powerData.NetworkId)
+        ? powerData.NetworkId
+        : zdo.GetString(VehicleZdoVars.PowerSystem_NetworkId, string.Empty);
+      if (string.IsNullOrEmpty(networkId))
+      {
+        return null;
+      }
     }
 
     if (!PowerSystemClusterManager.TryBuildPowerNetworkSimData(networkId, out var simData) || simData == null)

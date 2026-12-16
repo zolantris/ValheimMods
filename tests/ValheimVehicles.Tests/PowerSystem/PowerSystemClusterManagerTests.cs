@@ -268,4 +268,48 @@ public class PowerSystemClusterManagerTests
     Assert.That(demandData!.IsDemanding, Is.False);
     Assert.That(bufferData!.IsDemanding, Is.False);
   }
+
+  [Test]
+  public void RebuildClusters_PylonBridgesStorageAndLogisticsCrateBeyond8Meters_AndSyncsNetworkId()
+  {
+    PowerSystemClusterManager.Init();
+    var prevPylonRange = PowerSystemComputeData.PowerRangePylonDefault;
+    var prevMechRange = PowerSystemComputeData.PowerRangeDefault;
+    try
+    {
+      PowerSystemComputeData.PowerRangePylonDefault = 20f;
+      PowerSystemComputeData.PowerRangeDefault = 10f;
+
+      var nameToHash = (Dictionary<string, int>)typeof(PowerSystemClusterManager)
+        .GetField("_powerNameToHash", BindingFlags.Static | BindingFlags.NonPublic)!
+        .GetValue(null)!;
+
+      var storage = CreateZdo(PrefabNameHashes.Mechanism_Power_Storage_Eitr, new Vector3(0f, 0f, 0f), vehicleId: 0);
+      var pylon = CreateZdo(PrefabNameHashes.Mechanism_Power_Pylon, new Vector3(14f, 0f, 0f), vehicleId: 0);
+      var crate = CreateZdo(nameToHash[LogisticsPrefabNames.SupplyCrate], new Vector3(16f, 0f, 0f), vehicleId: 0);
+
+      var storageData = new PowerStorageData();
+      var pylonData = new PowerPylonData();
+      var crateData = new PowerConsumerData { IsDemanding = false };
+
+      RegisterDirectly(storage, storageData);
+      RegisterDirectly(pylon, pylonData);
+      RegisterDirectly(crate, crateData);
+
+      PowerSystemClusterManager.RebuildClusters();
+
+      Assert.That(PowerSystemClusterManager.Networks, Has.Count.EqualTo(1));
+      var networkId = PowerSystemClusterManager.Networks.Single().Key;
+      Assert.That(crateData.NetworkId, Is.EqualTo(networkId));
+      Assert.That(storageData.NetworkId, Is.EqualTo(networkId));
+      Assert.That(PowerSystemClusterManager.TryBuildPowerNetworkSimData(networkId, out var simData), Is.True);
+      Assert.That(simData.Storages, Has.Count.EqualTo(1));
+      Assert.That(simData.Consumers, Has.Count.EqualTo(1));
+    }
+    finally
+    {
+      PowerSystemComputeData.PowerRangePylonDefault = prevPylonRange;
+      PowerSystemComputeData.PowerRangeDefault = prevMechRange;
+    }
+  }
 }

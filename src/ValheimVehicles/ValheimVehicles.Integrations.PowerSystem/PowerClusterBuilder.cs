@@ -41,6 +41,21 @@ namespace ValheimVehicles.Integrations.PowerSystem
       Func<T, int> getVehicleId,
       float maxJoinSqr)
     {
+      var range = maxJoinSqr > 0f ? Mathf.Sqrt(maxJoinSqr) : 0f;
+      return BuildClusters(nodes, getPosition, getVehicleId, _ => range);
+    }
+
+    /// <summary>
+    /// Partitions <paramref name="nodes"/> into connected power clusters using BFS,
+    /// where two nodes join if they share a non-zero vehicle ID or are within
+    /// <c>max(rangeA, rangeB)</c> of each other.
+    /// </summary>
+    public static List<List<T>> BuildClusters<T>(
+      IReadOnlyList<T> nodes,
+      Func<T, Vector3> getPosition,
+      Func<T, int> getVehicleId,
+      Func<T, float> getJoinRange)
+    {
       var clusters = new List<List<T>>();
       if (nodes == null || nodes.Count == 0)
       {
@@ -50,10 +65,13 @@ namespace ValheimVehicles.Integrations.PowerSystem
       var count = nodes.Count;
       var positions = new Vector3[count];
       var vehicleIds = new int[count];
+      var joinRanges = new float[count];
       for (var i = 0; i < count; i++)
       {
         positions[i] = getPosition(nodes[i]);
         vehicleIds[i] = getVehicleId(nodes[i]);
+        var r = getJoinRange(nodes[i]);
+        joinRanges[i] = r > 0f && !float.IsNaN(r) && !float.IsInfinity(r) ? r : 0f;
       }
 
       var visited = new bool[count];
@@ -74,12 +92,15 @@ namespace ValheimVehicles.Integrations.PowerSystem
 
           var currentPos = positions[currentIdx];
           var currentVehicleId = vehicleIds[currentIdx];
+          var currentRange = joinRanges[currentIdx];
 
           for (var otherIdx = 0; otherIdx < count; otherIdx++)
           {
             if (visited[otherIdx]) continue;
 
-            if (ShouldJoinCluster(currentPos, currentVehicleId, positions[otherIdx], vehicleIds[otherIdx], maxJoinSqr))
+            var effectiveRange = currentRange >= joinRanges[otherIdx] ? currentRange : joinRanges[otherIdx];
+            var effectiveMaxJoinSqr = effectiveRange * effectiveRange;
+            if (ShouldJoinCluster(currentPos, currentVehicleId, positions[otherIdx], vehicleIds[otherIdx], effectiveMaxJoinSqr))
             {
               visited[otherIdx] = true;
               pending.Enqueue(otherIdx);

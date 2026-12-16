@@ -141,6 +141,21 @@ namespace ValheimVehicles.Integrations
 
     // --- Cluster/network rebuilds and logging ---
 
+    public static float GetNodeJoinRange(ZDO? zdo)
+    {
+      if (zdo == null) return MaxJoinDistance;
+      if (zdo.GetPrefab() == PrefabNameHashes.Mechanism_Power_Pylon)
+      {
+        return PowerSystemComputeData.PowerRangePylonDefault > 0f
+          ? PowerSystemComputeData.PowerRangePylonDefault
+          : MaxJoinDistance;
+      }
+
+      return PowerSystemComputeData.PowerRangeDefault > 0f
+        ? PowerSystemComputeData.PowerRangeDefault
+        : MaxJoinDistance;
+    }
+
     public static void RebuildClusters()
     {
       _networks.Clear();
@@ -151,16 +166,20 @@ namespace ValheimVehicles.Integrations
         zdos,
         zdo => zdo.GetPosition(),
         GetVehicleId,
-        MaxJoinSqr);
+        GetNodeJoinRange);
 
       foreach (var cluster in clusters)
       {
         var networkId = Guid.NewGuid().ToString();
 
-        // Assign the chosen network ID to every ZDO in the cluster
+        // Assign the chosen network ID to every ZDO in the cluster and sync in-memory data
         foreach (var zdo in cluster)
         {
           SetZdoString(zdo, VehicleZdoVars.PowerSystem_NetworkId, networkId);
+          if (PowerSystemRegistry.TryGetData<PowerSystemComputeData>(zdo, out var computeData) && computeData != null)
+          {
+            computeData.NetworkId = networkId;
+          }
         }
 
         // Register the cluster
@@ -254,7 +273,11 @@ namespace ValheimVehicles.Integrations
           if (PowerSystemRegistry.TryGetData<PowerStorageData>(zdo, out var storage))
             simData.Storages.Add(storage);
         }
-        else if (prefab == PrefabNameHashes.Mechanism_Power_Consumer_Swivel || prefab == PrefabNameHashes.Mechanism_Power_Consumer_LandVehicle)
+        else if (prefab == PrefabNameHashes.Mechanism_Power_Consumer_Swivel ||
+                 prefab == PrefabNameHashes.Mechanism_Power_Consumer_LandVehicle ||
+                 prefab == LogisticsSupplyHash ||
+                 prefab == LogisticsDemandHash ||
+                 prefab == LogisticsBufferHash)
         {
           if (PowerSystemRegistry.TryGetData<PowerConsumerData>(zdo, out var consumer))
             simData.Consumers.Add(consumer);
