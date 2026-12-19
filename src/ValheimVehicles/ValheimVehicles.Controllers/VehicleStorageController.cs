@@ -194,32 +194,30 @@
     public static void AddCustomPieceData(StoredPieceData storedPieceData, GameObject piecePrefabInstance)
     {
       var netView = piecePrefabInstance.GetComponent<ZNetView>();
-      if (!netView || netView.GetZDO() == null)
+      if (netView == null || netView.GetZDO() == null)
       {
         return;
       }
 
-      if (piecePrefabInstance.name.StartsWith(PrefabNames.Tier1CustomSailName))
+      var zdo = netView.GetZDO();
+
+      var sail = piecePrefabInstance.GetComponent<SailComponent>();
+      if (sail != null && sail.m_nview != null)
       {
-        var sail = piecePrefabInstance.GetComponent<SailComponent>();
-        if (sail != null && sail.m_nview != null)
+        var sailZdo = sail.m_nview.GetZDO();
+        if (sailZdo != null)
         {
-          var zdo = sail.m_nview.GetZDO();
-          if (zdo != null)
-          {
-            storedPieceData.SailData = StoredSailDataExtensions.GetSerializableData(zdo, sail);
-          }
+          storedPieceData.SailData = StoredSailDataExtensions.GetSerializableData(sailZdo, sail);
         }
       }
 
       var swivel = piecePrefabInstance.GetComponent<SwivelComponentBridge>();
-      if (swivel)
+      if (swivel != null)
       {
         storedPieceData.SwivelConfigData = swivel.Config.SerializeToJson();
         storedPieceData.PersistentId = swivel.GetPersistentId();
       }
-      var pieceZdo = netView.GetZDO();
-      var swivelParentId = pieceZdo.GetInt(VehicleZdoVars.SwivelParentId);
+      var swivelParentId = zdo.GetInt(VehicleZdoVars.SwivelParentId);
       if (swivelParentId != 0)
       {
         storedPieceData.PrefabSwivelParentId = swivelParentId;
@@ -228,10 +226,10 @@
       var ropeAnchor = piecePrefabInstance.GetComponent<RopeAnchorComponent>();
       if (ropeAnchor != null)
       {
-        storedPieceData.RopeData = StoredRopeDataExtensions.FromTargets(ropeAnchor.GetRopeTargets());
+        storedPieceData.RopeData = StoredRopeDataSerializer.FromTargets(ropeAnchor.GetSerializedRopeTargets());
       }
 
-      if (!storedPieceData.PersistentId.HasValue && ZdoWatchController.GetPersistentID(pieceZdo, out var persistentId))
+      if (!storedPieceData.PersistentId.HasValue && ZdoWatchController.GetPersistentID(zdo, out var persistentId))
       {
         storedPieceData.PersistentId = persistentId;
       }
@@ -239,10 +237,10 @@
 
     public static void InitPieceCustomData(StoredPieceData vehicleDataPiece, GameObject piecePrefabInstance)
     {
-      if (vehicleDataPiece.PrefabName.StartsWith(PrefabNames.Tier1CustomSailName))
+      if (vehicleDataPiece.SailData != null)
       {
         var sail = piecePrefabInstance.GetComponent<SailComponent>();
-        if (sail != null && vehicleDataPiece.SailData != null && sail.m_nview != null && sail.m_nview.GetZDO() != null)
+        if (sail != null && sail.m_nview != null && sail.m_nview.GetZDO() != null)
         {
           sail.ApplyLoadedSailData(vehicleDataPiece.SailData);
 
@@ -429,7 +427,7 @@
       var instantiatedSwivelPieces = new Dictionary<int, SwivelComponentBridge>();
       // old persistentId to new persistentId for remapping intra-vehicle references (e.g. ropes).
       var oldToNewPersistentIdMap = new Dictionary<int, int>();
-      var pendingRopeAnchors = new List<(RopeAnchorComponent Anchor, StoredRopeData RopeData)>();
+      var pendingRopeRestores = new List<(RopeAnchorComponent Anchor, StoredRopeData RopeData, int SelfNewPersistentId)>();
 
       foreach (var pieceWithSwivelParent in piecesWithSwivelParents)
       {
@@ -494,14 +492,14 @@
           }
 
           var netView = piecePrefabInstance.GetComponent<ZNetView>();
+          var newPersistentId = 0;
           if (netView != null)
           {
             netView.ClaimOwnership();
-
-            var zdo = netView.GetZDO();
-            if (zdo != null && vehicleDataPiece.PersistentId.HasValue && vehicleDataPiece.PersistentId.Value != 0)
+            var pieceZdo = netView.GetZDO();
+            if (pieceZdo != null && vehicleDataPiece.PersistentId.HasValue && vehicleDataPiece.PersistentId.Value != 0)
             {
-              var newPersistentId = ZdoWatchController.Instance.GetOrCreatePersistentID(zdo);
+              newPersistentId = ZdoWatchController.Instance.GetOrCreatePersistentID(pieceZdo);
               if (newPersistentId != 0)
               {
                 oldToNewPersistentIdMap[vehicleDataPiece.PersistentId.Value] = newPersistentId;
@@ -509,19 +507,17 @@
             }
           }
 
-          if (vehicleDataPiece.RopeData != null &&
-              vehicleDataPiece.RopeData.Connections != null &&
-              vehicleDataPiece.RopeData.Connections.Count > 0)
+          // all custom checks done here.
+          InitPieceCustomData(vehicleDataPiece, piecePrefabInstance);
+
+          if (vehicleDataPiece.RopeData != null)
           {
             var ropeAnchor = piecePrefabInstance.GetComponent<RopeAnchorComponent>();
             if (ropeAnchor != null)
             {
-              pendingRopeAnchors.Add((ropeAnchor, vehicleDataPiece.RopeData));
+              pendingRopeRestores.Add((ropeAnchor, vehicleDataPiece.RopeData, newPersistentId));
             }
           }
-
-          // all custom checks done here.
-          InitPieceCustomData(vehicleDataPiece, piecePrefabInstance);
 
           if (vehicleDataPiece.PrefabSwivelParentId.HasValue && swivelComponentInstance != null)
           {
@@ -545,12 +541,18 @@
         }
       }
 
-      foreach (var (ropeAnchor, ropeData) in pendingRopeAnchors)
+      for (var i = 0; i < pendingRopeRestores.Count; i++)
       {
-        var remappedTargets = StoredRopeDataExtensions.RemapTargets(ropeData, oldToNewPersistentIdMap);
+        var (anchor, ropeData, selfNewPersistentId) = pendingRopeRestores[i];
+        if (anchor == null) continue;
+
+        var remappedTargets = StoredRopeDataSerializer.RemapConnections(
+          ropeData,
+          oldToNewPersistentIdMap,
+          selfNewPersistentId);
         if (remappedTargets.Count > 0)
         {
-          ropeAnchor.ApplyLoadedRopes(remappedTargets);
+          anchor.ApplySerializedRopes(remappedTargets);
         }
       }
 

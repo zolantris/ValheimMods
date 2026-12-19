@@ -15,7 +15,7 @@ public class StoredRopeConnection
 
 /// <summary>
 /// Serializable rope anchor data for vehicle save/load.
-/// Must be serializable data only. No Game references or Unity APIs.
+/// Must remain pure data with no Unity engine or game object references.
 /// </summary>
 [Serializable]
 public class StoredRopeData
