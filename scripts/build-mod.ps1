@@ -29,6 +29,10 @@ if ($Prod -or $Production) {
     $Configuration = "Release"
 }
 
+if (-not $SkipCompile -and (-not $NoArchive -or $Configuration -ieq "Release")) {
+    Assert-ModRequiredAssetBundles -ModInfo $mod -RepoRoot $repoRoot
+}
+
 # Resolve / bump version
 $effVersion = if (-not [string]::IsNullOrWhiteSpace($Version)) { $Version.Trim() } else { $mod.Version }
 $effChannel = if (-not [string]::IsNullOrWhiteSpace($Channel)) { $Channel.Trim() } else { $mod.Channel }

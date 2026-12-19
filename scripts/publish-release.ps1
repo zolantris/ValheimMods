@@ -106,6 +106,10 @@ try {
         exit 1
     }
 
+    if (-not $SkipBuild -and -not $SkipCompile) {
+        Assert-ModRequiredAssetBundles -ModInfo $mod -RepoRoot $repoRoot
+    }
+
     # Bump version files before changelog + build if -Bump or explicit -Version/-Channel changed it
     $versionChanged = ($baseVer -ne $mod.Version) -or ($effChannel -ne $mod.Channel)
     if ($versionChanged) {
