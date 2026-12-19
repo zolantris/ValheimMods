@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Jotunn;
 using TMPro;
 using UnityEngine;
@@ -12,6 +13,7 @@ namespace ValheimVehicles.Prefabs;
 /// <summary>
 /// Loads all ValheimVehicles assets. All assets are strings with their type. `.material` or `.shader` or `.prefab` are optional
 /// </summary>
+[ExcludeFromCodeCoverage]
 public class LoadValheimVehicleAssets : ILoadAssets
 {
   // CustomSail
@@ -25,6 +27,10 @@ public class LoadValheimVehicleAssets : ILoadAssets
   public static GameObject VehicleHammer = null!;
 
   public static Material TransparentDepthMaskMaterial = null!;
+  public static Material? UnderwaterShellMaterial;
+  public static Material? WaterMaskDepthRestoreMaterial;
+  public static Material? UnderwaterCameraEffectMaterial;
+  public static Material? WaterUndersideMaterial;
   public static Material WaterHeightMaterial = null!;
   public static Material GlassNautilusNoTint = null!;
 
@@ -32,6 +38,7 @@ public class LoadValheimVehicleAssets : ILoadAssets
 
   // mechanisms/energy
   public static GameObject Mechanism_Swivel = null!;
+
   // public static GameObject Mechanism_PowerSource_Coal = null!;
   public static GameObject Mechanism_Power_Source_Eitr = null!;
   public static GameObject Mechanism_Power_Storage_Eitr = null!;
@@ -55,8 +62,22 @@ public class LoadValheimVehicleAssets : ILoadAssets
   public static GameObject ShipNautilus = null!;
 
   public static GameObject VehicleLand = null!;
+  public static GameObject VehicleRail = null!;
   public static GameObject WheelSingle = null!;
   public static GameObject TankTreadsSingle = null!;
+  public static GameObject? RailThrusterLeft;
+  public static GameObject? RailThrusterRight;
+  public static GameObject? HullFloor4X4IronAsset;
+  public static GameObject? PylonTower;
+  public static GameObject? VehicleStation;
+  public static GameObject? RailVehicleControls;
+
+  // Eitr storage network prefabs & transfer beam VFX
+  public static GameObject? StorageSupply;
+  public static GameObject? StorageDemand;
+  public static GameObject? StorageBuffer;
+  public static GameObject? StorageCollector;
+  public static Material? EitrTransferBeamMaterial;
 
   // slabs (act as hulls too)
   public static GameObject ShipHullSlab2X2WoodAsset = null!;
@@ -84,6 +105,8 @@ public class LoadValheimVehicleAssets : ILoadAssets
 
   // vehicles
   public static GameObject SteeringWheel = null!;
+  public static GameObject PlayerHarness = null!;
+  public static GameObject HarnessMechanism = null!;
   public static GameObject VehicleShipAsset = null!;
   public static GameObject VehiclePiecesAsset = null!;
   public static GameObject Mechanism_Switch = null!;
@@ -167,12 +190,14 @@ public class LoadValheimVehicleAssets : ILoadAssets
   public static GameObject GetShipHullRibProwSpecialVariant(string materialVariant,
     PrefabNames.PrefabSizeVariant sizeVariant, PrefabNames.DirectionVariant? directionVariant, string prefabVariant)
   {
-    var assetName = GetShipProwRibSpecialVariantAssetName(materialVariant, sizeVariant, directionVariant, prefabVariant);
+    var assetName =
+      GetShipProwRibSpecialVariantAssetName(materialVariant, sizeVariant, directionVariant, prefabVariant);
     var assetNameToLoad = $"{assetName}.prefab";
     return _bundle.LoadAsset<GameObject>(assetNameToLoad);
   }
 
-  public static GameObject GetShipHullRibCorner(string hullMaterial, PrefabNames.DirectionVariant? directionVariant, PrefabNames.PrefabSizeVariant sizeVariant)
+  public static GameObject GetShipHullRibCorner(string hullMaterial, PrefabNames.DirectionVariant? directionVariant,
+    PrefabNames.PrefabSizeVariant sizeVariant)
   {
     var assetString = GetShipHullRibCornerAssetName(hullMaterial, directionVariant, sizeVariant);
     var assetNameToLoad = $"{assetString}.prefab";
@@ -199,7 +224,8 @@ public class LoadValheimVehicleAssets : ILoadAssets
     return _bundle.LoadAsset<GameObject>(assetNameToLoad);
   }
 
-  public static string GetShipHullRibCornerAssetName(string materialVariant, PrefabNames.DirectionVariant? directionVariant, PrefabNames.PrefabSizeVariant sizeVariant)
+  public static string GetShipHullRibCornerAssetName(string materialVariant,
+    PrefabNames.DirectionVariant? directionVariant, PrefabNames.PrefabSizeVariant sizeVariant)
   {
     var sizeVariantName = PrefabNames.GetPrefabSizeVariantName(sizeVariant);
     const string baseName = "hull_rib_corner";
@@ -265,11 +291,48 @@ public class LoadValheimVehicleAssets : ILoadAssets
     TransparentDepthMaskMaterial =
       assetBundle.LoadAsset<Material>("TransparentDepthMask.mat");
 
+    UnderwaterShellMaterial =
+      assetBundle.LoadAsset<Material>("UnderwaterShellMaterial.mat");
+    if (UnderwaterShellMaterial == null)
+    {
+      var shellShader = assetBundle.LoadAsset<Shader>("UnderwaterShell.shader");
+      if (shellShader != null) UnderwaterShellMaterial = new Material(shellShader);
+    }
+
+    if (UnderwaterShellMaterial != null) UnderwaterShellMaterial.enableInstancing = true;
+
+    var depthRestoreShader = assetBundle.LoadAsset<Shader>("WaterMaskDepthRestore.shader");
+    if (depthRestoreShader != null)
+    {
+      WaterMaskDepthRestoreMaterial = new Material(depthRestoreShader);
+    }
+
+    var cameraEffectShader = assetBundle.LoadAsset<Shader>("UnderwaterCameraEffect.shader");
+    if (cameraEffectShader != null)
+    {
+      UnderwaterCameraEffectMaterial = new Material(cameraEffectShader);
+    }
+
+    EitrTransferBeamMaterial =
+      assetBundle.LoadAsset<Material>("M_EitrTransferBeam.mat");
+    if (EitrTransferBeamMaterial == null)
+    {
+      var beamShader = assetBundle.LoadAsset<Shader>("S_EitrTransferBeam.shader");
+      if (beamShader != null) EitrTransferBeamMaterial = new Material(beamShader);
+    }
+
+    StorageSupply = assetBundle.LoadAsset<GameObject>("storage-supply.prefab");
+    StorageDemand = assetBundle.LoadAsset<GameObject>("storage-demand.prefab");
+    StorageBuffer = assetBundle.LoadAsset<GameObject>("storage-buffer.prefab");
+    StorageCollector = assetBundle.LoadAsset<GameObject>("storage-collector.prefab");
+
     CustomSail = assetBundle.LoadAsset<GameObject>("custom_sail.prefab");
 
     ShipNautilus = assetBundle.LoadAsset<GameObject>("nautilus.prefab");
 
     SteeringWheel = assetBundle.LoadAsset<GameObject>("steering_wheel.prefab");
+    PlayerHarness = assetBundle.LoadAsset<GameObject>("player_harness.prefab");
+    HarnessMechanism = assetBundle.LoadAsset<GameObject>("harness_mechanism.prefab");
     ShipKeelAsset = assetBundle.LoadAsset<GameObject>("keel");
     VehicleShipAsset =
       assetBundle.LoadAsset<GameObject>("vehicle_ship.prefab");
@@ -376,6 +439,29 @@ public class LoadValheimVehicleAssets : ILoadAssets
     VehicleLand =
       assetBundle.LoadAsset<GameObject>(
         $"vehicle_land.prefab");
+    VehicleRail =
+      assetBundle.LoadAsset<GameObject>(
+        $"vehicle_rail.prefab");
+    RailThrusterLeft =
+      assetBundle.LoadAsset<GameObject>("RailThrusterLeft.prefab") ??
+      assetBundle.LoadAsset<GameObject>("RailThrusterLeft");
+    RailThrusterRight =
+      assetBundle.LoadAsset<GameObject>("RailThrusterRight.prefab") ??
+      assetBundle.LoadAsset<GameObject>("RailThrusterRight");
+    HullFloor4X4IronAsset =
+      assetBundle.LoadAsset<GameObject>("hull_floor_4x4_iron.prefab") ??
+      assetBundle.LoadAsset<GameObject>("hull_floor_4x4_iron");
+    PylonTower =
+      assetBundle.LoadAsset<GameObject>("rail_relay_spire.prefab") ??
+      assetBundle.LoadAsset<GameObject>("rail_relay_spire") ??
+      assetBundle.LoadAsset<GameObject>("pylon_tower.prefab") ??
+      assetBundle.LoadAsset<GameObject>("pylon_tower");
+    VehicleStation =
+      assetBundle.LoadAsset<GameObject>("vehicle_station.prefab") ??
+      assetBundle.LoadAsset<GameObject>("vehicle_station");
+    RailVehicleControls =
+      assetBundle.LoadAsset<GameObject>("rail_vehicle_controls.prefab") ??
+      assetBundle.LoadAsset<GameObject>("rail_vehicle_controls");
 
     LiberationSansFontAsset = assetBundle.LoadAsset<TMP_FontAsset>("LiberationSans SDF.asset");
 
@@ -405,9 +491,40 @@ public class LoadValheimVehicleAssets : ILoadAssets
     // for hit effect with solid cannonball.
     Cannonball.ImpactSoundOverride = assetBundle.LoadAsset<AudioClip>("impact-hit-sound-fx.mp3");
 
-    PowerPylon.LightningMaterial = LightningMaterial;
     MovingTreadComponent.fallbackTreadPrefab = TankTreadsSingle;
 
     ClassValidator.ValidateRequiredNonNullFields<LoadValheimVehicleAssets>();
+  }
+
+  public void InitShaders(AssetBundle? shaderBundle)
+  {
+    if (shaderBundle == null) return;
+
+    var shellShader = shaderBundle.LoadAsset<Shader>("UnderwaterShell.shader");
+    if (shellShader != null)
+    {
+      UnderwaterShellMaterial = new Material(shellShader)
+      {
+        enableInstancing = true
+      };
+    }
+
+    var depthRestoreShader = shaderBundle.LoadAsset<Shader>("WaterMaskDepthRestore.shader");
+    if (depthRestoreShader != null)
+    {
+      WaterMaskDepthRestoreMaterial = new Material(depthRestoreShader);
+    }
+
+    var cameraEffectShader = shaderBundle.LoadAsset<Shader>("UnderwaterCameraEffect.shader");
+    if (cameraEffectShader != null)
+    {
+      UnderwaterCameraEffectMaterial = new Material(cameraEffectShader);
+    }
+
+    var waterUndersideShader = shaderBundle.LoadAsset<Shader>("WaterUnderside.shader");
+    if (waterUndersideShader != null)
+    {
+      WaterUndersideMaterial = new Material(waterUndersideShader);
+    }
   }
 }

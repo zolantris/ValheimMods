@@ -1,13 +1,25 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
+using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.ConsoleCommands;
+using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
 using Zolantris.Shared;
+
 namespace ValheimVehicles.Components;
 
+[ExcludeFromCodeCoverage]
 public class VehicleHammerInputListener : MonoBehaviour
 {
-  private bool _lastMiddleMouseDown = false;
+  private const float WaterMeshRaycastDistance = 30f;
+
+  private string? _cachedGamepadBindingRaw;
+  private VehicleHammerHotkeyCore.ParsedGamepadShortcut? _cachedGamepadShortcut;
+  private bool _lastHoldingHammer = false;
+  private string? _lastSelectedPieceName = null;
+  private bool _lastWaterMeshEditVisible = false;
+  private bool _waterMaskPeekHidden = false;
 
   private void Update()
   {
@@ -16,25 +28,277 @@ public class VehicleHammerInputListener : MonoBehaviour
     if (player == null)
       return;
 
-    if (!IsHoldingCustomHammer(player))
+    var isHoldingHammer = IsHoldingCustomHammer(player);
+    var inPlaceMode = isHoldingHammer && player.InPlaceMode();
+    var selectedPiece = inPlaceMode && player.m_buildPieces != null
+      ? player.m_buildPieces.GetSelectedPiece()
+      : null;
+    var selectedPieceName = selectedPiece != null ? selectedPiece.gameObject.name : null;
+    var isRemovePiece = selectedPiece != null && selectedPiece.m_removePiece;
+
+    UpdateWaterMeshEditModeVisibility(isHoldingHammer, inPlaceMode, selectedPieceName, isRemovePiece);
+
+    if (!isHoldingHammer)
       return;
 
-    var middleMouseDown = ZInput.GetMouseButton(2); // Middle mouse (button index 2)
-    var middleMousePressed = !_lastMiddleMouseDown && middleMouseDown;
-
-    if (middleMousePressed)
+    if (ShouldTriggerGuiHotkey())
     {
-      LoggerProvider.LogDev("[HammerInputListener] Middle mouse pressed while holding hammer");
+      LoggerProvider.LogDev("[HammerInputListener] Vehicle GUI hotkey pressed while holding hammer");
       OnVehicleHammerSecondaryInput();
     }
 
-    _lastMiddleMouseDown = middleMouseDown;
+    // Vanilla hover/interact is disabled while in place mode, so handle Use here. Outside place mode, still accept when points exist.
+    var hasWaterPoints = CustomMeshCreatorComponent.GetActivePointCount(
+      CustomMeshCreatorComponent.MeshCreatorTypeEnum.WaterMask) > 0;
+    if ((inPlaceMode && CustomMeshCreatorCore.IsWaterMeshRelatedPiece(selectedPieceName)) ||
+        hasWaterPoints)
+    {
+      HandleWaterMeshAcceptInput();
+    }
+
+    if (inPlaceMode &&
+        !IsUiBlockingInput() &&
+        !string.IsNullOrEmpty(selectedPieceName) &&
+        selectedPieceName!.StartsWith(PrefabNames.ShipWaterMaskEraser, StringComparison.Ordinal) &&
+        (ZInput.GetButtonDown("Remove") || Input.GetMouseButtonDown(2)))
+    {
+      var targetMask = RaycastLookedAtWaterMesh();
+      if (targetMask != null)
+      {
+        targetMask.DeleteWaterMask(out _);
+      }
+    }
   }
 
-  private static bool IsHoldingCustomHammer(Player player)
+  /// <summary>
+  /// Returns persistent Hoverable-style reticle text when holding the Vehicle Hammer with
+  /// the water mask creator selected or active water mask points placed.
+  /// </summary>
+  public static string? GetWaterMeshReticleHoverText(Player? player)
   {
-    var item = player.GetCurrentWeapon();
-    return item != null && item.m_shared.m_name.StartsWith(PrefabNames.VehicleHammer);
+    if (player == null || !IsHoldingCustomHammer(player)) return null;
+
+    var inPlaceMode = player.InPlaceMode();
+    var selectedPiece = inPlaceMode && player.m_buildPieces != null
+      ? player.m_buildPieces.GetSelectedPiece()
+      : null;
+    var selectedPieceName = selectedPiece != null ? selectedPiece.gameObject.name : null;
+
+    var type = CustomMeshCreatorComponent.MeshCreatorTypeEnum.WaterMask;
+    var count = CustomMeshCreatorComponent.GetActivePointCount(type);
+    var isPointCreatorSelected = inPlaceMode && CustomMeshCreatorCore.IsWaterMaskPointCreatorPiece(selectedPieceName);
+
+    if (!isPointCreatorSelected && count <= 0)
+    {
+      return null;
+    }
+
+    var required = CustomMeshCreatorCore.GetRequiredPointCount(type);
+    var key = Localization.instance != null
+      ? Localization.instance.Localize("[<color=yellow><b>$KEY_Use</b></color>]")
+      : "[E]";
+    var isTargetingExistingMask = count >= required && RaycastLookedAtWaterMesh() != null;
+
+    return WaterZoneEditModeCore.FormatWaterMeshHoverPrompt(
+      count,
+      required,
+      key,
+      isTargetingExistingMask);
+  }
+
+  private void UpdateWaterMeshEditModeVisibility(
+    bool isHoldingHammer,
+    bool inPlaceMode,
+    string? selectedPieceName,
+    bool isRemovePiece)
+  {
+    var shouldShow = CustomMeshCreatorCore.ShouldShowWaterMeshes(
+      isHoldingHammer,
+      inPlaceMode,
+      selectedPieceName,
+      isRemovePiece);
+
+    var hammerUnequipped = _lastHoldingHammer && !isHoldingHammer;
+    var recipeChanged = !string.Equals(_lastSelectedPieceName, selectedPieceName, StringComparison.Ordinal);
+
+    if (shouldShow && Input.GetKeyDown(KeyCode.LeftAlt))
+    {
+      _waterMaskPeekHidden = !_waterMaskPeekHidden;
+    }
+
+    if (!shouldShow || hammerUnequipped || recipeChanged)
+    {
+      _waterMaskPeekHidden = false;
+    }
+
+    var shouldShowOverlays = shouldShow && !_waterMaskPeekHidden;
+
+    if (shouldShowOverlays)
+    {
+      if (!_lastWaterMeshEditVisible || !CreativeModeColliderComponent.IsEditMode)
+      {
+        VehicleCommands.SetColliderEditMode(true, isManual: false);
+      }
+      _lastWaterMeshEditVisible = true;
+    }
+    else if (_lastWaterMeshEditVisible || hammerUnequipped || (isHoldingHammer && recipeChanged))
+    {
+      var effectiveEditMode = WaterZoneEditModeCore.ResolveEffectiveEditMode(
+        CreativeModeColliderComponent.IsManualEditMode,
+        false);
+      if (CreativeModeColliderComponent.IsEditMode != effectiveEditMode)
+      {
+        VehicleCommands.SetColliderEditMode(effectiveEditMode, isManual: false);
+      }
+      _lastWaterMeshEditVisible = false;
+    }
+
+    _lastHoldingHammer = isHoldingHammer;
+    _lastSelectedPieceName = selectedPieceName;
+  }
+
+  private static void HandleWaterMeshAcceptInput()
+  {
+    if (IsUiBlockingInput()) return;
+
+    if (!ZInput.GetButtonDown("Use") && !ZInput.GetButtonDown("JoyUse")) return;
+    LoggerProvider.LogDev("[HammerInputListener] Use pressed for water mesh");
+
+
+    var runHeld = ZInput.GetButton("Run") ||
+                  ZInput.GetButton("JoyRun") ||
+                  Input.GetKey(KeyCode.LeftShift) ||
+                  Input.GetKey(KeyCode.RightShift);
+    if (runHeld)
+    {
+      CustomMeshCreatorComponent.DestroyAll(
+        CustomMeshCreatorComponent.MeshCreatorTypeEnum.WaterMask);
+      if (Player.m_localPlayer != null)
+      {
+        Player.m_localPlayer.Message(MessageHud.MessageType.Center, "Deleted all water mask points");
+      }
+      return;
+    }
+
+    var targetWaterZone = RaycastLookedAtWaterMesh();
+    CustomMeshCreatorComponent.TryAcceptWaterMesh(targetWaterZone);
+  }
+
+  private static bool IsUiBlockingInput()
+  {
+    if (Console.IsVisible() || Menu.IsVisible() || InventoryGui.IsVisible())
+      return true;
+    if (Chat.instance != null && Chat.instance.HasFocus())
+      return true;
+    return false;
+  }
+
+  private static WaterZoneController? RaycastLookedAtWaterMesh()
+  {
+    if (GameCamera.instance == null) return null;
+    var camTransform = GameCamera.instance.transform;
+    var layerMask = 1 << LayerHelpers.PieceNonSolidLayer;
+
+    if (Physics.Raycast(
+          camTransform.position,
+          camTransform.forward,
+          out var hit,
+          WaterMeshRaycastDistance,
+          layerMask,
+          QueryTriggerInteraction.Collide))
+    {
+      if (hit.collider != null)
+      {
+        var hitZone = hit.collider.GetComponentInParent<WaterZoneController>();
+        if (hitZone != null) return hitZone;
+      }
+    }
+
+    // Fallback to mathematical bounds ray-intersection so middle-click / Use works even when
+    // _editOverlayCollider is disabled during placement.
+    var ray = new Ray(camTransform.position, camTransform.forward);
+    WaterZoneController? closestZone = null;
+    var closestDist = WaterMeshRaycastDistance;
+    foreach (var zone in WaterZoneController.Instances.Values)
+    {
+      if (zone == null) continue;
+      var bounds = zone.collider != null
+        ? zone.collider.bounds
+        : new Bounds(zone.GetWorldCenter(), zone.transform.lossyScale);
+      if (bounds.IntersectRay(ray, out var dist) && dist >= 0f && dist < closestDist)
+      {
+        closestDist = dist;
+        closestZone = zone;
+      }
+    }
+
+    return closestZone;
+  }
+
+  public static void OnHammerEquipped(Player player)
+  {
+    if (player == null || player != Player.m_localPlayer) return;
+    var listener = player.GetComponent<VehicleHammerInputListener>();
+    if (listener == null)
+    {
+      listener = player.gameObject.AddComponent<VehicleHammerInputListener>();
+    }
+
+    listener.enabled = true;
+  }
+
+  public static void OnHammerUnequipped(Player player)
+  {
+    if (player == null || player != Player.m_localPlayer) return;
+    var listener = player.GetComponent<VehicleHammerInputListener>();
+    if (listener == null) return;
+
+    listener.UpdateWaterMeshEditModeVisibility(false, false, null, false);
+  }
+
+  private bool ShouldTriggerGuiHotkey()
+  {
+    var keyboardShortcut = InputsConfig.VehicleHammerGuiShortcut != null
+      ? InputsConfig.VehicleHammerGuiShortcut.Value
+      : InputsConfig.DefaultVehicleHammerGuiShortcut;
+
+    var gamepadBindingRaw = InputsConfig.VehicleHammerGuiGamepadShortcut != null
+      ? InputsConfig.VehicleHammerGuiGamepadShortcut.Value
+      : InputsConfig.DefaultVehicleHammerGuiGamepadShortcut;
+
+    if (!string.Equals(_cachedGamepadBindingRaw, gamepadBindingRaw, StringComparison.Ordinal))
+    {
+      _cachedGamepadBindingRaw = gamepadBindingRaw;
+      _cachedGamepadShortcut = VehicleHammerHotkeyCore.ParseGamepadShortcut(gamepadBindingRaw);
+    }
+
+    return VehicleHammerHotkeyCore.ShouldTriggerVehicleHammerGui(
+      IsUiBlockingInput(),
+      ZInput.IsGamepadActive(),
+      keyboardShortcut.MainKey,
+      keyboardShortcut.Modifiers,
+      _cachedGamepadShortcut,
+      static k => ZInput.GetKeyDown(k),
+      static k => ZInput.GetKey(k),
+      static b => ZInput.GetButtonDown(b),
+      static b => ZInput.GetButton(b));
+  }
+
+  public static bool IsHoldingCustomHammer(Player player)
+  {
+    if (player == null) return false;
+    var rightItem = player.GetRightItem();
+    if (IsCustomHammerItem(rightItem)) return true;
+
+    var currentWeapon = player.GetCurrentWeapon();
+    return IsCustomHammerItem(currentWeapon);
+  }
+
+  public static bool IsCustomHammerItem(ItemDrop.ItemData? item)
+  {
+    if (item == null || item.m_shared == null) return false;
+    var dropPrefabName = item.m_dropPrefab != null ? item.m_dropPrefab.name : null;
+    return WaterZoneEditModeCore.IsVehicleHammerItem(item.m_shared.m_name, dropPrefabName);
   }
 
   private static void OnVehicleHammerSecondaryInput()

@@ -447,4 +447,85 @@ public class PowerSystemDataTests
   }
 
   #endregion
+
+  #region PowerConduitPlateZoneAndDrain
+
+  [Test]
+  public void PowerConduitPlate_IsLocalPointInBox_DetectsInsideBoundaryMarginAndOutside()
+  {
+    var center = new UnityEngine.Vector3(0f, 0.5f, 0f);
+    var size = new UnityEngine.Vector3(2f, 1f, 2f);
+
+    Assert.That(PowerConduitData.IsLocalPointInBox(new UnityEngine.Vector3(0f, 0.5f, 0f), center, size), Is.True);
+    Assert.That(PowerConduitData.IsLocalPointInBox(new UnityEngine.Vector3(1f, 1f, -1f), center, size), Is.True);
+    Assert.That(PowerConduitData.IsLocalPointInBox(new UnityEngine.Vector3(1.2f, 0.5f, 0f), center, size, margin: 0f), Is.False);
+    Assert.That(PowerConduitData.IsLocalPointInBox(new UnityEngine.Vector3(1.2f, 0.5f, 0f), center, size, margin: 0.35f), Is.True);
+    Assert.That(PowerConduitData.IsLocalPointInBox(new UnityEngine.Vector3(0f, 1.5f, 0f), center, size, margin: 0.35f), Is.False);
+    Assert.That(PowerConduitData.IsLocalPointInBox(new UnityEngine.Vector3(0f, 0.5f, -1.5f), center, size, margin: 0.35f), Is.False);
+  }
+
+  [Test]
+  public void ConduitData_TryGetNeededEitr_ScalesEnergyWhenPlayerHasPartialEitr()
+  {
+    var conduit = new PowerConduitData { Mode = PowerConduitMode.Drain };
+
+    var ok = conduit.TryGetNeededEitr(remainingEnergy: 10f, eitrRegenAvailable: 5f, out var deltaEitr, out var deltaEnergy);
+    Assert.That(ok, Is.True);
+    Assert.That(deltaEitr, Is.EqualTo(5f).Within(0.001f));
+    Assert.That(deltaEnergy, Is.EqualTo(0.5f).Within(0.001f));
+
+    // When remainingEnergy is smaller than the proportional energy produced, clamp both.
+    var okClamped = conduit.TryGetNeededEitr(remainingEnergy: 0.2f, eitrRegenAvailable: 5f, out var clampedEitr, out var clampedEnergy);
+    Assert.That(okClamped, Is.True);
+    Assert.That(clampedEitr, Is.EqualTo(2f).Within(0.001f));
+    Assert.That(clampedEnergy, Is.EqualTo(0.2f).Within(0.001f));
+  }
+
+  [Test]
+  public void ConduitData_AddOrUpdateAndSanitize_PreservesMultipleValidPlayers()
+  {
+    var conduit = new PowerConduitData { Mode = PowerConduitMode.Drain };
+    conduit.AddOrUpdate(1001L, 50f, 100f);
+    conduit.AddOrUpdate(1002L, 80f, 100f);
+
+    Assert.That(conduit.PlayerPeerToData.Count, Is.EqualTo(2));
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(1001L), Is.True);
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(1002L), Is.True);
+
+    // Invalid entries (key 0 or null value) are pruned while valid players remain.
+    conduit.PlayerPeerToData[0L] = new PowerConduitData.PlayerEitrData(0L, 10f, 100f, conduit);
+    conduit.PlayerPeerToData[9999L] = null!;
+    conduit.SanitizePlayerDataDictionary();
+
+    Assert.That(conduit.PlayerPeerToData.Count, Is.EqualTo(2));
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(0L), Is.False);
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(9999L), Is.False);
+  }
+
+  [Test]
+  public void ConduitData_TryRemoveEitrFromPlayers_DeductsEitrAndInvokesCallbackWithPeerId()
+  {
+    var conduit = new PowerConduitData { Mode = PowerConduitMode.Drain };
+    long callbackPeerId = 0;
+    float callbackAmount = 0f;
+
+    var playerData = new PowerConduitData.PlayerEitrData(4242L, 50f, 100f, conduit)
+    {
+      Request_UseEitr = (peerId, amount) =>
+      {
+        callbackPeerId = peerId;
+        callbackAmount = amount;
+      }
+    };
+    conduit.PlayerPeerToData[4242L] = playerData;
+
+    var energyProduced = conduit.TryRemoveEitrFromPlayers(maxEnergyDrainable: 5f);
+
+    Assert.That(energyProduced, Is.EqualTo(1f).Within(0.001f));
+    Assert.That(callbackPeerId, Is.EqualTo(4242L));
+    Assert.That(callbackAmount, Is.EqualTo(10f).Within(0.001f));
+    Assert.That(playerData.Eitr, Is.EqualTo(40f).Within(0.001f));
+  }
+
+  #endregion
 }

@@ -1,10 +1,16 @@
+using System.Diagnostics.CodeAnalysis;
 using ValheimVehicles.Constants;
 using ValheimVehicles.Helpers;
+using ValheimVehicles.Integrations.PowerSystem;
 using ValheimVehicles.Interfaces;
+using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.PowerSystem;
+using ValheimVehicles.SharedScripts.PowerSystem.Compute;
+using ValheimVehicles.UI;
 namespace ValheimVehicles.Integrations;
 
+[ExcludeFromCodeCoverage]
 public class PowerPylonComponentIntegration : PowerPylon, Hoverable, Interactable, INetView
 {
   protected override void Awake()
@@ -25,12 +31,32 @@ public class PowerPylonComponentIntegration : PowerPylon, Hoverable, Interactabl
       {
         nv.m_zdo.SetOwner(ZDOMan.GetSessionID());
       }
+      SyncNetworkIdFromZdo();
       base.Start();
     });
   }
 
+  private void SyncNetworkIdFromZdo()
+  {
+    var zdo = m_nview != null && m_nview.IsValid() ? m_nview.GetZDO() : null;
+    if (zdo == null) return;
+
+    if (PowerSystemRegistry.TryGetData<PowerPylonData>(zdo, out var data) && data != null && !string.IsNullOrEmpty(data.NetworkId))
+    {
+      SetNetworkId(data.NetworkId);
+      return;
+    }
+
+    var netId = zdo.GetString(VehicleZdoVars.PowerSystem_NetworkId, string.Empty);
+    if (!string.IsNullOrEmpty(netId))
+    {
+      SetNetworkId(netId);
+    }
+  }
+
   public string GetHoverText()
   {
+    SyncNetworkIdFromZdo();
     var baseString = "";
 
     baseString += ModTranslations.PowerPylon_Name;
@@ -42,12 +68,17 @@ public class PowerPylonComponentIntegration : PowerPylon, Hoverable, Interactabl
       baseString += PowerNetworkController.GetNetworkPowerStatusString(NetworkId);
     }
 
+    baseString += "\n[<color=yellow><b>Hold E</b></color>] Power Settings & Debugger";
+
     return baseString;
   }
 
   public string GetHoverName()
   {
-    return $"Power Pylon (HoverName) on Network: {NetworkId}";
+    SyncNetworkIdFromZdo();
+    return string.IsNullOrEmpty(NetworkId)
+      ? ModTranslations.PowerPylon_Name
+      : $"{ModTranslations.PowerPylon_Name} (Network: {NetworkId})";
   }
 
   public float GetHoverOffset()
@@ -66,12 +97,15 @@ public class PowerPylonComponentIntegration : PowerPylon, Hoverable, Interactabl
   }
   public bool Interact(Humanoid user, bool hold, bool alt)
   {
-    if (!hold)
+    if (hold)
     {
-      PowerNetworkController.CanShowNetworkData = !PowerNetworkController.CanShowNetworkData;
+      var zdo = m_nview != null && m_nview.IsValid() ? m_nview.GetZDO() : null;
+      PowerUIEvents.RequestOpenPowerPiece(zdo, ModTranslations.PowerPylon_Name);
       return true;
     }
-    return false;
+
+    PowerNetworkController.CanShowNetworkData = !PowerNetworkController.CanShowNetworkData;
+    return true;
   }
 
   public bool UseItem(Humanoid user, ItemDrop.ItemData item)

@@ -8,9 +8,11 @@
   using Registry;
   using UnityEngine;
   using ValheimVehicles.BepInExConfig;
+  using ValheimVehicles.Constants;
   using ValheimVehicles.Controllers;
   using ValheimVehicles.Enums;
   using ValheimVehicles.Helpers;
+  using ValheimVehicles.Integrations.PowerSystem;
   using ValheimVehicles.Interfaces;
   using ValheimVehicles.Prefabs;
   using ValheimVehicles.Shared.Constants;
@@ -72,6 +74,8 @@
     public float TargetHeight => MovementController?.TargetHeight ?? 0f;
     private bool m_isLandVehicle = false;
     public bool IsLandVehicle => m_isLandVehicle;
+    private bool m_isRailVehicle = false;
+    public bool IsRailVehicle => m_isRailVehicle;
     public bool isCreative;
 
     private BoxCollider m_floatCollider;
@@ -780,6 +784,200 @@
       });
     }
 
+    public float GetLandVehicleInternalEitrCapacity()
+    {
+      return Mathf.Max(0f, PowerSystemConfig.LandVehicle_InternalEitrCapacity?.Value ?? LandVehiclePowerConfig.Default.InternalEitrCapacity);
+    }
+
+    public float GetLandVehicleInternalEitr()
+    {
+      if (m_nview == null || !m_nview.IsValid()) return 0f;
+      var zdo = m_nview.GetZDO();
+      if (zdo == null) return 0f;
+      var capacity = GetLandVehicleInternalEitrCapacity();
+      return Mathf.Clamp(zdo.GetFloat(VehicleZdoVars.PowerSystem_Energy, 0f), 0f, capacity);
+    }
+
+    public void SetLandVehicleInternalEitr(float energy)
+    {
+      if (m_nview == null || !m_nview.IsValid() || !m_nview.IsOwner()) return;
+      var zdo = m_nview.GetZDO();
+      if (zdo == null) return;
+      var capacity = GetLandVehicleInternalEitrCapacity();
+      var clamped = Mathf.Clamp(energy, 0f, capacity);
+      ValheimExtensions.SetDelta(zdo, VehicleZdoVars.PowerSystem_Energy, clamped);
+      ValheimExtensions.SetDelta(zdo, VehicleZdoVars.PowerSystem_EnergyCapacity, capacity);
+    }
+
+    public void GetOnboardPowerStorageTotals(out float totalEnergy, out float totalCapacity)
+    {
+      totalEnergy = 0f;
+      totalCapacity = 0f;
+      var vehicleId = PersistentZdoId;
+      if (vehicleId == 0) return;
+
+      var storages = PowerSystemRegistry.GetAllStorages();
+      for (var i = 0; i < storages.Count; i++)
+      {
+        var storage = storages[i];
+        var zdo = storage?.zdo;
+        if (zdo == null || !zdo.IsValid()) continue;
+        if (PersistentIdHelper.GetMBParentId(zdo) != vehicleId) continue;
+
+        var currentEnergy = Mathf.Max(0f, Mathf.Max(storage.Energy, zdo.GetFloat(VehicleZdoVars.PowerSystem_Energy, storage.Energy)));
+        totalEnergy += currentEnergy;
+        totalCapacity += Mathf.Max(0f, storage.EnergyCapacity);
+      }
+    }
+
+    public void ConsumeOnboardPowerStorageEnergy(float amount)
+    {
+      if (amount <= 0f) return;
+      var vehicleId = PersistentZdoId;
+      if (vehicleId == 0) return;
+
+      var remaining = amount;
+      var storages = PowerSystemRegistry.GetAllStorages();
+      for (var i = 0; i < storages.Count && remaining > 0.0001f; i++)
+      {
+        var storage = storages[i];
+        var zdo = storage?.zdo;
+        if (zdo == null || !zdo.IsValid()) continue;
+        if (PersistentIdHelper.GetMBParentId(zdo) != vehicleId) continue;
+
+        var currentEnergy = Mathf.Max(0f, Mathf.Max(storage.Energy, zdo.GetFloat(VehicleZdoVars.PowerSystem_Energy, storage.Energy)));
+        if (currentEnergy <= 0f) continue;
+
+        var draw = Mathf.Min(currentEnergy, remaining);
+        var newEnergy = Mathf.Max(0f, currentEnergy - draw);
+        storage.Energy = newEnergy;
+        storage.Save();
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        ValheimExtensions.SetDelta(zdo, VehicleZdoVars.PowerSystem_Energy, newEnergy);
+
+        remaining -= draw;
+      }
+    }
+
+    public float ChargeLandVehicleInternalEitrFromOnboardGenerators(float deltaTime)
+    {
+      if (!IsLandVehicle || deltaTime <= 0f) return 0f;
+      if (m_nview == null || !m_nview.IsValid() || !m_nview.IsOwner()) return 0f;
+
+      var vehicleId = PersistentZdoId;
+      if (vehicleId == 0) return 0f;
+
+      var config = PowerSystemConfig.GetLandVehiclePowerConfig();
+      var capacity = Mathf.Max(0f, config.InternalEitrCapacity);
+      var currentInternal = GetLandVehicleInternalEitr();
+      if (currentInternal >= capacity - 0.0001f) return 0f;
+
+      var totalTransferred = 0f;
+      var sources = PowerSystemRegistry.GetAllSources();
+      for (var i = 0; i < sources.Count && currentInternal < capacity - 0.0001f; i++)
+      {
+        var source = sources[i];
+        var zdo = source?.zdo;
+        if (zdo == null || !zdo.IsValid()) continue;
+        if (PersistentIdHelper.GetMBParentId(zdo) != vehicleId) continue;
+
+        source.ConsolidateFuel();
+        var missing = capacity - currentInternal;
+        var available = source.RequestAvailablePower(deltaTime, missing, true);
+        if (available <= 0f) continue;
+
+        var transferred = LandVehiclePowerModel.ChargeInternalEitr(
+          currentInternal,
+          capacity,
+          available,
+          deltaTime,
+          in config,
+          out var updatedInternal);
+
+        if (transferred <= 0f) continue;
+
+        source.CommitEnergyUsed(transferred);
+        source.SetRunning(true);
+        source.Save();
+        currentInternal = updatedInternal;
+        totalTransferred += transferred;
+      }
+
+      // Also allow onboard Drain Plates (PowerConduitMode.Drain) to charge the LandVehicle's internal Eitr buffer.
+      var conduits = PowerSystemRegistry.GetAllConduits();
+      for (var i = 0; i < conduits.Count && currentInternal < capacity - 0.0001f; i++)
+      {
+        var conduit = conduits[i];
+        if (conduit == null || conduit.Mode != PowerConduitMode.Drain) continue;
+        var zdo = conduit.zdo;
+        if (zdo == null || !zdo.IsValid()) continue;
+        if (PersistentIdHelper.GetMBParentId(zdo) != vehicleId) continue;
+
+        var missing = capacity - currentInternal;
+        var drainedEnergy = conduit.SimulateConduit(missing, deltaTime);
+        if (drainedEnergy <= 0f) continue;
+
+        currentInternal = Mathf.Min(capacity, currentInternal + drainedEnergy);
+        totalTransferred += drainedEnergy;
+      }
+
+      // Also top up the vehicle's internal Eitr buffer from onboard PowerStorage pieces so the vehicle acts as a power demand.
+      if (currentInternal < capacity - 0.0001f)
+      {
+        GetOnboardPowerStorageTotals(out var availableStorageEitr, out _);
+        if (availableStorageEitr > 0f)
+        {
+          var transferredFromStorage = LandVehiclePowerModel.ChargeInternalEitr(
+            currentInternal,
+            capacity,
+            availableStorageEitr,
+            deltaTime,
+            in config,
+            out var updatedInternal);
+
+          if (transferredFromStorage > 0f)
+          {
+            ConsumeOnboardPowerStorageEnergy(transferredFromStorage);
+            currentInternal = updatedInternal;
+            totalTransferred += transferredFromStorage;
+          }
+        }
+      }
+
+      if (totalTransferred > 0f)
+      {
+        SetLandVehicleInternalEitr(currentInternal);
+      }
+
+      return totalTransferred;
+    }
+
+    public string GetLandVehiclePowerHoverStatus()
+    {
+      var internalEitr = GetLandVehicleInternalEitr();
+      var internalCap = GetLandVehicleInternalEitrCapacity();
+      GetOnboardPowerStorageTotals(out var storageEitr, out var storageCap);
+      return LandVehiclePowerModel.FormatHoverStatus(
+        internalEitr,
+        internalCap,
+        storageEitr,
+        storageCap,
+        ModTranslations.Power_NetworkInfo_NetworkLowPower);
+    }
+
+    public string GetLandVehicleDrivingHudText(string? stateLabel = null)
+    {
+      var internalEitr = GetLandVehicleInternalEitr();
+      var internalCap = GetLandVehicleInternalEitrCapacity();
+      GetOnboardPowerStorageTotals(out var storageEitr, out var storageCap);
+      return LandVehiclePowerModel.FormatDrivingHudText(
+        internalEitr,
+        internalCap,
+        storageEitr,
+        storageCap,
+        stateLabel);
+    }
+
     /// <summary>
     /// For land vehicles
     /// </summary>
@@ -818,6 +1016,7 @@
     {
       vehicleVariant = variant;
       m_isLandVehicle = variant == VehicleVariant.Land;
+      m_isRailVehicle = variant == VehicleVariant.Rail;
     }
 
     private IEnumerator ValidateVehicleCoroutineRoutine()
@@ -973,10 +1172,18 @@
     private void InitStarterPiece()
     {
       if (PiecesController == null) return;
-      if (!CanInitHullPiece)
+      if (!CanInitHullPiece || IsRailVehicle)
       {
-        m_nview.GetZDO().Set(
-          VehicleZdoVars.ZdoKeyBaseVehicleInitState, true);
+        if (m_nview != null && m_nview.IsValid())
+        {
+          m_nview.GetZDO().Set(
+            VehicleZdoVars.ZdoKeyBaseVehicleInitState, true);
+        }
+
+        if (IsRailVehicle)
+        {
+          PiecesController.IsInitialPieceActivationComplete = true;
+        }
         return;
       }
 

@@ -61,6 +61,8 @@ namespace ValheimVehicles.Shared.Constants
 
     public const string PowerSystem_BasePowerConsumption = "PowerSystem_BasePowerConsumption";
     public const string PowerSystem_Intensity_Level = "PowerSystem_ConsumerLevel"; // levels of power set for the consumer IE engine speed etc.
+    public const string PowerSystem_SharingMode = "ValheimVehicles_PowerSharingMode";
+    public const string PowerSystem_Channel = "ValheimVehicles_PowerChannel";
 
     public static string CustomMeshId =
       "ValheimVehicles_CustomMesh";
@@ -69,6 +71,12 @@ namespace ValheimVehicles.Shared.Constants
 
     public static string CustomMeshPrimitiveType =
       "ValheimVehicles_CustomMeshPrimitiveType";
+
+    public static string CustomMeshHullData =
+      "ValheimVehicles_CustomMeshHullData";
+
+    public static string CustomMeshWaterZoneMode =
+      "ValheimVehicles_CustomMeshWaterZoneMode";
 
     public static readonly int MBCultivatableParentIdHash =
       "MBCultivatableParentId".GetStableHashCode();

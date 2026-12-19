@@ -64,6 +64,15 @@ public partial class ModTranslations
     }
   }
 
+  private static void UpdateHarnessTranslations()
+  {
+    Harness_Name = SafeLocalize("$valheim_vehicles_harness");
+    Harness_HoverText = SafeLocalize(
+      "[<color=yellow><b>$KEY_Use</b></color>] $valheim_vehicles_harness_hover_attach_toggle\n[<color=yellow><b>$KEY_Run + $KEY_Use</b></color>] Open harness config");
+    Harness_LineReleaseText = SafeLocalize(
+      "[<color=yellow><b>$KEY_Use</b></color>] Pull back to harness\n[<color=yellow><b>$KEY_Run + $KEY_Use</b></color>] $valheim_vehicles_harness_hover_release");
+  }
+
   private static void UpdateAnchorTranslations()
   {
     AnchorPrefab_breakingText = SafeLocalize("$valheim_vehicles_land_state_breaking");
@@ -368,6 +377,7 @@ public partial class ModTranslations
       UpdateVehicleConfigTranslations();
       UpdateMechanismSwitchTranslations();
       UpdateAnchorTranslations();
+      UpdateHarnessTranslations();
       UpdateSwivelTranslations();
       UpdatePowerTranslations();
       UpdateSwivelUITranslations();

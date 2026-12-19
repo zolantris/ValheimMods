@@ -13,6 +13,7 @@ namespace ValheimVehicles.Integrations.PowerSystem;
 /// <summary>
 /// Meant for Valheim objects and bridging between valheim objects and our network data. This should not be tested within Unity as it's an integration-only component.
 /// </summary>
+[ExcludeFromCodeCoverage]
 public static class PowerSystemRegistry
 {
   // Backing sets/maps (all use reference or value equality)
@@ -24,6 +25,7 @@ public static class PowerSystemRegistry
   internal static readonly List<PowerSourceData> _sources = new();
   internal static readonly List<PowerConduitData> _conduits = new();
   internal static readonly List<PowerConsumerData> _consumers = new();
+  internal static readonly List<PowerPylonData> _pylons = new();
 
   // linq batches for common types, for faster lookups
   private static readonly Dictionary<Type, IList> _typeBatches = new();
@@ -40,6 +42,7 @@ public static class PowerSystemRegistry
     else if (data is PowerSourceData source) _sources.Add(source);
     else if (data is PowerConduitData conduit) _conduits.Add(conduit);
     else if (data is PowerConsumerData consumer) _consumers.Add(consumer);
+    else if (data is PowerPylonData pylon) _pylons.Add(pylon);
 
     PowerNetworkRebuildScheduler.Trigger();
 
@@ -64,6 +67,7 @@ public static class PowerSystemRegistry
     else if (d.Data is PowerSourceData source) _sources.Remove(source);
     else if (d.Data is PowerConduitData conduit) _conduits.Remove(conduit);
     else if (d.Data is PowerConsumerData consumer) _consumers.Remove(consumer);
+    else if (d.Data is PowerPylonData pylon) _pylons.Remove(pylon);
 
     PowerNetworkRebuildScheduler.Trigger();
   }

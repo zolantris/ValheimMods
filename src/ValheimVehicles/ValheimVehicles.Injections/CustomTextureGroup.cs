@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using Jotunn.Utils;
+using UnityEngine;
 using ValheimVehicles.Compat;
 using ValheimVehicles.BepInExConfig;
 using Paths = BepInEx.Paths;
@@ -25,6 +27,8 @@ public class CustomTextureGroup
 
   public List<CustomTexture> Textures => m_textures;
 
+  public static int GetTextureHash(string name) => name.GetStableHashCode();
+
   public CustomTexture GetTextureByHash(int hash)
   {
     CustomTexture texture;
@@ -44,87 +48,83 @@ public class CustomTextureGroup
     return null;
   }
 
-  public static string[] GetFiles(string groupName, string modFolderName)
+  public static CustomTextureGroup GetOrCreate(string groupName)
   {
-    /*
-     * Early exit to retry with other options
-     */
-    if (!Directory.Exists(Path.Combine(Paths.PluginPath, modFolderName)))
-      return Array.Empty<string>();
+    if (!m_groups.TryGetValue(groupName, out var group))
+    {
+      group = new CustomTextureGroup();
+      m_groups.Add(groupName, group);
+    }
 
-    var assetDirectory =
-      Path.Combine(Paths.PluginPath, modFolderName, "Assets");
-
-    if (!Directory.Exists(assetDirectory))
-      /*
-       * fallback so if user somehow breaks their install, the mod will warn them.
-       */
-      Logger.LogError(
-        $"Invalid setup, Asset Directory missing within {assetDirectory}");
-
-    var files =
-      Directory.GetFiles(Path.Combine(assetDirectory, groupName));
-    return files;
+    return group;
   }
 
+  public static void ClearGroups()
+  {
+    m_groups.Clear();
+  }
+
+  public static bool IsSupportedTextureFile(string file)
+  {
+    if (string.IsNullOrWhiteSpace(file)) return false;
+
+    var ext = Path.GetExtension(file);
+    return m_validExtensions.Contains(ext, StringComparer.InvariantCultureIgnoreCase) &&
+           !Path.GetFileNameWithoutExtension(file)
+             .EndsWith("_normal", StringComparison.InvariantCultureIgnoreCase);
+  }
+
+  public static string[] GetFilesFromDirectory(string groupDirectory)
+  {
+    if (string.IsNullOrWhiteSpace(groupDirectory) || !Directory.Exists(groupDirectory))
+      return Array.Empty<string>();
+
+    return Directory.GetFiles(groupDirectory);
+  }
+
+  [ExcludeFromCodeCoverage]
+  public static string[] GetFiles(string groupName, string modFolderName)
+  {
+    var groupDirectory = Path.Combine(Paths.PluginPath, modFolderName, "Assets", groupName);
+    return GetFilesFromDirectory(groupDirectory);
+  }
+
+  [ExcludeFromCodeCoverage]
   public static CustomTextureGroup Load(string groupName)
   {
-    if (m_groups.TryGetValue(groupName, out var group)) return group;
-
-    group = new CustomTextureGroup();
-    m_groups.Add(groupName, group);
-
-    var files = new string[] {};
+    var group = GetOrCreate(groupName);
+    var files = Array.Empty<string>();
 
     var modFolderName = ModSupportConfig.PluginFolderName.Value;
-    /*
-     * This if blocks is provided to make the PluginFolderName check a bit more verbose
-     * - It could be added to the array, but would have to be done after CONFIG initializes
-     */
     if (modFolderName != "" &&
-        Directory.Exists(
-          Path.Combine(Paths.PluginPath,
-            modFolderName)))
+        Directory.Exists(Path.Combine(Paths.PluginPath, modFolderName)))
     {
       Logger.LogDebug(
-        $"PluginFolderName path detected, resolving assets from that folder");
-      files = GetFiles(groupName,
-        modFolderName);
+        "PluginFolderName path detected, resolving optional custom textures from that folder");
+      files = GetFiles(groupName, modFolderName);
     }
     else
     {
+      foreach (var possibleModFolderName in ValheimRAFT_API.possibleModFolderNames)
       {
-        foreach (var possibleModFolderName in ValheimRAFT_API.possibleModFolderNames)
-        {
-          if (!Directory.Exists(Path.Combine(Paths.PluginPath,
-                possibleModFolderName))) continue;
+        if (!Directory.Exists(Path.Combine(Paths.PluginPath, possibleModFolderName)))
+          continue;
 
-          files = GetFiles(groupName, possibleModFolderName);
-          break;
-        }
-
-        /*
-         * this log will not be reached if the "guess" path matches
-         */
-        if (files.Length == 0)
-          Logger.LogError(
-            $"ValheimRAFT: Unable to detect modFolder path, this will cause mesh issues with sails. Please set ValheimRAFT mod folder in the BepInExConfig file. The ValheimRAFT folder should found within this directory {Paths.PluginPath}");
+        files = GetFiles(groupName, possibleModFolderName);
+        break;
       }
     }
 
     foreach (var file in files)
     {
-      var ext = Path.GetExtension(file);
-      if (m_validExtensions.Contains(ext,
-            StringComparer.InvariantCultureIgnoreCase) && !Path
-            .GetFileNameWithoutExtension(file)
-            .EndsWith("_normal", StringComparison.InvariantCultureIgnoreCase))
+      if (IsSupportedTextureFile(file))
         group.AddTexture(file);
     }
 
     return group;
   }
 
+  [ExcludeFromCodeCoverage]
   public void AddTexture(string file)
   {
     var name = Path.GetFileNameWithoutExtension(file);
@@ -137,18 +137,43 @@ public class CustomTextureGroup
 
     texture.Texture = AssetUtils.LoadTexture(file, false);
     texture.Texture.name = name;
-    AddTexture(texture);
+    AddTexture(name, texture);
   }
 
+  [ExcludeFromCodeCoverage]
+  public bool AddTexture(string name, Texture? texture, Texture? normal = null)
+  {
+    if (string.IsNullOrWhiteSpace(name) || texture == null)
+      return false;
+
+    var customTexture = new CustomTexture
+    {
+      Texture = texture,
+      Normal = normal!
+    };
+
+    return AddTexture(name, customTexture);
+  }
+
+  [ExcludeFromCodeCoverage]
   public void AddTexture(CustomTexture texture)
   {
-    var name = texture.Texture.name;
-    if (!m_textureLookUp.ContainsKey(name))
-    {
-      m_textureLookUp.Add(name, texture);
-      m_textureHashLookUp.Add(name.GetStableHashCode(), texture);
-      texture.Index = m_textures.Count;
-      m_textures.Add(texture);
-    }
+    if (texture == null || texture.Texture == null) return;
+    AddTexture(texture.Texture.name, texture);
+  }
+
+  public bool AddTexture(string name, CustomTexture texture)
+  {
+    if (string.IsNullOrWhiteSpace(name) || texture == null)
+      return false;
+
+    if (m_textureLookUp.ContainsKey(name))
+      return false;
+
+    m_textureLookUp.Add(name, texture);
+    m_textureHashLookUp.Add(name.GetStableHashCode(), texture);
+    texture.Index = m_textures.Count;
+    m_textures.Add(texture);
+    return true;
   }
 }

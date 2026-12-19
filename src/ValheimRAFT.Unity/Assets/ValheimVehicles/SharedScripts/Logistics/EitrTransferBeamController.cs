@@ -1,0 +1,171 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using UnityEngine;
+
+namespace ValheimVehicles.SharedScripts.Logistics
+{
+  /// <summary>
+  /// Shared MonoBehaviour renderer for EitrTransferBeam.
+  /// Works identically in the Unity Editor demo scene and in Valheim runtime
+  /// (LogisticsTransferVisualPool, Collector vacuum pulls, and scrapper beams).
+  /// </summary>
+  [ExcludeFromCodeCoverage]
+  [RequireComponent(typeof(LineRenderer))]
+  public class EitrTransferBeamController : MonoBehaviour
+  {
+    public static readonly int ColorShaderId = Shader.PropertyToID("_Color");
+    public static readonly int ScrollSpeedShaderId = Shader.PropertyToID("_ScrollSpeed");
+    public static readonly int IntensityShaderId = Shader.PropertyToID("_Intensity");
+    public static readonly int ContrastShaderId = Shader.PropertyToID("_Contrast");
+    public static readonly int PulseSpeedShaderId = Shader.PropertyToID("_PulseSpeed");
+    public static readonly int PulseWidthShaderId = Shader.PropertyToID("_PulseWidth");
+    public static readonly int PulseIntensityShaderId = Shader.PropertyToID("_PulseIntensity");
+    public static readonly int EdgeFadeShaderId = Shader.PropertyToID("_EdgeFade");
+    public static readonly int RadialSoftnessShaderId = Shader.PropertyToID("_RadialSoftness");
+    public static readonly int CoreOpacityShaderId = Shader.PropertyToID("_CoreOpacity");
+    public static readonly int MainTexStShaderId = Shader.PropertyToID("_MainTex_ST");
+
+    public EitrTransferBeamConfig Config = EitrTransferBeamConfig.CreateDefault();
+
+    private LineRenderer? _line;
+    private MaterialPropertyBlock? _propBlock;
+    private readonly List<Vector3> _basePoints = new(32);
+    private readonly List<Vector3> _renderPoints = new(32);
+    private System.Random _jitterRng = new(1337);
+
+    public LineRenderer Line
+    {
+      get
+      {
+        if (_line == null) _line = GetComponent<LineRenderer>();
+        return _line;
+      }
+    }
+
+    public IReadOnlyList<Vector3> BasePoints => _basePoints;
+
+    private MaterialPropertyBlock PropBlock => _propBlock ??= new MaterialPropertyBlock();
+
+    public void Initialize(Material? sharedMaterial, int rngSeed = 1337)
+    {
+      _jitterRng = new System.Random(rngSeed);
+      var lr = Line;
+      lr.useWorldSpace = true;
+      lr.alignment = LineAlignment.View;
+      lr.numCornerVertices = 2;
+      lr.numCapVertices = 2;
+      lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+      lr.receiveShadows = false;
+      if (sharedMaterial != null)
+      {
+        lr.sharedMaterial = sharedMaterial;
+      }
+
+      ApplyConfig(Config);
+    }
+
+    public void ApplyConfig(EitrTransferBeamConfig? config)
+    {
+      Config = config != null ? config.Clone() : EitrTransferBeamConfig.CreateDefault();
+      Config.Sanitize();
+
+      var lr = Line;
+      lr.textureMode = LineTextureMode.Stretch;
+      lr.widthMultiplier = 1f;
+      Config.GetWidthProfile(out var startW, out var midW, out var endW);
+      lr.widthCurve = new AnimationCurve(
+        new Keyframe(0f, startW),
+        new Keyframe(0.5f, midW),
+        new Keyframe(1f, endW));
+      ApplyShaderProperties(Config.Color);
+    }
+
+    public void SetPath(
+      Vector3 start,
+      Vector3 end,
+      Func<Vector3, Vector3, bool>? isSegmentBlocked = null,
+      bool applyJitter = true,
+      Vector3? startDirection = null,
+      Vector3? endDirection = null)
+    {
+      var dist = Mathf.Max(0.25f, Vector3.Distance(start, end));
+      var segments = Mathf.Clamp(Mathf.CeilToInt(dist * 1.5f), Config.CurveSegments, 64);
+
+      EitrTransferBeamPathBuilder.BuildPath(
+        start,
+        end,
+        _basePoints,
+        isSegmentBlocked,
+        Config.VerticalOffset,
+        segments,
+        startDirection,
+        endDirection);
+
+      // Always use Stretch on the LineRenderer so rawUv.x stays 0..1 across the full beam
+      // (required for endpoint fade & travelling pulse), while _MainTex_ST.x tiles the lightning per meter.
+      var tilesX = Mathf.Max(0.5f, dist * Config.TextureTilingPerMeter);
+      PropBlock.SetVector(MainTexStShaderId, new Vector4(tilesX, 1f, 0f, 0f));
+      Line.SetPropertyBlock(PropBlock);
+
+      RefreshPoints(applyJitter);
+    }
+
+    public void RefreshPoints(bool applyJitter)
+    {
+      _renderPoints.Clear();
+      for (var i = 0; i < _basePoints.Count; i++)
+      {
+        _renderPoints.Add(_basePoints[i]);
+      }
+
+      if (applyJitter && Config.JitterAmplitude > 0.0001f)
+      {
+        EitrTransferBeamPathBuilder.ApplyLightningJitter(_renderPoints, Config.JitterAmplitude, _jitterRng);
+      }
+
+      var lr = Line;
+      var count = _renderPoints.Count;
+      lr.positionCount = count;
+      for (var i = 0; i < count; i++)
+      {
+        lr.SetPosition(i, _renderPoints[i]);
+      }
+    }
+
+    public void ApplyFade(float normalizedTime)
+    {
+      var fade = Config.EvaluateFade(normalizedTime);
+      var c = Config.Color;
+      c.a *= fade;
+      ApplyShaderProperties(c);
+    }
+
+    public void ApplyShaderProperties(Color color)
+    {
+      var pb = PropBlock;
+      pb.SetColor(ColorShaderId, color);
+      pb.SetVector(ScrollSpeedShaderId, new Vector4(Config.ScrollSpeed.x, Config.ScrollSpeed.y, 0f, 0f));
+      pb.SetFloat(IntensityShaderId, Config.Intensity);
+      pb.SetFloat(ContrastShaderId, Config.Contrast);
+      pb.SetFloat(PulseSpeedShaderId, Config.PulseSpeed);
+      pb.SetFloat(PulseWidthShaderId, Config.PulseWidth);
+      pb.SetFloat(PulseIntensityShaderId, Config.PulseIntensity);
+      pb.SetFloat(EdgeFadeShaderId, Config.EdgeFade);
+      pb.SetFloat(RadialSoftnessShaderId, Config.RadialSoftness);
+      pb.SetFloat(CoreOpacityShaderId, Config.CoreOpacity);
+
+      var lr = Line;
+      lr.SetPropertyBlock(pb);
+      // Keep vertex color white so _Color in MaterialPropertyBlock isn't squared by i.color
+      lr.startColor = Color.white;
+      lr.endColor = Color.white;
+    }
+
+    public Vector3 GetMidpoint()
+    {
+      if (_basePoints.Count == 0) return transform.position;
+      return _basePoints[_basePoints.Count / 2];
+    }
+  }
+}

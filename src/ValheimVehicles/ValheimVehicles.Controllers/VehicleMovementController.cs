@@ -312,12 +312,6 @@ using Zolantris.Shared;
       var excludedLayers = LayerMask.GetMask("piece", "piece_nonsolid");
       m_body.excludeLayers = excludedLayers;
 
-      if (IsDedicatedServer() && m_body != null)
-      {
-        m_body.isKinematic = true;
-        m_body.useGravity = false;
-      }
-
       if (!m_nview) m_nview = GetComponent<ZNetView>();
 
       if (PropulsionConfig.AllowFlight.Value) OnFlightChangePolling();
@@ -512,7 +506,7 @@ using Zolantris.Shared;
 
     private void OnCollisionEnter(Collision collision)
     {
-      if (PiecesController == null || vehicleRam == null) return;
+      if (PiecesController == null || vehicleRam == null || !vehicleRam.enabled) return;
       if (collision.collider.gameObject.layer == LayerHelpers.TerrainLayer) return;
 
       if (TryAddVehicleWithinBoat(collision)) return;
@@ -586,12 +580,21 @@ using Zolantris.Shared;
 
     private bool CanRunPoweredVehicle()
     {
-      if (!Manager.IsLandVehicle || PowerSystemConfig.LandVehicle_DoNotRequirePower.Value) return true;
-      return Manager.PowerConsumerData?.CanRunConsumerForDeltaTime(1f) ?? false;
+      if (Manager == null || !Manager.IsLandVehicle) return true;
+      var config = PowerSystemConfig.GetLandVehiclePowerConfig();
+      if (!config.RequirePower) return true;
+      var internalEitr = Manager.GetLandVehicleInternalEitr();
+      Manager.GetOnboardPowerStorageTotals(out var storageEitr, out _);
+      return LandVehiclePowerModel.CanMove(internalEitr, storageEitr, in config);
     }
 
     // allows messaging when power updates. It is unthrottled though.
-    private bool _hasPower = false;
+    private bool _hasPower = true;
+    private float _lastLandPowerHudUpdateTime = -10f;
+    private const float LandPowerHudRefreshIntervalSeconds = 0.25f;
+    private bool _hasLastLandPowerSample;
+    private Vector3 _lastLandPowerPosition;
+    private float _lastLandPowerYaw;
     private CoroutineHandle _parentSyncRoutine;
     private CoroutineHandle _rotationFixRoutine;
 
@@ -888,25 +891,8 @@ using Zolantris.Shared;
       }
     }
 
-    private static bool IsDedicatedServer()
-    {
-      return VehicleServerOwnershipCore.IsDedicatedServer(
-        ZNet.instance != null,
-        ZNet.instance != null && ZNet.instance.IsDedicated());
-    }
-
     public void GuardedFixedUpdate(float deltaTime)
     {
-      if (IsDedicatedServer())
-      {
-        if (m_body != null)
-        {
-          if (!m_body.isKinematic) m_body.isKinematic = true;
-          if (m_body.useGravity) m_body.useGravity = false;
-        }
-        return;
-      }
-
       if (VehicleGuiMenuConfig.AutoShowVehicleColliders.Value &&
           DebugTargetHeightObj != null)
       {
@@ -932,17 +918,6 @@ using Zolantris.Shared;
 
 
       if (PiecesController == null || PiecesController.m_pieces.Count < 1) return;
-
-      if (!CanRunPoweredVehicle())
-      {
-        if (_hasPower && PiecesController && PiecesController._steeringWheelPiece != null)
-        {
-          PiecesController._steeringWheelPiece.UpdateSteeringHoverMessage(ModTranslations.Power_NetworkInfo_NetworkLowPower);
-        }
-        _hasPower = false;
-        return;
-      }
-      _hasPower = true;
 
       if (_isControlHandoffInProgress)
       {
@@ -1014,6 +989,19 @@ using Zolantris.Shared;
         SyncVehicleCreativeDependentItems();
         return;
       }
+
+      // Rail vehicles are driven deterministically by time-based spline interpolation
+      // (RailCarMovementDriver) and bypass all vehicle buoyancy/wheel/wind physics.
+      if (Manager.IsRailVehicle)
+      {
+        if (m_body != null && !m_body.isKinematic)
+        {
+          m_body.isKinematic = true;
+          m_body.linearVelocity = Vector3.zero;
+          m_body.angularVelocity = Vector3.zero;
+        }
+        return;
+      }
       // Block all physics while a far-zone teleport is in progress.
       // The ZDO value is synced to all clients via RPC_SetIsTeleporting so
       // every client sees the same frozen state. Without this guard the
@@ -1047,21 +1035,6 @@ using Zolantris.Shared;
 
     public void GuardClientOwnershipAndVehiclePhysics(bool wasError)
     {
-      if (IsDedicatedServer())
-      {
-        if (m_body != null)
-        {
-          m_body.isKinematic = true;
-          m_body.useGravity = false;
-        }
-        if (zsyncTransform != null)
-        {
-          zsyncTransform.SetKinematic(true);
-          zsyncTransform.SetGravity(false);
-        }
-        return;
-      }
-
       if (m_nview == null) return;
       if (!m_nview.HasOwner())
       {
@@ -1259,7 +1232,6 @@ using Zolantris.Shared;
     /// <param name="dt"></param>
     public void UpdateControls(float dt)
     {
-      if (IsDedicatedServer()) return;
       if (m_nview == null) return;
       // Do not claim ownership or write ZDO while a teleport is in progress —
       // the teleporting owner must not be interrupted by another client.
@@ -2233,10 +2205,92 @@ using Zolantris.Shared;
       var isOwner = m_nview.IsOwner();
       if (!isOwner) return;
 
+      Manager.ChargeLandVehicleInternalEitrFromOnboardGenerators(Time.fixedDeltaTime);
+
       if (shouldUpdateLandInputs)
       {
         UpdateLandVehicleStatsIfNecessary();
+
+        var hasPower = CanRunPoweredVehicle();
+        if (!hasPower)
+        {
+          LandMovementController.inputMovement = 0f;
+          LandMovementController.inputTurnForce = 0f;
+          _hasPower = false;
+        }
+        else
+        {
+          _hasPower = true;
+          TrackAndConsumeLandVehiclePower();
+        }
+
+        UpdateLandVehiclePowerDrivingHud(hasPower);
+
         LandMovementController.VehicleMovementFixedUpdateOwnerClient();
+      }
+    }
+
+    private void UpdateLandVehiclePowerDrivingHud(bool hasPower)
+    {
+      if (Manager == null || !Manager.IsLandVehicle || PowerSystemConfig.LandVehicle_DoNotRequirePower.Value) return;
+      if (PiecesController == null || PiecesController._steeringWheelPiece == null) return;
+
+      var wheel = PiecesController._steeringWheelPiece;
+      if (wheel.m_lastAttachedHumanoid == null && hasPower) return;
+
+      var now = Time.time;
+      if (now - _lastLandPowerHudUpdateTime < LandPowerHudRefreshIntervalSeconds) return;
+      _lastLandPowerHudUpdateTime = now;
+
+      var stateLabel = LandMovementController != null && LandMovementController.IsBraking ? "BRAKING" : null;
+      wheel.UpdateSteeringHoverMessage(Manager.GetLandVehicleDrivingHudText(stateLabel));
+    }
+
+    private void TrackAndConsumeLandVehiclePower()
+    {
+      if (Manager == null || LandMovementController == null) return;
+
+      var currentPos = transform.position;
+      var currentYaw = transform.eulerAngles.y;
+
+      if (!_hasLastLandPowerSample)
+      {
+        _hasLastLandPowerSample = true;
+        _lastLandPowerPosition = currentPos;
+        _lastLandPowerYaw = currentYaw;
+        return;
+      }
+
+      var dx = currentPos.x - _lastLandPowerPosition.x;
+      var dz = currentPos.z - _lastLandPowerPosition.z;
+      var deltaMeters = Mathf.Sqrt(dx * dx + dz * dz);
+      var deltaYawDegrees = Mathf.DeltaAngle(_lastLandPowerYaw, currentYaw);
+
+      _lastLandPowerPosition = currentPos;
+      _lastLandPowerYaw = currentYaw;
+
+      var config = PowerSystemConfig.GetLandVehiclePowerConfig();
+      var stepCost = LandVehiclePowerModel.CalculateStepEitrCost(
+        deltaMeters,
+        deltaYawDegrees,
+        LandMovementController.inputMovement,
+        LandMovementController.inputTurnForce,
+        in config);
+
+      if (stepCost <= 0f) return;
+
+      var internalEitr = Manager.GetLandVehicleInternalEitr();
+      Manager.GetOnboardPowerStorageTotals(out var storageEitr, out _);
+      var result = LandVehiclePowerModel.ConsumeEitr(stepCost, internalEitr, storageEitr, in config);
+
+      if (result.ConsumedFromStorage > 0f)
+      {
+        Manager.ConsumeOnboardPowerStorageEnergy(result.ConsumedFromStorage);
+      }
+
+      if (result.ConsumedFromInternal > 0f)
+      {
+        Manager.SetLandVehicleInternalEitr(result.RemainingInternalEitr);
       }
     }
 
@@ -2880,14 +2934,6 @@ using Zolantris.Shared;
 // Updates gravity and target height (which is used to compute gravity)
     public void UpdateGravity()
     {
-      if (IsDedicatedServer())
-      {
-        _prevGravity = false;
-        if (m_body != null) m_body.useGravity = false;
-        if (zsyncTransform != null) zsyncTransform.m_useGravity = false;
-        return;
-      }
-
       var isGravityEnabled = !IsFlying();
       if (_prevGravity == isGravityEnabled && m_body.useGravity == _prevGravity &&
           zsyncTransform.m_useGravity == _prevGravity) return;
@@ -4128,44 +4174,15 @@ using Zolantris.Shared;
       // The current physics owner is not to be trusted for tracking players.
       // server = untrusted as it does not track unity components
       // owners that are not on the vehicle should not be trusted either
-      var isDedicatedServer = IsDedicatedServer() && ZNet.instance.IsServer();
-      var targetPlayer = Player.GetPlayer(targetPlayerId);
-      if (isDedicatedServer || !WaterZoneUtils.IsOnboard(targetPlayer))
+      if (ZNet.instance.IsDedicated() && ZNet.instance.IsServer() || !WaterZoneUtils.IsOnboard(Player.GetPlayer(targetPlayerId)))
       {
-        if (isDedicatedServer)
-        {
-          var zdo = m_nview.GetZDO();
-          var targetPlayerOwnerUid = targetPlayer != null ? targetPlayer.GetOwner() : 0L;
-          var resolvedOwnerUid = VehicleServerOwnershipCore.ResolveTargetZdoOwnerUid(
-            targetPlayerOwnerUid,
-            sender,
-            ZDOMan.GetSessionID(),
-            true);
-
-          if (zdo != null)
-          {
-            zdo.Set(ZDOVars.s_user, targetPlayerId);
-            if (resolvedOwnerUid != 0L)
-            {
-              if (PiecesController != null)
-              {
-                PiecesController.ClaimOwnershipAllPieces(resolvedOwnerUid);
-              }
-              else
-              {
-                zdo.SetOwner(resolvedOwnerUid);
-              }
-            }
-          }
-        }
-
         // needs to be sent to everyone so 0L
         m_nview.InvokeRPC(0L, nameof(RPC_RequestResponse),
           true, targetPlayerId, previousUserId);
         return;
       }
 
-      var isInBoat = WaterZoneUtils.IsOnboard(targetPlayer);
+      var isInBoat = WaterZoneUtils.IsOnboard(Player.GetPlayer(targetPlayerId));
 
       if (ModEnvironment.IsDebug)
         if (!isInBoat)
@@ -4522,8 +4539,7 @@ using Zolantris.Shared;
 
       Logger.LogDebug("Anchor Keydown is pressed");
       var flag = HaveControllingPlayer();
-      if (flag && Player.m_localPlayer != null &&
-          Player.m_localPlayer.IsAttached() &&
+      if (flag && Player.m_localPlayer.IsAttached() &&
           Player.m_localPlayer.m_attachPoint &&
           Player.m_localPlayer.m_doodadController != null)
       {
@@ -4725,17 +4741,6 @@ using Zolantris.Shared;
       if (m_nview == null) return;
       if (m_body == null) return;
 
-      if (IsDedicatedServer())
-      {
-        m_body.isKinematic = true;
-        m_body.useGravity = false;
-        if (!isTeleporting)
-        {
-          _teleportWatchdogCoroutine.Stop();
-        }
-        return;
-      }
-
       m_body.isKinematic = isTeleporting;
       if (isTeleporting)
       {
@@ -4790,16 +4795,6 @@ using Zolantris.Shared;
 
       if (m_nview == null || !m_nview.IsValid())
       {
-        yield break;
-      }
-
-      if (IsDedicatedServer())
-      {
-        if (m_body != null)
-        {
-          m_body.isKinematic = true;
-          m_body.useGravity = false;
-        }
         yield break;
       }
 
@@ -4933,19 +4928,15 @@ using Zolantris.Shared;
       FixPlayerParent(player);
     }
 
-    public void UpdateVehicleRamOwner(Player owner, long ownerPeerUid)
+    public void UpdateVehicleRamOwner(Player owner, long targetPlayerId)
     {
       // must set the ram owner otherwise it will not be able to damage enemies.
       if (vehicleRam && vehicleRam.m_owner != owner)
       {
         vehicleRam.m_owner = owner;
-        if (ownerPeerUid != 0L && vehicleRam.m_nview != null)
+        if (vehicleRam.m_nview)
         {
-          var ramZdo = vehicleRam.m_nview.GetZDO();
-          if (ramZdo != null)
-          {
-            ramZdo.SetOwner(ownerPeerUid);
-          }
+          vehicleRam.m_nview.GetZDO().SetOwner(targetPlayerId);
         }
       }
     }
@@ -4962,38 +4953,6 @@ using Zolantris.Shared;
       }
 
       var targetPlayerId = targetPlayer.GetPlayerID();
-      var previousUserId = previousPlayer != null ? previousPlayer.GetPlayerID() : 0L;
-      var playerOwner = targetPlayer.GetOwner();
-      var isDedicated = IsDedicatedServer();
-      var resolvedOwnerUid = VehicleServerOwnershipCore.ResolveTargetZdoOwnerUid(
-        playerOwner,
-        0L,
-        ZDOMan.GetSessionID(),
-        isDedicated);
-
-      if (!VehicleServerOwnershipCore.ShouldRunClientControlHandoff(
-            ZNet.instance != null,
-            isDedicated))
-      {
-        if (m_body != null)
-        {
-          m_body.isKinematic = true;
-          m_body.useGravity = false;
-        }
-
-        if (m_nview.IsOwner() && (previousUserId != targetPlayerId || previousUserId == 0L))
-        {
-          m_nview.GetZDO().Set(ZDOVars.s_user, targetPlayerId);
-        }
-
-        if (resolvedOwnerUid != 0L)
-        {
-          PiecesController.ClaimOwnershipAllPieces(resolvedOwnerUid);
-          UpdateVehicleRamOwner(targetPlayer, resolvedOwnerUid);
-        }
-
-        return;
-      }
 
       if (previousPlayer != targetPlayer)
       {
@@ -5008,12 +4967,13 @@ using Zolantris.Shared;
       // ------------------------------------------------------------------
 
       var isLocalPlayer = targetPlayer == Player.m_localPlayer;
+      var previousUserId = previousPlayer?.GetPlayerID() ?? 0L;
+
+      var playerOwner = targetPlayer.GetOwner();
+
 
       PiecesController.UpdateOwnerSwitchTime();
-      if (resolvedOwnerUid != 0L)
-      {
-        PiecesController.ClaimOwnershipAllPieces(resolvedOwnerUid);
-      }
+      PiecesController.ClaimOwnershipAllPieces(targetPlayerId);
 
       if (previousUserId != targetPlayerId || previousUserId == 0L)
       {
@@ -5043,7 +5003,7 @@ using Zolantris.Shared;
         PiecesController.targetController.OnDetectionModeChange();
       }
 
-      UpdateVehicleRamOwner(targetPlayer, resolvedOwnerUid);
+      UpdateVehicleRamOwner(targetPlayer, targetPlayerId);
 
       LoggerProvider.LogDebug(
         "Changing ship owner to " + playerOwner +
@@ -5124,26 +5084,18 @@ using Zolantris.Shared;
       {
         OnControlsHandOff(Player.GetPlayer(targetPlayerId),
           Player.GetPlayer(previousPlayerId));
+        // lets the player know they are disconnected.
+        if (Player.m_localPlayer ==
+            Player.GetPlayer(previousPlayerId) &&
+            targetPlayerId != previousPlayerId)
+          Player.m_localPlayer.Message(MessageHud.MessageType.Center,
+            "$valheim_vehicles_wheel_ejected");
       }
 
-      var localPlayer = Player.m_localPlayer;
-      var hasLocalPlayer = localPlayer != null;
-      var localPlayerId = hasLocalPlayer ? localPlayer.GetPlayerID() : 0L;
-      var notification = VehicleServerOwnershipCore.ResolveControlRequestResponseNotification(
-        granted,
-        hasLocalPlayer,
-        localPlayerId,
-        targetPlayerId,
-        previousPlayerId);
-
-      if (notification == ControlRequestNotification.EjectedFromWheel)
+      if (!granted &&
+          Player.m_localPlayer == Player.GetPlayer(targetPlayerId))
       {
-        localPlayer!.Message(MessageHud.MessageType.Center,
-          "$valheim_vehicles_wheel_ejected");
-      }
-      else if (notification == ControlRequestNotification.WheelInUse)
-      {
-        localPlayer!.Message(MessageHud.MessageType.Center, InUseMessage);
+        Player.m_localPlayer.Message(MessageHud.MessageType.Center, InUseMessage);
       }
     }
 
@@ -5378,13 +5330,6 @@ using Zolantris.Shared;
       _isControlHandoffInProgress = false;
 
       if (!m_body) yield break;
-
-      if (IsDedicatedServer())
-      {
-        m_body.isKinematic = true;
-        m_body.useGravity = false;
-        yield break;
-      }
 
       /*
        * Do not override a Rigidbody that was already kinematic before the handoff.

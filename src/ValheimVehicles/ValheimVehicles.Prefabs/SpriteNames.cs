@@ -1,4 +1,5 @@
 using ValheimVehicles.SharedScripts;
+
 namespace ValheimVehicles.Prefabs;
 
 /// <summary>
@@ -16,9 +17,12 @@ public abstract class SpriteNames
   public const string Power_Storage_Icon = "power_storage";
 
   public const string WaterOpacityBucket = "water_opacity_bucket";
+  public const string WaterOpacityBucketReset = "water_opacity_bucket_reset";
   public const string Construction = "construction";
+  public const string WaterMaskSettings = "water_mask_settings";
   public const string VehicleBorderAdd = "border_all";
   public const string VehicleBorderErase = "border_clear";
+  public const string SailDeleteIcon = "remove_sails";
   public const string WaterFloatationHeight = "sailing_boat_float";
   public const string TankTreadIcon = "tank_tread_icon";
   public const string ShipRudderAdvancedWood = "rudder_advanced_single_wood";
@@ -33,6 +37,7 @@ public abstract class SpriteNames
     "rudder_advanced_double_wood";
 
   public const string LandVehicle = "vehicle_land";
+  public const string RailVehicle = "vehicle_rail";
   public const string WaterVehicle = "vehicle_water";
   public const string AirVehicle = "vehicle_air";
 
@@ -58,6 +63,7 @@ public abstract class SpriteNames
   public const string HullRibIron = "hull_rib_iron";
   public const string ErrorIcon = "error";
   public const string ExperimentIcon = "experiment";
+  public const string EditIcon = "edit";
 
   // Windows
   public const string WindowPortholeStandalone = "window_porthole_standalone";
@@ -85,7 +91,13 @@ public abstract class SpriteNames
 
   // Mechanisms
   public const string MechanismSwitch = "mechanism_switch";
+  public const string PlayerHarness = "player_harness";
+  public const string HarnessMechanism = "harness_mechanism";
+  public const string RailVehicleControls = "rail_vehicle_controls";
   public const string PowerPylon = "mechanism_power_pylon";
+  public const string PylonTowerMapIcon = "pylon_tower_icon";
+  public const string VehicleStation = "vehicle_station"; // non-icon is just prefab
+  public const string VehicleStationMapIcon = "commute";
   public const string PowerSourceCoal = "mechanism_power_source_coal";
   public const string PowerSourceEitr = "mechanism_power_source_eitr";
   public const string PowerStorageEitr = "mechanism_power_storage_eitr";

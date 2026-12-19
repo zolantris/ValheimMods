@@ -10,6 +10,7 @@ namespace ValheimVehicles.Patches;
 /// For all global RPC methods we call Register.
 /// - We do not use jotunn due to it spamming debug logs & not picking up correct bepinex package invoked from. 
 /// </summary>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class RPCManager_Patches
 {
   public static bool hasRegisteredAllRPCs = false;
@@ -25,6 +26,9 @@ public static class RPCManager_Patches
     SwivelPrefabConfigRPC.RegisterAll();
     PrefabConfigRPC.RegisterAll();
     PowerSystemRPC.RegisterAll();
+    RailSystemRPC.RegisterAll();
+    FabricationRPC.RegisterAll();
+    LogisticsRPC.RegisterAll();
     PlayerEitrRPC.RegisterAll();
     CannonHandHeldController.RegisterCannonControllerRPCs();
     TargetController.RegisterCannonControllerRPCs();

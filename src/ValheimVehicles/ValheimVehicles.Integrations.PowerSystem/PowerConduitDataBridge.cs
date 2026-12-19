@@ -11,6 +11,8 @@ public partial class PowerConduitData : IPowerComputeZdoSync
     this.zdo = zdo;
     PrefabHash = zdo.m_prefab;
     Mode = GetVariant(PrefabHash);
+    OnLoad += OnLoadZDOSync;
+    OnSave += OnSaveZDOSync;
     Load();
   }
 
@@ -31,7 +33,7 @@ public partial class PowerConduitData : IPowerComputeZdoSync
     var keysToRemove = new List<long>();
     foreach (var playerEitrData in PlayerPeerToData)
     {
-      if (PlayerPeerToData.ContainsKey(playerEitrData.Key))
+      if (playerEitrData.Key == 0 || playerEitrData.Value == null)
       {
         keysToRemove.Add(playerEitrData.Key);
       }
@@ -115,6 +117,11 @@ public partial class PowerConduitData : IPowerComputeZdoSync
     }
 
     return count > 0 ? total / count : 0f;
+  }
+
+  public void OnSaveZDOSync()
+  {
+    WithIsValidCheck(_ => OnSharedConfigSave());
   }
 
   public bool HasPlayersWithEitr => GetAllPlayerEitr() > 1f;

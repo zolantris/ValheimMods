@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
@@ -41,13 +41,32 @@ namespace Eldritch.Core
         return null;
       }
 
+      var stream = resourceAssembly.GetManifestResourceStream(resourceName);
+      if (stream == null) return null;
+
       AssetBundle ret;
-      using (var stream = resourceAssembly.GetManifestResourceStream(resourceName))
+      try
       {
         ret = AssetBundle.LoadFromStream(stream);
+      }
+      catch
+      {
+        stream.Dispose();
+        throw;
+      }
+
+      if (ret != null)
+      {
+        _retainedBundleStreams.Add(stream);
+      }
+      else
+      {
+        stream.Dispose();
       }
 
       return ret;
     }
+
+    private static readonly System.Collections.Generic.List<System.IO.Stream> _retainedBundleStreams = new();
   }
 }

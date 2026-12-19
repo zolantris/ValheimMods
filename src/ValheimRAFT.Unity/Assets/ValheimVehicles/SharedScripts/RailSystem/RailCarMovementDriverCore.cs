@@ -1,0 +1,375 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ValheimVehicles.SharedScripts.RailSystem
+{
+  public struct RailDriverStepOutput
+  {
+    public bool HasValidPose;
+    public Vector3 Position;
+    public Quaternion Rotation;
+    public float YawDegrees;
+    public float ProgressDistance;
+    public float VerticalOffset;
+    public bool HasArrivedAtLegEnd;
+  }
+
+  public enum RailVerticalAlignMode
+  {
+    Bottom = 0,
+    Center = 1,
+    Top = 2
+  }
+
+  /// <summary>
+  /// Pure C# per-frame deterministic driver for a Rail Car hull.
+  /// Evaluates timeline progress, spline pose, oncoming vertical clearance,
+  /// and smooth level yaw rotation with zero per-frame allocations.
+  /// </summary>
+  public class RailCarMovementDriverCore
+  {
+    private readonly RailSplineEvaluator _spline = new();
+    private string _cachedLineId = string.Empty;
+    private RailTravelDirection _cachedDirection = RailTravelDirection.Forward;
+    private int _cachedPoleCount = -1;
+    private float _cachedLineLength = -1f;
+    private Vector3 _cachedStationAPos;
+    private Vector3 _cachedStationBPos;
+    private float _currentYawDegrees;
+    private float _currentPitchDegrees;
+    private bool _hasInitializedYaw;
+    private float _cachedPylonClearanceHeight = -1f;
+
+    public float CurrentYawDegrees => _currentYawDegrees;
+
+    public void ResetCache()
+    {
+      _cachedLineId = string.Empty;
+      _cachedPoleCount = -1;
+      _cachedLineLength = -1f;
+      _cachedPylonClearanceHeight = -1f;
+      _hasInitializedYaw = false;
+      _currentPitchDegrees = 0f;
+    }
+
+    public bool TryStep(
+      RailCarState car,
+      RailNetworkGraph graph,
+      long currentTicks,
+      float deltaTime,
+      IReadOnlyList<RailCarPassingSnapshot>? allActiveCars,
+      float encounterDistance,
+      float clearancePadding,
+      float yawTurnSpeedDegreesPerSec,
+      out RailDriverStepOutput output,
+      float yawSmoothingSeconds = 0f,
+      RailVerticalAlignMode alignMode = RailVerticalAlignMode.Bottom,
+      float pylonClearanceHeight = 0f)
+    {
+      output = default;
+      if (car == null || graph == null)
+      {
+        return false;
+      }
+
+      // Docked at a station with no active line: hold exact station dock pose.
+      if (car.Status == RailCarStatus.Docked && string.IsNullOrEmpty(car.ActiveLineId))
+      {
+        if (!graph.TryGetStation(car.CurrentStationId, out var dockStation) || dockStation == null)
+        {
+          return false;
+        }
+
+        _currentYawDegrees = dockStation.GetEffectiveDockYawDegrees();
+        _currentPitchDegrees = 0f;
+        _hasInitializedYaw = true;
+        var dockPos = dockStation.GetDockWorldPosition(car.StationDockOffset);
+        dockPos.y = ApplyHeightConstraints(dockPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight)
+          + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
+        dockPos = ApplyHullReferenceOffset(
+          dockPos,
+          RailSplineEvaluator.CreateYawPitchQuaternion(_currentYawDegrees, _currentPitchDegrees),
+          car);
+        output = new RailDriverStepOutput
+        {
+          HasValidPose = true,
+          Position = dockPos,
+          Rotation = RailSplineEvaluator.CreateYawPitchQuaternion(_currentYawDegrees, _currentPitchDegrees),
+          YawDegrees = _currentYawDegrees,
+          ProgressDistance = 0f,
+          VerticalOffset = 0f,
+          HasArrivedAtLegEnd = true
+        };
+        return true;
+      }
+
+      if (!graph.TryGetLine(car.ActiveLineId, out var line) || line == null)
+      {
+        return false;
+      }
+
+      if (!graph.TryGetStation(line.StationAId, out var stationA) || stationA == null ||
+          !graph.TryGetStation(line.StationBId, out var stationB) || stationB == null)
+      {
+        return false;
+      }
+
+      EnsureSplineBuilt(
+        line,
+        stationA.GetDockWorldPosition(car.StationDockOffset),
+        stationB.GetDockWorldPosition(car.StationDockOffset),
+        car.Direction,
+        graph.SplineSubdivisions,
+        pylonClearanceHeight);
+
+      var progressDistance = RailMotionTimeline.ComputeProgressDistance(car, currentTicks, out var hasArrived);
+
+      var subjectSnapshot = new RailCarPassingSnapshot
+      {
+        CarId = car.CarId,
+        LineId = car.ActiveLineId,
+        Direction = car.Direction,
+        ProgressDistance = progressDistance,
+        LineLength = _spline.TotalLength,
+        CarBoundsHeight = car.CarBoundsHeight,
+        IsActiveOnLine = car.Status == RailCarStatus.Moving || car.Status == RailCarStatus.Stopped
+      };
+
+      var verticalOffset = RailPassingResolver.ComputeVerticalOffset(
+        in subjectSnapshot,
+        allActiveCars,
+        encounterDistance,
+        clearancePadding);
+
+      var fallbackYaw = _hasInitializedYaw ? _currentYawDegrees : stationA.GetEffectiveDockYawDegrees();
+      var pose = _spline.EvaluateAtDistance(progressDistance, 0f, fallbackYaw);
+      var finalPos = pose.Position;
+      finalPos.y = ApplyHeightConstraints(finalPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight)
+        + verticalOffset
+        + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
+
+      if (!_hasInitializedYaw || yawTurnSpeedDegreesPerSec <= 0f || deltaTime <= 0f)
+      {
+        _currentYawDegrees = pose.YawDegrees;
+        _currentPitchDegrees = pose.PitchDegrees;
+        _hasInitializedYaw = true;
+      }
+      else
+      {
+        var maxStep = yawTurnSpeedDegreesPerSec * deltaTime;
+        var target = pose.YawDegrees;
+        if (yawSmoothingSeconds > 0f)
+        {
+          var t = 1f - Mathf.Exp(-deltaTime / yawSmoothingSeconds);
+          target = Mathf.LerpAngle(_currentYawDegrees, pose.YawDegrees, t);
+        }
+        _currentYawDegrees = Mathf.MoveTowardsAngle(_currentYawDegrees, target, maxStep);
+
+        var targetPitch = pose.PitchDegrees;
+        if (yawSmoothingSeconds > 0f)
+        {
+          var t = 1f - Mathf.Exp(-deltaTime / yawSmoothingSeconds);
+          targetPitch = Mathf.Lerp(_currentPitchDegrees, pose.PitchDegrees, t);
+        }
+        _currentPitchDegrees = Mathf.MoveTowards(
+          _currentPitchDegrees,
+          targetPitch,
+          maxStep);
+      }
+
+      var smoothedRotation = RailSplineEvaluator.CreateYawPitchQuaternion(
+        _currentYawDegrees,
+        _currentPitchDegrees);
+      finalPos = ApplyHullReferenceOffset(finalPos, smoothedRotation, car);
+
+      output = new RailDriverStepOutput
+      {
+        HasValidPose = true,
+        Position = finalPos,
+        Rotation = smoothedRotation,
+        YawDegrees = _currentYawDegrees,
+        ProgressDistance = pose.ProgressDistance,
+        VerticalOffset = verticalOffset,
+        HasArrivedAtLegEnd = hasArrived || pose.IsComplete
+      };
+      return true;
+    }
+
+    private static Vector3 ApplyHullReferenceOffset(Vector3 splinePosition, Quaternion splineRotation, RailCarState car)
+    {
+      var reference = RailSplineEvaluator.IsFinite(car.HullLocalReferenceOffset)
+        ? car.HullLocalReferenceOffset
+        : Vector3.zero;
+      var front = car.HullLocalFrontPoint;
+      var rear = car.HullLocalRearPoint;
+      if (!RailSplineEvaluator.IsFinite(front) || !RailSplineEvaluator.IsFinite(rear) ||
+          (front.sqrMagnitude <= 0.0001f && rear.sqrMagnitude <= 0.0001f))
+      {
+        return splinePosition;
+      }
+
+      var targetLocal = car.Direction == RailTravelDirection.Forward ? front : rear;
+      var offsetFromReference = targetLocal - reference;
+      return splinePosition - splineRotation * offsetFromReference;
+    }
+
+    /// <summary>
+    /// Vertical shift so the car's bottom/center/top sits on the guide line / dock.
+    /// Accounts for local-space hull bottom (<paramref name="boundsMinY"/>) so building
+    /// below the platform pivot lifts the vehicle to prevent collisions.
+    /// </summary>
+    public static float ComputeAlignOffset(RailVerticalAlignMode mode, float boundsHeight, float boundsMinY = 0f)
+    {
+      if (float.IsNaN(boundsHeight) || float.IsInfinity(boundsHeight) || boundsHeight <= 0f) return 0f;
+      var safeMinY = float.IsNaN(boundsMinY) || float.IsInfinity(boundsMinY) ? 0f : boundsMinY;
+      switch (mode)
+      {
+        case RailVerticalAlignMode.Center: return -(safeMinY + boundsHeight * 0.5f);
+        case RailVerticalAlignMode.Top: return -(safeMinY + boundsHeight);
+        default: return -safeMinY;
+      }
+    }
+
+    public static float ApplyHeightConstraints(float baseY, float heightOffset, bool useMinHeight, float minHeight)
+    {
+      var y = baseY + (float.IsNaN(heightOffset) || float.IsInfinity(heightOffset) ? 0f : heightOffset);
+      if (useMinHeight && !float.IsNaN(minHeight) && !float.IsInfinity(minHeight))
+      {
+        y = Mathf.Max(y, minHeight);
+      }
+      return y;
+    }
+
+    public static bool TryParseCarIdZdo(string carId, out long userId, out uint id)
+    {
+      userId = 0L;
+      id = 0u;
+      if (string.IsNullOrEmpty(carId) || !carId.StartsWith("railcar_", StringComparison.Ordinal))
+      {
+        return false;
+      }
+
+      var rest = carId.Substring("railcar_".Length);
+      var sep = rest.IndexOf('_');
+      if (sep <= 0 || sep >= rest.Length - 1)
+      {
+        return false;
+      }
+
+      return long.TryParse(rest.Substring(0, sep), out userId) &&
+             uint.TryParse(rest.Substring(sep + 1), out id) &&
+             (userId != 0L || id != 0u);
+    }
+
+    public static bool IsWithinDockingRange(Vector3 carPosition, Vector3 stationPosition, float maxDockingDistance)
+    {
+      if (maxDockingDistance <= 0f || float.IsNaN(maxDockingDistance) || float.IsInfinity(maxDockingDistance))
+      {
+        return false;
+      }
+      if (!RailSplineEvaluator.IsFinite(carPosition) || !RailSplineEvaluator.IsFinite(stationPosition))
+      {
+        return false;
+      }
+
+      return (carPosition - stationPosition).sqrMagnitude <= maxDockingDistance * maxDockingDistance;
+    }
+
+    /// <summary>
+    /// Caps per-FixedUpdate kinematic displacement and rotation so Rigidbody.MovePosition
+    /// never imparts a huge impulse that flings players standing on deck.
+    /// </summary>
+    public static void ComputeSafeKinematicStep(
+      Vector3 currentPosition,
+      Quaternion currentRotation,
+      Vector3 targetPosition,
+      Quaternion targetRotation,
+      float maxMoveSpeed,
+      float maxTurnDegreesPerSec,
+      float deltaTime,
+      out Vector3 nextPosition,
+      out Quaternion nextRotation)
+    {
+      if (deltaTime <= 0f || maxMoveSpeed <= 0f)
+      {
+        nextPosition = currentPosition;
+        nextRotation = currentRotation;
+        return;
+      }
+
+      var maxStep = maxMoveSpeed * deltaTime;
+      nextPosition = Vector3.MoveTowards(currentPosition, targetPosition, maxStep);
+
+      if (maxTurnDegreesPerSec <= 0f)
+      {
+        nextRotation = targetRotation;
+      }
+      else
+      {
+        var currentYaw = ExtractYawDegrees(currentRotation);
+        var targetYaw = ExtractYawDegrees(targetRotation);
+        var currentPitch = ExtractPitchDegrees(currentRotation);
+        var targetPitch = ExtractPitchDegrees(targetRotation);
+        var nextYaw = Mathf.MoveTowardsAngle(currentYaw, targetYaw, maxTurnDegreesPerSec * deltaTime);
+        var nextPitch = Mathf.MoveTowardsAngle(currentPitch, targetPitch, maxTurnDegreesPerSec * deltaTime);
+        nextRotation = RailSplineEvaluator.CreateYawPitchQuaternion(nextYaw, nextPitch);
+      }
+    }
+
+    public static float ExtractPitchDegrees(Quaternion q)
+    {
+      var sinp = Mathf.Clamp(2f * (q.w * q.x - q.y * q.z), -1f, 1f);
+      return Mathf.Asin(sinp) * Mathf.Rad2Deg;
+    }
+
+    public static float ExtractYawDegrees(Quaternion q)
+    {
+      var sinyCosp = 2f * (q.w * q.y + q.x * q.z);
+      var cosyCosp = 1f - 2f * (q.y * q.y + q.z * q.z);
+      return Mathf.Atan2(sinyCosp, cosyCosp) * Mathf.Rad2Deg;
+    }
+
+    private void EnsureSplineBuilt(
+      RailLineData line,
+      Vector3 stationAPos,
+      Vector3 stationBPos,
+      RailTravelDirection direction,
+      int subdivisions,
+      float pylonClearanceHeight)
+    {
+      var poleCount = line.PylonTowers?.Count ?? 0;
+      var clampedClearance = Mathf.Max(0f, pylonClearanceHeight);
+      if (string.Equals(_cachedLineId, line.LineId, StringComparison.Ordinal) &&
+          _cachedDirection == direction &&
+          _cachedPoleCount == poleCount &&
+          Mathf.Abs(_cachedLineLength - line.CachedArcLength) < 0.001f &&
+          Mathf.Abs(_cachedPylonClearanceHeight - clampedClearance) < 0.001f &&
+          (_cachedStationAPos - stationAPos).sqrMagnitude < 0.0001f &&
+          (_cachedStationBPos - stationBPos).sqrMagnitude < 0.0001f)
+      {
+        return;
+      }
+
+      var controlPoints = RailSplineEvaluator.BuildControlPoints(stationAPos, stationBPos, line.PylonTowers, direction);
+      if (clampedClearance > 0f && controlPoints.Count > 2)
+      {
+        for (var i = 1; i < controlPoints.Count - 1; i++)
+        {
+          var pt = controlPoints[i];
+          pt.y += clampedClearance;
+          controlPoints[i] = pt;
+        }
+      }
+
+      _spline.Build(controlPoints, subdivisions);
+      _cachedLineId = line.LineId;
+      _cachedDirection = direction;
+      _cachedPoleCount = poleCount;
+      _cachedLineLength = line.CachedArcLength;
+      _cachedPylonClearanceHeight = clampedClearance;
+      _cachedStationAPos = stationAPos;
+      _cachedStationBPos = stationBPos;
+    }
+  }
+}

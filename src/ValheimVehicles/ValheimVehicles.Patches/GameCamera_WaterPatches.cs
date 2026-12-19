@@ -3,6 +3,7 @@ using System.Configuration;
 using HarmonyLib;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 
 namespace ValheimVehicles.Patches;
@@ -13,6 +14,16 @@ namespace ValheimVehicles.Patches;
 [HarmonyPatch]
 public class GameCamera_WaterPatches
 {
+  [HarmonyPatch(typeof(GameCamera), nameof(GameCamera.Awake))]
+  [HarmonyPostfix]
+  private static void AttachUnderwaterCameraEffect(GameCamera __instance)
+  {
+    if (__instance == null || __instance.m_camera == null) return;
+    if (__instance.m_camera.GetComponent<UnderwaterCameraEffectComponent>() == null)
+    {
+      __instance.m_camera.gameObject.AddComponent<UnderwaterCameraEffectComponent>();
+    }
+  }
   public static float CameraPositionY = 0f;
 
   public static float? prevFogDensity;

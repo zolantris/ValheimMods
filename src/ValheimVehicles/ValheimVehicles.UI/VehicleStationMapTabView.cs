@@ -1,0 +1,178 @@
+using System;
+using System.Diagnostics.CodeAnalysis;
+using Jotunn.Managers;
+using UnityEngine;
+using UnityEngine.UI;
+using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.SharedScripts.RailSystem;
+
+namespace ValheimVehicles.UI;
+
+/// <summary>
+/// Renders the Vehicle Station "Map" tab:
+/// - Local player World Map pin toggles (Rail Pylons/Routes, Vehicle Stations, Live Rail Vehicles)
+/// - Quick-launch button for the Interactive Network Map overlay
+/// </summary>
+[ExcludeFromCodeCoverage]
+public static class VehicleStationMapTabView
+{
+  public static void Build(
+    Transform contentRoot,
+    VehicleStationData station,
+    Action requestRebuild,
+    Action<string> setStatus,
+    Action openInteractiveMap)
+  {
+    if (contentRoot == null || station == null) return;
+
+    CreateText(contentRoot, "World Map Display Settings (Local Player)", 15, new Color(1f, 0.85f, 0.45f));
+    CreateText(
+      contentRoot,
+      "These toggles only affect your local Valheim world map and update immediately.",
+      13,
+      new Color(0.78f, 0.82f, 0.88f));
+
+    var showPylons = RailConfig.ShowRoutesOnMap?.Value ?? false;
+    CreateToggleRow(
+      contentRoot,
+      "Rail Pylon Towers & Routes",
+      showPylons,
+      () =>
+      {
+        if (RailConfig.ShowRoutesOnMap == null) return;
+        RailConfig.ShowRoutesOnMap.Value = !RailConfig.ShowRoutesOnMap.Value;
+        setStatus($"World map rail pylons: {(RailConfig.ShowRoutesOnMap.Value ? "Shown" : "Hidden")}");
+        requestRebuild();
+      });
+
+    var showStations = RailConfig.ShowStationsOnMap?.Value ?? true;
+    CreateToggleRow(
+      contentRoot,
+      "Vehicle Stations",
+      showStations,
+      () =>
+      {
+        if (RailConfig.ShowStationsOnMap == null) return;
+        RailConfig.ShowStationsOnMap.Value = !RailConfig.ShowStationsOnMap.Value;
+        setStatus($"World map vehicle stations: {(RailConfig.ShowStationsOnMap.Value ? "Shown" : "Hidden")}");
+        requestRebuild();
+      });
+
+    var showCars = RailConfig.ShowRailCarsOnMap?.Value ?? true;
+    CreateToggleRow(
+      contentRoot,
+      "Live Rail Vehicles",
+      showCars,
+      () =>
+      {
+        if (RailConfig.ShowRailCarsOnMap == null) return;
+        RailConfig.ShowRailCarsOnMap.Value = !RailConfig.ShowRailCarsOnMap.Value;
+        setStatus($"World map rail vehicles: {(RailConfig.ShowRailCarsOnMap.Value ? "Shown" : "Hidden")}");
+        requestRebuild();
+      });
+
+    CreateSpacer(contentRoot, 12f);
+    CreateText(contentRoot, "Interactive Network Map", 15, new Color(1f, 0.85f, 0.45f));
+    CreateText(
+      contentRoot,
+      "View all stations, routes, and pylon towers on a dedicated network map without cluttering the base world map.",
+      13,
+      new Color(0.78f, 0.82f, 0.88f));
+
+    var actionRow = CreateHorizontalRow(contentRoot, 34f);
+    CreateButton(actionRow, $"Open Interactive Network Map ({station.Name})", false, openInteractiveMap);
+  }
+
+  private static void CreateToggleRow(Transform parent, string label, bool isOn, Action onToggle)
+  {
+    var row = CreateHorizontalRow(parent, 32f);
+    var labelGo = new GameObject("ToggleLabel", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
+    labelGo.transform.SetParent(row, false);
+    var txt = labelGo.GetComponent<Text>();
+    txt.text = label;
+    txt.font = GUIManager.Instance != null ? GUIManager.Instance.AveriaSerifBold : Resources.GetBuiltinResource<Font>("Arial.ttf");
+    txt.fontSize = 14;
+    txt.color = Color.white;
+    txt.alignment = TextAnchor.MiddleLeft;
+    var labelLe = labelGo.GetComponent<LayoutElement>();
+    labelLe.flexibleWidth = 1f;
+    labelLe.minHeight = 28f;
+
+    var btn = CreateButton(row, isOn ? "Shown" : "Hidden", isOn, onToggle);
+    var btnLe = btn.GetComponent<LayoutElement>();
+    if (btnLe != null)
+    {
+      btnLe.flexibleWidth = 0f;
+      btnLe.preferredWidth = 120f;
+    }
+  }
+
+  private static Transform CreateHorizontalRow(Transform parent, float height)
+  {
+    var go = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+    go.transform.SetParent(parent, false);
+    var hlg = go.GetComponent<HorizontalLayoutGroup>();
+    hlg.spacing = 8f;
+    hlg.childAlignment = TextAnchor.MiddleLeft;
+    hlg.childForceExpandWidth = true;
+    hlg.childForceExpandHeight = false;
+    var le = go.GetComponent<LayoutElement>();
+    le.minHeight = height;
+    le.preferredHeight = height;
+    return go.transform;
+  }
+
+  private static void CreateSpacer(Transform parent, float height)
+  {
+    var go = new GameObject("Spacer", typeof(RectTransform), typeof(LayoutElement));
+    go.transform.SetParent(parent, false);
+    var le = go.GetComponent<LayoutElement>();
+    le.minHeight = height;
+    le.preferredHeight = height;
+  }
+
+  private static void CreateText(Transform parent, string text, int fontSize, Color color)
+  {
+    var go = new GameObject("Label", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
+    go.transform.SetParent(parent, false);
+    var txt = go.GetComponent<Text>();
+    txt.text = text;
+    txt.font = GUIManager.Instance != null ? GUIManager.Instance.AveriaSerifBold : Resources.GetBuiltinResource<Font>("Arial.ttf");
+    txt.fontSize = fontSize;
+    txt.color = color;
+    txt.alignment = TextAnchor.MiddleLeft;
+    var le = go.GetComponent<LayoutElement>();
+    le.minHeight = fontSize + 8f;
+  }
+
+  private static Button CreateButton(Transform parent, string label, bool highlighted, Action onClick)
+  {
+    var btnGo = GUIManager.Instance.CreateButton(
+      label,
+      parent,
+      new Vector2(0.5f, 0.5f),
+      new Vector2(0.5f, 0.5f),
+      Vector2.zero,
+      140f,
+      30f);
+    var le = btnGo.GetComponent<LayoutElement>() ?? btnGo.AddComponent<LayoutElement>();
+    le.minHeight = 30f;
+    le.preferredHeight = 30f;
+    le.flexibleWidth = 1f;
+
+    var btn = btnGo.GetComponent<Button>();
+    if (btn != null)
+    {
+      if (highlighted)
+      {
+        var colors = btn.colors;
+        colors.normalColor = new Color(0.24f, 0.48f, 0.30f, 1f);
+        colors.highlightedColor = new Color(0.30f, 0.58f, 0.38f, 1f);
+        btn.colors = colors;
+      }
+      btn.onClick.AddListener(() => onClick());
+    }
+
+    return btn!;
+  }
+}

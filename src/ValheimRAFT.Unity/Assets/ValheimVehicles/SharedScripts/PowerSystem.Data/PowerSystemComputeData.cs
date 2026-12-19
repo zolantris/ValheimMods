@@ -3,7 +3,22 @@
 
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 using ValheimVehicles.Shared.Constants;
+using ValheimVehicles.SharedScripts.PowerSystem.Enums;
+
+namespace ValheimVehicles.SharedScripts.PowerSystem.Enums
+{
+  /// <summary>
+  /// Controls whether a power piece shares its stored or generated power outside its own vehicle.
+  /// </summary>
+  public enum PowerSharingMode
+  {
+    VehicleInternalOnly = 0,
+    Shared = 1
+  }
+}
+
 namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
 {
   public abstract partial class PowerSystemComputeData : IPowerSystemEntityData
@@ -60,6 +75,42 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
     {
       get;
       set;
+    }
+
+    public PowerSharingMode SharingMode { get; set; } = PowerSharingMode.VehicleInternalOnly;
+
+    public string Channel { get; set; } = string.Empty;
+
+    public int VehicleId { get; set; }
+
+    public Vector3 Position { get; set; }
+
+    public static string NormalizeChannel(string? channel)
+    {
+      return string.IsNullOrWhiteSpace(channel) ? string.Empty : channel.Trim();
+    }
+
+    public static bool AreChannelsCompatible(string? channelA, string? channelB)
+    {
+      return string.Equals(
+        NormalizeChannel(channelA),
+        NormalizeChannel(channelB),
+        StringComparison.OrdinalIgnoreCase);
+    }
+
+    public void SetSharingMode(PowerSharingMode mode)
+    {
+      if (SharingMode == mode) return;
+      SharingMode = mode;
+      MarkDirty(VehicleZdoVars.PowerSystem_SharingMode);
+    }
+
+    public void SetChannel(string? channel)
+    {
+      var normalized = NormalizeChannel(channel);
+      if (string.Equals(Channel, normalized, StringComparison.Ordinal)) return;
+      Channel = normalized;
+      MarkDirty(VehicleZdoVars.PowerSystem_Channel);
     }
 
     // actions

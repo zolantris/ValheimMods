@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Components;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Helpers;
 using Zolantris.Shared;
@@ -25,6 +26,11 @@ public static class Humanoid_EquipPatch
       if (__instance == null) return;
       if (item == null) return;
       if (item.m_shared == null) return;
+      if (VehicleHammerInputListener.IsCustomHammerItem(item))
+      {
+        VehicleHammerInputListener.OnHammerEquipped(__instance);
+        return;
+      }
       if (item.m_shared.m_name != PrefabItemNameToken.CannonHandHeldName) return;
       CannonPrefabConfig.SyncHandheldItemData(item);
     }
@@ -44,6 +50,11 @@ public static class Humanoid_EquipPatch
   {
     if (item == null || __instance == null) return;
     if (item.m_shared == null) return;
+    if (VehicleHammerInputListener.IsCustomHammerItem(item))
+    {
+      VehicleHammerInputListener.OnHammerUnequipped(__instance);
+      return;
+    }
     if (item.m_shared.m_name != PrefabItemNameToken.CannonHandHeldName) return;
     PlayerCannonController.Remove(__instance);
     PlayerCannonController.RemoveNullKeys();

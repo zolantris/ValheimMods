@@ -644,6 +644,40 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
     }
   }
 
+  public List<RopeAttachmentTarget> GetRopeTargets()
+  {
+    var targets = new List<RopeAttachmentTarget>(m_ropes.Count);
+    for (var i = 0; i < m_ropes.Count; i++)
+    {
+      targets.Add(m_ropes[i].m_ropeAnchorTarget);
+    }
+
+    if (targets.Count == 0 && (bool)m_nview && m_nview.m_zdo != null)
+    {
+      GetRopesFromZDO(targets);
+    }
+
+    return targets;
+  }
+
+  public void ApplyLoadedRopes(IReadOnlyList<RopeAttachmentTarget>? targets)
+  {
+    if (targets == null || targets.Count == 0)
+    {
+      return;
+    }
+
+    DestroyAllRopes();
+
+    for (var i = 0; i < targets.Count; i++)
+    {
+      CreateNewRope(targets[i]);
+    }
+
+    SaveToZDO();
+    CheckRopes();
+  }
+
   public bool UseItem(Humanoid user, ItemDrop.ItemData item)
   {
     return false;

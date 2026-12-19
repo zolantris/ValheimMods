@@ -1,4 +1,4 @@
-﻿Shader "Custom/VehicleSailShader"
+Shader "Custom/VehicleSailShader"
 {
     Properties
     {
@@ -25,6 +25,7 @@
 
         _Glossiness ("Smoothness", Range(0,1)) = 0
         _Metallic ("Metallic", Range(0,1)) = 0
+        _Translucency ("Cloth Translucency", Range(0,1)) = 0.55
         _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.5
         _BumpScale ("Normal Scale", Float) = 1
 
@@ -78,9 +79,27 @@
         _Cull ("Cull", Float) = 2
     }
 
-    CGINCLUDE
+    SubShader
+    {
+        Tags
+        {
+            "Queue" = "AlphaTest"
+            "RenderType" = "TransparentCutout"
+            "IgnoreProjector" = "True"
+        }
 
-    #include "UnityCG.cginc"
+        LOD 200
+
+        Cull [_Cull]
+        ZWrite On
+        Blend Off
+
+        CGPROGRAM
+
+        #pragma target 3.0
+        #pragma surface surf Standard fullforwardshadows addshadow
+
+        #include "UnityCG.cginc"
 
     sampler2D _MainTex;
     sampler2D _BumpMap;
@@ -100,6 +119,7 @@
 
     half _Glossiness;
     half _Metallic;
+    half _Translucency;
     half _MistAlpha;
     half _Cutoff;
     half _BumpScale;
@@ -342,44 +362,13 @@
          * --------------------------------------------------------
          */
 
-        float3 mainNormal =
-            SampleNormal(
-                _BumpMap,
-                IN.uv_MainTex,
-                _BumpScale);
+        float3 mainNormal = UnpackScaleNormal(tex2D(_BumpMap, IN.uv_MainTex), _BumpScale);
+        float3 patternNormal = UnpackScaleNormal(tex2D(_PatternNormal, patternUV), _BumpScale);
+        float3 logoNormal = UnpackScaleNormal(tex2D(_LogoNormal, logoUV), _BumpScale);
 
-        float3 patternNormal =
-            SampleNormal(
-                _PatternNormal,
-                patternUV,
-                _BumpScale);
-
-        float3 logoNormal =
-            SampleNormal(
-                _LogoNormal,
-                logoUV,
-                _BumpScale);
-
-        /*
-         * Blend overlays toward their normal maps rather than simply adding
-         * all three maps together everywhere.
-         */
-        float3 finalNormal =
-            mainNormal;
-
-        finalNormal =
-            normalize(
-                lerp(
-                    finalNormal,
-                    patternNormal,
-                    patternMask));
-
-        finalNormal =
-            normalize(
-                lerp(
-                    finalNormal,
-                    logoNormal,
-                    logoMask));
+        float3 finalNormal = mainNormal;
+        finalNormal = normalize(lerp(finalNormal, patternNormal, patternMask));
+        finalNormal = normalize(lerp(finalNormal, logoNormal, logoMask));
 
         /*
          * --------------------------------------------------------
@@ -387,80 +376,13 @@
          * --------------------------------------------------------
          */
 
-        o.Albedo =
-            saturate(
-                albedo);
-
-        o.Normal =
-            finalNormal;
-
-        o.Metallic =
-            saturate(
-                _Metallic);
-
-        o.Smoothness =
-            saturate(
-                _Glossiness);
-
-        o.Emission =
-            tex2D(
-                _EmissiveTex,
-                IN.uv_MainTex).rgb *
-            _EmissionColor.rgb;
-
-        /*
-         * We are not alpha blended.
-         */
+        o.Albedo = saturate(albedo);
+        o.Normal = finalNormal;
+        o.Metallic = saturate(_Metallic);
+        o.Smoothness = saturate(_Glossiness);
+        o.Emission = tex2D(_EmissiveTex, IN.uv_MainTex).rgb * _EmissionColor.rgb;
         o.Alpha = 1.0;
     }
-
-    ENDCG
-
-    SubShader
-    {
-        Tags
-        {
-            "Queue" = "AlphaTest"
-            "RenderType" = "TransparentCutout"
-            "IgnoreProjector" = "True"
-        }
-
-        LOD 200
-
-        /*
-         * V7+ C# builds two submeshes:
-         *
-         * front:
-         *   normal triangle winding
-         *
-         * back:
-         *   reversed triangle winding
-         *
-         * Both use Cull Back.
-         *
-         * This means only one of the two coincident surfaces is rendered
-         * from either viewing direction.
-         */
-        Cull [_Cull]
-
-        /*
-         * Essential for fixing the apparent see-through behavior.
-         */
-        ZWrite On
-
-        /*
-         * No SrcAlpha/OneMinusSrcAlpha.
-         */
-        Blend Off
-
-        CGPROGRAM
-
-        #pragma target 3.0
-
-        #pragma surface surf Standard \
-            fullforwardshadows \
-            vertex:vert \
-            addshadow
 
         ENDCG
     }

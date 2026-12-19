@@ -66,6 +66,11 @@ namespace ValheimVehicles.SharedScripts
     public static string WheelControls_Name = null!;
     public static string WheelControls_Error = null!;
 
+    // harness
+    public static string Harness_Name = null!;
+    public static string Harness_HoverText = null!;
+    public static string Harness_LineReleaseText = null!;
+
     // anchor
     public static string Anchor_WheelUse_EnableAnchor = null!;
     public static string Anchor_WheelUse_DisableAnchor = null!;

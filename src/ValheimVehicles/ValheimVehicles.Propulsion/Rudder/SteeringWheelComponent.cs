@@ -154,6 +154,11 @@ public class SteeringWheelComponent : MonoBehaviour, IAnimatorHandler, Hoverable
         var vehicleDockName = Localization.instance.Localize("$valheim_vehicles_dock");
 
         interactMessage += $"\n{dockStatusTitle}: [{dockStatusVal}] {vehicleDockName}";
+
+        if (!PowerSystemConfig.LandVehicle_DoNotRequirePower.Value)
+        {
+          interactMessage += $"\n{Controls.Manager.GetLandVehiclePowerHoverStatus()}";
+        }
       }
     }
 

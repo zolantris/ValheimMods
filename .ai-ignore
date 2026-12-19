@@ -1,0 +1,17 @@
+# .ai-ignore is master summary that hardlinks to all other ignore files
+Library/
+Temp/
+Obj/
+Build/
+Builds/
+Logs/
+UserSettings/
+*.dll
+*.exe
+*.pdb
+*.mdb
+*.meta
+*.asset
+*.prefab
+*.unity
+*.mat

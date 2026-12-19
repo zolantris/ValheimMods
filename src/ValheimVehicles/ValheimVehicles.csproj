@@ -19,8 +19,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles" LogicalName="valheim-vehicles"/>
-        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles.manifest" LogicalName="valheim-vehicles.manifest"/>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles" LogicalName="valheim-vehicles" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles')"/>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles.manifest" LogicalName="valheim-vehicles.manifest" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles.manifest')"/>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles-shaders" LogicalName="valheim-vehicles-shaders" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles-shaders')"/>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles-shaders.manifest" LogicalName="valheim-vehicles-shaders.manifest" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles-shaders.manifest')"/>
         <!--        <None Remove="$(SolutionDir)AssetBundle\valheim-vehicles"/>-->
         <!--        <None Remove="$(SolutionDir)AssetBundle\valheim-vehicles.manifest"/>-->
 

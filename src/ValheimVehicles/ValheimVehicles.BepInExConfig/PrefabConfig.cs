@@ -21,17 +21,9 @@ namespace ValheimVehicles.BepInExConfig;
 
 public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
 {
-  public static ConfigEntry<VehicleShipInitPiece>? StartingPiece
-  {
-    get;
-    private set;
-  }
+  public static ConfigEntry<VehicleShipInitPiece>? StartingPiece { get; private set; }
 
-  public static ConfigEntry<bool> ProtectVehiclePiecesOnErrorFromWearNTearDamage
-  {
-    get;
-    set;
-  }
+  public static ConfigEntry<bool> ProtectVehiclePiecesOnErrorFromWearNTearDamage { get; set; }
 
   public static ConfigEntry<bool> SortModePieceMenuItemsByMaterial = null!;
 
@@ -45,6 +37,7 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
   public static ConfigEntry<bool> AllowTieredMastToRotate { get; set; }
   public static ConfigEntry<bool> AllowExperimentalPrefabs { get; set; }
   public static ConfigEntry<bool> AdminsCanOnlyBuildRaft { get; set; }
+
   public static ConfigEntry<Color> GlassDefaultColor { get; private set; } =
     null!;
 
@@ -55,6 +48,60 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
 
   public static ConfigEntry<Vector3>
     RopeLadderEjectionOffset { get; private set; } = null!;
+
+  public static ConfigEntry<Vector3>
+    PlayerHarnessMalePositionOffset { get; private set; } = null!;
+
+  public static ConfigEntry<Vector3>
+    PlayerHarnessMaleRotationOffset { get; private set; } = null!;
+
+  public static ConfigEntry<Vector3>
+    PlayerHarnessMaleScale { get; private set; } = null!;
+
+  public static ConfigEntry<Vector3>
+    PlayerHarnessFemalePositionOffset { get; private set; } = null!;
+
+  public static ConfigEntry<Vector3>
+    PlayerHarnessFemaleRotationOffset { get; private set; } = null!;
+
+  public static ConfigEntry<Vector3>
+    PlayerHarnessFemaleScale { get; private set; } = null!;
+
+  public static ConfigEntry<Vector3>
+    PlayerHarnessSafeReturnOffset { get; private set; } = null!;
+
+  public static ConfigEntry<bool>
+    PlayerHarnessEnableGlobalPullHotkey { get; private set; } = null!;
+
+  public static ConfigEntry<KeyboardShortcut>
+    PlayerHarnessGlobalPullShortcut { get; private set; } = null!;
+
+  public static ConfigEntry<bool>
+    PlayerHarnessEnableLineHotkeys { get; private set; } = null!;
+
+  public static ConfigEntry<KeyboardShortcut>
+    PlayerHarnessAscendShortcut { get; private set; } = null!;
+
+  public static ConfigEntry<KeyboardShortcut>
+    PlayerHarnessDescendShortcut { get; private set; } = null!;
+
+  public static ConfigEntry<KeyCode>
+    PlayerHarnessReleaseHoldKeyPrimary { get; private set; } = null!;
+
+  public static ConfigEntry<KeyCode>
+    PlayerHarnessReleaseHoldKeySecondary { get; private set; } = null!;
+
+  public static ConfigEntry<float>
+    PlayerHarnessClimbSpeed { get; private set; } = null!;
+
+  public static ConfigEntry<bool>
+    PlayerHarnessReturnUseFixedTime { get; private set; } = null!;
+
+  public static ConfigEntry<float>
+    PlayerHarnessReturnSpeedMetersPerSecond { get; private set; } = null!;
+
+  public static ConfigEntry<float>
+    PlayerHarnessReturnFixedTimeSeconds { get; private set; } = null!;
 
   public static ConfigEntry<bool> EnableLandVehicles { get; private set; } =
     null!;
@@ -121,13 +168,10 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
       );
 
       // Compute once at bind.
-      RecomputeEffectiveOrder(writeBackNormalizedCsv: true);
+      RecomputeEffectiveOrder(true);
 
       // React to user edits hot.
-      VehicleHammerCategoryOrderCsv.SettingChanged += (_, __) =>
-      {
-        RecomputeEffectiveOrder(writeBackNormalizedCsv: false);
-      };
+      VehicleHammerCategoryOrderCsv.SettingChanged += (_, __) => { RecomputeEffectiveOrder(false); };
     }
 
     /// <summary>Return a stable index for a category (unknown -> large index so they sort last).</summary>
@@ -165,9 +209,8 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
 
       // Append any missing ones in default order
       foreach (var c in DefaultOrder)
-      {
-        if (!knownSet.Contains(c)) cleaned.Add(c);
-      }
+        if (!knownSet.Contains(c))
+          cleaned.Add(c);
 
       // Publish if changed
       var changed = !SequenceEqual(_effectiveOrder, cleaned);
@@ -182,9 +225,7 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
       {
         var normalized = string.Join(",", _effectiveOrder);
         if (!string.Equals(VehicleHammerCategoryOrderCsv.Value, normalized, StringComparison.Ordinal))
-        {
           VehicleHammerCategoryOrderCsv.Value = normalized;
-        }
       }
     }
 
@@ -201,6 +242,7 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
         var s = p.Trim();
         if (s.Length > 0) list.Add(s);
       }
+
       return list;
     }
 
@@ -237,17 +279,113 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
 
   public override void OnBindConfig(ConfigFile config)
   {
-    SortModePieceMenuItemsByMaterial = config.BindUnique(PrefabConfigKey, "SortModePieceMenuItemsByMaterial", true, "Sorts by material instead of type. This means all wood pieces come before iron pieces. The other approach is each prefab type is cluster together alongside other material variants in same type.");
+    SortModePieceMenuItemsByMaterial = config.BindUnique(PrefabConfigKey, "SortModePieceMenuItemsByMaterial", true,
+      "Sorts by material instead of type. This means all wood pieces come before iron pieces. The other approach is each prefab type is cluster together alongside other material variants in same type.");
 
 
-    VehicleHammerOrder.Bind(config, PrefabConfigKey, "VehicleHammerCategoryOrder");
+    VehicleHammerOrder.Bind(config, PrefabConfigKey,
+      $"VehicleHammerCategoryOrder_{VersionedConfigUtil.GetDynamicMajorVersionKey()}");
 
 
-
-    AllowTieredMastToRotate = config.BindUnique(PrefabConfigKey, "AllowTieredMastToRotateInWind", true, "allows the tiered mast to rotate in wind");
+    AllowTieredMastToRotate = config.BindUnique(PrefabConfigKey, "AllowTieredMastToRotateInWind", true,
+      "allows the tiered mast to rotate in wind");
     RopeLadderEjectionOffset = config.BindUnique(PrefabConfigKey,
       "RopeLadderEjectionPoint", Vector3.zero,
-      ConfigHelpers.CreateConfigDescription("The place the player is placed after they leave the ladder. Defaults to Y +0.25 and Z +0.5 meaning you are placed forwards of the ladder."));
+      ConfigHelpers.CreateConfigDescription(
+        "The place the player is placed after they leave the ladder. Defaults to Y +0.25 and Z +0.5 meaning you are placed forwards of the ladder."));
+
+    PlayerHarnessMalePositionOffset = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessMalePositionOffset", new Vector3(0f, 0f, 0.05f),
+      ConfigHelpers.CreateConfigDescription(
+        "Local X, Y, Z position offset for the vehicle harness torso overlay on male player models."));
+
+    PlayerHarnessMaleRotationOffset = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessMaleRotationOffset", new Vector3(18f, 0f, 0f),
+      ConfigHelpers.CreateConfigDescription(
+        "Local X, Y, Z Euler rotation offset (degrees) for the vehicle harness torso overlay on male player models."));
+
+    PlayerHarnessMaleScale = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessMaleScale", Vector3.one,
+      ConfigHelpers.CreateConfigDescription(
+        "World X, Y, Z scale multiplier for the player harness torso overlay on male player models."));
+
+    PlayerHarnessFemalePositionOffset = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessFemalePositionOffset", new Vector3(0f, 0f, 0.05f),
+      ConfigHelpers.CreateConfigDescription(
+        "Local X, Y, Z position offset for the vehicle harness torso overlay on female player models."));
+
+    PlayerHarnessFemaleRotationOffset = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessFemaleRotationOffset", new Vector3(18f, 0f, 0f),
+      ConfigHelpers.CreateConfigDescription(
+        "Local X, Y, Z Euler rotation offset (degrees) for the vehicle harness torso overlay on female player models."));
+
+    PlayerHarnessFemaleScale = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessFemaleScale", Vector3.one,
+      ConfigHelpers.CreateConfigDescription(
+        "World X, Y, Z scale multiplier for the player harness torso overlay on female player models."));
+
+    PlayerHarnessSafeReturnOffset = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessSafeReturnOffset", Vector3.zero,
+      ConfigHelpers.CreateConfigDescription(
+        "Local X, Y, Z offset relative to the harness returnpoint where the player is safely wound back to when pulled back after falling off."));
+
+    PlayerHarnessEnableGlobalPullHotkey = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessEnableGlobalPullHotkey", true,
+      ConfigHelpers.CreateConfigDescription(
+        "Enables a global hotkey (Sneak/Crouch + Jump or custom shortcut) while wearing a harness to immediately pull yourself back to the harness."));
+
+    PlayerHarnessGlobalPullShortcut = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessGlobalPullShortcut", new KeyboardShortcut(KeyCode.Space, KeyCode.LeftControl),
+      ConfigHelpers.CreateConfigDescription(
+        "Custom keyboard or mouse shortcut to pull yourself back to the harness while equipped. Defaults to LeftCtrl + Space. Controller players can also use Crouch + Jump."));
+
+    PlayerHarnessEnableLineHotkeys = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessEnableLineHotkeys", true,
+      ConfigHelpers.CreateConfigDescription(
+        "Enables customizable harness line hotkeys (ascend, descend, and double-tap release hold) while tethered. Looking at the harness line always prioritizes E (pull) and Shift+E (disconnect)."));
+
+    PlayerHarnessAscendShortcut = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessAscendShortcut", new KeyboardShortcut(KeyCode.E, KeyCode.LeftShift),
+      ConfigHelpers.CreateConfigDescription(
+        "Hold this shortcut while tethered to slowly ascend on the harness line until back at normal height. Releasing holds your position. Defaults to LeftShift + E."));
+
+    PlayerHarnessDescendShortcut = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessDescendShortcut", new KeyboardShortcut(KeyCode.E, KeyCode.LeftControl),
+      ConfigHelpers.CreateConfigDescription(
+        "Hold this shortcut while tethered to slowly descend on the harness line until reaching the harness limit. Releasing holds your position. Defaults to LeftControl + E."));
+
+    PlayerHarnessReleaseHoldKeyPrimary = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessReleaseHoldKeyPrimary", KeyCode.LeftShift,
+      ConfigHelpers.CreateConfigDescription(
+        "Double-tap this key while holding position on the harness line to release hold and fall freely again. Defaults to LeftShift (Run). Set to None to disable."));
+
+    PlayerHarnessReleaseHoldKeySecondary = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessReleaseHoldKeySecondary", KeyCode.LeftControl,
+      ConfigHelpers.CreateConfigDescription(
+        "Secondary key that can be double-tapped while holding position on the harness line to release hold and fall freely again. Defaults to LeftControl (Sneak). Set to None to disable."));
+
+    PlayerHarnessClimbSpeed = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessClimbSpeed", 3f,
+      ConfigHelpers.CreateConfigDescription(
+        "Ascend and descend speed in meters per second while using harness line climb/descend hotkeys.",
+        false, false, new AcceptableValueRange<float>(0.5f, 20f)));
+
+    PlayerHarnessReturnUseFixedTime = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessReturnUseFixedTime", false,
+      ConfigHelpers.CreateConfigDescription(
+        "When enabled, harness return uses a fixed duration (PlayerHarnessReturnFixedTimeSeconds). When disabled, it uses speed in meters per second (PlayerHarnessReturnSpeedMetersPerSecond)."));
+
+    PlayerHarnessReturnSpeedMetersPerSecond = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessReturnSpeedMetersPerSecond", 25f,
+      ConfigHelpers.CreateConfigDescription(
+        "Return speed in meters per second when pulling the player back to the harness (used when PlayerHarnessReturnUseFixedTime is false).",
+        false, false, new AcceptableValueRange<float>(1f, 200f)));
+
+    PlayerHarnessReturnFixedTimeSeconds = config.BindUnique(PrefabConfigKey,
+      "PlayerHarnessReturnFixedTimeSeconds", 3f,
+      ConfigHelpers.CreateConfigDescription(
+        "Absolute maximum return duration in seconds (caps m/s pulls as a failsafe, or acts as the exact fixed duration when PlayerHarnessReturnUseFixedTime is true).",
+        false, false, new AcceptableValueRange<float>(0.1f, 30f)));
 
 
     StartingPiece = config.BindUnique(PrefabConfigKey, "Vehicle Hull Starting Piece",
@@ -287,16 +425,19 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
       "VehicleStaminaHaulingCost",
       5f,
       ConfigHelpers.CreateConfigDescription(
-        "The cost per 1 meter of hauling a vehicle. This cost is on incurred if the vehicle is being pulled towards the player. When stamina runs out, the player is damaged by this amount until they release the vehicle.", true, false, new AcceptableValueRange<float>(0, 10f)));
+        "The cost per 1 meter of hauling a vehicle. This cost is on incurred if the vehicle is being pulled towards the player. When stamina runs out, the player is damaged by this amount until they release the vehicle.",
+        true, false, new AcceptableValueRange<float>(0, 10f)));
     VehicleHaulingSnapsOnStaminaZero = config.BindUnique(PrefabConfigKey,
       "VehicleHaulingSnapsOnStaminaZero", false,
       ConfigHelpers.CreateConfigDescription(
-        "Instead of allowing the viking to use health. The vehicle hauling line will snap when you have zero stamina doing a single one-time damage.", true, false));
+        "Instead of allowing the viking to use health. The vehicle hauling line will snap when you have zero stamina doing a single one-time damage.",
+        true, false));
 
     ExperimentalTreadScaleX = config.BindUnique(PrefabConfigKey,
       "Experimental_TreadScaleX", 1f,
       ConfigHelpers.CreateConfigDescription(
-        "Set the tank per tread piece X scale (width). This will make the treads larger or smaller allowing more/less grip.", true, false, new AcceptableValueRange<float>(0.5f, 5f)));
+        "Set the tank per tread piece X scale (width). This will make the treads larger or smaller allowing more/less grip.",
+        true, false, new AcceptableValueRange<float>(0.5f, 5f)));
 
     AdminsCanOnlyBuildRaft = config.BindUnique("Server config",
       "AdminsCanOnlyBuildRaft", false,
@@ -311,10 +452,9 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
         true, false));
 
 
-
     Graphics_AllowSailsFadeInFog = config.BindUnique("Graphics", "Sails Fade In Fog",
-      true,
-      "Allow sails to fade in fog. Unchecking this will be slightly better FPS but less realistic. Should be fine to keep enabled");
+      false,
+      "Allow sails to fade in fog using mist alpha dithering. Disabled by default because render queue 2999 blends with Mistlands fog natively.");
 
 
     MakeAllPiecesWaterProof = config.BindUnique<bool>("Server config",
@@ -323,37 +463,43 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
         true
       ));
 
-    const string customSettingMessage = "This is just a default. Any vehicle can be configured directly via config menu.";
+    const string customSettingMessage =
+      "This is just a default. Any vehicle can be configured directly via config menu.";
 
 
     VehicleLandMaxTreadWidth = config.BindUnique(PrefabConfigKey,
       "LandVehicle Max Tread Width",
       8,
       ConfigHelpers.CreateConfigDescription(
-        $"Max width the treads can expand to. Lower values will let you make motor bikes. This affects all vehicles. {customSettingMessage}", true, false, new AcceptableValueRange<int>(1, 20)));
+        $"Max width the treads can expand to. Lower values will let you make motor bikes. This affects all vehicles. {customSettingMessage}",
+        true, false, new AcceptableValueRange<int>(1, 20)));
 
     VehicleLandMaxTreadLength = config.BindUnique(PrefabConfigKey,
       "LandVehicle Max Tread Length",
       20,
       ConfigHelpers.CreateConfigDescription(
-        $"Max length the treads can expand to. {customSettingMessage}", true, false, new AcceptableValueRange<int>(4, 100)));
+        $"Max length the treads can expand to. {customSettingMessage}", true, false,
+        new AcceptableValueRange<int>(4, 100)));
 
     VehicleDockPositionChangeSpeed = config.BindUnique(PrefabConfigKey,
       "VehicleDockPositionChangeSpeed",
       1f,
       ConfigHelpers.CreateConfigDescription(
-        $"Dock position change speed. Higher values will make the vehicle move faster but could cause physics problems.", true, false, new AcceptableValueRange<float>(0.001f, 100f)));
+        $"Dock position change speed. Higher values will make the vehicle move faster but could cause physics problems.",
+        true, false, new AcceptableValueRange<float>(0.001f, 100f)));
 
     VehicleDockVerticalHeight = config.BindUnique(PrefabConfigKey,
       "VehicleDockVerticalHeight",
       200f,
       ConfigHelpers.CreateConfigDescription(
-        $"MaxTowing height where a landvehicle can be grabbed/towed by a ship or flying ship. This is cast from the vehicle's upper most bounds and continues directly upwards without any rotation.", true, false, new AcceptableValueRange<float>(50f, 2000f)));
+        $"MaxTowing height where a landvehicle can be grabbed/towed by a ship or flying ship. This is cast from the vehicle's upper most bounds and continues directly upwards without any rotation.",
+        true, false, new AcceptableValueRange<float>(50f, 2000f)));
     VehicleDockSphericalRadius = config.BindUnique(PrefabConfigKey,
       "VehicleDockSphericalRadius",
       20f,
       ConfigHelpers.CreateConfigDescription(
-        $"MaxTowing radius where a landvehicle can be grabbed/towed by a ship or flying ship. Spheres are significantly less accurate so a higher value could result in accidental matches with wrong vehicle", true, false, new AcceptableValueRange<float>(1f, 50f)));
+        $"MaxTowing radius where a landvehicle can be grabbed/towed by a ship or flying ship. Spheres are significantly less accurate so a higher value could result in accidental matches with wrong vehicle",
+        true, false, new AcceptableValueRange<float>(1f, 50f)));
 
 
     VehicleLandMaxTreadWidth.SettingChanged += (sender, args) => VehicleManager.UpdateAllLandMovementControllers();
@@ -371,6 +517,7 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
     {
       VehicleMovementController.ShouldHaulingLineSnapOnZeroStamina = VehicleHaulingSnapsOnStaminaZero.Value;
     };
-    EnableLandVehicles.SettingChanged += (_, __) => UpdatePrefabEnabled(PrefabNames.LandVehicle, EnableLandVehicles.Value);
+    EnableLandVehicles.SettingChanged +=
+      (_, __) => UpdatePrefabEnabled(PrefabNames.LandVehicle, EnableLandVehicles.Value);
   }
 }

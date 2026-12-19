@@ -240,11 +240,11 @@ public class VehicleCommands : ConsoleCommand
         break;
 #if DEBUG
       case VehicleCommandArgs.debugShort:
-        ToggleVehicleCommandsHud();
+        ToggleVehicleCommandsHud(UI.State.VehicleGuiTab.Debugger);
         break;
 #endif
       case VehicleCommandArgs.debug:
-        ToggleVehicleCommandsHud();
+        ToggleVehicleCommandsHud(UI.State.VehicleGuiTab.Debugger);
         break;
       case VehicleCommandArgs.destroy:
         DestroyCurrentVehicle();
@@ -923,26 +923,36 @@ public class VehicleCommands : ConsoleCommand
 
   private static void ToggleVehicleGuiConfig()
   {
-    if (!VehicleGui.Instance)
+    if (VehicleUIPanel.Instance.State.IsOpen &&
+        VehicleUIPanel.Instance.State.ActiveTab == UI.State.VehicleGuiTab.LocalSettings)
     {
-      VehicleGui.AddRemoveVehicleGui();
+      VehicleUIPanel.Instance.ClosePanel();
+      return;
     }
 
-    VehicleGui.ToggleConfigPanelState(true);
+    VehicleUIPanel.Instance.OpenPanel(UI.State.VehicleGuiTab.LocalSettings);
   }
 
-  public static void ToggleVehicleCommandsHud()
+  public static void ToggleVehicleCommandsHud(UI.State.VehicleGuiTab? targetTab = null)
   {
     if (!CanRunCheatCommand()) return;
     if (Player.m_localPlayer == null) return;
-    // must do this otherwise the commands panel will not cycle debug value if we need to enable it.
-    VehicleGui.ToggleCommandsPanelState(true);
+
+    var isOpen = VehicleUIPanel.Instance.State.IsOpen;
+    if (isOpen && (!targetTab.HasValue || VehicleUIPanel.Instance.State.ActiveTab == targetTab.Value))
+    {
+      VehicleUIPanel.Instance.ClosePanel();
+    }
+    else
+    {
+      VehicleUIPanel.Instance.OpenPanel(targetTab);
+    }
 
     var closestVehicle = GetNearestVehicleManager();
 
     if (closestVehicle != null)
     {
-      closestVehicle.Instance.HasVehicleDebugger = VehicleGui.hasCommandsWindowOpened;
+      closestVehicle.Instance.HasVehicleDebugger = VehicleUIPanel.Instance.State.IsOpen;
       closestVehicle.AddOrRemoveVehicleDebugger();
     }
   }
@@ -1432,11 +1442,21 @@ public class VehicleCommands : ConsoleCommand
     return new Vector3(position.x, position.y + creativeHeightOffset, position.z);
   }
 
+  public static void SetColliderEditMode(bool enabled, bool isManual = true)
+  {
+    if (isManual)
+    {
+      CreativeModeColliderComponent.IsManualEditMode = enabled;
+    }
+
+    if (CreativeModeColliderComponent.IsEditMode == enabled) return;
+    CreativeModeColliderComponent.SetEditMode(enabled);
+    WaterZoneController.OnToggleEditMode(CreativeModeColliderComponent.IsEditMode);
+  }
+
   public static void ToggleColliderEditMode()
   {
-    CreativeModeColliderComponent.ToggleEditMode();
-    WaterZoneController.OnToggleEditMode(CreativeModeColliderComponent
-      .IsEditMode);
+    SetColliderEditMode(!CreativeModeColliderComponent.IsEditMode, isManual: true);
   }
 
   public static void DestroyCurrentVehicle()
@@ -1457,6 +1477,72 @@ public class VehicleCommands : ConsoleCommand
     closestVehicle.Instance.m_nview.Destroy();
 
     LoggerProvider.LogMessage("Completed destroy vehicle command.");
+  }
+
+  private static int _pendingSelfDestructVehicleId;
+  private static float _pendingSelfDestructExpiresAt;
+
+  /// <summary>
+  /// GUI-only self-destruct action for Rail Vehicles.
+  /// Any player may self-destruct a rail vehicle at or below the configured piece
+  /// threshold; above that threshold it is admin-only and requires a 2-step warning confirmation.
+  /// </summary>
+  public static void SelfDestructCurrentVehicle()
+  {
+    if (!Player.m_localPlayer) return;
+    var closestVehicle = GetNearestVehicleManager();
+    if (closestVehicle == null || closestVehicle.PiecesController == null)
+    {
+      Player.m_localPlayer.Message(MessageHud.MessageType.Center, "No nearby Rail Vehicle found.");
+      return;
+    }
+
+    var pieceCount = closestVehicle.PiecesController.GetPieceCount();
+    var maxPlayerPieces = RailConfig.RailSelfDestructMaxPiecesForPlayers?.Value
+                          ?? SharedScripts.RailSystem.RailSelfDestructPolicy.DefaultMaxPlayerPieces;
+    var isAdmin = Jotunn.Managers.SynchronizationManager.Instance.PlayerIsAdmin ||
+                  (ZNet.instance != null && ZNet.instance.IsServer());
+
+    var check = SharedScripts.RailSystem.RailSelfDestructPolicy.Evaluate(
+      closestVehicle.IsRailVehicle,
+      pieceCount,
+      isAdmin,
+      maxPlayerPieces);
+
+    if (check == SharedScripts.RailSystem.RailSelfDestructCheckResult.NotARailVehicle)
+    {
+      Player.m_localPlayer.Message(
+        MessageHud.MessageType.Center,
+        "Self-Destruct is only available for Rail Vehicles.");
+      return;
+    }
+
+    if (check == SharedScripts.RailSystem.RailSelfDestructCheckResult.AdminRequiredForManyPieces)
+    {
+      Player.m_localPlayer.Message(
+        MessageHud.MessageType.Center,
+        $"Admin required to self-destruct a Rail Vehicle with more than {maxPlayerPieces} pieces ({pieceCount} pieces).");
+      return;
+    }
+
+    if (SharedScripts.RailSystem.RailSelfDestructPolicy.ShouldShowManyPiecesWarning(pieceCount, maxPlayerPieces))
+    {
+      var vehicleId = closestVehicle.PersistentZdoId;
+      if (_pendingSelfDestructVehicleId != vehicleId || Time.unscaledTime > _pendingSelfDestructExpiresAt)
+      {
+        _pendingSelfDestructVehicleId = vehicleId;
+        _pendingSelfDestructExpiresAt = Time.unscaledTime + 10f;
+        Player.m_localPlayer.Message(
+          MessageHud.MessageType.Center,
+          SharedScripts.RailSystem.RailSelfDestructPolicy.FormatWarningMessage(pieceCount));
+        return;
+      }
+
+      _pendingSelfDestructVehicleId = 0;
+      _pendingSelfDestructExpiresAt = 0f;
+    }
+
+    VehicleSelfDestructController.StartSelfDestruct(closestVehicle);
   }
 
   public static void ClearAllVehicleBoundaryChunks()
