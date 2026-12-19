@@ -8,6 +8,11 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -84,6 +89,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -119,6 +129,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -156,6 +171,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -192,6 +212,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -228,6 +253,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -264,6 +294,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -300,6 +335,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -335,6 +375,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -381,6 +426,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -417,6 +467,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -452,6 +507,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -487,6 +547,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -522,6 +587,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -561,6 +631,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -604,6 +679,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -639,6 +719,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -675,6 +760,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -716,6 +806,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -753,6 +848,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -790,6 +890,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -829,6 +934,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -864,6 +974,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -909,6 +1024,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -945,6 +1065,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -984,6 +1109,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1023,6 +1153,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1062,6 +1197,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1101,6 +1241,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1138,6 +1283,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1174,6 +1324,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1210,6 +1365,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1250,6 +1410,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1287,6 +1452,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1325,6 +1495,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1368,6 +1543,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1405,6 +1585,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1456,6 +1641,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1491,6 +1681,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1526,6 +1721,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1561,6 +1761,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1602,6 +1807,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1638,6 +1848,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1678,6 +1893,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1714,6 +1934,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1750,6 +1975,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
@@ -1785,6 +2015,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
 ### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
 
