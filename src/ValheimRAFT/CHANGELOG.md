@@ -8,6 +8,11 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -79,6 +84,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -109,6 +119,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -141,6 +156,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -172,6 +192,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -203,6 +228,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -234,6 +264,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -265,6 +300,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -295,6 +335,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -336,6 +381,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -367,6 +417,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -397,6 +452,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -427,6 +487,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -457,6 +522,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -491,6 +561,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -529,6 +604,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -559,6 +639,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -590,6 +675,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -626,6 +716,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -658,6 +753,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -690,6 +790,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -724,6 +829,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -754,6 +864,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -794,6 +909,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -825,6 +945,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -859,6 +984,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -893,6 +1023,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -927,6 +1062,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -961,6 +1101,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -993,6 +1138,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1024,6 +1174,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1055,6 +1210,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1090,6 +1250,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1122,6 +1287,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1155,6 +1325,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1193,6 +1368,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1225,6 +1405,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1271,6 +1456,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1301,6 +1491,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1331,6 +1526,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1361,6 +1561,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1397,6 +1602,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1428,6 +1638,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1463,6 +1678,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1494,6 +1714,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1525,6 +1750,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
@@ -1555,6 +1785,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
 ### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
