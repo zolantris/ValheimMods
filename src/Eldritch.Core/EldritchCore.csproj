@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
     <Import Project="$(SolutionDir)build\base.props"/>
     <Import Project="$(SolutionDir)build\unity_libs.props"/>
     <Import Project="$(SolutionDir)build\eldritch_version.props"/>
@@ -6,8 +6,8 @@
 
     <!--  TODO this might have to be embedded in the integration package  -->
     <ItemGroup Label="Assembly Assets">
-        <EmbeddedResource Include="$(SolutionDir)AssetBundle\eldritch" LogicalName="eldritch"/>
-        <EmbeddedResource Include="$(SolutionDir)AssetBundle\eldritch.manifest" LogicalName="eldritch.manifest"/>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\eldritch" LogicalName="eldritch" Condition="Exists('$(SolutionDir)AssetBundle\eldritch')"/>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\eldritch.manifest" LogicalName="eldritch.manifest" Condition="Exists('$(SolutionDir)AssetBundle\eldritch.manifest')"/>
     </ItemGroup>
 
     <PropertyGroup>

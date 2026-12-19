@@ -5,21 +5,39 @@ namespace ValheimVehicles.Helpers;
 public class DelayedSelfDeletingComponent : MonoBehaviour
 {
   public float delayTimeInSeconds = 2f;
-  private ZNetView m_nview;
+  protected ZNetView? m_nview;
+  protected bool IsGhost { get; private set; }
+
   private void Start()
   {
     m_nview = GetComponent<ZNetView>();
-    if (!m_nview.IsValid())
+    if (m_nview == null || !m_nview.IsValid() || m_nview.m_ghost)
     {
+      IsGhost = true;
+      OnGhostStart();
       return;
     }
 
-    if (m_nview.m_ghost) return;
+    OnPlaced();
+
+    if (delayTimeInSeconds <= 0f)
+    {
+      DestroySelf();
+      return;
+    }
 
     Invoke(nameof(DestroySelf), delayTimeInSeconds);
   }
 
-  private void DestroySelf()
+  protected virtual void OnGhostStart()
+  {
+  }
+
+  protected virtual void OnPlaced()
+  {
+  }
+
+  protected void DestroySelf()
   {
     if (ZNetScene.instance == null)
     {

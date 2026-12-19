@@ -1,7 +1,10 @@
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using Jotunn.Configs;
 using Jotunn.Entities;
 using Jotunn.Managers;
 using UnityEngine;
+using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
 using ValheimVehicles.Integrations;
 using ValheimVehicles.SharedScripts;
@@ -12,8 +15,33 @@ namespace ValheimVehicles.Prefabs.Registry;
 /**
  * example registry of a prefab
  */
+[ExcludeFromCodeCoverage]
 public class MechanismPrefabs : RegisterPrefab<MechanismPrefabs>
 {
+  private static bool _recipeListenerRegistered;
+
+  private static readonly HashSet<string> MechanismPrefabNames =
+  [
+    PrefabNames.Mechanism_Power_Storage_Eitr,
+    PrefabNames.Mechanism_Power_Source_Eitr,
+    PrefabNames.Mechanism_Power_Conduit_Charge_Plate,
+    PrefabNames.Mechanism_Power_Conduit_Drain_Plate,
+    PrefabNames.Mechanism_Power_Pylon,
+    PrefabNames.Mechanism_ToggleSwitch
+  ];
+
+  private static void OnRecipeEnabledChanged(string prefabName, bool _)
+  {
+    if (!MechanismPrefabNames.Contains(prefabName)) return;
+    if (PieceManager.Instance == null) return;
+    var piece = PieceManager.Instance.GetPiece(prefabName);
+    if (piece?.Piece != null)
+    {
+      var isEnabled = PrefabRecipeConfig.IsRecipeEnabled(prefabName);
+      piece.Piece.m_enabled = isEnabled;
+      LoggerProvider.LogMessage($"Updated {prefabName} enabled: {isEnabled}");
+    }
+  }
   private void RegisterPowerStorageEitr()
   {
     var prefab = PrefabManager.Instance.CreateClonedPrefab(
@@ -38,27 +66,8 @@ public class MechanismPrefabs : RegisterPrefab<MechanismPrefabs>
     {
       PieceTable = PrefabRegistryController.GetPieceTableName(),
       Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Power),
-      Enabled = true,
-      Requirements =
-      [
-        new RequirementConfig
-        {
-          Amount = 6,
-          Item = "BlackMetal",
-          Recover = true
-        },
-        new RequirementConfig
-        {
-          Amount = 1,
-          Item = "Eitr"
-        },
-        new RequirementConfig
-        {
-          Amount = 6,
-          Item = "BlackMarble",
-          Recover = true
-        }
-      ]
+      Enabled = PrefabRecipeConfig.IsRecipeEnabled(PrefabNames.Mechanism_Power_Storage_Eitr),
+      Requirements = PrefabRecipeConfig.GetRequirements(PrefabNames.Mechanism_Power_Storage_Eitr)
     }));
   }
 
@@ -90,28 +99,8 @@ public class MechanismPrefabs : RegisterPrefab<MechanismPrefabs>
     {
       PieceTable = PrefabRegistryController.GetPieceTableName(),
       Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Power),
-      Enabled = true,
-      Requirements =
-      [
-        new RequirementConfig
-        {
-          Amount = 12,
-          Item = "BlackMetal",
-          Recover = true
-        },
-        new RequirementConfig
-        {
-          Amount = 6,
-          Item = "Eitr",
-          Recover = true
-        },
-        new RequirementConfig
-        {
-          Amount = 6,
-          Item = "BlackMarble",
-          Recover = true
-        }
-      ]
+      Enabled = PrefabRecipeConfig.IsRecipeEnabled(PrefabNames.Mechanism_Power_Source_Eitr),
+      Requirements = PrefabRecipeConfig.GetRequirements(PrefabNames.Mechanism_Power_Source_Eitr)
     }));
   }
 
@@ -138,22 +127,8 @@ public class MechanismPrefabs : RegisterPrefab<MechanismPrefabs>
     {
       PieceTable = PrefabRegistryController.GetPieceTableName(),
       Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Power),
-      Enabled = true,
-      Requirements =
-      [
-        new RequirementConfig
-        {
-          Amount = 6,
-          Item = "BlackMetal",
-          Recover = true
-        },
-        new RequirementConfig
-        {
-          Amount = 1,
-          Item = "Eitr",
-          Recover = true
-        }
-      ]
+      Enabled = PrefabRecipeConfig.IsRecipeEnabled(PrefabNames.Mechanism_Power_Conduit_Charge_Plate),
+      Requirements = PrefabRecipeConfig.GetRequirements(PrefabNames.Mechanism_Power_Conduit_Charge_Plate)
     }));
   }
 
@@ -181,22 +156,8 @@ public class MechanismPrefabs : RegisterPrefab<MechanismPrefabs>
     {
       PieceTable = PrefabRegistryController.GetPieceTableName(),
       Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Power),
-      Enabled = true,
-      Requirements =
-      [
-        new RequirementConfig
-        {
-          Amount = 6,
-          Item = "BlackMetal",
-          Recover = true
-        },
-        new RequirementConfig
-        {
-          Amount = 1,
-          Item = "Eitr",
-          Recover = true
-        }
-      ]
+      Enabled = PrefabRecipeConfig.IsRecipeEnabled(PrefabNames.Mechanism_Power_Conduit_Drain_Plate),
+      Requirements = PrefabRecipeConfig.GetRequirements(PrefabNames.Mechanism_Power_Conduit_Drain_Plate)
     }));
   }
 
@@ -279,22 +240,8 @@ public class MechanismPrefabs : RegisterPrefab<MechanismPrefabs>
     {
       PieceTable = PrefabRegistryController.GetPieceTableName(),
       Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Power),
-      Enabled = true,
-      Requirements =
-      [
-        new RequirementConfig
-        {
-          Amount = 2,
-          Item = "BlackMetal",
-          Recover = true
-        },
-        new RequirementConfig
-        {
-          Amount = 6,
-          Item = "BlackMarble",
-          Recover = true
-        }
-      ]
+      Enabled = PrefabRecipeConfig.IsRecipeEnabled(PrefabNames.Mechanism_Power_Pylon),
+      Requirements = PrefabRecipeConfig.GetRequirements(PrefabNames.Mechanism_Power_Pylon)
     }));
   }
 
@@ -327,27 +274,22 @@ public class MechanismPrefabs : RegisterPrefab<MechanismPrefabs>
     {
       PieceTable = PrefabRegistryController.GetPieceTableName(),
       Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Power),
-      Enabled = true,
-      Requirements =
-      [
-        new RequirementConfig
-        {
-          Amount = 2,
-          Item = "Wood",
-          Recover = true
-        }
-      ]
+      Enabled = PrefabRecipeConfig.IsRecipeEnabled(PrefabNames.Mechanism_ToggleSwitch),
+      Requirements = PrefabRecipeConfig.GetRequirements(PrefabNames.Mechanism_ToggleSwitch)
     }));
   }
 
   public override void OnRegister()
   {
+    if (!_recipeListenerRegistered)
+    {
+      _recipeListenerRegistered = true;
+      PrefabRecipeConfig.OnRecipeEnabledChanged += OnRecipeEnabledChanged;
+    }
+
     RegisterToggleSwitch();
 
-#if DEBUG
-    // power pylons are not ready. And do nothing for now.
     RegisterPowerPylonPrefab();
-#endif
     // RegisterCoalEngine();
     RegisterPowerSourceEitr();
     RegisterPowerStorageEitr();

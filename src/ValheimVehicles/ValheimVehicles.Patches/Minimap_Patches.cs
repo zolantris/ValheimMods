@@ -1,11 +1,14 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using UnityEngine;
 using ValheimVehicles.Components;
+using ValheimVehicles.UI;
 using Object = UnityEngine.Object;
 
 namespace ValheimVehicles.Patches;
 
+[ExcludeFromCodeCoverage]
 public class Minimap_VehicleIcons
 {
   public static MapPinSync PinSyncInstance = null;
@@ -22,6 +25,7 @@ public class Minimap_VehicleIcons
       return;
     }
     __instance.gameObject.AddComponent<MapPinSync>();
+    RailMapToggleButton.AttachToMinimap(__instance);
   }
 
   [HarmonyPatch(typeof(Minimap), "OnDestroy")]

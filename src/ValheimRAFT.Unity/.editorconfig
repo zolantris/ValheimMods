@@ -1,0 +1,10 @@
+[*.cs]
+# Equivalent to: // ReSharper disable ArrangeNamespaceBody
+resharper_arrange_namespace_body_highlighting = none
+# Equivalent to: // ReSharper disable NamespaceStyle
+resharper_namespace_style_highlighting = none
+# Unity (older C# language version) requires block-scoped namespaces; never convert to file-scoped
+csharp_style_namespace_declarations = block_scoped:none
+resharper_csharp_namespace_body = block_scoped
+# Root .editorconfig sets this key to file_scoped; override it here
+dotnet_style_namespace_declarations = block_scoped:silent

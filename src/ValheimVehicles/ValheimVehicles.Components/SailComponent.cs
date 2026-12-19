@@ -16,6 +16,7 @@ using ValheimVehicles.Prefabs;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.Serialization;
+using ValheimVehicles.Services;
 using ValheimVehicles.UI;
 using ZdoWatcher;
 using Zolantris.Shared;
@@ -1399,13 +1400,12 @@ public class SailComponent : MonoBehaviour, Interactable, Hoverable, INetView
 
     if (!TrySetSailCullMode(
           sailMaterial,
-          UnityEngine.Rendering.CullMode.Off) &&
+          UnityEngine.Rendering.CullMode.Back) &&
         !_warnedMissingCullProperty)
     {
       _warnedMissingCullProperty = true;
       LoggerProvider.LogWarning(
-        $"Sail shader '{sailMaterial.shader?.name ?? "<null>"}' does not expose a supported cull property. " +
-        "VehicleSailShader V12 expects Cull Off so VFACE can light both sides of one surface.");
+        $"Sail shader '{sailMaterial.shader?.name ?? "<null>"}' does not expose a supported cull property.");
     }
 
     m_mesh.sharedMaterial = sailMaterial;
@@ -1615,6 +1615,18 @@ public class SailComponent : MonoBehaviour, Interactable, Hoverable, INetView
 
   public static int RenderQueueLevel = 2450;
 
+  public static void RefreshAllMaterialRenderQueues()
+  {
+    for (var i = 0; i < m_sailComponents.Count; i++)
+    {
+      var sail = m_sailComponents[i];
+      if (sail != null)
+      {
+        sail.SetMaterialRenderQueue();
+      }
+    }
+  }
+
   private void SetMaterialRenderQueue()
   {
     ApplyToSailMaterials(
@@ -1747,70 +1759,33 @@ public class SailComponent : MonoBehaviour, Interactable, Hoverable, INetView
   }
 
   /// <summary>
-  /// Creates collision mesh, currently breaks for 3 
+  /// Creates a closed 3D prism collision mesh for 3-point or 4-point sails so
+  /// Unity PhysX convex hull cooking succeeds for any orientation (including
+  /// flat horizontal roof-like sails).
   /// </summary>
-  /// todo May need to inflate the mesh
-  /// <param name="size"></param>
-  /// <returns></returns>
   public Mesh? CreateCollisionMesh(int size)
   {
-    var collisionMesh = new Mesh();
-
-    if (size == 3)
+    if (size is not (3 or 4) || m_sailCorners.Count != size)
     {
-      collisionMesh.name = "SailCollider_Tetrahedron";
-
-      var a = m_sailCorners[0];
-      var b = m_sailCorners[1];
-      var c = m_sailCorners[2];
-
-      // Compute normal and offset a bit along it to create a 4th vertex
-      var normal = Vector3.Cross(b - a, c - a).normalized;
-      var offset = normal * 0.01f;
-
-      // Add 4th point slightly above the center of the triangle
-      var d = (a + b + c) / 3f + offset;
-
-      // Add 4 vertices (triangle base + top point)
-      var vertices = new List<Vector3> { a, b, c, d };
-
-      // Build a tetrahedron: base triangle + 3 side faces
-      var triangles = new List<int>
-      {
-        0, 1, 2, // base
-        0, 1, 3, // side 1
-        1, 2, 3, // side 2
-        2, 0, 3 // side 3
-      };
-
-      collisionMesh.SetVertices(vertices);
-      collisionMesh.SetTriangles(triangles, 0);
-      collisionMesh.RecalculateNormals();
-      collisionMesh.RecalculateBounds();
-
-      return collisionMesh;
+      return null;
     }
 
-    if (size == 4)
+    if (!SailCollisionMeshBuilder.TryBuildPrism(
+          m_sailCorners,
+          out var meshData))
     {
-      collisionMesh.name = "SailCollider_Quad";
-      collisionMesh.SetVertices(new List<Vector3>
-      {
-        m_sailCorners[0],
-        m_sailCorners[1],
-        m_sailCorners[2],
-        m_sailCorners[3]
-      });
-
-      collisionMesh.SetTriangles(new[]
-      {
-        0, 1, 2,
-        0, 2, 3
-      }, 0);
-
-      collisionMesh.RecalculateNormals();
-      collisionMesh.RecalculateBounds();
+      return null;
     }
+
+    var collisionMesh = new Mesh
+    {
+      name = meshData.Name
+    };
+
+    collisionMesh.SetVertices(meshData.Vertices);
+    collisionMesh.SetTriangles(meshData.Triangles, 0);
+    collisionMesh.RecalculateNormals();
+    collisionMesh.RecalculateBounds();
 
     return collisionMesh;
   }
@@ -2321,23 +2296,90 @@ public class SailComponent : MonoBehaviour, Interactable, Hoverable, INetView
 
   private void ExpandGeneratedMeshToTwoSidedShell(Mesh mesh)
   {
-    /*
-     * Compatibility hook retained because older code paths call this method.
-     *
-     * V12 deliberately does NOT duplicate/reverse the sail triangles. A second
-     * coincident submesh is unnecessary now that VehicleSailShader renders one
-     * surface with Cull Off + VFACE-corrected normals, and the duplicate surface
-     * was the source of moving shadow bands as the cloth folded.
-     */
     if (!mesh)
     {
       _sailAttributeReferenceVertices = Array.Empty<Vector3>();
       return;
     }
 
-    _sailAttributeReferenceVertices =
-      mesh.vertices.ToArray();
+    var baseVertices = mesh.vertices;
+    var baseNormals = mesh.normals;
+    var baseTriangles = mesh.triangles;
+    var baseUv0 = mesh.uv;
+    var baseUv1 = mesh.uv2;
+    var baseBoneWeights = mesh.boneWeights;
 
+    var count = baseVertices.Length;
+    if (count == 0 || baseTriangles.Length == 0)
+    {
+      _sailAttributeReferenceVertices = baseVertices.ToArray();
+      mesh.RecalculateBounds();
+      return;
+    }
+
+    var halfThickness = Mathf.Max(0f, m_sailThickness) * 0.5f;
+
+    var vertices = new Vector3[count * 2];
+    var referenceVertices = new Vector3[count * 2];
+    var uv0 = baseUv0.Length == count ? new Vector2[count * 2] : null;
+    var uv1 = baseUv1.Length == count ? new Vector2[count * 2] : null;
+    var boneWeights = baseBoneWeights.Length == count ? new BoneWeight[count * 2] : null;
+
+    for (var i = 0; i < count; i++)
+    {
+      var pos = baseVertices[i];
+      var normal = i < baseNormals.Length ? baseNormals[i] : Vector3.forward;
+      var offset = normal * halfThickness;
+
+      vertices[i] = pos + offset;
+      vertices[count + i] = pos - offset;
+
+      referenceVertices[i] = pos;
+      referenceVertices[count + i] = pos;
+
+      if (uv0 != null)
+      {
+        uv0[i] = baseUv0[i];
+        uv0[count + i] = baseUv0[i];
+      }
+
+      if (uv1 != null)
+      {
+        uv1[i] = baseUv1[i];
+        uv1[count + i] = baseUv1[i];
+      }
+
+      if (boneWeights != null)
+      {
+        boneWeights[i] = baseBoneWeights[i];
+        boneWeights[count + i] = baseBoneWeights[i];
+      }
+    }
+
+    var triCount = baseTriangles.Length;
+    var triangles = new int[triCount * 2];
+    for (var i = 0; i < triCount; i += 3)
+    {
+      // Front face
+      triangles[i] = baseTriangles[i];
+      triangles[i + 1] = baseTriangles[i + 1];
+      triangles[i + 2] = baseTriangles[i + 2];
+
+      // Back face (reversed winding)
+      triangles[triCount + i] = count + baseTriangles[i];
+      triangles[triCount + i + 1] = count + baseTriangles[i + 2];
+      triangles[triCount + i + 2] = count + baseTriangles[i + 1];
+    }
+
+    _sailAttributeReferenceVertices = referenceVertices;
+
+    mesh.SetVertices(vertices);
+    if (uv0 != null) mesh.SetUVs(0, uv0);
+    if (uv1 != null) mesh.SetUVs(1, uv1);
+    if (boneWeights != null) mesh.boneWeights = boneWeights;
+    mesh.SetTriangles(triangles, 0);
+    mesh.RecalculateNormals();
+    mesh.RecalculateTangents();
     mesh.RecalculateBounds();
   }
 
@@ -4003,6 +4045,18 @@ public class SailComponent : MonoBehaviour, Interactable, Hoverable, INetView
     UpdateMeshCollider();
   }
 
+  public static void RefreshAllMeshColliders()
+  {
+    for (var i = 0; i < m_sailComponents.Count; i++)
+    {
+      var sail = m_sailComponents[i];
+      if (sail != null)
+      {
+        sail.UpdateMeshCollider();
+      }
+    }
+  }
+
   private void UpdateMeshCollider()
   {
     if (!m_meshCollider)
@@ -4010,18 +4064,11 @@ public class SailComponent : MonoBehaviour, Interactable, Hoverable, INetView
       return;
     }
 
-    if (!Config_AllowMeshCollision)
+    var targetLayer = LayerMask.NameToLayer(
+      Config_AllowMeshCollision ? "piece" : "piece_nonsolid");
+    if (targetLayer >= 0)
     {
-      m_meshCollider.enabled = false;
-      m_meshCollider.sharedMesh = null;
-
-      if (_generatedCollisionMesh)
-      {
-        Destroy(_generatedCollisionMesh);
-        _generatedCollisionMesh = null;
-      }
-
-      return;
+      gameObject.layer = targetLayer;
     }
 
     if (m_sailCorners.Count is not (3 or 4))

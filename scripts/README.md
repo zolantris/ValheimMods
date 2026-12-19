@@ -72,7 +72,7 @@ Run everything from the repo root through **`.\mod.ps1`**:
 | **`publish-thunderstore.ps1`** | Builds the Thunderstore archive via `build-mod.ps1` (supports stable and `-Channel beta`) and uploads directly to Thunderstore's experimental upload/submission API using `$env:THUNDERSTORE_TOKEN` (optional `src/<Mod>/thunderstore.json` for custom namespace/categories). |
 | **`publish-nexus.ps1`** | Reads `src/<Mod>/nexus.json` (configured for `ValheimRAFT`), builds the Nexus archive via `build-mod.ps1`, syncs BBCode description & changelog, and uploads the new file version via Nexus Mods Upload API v3 (`$env:NEXUSMODS_API_KEY`). |
 | **`export-nexus-description.ps1`** | Converts `src/<Mod>/README.md` into clean Nexus Mods BBCode with GitHub raw image URLs. |
-| **`create-pr.ps1`** | Creates or updates GitHub PRs via `gh` with local Ollama AI summaries & risk tables. |
+| **`create-pr.ts`** | Creates or updates GitHub PRs via `gh` with local Ollama AI summaries & risk tables. |
 | **`ai-commit-msg.ps1`** | Generates Conventional Commit messages from staged diffs (invoked by `.githooks/prepare-commit-msg`). |
 | **`ai-ollama-tier.ps1`** | Shared VRAM-aware Ollama GPU/CPU routing helper used by `create-pr.ps1` and `ai-commit-msg.ps1`. |
 

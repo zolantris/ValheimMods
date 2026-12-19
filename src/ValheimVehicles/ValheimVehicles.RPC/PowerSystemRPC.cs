@@ -6,9 +6,12 @@ using System.Collections;
 using System.Collections.Generic;
 using ValheimVehicles.Integrations;
 using ValheimVehicles.Integrations.PowerSystem;
+using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.PowerSystem;
 using ValheimVehicles.SharedScripts.PowerSystem.Compute;
+using ValheimVehicles.SharedScripts.PowerSystem.Enums;
+using UnityEngine;
 using Zolantris.Shared;
 
 namespace ValheimVehicles.RPC
@@ -29,6 +32,10 @@ namespace ValheimVehicles.RPC
     private static RPCEntity AddFuelToSource_RPC;
     private static RPCEntity CommitFuelUsed_RPC;
 
+    // node settings & transfer visuals
+    private static RPCEntity UpdatePowerNodeSettings_RPC;
+    private static RPCEntity BroadcastPowerTransferVisuals_RPC;
+
     public static void RegisterAll()
     {
       Conduit_PlayerExitedConduit_RPC = RPCManager.RegisterRPC(nameof(RPC_Conduit_PlayerExitedConduit), RPC_Conduit_PlayerExitedConduit);
@@ -43,6 +50,137 @@ namespace ValheimVehicles.RPC
       // fuel
       AddFuelToSource_RPC = RPCManager.RegisterRPC(nameof(RPC_PowerSystem_AddFuel), RPC_PowerSystem_AddFuel);
       CommitFuelUsed_RPC = RPCManager.RegisterRPC(nameof(RPC_PowerSystem_CommitFuel), RPC_PowerSystem_CommitFuel);
+
+      // node settings & transfer visuals
+      UpdatePowerNodeSettings_RPC = RPCManager.RegisterRPC(nameof(RPC_PowerSystem_UpdateNodeSettings), RPC_PowerSystem_UpdateNodeSettings);
+      BroadcastPowerTransferVisuals_RPC = RPCManager.RegisterRPC(nameof(RPC_PowerSystem_BroadcastTransferVisuals), RPC_PowerSystem_BroadcastTransferVisuals);
+    }
+
+    public static void Request_UpdatePowerNodeSettings(ZDOID zdoid, PowerSharingMode sharingMode, string channel)
+    {
+      var normalized = PowerSystemComputeData.NormalizeChannel(channel);
+      if (ZNet.instance == null || ZNet.instance.IsServer())
+      {
+        ApplyPowerNodeSettingsOnServer(zdoid, sharingMode, normalized);
+        return;
+      }
+
+      // Optimistic local update for immediate UI refresh
+      var localZdo = ZDOMan.instance?.GetZDO(zdoid);
+      if (localZdo != null && localZdo.IsValid())
+      {
+        localZdo.Set(VehicleZdoVars.PowerSystem_SharingMode, (int)sharingMode);
+        localZdo.Set(VehicleZdoVars.PowerSystem_Channel, normalized);
+        if (PowerSystemRegistry.TryGetData<PowerSystemComputeData>(localZdo, out var data) && data != null)
+        {
+          data.SharingMode = sharingMode;
+          data.Channel = normalized;
+        }
+      }
+
+      var pkg = new ZPackage();
+      pkg.Write(zdoid);
+      pkg.Write((int)sharingMode);
+      pkg.Write(normalized);
+      UpdatePowerNodeSettings_RPC.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+    }
+
+    private static IEnumerator RPC_PowerSystem_UpdateNodeSettings(long sender, ZPackage pkg)
+    {
+      if (!ZNet.instance || !ZNet.instance.IsServer()) yield break;
+      var zdoid = pkg.ReadZDOID();
+      var rawMode = pkg.ReadInt();
+      var channel = pkg.ReadString();
+      var mode = Enum.IsDefined(typeof(PowerSharingMode), rawMode)
+        ? (PowerSharingMode)rawMode
+        : PowerSharingMode.VehicleInternalOnly;
+      ApplyPowerNodeSettingsOnServer(zdoid, mode, PowerSystemComputeData.NormalizeChannel(channel));
+    }
+
+    private static void ApplyPowerNodeSettingsOnServer(ZDOID zdoid, PowerSharingMode sharingMode, string normalizedChannel)
+    {
+      var zdo = ZDOMan.instance?.GetZDO(zdoid);
+      if (zdo == null || !zdo.IsValid()) return;
+      if (!zdo.IsOwner())
+      {
+        zdo.SetOwner(ZDOMan.GetSessionID());
+      }
+
+      zdo.Set(VehicleZdoVars.PowerSystem_SharingMode, (int)sharingMode);
+      zdo.Set(VehicleZdoVars.PowerSystem_Channel, normalizedChannel);
+
+      if (PowerSystemRegistry.TryGetData<PowerSystemComputeData>(zdo, out var data) && data != null)
+      {
+        data.SharingMode = sharingMode;
+        data.Channel = normalizedChannel;
+      }
+
+      PowerNetworkRebuildScheduler.Trigger();
+    }
+
+    public static void Broadcast_PowerTransferVisuals(IReadOnlyList<PowerTransferVisualEvent> events, float range = 60f)
+    {
+      if (events == null || events.Count == 0 || !ZNet.instance) return;
+
+      if (!ZNet.instance.IsDedicated())
+      {
+        PowerTransferVisualPool.EnsureInstance().EnqueueTransferEvents(events);
+      }
+
+      var peers = ZNet.instance.m_peers;
+      if (peers == null || peers.Count == 0) return;
+
+      var pkg = new ZPackage();
+      pkg.Write(events.Count);
+      for (var i = 0; i < events.Count; i++)
+      {
+        var evt = events[i];
+        pkg.Write(evt.FromPosition);
+        pkg.Write(evt.ToPosition);
+        pkg.Write(evt.IsChargingVehicle);
+        pkg.Write(evt.EnergyTransferred);
+      }
+
+      var rangeSqr = range * range;
+      foreach (var peer in peers)
+      {
+        if (peer == null || !peer.IsReady()) continue;
+        var refPos = peer.m_refPos;
+        var isNear = false;
+        for (var i = 0; i < events.Count; i++)
+        {
+          if ((events[i].FromPosition - refPos).sqrMagnitude <= rangeSqr ||
+              (events[i].ToPosition - refPos).sqrMagnitude <= rangeSqr)
+          {
+            isNear = true;
+            break;
+          }
+        }
+
+        if (isNear)
+        {
+          BroadcastPowerTransferVisuals_RPC.Send(peer.m_uid, pkg);
+        }
+      }
+    }
+
+    private static IEnumerator RPC_PowerSystem_BroadcastTransferVisuals(long sender, ZPackage pkg)
+    {
+      if (!ZNet.instance || ZNet.instance.IsDedicated()) yield break;
+      var count = pkg.ReadInt();
+      if (count <= 0) yield break;
+
+      var events = new List<PowerTransferVisualEvent>(count);
+      for (var i = 0; i < count; i++)
+      {
+        var fromPos = pkg.ReadVector3();
+        var toPos = pkg.ReadVector3();
+        var isCharging = pkg.ReadBool();
+        var energy = pkg.ReadSingle();
+        events.Add(new PowerTransferVisualEvent(fromPos, toPos, isCharging, energy));
+      }
+
+      PowerTransferVisualPool.EnsureInstance().EnqueueTransferEvents(events);
     }
 
     public static void Request_PowerZDOsChangedToNearbyPlayers(string networkId, List<ZDOID> zdos, PowerSimulationData simData, float range = 40f)

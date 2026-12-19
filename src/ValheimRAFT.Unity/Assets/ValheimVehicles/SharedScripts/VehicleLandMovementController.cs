@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using System;
 using JetBrains.Annotations;
@@ -18,6 +18,7 @@ namespace ValheimVehicles.SharedScripts
   ///   between the left and right tread anchors. Wheels and individual tread pieces are cosmetic.
   /// </summary>
   [RequireComponent(typeof(Rigidbody))]
+  [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
   public class VehicleLandMovementController : MonoBehaviour
   {
     public enum AccelerationType
@@ -124,7 +125,7 @@ namespace ValheimVehicles.SharedScripts
     public Vector3 currentVehicleCenter;
 
     [Header("Slope Handling")]
-    public float slopeGravityCompensation = 1.1f;
+    public float slopeGravityCompensation = VehicleLandMovementCore.DefaultSlopeGravityCompensation;
     public float slopeHoldAcceleration = 14f;
     public float slopeLateralHoldAcceleration = 14f;
     public float uphillAccelerationBoost = 18f;
@@ -619,11 +620,21 @@ namespace ValheimVehicles.SharedScripts
         ? 1f
         : Mathf.Clamp01(_idleStopElapsed / IdleStopDurationSeconds);
 
-      var remainingPlanarVelocity = Vector3.Lerp(_idleStartPlanarVelocity, Vector3.zero, t);
+      var remainingPlanarVelocity = VehicleLandMovementCore.ComputeIdleStopPlanarVelocity(
+        _idleStartPlanarVelocity,
+        _idleStopElapsed,
+        IdleStopDurationSeconds);
 
       var currentVelocity = vehicleRootBody.linearVelocity;
       var normalVelocity = Vector3.Project(currentVelocity, groundNormal);
       vehicleRootBody.linearVelocity = normalVelocity + remainingPlanarVelocity;
+
+      // Cancel tangential gravity along the slope so near-frictionless treads do not creep while idle or anchored.
+      var counterForce = VehicleLandMovementCore.ComputeIdleSlopeGravityCounterForce(Physics.gravity, groundNormal);
+      if (counterForce.sqrMagnitude > 0f)
+      {
+        vehicleRootBody.AddForce(counterForce, ForceMode.Acceleration);
+      }
 
       var driveTransform = GetDriveTransform();
       var localAngularVelocity = driveTransform.InverseTransformDirection(vehicleRootBody.angularVelocity);
@@ -685,9 +696,9 @@ namespace ValheimVehicles.SharedScripts
       currentTrackWidth = GetCurrentTrackWidth();
       currentVehicleCenter = GetVehicleCenterWorld();
 
-      var isIdle = IsIdleInput() && !IsBraking;
+      var isIdleOrBraking = VehicleLandMovementCore.ShouldApplyIdleStop(IsIdleInput(), IsBraking);
 
-      if (isIdle)
+      if (isIdleOrBraking)
       {
         ApplyIdleStop(groundNormal);
         vehicleRootBody.AddForce(-groundNormal * groundedDownforce, ForceMode.Acceleration);

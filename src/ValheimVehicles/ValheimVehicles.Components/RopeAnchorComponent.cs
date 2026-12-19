@@ -644,28 +644,28 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
     }
   }
 
-  /// <summary>
-  /// Returns the current rope attachment targets for vehicle serialization.
-  /// Falls back to reading from ZDO if runtime rope objects have not been hydrated yet.
-  /// </summary>
-  public List<RopeAttachmentTarget> GetSerializedRopeTargets()
+  public List<RopeAttachmentTarget> GetRopeTargets()
   {
     var targets = new List<RopeAttachmentTarget>(m_ropes.Count);
-    if (m_ropes.Count > 0)
+    for (var i = 0; i < m_ropes.Count; i++)
     {
-      for (var i = 0; i < m_ropes.Count; i++)
-      {
-        targets.Add(m_ropes[i].m_ropeAnchorTarget);
-      }
-      return targets;
+      targets.Add(m_ropes[i].m_ropeAnchorTarget);
     }
 
-    if (m_nview != null && m_nview.m_zdo != null)
+    if (targets.Count == 0 && (bool)m_nview && m_nview.m_zdo != null)
     {
       GetRopesFromZDO(targets);
     }
 
     return targets;
+  }
+
+  /// <summary>
+  /// Returns current rope targets, including ZDO data before runtime ropes are hydrated.
+  /// </summary>
+  public List<RopeAttachmentTarget> GetSerializedRopeTargets()
+  {
+    return GetRopeTargets();
   }
 
   /// <summary>
@@ -683,6 +683,24 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
       {
         CreateNewRope(targets[i]);
       }
+    }
+
+    SaveToZDO();
+    CheckRopes();
+  }
+
+  public void ApplyLoadedRopes(IReadOnlyList<RopeAttachmentTarget>? targets)
+  {
+    if (targets == null || targets.Count == 0)
+    {
+      return;
+    }
+
+    DestroyAllRopes();
+
+    for (var i = 0; i < targets.Count; i++)
+    {
+      CreateNewRope(targets[i]);
     }
 
     SaveToZDO();

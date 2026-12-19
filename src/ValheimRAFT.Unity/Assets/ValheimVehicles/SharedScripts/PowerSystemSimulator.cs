@@ -40,38 +40,41 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
     /// <summary>
     /// Demand Conduits consume the system energy by charging player eitr-diffused energy.
     /// </summary>
-    public static void RunDemandConduitUpdate(PowerConduitData conduit, float deltaTime, ref float totalSupply, ref float totalDemand)
+    public static float RunDemandConduitUpdate(PowerConduitData conduit, float deltaTime, ref float totalSupply, ref float totalDemand)
     {
       var energyUsed = conduit.SimulateConduit(totalSupply, deltaTime);
 
       // removes supply adds demand
       totalSupply -= energyUsed;
       totalDemand += energyUsed;
+      return energyUsed;
     }
 
     /// <summary>
     /// Supply Conduits supply the system by draining player eitr energy.
     /// </summary>
-    public static void RunSupplyConduitUpdate(PowerConduitData conduit, float deltaTime, ref float totalSupply, ref float totalDemand)
+    public static float RunSupplyConduitUpdate(PowerConduitData conduit, float deltaTime, ref float totalSupply, ref float totalDemand)
     {
       var energyUsed = conduit.SimulateConduit(totalDemand, deltaTime);
 
       // adds supply removes demand
       totalSupply += energyUsed;
       totalDemand -= energyUsed;
+      return energyUsed;
     }
 
-    public static void RunConsumerUpdate(PowerConsumerData consumer, float deltaTime, ref float totalSupply, ref float totalDemand)
+    public static float RunConsumerUpdate(PowerConsumerData consumer, float deltaTime, ref float totalSupply, ref float totalDemand)
     {
       var energyRequired = consumer.GetRequestedEnergy(deltaTime);
       var canRun = totalSupply >= energyRequired;
       consumer.SetActive(canRun);
       if (!canRun)
       {
-        return;
+        return 0f;
       }
 
       totalSupply -= energyRequired;
+      return energyRequired;
     }
 
     public static void SortStoragesByEnergy(List<PowerStorageData> storages)
@@ -91,7 +94,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
       }
     }
 
-    public static void Simulate(PowerSimulationData SimulationData)
+    public static void Simulate(PowerSimulationData SimulationData, List<PowerTransferVisualEvent>? outVisualEvents = null)
     {
       var deltaTime = SimulationData.DeltaTime;
 
@@ -99,6 +102,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
       SimulationData.Conduits.ForEach(x => x.Load());
       SimulationData.Storages.ForEach(x => x.Load());
       SimulationData.Sources.ForEach(x => x.Load());
+      SimulationData.Pylons.ForEach(x => x.Load());
 
       SortStoragesByEnergy(SimulationData.Storages);
       ConsolidateAllPendingFuel(SimulationData.Sources);
@@ -128,17 +132,42 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
       foreach (var conduit in demandConduits)
       {
         if (totalSupply <= 0f) break;
-        RunDemandConduitUpdate(conduit, deltaTime, ref totalSupply, ref totalDemand);
+        var energyUsed = RunDemandConduitUpdate(conduit, deltaTime, ref totalSupply, ref totalDemand);
+        if (energyUsed > 0f && outVisualEvents != null)
+        {
+          EmitConduitVisuals(conduit, isReceivingPower: true, energyUsed, SimulationData, outVisualEvents);
+        }
       }
       foreach (var conduit in supplyConduits)
       {
-        RunSupplyConduitUpdate(conduit, deltaTime, ref totalSupply, ref totalDemand);
+        var energyUsed = RunSupplyConduitUpdate(conduit, deltaTime, ref totalSupply, ref totalDemand);
+        if (energyUsed > 0f && outVisualEvents != null)
+        {
+          EmitConduitVisuals(conduit, isReceivingPower: false, energyUsed, SimulationData, outVisualEvents);
+        }
       }
 
       // Step 4: Apply power to consumers
       foreach (var consumer in SimulationData.Consumers)
       {
-        RunConsumerUpdate(consumer, deltaTime, ref totalSupply, ref totalDemand);
+        var energyUsed = RunConsumerUpdate(consumer, deltaTime, ref totalSupply, ref totalDemand);
+        if (energyUsed > 0f && outVisualEvents != null)
+        {
+          var nearestStorage = PowerTransferPathRouter.FindNearestNode(consumer.Position, SimulationData.Storages, consumer.Channel);
+          if (nearestStorage != null)
+          {
+            PowerTransferPathRouter.EmitRoutedTransferEvents(
+              nearestStorage.Position,
+              nearestStorage.ConnectionRange,
+              consumer.Position,
+              consumer.ConnectionRange,
+              consumer.Channel,
+              SimulationData.Pylons,
+              isCharging: true,
+              energyUsed,
+              outVisualEvents);
+          }
+        }
       }
 
       // generate power to fulfill demand and target maximum storage capacity. 
@@ -157,6 +186,11 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
 
         source.CommitEnergyUsed(offered);
         totalSupply += offered;
+
+        if (outVisualEvents != null)
+        {
+          EmitSourceVisuals(source, offered, SimulationData, outVisualEvents);
+        }
       }
 
       foreach (var storage in SimulationData.Storages)
@@ -171,6 +205,158 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
       SimulationData.Storages.ForEach(x => x.Save());
       SimulationData.Conduits.ForEach(x => x.Save());
       SimulationData.Consumers.ForEach(x => x.Save());
+    }
+
+    private static void EmitConduitVisuals(
+      PowerConduitData conduit,
+      bool isReceivingPower,
+      float energyTransferred,
+      PowerSimulationData simData,
+      List<PowerTransferVisualEvent> outVisualEvents)
+    {
+      var nearestStorage = PowerTransferPathRouter.FindNearestNode(conduit.Position, simData.Storages, conduit.Channel);
+      var nearestPylonOrStorage = PowerTransferPathRouter.FindNearestPylonOrStorage(
+        conduit.Position,
+        conduit.ConnectionRange,
+        conduit.Channel,
+        simData.Pylons,
+        simData.Storages);
+
+      if (nearestStorage != null)
+      {
+        if (isReceivingPower)
+        {
+          PowerTransferPathRouter.EmitRoutedTransferEvents(
+            nearestStorage.Position,
+            nearestStorage.ConnectionRange,
+            conduit.Position,
+            conduit.ConnectionRange,
+            conduit.Channel,
+            simData.Pylons,
+            isCharging: true,
+            energyTransferred,
+            outVisualEvents);
+        }
+        else
+        {
+          PowerTransferPathRouter.EmitRoutedTransferEvents(
+            conduit.Position,
+            conduit.ConnectionRange,
+            nearestStorage.Position,
+            nearestStorage.ConnectionRange,
+            conduit.Channel,
+            simData.Pylons,
+            isCharging: false,
+            energyTransferred,
+            outVisualEvents);
+        }
+      }
+      else if (nearestPylonOrStorage != null)
+      {
+        var fromPos = isReceivingPower ? nearestPylonOrStorage.Position : conduit.Position;
+        var toPos = isReceivingPower ? conduit.Position : nearestPylonOrStorage.Position;
+        outVisualEvents.Add(new PowerTransferVisualEvent(fromPos, toPos, isReceivingPower, energyTransferred));
+      }
+      else if (!isReceivingPower)
+      {
+        var nearestConsumer = PowerTransferPathRouter.FindNearestNode(conduit.Position, simData.Consumers, conduit.Channel);
+        if (nearestConsumer != null)
+        {
+          PowerTransferPathRouter.EmitRoutedTransferEvents(
+            conduit.Position,
+            conduit.ConnectionRange,
+            nearestConsumer.Position,
+            nearestConsumer.ConnectionRange,
+            conduit.Channel,
+            simData.Pylons,
+            isCharging: false,
+            energyTransferred,
+            outVisualEvents);
+        }
+      }
+      else
+      {
+        var nearestSource = PowerTransferPathRouter.FindNearestNode(conduit.Position, simData.Sources, conduit.Channel);
+        if (nearestSource != null)
+        {
+          PowerTransferPathRouter.EmitRoutedTransferEvents(
+            nearestSource.Position,
+            nearestSource.ConnectionRange,
+            conduit.Position,
+            conduit.ConnectionRange,
+            conduit.Channel,
+            simData.Pylons,
+            isCharging: true,
+            energyTransferred,
+            outVisualEvents);
+        }
+      }
+    }
+
+    private static void EmitSourceVisuals(
+      PowerSourceData source,
+      float energyTransferred,
+      PowerSimulationData simData,
+      List<PowerTransferVisualEvent> outVisualEvents)
+    {
+      var targetStorage = FindNearestChargeableStorage(source.Position, simData.Storages, source.Channel)
+        ?? PowerTransferPathRouter.FindNearestNode(source.Position, simData.Storages, source.Channel);
+
+      if (targetStorage != null)
+      {
+        PowerTransferPathRouter.EmitRoutedTransferEvents(
+          source.Position,
+          source.ConnectionRange,
+          targetStorage.Position,
+          targetStorage.ConnectionRange,
+          source.Channel,
+          simData.Pylons,
+          isCharging: true,
+          energyTransferred,
+          outVisualEvents);
+        return;
+      }
+
+      var targetConsumer = PowerTransferPathRouter.FindNearestNode(source.Position, simData.Consumers, source.Channel);
+      if (targetConsumer != null)
+      {
+        PowerTransferPathRouter.EmitRoutedTransferEvents(
+          source.Position,
+          source.ConnectionRange,
+          targetConsumer.Position,
+          targetConsumer.ConnectionRange,
+          source.Channel,
+          simData.Pylons,
+          isCharging: true,
+          energyTransferred,
+          outVisualEvents);
+      }
+    }
+
+    private static PowerStorageData? FindNearestChargeableStorage(
+      UnityEngine.Vector3 originPos,
+      IReadOnlyList<PowerStorageData>? storages,
+      string channel)
+    {
+      if (storages == null || storages.Count == 0) return null;
+
+      PowerStorageData? best = null;
+      var bestSqr = float.PositiveInfinity;
+      for (var i = 0; i < storages.Count; i++)
+      {
+        var storage = storages[i];
+        if (storage == null || storage.EnergyCapacityRemaining <= 0f) continue;
+        if (!PowerSystemComputeData.AreChannelsCompatible(channel, storage.Channel)) continue;
+
+        var sqr = (storage.Position - originPos).sqrMagnitude;
+        if (sqr < bestSqr)
+        {
+          bestSqr = sqr;
+          best = storage;
+        }
+      }
+
+      return best;
     }
   }
 }

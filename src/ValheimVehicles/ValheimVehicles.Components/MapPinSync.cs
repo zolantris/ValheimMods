@@ -240,15 +240,16 @@ public class MapPinSync : MonoBehaviour
   private static Sprite? _vehicleLandMapSprite;
   private static Sprite? _vehicleWaterMapSprite;
   private static Sprite? _vehicleAirMapSprite;
+  private static Sprite? _vehicleRailMapSprite;
 
   public static void LoadSprites()
   {
     try
     {
-
       _vehicleLandMapSprite = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.LandVehicle);
       _vehicleWaterMapSprite = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.WaterVehicle);
       _vehicleAirMapSprite = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.AirVehicle);
+      _vehicleRailMapSprite = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.RailVehicle);
     }
     catch (Exception ex)
     {
@@ -260,12 +261,16 @@ public class MapPinSync : MonoBehaviour
   {
     var prefab = ZNetScene.instance.GetPrefab(zdo.GetPrefab());
     var isWaterVehicle = prefab.name.StartsWith(PrefabNames.WaterVehicleShip);
-    var isAirVehicle = PropulsionConfig.AllowFlight.Value && (isWaterVehicle || prefab.name.StartsWith(PrefabNames.AirVehicle)) && zdo.GetFloat(VehicleZdoVars.VehicleTargetHeight) > 5f;
+    var isAirVehicle = PropulsionConfig.AllowFlight.Value &&
+                       (isWaterVehicle || prefab.name.StartsWith(PrefabNames.AirVehicle)) &&
+                       zdo.GetFloat(VehicleZdoVars.VehicleTargetHeight) > 5f;
+    var isRailVehicle = prefab.name.StartsWith(PrefabNames.RailVehicle);
     var isLandVehicle = prefab.name.StartsWith(PrefabNames.LandVehicle);
 
     if (isLandVehicle) return _vehicleLandMapSprite;
     if (isAirVehicle) return _vehicleAirMapSprite;
     if (isWaterVehicle) return _vehicleWaterMapSprite;
+    if (isRailVehicle) return _vehicleRailMapSprite;
 
     return null;
   }
@@ -374,6 +379,7 @@ public class MapPinSync : MonoBehaviour
       yield return new WaitForSeconds(Mathf.Max(MinimapConfig.VehiclePinSyncInterval.Value, 1));
     }
   }
+
   /// <summary>
   /// This will attempt to clean pins on a rapid reload so there are no null references.
   /// </summary>

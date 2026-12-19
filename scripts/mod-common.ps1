@@ -760,6 +760,27 @@ function Get-ModReleaseNotes {
     return "Release $($ModInfo.ModName) v$Version"
 }
 
+function Assert-ModRequiredAssetBundles {
+    param(
+        [Parameter(Mandatory = $true)][object]$ModInfo,
+        [string]$RepoRoot = (Get-ValheimRepoRoot)
+    )
+
+    if ($ModInfo.Folder -ine "ValheimRAFT" -and $ModInfo.ModName -ine "ValheimRAFT") {
+        return
+    }
+
+    $requiredFiles = @(
+        (Join-Path $RepoRoot "AssetBundle\valheim-vehicles")
+    )
+
+    $missing = @($requiredFiles | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) })
+    if ($missing.Count -gt 0) {
+        $missingList = ($missing | ForEach-Object { "  - $_" }) -join "`n"
+        throw "Required ValheimRAFT AssetBundle file(s) are missing:`n$missingList`nBuild/bake the AssetBundles in Unity (Tools -> ValheimVehicles -> Fast AssetBundle Builder) into 'AssetBundle\' before building or releasing ValheimRAFT."
+    }
+}
+
 function Get-ModChangelogGitPaths {
     param(
         [Parameter(Mandatory = $true)][object]$ModInfo,

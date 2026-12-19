@@ -8,6 +8,27 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -68,6 +89,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -87,6 +129,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -108,6 +171,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -128,6 +212,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -148,6 +253,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -168,6 +294,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -188,6 +335,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -207,6 +375,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -237,6 +426,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -257,6 +467,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -276,6 +507,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -295,6 +547,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -314,6 +587,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -337,6 +631,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -364,6 +679,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -383,6 +719,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -403,6 +760,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -428,6 +806,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -449,6 +848,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -470,6 +890,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -493,6 +934,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -512,6 +974,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -541,6 +1024,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -561,6 +1065,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -584,6 +1109,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -607,6 +1153,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -630,6 +1197,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -653,6 +1241,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -674,6 +1283,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -694,6 +1324,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -714,6 +1365,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -738,6 +1410,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -759,6 +1452,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -781,6 +1495,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -808,6 +1543,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -829,6 +1585,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -864,6 +1641,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -883,6 +1681,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -902,6 +1721,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -921,6 +1761,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -946,6 +1807,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -966,6 +1848,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -990,6 +1893,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -1010,6 +1934,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -1030,6 +1975,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 
@@ -1049,6 +2015,27 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
+
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+
+### v6.0.1-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.1-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.0-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.0-beta)_
+
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+
+### v6.0.0-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.0-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
+
+- **2026-12-15** - refactor(valheimvehicles): refactor power cluster and logistics network handling ([fdfd6184](https://github.com/zolantris/ValheimMods/commit/fdfd6184a62403fd5e8ecb0230c6b28ea1c42906))
+- **2026-12-15** - feat(valheimvehicles): add logistics power cost helper and related features ([8ac4f53b](https://github.com/zolantris/ValheimMods/commit/8ac4f53b2a8ab75c1224dfe446641e01492b74d1))
+- **2026-12-15** - chore(valheimraft): update translations for vehicle categories ([7faf11d3](https://github.com/zolantris/ValheimMods/commit/7faf11d33329143bb1ecd2b417f1ad7dd8ac0343))
+- **2026-12-15** - feat(valheimvehicles): add rail network system, logistics, fabrication, and underwater rendering (v6.0.0) ([6b9eca96](https://github.com/zolantris/ValheimMods/commit/6b9eca96ae5eaadbab89e649e0f7bb3b73992b98))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
+
 ### v5.1.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v5.1.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.3)_
 

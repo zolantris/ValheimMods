@@ -91,6 +91,8 @@
     private static readonly string[] IgnoredPrefabNames =
     [
       PrefabNames.CustomWaterMask,
+      PrefabNames.CustomWaterMaskCube2x2,
+      PrefabNames.CustomWaterMaskCube4x4,
       PrefabNames.CustomWaterMaskCreator
     ];
 
@@ -355,6 +357,8 @@
       SetupMeshClusterController();
       if (ZNetView.m_forceDisableInit) return;
 
+      _initializedAtTime = Time.time;
+
       // must be called before base.awake()
       SetupJobHandlerOnZNetScene();
 
@@ -578,6 +582,15 @@
       catch (Exception e)
       {
         LoggerProvider.LogError($"{e}");
+      }
+
+      if (Manager != null && Manager.IsRailVehicle)
+      {
+        var chassis = Manager.GetComponent<Integrations.RailSystem.RailVehicleChassisController>();
+        if (chassis != null)
+        {
+          chassis.RebuildChassis(GetPieceCount() > 0 ? BaseControllerPieceBounds : null);
+        }
       }
     }
 
@@ -1180,6 +1193,16 @@
 
       if (pieceCount > 0 || m_nview == null) return;
       if (Manager == null) return;
+
+      if (Manager.IsRailVehicle)
+      {
+        var chassis = Manager.GetComponent<Integrations.RailSystem.RailVehicleChassisController>();
+        if (chassis != null)
+        {
+          chassis.RebuildChassis(null);
+        }
+        return;
+      }
 
       var wntShip = Manager.GetComponent<WearNTear>();
       if ((bool)wntShip) wntShip.Destroy();
@@ -2560,7 +2583,10 @@
 
       if ((bool)wntVehicle)
         wntVehicle.Destroy();
-      else if (gameObject) Destroy(gameObject);
+      else if (ZNetScene.instance != null && m_nview != null && m_nview.IsValid())
+        ZNetScene.instance.Destroy(m_nview.gameObject);
+      else if (gameObject)
+        Destroy(gameObject);
     }
 
     public void AddPendingPieceToActiveVehicle(int vehicleId, ZNetView piece,
@@ -3726,6 +3752,11 @@
 
       if (nv != null)
       {
+        if (global::ValheimVehicles.SharedScripts.RailSystem.RailPrefabNames.IsDisallowedOnVehicle(nv.gameObject.name))
+        {
+          return false;
+        }
+
         isContainer = nv.GetComponentInChildren<Container>() != null;
       }
 
@@ -3748,6 +3779,12 @@
         if (vehicleController == null || vehicleController.PiecesController == null || vehicleController.PiecesController.IsInvalid())
         {
           LoggerProvider.LogDebug("Bailing vehicle deletion attempt: Valheim Attempted to delete a vehicle that matched the ValheimVehicle prefab instance but there was no VehicleBaseController or VehiclePiecesController found. This could mean there is a mod breaking the vehicle registration of ValheimRAFT.");
+          return false;
+        }
+
+        // Rail vehicles have a persistent generated chassis and must not auto-delete at 0 pieces.
+        if (vehicleController.IsRailVehicle)
+        {
           return false;
         }
 
@@ -3869,6 +3906,109 @@
       return global::ValheimVehicles.Services.VehiclePiecesCore.IsEraserCubeOverlappingChunk(chunkBounds, eraserCubeBounds);
     }
 
+    private static Bounds? TryGetWorldBounds(GameObject target)
+    {
+      if (target == null) return null;
+      var collider = target.GetComponentInChildren<Collider>();
+      if (collider != null) return collider.bounds;
+      var renderer = target.GetComponentInChildren<Renderer>();
+      if (renderer != null) return renderer.bounds;
+      return null;
+    }
+
+    private static void ClaimAndDestroyPieceObject(GameObject target)
+    {
+      if (target == null) return;
+      var targetNv = target.GetComponent<ZNetView>();
+      if (targetNv != null && targetNv.IsValid())
+      {
+        targetNv.ClaimOwnership();
+      }
+      if (ZNetScene.instance != null)
+      {
+        ZNetScene.instance.Destroy(target);
+      }
+      else
+      {
+        Destroy(target);
+      }
+    }
+
+    private void EraseSailsInArea(Vector3 eraserWorldPosition, Vector3 eraserLocalScale)
+    {
+      var eraserSize = global::ValheimVehicles.Services.VehiclePiecesCore.GetEraserAreaSize(eraserLocalScale);
+      var eraserBounds = new Bounds(eraserWorldPosition, eraserSize);
+      var removedAny = false;
+
+      var sailSnapshot = m_sailPieces.ToArray();
+      foreach (var sail in sailSnapshot)
+      {
+        if (sail == null) continue;
+        var targetBounds = TryGetWorldBounds(sail.gameObject);
+        if (!global::ValheimVehicles.Services.VehiclePiecesCore.IsTargetOverlappingEraserArea(
+              eraserBounds, sail.transform.position, targetBounds))
+        {
+          continue;
+        }
+
+        LoggerProvider.LogDebug($"Removed sail {sail.name} overlapping sail eraser at {eraserWorldPosition}.");
+        m_sailPieces.Remove(sail);
+        ClaimAndDestroyPieceObject(sail.gameObject);
+        removedAny = true;
+      }
+
+      var mastSnapshot = m_mastPieces.ToArray();
+      foreach (var mast in mastSnapshot)
+      {
+        if (mast == null) continue;
+        var targetBounds = TryGetWorldBounds(mast.gameObject);
+        if (!global::ValheimVehicles.Services.VehiclePiecesCore.IsTargetOverlappingEraserArea(
+              eraserBounds, mast.transform.position, targetBounds))
+        {
+          continue;
+        }
+
+        LoggerProvider.LogDebug($"Removed mast {mast.name} overlapping sail eraser at {eraserWorldPosition}.");
+        m_mastPieces.Remove(mast);
+        ClaimAndDestroyPieceObject(mast.gameObject);
+        removedAny = true;
+      }
+
+      if (removedAny)
+      {
+        UpdatePieceCount();
+      }
+    }
+
+    private void EraseWaterMasksInArea(Vector3 eraserWorldPosition, Vector3 eraserLocalScale)
+    {
+      var eraserSize = global::ValheimVehicles.Services.VehiclePiecesCore.GetEraserAreaSize(eraserLocalScale);
+      var eraserBounds = new Bounds(eraserWorldPosition, eraserSize);
+      var waterMaskCubes = GetComponentsInChildren<ScalableDoubleSidedCube>(true);
+      var removedAny = false;
+
+      foreach (var cube in waterMaskCubes)
+      {
+        if (cube == null) continue;
+        var targetBounds = TryGetWorldBounds(cube.gameObject) ??
+                           new Bounds(cube.transform.position, cube.transform.lossyScale);
+        if (!global::ValheimVehicles.Services.VehiclePiecesCore.IsTargetOverlappingEraserArea(
+              eraserBounds, cube.transform.position, targetBounds))
+        {
+          continue;
+        }
+
+        LoggerProvider.LogDebug($"Removed water mask {cube.name} overlapping water mask eraser at {eraserWorldPosition}.");
+        ClaimAndDestroyPieceObject(cube.gameObject);
+        removedAny = true;
+      }
+
+      if (removedAny)
+      {
+        UpdatePieceCount();
+      }
+    }
+
     public void AddNewPiece(ZNetView netView)
     {
       if (netView == null)
@@ -3928,6 +4068,38 @@
         }
 
         // destroy the now unused piece.
+        ZNetScene.instance.Destroy(netView.gameObject);
+        return;
+      }
+
+      if (VehicleChunkController.IsShipSailEraser(prefabName))
+      {
+        if (m_nview != null && m_nview.IsOwner())
+        {
+          netView.ClaimOwnership();
+        }
+        else
+        {
+          return;
+        }
+
+        EraseSailsInArea(netView.transform.position, netView.transform.localScale);
+        ZNetScene.instance.Destroy(netView.gameObject);
+        return;
+      }
+
+      if (VehicleChunkController.IsShipWaterMaskEraser(prefabName))
+      {
+        if (m_nview != null && m_nview.IsOwner())
+        {
+          netView.ClaimOwnership();
+        }
+        else
+        {
+          return;
+        }
+
+        EraseWaterMasksInArea(netView.transform.position, netView.transform.localScale);
         ZNetScene.instance.Destroy(netView.gameObject);
         return;
       }
@@ -4525,14 +4697,28 @@
       {
         LoggerProvider.LogError($"{e}");
       }
+
+      if (Manager != null && Manager.IsRailVehicle)
+      {
+        var chassis = Manager.GetComponent<Integrations.RailSystem.RailVehicleChassisController>();
+        if (chassis != null)
+        {
+          chassis.RebuildChassis(GetPieceCount() > 0 ? BaseControllerPieceBounds : null);
+        }
+      }
     }
 
+    private float _initializedAtTime = -1f;
     public float m_lastOwnerSwitch = 0f;
 
     public bool IsGeometryStable()
     {
-      if (m_lastOwnerSwitch + 5f > Time.time) return false;
-      return true;
+      return global::ValheimVehicles.Services.VehiclePiecesCore.IsReadyForBoundsExpansion(
+        Time.time,
+        _initializedAtTime,
+        m_lastOwnerSwitch,
+        m_pieces.Count,
+        GetPieceCount());
     }
 
 
@@ -4706,6 +4892,15 @@
     protected override void FinalizeBoundsGenerationAfterShift()
     {
       BaseControllerPieceBounds = convexHullComponent.GetConvexHullBounds(true);
+
+      if (Manager != null && Manager.IsRailVehicle)
+      {
+        var chassis = Manager.GetComponent<Integrations.RailSystem.RailVehicleChassisController>();
+        if (chassis != null)
+        {
+          chassis.RebuildChassis(GetPieceCount() > 0 ? BaseControllerPieceBounds : null);
+        }
+      }
 
       if (HasClusterMeshesEnabled && m_pieces.Count >= MinClusterThreshold)
       {
@@ -4997,6 +5192,7 @@
 
     public bool CanDestroy()
     {
+      if (Manager != null && Manager.IsRailVehicle) return false;
       return GetPieceCount() == 0;
     }
 

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace ValheimVehicles.Serialization;
 
 /// <summary>
-/// Serializable representation of a single rope connection endpoint.
+/// Serializable rope connection endpoint targeting another piece's persistent ID.
 /// </summary>
 [Serializable]
 public class StoredRopeConnection
@@ -14,7 +14,7 @@ public class StoredRopeConnection
 }
 
 /// <summary>
-/// Serializable rope connection data for a <see cref="ValheimVehicles.Components.RopeAnchorComponent"/>.
+/// Serializable rope anchor data for vehicle save/load.
 /// Must remain pure data with no Unity engine or game object references.
 /// </summary>
 [Serializable]

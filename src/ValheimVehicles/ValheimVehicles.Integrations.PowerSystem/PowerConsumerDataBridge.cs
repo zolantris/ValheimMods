@@ -8,7 +8,7 @@ public partial class PowerConsumerData : IPowerComputeZdoSync
   public PowerConsumerData(ZDO zdo) : base(zdo)
   {
     this.zdo = zdo;
-    PrefabHash = zdo.m_prefab; // allows for determining variants based on prefab hash.
+    PrefabHash = zdo.GetPrefab(); // allows for determining variants based on prefab hash.
     OnLoad += OnLoadZDOSync;
     OnSave += OnSaveZDOSync;
     CanRunConsumerForDeltaTime = HandleCanRunConsumerForDeltaTime;

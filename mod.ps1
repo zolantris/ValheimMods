@@ -421,12 +421,14 @@ switch ($cmd) {
     }
 
     "pr" {
+        $prScript = Join-Path $scriptsDir "create-pr.ts"
         if ($RemainingArgs -and $RemainingArgs.Count -gt 0) {
             $prArgs = @($RemainingArgs | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })
-            & (Join-Path $scriptsDir "create-pr.ps1") @prArgs
+            & node $prScript @prArgs
         } else {
-            & (Join-Path $scriptsDir "create-pr.ps1")
+            & node $prScript
         }
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         return
     }
 

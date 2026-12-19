@@ -506,7 +506,7 @@ using Zolantris.Shared;
 
     private void OnCollisionEnter(Collision collision)
     {
-      if (PiecesController == null || vehicleRam == null) return;
+      if (PiecesController == null || vehicleRam == null || !vehicleRam.enabled) return;
       if (collision.collider.gameObject.layer == LayerHelpers.TerrainLayer) return;
 
       if (TryAddVehicleWithinBoat(collision)) return;
@@ -580,12 +580,21 @@ using Zolantris.Shared;
 
     private bool CanRunPoweredVehicle()
     {
-      if (!Manager.IsLandVehicle || PowerSystemConfig.LandVehicle_DoNotRequirePower.Value) return true;
-      return Manager.PowerConsumerData?.CanRunConsumerForDeltaTime(1f) ?? false;
+      if (Manager == null || !Manager.IsLandVehicle) return true;
+      var config = PowerSystemConfig.GetLandVehiclePowerConfig();
+      if (!config.RequirePower) return true;
+      var internalEitr = Manager.GetLandVehicleInternalEitr();
+      Manager.GetOnboardPowerStorageTotals(out var storageEitr, out _);
+      return LandVehiclePowerModel.CanMove(internalEitr, storageEitr, in config);
     }
 
     // allows messaging when power updates. It is unthrottled though.
-    private bool _hasPower = false;
+    private bool _hasPower = true;
+    private float _lastLandPowerHudUpdateTime = -10f;
+    private const float LandPowerHudRefreshIntervalSeconds = 0.25f;
+    private bool _hasLastLandPowerSample;
+    private Vector3 _lastLandPowerPosition;
+    private float _lastLandPowerYaw;
     private CoroutineHandle _parentSyncRoutine;
     private CoroutineHandle _rotationFixRoutine;
 
@@ -910,17 +919,6 @@ using Zolantris.Shared;
 
       if (PiecesController == null || PiecesController.m_pieces.Count < 1) return;
 
-      if (!CanRunPoweredVehicle())
-      {
-        if (_hasPower && PiecesController && PiecesController._steeringWheelPiece != null)
-        {
-          PiecesController._steeringWheelPiece.UpdateSteeringHoverMessage(ModTranslations.Power_NetworkInfo_NetworkLowPower);
-        }
-        _hasPower = false;
-        return;
-      }
-      _hasPower = true;
-
       if (_isControlHandoffInProgress)
       {
         if (!m_body.isKinematic)
@@ -989,6 +987,19 @@ using Zolantris.Shared;
       if (isCreative)
       {
         SyncVehicleCreativeDependentItems();
+        return;
+      }
+
+      // Rail vehicles are driven deterministically by time-based spline interpolation
+      // (RailCarMovementDriver) and bypass all vehicle buoyancy/wheel/wind physics.
+      if (Manager.IsRailVehicle)
+      {
+        if (m_body != null && !m_body.isKinematic)
+        {
+          m_body.isKinematic = true;
+          m_body.linearVelocity = Vector3.zero;
+          m_body.angularVelocity = Vector3.zero;
+        }
         return;
       }
       // Block all physics while a far-zone teleport is in progress.
@@ -2194,10 +2205,92 @@ using Zolantris.Shared;
       var isOwner = m_nview.IsOwner();
       if (!isOwner) return;
 
+      Manager.ChargeLandVehicleInternalEitrFromOnboardGenerators(Time.fixedDeltaTime);
+
       if (shouldUpdateLandInputs)
       {
         UpdateLandVehicleStatsIfNecessary();
+
+        var hasPower = CanRunPoweredVehicle();
+        if (!hasPower)
+        {
+          LandMovementController.inputMovement = 0f;
+          LandMovementController.inputTurnForce = 0f;
+          _hasPower = false;
+        }
+        else
+        {
+          _hasPower = true;
+          TrackAndConsumeLandVehiclePower();
+        }
+
+        UpdateLandVehiclePowerDrivingHud(hasPower);
+
         LandMovementController.VehicleMovementFixedUpdateOwnerClient();
+      }
+    }
+
+    private void UpdateLandVehiclePowerDrivingHud(bool hasPower)
+    {
+      if (Manager == null || !Manager.IsLandVehicle || PowerSystemConfig.LandVehicle_DoNotRequirePower.Value) return;
+      if (PiecesController == null || PiecesController._steeringWheelPiece == null) return;
+
+      var wheel = PiecesController._steeringWheelPiece;
+      if (wheel.m_lastAttachedHumanoid == null && hasPower) return;
+
+      var now = Time.time;
+      if (now - _lastLandPowerHudUpdateTime < LandPowerHudRefreshIntervalSeconds) return;
+      _lastLandPowerHudUpdateTime = now;
+
+      var stateLabel = LandMovementController != null && LandMovementController.IsBraking ? "BRAKING" : null;
+      wheel.UpdateSteeringHoverMessage(Manager.GetLandVehicleDrivingHudText(stateLabel));
+    }
+
+    private void TrackAndConsumeLandVehiclePower()
+    {
+      if (Manager == null || LandMovementController == null) return;
+
+      var currentPos = transform.position;
+      var currentYaw = transform.eulerAngles.y;
+
+      if (!_hasLastLandPowerSample)
+      {
+        _hasLastLandPowerSample = true;
+        _lastLandPowerPosition = currentPos;
+        _lastLandPowerYaw = currentYaw;
+        return;
+      }
+
+      var dx = currentPos.x - _lastLandPowerPosition.x;
+      var dz = currentPos.z - _lastLandPowerPosition.z;
+      var deltaMeters = Mathf.Sqrt(dx * dx + dz * dz);
+      var deltaYawDegrees = Mathf.DeltaAngle(_lastLandPowerYaw, currentYaw);
+
+      _lastLandPowerPosition = currentPos;
+      _lastLandPowerYaw = currentYaw;
+
+      var config = PowerSystemConfig.GetLandVehiclePowerConfig();
+      var stepCost = LandVehiclePowerModel.CalculateStepEitrCost(
+        deltaMeters,
+        deltaYawDegrees,
+        LandMovementController.inputMovement,
+        LandMovementController.inputTurnForce,
+        in config);
+
+      if (stepCost <= 0f) return;
+
+      var internalEitr = Manager.GetLandVehicleInternalEitr();
+      Manager.GetOnboardPowerStorageTotals(out var storageEitr, out _);
+      var result = LandVehiclePowerModel.ConsumeEitr(stepCost, internalEitr, storageEitr, in config);
+
+      if (result.ConsumedFromStorage > 0f)
+      {
+        Manager.ConsumeOnboardPowerStorageEnergy(result.ConsumedFromStorage);
+      }
+
+      if (result.ConsumedFromInternal > 0f)
+      {
+        Manager.SetLandVehicleInternalEitr(result.RemainingInternalEitr);
       }
     }
 

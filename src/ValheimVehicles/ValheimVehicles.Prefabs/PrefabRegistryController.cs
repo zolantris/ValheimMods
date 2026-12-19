@@ -6,6 +6,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -43,6 +44,7 @@ namespace ValheimVehicles.Prefabs
   /// - Finalizes once to apply enables and emit a sorted, versioned JSON snapshot.
   /// - Preserves your original initialization flow and helpers.
   /// </summary>
+  [ExcludeFromCodeCoverage]
   public static class PrefabRegistryController
   {
 
@@ -678,6 +680,34 @@ namespace ValheimVehicles.Prefabs
     }
 #endif
 
+    private static readonly List<System.IO.Stream> _retainedBundleStreams = new();
+
+    private static AssetBundle? LoadAssetBundleFromStreamRetained(System.IO.Stream? stream)
+    {
+      if (stream == null) return null;
+      AssetBundle? bundle = null;
+      try
+      {
+        bundle = AssetBundle.LoadFromStream(stream);
+      }
+      catch
+      {
+        stream.Dispose();
+        throw;
+      }
+
+      if (bundle != null)
+      {
+        _retainedBundleStreams.Add(stream);
+      }
+      else
+      {
+        stream.Dispose();
+      }
+
+      return bundle;
+    }
+
     public static AssetBundle LoadAssetBundleFromResources(string bundleName, Assembly resourceAssembly)
     {
       if (vehicleAssetBundle != null) return vehicleAssetBundle;
@@ -699,13 +729,27 @@ namespace ValheimVehicles.Prefabs
         return null;
       }
 
-      AssetBundle ret;
-      using (var stream = resourceAssembly.GetManifestResourceStream(resourceName))
-      {
-        ret = AssetBundle.LoadFromStream(stream);
-      }
+      var stream = resourceAssembly.GetManifestResourceStream(resourceName);
+      return LoadAssetBundleFromStreamRetained(stream);
+    }
 
-      return ret;
+    public static AssetBundle? shaderAssetBundle;
+
+    public static AssetBundle? LoadOptionalAssetBundleFromResources(string bundleName, Assembly resourceAssembly)
+    {
+      if (resourceAssembly == null) return null;
+
+      string? resourceName = null;
+      try
+      {
+        resourceName = resourceAssembly.GetManifestResourceNames().FirstOrDefault(str => str.EndsWith(bundleName));
+      }
+      catch (Exception) {}
+
+      if (resourceName == null) return null;
+
+      var stream = resourceAssembly.GetManifestResourceStream(resourceName);
+      return LoadAssetBundleFromStreamRetained(stream);
     }
 
     /// <summary>
@@ -725,11 +769,13 @@ namespace ValheimVehicles.Prefabs
 
         // vehicleAssetBundle = AssetUtils.LoadAssetBundleFromResources("valheim-vehicles", assembly);
         vehicleAssetBundle = LoadAssetBundleFromResources("valheim-vehicles", assembly);
+        shaderAssetBundle = LoadOptionalAssetBundleFromResources("valheim-vehicles-shaders", assembly);
 
         // dependent on ValheimVehiclesShared
         LoadValheimRaftAssets.Instance.Init(vehicleAssetBundle);
         // dependent on ValheimVehiclesShared and RaftAssetBundle
         LoadValheimVehicleAssets.Instance.Init(vehicleAssetBundle);
+        LoadValheimVehicleAssets.Instance.InitShaders(shaderAssetBundle);
       }
       catch (Exception e)
       {
@@ -809,7 +855,12 @@ namespace ValheimVehicles.Prefabs
     {
       // Critical Items
       VehiclePrefabs.Register();
+      VehicleStationPrefabs.Register();
+      RailPrefabs.Register();
+      DeletionChestPrefab.Register();
+      LogisticsPrefabs.Register();
       ShipSteeringWheelPrefab.Register();
+      HarnessMechanismPrefab.Register();
 
       // ValheimVehicle Prefabs
       MechanismPrefabs.Register();

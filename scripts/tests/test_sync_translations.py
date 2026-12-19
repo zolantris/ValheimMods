@@ -192,6 +192,85 @@ class SyncTranslationsTests(unittest.TestCase):
             self.assertEqual(list(final_es.keys()), ["a", "b"])
             self.assertEqual(final_es["b"], "Mástil {0}")
 
+    def test_verify_translations_recovers_from_timeout_by_splitting_batch(self) -> None:
+        calls = []
+
+        def fake_verify(batch, **_kwargs):
+            calls.append(list(batch.keys()))
+            if len(batch) > 1:
+                raise TimeoutError("timed out")
+            if "b" in batch:
+                return {"b": {"reason": "bad", "suggestion": "Better B"}}
+            return {}
+
+        with mock.patch("translations.ollama_client.verify_batch_ollama", side_effect=fake_verify):
+            issues = mod.verify_translations_with_ollama(
+                source_data={"a": "Anchor", "b": "Mast"},
+                target_data={"a": "Ancla", "b": "Wrong"},
+                source_lang="English",
+                target_lang="Spanish",
+                model="test-model",
+                ollama_url="http://localhost:11434",
+                batch_size=2,
+            )
+
+        self.assertEqual(calls, [["a", "b"], ["a"], ["b"]])
+        self.assertEqual(issues, {"b": {"reason": "bad", "suggestion": "Better B"}})
+
+    def test_translate_keys_recovers_from_timeout_on_retry(self) -> None:
+        attempts = {"count": 0}
+
+        def fake_translate(batch, **_kwargs):
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise TimeoutError("timed out")
+            return {k: f"ES:{v}" for k, v in batch.items()}
+
+        with mock.patch("translations.ollama_client.translate_batch_ollama", side_effect=fake_translate):
+            accepted, failed = mod.translate_keys_with_validation(
+                missing_map={"a": "Anchor"},
+                source_lang="English",
+                target_lang="Spanish",
+                model="test-model",
+                ollama_url="http://localhost:11434",
+                batch_size=1,
+                max_retries=1,
+            )
+
+        self.assertEqual(attempts["count"], 2)
+        self.assertEqual(accepted, {"a": "ES:Anchor"})
+        self.assertEqual(failed, [])
+
+    def test_translate_batch_ollama_unwraps_strings_wrapper(self) -> None:
+        fake_response = json.dumps(
+            {
+                "message": {
+                    "content": json.dumps({"strings": {"a": "Ancla", "b": "Mástil"}})
+                }
+            }
+        ).encode("utf-8")
+
+        class FakeResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return fake_response
+
+        with mock.patch("urllib.request.urlopen", return_value=FakeResp()):
+            result = mod.translate_batch_ollama(
+                batch={"a": "Anchor", "b": "Mast"},
+                source_lang="English",
+                target_lang="Spanish",
+                model="test-model",
+                ollama_url="http://localhost:11434",
+            )
+
+        self.assertEqual(result, {"a": "Ancla", "b": "Mástil"})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,6 +23,13 @@ public partial class PowerSourceData : IPowerComputeZdoSync
   {
     WithIsValidCheck(validZdo =>
     {
+      // Server owns the simulation. If a client still owns the ZDO its stale fuel value overwrites ours
+      // (causing 13 -> 1.03 -> 0 -> 13 flicker), so claim ownership before writing.
+      if (ZNet.instance != null && ZNet.instance.IsServer() && !validZdo.IsOwner())
+      {
+        validZdo.SetOwner(ZDOMan.GetSessionID());
+      }
+
       foreach (var key in _dirtyFields)
       {
         switch (key)

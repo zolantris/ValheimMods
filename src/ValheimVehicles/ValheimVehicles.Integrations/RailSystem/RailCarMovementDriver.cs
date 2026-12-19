@@ -1,0 +1,736 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using UnityEngine;
+using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Controllers;
+using ValheimVehicles.RPC;
+using ValheimVehicles.Serialization;
+using ValheimVehicles.Shared.Constants;
+using ValheimVehicles.SharedScripts.RailSystem;
+
+namespace ValheimVehicles.Integrations.RailSystem;
+
+/// <summary>
+/// Kinematic rail movement driver attached to a Rail Platform (VehicleVariant.Rail).
+/// Evaluates deterministic time-based spline position & oncoming vertical clearance
+/// on all clients with zero vehicle physics simulation.
+/// </summary>
+[ExcludeFromCodeCoverage]
+public class RailCarMovementDriver : MonoBehaviour
+{
+  private float _lastSavedYawSmoothing = float.NaN;
+  private int _lastSavedAlignMode = -1;
+
+  private readonly RailCarMovementDriverCore _core = new();
+  private Rigidbody? _body;
+  private ZNetView? _nview;
+  private VehicleMovementController? _movementController;
+  private VehicleConfigSyncComponent? _vehicleConfigSync;
+  private string _carId = string.Empty;
+  private ZDOID _zdoId = ZDOID.None;
+  private float _lastSavedHeightOffset = float.NaN;
+  private Vector3 _lastSavedStationDockOffset = new(float.NaN, float.NaN, float.NaN);
+  private bool _lastSavedUseMinHeight;
+  private float _lastSavedMinHeight = float.NaN;
+  private bool? _lastSavedDisableDamageColliders;
+
+  public string CarId => _carId;
+  public ZDOID ZdoId => _zdoId;
+
+  private void Awake()
+  {
+    _body = GetComponent<Rigidbody>();
+    _nview = GetComponent<ZNetView>();
+    _movementController = GetComponent<VehicleMovementController>();
+  }
+
+  private void Start()
+  {
+    if (_nview == null || !_nview.IsValid()) return;
+    var zdo = _nview.GetZDO();
+    if (zdo == null) return;
+
+    RailZdoMigration.MigrateIfNeeded(zdo);
+
+    _carId = zdo.GetString(RailZdoVars.RailCarId, string.Empty);
+    if (string.IsNullOrEmpty(_carId))
+    {
+      _carId = $"railcar_{zdo.m_uid.UserID}_{zdo.m_uid.ID}";
+      if (_nview.IsOwner())
+      {
+        zdo.Set(RailZdoVars.RailCarId, _carId);
+      }
+    }
+
+    var wnt = GetComponent<WearNTear>();
+    if (wnt != null)
+    {
+      wnt.m_onDestroyed += HandleVehicleDestroyed;
+    }
+
+    _vehicleConfigSync = GetComponent<VehicleConfigSyncComponent>();
+    if (_vehicleConfigSync != null)
+    {
+      _vehicleConfigSync.OnLoadSubscriptions += HandleVehicleConfigLoaded;
+    }
+
+    var controller = RailNetworkController.EnsureInstance();
+    if (controller == null) return;
+
+    _zdoId = zdo.m_uid;
+    controller.RegisterCarZdo(_carId, zdo.m_uid);
+
+    // Load persisted per-vehicle ZDO settings (matching VehicleConfigSyncComponent pattern).
+    var zdoVehicleName = zdo.GetString(VehicleCustomConfig.Key_VehicleName, string.Empty);
+    var resolvedCarName = RailCarNaming.ResolveCarName(zdoVehicleName, _carId);
+    var defaultHeightOffset = RailConfig.DefaultHeightOffset?.Value ?? 0f;
+    var defaultDisableDamage = RailConfig.DisableDamageCollidersByDefault?.Value ?? true;
+    var zdoHeightOffset = zdo.GetFloat(RailZdoVars.RailHeightOffset, defaultHeightOffset);
+    var zdoStationDockOffset = zdo.GetVec3(RailZdoVars.RailCarDockOffset, Vector3.zero);
+    var zdoYawSmoothing = zdo.GetFloat(RailZdoVars.RailYawSmoothing, RailConfig.YawSmoothingSeconds?.Value ?? 0.5f);
+    var zdoAlignMode = (RailVerticalAlignMode)zdo.GetInt(RailZdoVars.RailAlignMode, (int)(RailConfig.VerticalAlignMode?.Value ?? RailVerticalAlignMode.Bottom));
+    var zdoUseMinHeight = zdo.GetBool(RailZdoVars.RailUseMinHeight, false);
+    var zdoMinHeight = zdo.GetFloat(RailZdoVars.RailMinHeight, 0f);
+    var zdoDisableDamage = zdo.GetBool(RailZdoVars.RailDisableDamageColliders, defaultDisableDamage);
+
+    // If built directly with the Vehicle Hammer, register and auto-dock to the nearest Rail Station within 40m.
+    if (!controller.Simulation.TryGetCar(_carId, out var existingCar) || existingCar == null)
+    {
+      if (string.IsNullOrWhiteSpace(zdoVehicleName))
+      {
+        var existingCarNames = new List<string>(controller.Simulation.Cars.Count);
+        foreach (var existing in controller.Simulation.Cars.Values)
+        {
+          if (existing != null && !string.IsNullOrWhiteSpace(existing.Name))
+          {
+            existingCarNames.Add(existing.Name);
+          }
+        }
+
+        resolvedCarName = RailNameCatalog.PickUniqueVehicleName(existingCarNames, _carId);
+        ApplyVehicleName(resolvedCarName);
+      }
+
+      var nearestStationId = FindNearestStationId(controller, transform.position, 40f);
+      var carState = new RailCarState
+      {
+        CarId = _carId,
+        Name = resolvedCarName,
+        CurrentStationId = nearestStationId,
+        Status = RailCarStatus.Docked,
+        Speed = RailConfig.DefaultRailSpeed?.Value ?? 12f,
+        LocalWoodCapacity = RailConfig.LocalWoodCapacity?.Value ?? 200f,
+        OnboardEitrCapacity = RailConfig.OnboardEitrCapacity?.Value ?? 500f,
+        HeightOffset = zdoHeightOffset,
+        StationDockOffset = zdoStationDockOffset,
+        YawSmoothingSeconds = zdoYawSmoothing,
+        VerticalAlignMode = zdoAlignMode,
+        UseMinHeight = zdoUseMinHeight,
+        MinHeight = zdoMinHeight,
+        DisableDamageColliders = zdoDisableDamage,
+        ZdoUserId = zdo.m_uid.UserID,
+        ZdoId = zdo.m_uid.ID
+      };
+
+      if (ZNet.instance != null && ZNet.instance.IsServer())
+      {
+        controller.Server_RegisterCar(carState);
+      }
+      else
+      {
+        RailSystemRPC.RequestRegisterCar(carState);
+      }
+    }
+    else
+    {
+      existingCar.ZdoUserId = zdo.m_uid.UserID;
+      existingCar.ZdoId = zdo.m_uid.ID;
+      // Keep RailCarState.Name synchronized with the vehicle's canonical VehicleName ZDO key.
+      if (!string.IsNullOrWhiteSpace(zdoVehicleName) && !string.Equals(existingCar.Name, resolvedCarName, StringComparison.Ordinal))
+      {
+        SyncVehicleNameToRailNetwork(resolvedCarName);
+      }
+      // Ensure ZDO reflects authoritative car settings (or restore from ZDO if server state had defaults).
+      SyncSettingsToZdoIfOwned(existingCar);
+    }
+  }
+
+  public void ApplyVehicleName(string newName)
+  {
+    var resolved = RailCarNaming.ResolveCarName(newName, _carId);
+    if (_vehicleConfigSync != null)
+    {
+      _vehicleConfigSync.Config.VehicleName = resolved;
+    }
+
+    if (_nview != null && _nview.IsValid() && _nview.IsOwner())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null)
+      {
+        zdo.Set(VehicleCustomConfig.Key_VehicleName, resolved);
+      }
+    }
+  }
+
+  public void SyncVehicleNameToRailNetwork(string? vehicleName)
+  {
+    if (string.IsNullOrEmpty(_carId)) return;
+    var resolved = RailCarNaming.ResolveCarName(vehicleName, _carId);
+    var controller = RailNetworkController.Instance;
+    if (controller != null && controller.Simulation.TryGetCar(_carId, out var car) && car != null)
+    {
+      if (string.Equals(car.Name, resolved, StringComparison.Ordinal)) return;
+    }
+
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      controller?.Server_RenameCar(_carId, resolved);
+    }
+    else
+    {
+      RailSystemRPC.RequestRenameCar(_carId, resolved);
+    }
+  }
+
+  private void HandleVehicleConfigLoaded()
+  {
+    if (_vehicleConfigSync == null) return;
+    var vehicleName = _vehicleConfigSync.Config.VehicleName;
+    if (!string.IsNullOrWhiteSpace(vehicleName))
+    {
+      SyncVehicleNameToRailNetwork(vehicleName);
+    }
+  }
+
+  private void OnDestroy()
+  {
+    if (_vehicleConfigSync != null)
+    {
+      _vehicleConfigSync.OnLoadSubscriptions -= HandleVehicleConfigLoaded;
+    }
+
+    var wnt = GetComponent<WearNTear>();
+    if (wnt != null)
+    {
+      wnt.m_onDestroyed -= HandleVehicleDestroyed;
+    }
+
+    if (!string.IsNullOrEmpty(_carId) && !_zdoId.IsNone() && ZDOMan.instance != null)
+    {
+      var zdo = ZDOMan.instance.GetZDO(_zdoId);
+      if (zdo == null || !zdo.IsValid())
+      {
+        HandleVehicleDestroyed();
+      }
+    }
+  }
+
+  private void HandleVehicleDestroyed()
+  {
+    if (string.IsNullOrEmpty(_carId)) return;
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      RailNetworkController.Instance?.Server_RemoveCar(_carId);
+    }
+    else
+    {
+      RailSystemRPC.RequestRemoveCar(_carId);
+    }
+  }
+
+  private static string FindNearestStationId(RailNetworkController controller, Vector3 position, float maxDistance)
+  {
+    var maxDistSq = maxDistance * maxDistance;
+    var bestDistSq = maxDistSq;
+    var bestStationId = string.Empty;
+
+    foreach (var station in controller.Simulation.Graph.Stations.Values)
+    {
+      var dSq = (station.Position - position).sqrMagnitude;
+      if (dSq < bestDistSq)
+      {
+        bestDistSq = dSq;
+        bestStationId = station.StationId;
+      }
+    }
+
+    return bestStationId;
+  }
+
+  public void InitializeCarId(string carId)
+  {
+    _carId = carId ?? string.Empty;
+    if (_nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null)
+      {
+        zdo.Set(RailZdoVars.RailCarId, _carId);
+        RailNetworkController.EnsureInstance()?.RegisterCarZdo(_carId, zdo.m_uid);
+      }
+    }
+  }
+
+  internal static readonly List<RailCarMovementDriver> ActiveDrivers = new();
+  private static readonly List<RailCarProximitySnapshot> ProximityScratch = new();
+  private static readonly Collider[] ObstacleOverlapScratch = new Collider[32];
+  private static int _obstacleLayerMask = -1;
+  private VehiclePiecesController? _piecesController;
+  private float _currentTerrainLiftOffset;
+  private readonly List<Collider> _ignoredObstacleColliders = new(16);
+  private readonly HashSet<Collider> _activeOverlapScratch = new();
+  private Collider? _ignoredPlayerCollider;
+
+  private VehiclePiecesController? ResolvePiecesController()
+  {
+    if (_piecesController != null) return _piecesController;
+    if (_movementController == null) _movementController = GetComponent<VehicleMovementController>();
+    if (_movementController != null && _movementController.PiecesController != null)
+    {
+      _piecesController = _movementController.PiecesController;
+      return _piecesController;
+    }
+    _piecesController = GetComponentInChildren<VehiclePiecesController>();
+    return _piecesController;
+  }
+
+  private void OnEnable()
+  {
+    if (!ActiveDrivers.Contains(this))
+    {
+      ActiveDrivers.Add(this);
+    }
+    ResolvePiecesController();
+  }
+
+  private void SyncConvexHullBoundsToCar(RailCarState car, RailNetworkController controller)
+  {
+    var piecesController = ResolvePiecesController();
+    if (piecesController == null) return;
+
+    var bounds = piecesController.GetVehicleBounds();
+    if (bounds.size.sqrMagnitude <= 0.01f) return;
+
+    var w = Mathf.Max(1f, bounds.size.x);
+    var h = Mathf.Max(1f, bounds.size.y);
+    var l = Mathf.Max(1f, bounds.size.z);
+    var minY = float.IsNaN(bounds.min.y) || float.IsInfinity(bounds.min.y) ? 0f : bounds.min.y;
+    var hullReference = bounds.center;
+    var hullFront = new Vector3(bounds.center.x, bounds.center.y, bounds.max.z);
+    var hullRear = new Vector3(bounds.center.x, bounds.center.y, bounds.min.z);
+
+    if (Mathf.Abs(car.CarBoundsWidth - w) > 0.05f ||
+        Mathf.Abs(car.CarBoundsHeight - h) > 0.05f ||
+        Mathf.Abs(car.CarBoundsLength - l) > 0.05f ||
+        Mathf.Abs(car.CarBoundsMinY - minY) > 0.05f ||
+        (car.HullLocalReferenceOffset - hullReference).sqrMagnitude > 0.0025f ||
+        (car.HullLocalFrontPoint - hullFront).sqrMagnitude > 0.0025f ||
+        (car.HullLocalRearPoint - hullRear).sqrMagnitude > 0.0025f)
+    {
+      car.CarBoundsWidth = w;
+      car.CarBoundsHeight = h;
+      car.CarBoundsLength = l;
+      car.CarBoundsMinY = minY;
+      car.HullLocalReferenceOffset = hullReference;
+      car.HullLocalFrontPoint = hullFront;
+      car.HullLocalRearPoint = hullRear;
+      if (ZNet.instance != null && ZNet.instance.IsServer())
+      {
+        controller.Simulation.IsDirty = true;
+      }
+    }
+  }
+
+  private void OnDisable()
+  {
+    RestoreIgnoredPlayerCollisions();
+    ActiveDrivers.Remove(this);
+  }
+
+  private void FixedUpdate()
+  {
+    if (ZNet.instance == null || string.IsNullOrEmpty(_carId)) return;
+
+    var controller = RailNetworkController.Instance;
+    if (controller == null) return;
+    if (!controller.Simulation.TryGetCar(_carId, out var car) || car == null) return;
+
+    if (_body != null && !_body.isKinematic)
+    {
+      _body.isKinematic = true;
+    }
+
+    ApplyDamageColliderState(car.DisableDamageColliders);
+    SyncConvexHullBoundsToCar(car, controller);
+    SyncSettingsToZdoIfOwned(car);
+
+    var currentTicks = ZNet.instance.GetTime().Ticks;
+    var passingSnapshots = controller.Simulation.BuildActivePassingSnapshots(currentTicks);
+    var encounterDist = RailConfig.PassingEncounterDistance?.Value ?? 40f;
+    var clearance = RailConfig.PassingVerticalClearance?.Value ?? 6f;
+    var yawSpeed = RailConfig.YawTurnSpeed?.Value ?? 90f;
+
+    const float DefaultPylonClearanceHeight = 7.5f;
+    if (!_core.TryStep(car, controller.Simulation.Graph, currentTicks, Time.fixedDeltaTime, passingSnapshots, encounterDist, clearance, yawSpeed, out var output, car.YawSmoothingSeconds, car.VerticalAlignMode, DefaultPylonClearanceHeight) || !output.HasValidPose)
+    {
+      return;
+    }
+
+    // Apply upward-only dock stacking & world-space proximity avoidance so vehicles never overlap
+    // each other or clip downward into docks, terrain, or water.
+    var targetPos = output.Position;
+    var dockStackPadding = RailPassingResolver.DefaultDockStackPadding;
+    var extraVerticalOffset = 0f;
+    if (car.Status == RailCarStatus.Docked && !string.IsNullOrEmpty(car.CurrentStationId))
+    {
+      extraVerticalOffset = RailPassingResolver.ComputeDockStackVerticalOffset(
+        car.CarId,
+        car.CarBoundsHeight,
+        car.CurrentStationId,
+        controller.Simulation.Cars.Values,
+        dockStackPadding);
+    }
+
+    ProximityScratch.Clear();
+    for (var i = 0; i < ActiveDrivers.Count; i++)
+    {
+      var otherDriver = ActiveDrivers[i];
+      if (otherDriver == null || otherDriver == this || string.IsNullOrEmpty(otherDriver._carId)) continue;
+      if (!controller.Simulation.TryGetCar(otherDriver._carId, out var otherCar) || otherCar == null) continue;
+      var otherPos = otherDriver._body != null ? otherDriver._body.position : otherDriver.transform.position;
+      ProximityScratch.Add(new RailCarProximitySnapshot
+      {
+        CarId = otherCar.CarId,
+        Position = otherPos,
+        CarBoundsHeight = otherCar.CarBoundsHeight,
+        IsMoving = otherCar.Status == RailCarStatus.Moving
+      });
+    }
+
+    var proximityClearance = car.Status == RailCarStatus.Docked ? dockStackPadding : clearance;
+    var proximityOffset = RailPassingResolver.ComputeWorldProximityVerticalOffset(
+      car.CarId,
+      targetPos,
+      car.CarBoundsHeight,
+      car.Status == RailCarStatus.Moving,
+      ProximityScratch,
+      encounterDist,
+      proximityClearance);
+    extraVerticalOffset = Mathf.Max(extraVerticalOffset, proximityOffset);
+    if (extraVerticalOffset > 0f)
+    {
+      targetPos.y += extraVerticalOffset;
+    }
+
+    if (car.Status == RailCarStatus.Moving)
+    {
+      targetPos = ApplySmoothTerrainFollowing(car, targetPos, output.Rotation, Time.fixedDeltaTime);
+      UpdateOnboardPlayerObstaclePassThrough(car, targetPos, output.Rotation);
+    }
+    else
+    {
+      RestoreIgnoredPlayerCollisions();
+      var smoothed = RailObstacleAvoidanceHelper.SmoothAvoidanceOffset(
+        new Vector3(0f, _currentTerrainLiftOffset, 0f),
+        Vector3.zero,
+        Time.fixedDeltaTime);
+      _currentTerrainLiftOffset = smoothed.y;
+      targetPos.y += _currentTerrainLiftOffset;
+    }
+
+    var approachSpeed = RailConfig.DockingApproachSpeed?.Value ?? 6f;
+    var maxKinematicSpeed = car.Status == RailCarStatus.Docked
+      ? approachSpeed
+      : Mathf.Max(car.Speed * 1.5f, approachSpeed);
+
+    if (_body != null)
+    {
+      RailCarMovementDriverCore.ComputeSafeKinematicStep(
+        _body.position,
+        _body.rotation,
+        targetPos,
+        output.Rotation,
+        maxKinematicSpeed,
+        yawSpeed,
+        Time.fixedDeltaTime,
+        out var safePos,
+        out var safeRot);
+
+      _body.MovePosition(safePos);
+      _body.MoveRotation(safeRot);
+    }
+    else
+    {
+      RailCarMovementDriverCore.ComputeSafeKinematicStep(
+        transform.position,
+        transform.rotation,
+        targetPos,
+        output.Rotation,
+        maxKinematicSpeed,
+        yawSpeed,
+        Time.fixedDeltaTime,
+        out var safePos,
+        out var safeRot);
+
+      transform.SetPositionAndRotation(safePos, safeRot);
+    }
+  }
+
+  private Vector3 ApplySmoothTerrainFollowing(
+    RailCarState car,
+    Vector3 targetPos,
+    Quaternion targetRot,
+    float deltaTime)
+  {
+    var forward = targetRot * Vector3.forward;
+    var lookaheadDist = Mathf.Max(4f, car.CarBoundsLength * 0.5f);
+    var waterLevel = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : float.NaN;
+
+    // Sample live terrain height at current target and ahead along travel direction
+    var maxTerrainY = float.NaN;
+    if (TrySampleLiveTerrainHeight(targetPos, out var hereY))
+    {
+      maxTerrainY = hereY;
+    }
+    if (TrySampleLiveTerrainHeight(targetPos + forward * lookaheadDist, out var aheadY))
+    {
+      maxTerrainY = float.IsNaN(maxTerrainY) ? aheadY : Mathf.Max(maxTerrainY, aheadY);
+    }
+
+    var flooredY = RailObstacleAvoidanceHelper.ComputeTerrainFloorY(
+      targetPos.y,
+      maxTerrainY,
+      waterLevel,
+      car.CarBoundsMinY);
+
+    var desiredLift = Mathf.Max(0f, flooredY - targetPos.y);
+    var smoothed = RailObstacleAvoidanceHelper.SmoothAvoidanceOffset(
+      new Vector3(0f, _currentTerrainLiftOffset, 0f),
+      new Vector3(0f, desiredLift, 0f),
+      deltaTime);
+    _currentTerrainLiftOffset = smoothed.y;
+
+    targetPos.y += _currentTerrainLiftOffset;
+    return targetPos;
+  }
+
+  private void UpdateOnboardPlayerObstaclePassThrough(RailCarState car, Vector3 vehiclePos, Quaternion vehicleRot)
+  {
+    var localPlayer = Player.m_localPlayer;
+    if (localPlayer == null)
+    {
+      RestoreIgnoredPlayerCollisions();
+      return;
+    }
+
+    var playerCol = localPlayer.GetCollider();
+    if (playerCol == null)
+    {
+      RestoreIgnoredPlayerCollisions();
+      return;
+    }
+
+    var halfExtents = new Vector3(
+      Mathf.Max(1.5f, car.CarBoundsWidth * 0.5f + 0.75f),
+      Mathf.Max(2.0f, car.CarBoundsHeight * 0.5f + 1.5f),
+      Mathf.Max(1.5f, car.CarBoundsLength * 0.5f + 0.75f));
+    var boxCenter = new Vector3(vehiclePos.x, vehiclePos.y + car.CarBoundsMinY + halfExtents.y, vehiclePos.z);
+
+    // Check if local player is currently within the moving rail vehicle's bounds.
+    // The moment the player jumps off and exits these bounds, all obstacle collisions are restored.
+    var localPlayerPos = Quaternion.Inverse(vehicleRot) * (localPlayer.transform.position - boxCenter);
+    var isOnboard = Mathf.Abs(localPlayerPos.x) <= halfExtents.x &&
+                    Mathf.Abs(localPlayerPos.y) <= halfExtents.y &&
+                    Mathf.Abs(localPlayerPos.z) <= halfExtents.z;
+
+    if (!isOnboard)
+    {
+      RestoreIgnoredPlayerCollisions();
+      return;
+    }
+
+    if (_ignoredPlayerCollider != null && _ignoredPlayerCollider != playerCol)
+    {
+      RestoreIgnoredPlayerCollisions();
+    }
+    _ignoredPlayerCollider = playerCol;
+
+    var hitCount = Physics.OverlapBoxNonAlloc(
+      boxCenter,
+      halfExtents,
+      ObstacleOverlapScratch,
+      vehicleRot,
+      GetObstacleLayerMask(),
+      QueryTriggerInteraction.Ignore);
+
+    _activeOverlapScratch.Clear();
+    for (var i = 0; i < hitCount; i++)
+    {
+      var col = ObstacleOverlapScratch[i];
+      if (col == null || col == playerCol) continue;
+      var colTransform = col.transform;
+      if (colTransform == null) continue;
+
+      // Never ignore this vehicle's own deck/piece colliders
+      if (colTransform.IsChildOf(transform)) continue;
+      if (_piecesController != null && colTransform.IsChildOf(_piecesController.transform)) continue;
+
+      // Never ignore characters
+      if (col.GetComponentInParent<Character>() != null) continue;
+
+      _activeOverlapScratch.Add(col);
+      if (!_ignoredObstacleColliders.Contains(col))
+      {
+        Physics.IgnoreCollision(playerCol, col, true);
+        _ignoredObstacleColliders.Add(col);
+      }
+    }
+
+    // Re-enable collisions for obstacles we have already passed
+    for (var i = _ignoredObstacleColliders.Count - 1; i >= 0; i--)
+    {
+      var col = _ignoredObstacleColliders[i];
+      if (col == null)
+      {
+        _ignoredObstacleColliders.RemoveAt(i);
+        continue;
+      }
+
+      if (!_activeOverlapScratch.Contains(col))
+      {
+        Physics.IgnoreCollision(playerCol, col, false);
+        _ignoredObstacleColliders.RemoveAt(i);
+      }
+    }
+  }
+
+  private void RestoreIgnoredPlayerCollisions()
+  {
+    if (_ignoredObstacleColliders.Count == 0)
+    {
+      _ignoredPlayerCollider = null;
+      return;
+    }
+
+    if (_ignoredPlayerCollider != null)
+    {
+      for (var i = 0; i < _ignoredObstacleColliders.Count; i++)
+      {
+        var col = _ignoredObstacleColliders[i];
+        if (col != null)
+        {
+          Physics.IgnoreCollision(_ignoredPlayerCollider, col, false);
+        }
+      }
+    }
+
+    _ignoredObstacleColliders.Clear();
+    _ignoredPlayerCollider = null;
+  }
+
+  private static bool TrySampleLiveTerrainHeight(Vector3 worldPos, out float groundY)
+  {
+    if (ZoneSystem.instance != null && ZoneSystem.instance.GetGroundHeight(worldPos, out groundY))
+    {
+      return true;
+    }
+    if (Heightmap.GetHeight(worldPos, out groundY))
+    {
+      return true;
+    }
+    groundY = float.NaN;
+    return false;
+  }
+
+  private static int GetObstacleLayerMask()
+  {
+    if (_obstacleLayerMask == -1)
+    {
+      var mask = LayerMask.GetMask("Default", "Default_small", "piece", "static_solid", "terrain");
+      _obstacleLayerMask = mask != 0 ? mask : ~0;
+    }
+    return _obstacleLayerMask;
+  }
+
+  private void ApplyDamageColliderState(bool disableDamageColliders)
+  {
+    var shouldBeActive = !disableDamageColliders;
+
+    // Disable ImpactEffect components (added by VehicleMovementController.SetupImpactEffect)
+    // so Rail Platforms never deal collision/impact damage to station supports or nearby pieces.
+    var impactEffects = GetComponentsInChildren<ImpactEffect>(true);
+    for (var i = 0; i < impactEffects.Length; i++)
+    {
+      var impact = impactEffects[i];
+      if (impact != null && impact.enabled != shouldBeActive)
+      {
+        impact.enabled = shouldBeActive;
+      }
+    }
+
+    if (_movementController == null)
+    {
+      _movementController = GetComponent<VehicleMovementController>();
+    }
+    if (_movementController == null) return;
+
+    var damageColliders = _movementController.DamageColliders;
+    if (damageColliders != null && damageColliders.gameObject.activeSelf != shouldBeActive)
+    {
+      damageColliders.gameObject.SetActive(shouldBeActive);
+    }
+
+    var ram = _movementController.vehicleRam;
+    if (ram != null)
+    {
+      if (ram.enabled != shouldBeActive)
+      {
+        ram.enabled = shouldBeActive;
+      }
+      if (ram.gameObject != gameObject && ram.gameObject.activeSelf != shouldBeActive)
+      {
+        ram.gameObject.SetActive(shouldBeActive);
+      }
+    }
+  }
+
+  private void SyncSettingsToZdoIfOwned(RailCarState car)
+  {
+    if (_nview == null || !_nview.IsValid() || !_nview.IsOwner()) return;
+
+    var changed = float.IsNaN(_lastSavedHeightOffset) ||
+                  Mathf.Abs(_lastSavedHeightOffset - car.HeightOffset) > 0.001f ||
+                  float.IsNaN(_lastSavedStationDockOffset.x) ||
+                  (_lastSavedStationDockOffset - car.StationDockOffset).sqrMagnitude > 0.0001f ||
+                  _lastSavedUseMinHeight != car.UseMinHeight ||
+                  float.IsNaN(_lastSavedMinHeight) ||
+                  Mathf.Abs(_lastSavedMinHeight - car.MinHeight) > 0.001f ||
+                  _lastSavedDisableDamageColliders != car.DisableDamageColliders ||
+                  float.IsNaN(_lastSavedYawSmoothing) ||
+                  Mathf.Abs(_lastSavedYawSmoothing - car.YawSmoothingSeconds) > 0.001f ||
+                  _lastSavedAlignMode != (int)car.VerticalAlignMode;
+
+    if (!changed) return;
+
+    var zdo = _nview.GetZDO();
+    if (zdo == null) return;
+
+    zdo.Set(RailZdoVars.RailHeightOffset, car.HeightOffset);
+    zdo.Set(RailZdoVars.RailCarDockOffset, car.StationDockOffset);
+    zdo.Set(RailZdoVars.RailUseMinHeight, car.UseMinHeight);
+    zdo.Set(RailZdoVars.RailMinHeight, car.MinHeight);
+    zdo.Set(RailZdoVars.RailDisableDamageColliders, car.DisableDamageColliders);
+    zdo.Set(RailZdoVars.RailYawSmoothing, car.YawSmoothingSeconds);
+    zdo.Set(RailZdoVars.RailAlignMode, (int)car.VerticalAlignMode);
+    _lastSavedYawSmoothing = car.YawSmoothingSeconds;
+    _lastSavedAlignMode = (int)car.VerticalAlignMode;
+
+    _lastSavedHeightOffset = car.HeightOffset;
+    _lastSavedStationDockOffset = car.StationDockOffset;
+    _lastSavedUseMinHeight = car.UseMinHeight;
+    _lastSavedMinHeight = car.MinHeight;
+    _lastSavedDisableDamageColliders = car.DisableDamageColliders;
+  }
+}

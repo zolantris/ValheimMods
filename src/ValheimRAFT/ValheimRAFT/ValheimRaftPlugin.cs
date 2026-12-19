@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics.CodeAnalysis;
 using BepInEx;
 using BepInEx.Configuration;
 using Jotunn.Managers;
@@ -30,6 +31,7 @@ namespace ValheimRAFT;
 /// ValheimRAFTPlugin is mostly a wrapper around ValheimVehicles which was added >=2.0.0. As of 3.2.0 ValheimVehicles contains 99% of the code.
 /// </summary>
 // [SentryDSN()]
+[ExcludeFromCodeCoverage]
 [BepInPlugin(ModGuid, ModName, BuildInfo.Version)]
 [BepInDependency(ZdoWatcherPlugin.ModGuid)]
 [BepInDependency(DynamicLocationsPlugin.BepInGuid, DynamicLocationsPlugin.Version)]
@@ -272,33 +274,43 @@ public class ValheimRaftPlugin : BaseUnityPlugin
   {
     try
     {
-      var sails = CustomTextureGroup.Load("Sails");
+      var sails = CustomTextureGroup.GetOrCreate("Sails");
+      sails.AddTexture("sail", LoadValheimRaftAssets.sailTexture, LoadValheimRaftAssets.sailTextureNormal);
+      CustomTextureGroup.Load("Sails");
       foreach (var texture3 in sails.Textures)
       {
         texture3.Texture.wrapMode = TextureWrapMode.Clamp;
-        if ((bool)texture3.Normal)
+        if (texture3.Normal != null)
           texture3.Normal.wrapMode = TextureWrapMode.Clamp;
       }
 
-      var patterns = CustomTextureGroup.Load("Patterns");
+      var patterns = CustomTextureGroup.GetOrCreate("Patterns");
+      patterns.AddTexture("checker", LoadValheimRaftAssets.patternChecker);
+      patterns.AddTexture("dot", LoadValheimRaftAssets.patternDot);
+      patterns.AddTexture("dot2", LoadValheimRaftAssets.patternDot2);
+      patterns.AddTexture("stripe", LoadValheimRaftAssets.patternStripe);
+      CustomTextureGroup.Load("Patterns");
       foreach (var texture2 in patterns.Textures)
       {
         texture2.Texture.filterMode = FilterMode.Point;
         texture2.Texture.wrapMode = TextureWrapMode.Repeat;
-        if ((bool)texture2.Normal)
+        if (texture2.Normal != null)
           texture2.Normal.wrapMode = TextureWrapMode.Repeat;
       }
 
-      var logos = CustomTextureGroup.Load("Logos");
+      var logos = CustomTextureGroup.GetOrCreate("Logos");
+      logos.AddTexture("pirate_skull", LoadValheimRaftAssets.logoPirateSkull);
+      logos.AddTexture("stag", LoadValheimRaftAssets.logoStag);
+      CustomTextureGroup.Load("Logos");
       foreach (var texture in logos.Textures)
       {
         texture.Texture.wrapMode = TextureWrapMode.Clamp;
-        if ((bool)texture.Normal) texture.Normal.wrapMode = TextureWrapMode.Clamp;
+        if (texture.Normal != null) texture.Normal.wrapMode = TextureWrapMode.Clamp;
       }
     }
     catch (Exception e)
     {
-      LoggerProvider.LogWarning($"Problem occurred when loading custom textures from the mod's Asset folder. Please ensure this folder exists. \n{e}");
+      LoggerProvider.LogWarning($"Problem occurred when loading custom textures. \n{e}");
     }
   }
 

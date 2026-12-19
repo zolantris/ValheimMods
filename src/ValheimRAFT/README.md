@@ -1,6 +1,6 @@
 # ValheimRAFT
 
-<img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/Thunderstore/icon.png" alt="ValheimRAFT Community Made Boat Hjalmere">
+<img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/Thunderstore/icon.png" alt="ValheimRAFT Community Made Boat Hjalmere">
 
 
 This mod aims to continue support for Water based features of the original
@@ -69,6 +69,10 @@ source the mod on 12/25/2023.
     * [Background](#background)
     * [Contents](#contents)
     * [Features](#features)
+        * [Eitr Rail Network System](#eitr-rail-network-system)
+        * [Storage & Logistics Transfer System](#storage--logistics-transfer-system)
+        * [Underwater Building & Water Displacement](#underwater-building--water-displacement)
+        * [Vehicle Fabrication & Scrapping](#vehicle-fabrication--scrapping)
     * [Community](#community)
     * [Prefabs](#prefabs)
         * [Installation Guide](#installation-guide)
@@ -119,8 +123,11 @@ source the mod on 12/25/2023.
   calculation while Tier 1-3 sails are
   preset values.
 - Vehicles can be made to Fly.
-- Vehicles can go underwater [>=2.4.0]
-- There are tools to hide water. It looks pretty cool, but unrealistic for now
+- Vehicles can go underwater [>=2.4.0] with realistic underwater rendering, water displacement zones, and underwater building [>=6.0.0]
+- **Eitr Rail Network System [>=6.0.0]:** Build automated elevated rail lines between bases with `Rail Station` docks, `Rail Pylon Tower` waypoints with dual Eitr lightning streams, customizable `Rail Platform` cars, schedules, and an interactive rail map overlay.
+- **Storage & Logistics Transfer System [>=6.0.0]:** Automate item transport between bases and vehicles using `Logistics Supply Crate`, `Logistics Demand Crate`, `Logistics Buffer Crate`, and `Logistics Collector Crate` (ground-item vacuum + supply) with animated `EitrTransferBeam` visuals, presets, and loop protection.
+- **Vehicle Fabrication & Scrapping [>=6.0.0]:** Automated batch vehicle fabrication with hologram preview controls, animated lightning VFX, and vehicle scrapping with container filtering.
+- **Vehicle Harness [>=6.0.0]:** Safety tether (`ValheimVehicles_HarnessMechanism`) that prevents fall damage, winds players back to the harness, supports configurable max tether distance and hang-glide bounce mode, and provides ascend/descend/hover line controls and a global pull-back hotkey.
 
 ### Cannon Controls
 
@@ -130,6 +137,43 @@ source the mod on 12/25/2023.
 - A/D to swap groups. Each group has a number representing the size.
 - Groups are based on the orientation of the vehicle or the placed vehicle
   control center (telescope direction).
+
+### Eitr Rail Network System
+
+Build automated Eitr-powered rail lines to move players and cargo between bases:
+
+1. **Place Rail Stations:** Build a **Rail Station** at each destination (stations and pylons must be placed on terrain/land, not on vehicles). Link each station to an Eitr power network to charge docked rail cars.
+2. **Connect with Rail Pylon Towers:** Place **Rail Pylon Tower** waypoints along the path between stations. Turrets automatically aim along the route and channel dual Eitr lightning streams between pylons (beam count and route-specific colors are customizable in config).
+3. **Spawn & Customize a Rail Platform:** Open a **Rail Station** UI to spawn a **Rail Platform** chassis, then build on top of it like a normal vehicle (add chests, Logistics Buffer Crates, seats, etc.).
+4. **Control & Automate:**
+   - Place a **Rail Controller** on the Rail Platform for onboard **Stop / Continue**, destination selection, and optional local wood fuel.
+   - Use the **Rail UI** to configure **Schedules**, **Docking Offsets**, **Summon / ETA**, view the **Rail Network Status Table**, and open the **Interactive Rail Map Overlay** to inspect lines and stations.
+
+### Storage & Logistics Transfer System
+
+Automate item sorting and cargo loading/unloading between bases, ships, and rail cars:
+
+1. **Logistics Supply Crate (Export):** Place at your source base and configure which items to export. Automatically pushes configured items to nearby Demand crates and docked vehicle Buffer crates.
+2. **Logistics Demand Crate (Import):** Place at your destination base and configure which items to request. Automatically pulls matching items from nearby Supply crates and docked vehicle Buffer crates.
+3. **Logistics Buffer Crate (Transit):** Place on vehicles or Rail Platforms. Automatically loads from Supply crates when docked at an origin and unloads to Demand crates when arriving at a destination.
+4. **Logistics Collector Crate (Ground Vacuum & Supply):** Automatically vacuums nearby ground items within its configured radius into its storage using animated Eitr transfer beams.
+   - **Dual Filtering:** Includes a dedicated **Pull Filter** (`Allow All`, `Allow List`, or `Exclude List`) that can be populated directly from items in the crate, items in the player's inventory, or via the built-in item search picker.
+   - **Acts as a Supply Crate:** By default (`Act as Supply Crate: ON`), automatically exports all pulled items to nearby Demand and Buffer crates (or only matching items when Supply `Item Rules` are configured).
+5. **Logistics UI & Presets:** Interact (`Shift+E`) with any logistics crate to filter items via the item picker, save/reuse **Presets**, and manage transfer rules. Built-in loop detection prevents crates from endlessly cycling items back and forth.
+
+### Underwater Building & Water Displacement
+
+Create dry underwater rooms, submarines, and ocean-floor bases:
+
+1. **Create a Water Zone:** Use the **Water Mask creator** (place 8 corner pieces to form a cube) to displace water inside a vehicle or underwater structure.
+2. **Edit Water Zones:** Use the **Water Mask Edit Mode Toggle** to reveal water mask colliders and interact with them to open the **WaterZone Editor GUI** for resizing and tuning.
+3. **Erase Water Meshes:** Use the **Water Mesh Eraser** to cleanly remove custom water displacement meshes overlapping or inside the eraser area.
+4. **Underwater Visuals:** Underwater rendering includes depth-aware underwater shaders, shell distortion, and blur settings configurable in BepInEx config.
+
+### Vehicle Fabrication & Scrapping
+
+- **Fabrication:** Use the Vehicle Fabrication system to construct saved vehicle blueprints in-world with configurable **hologram preview rotation and scaling**, **build zone controls**, and automated concurrent batch building with animated Eitr lightning VFX.
+- **Scrapping:** Dismantle unwanted vehicles automatically with configurable **scrap container filtering** so recovered materials are routed directly into designated chests.
 
 ## Community
 
@@ -304,43 +348,6 @@ point of ship. This will encapsulate whole ship.
       </td>
       <td>V4 Hull Expanders allow expanding the vehicle hull and perfectly seal with other hull V4 pieces</td>
     </tr>
-   <tr>
-    <tr>
-      <td>Hull Rib Side (Wood) (Iron) (V2) (Deprecated)(Use V4 variants)</td>
-      <td>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_2x1x2_wood.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_2x1x2_iron.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_2x2x2_wood.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_2x2x2_iron.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_2x1x8_iron.png" width="100"/>
-      </td>
-      <td>V2 Raft Hull Rib, a curved hull wall going for 0-90 degrees a combo of 3 hull walls. See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a>.</td>
-    </tr>
-    <tr>
-      <td>Hull Slab (Wood)</td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_slab_wood_2x2.png" width="100"/></td>
-      <td>V2 Raft Hull Slab 2x2 and 4x4 variants. See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a></td>
-    </tr>
-    <tr>
-      <td>Hull Slab (Wood|Iron) (2x2|4x4)</td>
-      <td>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_slab_wood_2x2.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_slab_wood_4x4.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_slab_iron_2x2.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_slab_iron_4x4.png" width="100"/>
-      </td>
-      <td>V2 Raft Hull Slab Iron 2x2 and 4x4 variants. See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a>.</td>
-    </tr>
-    <tr>
-      <td>Hull Wall (Wood)</td>
-      <td>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_wood_2x2.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_wood_4x4.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_iron_2x2.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_iron_4x4.png" width="100"/>
-      </td>
-      <td>V2 Raft Hull Wall 2x2 and 4x4 variants. See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a>.</td>
-    </tr>
     <tr>
       <td>Rudder Basic</td>
       <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/rudder_basic.png" width="100"/></td>
@@ -370,6 +377,11 @@ point of ship. This will encapsulate whole ship.
       <td>Steering Wheel</td>
       <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/steering_wheel.png" width="100"/></td>
       <td>Steer the vehicle. Steering will be fast on slow speed, medium on half speed, and slow on fast speed. Previously all steering was slow. The direction it faces will determine the direction the boat sails.</td>
+    </tr>
+    <tr>
+      <td>Seat Belt</td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/steering_wheel.png" width="100" alt="Seat Belt"/></td>
+      <td>Place as <code>ValheimVehicles_SeatBelt</code>. Primary use enters or leaves forced-seat attachment. Shift+E attaches or releases the player tether.</td>
     </tr>
     <tr>
       <td>Raft Sail</td>
@@ -429,12 +441,10 @@ point of ship. This will encapsulate whole ship.
     <tr>
       <td>Ram Blade (Iron-Only) (left, right, top, bottom)</td>
       <td>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_top.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_left.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_top.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_right.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_top.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_bottom.png" width="100"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_top.png" width="100" alt="Ram Blade Top"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_left.png" width="100" alt="Ram Blade Left"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_right.png" width="100" alt="Ram Blade Right"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_bottom.png" width="100" alt="Ram Blade Bottom"/>
       </td>
       <td>Has the largest area of effect hit, will crush rocks and by design is meant to be used as armor to bash and shred enemy ships. This ram is inspired (and part of) the nautilus project</td>
     </tr>
@@ -507,13 +517,25 @@ point of ship. This will encapsulate whole ship.
         Allows for docking of ships. A single land vehicle can be attached to the dock and then undocked. This allows players to drop a land vehicle near the shore and the redock it when returning. Docks can also work in the air and can allow an air vehicle to drop a land vehicle and then later grab it from the ground.
       </td>
     </tr>
+    <tr>
+      <td>Vehicle Harness (<code>ValheimVehicles_HarnessMechanism</code>)</td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/harness_mechanism.png" width="48" alt="Vehicle Harness"/>
+      </td>
+      <td>
+        Safety tether found in the Vehicle Hammer <strong>Propulsion</strong> tab (10 Wood). Can be placed on vehicles or structures.<br/>
+        <strong>Attach &amp; Fall Protection:</strong> Interact (<code>E</code>) to attach or release the harness. Suppresses fall damage while tethered and automatically winds you back to the harness if you exceed max distance.<br/>
+        <strong>Configurator (<code>Shift+E</code>):</strong> Set max tether distance (1–300m standalone, or 0–300m additional distance beyond vehicle hull radius) and toggle <strong>Bounce at max distance (hang-glide mode)</strong>.<br/>
+        <strong>Line &amp; Pull Controls:</strong> Look at the harness rope and press <code>E</code> to pull back or <code>Shift+E</code> to disconnect. Press <code>LeftCtrl+Space</code> (or <code>Crouch+Jump</code> on controller) anytime to pull back. Hold <code>LeftShift+E</code> to ascend or <code>LeftControl+E</code> to descend on the line (releasing holds position in Hover Mode); double-tap <code>LeftShift</code> or <code>LeftControl</code> to release hover. Hotkeys, climb/return speeds, safe return offset, and torso overlay alignment are configurable in BepInEx config.
+      </td>
+    </tr>
 
   </tbody>
 </table>
 
 ## Deprecated Prefabs
 
-These will be removed eventually.
+Legacy V2/V3 hull ribs, corners, prows, hull centers, hull walls, and wood hull slabs have been removed. Only the Iron Hull Slab 2x2 and 4x4 variants remain in the `Deprecated` hammer category and will be removed eventually.
 
 <table style="width:100%; border-collapse:collapse;">
   <thead>
@@ -525,82 +547,33 @@ These will be removed eventually.
   </thead>
   <tbody>
     <tr>
-      <td>Hull Rib Side (Wood) (Iron) (V2) (Deprecated)(Use V4 variants)</td>
+      <td>Hull Slab (Iron) (2x2|4x4) (Deprecated)</td>
       <td>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_2x1x2_wood.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_2x1x2_iron.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_2x2x2_wood.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_2x2x2_iron.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_2x1x8_iron.png" width="100"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_slab_iron_2x2.png" width="100" alt="Hull Slab Iron 2x2"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_slab_iron_4x4.png" width="100" alt="Hull Slab Iron 4x4"/>
       </td>
-      <td>V2 Raft Hull Rib, a curved hull wall going for 0-90 degrees a combo of 3 hull walls. See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a>.</td>
-    </tr>
-   <tr>
-      <td>Hull (Wood) (Deprecated)(Use V4 variants)</td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_center_wood.png" width="200"/></td>
-      <td>V2 Raft Hull. See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a></td>
-    </tr>
-    <tr>
-      <td>Hull (Iron) (Deprecated)(Use V4 variants)</td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_center_iron.png" width="100"/></td>
-      <td>V2 Raft Hull Iron, See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a></td>
-    </tr>
-    <tr>
-      <td>Hull Bow Center</td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_wood_2x2.png" width="100"/></td>
-      <td>V2 Raft Hull Wall 2x2 and 4x4 variants. See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a>.</td>
-    </tr>
-    <tr>
-      <td>Ship Prow (Wood)(Iron)</td>
-      <td>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_prow_2x2x4_iron.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_prow_2x2x4_wood.png" width="100"/>
-      </td>
-      <td>Allows for creating a front/back of the ship. Pairing this with a Rib side and a rib corner will seal the ship completely.</td>
-    </tr>
-    <tr>
-      <td>Ship Prow (sleek) (Wood, Iron)</td>
-      <td>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_prow_sleek_2x2x8_left_wood.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_prow_sleek_2x2x8_right_wood.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_prow_sleek_2x2x8_left_iron.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_prow_sleek_2x2x8_right_iron.png" width="100"/>
-      </td>
-      <td>Makes ship more angular and compatible with 1x8 floor seals</td>
-    </tr>
-    <tr>
-      <td>Ship Prow (cutter+seal) (Iron)</td>
-      <td>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_prow_cutter_2x2x8_left_iron.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_prow_cutter_2x2x8_right_iron.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_prow_seal_iron.png" width="100"/>
-      </td>
-      <td>Makes ship more angular and compatible with 1x8 floor seals</td>
-    </tr>
-    <tr>
-      <td>Ship Hull-Rib Corner (Wood, Iron)</td>
-      <td>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_corner_2x1x8_left_iron.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_corner_2x1x8_right_iron.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_corner_2x2x4_right_wood.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_corner_2x2x4_left_wood.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_corner_2x2x4_right_iron.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_corner_2x2x4_left_iron.png" width="100"/>
-      </td>
-      <td>Allows for sealing a hull for a ship. Useful when adding hull sides and prow pieces to seal a ship from all directions.</td>
-    </tr>
-    <tr>
-      <td>Ship Hull Corner floor (Wood left &amp; right, Iron left &amp; right)</td>
-      <td>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_corner_floor_2x8_left_wood.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_corner_floor_2x8_right_wood.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_corner_floor_2x8_left_iron.png" width="100"/>
-        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_corner_floor_2x8_right_iron.png" width="100"/>
-      </td>
-      <td>Allows for sealing a hull for a ship. Useful when adding hull sides and prow pieces to seal a ship from all directions.</td>
+      <td>Legacy Raft Hull Slab Iron 2x2 and 4x4 variants. Found in the Deprecated hammer category. See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a>.</td>
     </tr>
   </tbody>
 </table>
+
+### Logistics & Storage Network Prefabs
+
+| Name | Prefab ID | Icon | Description |
+|---|---|---|---|
+| **Logistics Supply Crate** | `ValheimVehicles_LogisticsCrate_Supply` | <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/storage-supply.png" width="50"/> | Exports configured items (respecting `MinReserve` and optional export cap) to nearby Demand and docked Buffer crates via Eitr transfer beams. |
+| **Logistics Demand Crate** | `ValheimVehicles_LogisticsCrate_Demand` | <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/storage-demand.png" width="50"/> | Requests configured target quantities of items from nearby Supply, Collector, and docked Buffer crates. |
+| **Logistics Buffer Crate** | `ValheimVehicles_LogisticsCrate_Buffer` | <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/storage-buffer.png" width="50"/> | Transit storage for vehicles and Rail Platforms. Loads from Supply/Collector crates at origins and unloads to Demand crates at destinations. |
+| **Logistics Collector Crate** | `ValheimVehicles_LogisticsCrate_Collector` | <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/storage-supply.png" width="50" alt="Logistics Collector Crate"/> | Vacuums nearby ground items into storage with animated Eitr transfer beams. Supports `Allow All` / `Allow List` / `Exclude List` pull filters (populated from crate, player inventory, or search) and acts as a Supply crate by default. |
+
+### Eitr Rail Network Prefabs
+
+| Name | Prefab ID | Icon | Description |
+|---|---|---|---|
+| **Rail Station** | `ValheimVehicles_RailStation` | <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/rail_station.png" width="50" alt="Rail Station"/> | Land-placed station dock for spawning, charging, scheduling, and docking Rail Platforms. Connects to Eitr power networks. |
+| **Rail Pylon Tower** | `ValheimVehicles_RailRelaySpire` | <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/pylon_tower.png" width="50" alt="Rail Pylon Tower"/> | Elevated waypoint tower that links stations and channels dual Eitr lightning guide beams along rail routes. |
+| **Rail Controller** | `ValheimVehicles_RailController` | <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/rail_vehicle_controls.png" width="50" alt="Rail Controller"/> | Onboard vehicle control unit for Rail Platforms providing Stop/Continue, destination selection, and optional local wood fuel. |
+| **Rail Platform** | `ValheimVehicles_RailVehicle` | <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/vehicle_rail.png" width="50" alt="Rail Platform"/> | Customizable rail car chassis spawned from a Rail Station; supports building chests, Logistics Buffer Crates, seats, and other pieces on top. |
 
 ## Experimental Prefabs
 

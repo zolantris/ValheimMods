@@ -5,6 +5,19 @@ description: Use when writing, modifying, or reviewing C# mod code, NUnit tests,
 
 # C# & Unity Testing / Coverage Playbook
 
+## `[ExcludeFromCodeCoverage]` Policy (Strict)
+
+Never use `[ExcludeFromCodeCoverage]` to bypass the 90% changed-file coverage gate.
+
+- **Never exclude at the class level** if the class contains any state mutations, conditional logic, calculations, event wiring, or registry updates (e.g., `Update*()` methods inside `*Config` classes).
+- **Allowed only on isolated, untestable framework glue methods** that directly invoke Unity native `InternalCall`s or BepInEx file-binding APIs:
+  - `BepInEx` `OnBindConfig(ConfigFile config)` methods (extract any state-sync logic into testable `Update*()` methods first).
+  - Thin `MonoBehaviour` lifecycle adapters (`Awake`, `Start`, `Update`, `FixedUpdate`, `OnDestroy`) that strictly forward calls to a tested `*Core` class.
+- **Required justification:** Every `[ExcludeFromCodeCoverage]` attribute **must** include an explicit `Justification` property explaining why a seam cannot cover it:
+  ```csharp
+  [ExcludeFromCodeCoverage(Justification = "BepInEx ConfigFile binding wrapper; state updates are tested via Update*() methods.")]
+
+
 ## Running Tests & Coverage
 
 Always run the centralized test suite and changed-file coverage gate from the repo root:
@@ -45,6 +58,15 @@ powershell -File scripts/tests/test-coverage-gate.ps1
 4. Add the project to `ValheimMods.sln`. `scripts/test-mods.ps1` automatically discovers every `tests/**/*.Tests.csproj` and merges their Cobertura XML reports.
 
 ## Testing Unity & Valheim Code Headlessly
+
+### Production Logic vs. Test/Scene Simulations
+- Test scenes, standalone Unity simulations, offline NUnit fixtures, and other harnesses must exercise the same production shared/game logic used by controllers/components. Do not copy or reimplement schedules, routing, dispatch, power/fuel, timeline, movement, charging, combat, or other domain rules in a harness.
+- Build test scenes and simulations as thin adapters over production cores/shared classes: register real production state, call real production methods/steps, and apply their commands/results to Unity objects or test hosts.
+- If a standalone harness needs different host data or lifecycle services, adapt/seed those services at the integration boundary; do not fork the production domain rules.
+- Mock only game-specific integration code required to connect production logic to Valheim or Unity host services (for example ZNet/ZDO, BepInEx, native Unity lifecycle/physics APIs, or platform persistence). Mocks must provide the integration contract/state consumed by production logic, not replace or duplicate production domain behavior.
+- Do not create mock implementations of domain cores, schedules, route planners, power networks, physics calculations, state machines, or other production game logic solely to make a harness runnable.
+- Unity scene and standalone test behavior must remain attributable to production shared logic. Scene-only boolean toggles, route-distance animators, fake charge counters, or separately implemented schedule/dispatch rules are not acceptable substitutes.
+- Before adding harness logic, locate the production core/controller/component used in-game and wire it or extract a shared seam. If a seam is missing for a legitimate integration boundary, add the smallest shared pure-C# seam and keep the integration adapter thin.
 
 ### What Runs Directly in `dotnet test`
 - All pure C# classes, structs, enums, algorithms, state machines, and data models.

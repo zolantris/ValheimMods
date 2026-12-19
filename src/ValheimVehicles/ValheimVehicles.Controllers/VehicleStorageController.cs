@@ -18,6 +18,7 @@
   using ValheimVehicles.Integrations;
   using ValheimVehicles.UI;
   using ValheimVehicles.Prefabs;
+  using ValheimVehicles.Services;
   using ValheimVehicles.Shared.Constants;
   using ValheimVehicles.SharedScripts;
   using ValheimVehicles.Serialization;
@@ -52,6 +53,7 @@
     [Serializable]
     public class StoredVehicleData
     {
+      public int SchemaVersion = global::ValheimVehicles.Serialization.Snapshots.VehicleSnapshotSchema.CurrentVersion;
       public string ModVersion;
       public string VehicleName;
       public VehicleSettings Settings;
@@ -78,7 +80,7 @@
       public int? PersistentId;
       public StoredSwivelCustomConfig? SwivelConfigData;
       public StoredSailData? SailData; // Optional component data
-      public StoredRopeData? RopeData; // Optional rope connection data
+      public StoredRopeData? RopeData; // Optional rope anchor connections
     }
 
     private static string GetVehicleFilePath(string vehicleName)
@@ -215,9 +217,10 @@
         storedPieceData.SwivelConfigData = swivel.Config.SerializeToJson();
         storedPieceData.PersistentId = swivel.GetPersistentId();
       }
-      else if (ZdoWatchController.GetPersistentID(zdo, out var persistentId))
+      var swivelParentId = zdo.GetInt(VehicleZdoVars.SwivelParentId);
+      if (swivelParentId != 0)
       {
-        storedPieceData.PersistentId = persistentId;
+        storedPieceData.PrefabSwivelParentId = swivelParentId;
       }
 
       var ropeAnchor = piecePrefabInstance.GetComponent<RopeAnchorComponent>();
@@ -226,10 +229,9 @@
         storedPieceData.RopeData = StoredRopeDataSerializer.FromTargets(ropeAnchor.GetSerializedRopeTargets());
       }
 
-      var swivelParentId = zdo.GetInt(VehicleZdoVars.SwivelParentId);
-      if (swivelParentId != 0)
+      if (!storedPieceData.PersistentId.HasValue && ZdoWatchController.GetPersistentID(zdo, out var persistentId))
       {
-        storedPieceData.PrefabSwivelParentId = swivelParentId;
+        storedPieceData.PersistentId = persistentId;
       }
     }
 
@@ -375,6 +377,11 @@
       if (!Player.m_localPlayer || PrefabManager.Instance == null) return;
       var playerTransform = Player.m_localPlayer.transform;
       var position = playerTransform.position + playerTransform.forward * 3f;
+      if (!TryResolveSafeSpawnPosition(position, out position))
+      {
+        LoggerProvider.LogWarning($"Unable to safely spawn vehicle: no valid terrain ground was found near {position}");
+        return;
+      }
 
       var vehiclePrefab = GetVehicleTypeFromVehicleData(vehicleData);
 
@@ -418,9 +425,8 @@
 
       // old persistentId to new swivelPiece.
       var instantiatedSwivelPieces = new Dictionary<int, SwivelComponentBridge>();
-
-      // old persistentId to new persistentId for remapping cross-piece references (e.g. ropes).
-      var oldToNewPersistentIds = new Dictionary<int, int>();
+      // old persistentId to new persistentId for remapping intra-vehicle references (e.g. ropes).
+      var oldToNewPersistentIdMap = new Dictionary<int, int>();
       var pendingRopeRestores = new List<(RopeAnchorComponent Anchor, StoredRopeData RopeData, int SelfNewPersistentId)>();
 
       foreach (var pieceWithSwivelParent in piecesWithSwivelParents)
@@ -496,7 +502,7 @@
               newPersistentId = ZdoWatchController.Instance.GetOrCreatePersistentID(pieceZdo);
               if (newPersistentId != 0)
               {
-                oldToNewPersistentIds[vehicleDataPiece.PersistentId.Value] = newPersistentId;
+                oldToNewPersistentIdMap[vehicleDataPiece.PersistentId.Value] = newPersistentId;
               }
             }
           }
@@ -542,7 +548,7 @@
 
         var remappedTargets = StoredRopeDataSerializer.RemapConnections(
           ropeData,
-          oldToNewPersistentIds,
+          oldToNewPersistentIdMap,
           selfNewPersistentId);
         if (remappedTargets.Count > 0)
         {
@@ -551,6 +557,41 @@
       }
 
       vehicleShip.PiecesController.StartActivatePendingPieces();
+    }
+
+    private const float SpawnGroundRaycastOriginHeight = 2000f;
+    private const float SpawnGroundRaycastMargin = 2000f;
+    private const float SpawnGroundClearance = 0.25f;
+
+    private static bool TryResolveSafeSpawnPosition(Vector3 desiredPosition, out Vector3 safePosition)
+    {
+      safePosition = desiredPosition;
+
+      var originHeight = Mathf.Max(SpawnGroundRaycastOriginHeight, desiredPosition.y + SpawnGroundRaycastMargin);
+      var terrainMask = LayerMask.GetMask("terrain");
+      if (terrainMask == 0 ||
+          !Physics.Raycast(
+            new Vector3(desiredPosition.x, originHeight, desiredPosition.z),
+            Vector3.down,
+            out var groundHit,
+            originHeight + SpawnGroundRaycastMargin,
+            terrainMask,
+            QueryTriggerInteraction.Ignore))
+      {
+        return false;
+      }
+
+      if (!VehicleSpawnPositionCore.TryResolveSafeY(
+            desiredPosition.y,
+            groundHit.point.y,
+            SpawnGroundClearance,
+            out var safeY))
+      {
+        return false;
+      }
+
+      safePosition.y = safeY;
+      return true;
     }
 
     /// <summary>
