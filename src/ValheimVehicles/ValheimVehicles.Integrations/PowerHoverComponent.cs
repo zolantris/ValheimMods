@@ -5,9 +5,11 @@ using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.ModSupport;
 using ValheimVehicles.RPC;
+using ValheimVehicles.Integrations.PowerSystem;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.PowerSystem;
 using ValheimVehicles.SharedScripts.PowerSystem.Compute;
+using ValheimVehicles.UI;
 using Zolantris.Shared;
 using Zolantris.Shared.Debug;
 namespace ValheimVehicles.Integrations;
@@ -236,8 +238,22 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
     return false;
   }
 
+  private bool _showPowerFlowDebug;
+  private float _lastDebugToggleTime;
+
   public bool Interact(Humanoid user, bool hold, bool alt)
   {
+    // hold toggles the power flow debugger (debounced since hold repeats).
+    if (hold)
+    {
+      if (Time.unscaledTime - _lastDebugToggleTime < 0.75f) return true;
+      _lastDebugToggleTime = Time.unscaledTime;
+      var nview = GetComponent<ZNetView>();
+      var zdo = nview != null && nview.IsValid() ? nview.GetZDO() : null;
+      var label = HasPowerSource ? "Eitr Generator" : HasPowerStorage ? "Eitr Storage" : "Power Piece";
+      PowerUIEvents.RequestOpenPowerPiece(zdo, label);
+      return true;
+    }
     if (PowerSourceInteract(user, hold, alt))
       return true;
 
@@ -299,6 +315,18 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
       outString += "\nNetwork Data";
       outString += PowerNetworkController.GetNetworkPowerStatusString(_powerSourceComponent.NetworkId);
     }
+
+    var netId = HasPowerStorage ? _powerStorageComponent.NetworkId : HasPowerSource ? _powerSourceComponent.NetworkId : "";
+    PowerSimulationData simData = null;
+    if (!string.IsNullOrEmpty(netId))
+    {
+      PowerSystemClusterManager.TryBuildPowerNetworkSimData(netId, out simData);
+    }
+    if (simData != null)
+    {
+      outString += "\n" + PowerFlowDebugFormatter.FormatRateStatus(simData);
+    }
+    outString += "\n[<color=yellow><b>Hold E</b></color>] Power Settings & Debugger";
 
     return outString;
   }

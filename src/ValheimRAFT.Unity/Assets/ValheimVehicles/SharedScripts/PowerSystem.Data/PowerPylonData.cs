@@ -8,7 +8,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
   {
     public PowerPylonData()
     {
-      ConnectionRange = PowerRangeDefault;
+      ConnectionRange = PowerRangePylonDefault;
     }
   }
 }

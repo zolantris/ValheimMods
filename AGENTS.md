@@ -36,6 +36,9 @@ This monorepo contains modular **Unity / BepInEx C#** mods for *Valheim* (such a
    - **Decouple engine boundaries**: Unity native ICall types (`GameObject`, `Transform`, `MonoBehaviour`, `Rigidbody`, `Collider`, `Physics`, `ZNetView`, `ZDO`) cannot be instantiated outside the Unity Player/Editor. Keep pure math, geometry, physics calculations, power/network simulations, state machines, and serialization in plain C# classes or behind thin seam interfaces mocked with `NSubstitute`.
    - **Behavior over implementation**: Assert specific outputs, invariants, and post-conditions (`Assert.That(...)`). Cover edge cases: `NaN`/infinity, empty collections, degenerate geometry, boundary clamps, and recovery after failure.
    - **Isolation & determinism**: Use fixed `Random` seeds, reset static state in `[TearDown]`/`finally`, and avoid real-time sleeps or order-dependent tests.
+   - **Use production game logic in tests and simulations**: NUnit fixtures, standalone Unity scenes, test scenes, and harnesses must call the same production cores/controllers/components used in-game. Do not copy or reimplement domain rules such as scheduling, routing, dispatch, power/fuel, timeline, charging, or movement in a harness.
+   - **Mock only integration boundaries**: Mock game-specific Valheim/Unity/BepInEx/platform integration code (ZNet/ZDO, native Unity lifecycle or physics APIs, persistence, etc.) when it cannot run offline. A mock must supply the integration contract/state to production logic, not replace or reproduce production domain behavior.
+   - **Thin adapters, not parallel game logic**: Standalone scenes and test harnesses may seed state and translate commands/results to/from Unity objects, but must not introduce scene-only booleans or duplicate domain algorithms that can diverge from runtime behavior.
 
 ## Unity & Valheim Crash Prevention / Defensive C# Rules
 
@@ -68,9 +71,12 @@ Valheim runs on Unity Mono; per-frame GC allocations and heavy physics scans cau
 
 ## Repository Conventions
 
-- Use `.\mod.ps1` for testing, building, deploying, versioning, PRs, and releasing mods (`.\mod.ps1 help` for all commands).
-- **Prefer PowerShell 7 (`pwsh`) for `.\mod.ps1` commands**: On Windows, agent shells often default to Windows PowerShell 5.1 (`powershell.exe`), where `$ErrorActionPreference = 'Stop'` turns normal native stderr output (e.g., `git fetch` progress in `scripts/create-pr.ps1`) into a terminating `NativeCommandError`. Invoke `.\mod.ps1` via `pwsh -File .\mod.ps1 ...` (e.g., `pwsh -File .\mod.ps1 pr --squash -u`).
+- **Canonical `ValheimVehicles_` Prefix (Never Use `VV_` Alias)**: All `ValheimVehicles` prefab names, ZDO keys, and runtime `GameObject` names **must** use the full `ValheimVehicles_` prefix—never abbreviate to `VV_` (or `vv_`). When renaming any existing persisted ZDO key to `ValheimVehicles_*`, keep `*ZdoVars` classes free of legacy constants and register the temporary mapping in `LegacyZdoKeyMapper` (auto-migrated on ZDO load/read) with offline NUnit tests so existing saves and multiplayer clients are not broken.
+- **Extend Reusable Helper Components Instead of Duplicating Logic**: Before writing new lifecycle, placement-ghost, or self-cleanup boilerplate on a `MonoBehaviour`, check for an existing helper component and extend it via virtual hooks (for example, subclass `DelayedSelfDeletingComponent` and override `OnGhostStart()` / `OnPlaced()` instead of attaching both `DelayedSelfDeletingComponent` and a separate component that duplicates `ZNetView` / `m_ghost` checks and `Destroy`).
+- **Wire New BepInEx Configs in `ValheimVehiclesPlugin.cs`**: Any new `BepInExBaseConfig<T>` class added to `ValheimVehicles` **must** call `<ConfigClass>.BindConfig(config, ModConfigSync)` in `src\ValheimVehicles\ValheimVehiclesPlugin.cs`.
+- Use `.\mod.ps1` for testing, building, deploying, versioning, and releasing mods (`.\mod.ps1 help` for all commands).
 - **Workflow Scripts Rule**: Keep GitHub Actions workflows thin—put non-trivial logic in `scripts/` and add script tests under `scripts/tests/` (see `.agents/rules/github-workflows.md`).
 - Keep `tests/` strictly runnable via `dotnet test` (and `.\mod.ps1 test`) using the `libs/` submodule without requiring a running Valheim or Unity Editor instance.
 - Consult `.agents/rules/csharp-testing.md` for detailed NUnit, NSubstitute, Coverlet, and changed-file coverage gate conventions.
+- Consult `.agents/rules/mod-documentation.md` when adding or modifying player-registered prefabs, items, large feature sets, or mod READMEs (all new prefabs must be documented with locally verified GitHub `main` icon links, large features need dedicated linked guides, and all README content must remain parsable by `MarkdownDocumentParser`).
 - Consult `.agents/rules/debugging.md` when inspecting crashes, runtime errors, `LogOutput.log`, or Unity `Player.log`.

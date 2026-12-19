@@ -10,5 +10,6 @@ public enum VehicleVariant
   Sub,
   Land,
   All,
-  Air
+  Air,
+  Rail
 }

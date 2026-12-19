@@ -1,4 +1,4 @@
-﻿#region
+#region
 
   using System;
   using ValheimVehicles.SharedScripts.Enums;
@@ -10,11 +10,8 @@
 
 #endregion
 
-// ReSharper disable ArrangeNamespaceBody
-// ReSharper disable NamespaceStyle
   namespace ValheimVehicles.SharedScripts
   {
-
     public static class PrefabNameHashes
     {
       public static readonly int Mechanism_Power_Pylon = PrefabNames.Mechanism_Power_Pylon.GetStableHashCode();
@@ -27,6 +24,7 @@
 
       public static readonly int Mechanism_Power_Conduit_Charge_Plate =
         PrefabNames.Mechanism_Power_Conduit_Charge_Plate.GetStableHashCode();
+
       public static readonly int Mechanism_Power_Conduit_Drain_Plate =
         PrefabNames.Mechanism_Power_Conduit_Drain_Plate.GetStableHashCode();
 
@@ -59,7 +57,6 @@
      */
     public static class PrefabNames
     {
-
       public enum DirectionVariant
       {
         Left,
@@ -69,6 +66,7 @@
       public enum PrefabSizeVariant
       {
         None, // for no size variant.
+
         // width/length
         TwoByTwo, // 2x2
         TwoByThree, // 2x3 
@@ -76,6 +74,7 @@
         TwoByEight, // 2x8 
         FourByFour, // 4x4
         FourByEight, // 4x8
+
         // 3d
         TwoByTwoByTwo, // 2x2x2
         TwoByOneByTwo, // 2x1x2
@@ -92,6 +91,8 @@
       public static readonly string DockAttachpoint = $"{ValheimVehiclesPrefix}_DockAttachpoint";
       public static readonly string SailCreator = $"{ValheimVehiclesPrefix}_SailCreator";
       public static readonly string LandVehicle = $"{ValheimVehiclesPrefix}_VehicleLand";
+      public static readonly string RailVehicle = $"{ValheimVehiclesPrefix}_RailVehicle";
+      public static readonly string VehicleStation = $"{ValheimVehiclesPrefix}_VehicleStation";
       public static readonly string AirVehicle = $"{ValheimVehiclesPrefix}_VehicleAir";
       public static readonly string WheelSet = $"{ValheimVehiclesPrefix}_WheelSet";
 
@@ -124,11 +125,36 @@
       public static readonly string ShipChunkBoundaryEraser =
         $"{ValheimVehiclesPrefix}_ShipChunkBoundaryEraser";
 
+      public static readonly string ShipSailEraser =
+        $"{ValheimVehiclesPrefix}_ShipSailEraser";
+
+      public static readonly string ShipWaterMaskEraser =
+        $"{ValheimVehiclesPrefix}_ShipWaterMaskEraser";
+
       public static readonly string CustomWaterMask =
         $"{ValheimVehiclesPrefix}_CustomWaterMask";
 
+      public static readonly string CustomWaterMaskCube2x2 =
+        $"{ValheimVehiclesPrefix}_CustomWaterMaskCube_2x2";
+
+      public static readonly string CustomWaterMaskCube4x4 =
+        $"{ValheimVehiclesPrefix}_CustomWaterMaskCube_4x4";
+
+      public static string GetCustomWaterMaskCubeName(int size)
+      {
+        return size switch
+        {
+          2 => CustomWaterMaskCube2x2,
+          4 => CustomWaterMaskCube4x4,
+          _ => $"{ValheimVehiclesPrefix}_CustomWaterMaskCube_{size}x{size}"
+        };
+      }
+
       public static readonly string CustomWaterMaskCreator =
         $"{ValheimVehiclesPrefix}_CustomWaterMaskCreator";
+
+      public static readonly string WaterMaskEditModeToggle =
+        $"{ValheimVehiclesPrefix}_WaterMaskEditModeToggle";
 
       public static readonly string CustomVehicleMaxCollisionHeightCreator =
         $"{ValheimVehiclesPrefix}_CustomVehicleMaxCollisionHeightCreator";
@@ -144,6 +170,7 @@
 
       public static readonly string Nautilus =
         $"{ValheimVehiclesPrefix}_VehiclePresets_Nautilus";
+
       public static readonly string Tier1RaftMastName = "MBRaftMast";
       public static readonly string Tier2RaftMastName = "MBKarveMast";
       public static readonly string Tier3RaftMastName = "MBVikingShipMast";
@@ -197,6 +224,7 @@
         $"{ValheimVehiclesPrefix}_Ship_Hull_Rib_Corner_Floor";
 
       public static readonly string HullRib_BaseName = $"{ValheimVehiclesPrefix}_Ship_Hull_Rib";
+
       // to only be used for matching with generic prefab names
       public static readonly string HullSlab = $"{ValheimVehiclesPrefix}_Hull_Slab";
 
@@ -259,6 +287,9 @@
       public static readonly string ShipSteeringWheel =
         $"{ValheimVehiclesPrefix}_ShipSteeringWheel";
 
+      public static readonly string HarnessMechanism =
+        $"{ValheimVehiclesPrefix}_HarnessMechanism";
+
       public static readonly string ShipKeel = $"{ValheimVehiclesPrefix}_ShipKeel";
 
       public static readonly string WaterVehiclePreviewHull =
@@ -291,6 +322,7 @@
 
       public static readonly string Mechanism_Power_Conduit_Charge_Plate =
         $"{ValheimVehiclesPrefix}_Power_Conduit_Charge_Plate";
+
       public static readonly string Mechanism_Power_Conduit_Drain_Plate =
         $"{ValheimVehiclesPrefix}_Power_Conduit_Drain_Plate";
 
@@ -299,18 +331,22 @@
 
       public static readonly string PowderBarrel =
         $"{ValheimVehiclesPrefix}_Powder_Barrel";
+
       public static readonly string CannonFixedTier1 =
         $"{ValheimVehiclesPrefix}_Cannon_Fixed_Tier1";
+
       public static readonly string CannonTurretTier1 =
         $"{ValheimVehiclesPrefix}_Cannon_Turret_Tier1";
 
       public static readonly string CannonballSolid =
         $"{ValheimVehiclesPrefix}_Cannonball_Solid";
+
       public static readonly string CannonballExplosive =
         $"{ValheimVehiclesPrefix}_Cannonball_Explosive";
 
       public static readonly string CannonballSolidProjectile =
         $"{ValheimVehiclesPrefix}_Cannonball_Solid_Projectile";
+
       public static readonly string CannonballExplosiveProjectile =
         $"{ValheimVehiclesPrefix}Cannonball_Explosive_Projectile";
 
@@ -336,6 +372,7 @@
       public static readonly string RamStakePrefix = $"{ValheimVehiclesPrefix}_ram_stake";
 
       public static readonly string ConvexHull = $"{ValheimVehiclesPrefix}_ConvexHull";
+      public static readonly string VehicleDeletionChest = $"{ValheimVehiclesPrefix}_DeletionChest";
       public static readonly string ConvexTreadCollider = $"{ValheimVehiclesPrefix}_convex_tread_collider";
 
       public static readonly string SwivelPrefabName = $"{ValheimVehiclesPrefix}_Swivel";
@@ -431,7 +468,8 @@
       /// <summary>
       /// Todo determine if we want to use full assetbundle string instead
       /// </summary>
-      public static string GetHullPrefabV4Name(string baseName, string materialVariant, PrefabSizeVariant? prefabSizeVariant, DirectionVariant? directionVariant)
+      public static string GetHullPrefabV4Name(string baseName, string materialVariant,
+        PrefabSizeVariant? prefabSizeVariant, DirectionVariant? directionVariant)
       {
         var prefabRegistryName = $"{baseName}";
 
@@ -474,29 +512,24 @@
 
       public static string GetHullRibName(string materialVariant, PrefabSizeVariant sizeVariant)
       {
-
         var materialVariantName = GetMaterialVariantName(materialVariant);
 
         // cant override default otherwise it breaks players who update
-        if (sizeVariant == PrefabSizeVariant.TwoByTwoByTwo)
-        {
-          return $"{HullRib_BaseName}_{materialVariantName}";
-        }
+        if (sizeVariant == PrefabSizeVariant.TwoByTwoByTwo) return $"{HullRib_BaseName}_{materialVariantName}";
 
         var prefabSizeString = GetPrefabSizeVariantName(sizeVariant);
         return $"{HullRib_BaseName}_{prefabSizeString}_{materialVariantName}";
       }
 
       // material names are always second to last after size names. Direction names are important so they are first
-      public static string GetHullRibCornerName(string materialVariant, DirectionVariant? directionVariant, PrefabSizeVariant sizeVariant)
+      public static string GetHullRibCornerName(string materialVariant, DirectionVariant? directionVariant,
+        PrefabSizeVariant sizeVariant)
       {
         var materialName = GetMaterialVariantName(materialVariant);
 
         // would need to migrate this otherwise valheim will delete the prefab if we use the new variant names
         if (sizeVariant == PrefabSizeVariant.TwoByTwoByTwo || directionVariant == null)
-        {
           return $"{HullRibCorner}_{materialName}";
-        }
 
         var sizeVariantString = GetPrefabSizeVariantName(sizeVariant);
         return $"{HullRibCorner}_{sizeVariantString}_{directionVariant}_{materialName}";
@@ -508,17 +541,11 @@
         var directionName = GetDirectionName(directionVariant);
         var materialName = GetMaterialVariantName(materialVariant);
 
-        if (sizeVariant == PrefabSizeVariant.None)
-        {
-          return $"{HullRibCornerFloor}_{directionName}_{materialName}";
-        }
+        if (sizeVariant == PrefabSizeVariant.None) return $"{HullRibCornerFloor}_{directionName}_{materialName}";
 
         var sizeVariantName = GetPrefabSizeVariantName(sizeVariant);
 
-        if (sizeVariantName == "2x2x2")
-        {
-          return $"{HullRibCornerFloor}_{directionName}_{materialName}";
-        }
+        if (sizeVariantName == "2x2x2") return $"{HullRibCornerFloor}_{directionName}_{materialName}";
 
         return $"{HullRibCornerFloor}_{sizeVariantName}_{directionName}_{materialName}";
       }
@@ -569,9 +596,7 @@
       {
         // We validate the input at runtime to make sure it's a MastLevels constant.
         if (mastLevel != MastLevels.ONE && mastLevel != MastLevels.TWO && mastLevel != MastLevels.THREE)
-        {
           throw new ArgumentException($"Invalid mast tier name: {mastLevel}", nameof(mastLevel));
-        }
       }
 
       /// <summary>

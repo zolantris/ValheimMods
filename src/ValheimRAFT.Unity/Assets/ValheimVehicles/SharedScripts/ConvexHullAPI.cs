@@ -181,7 +181,7 @@
 
       public void OnDrawGizmos()
       {
-        if (_cachedConvexHullBounds != null)
+        if (_cachedConvexHullBounds != null && m_colliderParentTransform != null)
         {
           Gizmos.color = Color.green;
           // Gizmos.DrawWireCube(_cachedConvexHullBounds.center + transform.position, _cachedConvexHullBounds.size);

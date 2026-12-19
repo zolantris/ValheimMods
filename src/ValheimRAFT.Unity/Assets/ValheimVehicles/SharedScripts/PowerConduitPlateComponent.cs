@@ -20,6 +20,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
 
     protected override void Awake()
     {
+      base.Awake();
       m_triggerCollider = transform.GetComponentInChildren<Collider>();
     }
 

@@ -1,0 +1,852 @@
+#!/usr/bin/env node
+/**
+ * Creates or updates a GitHub Pull Request with AI-generated Description, Risks,
+ * and optional Conventional Commit squash message using a local Ollama model.
+ *
+ * Usage:
+ *   node scripts/create-pr.ts [options]
+ *   .\mod.ps1 pr [options]
+ */
+
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  getSummaryIgnorePathspecs,
+  invokePerFileDiffSummary,
+  invokeTieredChat,
+  sortDiffByPriority,
+} from './ai-ollama-tier.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..');
+const DEFAULT_BASE = 'main';
+const MAX_DIFF_CHARS = 24000;
+
+export interface PrCliOptions {
+  base: string;
+  target: string | null;
+  update: boolean;
+  model: string;
+  title: string | null;
+  draft: boolean;
+  autoMerge: boolean;
+  squash: boolean;
+  skipSummary: boolean;
+  dryRun: boolean;
+  verbose: boolean;
+  saveMap: string | null;
+  mapFile: string | null;
+  commitsOnly: boolean;
+  commitsFrom: string | null;
+  help: boolean;
+}
+
+export interface FeatureGroup {
+  area?: string;
+  changes?: string[];
+}
+
+export interface PrRisk {
+  description?: string;
+  type?: string;
+  level?: string;
+}
+
+export interface SquashParsed {
+  type?: string;
+  scope?: string;
+  breaking?: boolean;
+  subject?: string;
+  feature_groups?: FeatureGroup[];
+  new_prefabs?: string[];
+  breaking_changes?: string[];
+  user_facing_changes?: string[];
+  technical_changes?: string[];
+  body?: string;
+}
+
+export function showUsage(): void {
+  process.stdout.write(`Usage:
+  node scripts/create-pr.ts [options]
+  .\\mod.ps1 pr [options]
+
+Options:
+  --base <branch>      Base branch to target (default: main)
+  --target <branch>    Head branch to summarize (default: current branch)
+  -u, --update         Update existing PR's Description and Risks (creates PR if none exists)
+  --model <name>       Override local Ollama model (default: VRAM-aware tier, or $PR_AI_MODEL)
+  --title <text>       Explicit PR title (create mode only)
+  --draft              Create PR as a draft (create mode only)
+  --auto-merge         Enable rebase auto-merge on the PR after creating/updating it
+  --squash             Squash branch commits into one AI-summarized commit and force-push with lease
+  --skip-summary       Skip Ollama AI summarization; just push and create PR from template
+  --dry-run            Print generated output (including squash message) without squashing, pushing, or updating PR
+  -v, --verbose        Print detailed per-file line counts, token counts, tok/s, and timing diagnostics
+  --save-map <path>    Override path to save per-file map-reduce summaries (default: .pr-risks/latest-map.txt)
+  --use-map            Reuse .pr-risks/latest-map.txt (skips per-file AI map phase)
+  --map-file <path>    Load pre-computed per-file summaries from a specific file (skips per-file AI map phase)
+  --commits-only       Skip per-file diff map phase and summarize from existing semantic commits + diff stat
+  --commits-from <ref> Pull semantic commits from another branch/ref (implies --commits-only; e.g. pre-squash branch)
+  -h, --help           Show this help message
+`);
+}
+
+export function parsePrCliArgs(argv: string[]): PrCliOptions {
+  const opts: PrCliOptions = {
+    base: DEFAULT_BASE,
+    target: null,
+    update: false,
+    model: process.env.PR_AI_MODEL || '',
+    title: null,
+    draft: false,
+    autoMerge: false,
+    squash: false,
+    skipSummary: false,
+    dryRun: false,
+    verbose: false,
+    saveMap: null,
+    mapFile: null,
+    commitsOnly: false,
+    commitsFrom: null,
+    help: false,
+  };
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (!arg || !arg.trim()) continue;
+
+    switch (arg) {
+      case '--help':
+      case '-h':
+      case '-Help':
+        opts.help = true;
+        break;
+      case '--update':
+      case '-u':
+      case '-Update':
+        opts.update = true;
+        break;
+      case '--draft':
+      case '-Draft':
+        opts.draft = true;
+        break;
+      case '--auto-merge':
+      case '-AutoMerge':
+        opts.autoMerge = true;
+        break;
+      case '--squash':
+      case '-Squash':
+        opts.squash = true;
+        break;
+      case '--skip-summary':
+      case '-SkipSummary':
+        opts.skipSummary = true;
+        break;
+      case '--dry-run':
+      case '-DryRun':
+        opts.dryRun = true;
+        break;
+      case '--verbose':
+      case '-v':
+      case '-Verbose':
+        opts.verbose = true;
+        break;
+      case '--use-map':
+      case '-UseMap':
+        opts.mapFile = path.join(REPO_ROOT, '.pr-risks', 'latest-map.txt');
+        break;
+      case '--commits-only':
+      case '-CommitsOnly':
+        opts.commitsOnly = true;
+        break;
+      case '--save-map':
+      case '-SaveMap':
+        if (i + 1 >= argv.length) throw new Error(`Missing value for '${arg}'.`);
+        opts.saveMap = argv[++i];
+        break;
+      case '--map-file':
+      case '-MapFile':
+        if (i + 1 >= argv.length) throw new Error(`Missing value for '${arg}'.`);
+        opts.mapFile = argv[++i];
+        break;
+      case '--commits-from':
+      case '-CommitsFrom':
+        if (i + 1 >= argv.length) throw new Error(`Missing value for '${arg}'.`);
+        opts.commitsFrom = argv[++i];
+        opts.commitsOnly = true;
+        break;
+      case '--base':
+      case '-Base':
+        if (i + 1 >= argv.length) throw new Error(`Missing value for '${arg}'.`);
+        opts.base = argv[++i];
+        break;
+      case '--target':
+      case '-Target':
+        if (i + 1 >= argv.length) throw new Error(`Missing value for '${arg}'.`);
+        opts.target = argv[++i];
+        break;
+      case '--model':
+      case '-Model':
+        if (i + 1 >= argv.length) throw new Error(`Missing value for '${arg}'.`);
+        opts.model = argv[++i];
+        break;
+      case '--title':
+      case '-Title':
+        if (i + 1 >= argv.length) throw new Error(`Missing value for '${arg}'.`);
+        opts.title = argv[++i];
+        break;
+      default:
+        throw new Error(`Unknown argument: '${arg}'. Run with --help for usage.`);
+    }
+  }
+
+  return opts;
+}
+
+function runCommand(
+  cmd: string,
+  args: string[],
+  options: { allowFailure?: boolean; cwd?: string } = {}
+): { exitCode: number; stdout: string; stderr: string } {
+  try {
+    const stdout = execFileSync(cmd, args, {
+      cwd: options.cwd ?? REPO_ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 50 * 1024 * 1024,
+    });
+    return { exitCode: 0, stdout, stderr: '' };
+  } catch (err: unknown) {
+    const e = err as { status?: number; stdout?: string | Buffer; stderr?: string | Buffer; message?: string };
+    const exitCode = typeof e.status === 'number' ? e.status : 1;
+    const stdout = e.stdout ? String(e.stdout) : '';
+    const stderr = e.stderr ? String(e.stderr) : (e.message || '');
+    if (!options.allowFailure) {
+      throw new Error(`${cmd} ${args.join(' ')} failed (exit ${exitCode}): ${(stderr || stdout).trim()}`);
+    }
+    return { exitCode, stdout, stderr };
+  }
+}
+
+export function formatRiskLevelBadge(level?: string): string {
+  const normalized = (level || '').trim().toLowerCase();
+  if (normalized === 'high') return '🔴 High';
+  if (normalized === 'medium') return '🟡 Medium';
+  return '🟢 Low';
+}
+
+function escapeMarkdownCell(text?: string): string {
+  return (text || '').replace(/\r?\n/g, ' ').trim().replace(/\|/g, '\\|');
+}
+
+export function formatRisksMarkdown(risks?: PrRisk[]): string {
+  if (!risks || risks.length === 0) return 'No risks identified.';
+  const valid = risks
+    .filter((r) => r && typeof r.description === 'string' && r.description.trim().length > 0)
+    .map((r) => ({
+      description: escapeMarkdownCell(r.description),
+      type: escapeMarkdownCell(r.type && r.type.trim() ? r.type : 'General'),
+      level: formatRiskLevelBadge(r.level),
+    }));
+
+  if (valid.length === 0) return 'No risks identified.';
+
+  const lines = [
+    '| Risk Description | Risk Type | Risk Level |',
+    '| --- | --- | --- |',
+    ...valid.map((r) => `| ${r.description} | ${r.type} | ${r.level} |`),
+  ];
+  return lines.join('\n');
+}
+
+export function replaceMarkerOrHeadingSection(
+  body: string,
+  markerName: string,
+  headingTitle: string,
+  newContent: string
+): string {
+  const startMarker = `<!-- AI:${markerName}:START -->`;
+  const endMarker = `<!-- AI:${markerName}:END -->`;
+  const wrappedBlock = `${startMarker}\n${newContent.trim()}\n${endMarker}`;
+  const normalized = (body || '').replace(/\r\n/g, '\n');
+
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const markerRe = new RegExp(`${esc(startMarker)}[\\s\\S]*?${esc(endMarker)}`);
+  if (markerRe.test(normalized)) {
+    return normalized.replace(markerRe, () => wrappedBlock);
+  }
+
+  const headingRe = new RegExp(`(^##\\s+${esc(headingTitle)}\\s*\\n)([\\s\\S]*?)(?=^##\\s+|$)`, 'm');
+  if (headingRe.test(normalized)) {
+    return normalized.replace(headingRe, (_m, heading: string) => `${heading}${wrappedBlock}\n\n`);
+  }
+
+  const trimmed = normalized.trimEnd();
+  if (!trimmed) {
+    return `## ${headingTitle}\n${wrappedBlock}\n`;
+  }
+  return `${trimmed}\n\n## ${headingTitle}\n${wrappedBlock}\n`;
+}
+
+export function updatePrBodySections(
+  existingBody: string,
+  descriptionMarkdown: string,
+  risksMarkdown: string
+): string {
+  let updated = replaceMarkerOrHeadingSection(existingBody, 'DESCRIPTION', 'Description', descriptionMarkdown);
+  updated = replaceMarkerOrHeadingSection(updated, 'RISKS', 'Risks', risksMarkdown);
+  return `${updated.trimEnd()}\n`;
+}
+
+export function formatBulletLines(items?: string[]): string[] {
+  if (!items || items.length === 0) return [];
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const item of items) {
+    if (typeof item !== 'string') continue;
+    const cleaned = item.replace(/\r?\n/g, ' ').replace(/^\s*[-*•]\s*/, '').trim();
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    lines.push(`- ${cleaned}`);
+  }
+  return lines;
+}
+
+function mergeFeatureGroups(groups?: FeatureGroup[]): Array<{ area: string; changes: string[] }> {
+  const merged = new Map<string, { area: string; changes: string[]; seen: Set<string> }>();
+  for (const group of groups || []) {
+    if (!group) continue;
+    const area = (group.area || '').trim().replace(/:+$/, '');
+    const changes = formatBulletLines(group.changes);
+    if (!area || changes.length === 0) continue;
+    const key = area.toLowerCase();
+    if (!merged.has(key)) {
+      merged.set(key, { area, changes: [], seen: new Set<string>() });
+    }
+    const entry = merged.get(key)!;
+    for (const bullet of changes) {
+      const bKey = bullet.toLowerCase();
+      if (!entry.seen.has(bKey)) {
+        entry.seen.add(bKey);
+        entry.changes.push(bullet);
+      }
+    }
+  }
+  return Array.from(merged.values()).map(({ area, changes }) => ({ area, changes }));
+}
+
+export function formatPrDescriptionMarkdown(input: {
+  featureGroups?: FeatureGroup[];
+  newPrefabs?: string[];
+  breakingChanges?: string[];
+  userFacingChanges?: string[];
+  technicalChanges?: string[];
+}): string {
+  const mergedGroups = mergeFeatureGroups(input.featureGroups);
+  const userLines = mergedGroups.length === 0 ? formatBulletLines(input.userFacingChanges) : [];
+  const prefabLines = formatBulletLines(input.newPrefabs);
+  const breakingLines = formatBulletLines(input.breakingChanges);
+  const techLines = formatBulletLines(input.technicalChanges);
+
+  const sections: string[] = [];
+  if (mergedGroups.length > 0) {
+    const blocks = mergedGroups.map(
+      (g) => `- **${g.area}:**\n${g.changes.map((c) => `  ${c}`).join('\n')}`
+    );
+    sections.push(`### ✨ User-Facing Changes\n${blocks.join('\n')}`);
+  } else if (userLines.length > 0) {
+    sections.push(`### ✨ User-Facing Changes\n${userLines.join('\n')}`);
+  } else {
+    sections.push('### ✨ User-Facing Changes\n_No user-facing changes (internal/maintenance only)._');
+  }
+
+  if (prefabLines.length > 0) {
+    sections.push(`### 🧱 New Prefabs\n${prefabLines.join('\n')}`);
+  }
+
+  if (breakingLines.length > 0) {
+    sections.push(`### ⚠️ Breaking Changes\n${breakingLines.join('\n')}`);
+  }
+
+  if (techLines.length > 0) {
+    sections.push(`### 🛠️ Technical Changes\n${techLines.join('\n')}`);
+  }
+
+  return sections.join('\n\n');
+}
+
+const ALLOWED_TYPES = new Set([
+  'feat', 'fix', 'refactor', 'chore', 'docs', 'test', 'build', 'ci', 'perf', 'style',
+]);
+
+export function formatSquashCommitMessage(parsed: SquashParsed): string {
+  const commitType = (parsed.type || '').trim().toLowerCase();
+  let commitScope = (parsed.scope || '').trim().toLowerCase();
+  const isBreaking = Boolean(parsed.breaking);
+  let commitSubject = (parsed.subject || '').trim().replace(/\.+$/, '');
+  commitSubject = commitSubject
+    .replace(/^(?:feat|fix|refactor|chore|docs|test|build|ci|perf|style)(?:\([^)]+\))?!?:\s*/i, '')
+    .trim();
+
+  if (!ALLOWED_TYPES.has(commitType)) {
+    throw new Error(`Invalid squash commit type '${commitType}' returned by Ollama.`);
+  }
+  if (!commitSubject || /[\r\n]/.test(commitSubject)) {
+    throw new Error(`Squash commit subject failed validation: '${commitSubject}'.`);
+  }
+  if (commitSubject.length > 72) {
+    let trimmed = commitSubject.slice(0, 72);
+    const lastSpace = trimmed.lastIndexOf(' ');
+    if (lastSpace > 20) trimmed = trimmed.slice(0, lastSpace);
+    commitSubject = trimmed.replace(/[ ,;:]+$/, '');
+  }
+  if (commitScope && (commitScope.length > 30 || !/^[a-z0-9._/-]+$/.test(commitScope))) {
+    commitScope = '';
+  }
+
+  const bang = isBreaking ? '!' : '';
+  const header = commitScope
+    ? `${commitType}(${commitScope})${bang}: ${commitSubject}`
+    : `${commitType}${bang}: ${commitSubject}`;
+
+  const mergedGroups = mergeFeatureGroups(parsed.feature_groups);
+  const userLines = mergedGroups.length === 0 ? formatBulletLines(parsed.user_facing_changes) : [];
+  const prefabLines = formatBulletLines(parsed.new_prefabs);
+  const breakingLines = formatBulletLines(parsed.breaking_changes);
+  const techLines = formatBulletLines(parsed.technical_changes);
+
+  if (mergedGroups.length > 0 || userLines.length > 0 || prefabLines.length > 0 || breakingLines.length > 0 || techLines.length > 0) {
+    const sections: string[] = [];
+    if (mergedGroups.length > 0) {
+      const blocks = mergedGroups.map(
+        (g) => `- ${g.area}:\n${g.changes.map((c) => `  ${c}`).join('\n')}`
+      );
+      sections.push(`Major Features:\n${blocks.join('\n\n')}`);
+    } else if (userLines.length > 0) {
+      sections.push(`User-Facing Changes:\n${userLines.join('\n')}`);
+    }
+    if (prefabLines.length > 0) {
+      sections.push(`New Prefabs:\n${prefabLines.join('\n')}`);
+    }
+    if (techLines.length > 0) {
+      sections.push(`Technical Changes:\n${techLines.join('\n')}`);
+    }
+    if (breakingLines.length > 0) {
+      sections.push(`BREAKING CHANGE:\n${breakingLines.join('\n')}`);
+    }
+    return `${header}\n\n${sections.join('\n\n')}`;
+  }
+
+  const commitBody = (parsed.body || '').replace(/\r\n/g, '\n').trim();
+  return commitBody ? `${header}\n\n${commitBody}` : header;
+}
+
+export function getDefaultPrTitle(targetBranch: string, commitLines: string[]): string {
+  if (commitLines.length === 1 && commitLines[0].trim()) {
+    return commitLines[0].trim();
+  }
+  let clean = targetBranch.replace(/^(?:feat|fix|chore|refactor|docs|ci|build)\//i, '');
+  clean = clean.replace(/[-_]+/g, ' ').trim();
+  if (!clean) return targetBranch;
+  return clean.replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+async function generateSquashCommitMessage(params: {
+  model: string;
+  baseBranch: string;
+  targetBranch: string;
+  diffStat: string;
+  changesContext: string;
+  verbose: boolean;
+}): Promise<string> {
+  const systemPrompt = `You are a senior software engineer writing a single Conventional Commit squash message summarizing the final end result of an entire Pull Request.
+Analyze the full PR diff/commit history, focusing on the net end result (ignoring intermediate WIP/fixup churn), and return ONLY valid JSON matching the schema.
+
+Rules:
+- type: single best Conventional Commit type (feat, fix, refactor, chore, docs, test, build, ci, perf, style).
+- scope: short lowercase scope (e.g. valheimvehicles, valheimraft, eldritch, scripts) or "" if repo-wide.
+- breaking: true ONLY if the PR introduces a breaking change; otherwise false.
+- subject: concrete imperative summary <= 72 chars, lowercase start, no trailing period, no type/scope prefix.
+- feature_groups: FIRST read ALL commits/changes from top to bottom, identify distinct subsystems, and emit AT MOST ONE group per subsystem (1-8 groups).
+  - EVERY group MUST have a UNIQUE, specific subsystem name for area (e.g. "Rail Network System", "Logistics & Eitr Transfer", "Power System", "Underwater Rendering", "Vehicle Fabrication", "Vehicle Harness & Seat Belts"). NEVER use the mod/repo name ("ValheimVehicles") as area.
+  - Each group has 1-4 concise bullets (<= 160 chars each) describing net user-facing features, prefabs, UI, shaders, or fixes. Return [] if strictly internal.
+- new_prefabs: list any newly added player-facing prefabs/pieces (e.g. "RailRelaySpire — elevated rail pylon tower with power relay"). Return [] if none.
+- breaking_changes: list any breaking changes (removed/renamed prefabs, incompatible config/ZDO changes, major version migrations). Return [] if none.
+- technical_changes: 2-6 concise bullets (<= 160 chars each) covering tooling, build, architecture/refactors, and test suites. NEVER repeat feature_groups.`;
+
+  const userPrompt = `Base branch: origin/${params.baseBranch}
+Target branch: ${params.targetBranch}
+
+Full PR diff stat (all files):
+${params.diffStat}
+
+Changes:
+${params.changesContext}`;
+
+  const jsonSchema = {
+    type: 'object',
+    properties: {
+      type: { type: 'string', enum: Array.from(ALLOWED_TYPES) },
+      scope: { type: 'string' },
+      breaking: { type: 'boolean' },
+      subject: { type: 'string' },
+      feature_groups: {
+        type: 'array',
+        maxItems: 8,
+        items: {
+          type: 'object',
+          properties: {
+            area: { type: 'string' },
+            changes: { type: 'array', maxItems: 4, items: { type: 'string' } },
+          },
+          required: ['area', 'changes'],
+        },
+      },
+      new_prefabs: { type: 'array', maxItems: 12, items: { type: 'string' } },
+      breaking_changes: { type: 'array', maxItems: 6, items: { type: 'string' } },
+      technical_changes: { type: 'array', maxItems: 6, items: { type: 'string' } },
+    },
+    required: ['type', 'scope', 'breaking', 'subject', 'feature_groups', 'new_prefabs', 'breaking_changes', 'technical_changes'],
+  };
+
+  const aiResult = await invokeTieredChat({
+    systemPrompt,
+    userPrompt,
+    jsonSchema,
+    temperature: 0.2,
+    timeoutSec: 300,
+    modelOverride: params.model,
+    profile: 'Commit',
+    logPrefix: 'pr-squash',
+    taskDescription: 'Generating squash commit message',
+    verboseLog: params.verbose,
+  });
+
+  if (!aiResult.Success || !aiResult.Content) {
+    throw new Error(`Ollama squash commit summary failed: ${aiResult.Error || 'Empty response'}`);
+  }
+
+  const parsed = JSON.parse(aiResult.Content) as SquashParsed;
+  return formatSquashCommitMessage(parsed);
+}
+
+async function generatePrSummary(params: {
+  model: string;
+  baseBranch: string;
+  targetBranch: string;
+  diffStat: string;
+  changesContext: string;
+  verbose: boolean;
+}): Promise<{ description: string; risks: PrRisk[] }> {
+  const systemPrompt = `You are a senior software engineer writing a concise, accurate GitHub Pull Request summary and risk assessment based strictly on the provided git commits and diff.
+Return ONLY valid JSON matching the schema.
+
+Rules for feature_groups:
+- FIRST read ALL commits/changes from top to bottom, identify the distinct subsystems/domains, and emit AT MOST ONE group per subsystem (1-8 groups total).
+- EVERY group MUST have a UNIQUE, specific subsystem name for area (e.g. "Rail Network System", "Logistics & Eitr Transfer", "Power System", "Underwater Rendering", "Vehicle Fabrication", "Vehicle Harness & Seat Belts", "Sails & Hulls"). NEVER use the mod or repo name ("ValheimVehicles", "ValheimRAFT") as area, and NEVER repeat the same area twice.
+- Each group has 1-4 short, punchy bullets (1 sentence each, <= 160 chars) describing net user-facing features, prefabs, UI panels, shaders, or bugs fixed. Drop intermediate renames and WIP churn.
+- NEVER chain commits together with "and ... and ... and ..." into a run-on sentence.
+- Strictly exclude internal-only changes (unit tests, build scripts, repo tooling) — put those in technical_changes instead. Return [] if strictly internal.
+
+Rules for new_prefabs:
+- List newly added player-facing prefabs/pieces/items evidenced by the diff (e.g. "HarnessMechanism — vehicle safety harness", "VehicleStation — fabrication & docking station"). Return [] if none.
+
+Rules for breaking_changes:
+- List any breaking changes (removed/renamed prefabs, incompatible config/ZDO changes, major version bumps). Return [] if none.
+
+Rules for technical_changes:
+- 2-6 concise bullets (1 short sentence each, <= 160 chars) covering architecture, refactors, build/tooling, and test suites.
+- NEVER copy or repeat bullets from feature_groups.
+
+Rules for risks:
+- 0-5 concrete, realistic risks directly evidenced by the diff (e.g., breaking API/config/ZDO migration changes, data loss, subtle regressions, performance bottlenecks).
+- NEVER write generic filler like "may cause issues if not thoroughly tested" or "may introduce bugs".
+- Level must be strictly one of: High, Medium, Low.`;
+
+  const userPrompt = `Base branch: origin/${params.baseBranch}
+Target branch: origin/${params.targetBranch}
+
+Diff stat:
+${params.diffStat}
+
+Changes:
+${params.changesContext}`;
+
+  const jsonSchema = {
+    type: 'object',
+    properties: {
+      feature_groups: {
+        type: 'array',
+        maxItems: 8,
+        items: {
+          type: 'object',
+          properties: {
+            area: { type: 'string' },
+            changes: { type: 'array', maxItems: 4, items: { type: 'string' } },
+          },
+          required: ['area', 'changes'],
+        },
+      },
+      new_prefabs: { type: 'array', maxItems: 12, items: { type: 'string' } },
+      breaking_changes: { type: 'array', maxItems: 6, items: { type: 'string' } },
+      technical_changes: { type: 'array', maxItems: 6, items: { type: 'string' } },
+      risks: {
+        type: 'array',
+        maxItems: 5,
+        items: {
+          type: 'object',
+          properties: {
+            description: { type: 'string' },
+            type: { type: 'string' },
+            level: { type: 'string', enum: ['High', 'Medium', 'Low'] },
+          },
+          required: ['description', 'type', 'level'],
+        },
+      },
+    },
+    required: ['feature_groups', 'new_prefabs', 'breaking_changes', 'technical_changes', 'risks'],
+  };
+
+  const aiResult = await invokeTieredChat({
+    systemPrompt,
+    userPrompt,
+    jsonSchema,
+    temperature: 0.2,
+    timeoutSec: 300,
+    modelOverride: params.model,
+    profile: 'Analysis',
+    logPrefix: 'pr',
+    taskDescription: 'Summarizing PR diff',
+    verboseLog: params.verbose,
+  });
+
+  if (!aiResult.Success || !aiResult.Content) {
+    throw new Error(`Ollama PR summary failed: ${aiResult.Error || 'Empty response'}`);
+  }
+
+  const parsed = JSON.parse(aiResult.Content) as {
+    feature_groups?: FeatureGroup[];
+    new_prefabs?: string[];
+    breaking_changes?: string[];
+    user_facing_changes?: string[];
+    technical_changes?: string[];
+    risks?: PrRisk[];
+  };
+
+  const description = formatPrDescriptionMarkdown({
+    featureGroups: parsed.feature_groups,
+    newPrefabs: parsed.new_prefabs,
+    breakingChanges: parsed.breaking_changes,
+    userFacingChanges: parsed.user_facing_changes,
+    technicalChanges: parsed.technical_changes,
+  });
+
+  return { description, risks: parsed.risks || [] };
+}
+
+function getFilteredRemoteDiff(baseRef: string, targetRef: string): string {
+  const ignoreSpecs = getSummaryIgnorePathspecs();
+  const args = ['diff', `${baseRef}...${targetRef}`, '--', '.', ...ignoreSpecs];
+  const raw = runCommand('git', args).stdout;
+  return sortDiffByPriority(raw);
+}
+
+async function main(): Promise<void> {
+  const startMs = Date.now();
+  const opts = parsePrCliArgs(process.argv.slice(2));
+  if (opts.help) {
+    showUsage();
+    return;
+  }
+
+  if (opts.skipSummary && opts.squash) {
+    throw new Error('--squash cannot be combined with --skip-summary (AI summary is required for squash commit message).');
+  }
+
+  const currentBranch = runCommand('git', ['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
+  const targetBranch = opts.target || currentBranch;
+  const isCurrentBranch = targetBranch === currentBranch;
+
+  if (opts.squash && !isCurrentBranch) {
+    throw new Error(`--squash only operates on the currently checked-out branch ('${currentBranch}').`);
+  }
+
+  if (opts.squash) {
+    const dirty = runCommand('git', ['status', '--porcelain']).stdout.trim();
+    if (dirty && !opts.dryRun) {
+      throw new Error('Cannot --squash with uncommitted local changes. Commit or stash your changes first.');
+    }
+  }
+
+  process.stderr.write(`Syncing origin/${opts.base}...\n`);
+  runCommand('git', ['fetch', 'origin', opts.base]);
+
+  if (!opts.squash && isCurrentBranch && !opts.dryRun) {
+    process.stderr.write(`Pushing '${targetBranch}' to origin...\n`);
+    runCommand('git', ['push', '-u', 'origin', targetBranch]);
+  }
+
+  const baseRef = `origin/${opts.base}`;
+  const targetRef = opts.squash || opts.dryRun ? 'HEAD' : `origin/${targetBranch}`;
+  const commitSourceRef = opts.commitsFrom || targetRef;
+
+  const commitLines = runCommand('git', ['log', `${baseRef}..${commitSourceRef}`, '--pretty=format:%s'])
+    .stdout.split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (commitLines.length === 0) {
+    throw new Error(`No commits found between ${baseRef} and ${commitSourceRef}.`);
+  }
+
+  const diffStat = runCommand('git', ['diff', '--stat', `${baseRef}...${targetRef}`]).stdout.trim();
+  let changesContext = '';
+
+  if (opts.commitsOnly) {
+    process.stderr.write(`[pr] Summarizing from ${commitLines.length} semantic commit(s) on '${commitSourceRef}' (skipping per-file diff map phase)...\n`);
+    changesContext = runCommand('git', ['log', `${baseRef}..${commitSourceRef}`, '--pretty=format:- %s%n%b']).stdout.trim();
+    if (changesContext.length > MAX_DIFF_CHARS) {
+      changesContext = changesContext.slice(0, MAX_DIFF_CHARS);
+    }
+  } else if (opts.mapFile && fs.existsSync(opts.mapFile)) {
+    process.stderr.write(`[pr] Loading pre-computed map summaries from '${opts.mapFile}'...\n`);
+    changesContext = fs.readFileSync(opts.mapFile, 'utf8');
+  } else {
+    const fullDiff = getFilteredRemoteDiff(baseRef, targetRef);
+    if (fullDiff.length > MAX_DIFF_CHARS) {
+      const mapOut = await invokePerFileDiffSummary({
+        diffText: fullDiff,
+        modelOverride: opts.model,
+        profile: 'Analysis',
+        logPrefix: 'pr',
+        timeoutSec: 180,
+        maxSinglePassChars: MAX_DIFF_CHARS,
+        verboseLog: opts.verbose,
+      });
+      changesContext = mapOut || fullDiff.slice(0, MAX_DIFF_CHARS);
+      const savePath = opts.saveMap || path.join(REPO_ROOT, '.pr-risks', 'latest-map.txt');
+      fs.mkdirSync(path.dirname(savePath), { recursive: true });
+      fs.writeFileSync(savePath, changesContext, 'utf8');
+    } else {
+      changesContext = fullDiff;
+    }
+  }
+
+  let squashCommitMessage = '';
+  let description = '';
+  let risksMarkdown = 'No risks identified.';
+
+  if (!opts.skipSummary) {
+    if (opts.squash) {
+      squashCommitMessage = await generateSquashCommitMessage({
+        model: opts.model,
+        baseBranch: opts.base,
+        targetBranch,
+        diffStat,
+        changesContext,
+        verbose: opts.verbose,
+      });
+    }
+
+    const prSummary = await generatePrSummary({
+      model: opts.model,
+      baseBranch: opts.base,
+      targetBranch,
+      diffStat,
+      changesContext,
+      verbose: opts.verbose,
+    });
+    description = prSummary.description;
+    risksMarkdown = formatRisksMarkdown(prSummary.risks);
+  }
+
+  if (opts.dryRun) {
+    process.stdout.write('\n--- DRY RUN OUTPUT ---\n');
+    process.stdout.write(`Base:   ${baseRef}\nTarget: ${targetRef}\n`);
+    if (opts.squash) {
+      process.stdout.write(`\n## Squash Commit Message (${commitLines.length} commit(s) -> 1)\n${squashCommitMessage}\n`);
+    }
+    process.stdout.write(`\n## Description\n${description}\n\n## Risks\n${risksMarkdown}\n`);
+    return;
+  }
+
+  if (opts.squash) {
+    const mergeBase = runCommand('git', ['merge-base', baseRef, 'HEAD']).stdout.trim();
+    process.stderr.write(`Squashing ${commitLines.length} commit(s) onto merge-base ${mergeBase}...\n`);
+    runCommand('git', ['reset', '--soft', mergeBase]);
+    const msgFile = path.join(os.tmpdir(), `valheimmods-squash-${Date.now()}.txt`);
+    try {
+      fs.writeFileSync(msgFile, squashCommitMessage, 'utf8');
+      runCommand('git', ['commit', '-F', msgFile]);
+    } finally {
+      if (fs.existsSync(msgFile)) fs.unlinkSync(msgFile);
+    }
+    process.stderr.write(`Force-pushing '${targetBranch}' with lease...\n`);
+    runCommand('git', ['push', '--force-with-lease', '-u', 'origin', targetBranch]);
+  }
+
+  // Check for an existing OPEN PR on targetBranch (stdout only, ignoring gh stderr hints)
+  process.stderr.write(`Checking for existing PR on branch '${targetBranch}'...\n`);
+  const viewRes = runCommand('gh', ['pr', 'view', targetBranch, '--json', 'number,body,url,state'], {
+    allowFailure: true,
+  });
+  let existingPr: { number: number; body?: string; url: string; state?: string } | null = null;
+  if (viewRes.exitCode === 0 && viewRes.stdout.trim()) {
+    const candidate = JSON.parse(viewRes.stdout) as { number: number; body?: string; url: string; state?: string };
+    if (candidate && (candidate.state || '').toUpperCase() === 'OPEN') {
+      existingPr = candidate;
+    }
+  }
+
+  const tempBodyFile = path.join(os.tmpdir(), `valheimmods-pr-body-${Date.now()}.md`);
+  try {
+    let prRef = '';
+    if (existingPr) {
+      const updatedBody = updatePrBodySections(existingPr.body || '', description, risksMarkdown);
+      fs.writeFileSync(tempBodyFile, updatedBody, 'utf8');
+      process.stderr.write(`Updating PR #${existingPr.number} (${existingPr.url})...\n`);
+      runCommand('gh', ['pr', 'edit', String(existingPr.number), '--body-file', tempBodyFile]);
+      process.stdout.write(`Updated PR #${existingPr.number}: ${existingPr.url}\n`);
+      prRef = String(existingPr.number);
+    } else {
+      const templatePath = path.join(REPO_ROOT, '.github', 'pull_request_template.md');
+      const templateBody = fs.existsSync(templatePath)
+        ? fs.readFileSync(templatePath, 'utf8')
+        : '## Description\n<!-- AI:DESCRIPTION:START -->\n<!-- AI:DESCRIPTION:END -->\n\n## Risks\n<!-- AI:RISKS:START -->\n<!-- AI:RISKS:END -->\n';
+      const prBody = opts.skipSummary
+        ? templateBody
+        : updatePrBodySections(templateBody, description, risksMarkdown);
+      fs.writeFileSync(tempBodyFile, prBody, 'utf8');
+
+      const title = opts.title && opts.title.trim() ? opts.title.trim() : getDefaultPrTitle(targetBranch, commitLines);
+      const ghArgs = ['pr', 'create', '--base', opts.base, '--head', targetBranch, '--title', title, '--body-file', tempBodyFile];
+      if (opts.draft) ghArgs.push('--draft');
+      const createRes = runCommand('gh', ghArgs);
+      prRef = createRes.stdout.trim();
+      process.stdout.write(`Created PR: ${prRef}\n`);
+    }
+
+    if (opts.autoMerge && prRef) {
+      runCommand('gh', ['pr', 'merge', prRef, '--auto', '--rebase']);
+    }
+  } finally {
+    if (fs.existsSync(tempBodyFile)) fs.unlinkSync(tempBodyFile);
+  }
+
+  const totalSec = ((Date.now() - startMs) / 1000).toFixed(2);
+  process.stderr.write(`[pr] Finished in ${totalSec}s\n`);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename)) {
+  main().catch((err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    process.stderr.write(`ERROR: ${msg}\n`);
+    process.exit(1);
+  });
+}

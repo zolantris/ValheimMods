@@ -127,7 +127,7 @@ public class VehicleGuiMenuConfig : BepInExBaseConfig<VehicleGuiMenuConfig>
         "This will allow non-admins the ability to use vehicle creative to edit their vehicle. Non-admins can still use vehicle sway and config commands to edit their ship. This config is provided to improve realism at the cost of convenience.",
         true, true));
 
-    VehicleCreativeHeight = config.BindUnique("Config", "VehicleCreativeHeight",
+    VehicleCreativeHeight = config.BindUnique(SectionName, "VehicleCreativeHeight",
       0,
       ConfigHelpers.CreateConfigDescription(
         "Sets the vehicle creative command height, this value is relative to the current height of the ship, negative numbers will sink your ship temporarily",

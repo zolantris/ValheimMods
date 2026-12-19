@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Diagnostics;
 using BepInEx;
 using BepInEx.Configuration;
@@ -189,6 +189,10 @@ public class ValheimVehiclesPlugin : MonoBehaviour
     VehicleGlobalConfig.BindConfig(config, ModConfigSync);
     GuiConfig.BindConfig(config, ModConfigSync);
     PowerSystemConfig.BindConfig(config, ModConfigSync);
+    RailConfig.BindConfig(config, ModConfigSync);
+    FabricationConfig.BindConfig(config, ModConfigSync);
+    LogisticsConfig.BindConfig(config, ModConfigSync);
+    InputsConfig.BindConfig(config, ModConfigSync);
 
     // Sub-Mods
     Mod_PieceOverlapConfig.BindConfig(config, ModConfigSync);

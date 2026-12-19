@@ -82,6 +82,16 @@
     [HarmonyPrefix]
     private static bool WearNTear_Destroy(WearNTear __instance)
     {
+      var chassisProxy = __instance.GetComponentInParent<Integrations.RailSystem.RailChassisInteractProxy>();
+      if (chassisProxy != null)
+      {
+        if (chassisProxy.Controller != null && chassisProxy.Controller.IsEmptyRailVehicle())
+        {
+          chassisProxy.Controller.TryDestroyEmptyRailVehicle();
+        }
+        return false;
+      }
+
       if (PrefabNames.IsVehicle(__instance.gameObject.name))
         try
         {
@@ -167,6 +177,17 @@
       }
 
       return false;
+    }
+
+    [HarmonyPatch(typeof(WearNTear), "IsUnderWater")]
+    [HarmonyPostfix]
+    private static void WearNTear_IsUnderWater(WearNTear __instance, ref bool __result)
+    {
+      if (!__result || __instance == null) return;
+      if (WaterZoneController.IsPointInWaterFreeZone(__instance.transform.position))
+      {
+        __result = false;
+      }
     }
 
     [HarmonyPatch(typeof(WearNTear), "ApplyDamage")]

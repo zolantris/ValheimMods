@@ -8,6 +8,7 @@ using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.PowerSystem;
 using ValheimVehicles.SharedScripts.PowerSystem.Compute;
 using ValheimVehicles.Structs;
+using Zolantris.Shared;
 using Logger = HarmonyLib.Tools.Logger;
 
 namespace ValheimVehicles.Integrations;
@@ -19,6 +20,9 @@ public class PowerSourceBridge :
 
   public void OnEnable()
   {
+    PowerSourceData.OnLargeFuelDrop ??= (reason, before, after) =>
+      LoggerProvider.LogWarning($"[PowerSource] Fuel dropped {before:F2} -> {after:F2} in one call via {reason}\n{System.Environment.StackTrace}");
+
     if (!Instances.Contains(this))
     {
       Instances.Add(this);

@@ -5,11 +5,49 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Controllers;
+using ValheimVehicles.Prefabs;
 
 namespace ValheimVehicles.Patches;
 
 public class WaterVolume_WaterPatches
 {
+  private const string WaterUndersideObjectName = "ValheimVehicles_WaterUnderside";
+
+  [HarmonyPatch(typeof(WaterVolume), nameof(WaterVolume.Awake))]
+  [HarmonyPostfix]
+  private static void AttachWaterUndersideRenderer(WaterVolume __instance)
+  {
+    if (__instance == null || __instance.m_waterSurface == null) return;
+    if (LoadValheimVehicleAssets.WaterUndersideMaterial == null) return;
+    if (WaterConfig.FlipWatermeshMode != null &&
+        WaterConfig.FlipWatermeshMode.Value != WaterConfig.WaterMeshFlipModeType.Disabled)
+      return;
+
+    var surfaceTransform = __instance.m_waterSurface.transform;
+    if (surfaceTransform.Find(WaterUndersideObjectName) != null) return;
+
+    var sourceFilter = __instance.m_waterSurface.GetComponent<MeshFilter>();
+    if (sourceFilter == null || sourceFilter.sharedMesh == null) return;
+
+    var undersideGo = new GameObject(WaterUndersideObjectName)
+    {
+      layer = __instance.m_waterSurface.gameObject.layer
+    };
+    undersideGo.transform.SetParent(surfaceTransform, false);
+    undersideGo.transform.localPosition = Vector3.zero;
+    undersideGo.transform.localRotation = Quaternion.identity;
+    undersideGo.transform.localScale = Vector3.one;
+
+    var filter = undersideGo.AddComponent<MeshFilter>();
+    filter.sharedMesh = sourceFilter.sharedMesh;
+
+    var renderer = undersideGo.AddComponent<MeshRenderer>();
+    renderer.sharedMaterial = LoadValheimVehicleAssets.WaterUndersideMaterial;
+    renderer.shadowCastingMode = ShadowCastingMode.Off;
+    renderer.receiveShadows = false;
+    renderer.lightProbeUsage = LightProbeUsage.Off;
+    renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+  }
   public enum CameraWaterStateTypes
   {
     AboveWater,

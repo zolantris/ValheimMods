@@ -14,7 +14,8 @@ public class WaterConfig : BepInExBaseConfig<WaterConfig>
     Disabled,
     Everywhere, // would require nothing, but you could die when falling.
     OnboardOnly, // everything on or near the vehicle is considered
-    DEBUG_WaterZoneOnly // everything inside a waterzone is considered. Does not require a vehicle. Not ready
+    DEBUG_WaterZoneOnly, // everything inside a waterzone is considered. Does not require a vehicle. Not ready
+    OnboardOrWaterMask // onboard a vehicle OR inside a player-made water mask zone
   }
 
   public enum WaterMeshFlipModeType
@@ -35,6 +36,54 @@ public class WaterConfig : BepInExBaseConfig<WaterConfig>
 
   public static ConfigEntry<bool>
     HasUnderwaterHullBubbleEffect { get; private set; } = null!;
+
+  public static ConfigEntry<bool>
+    UnderwaterShellEnabled { get; private set; } = null!;
+
+  public static ConfigEntry<bool>
+    UnderwaterCameraEffectEnabled { get; private set; } = null!;
+
+  public static ConfigEntry<float>
+    UnderwaterShellPadding { get; private set; } = null!;
+
+  public static ConfigEntry<float>
+    UnderwaterShellDensity { get; private set; } = null!;
+
+  public static ConfigEntry<float>
+    UnderwaterShellDeepStartDistance { get; private set; } = null!;
+
+  public static ConfigEntry<float>
+    UnderwaterShellDistortion { get; private set; } = null!;
+
+  public static ConfigEntry<float>
+    UnderwaterShellBlur { get; private set; } = null!;
+
+  public static ConfigEntry<bool>
+    UnderwaterShellMotionEnabled { get; private set; } = null!;
+
+  public static ConfigEntry<float>
+    UnderwaterShellMotionSpeed { get; private set; } = null!;
+
+  public static ConfigEntry<int>
+    UnderwaterShellRenderQueue { get; private set; } = null!;
+
+  public static ConfigEntry<int>
+    WaterMaskRenderQueue { get; private set; } = null!;
+
+  public static ConfigEntry<int>
+    WaterMaskOverlayRenderQueue { get; private set; } = null!;
+
+  public static ConfigEntry<float>
+    UnderwaterShellBottomOffset { get; private set; } = null!;
+
+  public static ConfigEntry<Color>
+    UnderwaterShellShallowColor { get; private set; } = null!;
+
+  public static ConfigEntry<Color>
+    UnderwaterShellDeepColor { get; private set; } = null!;
+
+  public static ConfigEntry<Color>
+    UnderwaterShellFresnelColor { get; private set; } = null!;
 
   public static ConfigEntry<Color>
     UnderwaterBubbleEffectColor { get; private set; } = null!;
@@ -120,15 +169,9 @@ public class WaterConfig : BepInExBaseConfig<WaterConfig>
 
   private static void OnCharacterWaterModeUpdate()
   {
-    foreach (var sCharacter in Character.s_characters)
-    {
-      sCharacter.InvalidateCachedLiquidDepth();
-    }
+    foreach (var sCharacter in Character.s_characters) sCharacter.InvalidateCachedLiquidDepth();
 
-    if (UnderwaterAccessMode.Value == UnderwaterAccessModeType.Disabled)
-    {
-      GameCamera.instance.m_minWaterDistance = 0.3f;
-    }
+    if (UnderwaterAccessMode.Value == UnderwaterAccessModeType.Disabled) GameCamera.instance.m_minWaterDistance = 0.3f;
   }
 
   public static bool IsDisabled => UnderwaterAccessMode.Value ==
@@ -279,10 +322,10 @@ public class WaterConfig : BepInExBaseConfig<WaterConfig>
 
     UnderwaterAccessMode = config.BindUnique(
       SectionKey,
-      "UnderwaterAccessMode",
-      UnderwaterAccessModeType.Disabled,
+      "UnderwaterAccessMode_V6",
+      UnderwaterAccessModeType.OnboardOrWaterMask,
       ConfigHelpers.CreateConfigDescription(
-        "Allows for walking underwater, anywhere, or onship, or eventually within the water displaced area only. Disabled with remove all water logic. DEBUG_WaterZoneOnly is not supported yet",
+        "Allows for walking underwater: OnboardOrWaterMask, Everywhere, OnboardOnly, or Disabled. Disabled removes all underwater logic",
         true, true));
 
     HasUnderwaterHullBubbleEffect = config.BindUnique(
@@ -292,6 +335,134 @@ public class WaterConfig : BepInExBaseConfig<WaterConfig>
       ConfigHelpers.CreateConfigDescription(
         "Adds an underwater bubble conforming around the vehicle hull. Allowing for a underwater like distortion effect without needing to use fog.",
         true, true));
+
+    UnderwaterShellEnabled = config.BindUnique(
+      SectionKey,
+      "UnderwaterShellEnabled",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "For fully submerged water masks, replaces the stencil water mask with an inverted padded underwater shell so Valheim's surface water remains visible above while deep ocean tint hides the skybox horizontally.",
+        false));
+
+    UnderwaterCameraEffectEnabled = config.BindUnique(
+      SectionKey,
+      "UnderwaterCameraEffectEnabled",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "Per-player toggle for the full-screen underwater camera post-process when the camera is submerged outside dry WaterZones. Disable this if using another underwater camera/fog mod (such as Vikings Do Swim).",
+        false));
+
+    UnderwaterShellPadding = config.BindUnique(
+      SectionKey,
+      "UnderwaterShellPadding",
+      0.5f,
+      ConfigHelpers.CreateConfigDescription(
+        "Outward padding (in meters) around a submerged water mask for the inverted underwater shell.",
+        false, false, new AcceptableValueRange<float>(0.05f, 3f)));
+
+    UnderwaterShellDensity = config.BindUnique(
+      SectionKey,
+      "UnderwaterShellDensity",
+      0.065f,
+      ConfigHelpers.CreateConfigDescription(
+        "Depth absorption density for the inverted underwater shell shader. Higher values make distant underwater scenery fade to deep ocean color faster.",
+        false, false, new AcceptableValueRange<float>(0.005f, 0.5f)));
+
+    UnderwaterShellDeepStartDistance = config.BindUnique(
+      SectionKey,
+      "UnderwaterShellDeepStartDistance",
+      18f,
+      ConfigHelpers.CreateConfigDescription(
+        "Per-player distance (in meters) before the underwater shell begins fading into deep water color. Increase for clearer shallow Valheim waters, or set to 150 to mostly disable deep darkening.",
+        false, false, new AcceptableValueRange<float>(0f, 150f)));
+
+    UnderwaterShellDistortion = config.BindUnique(
+      SectionKey,
+      "UnderwaterShellDistortion",
+      0.001f,
+      ConfigHelpers.CreateConfigDescription(
+        "Per-player water refraction distortion strength for the underwater shell. Set to 0 to disable distortion.",
+        false, false, new AcceptableValueRange<float>(0f, 0.015f)));
+
+    UnderwaterShellBlur = config.BindUnique(
+      SectionKey,
+      "UnderwaterShellBlur",
+      1.5f,
+      ConfigHelpers.CreateConfigDescription(
+        "Per-player distance-based underwater blur strength (objects get blurrier further away through water). Set to 0 to disable blur.",
+        false, false, new AcceptableValueRange<float>(0f, 4f)));
+
+    UnderwaterShellMotionEnabled = config.BindUnique(
+      SectionKey,
+      "UnderwaterShellMotionEnabled",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "Per-player toggle for animated water currents, ripples, and caustics on the underwater shell. Disable to skip wave calculations for maximum performance.",
+        false));
+
+    UnderwaterShellMotionSpeed = config.BindUnique(
+      SectionKey,
+      "UnderwaterShellMotionSpeed",
+      0.374f,
+      ConfigHelpers.CreateConfigDescription(
+        "Per-player animation speed for underwater shell currents and ripples.",
+        false, false, new AcceptableValueRange<float>(0f, 3f)));
+
+    UnderwaterShellRenderQueue = config.BindUnique(
+      SectionKey,
+      "UnderwaterShellRenderQueue",
+      3001,
+      ConfigHelpers.CreateConfigDescription(
+        "Per-player render queue for the underwater shell material (must be > 2500 for transparency/GrabPass; 2899=Just Before Valheim Water, 2900=Valheim Water, 3001=After Water and skybox which allows for hiding wear watermeshes clip at distance).",
+        false, false, new AcceptableValueRange<int>(2501, 3500)));
+
+    WaterMaskRenderQueue = config.BindUnique(
+      SectionKey,
+      "WaterMaskRenderQueue",
+      2899,
+      ConfigHelpers.CreateConfigDescription(
+        "Per-player render queue for the WaterMask depth-mask material (Valheim's WaterVolume renders at 2900; 2899 hides the water surface right before it draws).",
+        false, false, new AcceptableValueRange<int>(2500, 3100)));
+
+    WaterMaskOverlayRenderQueue = config.BindUnique(
+      SectionKey,
+      "WaterMaskOverlayRenderQueue",
+      2898,
+      ConfigHelpers.CreateConfigDescription(
+        "Per-player render queue for Water Mask Cube placement previews and edit overlays (default 2898 renders before WaterMask 2899 and Valheim Water 2900 to avoid watermesh transparency clipping).",
+        false, false, new AcceptableValueRange<int>(2500, 3200)));
+
+    UnderwaterShellBottomOffset = config.BindUnique(
+      SectionKey,
+      "UnderwaterShellBottomOffset",
+      0.25f,
+      ConfigHelpers.CreateConfigDescription(
+        "Extra downward offset (in meters) applied to the underwater shell bottom so terrain naturally masks the shell via ZTest LEqual when touching the ocean floor, while still rendering the shell when floating.",
+        false, false, new AcceptableValueRange<float>(0f, 1f)));
+
+    UnderwaterShellShallowColor = config.BindUnique(
+      SectionKey,
+      "UnderwaterShellShallowColor",
+      new Color(0.078f, 0.322f, 0.420f, 0.075f),
+      ConfigHelpers.CreateConfigDescription(
+        "Per-player shallow water tint for the underwater shell.",
+        false));
+
+    UnderwaterShellDeepColor = config.BindUnique(
+      SectionKey,
+      "UnderwaterShellDeepColor",
+      new Color(0.045f, 0.220f, 0.310f, 0.96f),
+      ConfigHelpers.CreateConfigDescription(
+        "Per-player deep water color for distant underwater scenery and skybox occlusion.",
+        false));
+
+    UnderwaterShellFresnelColor = config.BindUnique(
+      SectionKey,
+      "UnderwaterShellFresnelColor",
+      new Color(0.22f, 0.55f, 0.68f, 0.35f),
+      ConfigHelpers.CreateConfigDescription(
+        "Per-player Fresnel edge and ripple highlight tint for the underwater shell.",
+        false));
 
     UnderwaterBubbleEffectColor = config.BindUnique(
       SectionKey,

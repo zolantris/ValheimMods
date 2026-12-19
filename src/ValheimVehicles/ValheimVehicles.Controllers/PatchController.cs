@@ -21,6 +21,7 @@ public static class PatchController
 
     HarmonyHelper.TryPatchAll(_harmonyInstance,
       typeof(Character_Patch),
+      typeof(HarnessFallDamagePatch),
       typeof(CharacterAnimEvent_Patch),
       typeof(Plantable_Patch),
       typeof(Player_Patch),

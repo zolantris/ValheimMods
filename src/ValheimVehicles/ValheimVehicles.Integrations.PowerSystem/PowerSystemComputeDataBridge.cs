@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Helpers;
 using ValheimVehicles.Shared.Constants;
+using ValheimVehicles.SharedScripts.PowerSystem.Enums;
 using Zolantris.Shared;
 
 // must be same namespace to override.
@@ -71,6 +72,13 @@ public abstract partial class PowerSystemComputeData
   {
     _isActive = zdo.GetBool(VehicleZdoVars.PowerSystem_IsActive, true);
     NetworkId = zdo.GetString(VehicleZdoVars.PowerSystem_NetworkId, "");
+    var rawSharingMode = zdo.GetInt(VehicleZdoVars.PowerSystem_SharingMode, (int)PowerSharingMode.VehicleInternalOnly);
+    SharingMode = Enum.IsDefined(typeof(PowerSharingMode), rawSharingMode)
+      ? (PowerSharingMode)rawSharingMode
+      : PowerSharingMode.VehicleInternalOnly;
+    Channel = NormalizeChannel(zdo.GetString(VehicleZdoVars.PowerSystem_Channel, string.Empty));
+    VehicleId = zdo.GetInt(VehicleZdoVars.MBParentId, 0);
+    Position = zdo.GetPosition();
     // config sync.
     ConnectionRange = isPylon ? PowerSystemConfig.PowerPylonRange.Value : PowerSystemConfig.PowerMechanismRange.Value;
   }
@@ -92,6 +100,12 @@ public abstract partial class PowerSystemComputeData
           {
             ValheimExtensions.SetDelta(zdo, VehicleZdoVars.PowerSystem_NetworkId, NetworkId);
           }
+          break;
+        case VehicleZdoVars.PowerSystem_SharingMode:
+          ValheimExtensions.SetDelta(zdo, VehicleZdoVars.PowerSystem_SharingMode, (int)SharingMode);
+          break;
+        case VehicleZdoVars.PowerSystem_Channel:
+          ValheimExtensions.SetDelta(zdo, VehicleZdoVars.PowerSystem_Channel, Channel);
           break;
       }
     }

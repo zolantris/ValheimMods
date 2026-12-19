@@ -1,8 +1,6 @@
-using System;
+﻿using System;
 using UnityEngine;
-using ValheimVehicles.Components;
 using ValheimVehicles.Helpers;
-using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
 using Zolantris.Shared;
 using Object = UnityEngine.Object;
@@ -30,15 +28,6 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
   public Vector3 m_positionCached = Vector3.zero;
   public Vector3 m_velocityCached = Vector3.zero;
   private bool _isReady = false;
-  private float _lastDedicatedHandoffAttemptTime = -1f;
-  private VehicleManager? _vehicleManager;
-
-  private static bool IsDedicatedServer()
-  {
-    return VehicleServerOwnershipCore.IsDedicatedServer(
-      ZNet.instance != null,
-      ZNet.instance != null && ZNet.instance.IsDedicated());
-  }
 
   public void Awake()
   {
@@ -53,25 +42,14 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
       m_nview = GetComponentInParent<ZNetView>();
       m_body = GetComponentInParent<Rigidbody>();
       m_projectile = GetComponent<Projectile>();
-      _vehicleManager = GetComponentInParent<VehicleManager>();
       if (m_nview == null || m_nview.GetZDO() == null || !m_nview.IsValid() || m_body == null)
       {
         _isReady = false;
         return false;
       }
 
-      if (IsDedicatedServer())
-      {
-        m_body.isKinematic = true;
-        m_body.useGravity = false;
-        m_isKinematicBody = true;
-        m_useGravity = false;
-      }
-      else
-      {
-        m_isKinematicBody = m_body.isKinematic;
-        m_useGravity = m_body.useGravity;
-      }
+      m_isKinematicBody = m_body.isKinematic;
+      m_useGravity = m_body.useGravity;
 
       m_wasOwner = m_nview.GetZDO().IsOwner();
       _isReady = true;
@@ -115,19 +93,10 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
   public void OwnerSync()
   {
     if (!_isReady) return;
-
-    var zdo = m_nview.GetZDO();
-    if (zdo == null) return;
-
-    if (IsDedicatedServer())
-    {
-      HandleDedicatedServerOwnerSync(zdo);
-      return;
-    }
-
     // force updates kinematic body.
     m_isKinematicBody = m_body.isKinematic;
 
+    var zdo = m_nview.GetZDO();
     var flag1 = zdo.IsOwner();
     var flag2 = !m_wasOwner & flag1;
     m_wasOwner = flag1;
@@ -349,144 +318,9 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
     }
   }
 
-  private void HandleDedicatedServerOwnerSync(ZDO zdo)
-  {
-    if (m_body != null)
-    {
-      if (!m_body.isKinematic)
-      {
-        m_body.isKinematic = true;
-      }
-      if (m_body.useGravity)
-      {
-        m_body.useGravity = false;
-      }
-    }
-
-    m_isKinematicBody = true;
-    m_useGravity = false;
-
-    var isOwner = zdo.IsOwner();
-    m_wasOwner = isOwner;
-    if (!isOwner)
-    {
-      return;
-    }
-
-    // Keep the server's transform aligned with the ZDO without running gravity
-    // or writing un-simulated physics positions back to the ZDO.
-    var syncedTransform = false;
-    if (m_syncPosition)
-    {
-      var zdoPos = zdo.GetPosition();
-      if (transform.position != zdoPos)
-      {
-        transform.position = zdoPos;
-        syncedTransform = true;
-      }
-    }
-    if (m_syncRotation)
-    {
-      var zdoRot = zdo.GetRotation();
-      if (transform.rotation != zdoRot)
-      {
-        transform.rotation = zdoRot;
-        syncedTransform = true;
-      }
-    }
-    if (syncedTransform && m_body != null)
-    {
-      Physics.SyncTransforms();
-    }
-
-    if (!VehicleServerOwnershipCore.ShouldAttemptDedicatedOwnershipHandoff(
-          true,
-          true,
-          Time.unscaledTime,
-          _lastDedicatedHandoffAttemptTime))
-    {
-      return;
-    }
-
-    _lastDedicatedHandoffAttemptTime = Time.unscaledTime;
-    TryHandOffDedicatedServerOwnership(zdo);
-  }
-
-  private void TryHandOffDedicatedServerOwnership(ZDO zdo)
-  {
-    if (ZNet.instance == null) return;
-    var peers = ZNet.instance.GetPeers();
-    if (peers == null || peers.Count == 0) return;
-
-    var serverSessionUid = ZDOMan.GetSessionID();
-    var vehiclePosition = zdo.GetPosition();
-    var maxRangeSqr = VehicleServerOwnershipCore.DefaultClientHandoffRange *
-                      VehicleServerOwnershipCore.DefaultClientHandoffRange;
-
-    var preferredPeerUid = 0L;
-    var controllingUserId = zdo.GetLong(ZDOVars.s_user);
-    if (controllingUserId != 0L)
-    {
-      var controllingPlayer = Player.GetPlayer(controllingUserId);
-      if (controllingPlayer != null)
-      {
-        preferredPeerUid = controllingPlayer.GetOwner();
-      }
-    }
-
-    var selectedPeerUid = 0L;
-    var bestDistSqr = float.PositiveInfinity;
-
-    for (var i = 0; i < peers.Count; i++)
-    {
-      var peer = peers[i];
-      if (peer == null) continue;
-
-      if (preferredPeerUid != 0L &&
-          peer.m_uid == preferredPeerUid &&
-          peer.IsReady() &&
-          peer.m_uid != serverSessionUid)
-      {
-        selectedPeerUid = peer.m_uid;
-        break;
-      }
-
-      if (VehicleServerOwnershipCore.IsEligibleClientPeer(
-            peer.m_uid,
-            serverSessionUid,
-            peer.IsReady(),
-            vehiclePosition,
-            peer.m_refPos,
-            maxRangeSqr,
-            out var distSqr) &&
-          distSqr < bestDistSqr)
-      {
-        bestDistSqr = distSqr;
-        selectedPeerUid = peer.m_uid;
-      }
-    }
-
-    if (selectedPeerUid == 0L) return;
-
-    zdo.SetOwner(selectedPeerUid);
-    if (_vehicleManager != null && _vehicleManager.PiecesController != null)
-    {
-      _vehicleManager.PiecesController.ClaimOwnershipAllPieces(selectedPeerUid);
-    }
-
-    m_wasOwner = false;
-  }
-
   public void SetKinematic(bool val, bool shouldSetDirectly = true)
   {
     if (m_body == null) return;
-    if (IsDedicatedServer())
-    {
-      m_isKinematicBody = true;
-      m_body.isKinematic = true;
-      return;
-    }
-
     m_isKinematicBody = val;
 
     if (m_nview != null && m_nview.IsOwner())
@@ -502,13 +336,6 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
   public void SetGravity(bool val, bool shouldSetDirectly = true)
   {
     if (m_body == null) return;
-    if (IsDedicatedServer())
-    {
-      m_useGravity = false;
-      m_body.useGravity = false;
-      return;
-    }
-
     m_useGravity = val;
     if (m_nview != null && m_nview.IsOwner())
     {

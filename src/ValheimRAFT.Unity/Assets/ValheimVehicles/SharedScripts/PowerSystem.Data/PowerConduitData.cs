@@ -144,11 +144,11 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
     public bool TryGetNeededEitr(float remainingEnergy, float eitrRegenAvailable, out float deltaEitr, out float deltaEnergy)
     {
       var eitrProcessable = MathX.Min(eitrRegenAvailable, EitrRegenCostPerInterval);
-      var energyProduced = EnergyChargePerInterval;
+      var energyProduced = eitrProcessable / EitrRegenCostPerInterval * EnergyChargePerInterval;
       if (remainingEnergy < energyProduced)
       {
         // Clamp to remainingEnergy
-        deltaEitr = remainingEnergy / EnergyChargePerInterval * EitrRegenCostPerInterval;
+        deltaEitr = MathX.Min(eitrProcessable, remainingEnergy / EnergyChargePerInterval * EitrRegenCostPerInterval);
         deltaEnergy = remainingEnergy;
         return true;
       }
@@ -260,6 +260,15 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
       if (Mode == PowerConduitMode.Charge) return 0f;
       var totalAvailableSupply = MathX.Min(GetAllPlayerEitr() / EitrRegenCostPerInterval * EnergyChargePerInterval, PlayerPeerToData.Count * EnergyChargePerInterval);
       return totalAvailableSupply;
+    }
+
+    public static bool IsLocalPointInBox(UnityEngine.Vector3 localPoint, UnityEngine.Vector3 boxCenter, UnityEngine.Vector3 boxSize, float margin = 0f)
+    {
+      var halfSize = boxSize * 0.5f;
+      var dx = MathX.Abs(localPoint.x - boxCenter.x);
+      var dy = MathX.Abs(localPoint.y - boxCenter.y);
+      var dz = MathX.Abs(localPoint.z - boxCenter.z);
+      return dx <= halfSize.x + margin && dy <= halfSize.y + margin && dz <= halfSize.z + margin;
     }
 
     private bool _isActive = true;

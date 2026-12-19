@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using BepInEx.Configuration;
 using ValheimVehicles.Helpers;
 using ValheimVehicles.Integrations;
@@ -8,6 +9,7 @@ using ValheimVehicles.SharedScripts.PowerSystem.Compute;
 using Zolantris.Shared;
 namespace ValheimVehicles.BepInExConfig;
 
+  [ExcludeFromCodeCoverage]
 public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
 {
   // connectivity / range
@@ -20,6 +22,7 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
 
   // plates/conduits
   public static ConfigEntry<bool> PowerPlate_ShowStatus = null!;
+  public static ConfigEntry<bool> PowerPlate_IgnoreGodModeForEitrDrain = null!;
   public static ConfigEntry<float> PowerPlate_TransferRate = null!;
   public static ConfigEntry<float> PowerPlate_EitrDrainCostPerSecond = null!;
   public static ConfigEntry<float> PowerPlate_EnergyGainPerSecond = null!;
@@ -46,6 +49,23 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
   // vehicles
   public static ConfigEntry<bool> LandVehicle_DoNotRequirePower { get; set; }
   public static ConfigEntry<float> LandVehicle_PowerDrain = null!;
+  public static ConfigEntry<float> LandVehicle_InternalEitrCapacity = null!;
+  public static ConfigEntry<float> LandVehicle_EitrCostPerMeter = null!;
+  public static ConfigEntry<float> LandVehicle_TurnInPlaceEitrPerDegree = null!;
+  public static ConfigEntry<float> LandVehicle_InternalChargeRatePerSecond = null!;
+
+  public static LandVehiclePowerConfig GetLandVehiclePowerConfig()
+  {
+    return new LandVehiclePowerConfig
+    {
+      RequirePower = !(LandVehicle_DoNotRequirePower?.Value ?? false),
+      InternalEitrCapacity = LandVehicle_InternalEitrCapacity?.Value ?? LandVehiclePowerConfig.Default.InternalEitrCapacity,
+      EitrCostPerMeter = LandVehicle_EitrCostPerMeter?.Value ?? LandVehiclePowerConfig.Default.EitrCostPerMeter,
+      TurnInPlaceEitrPerDegree = LandVehicle_TurnInPlaceEitrPerDegree?.Value ?? LandVehiclePowerConfig.Default.TurnInPlaceEitrPerDegree,
+      InternalChargeRatePerSecond = LandVehicle_InternalChargeRatePerSecond?.Value ?? LandVehiclePowerConfig.Default.InternalChargeRatePerSecond,
+      InputDeadzone = LandVehiclePowerConfig.Default.InputDeadzone
+    };
+  }
 
 
   public static void UpdatePowerConduits()
@@ -59,6 +79,11 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
   {
     PowerSystemComputeData.PowerRangeDefault = PowerMechanismRange.Value;
     PowerSystemComputeData.PowerRangePylonDefault = PowerPylonRange.Value;
+
+    foreach (var pylon in PowerSystemRegistry._pylons)
+    {
+      pylon.ConnectionRange = PowerPylonRange.Value;
+    }
   }
 
   public void UpdatePowerSources()
@@ -205,6 +230,34 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
         true, false,
         new AcceptableValueRange<float>(0f, 100f)));
 
+    LandVehicle_InternalEitrCapacity = config.BindUnique(SectionKey,
+      nameof(LandVehicle_InternalEitrCapacity), 100f,
+      ConfigHelpers.CreateConfigDescription(
+        "Internal Eitr buffer capacity built into every LandVehicle (onboard PowerStorage pieces add optional extra capacity).",
+        true, false,
+        new AcceptableValueRange<float>(0f, 10000f)));
+
+    LandVehicle_EitrCostPerMeter = config.BindUnique(SectionKey,
+      nameof(LandVehicle_EitrCostPerMeter), 0.05f,
+      ConfigHelpers.CreateConfigDescription(
+        "Eitr consumed per meter driven by a LandVehicle while applying movement input (coasting/idle costs 0).",
+        true, false,
+        new AcceptableValueRange<float>(0f, 10f)));
+
+    LandVehicle_TurnInPlaceEitrPerDegree = config.BindUnique(SectionKey,
+      nameof(LandVehicle_TurnInPlaceEitrPerDegree), 0.002f,
+      ConfigHelpers.CreateConfigDescription(
+        "Eitr consumed per degree rotated while turning a LandVehicle in place.",
+        true, false,
+        new AcceptableValueRange<float>(0f, 1f)));
+
+    LandVehicle_InternalChargeRatePerSecond = config.BindUnique(SectionKey,
+      nameof(LandVehicle_InternalChargeRatePerSecond), 25f,
+      ConfigHelpers.CreateConfigDescription(
+        "Maximum Eitr per second transferred from onboard PowerSource generators into a LandVehicle's internal Eitr buffer.",
+        true, false,
+        new AcceptableValueRange<float>(0f, 500f)));
+
     SwivelPowerDrain = config.BindUnique(SectionKey,
       "SwivelPowerDrain", 1f,
       ConfigHelpers.CreateConfigDescription(
@@ -215,6 +268,10 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
     Mechanism_Switch_DefaultAction = config.BindUnique(SectionKey,
       "Mechanism_Switch_DefaultAction", MechanismAction.CommandsHud,
       ConfigHelpers.CreateConfigDescription("Default action of the mechanism switch. This will be overridden by UpdateIntendedAction if a closer matching action is detected nearby."));
+
+    PowerPlate_IgnoreGodModeForEitrDrain = config.BindUnique(SectionKey,
+      "PowerPlate_IgnoreGodModeForEitrDrain", false,
+      ConfigHelpers.CreateConfigDescription("If enabled, Eitr Drain Plates will still drain Eitr from players even while God Mode is active."));
 
     PowerMechanismRange.SettingChanged += (sender, args) => UpdatePowerRanges();
     PowerPylonRange.SettingChanged += (sender, args) => UpdatePowerRanges();

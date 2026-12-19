@@ -4,6 +4,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
@@ -17,9 +18,13 @@ using Logger = HarmonyLib.Tools.Logger;
 
 namespace ValheimVehicles.Integrations;
 
+[ExcludeFromCodeCoverage]
 public partial class PowerNetworkControllerIntegration : PowerNetworkController
 {
   private readonly List<string> _networksToRemove = new();
+  private readonly List<PowerSimulationData> _simulatedNetworks = new();
+  private readonly List<PowerTransferVisualEvent> _transferVisualEvents = new();
+  private readonly List<PowerTransferVisualEvent> _crossNetworkVisualEvents = new();
   public static bool CanRunClientOnDedicated = false;
 
   public float lastUpdate = 0f;
@@ -167,6 +172,9 @@ public partial class PowerNetworkControllerIntegration : PowerNetworkController
   {
     if (!isActiveAndEnabled || !ZNet.instance || !ZoneSystem.instance || !ZNet.instance.IsServer()) return;
 
+    _simulatedNetworks.Clear();
+    _transferVisualEvents.Clear();
+
     foreach (var pair in PowerSystemClusterManager.Networks)
     {
       var nodes = pair.Value;
@@ -193,7 +201,9 @@ public partial class PowerNetworkControllerIntegration : PowerNetworkController
       {
         simData.NetworkId = networkId;
         simData.DeltaTime = lastDeltaTime;
-        PowerSystemSimulator.Simulate(simData);
+        PowerSystemSimulator.Simulate(simData, _transferVisualEvents);
+        RecordNetworkDemandHistory(networkId, simData, Time.time);
+        _simulatedNetworks.Add(simData);
         var zdoidNodes = nodes.Select(x => x.m_uid).ToList();
         PowerSystemRPC.Request_PowerZDOsChangedToNearbyPlayers(networkId, zdoidNodes, simData);
       }
@@ -203,12 +213,93 @@ public partial class PowerNetworkControllerIntegration : PowerNetworkController
       }
     }
 
+    if (_simulatedNetworks.Count >= 2)
+    {
+      PowerCrossNetworkTransferSimulator.SimulateTransfers(_simulatedNetworks, _crossNetworkVisualEvents);
+      if (_crossNetworkVisualEvents.Count > 0)
+      {
+        for (var i = 0; i < _crossNetworkVisualEvents.Count; i++)
+        {
+          _transferVisualEvents.Add(_crossNetworkVisualEvents[i]);
+        }
+      }
+    }
+
+    if (_transferVisualEvents.Count > 0)
+    {
+      PowerSystemRPC.Broadcast_PowerTransferVisuals(_transferVisualEvents);
+    }
+
     foreach (var key in _networksToRemove)
     {
       powerNodeNetworks.Remove(key);
+      PowerNetworkDemandHistoryStore.RemoveNetwork(key);
     }
 
     _networksToRemove.Clear();
+  }
+
+  private static void RecordNetworkDemandHistory(string networkId, PowerSimulationData simData, float nowSeconds)
+  {
+    var dt = simData.DeltaTime > 0f ? simData.DeltaTime : 1f;
+    var totalSupply = 0f;
+    for (var i = 0; i < simData.Storages.Count; i++)
+    {
+      totalSupply += simData.Storages[i].Energy;
+    }
+
+    var consumerDemand = 0f;
+    for (var i = 0; i < simData.Consumers.Count; i++)
+    {
+      consumerDemand += simData.Consumers[i].GetRequestedEnergy(dt);
+    }
+    if (consumerDemand > 0.001f)
+    {
+      PowerNetworkDemandHistoryStore.Record(
+        networkId,
+        nowSeconds,
+        PowerDemandEventKind.ConsumerDemand,
+        consumerDemand,
+        totalSupply,
+        totalSupply >= consumerDemand);
+    }
+
+    var chargeDemand = 0f;
+    var drainSupply = 0f;
+    for (var i = 0; i < simData.Conduits.Count; i++)
+    {
+      var c = simData.Conduits[i];
+      if (c.Mode == PowerConduitMode.Charge)
+      {
+        chargeDemand += c.EstimateTotalDemand(dt);
+      }
+      else
+      {
+        drainSupply += c.EstimateTotalSupply(dt);
+      }
+    }
+
+    if (chargeDemand > 0.001f)
+    {
+      PowerNetworkDemandHistoryStore.Record(
+        networkId,
+        nowSeconds,
+        PowerDemandEventKind.ConduitCharge,
+        chargeDemand,
+        totalSupply,
+        totalSupply >= chargeDemand);
+    }
+
+    if (drainSupply > 0.001f)
+    {
+      PowerNetworkDemandHistoryStore.Record(
+        networkId,
+        nowSeconds,
+        PowerDemandEventKind.ConduitDrain,
+        0f,
+        drainSupply,
+        true);
+    }
   }
 
 

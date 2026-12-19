@@ -16,6 +16,7 @@
   using ValheimVehicles.ConsoleCommands;
   using ValheimVehicles.Constants;
   using ValheimVehicles.Controllers;
+  using ValheimVehicles.Integrations.RailSystem;
   using ValheimVehicles.SharedScripts;
   using ValheimVehicles.SharedScripts.Helpers;
   using ValheimVehicles.SharedScripts.UI;
@@ -525,6 +526,12 @@
       }
       manager.VehicleConfigSync.Config.ApplyFrom(_tempVehicleConfig);
       manager.VehicleConfigSync.Save(manager.m_nview.GetZDO(), [VehicleCustomConfig.Key_TreadDistance, VehicleCustomConfig.Key_CustomFloatationHeight, VehicleCustomConfig.Key_VehicleName]);
+
+      var railDriver = manager.GetComponent<RailCarMovementDriver>();
+      if (railDriver != null)
+      {
+        railDriver.SyncVehicleNameToRailNetwork(manager.VehicleName);
+      }
 
       if (manager.LandMovementController)
       {

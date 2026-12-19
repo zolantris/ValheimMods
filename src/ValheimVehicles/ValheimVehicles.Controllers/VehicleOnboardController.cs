@@ -397,6 +397,25 @@
       var itemNetView = collider.GetComponentInParent<ZNetView>();
       if (itemNetView == null) return;
       if (PiecesController == null || PiecesController.m_tempPieces.Contains(itemNetView)) return;
+
+      var itemDrop = itemNetView.GetComponent<ItemDrop>();
+      var rb = itemNetView.GetComponent<Rigidbody>();
+      var hasStaticWorldComponent =
+        itemNetView.GetComponent<Pickable>() != null ||
+        itemNetView.GetComponent<Plant>() != null ||
+        itemNetView.GetComponent<Destructible>() != null ||
+        itemNetView.GetComponent<MineRock>() != null ||
+        itemNetView.GetComponent<MineRock5>() != null ||
+        itemNetView.GetComponent<TreeBase>() != null;
+
+      if (!global::ValheimVehicles.Services.VehiclePiecesCore.CanAttachOnboardItem(
+            itemDrop != null,
+            rb != null && !rb.isKinematic,
+            hasStaticWorldComponent))
+      {
+        return;
+      }
+
       PiecesController.AddTemporaryPiece(itemNetView, true);
     }
 
