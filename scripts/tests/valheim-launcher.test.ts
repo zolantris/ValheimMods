@@ -89,7 +89,13 @@ describe("launcher argument validation", () => {
 
   it("parses the no-launch switch", () => {
     assert.equal(
-      parseLauncherArgs(["launch", "clientDedicated", "-NoLaunch"]).noLaunch,
+      parseLauncherArgs([
+        "launch",
+        "clientDedicated",
+        "-World",
+        "TestWorld",
+        "-NoLaunch",
+      ]).noLaunch,
       true,
     );
   });
