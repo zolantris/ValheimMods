@@ -255,6 +255,10 @@
         return true;
       }
 
+      // If the parent vehicle is not loaded here, check if this piece ZDO is stranded far from its parent ZDO
+      // and immediately relocate it to the parent's sector so ZNetScene unloads the hovering piece cleanly.
+      VehiclePiecesController.TryResyncStrandedLoadedPiece(id, netView, zdo);
+
       VehiclePiecesController.AddInactivePiece(id, netView, null);
 
       return false;

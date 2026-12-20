@@ -2447,6 +2447,15 @@ public class RailUIPanel : MonoBehaviour
       RailSystemRPC.RequestControl(car.CarId, RailControlAction.Stop);
       SetStatus("Stop requested.");
     }));
+    if (RailUIPanelLogic.CanResumeStoppedRoute(car))
+    {
+      var resumeLabel = RailUIPanelLogic.FormatResumeRouteLabel(car, graph);
+      RegisterFocusable(CreateButton(ctrlRow, resumeLabel, () =>
+      {
+        RailSystemRPC.RequestControl(car.CarId, RailControlAction.Resume);
+        SetStatus("Resume route requested.");
+      }));
+    }
     RegisterFocusable(CreateButton(ctrlRow, "Continue / Next Station", () =>
     {
       RailSystemRPC.RequestControl(car.CarId, RailControlAction.ContinueNext);
@@ -2475,23 +2484,29 @@ public class RailUIPanel : MonoBehaviour
       GUIManager.Instance.ValheimOrange);
     var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
     var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
-    var reachable = graph.GetReachableStations(car.CurrentStationId);
+    var currentTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+    var destinationOptions = RailUIPanelLogic.BuildVehicleDestinationOptions(
+      controller.Simulation,
+      car,
+      currentTicks,
+      speed,
+      dwell);
 
     var anyRoute = false;
-    foreach (var targetId in reachable)
+    for (var i = 0; i < destinationOptions.Count; i++)
     {
-      if (!controller.Simulation.CanCarAccessStation(car, targetId)) continue;
-      if (!graph.TryGetStation(targetId, out var target) || target == null) continue;
-      var itinerary = graph.FindShortestTimeItinerary(car.CurrentStationId, targetId, speed, dwell);
-      if (!itinerary.IsValid) continue;
-
+      var opt = destinationOptions[i];
       anyRoute = true;
       var row = CreateRow(_contentRoot);
-      CreateLabel(row,
-        $"{target.Name} ({itinerary.Legs.Count} hop, {itinerary.TotalDistance:F0}m, ~{itinerary.TotalEstimatedSeconds:F0}s)",
-        13);
-      var destId = targetId;
-      var destName = target.Name;
+      CreateLabel(row, opt.SummaryLabel, 13);
+      if (!opt.CanDispatch)
+      {
+        CreateLabel(row, "Docked", 13, TextAnchor.MiddleRight, new Color(0.65f, 0.9f, 0.7f, 1f));
+        continue;
+      }
+
+      var destId = opt.StationId;
+      var destName = opt.StationName;
       RegisterFocusable(CreateButton(row, "Local", () =>
       {
         if (ZNet.instance != null && ZNet.instance.IsServer())

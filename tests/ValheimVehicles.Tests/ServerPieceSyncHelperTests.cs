@@ -209,6 +209,65 @@ public class ServerPieceSyncHelperTests
   }
 
   [Test]
+  public void EvaluateLoadedPieceResync_SkipsWhenParentLoadedOrTargetNonFiniteOrSmallDelta()
+  {
+    var parentLoaded = ServerPieceSyncHelper.EvaluateLoadedPieceResync(
+      Vector3.zero,
+      new Vector3(500f, 0f, 0f),
+      sectorChanged: true,
+      isParentLoaded: true,
+      isPieceOwnedByLocal: true,
+      isAuthoritativeMultiplayerServer: false);
+    Assert.That(parentLoaded.ShouldUpdatePosition, Is.False);
+
+    var nanTarget = ServerPieceSyncHelper.EvaluateLoadedPieceResync(
+      Vector3.zero,
+      new Vector3(float.NaN, 0f, 0f),
+      sectorChanged: true,
+      isParentLoaded: false,
+      isPieceOwnedByLocal: true,
+      isAuthoritativeMultiplayerServer: false);
+    Assert.That(nanTarget.ShouldUpdatePosition, Is.False);
+
+    var smallDeltaSameSector = ServerPieceSyncHelper.EvaluateLoadedPieceResync(
+      Vector3.zero,
+      new Vector3(20f, 0f, 0f),
+      sectorChanged: false,
+      isParentLoaded: false,
+      isPieceOwnedByLocal: true,
+      isAuthoritativeMultiplayerServer: false);
+    Assert.That(smallDeltaSameSector.ShouldUpdatePosition, Is.False);
+  }
+
+  [Test]
+  public void EvaluateLoadedPieceResync_RelocatesStrandedPieceOnBigDeltaOrSectorMismatch()
+  {
+    // Client standing at Station 1 with unparented piece while RailVehicle ZDO is at Station 2.
+    var clientRemoteOwned = ServerPieceSyncHelper.EvaluateLoadedPieceResync(
+      Vector3.zero,
+      new Vector3(500f, 0f, 0f),
+      sectorChanged: true,
+      isParentLoaded: false,
+      isPieceOwnedByLocal: false,
+      isAuthoritativeMultiplayerServer: false);
+    Assert.That(clientRemoteOwned.ShouldUpdatePosition, Is.True);
+    Assert.That(clientRemoteOwned.ShouldClaimOwner, Is.True);
+    Assert.That(clientRemoteOwned.ShouldForceSend, Is.False);
+
+    // Same sector but > 32m delta while parent is unloaded; local already owns piece on dedicated server.
+    var serverLocalOwned = ServerPieceSyncHelper.EvaluateLoadedPieceResync(
+      Vector3.zero,
+      new Vector3(40f, 0f, 0f),
+      sectorChanged: false,
+      isParentLoaded: false,
+      isPieceOwnedByLocal: true,
+      isAuthoritativeMultiplayerServer: true);
+    Assert.That(serverLocalOwned.ShouldUpdatePosition, Is.True);
+    Assert.That(serverLocalOwned.ShouldClaimOwner, Is.False);
+    Assert.That(serverLocalOwned.ShouldForceSend, Is.True);
+  }
+
+  [Test]
   public void GetSweepDelaySeconds_IsNeverMinutesLong_Regression()
   {
     Assert.That(ServerPieceSyncHelper.GetSweepDelaySeconds(10, 1f), Is.EqualTo(0.99f).Within(1e-4f));

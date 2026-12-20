@@ -214,6 +214,8 @@
 
     private Transform? _piecesContainerTransform;
     private static CoroutineHandle? _serverUpdatePiecesCoroutine;
+    private static CoroutineHandle? _pendingPieceResyncCoroutine;
+    private const float PendingPieceResyncIntervalSeconds = 2f;
 
     // only one is allowed
     internal SteeringWheelComponent? _steeringWheelPiece;
@@ -1707,6 +1709,158 @@
       _serverUpdatePiecesCoroutine?.Stop();
       _serverUpdatePiecesCoroutine = new CoroutineHandle(ZNetScene.instance);
       _serverUpdatePiecesCoroutine.Start(UpdatePiecesInEachSectorWorker());
+    }
+
+    /// <summary>
+    /// Starts a lightweight watcher on all peers (clients and servers) that evaluates loaded unparented
+    /// vehicle pieces in <see cref="m_pendingPieces"/> and relocates any stranded piece ZDO back to its
+    /// parent vehicle's ZDO position when the parent is not loaded here and the delta is large.
+    /// </summary>
+    public static void StartPendingPieceResyncWatcher()
+    {
+      if (ZNet.instance == null || ZNetScene.instance == null) return;
+
+      _pendingPieceResyncCoroutine?.Stop();
+      _pendingPieceResyncCoroutine = new CoroutineHandle(ZNetScene.instance);
+      _pendingPieceResyncCoroutine.Start(PendingPieceResyncWatcherWorker());
+    }
+
+    /// <summary>
+    /// Evaluates a loaded, unparented vehicle piece ZNetView and relocates its ZDO to the parent vehicle's
+    /// ZDO position if the parent vehicle is not loaded here and the piece has a large position/sector delta.
+    /// Returns true if the piece ZDO was relocated.
+    /// </summary>
+    public static bool TryResyncStrandedLoadedPiece(int vehiclePersistentId, ZNetView? netView, ZDO? zdo, ZDO? parentZdoOverride = null)
+    {
+      if (vehiclePersistentId == 0 || netView == null || zdo == null || !zdo.IsValid()) return false;
+      if (ZDOMan.instance == null || ZdoWatchController.Instance == null) return false;
+      if (!IsPieceOfVehicle(zdo, vehiclePersistentId)) return false;
+
+      var isParentLoaded = ActiveInstances.TryGetValue(vehiclePersistentId, out var active) &&
+                           active != null &&
+                           active.isActiveAndEnabled &&
+                           !active.IsInvalid();
+      if (isParentLoaded) return false;
+
+      var parentZdo = parentZdoOverride ?? ZdoWatchController.Instance.GetZdo(vehiclePersistentId);
+      if (parentZdo == null || !parentZdo.IsValid()) return false;
+
+      var currentPiecePos = zdo.GetPosition();
+      var mbLocalPos = CanUseActualPiecePosition
+        ? zdo.GetVec3(VehicleZdoVars.MBPositionHash, Vector3.zero)
+        : Vector3.zero;
+      var targetPos = ServerPieceSyncHelper.ResolvePieceTargetPosition(parentZdo.GetPosition(), mbLocalPos, CanUseActualPiecePosition);
+      var sectorChanged = ZoneSystem.GetZone(currentPiecePos) != ZoneSystem.GetZone(targetPos);
+      var isMultiplayerServer = ZNet.instance != null && ZNet.instance.IsServer() && !ZNet.IsSinglePlayer;
+
+      var decision = ServerPieceSyncHelper.EvaluateLoadedPieceResync(
+        currentPiecePos,
+        targetPos,
+        sectorChanged,
+        isParentLoaded: false,
+        isPieceOwnedByLocal: zdo.IsOwner(),
+        isAuthoritativeMultiplayerServer: isMultiplayerServer);
+
+      if (!decision.ShouldUpdatePosition) return false;
+
+      if (decision.ShouldClaimOwner)
+      {
+        zdo.SetOwner(ZDOMan.GetSessionID());
+      }
+
+      zdo.SetPosition(targetPos);
+
+      if (decision.ShouldForceSend)
+      {
+        ZDOMan.instance.ForceSendZDO(zdo.m_uid);
+      }
+
+      return true;
+    }
+
+    private static IEnumerator PendingPieceResyncWatcherWorker()
+    {
+      var wait = new WaitForSeconds(PendingPieceResyncIntervalSeconds);
+      var vehicleIds = new List<int>();
+      var stopWatch = new Stopwatch();
+
+      while (ZNet.instance != null && ZNetScene.instance != null)
+      {
+        yield return wait;
+
+        if (m_pendingPieces.Count == 0 || ZDOMan.instance == null || ZdoWatchController.Instance == null)
+          continue;
+
+        vehicleIds.Clear();
+        foreach (var vehicleId in m_pendingPieces.Keys)
+        {
+          vehicleIds.Add(vehicleId);
+        }
+
+        stopWatch.Restart();
+        for (var v = 0; v < vehicleIds.Count; v++)
+        {
+          var vehicleId = vehicleIds[v];
+          if (!m_pendingPieces.TryGetValue(vehicleId, out var pendingList) || pendingList == null)
+            continue;
+
+          if (ActiveInstances.TryGetValue(vehicleId, out var active) &&
+              active != null &&
+              active.isActiveAndEnabled &&
+              !active.IsInvalid())
+            continue;
+
+          // Prune destroyed ZNetViews from the pending list.
+          for (var i = pendingList.Count - 1; i >= 0; i--)
+          {
+            var nv = pendingList[i];
+            if (nv == null || !nv.IsValid())
+            {
+              pendingList.RemoveAt(i);
+            }
+          }
+
+          if (pendingList.Count == 0)
+          {
+            m_pendingPieces.Remove(vehicleId);
+            continue;
+          }
+
+          var parentZdo = ZdoWatchController.Instance.GetZdo(vehicleId);
+          if (parentZdo == null || !parentZdo.IsValid())
+            continue;
+
+          for (var i = pendingList.Count - 1; i >= 0; i--)
+          {
+            if (stopWatch.ElapsedMilliseconds > 5)
+            {
+              yield return null;
+              stopWatch.Restart();
+              if (ZDOMan.instance == null || ZdoWatchController.Instance == null)
+                yield break;
+              parentZdo = ZdoWatchController.Instance.GetZdo(vehicleId);
+              if (parentZdo == null || !parentZdo.IsValid())
+                break;
+              if (!m_pendingPieces.TryGetValue(vehicleId, out pendingList) || pendingList == null)
+                break;
+              if (i >= pendingList.Count)
+                i = pendingList.Count - 1;
+              if (i < 0)
+                break;
+            }
+
+            var nv = pendingList[i];
+            if (nv == null || !nv.IsValid())
+            {
+              pendingList.RemoveAt(i);
+              continue;
+            }
+
+            var zdo = nv.GetZDO();
+            TryResyncStrandedLoadedPiece(vehicleId, nv, zdo, parentZdo);
+          }
+        }
+      }
     }
 
     private void StartClientServerUpdaters()

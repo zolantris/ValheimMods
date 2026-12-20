@@ -66,15 +66,49 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       long startTicks,
       bool isAutoDispatch)
     {
+      StartLegAtProgress(car, lineId, direction, lineLength, 0f, speed, startTicks, isAutoDispatch);
+    }
+
+    public static void StartLegAtProgress(
+      RailCarState car,
+      string lineId,
+      RailTravelDirection direction,
+      float lineLength,
+      float startProgressDistance,
+      float speed,
+      long startTicks,
+      bool isAutoDispatch)
+    {
       if (car == null) return;
+      var clampedLength = Mathf.Max(0f, lineLength);
       car.ActiveLineId = lineId ?? string.Empty;
       car.Direction = direction;
-      car.LineLength = Mathf.Max(0f, lineLength);
+      car.LineLength = clampedLength;
       car.Speed = Mathf.Max(0.1f, speed);
-      car.StopProgressDistance = 0f;
+      car.StopProgressDistance = Mathf.Clamp(startProgressDistance, 0f, clampedLength);
       car.DepartureTicks = startTicks;
       car.IsAutoDispatch = isAutoDispatch;
       car.Status = RailCarStatus.Moving;
+    }
+
+    /// <summary>
+    /// Returns true when the car is positioned mid-way along an active rail line (strictly between
+    /// its departure and arrival endpoints) and outputs its current progress distance along the active line.
+    /// </summary>
+    public static bool IsMidLine(RailCarState? car, long currentTicks, out float progressDistance)
+    {
+      progressDistance = 0f;
+      if (car == null || car.Status == RailCarStatus.Docked) return false;
+      if (string.IsNullOrEmpty(car.ActiveLineId)) return false;
+
+      var lineLength = Mathf.Max(0f, car.LineLength);
+      if (lineLength <= 0.02f) return false;
+
+      var dist = ComputeProgressDistance(car, currentTicks, out _);
+      if (dist <= 0.01f || dist >= lineLength - 0.01f) return false;
+
+      progressDistance = dist;
+      return true;
     }
 
     /// <summary>

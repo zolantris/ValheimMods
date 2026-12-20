@@ -974,30 +974,43 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
-      if (car.Status != RailCarStatus.Moving &&
-          string.Equals(originStationId, targetStationId, StringComparison.Ordinal))
-      {
-        error = "Rail car is already at the destination station.";
-        return false;
-      }
-
       if (!CanCarAccessStation(car, targetStationId))
       {
         error = "Target station belongs to a different Rail Network. Subscribe this Rail Controller to that network first.";
         return false;
       }
 
-      itinerary = Graph.FindShortestTimeItinerary(originStationId, targetStationId, speed, dwellSeconds);
-      if (!itinerary.IsValid)
+      var isMidLine = RailMotionTimeline.IsMidLine(car, currentTicks, out _);
+      var firstLegStartProgress = 0f;
+      if (isMidLine)
       {
-        error = itinerary.FailureReason;
-        return false;
+        if (!TryBuildMidLineItinerary(car, targetStationId, currentTicks, speed, dwellSeconds, out itinerary, out firstLegStartProgress))
+        {
+          error = itinerary.FailureReason;
+          return false;
+        }
       }
-
-      if (itinerary.Legs.Count == 0)
+      else
       {
-        error = "Rail car is already at the destination station.";
-        return false;
+        if (car.Status != RailCarStatus.Moving &&
+            string.Equals(originStationId, targetStationId, StringComparison.Ordinal))
+        {
+          error = "Rail car is already at the destination station.";
+          return false;
+        }
+
+        itinerary = Graph.FindShortestTimeItinerary(originStationId, targetStationId, speed, dwellSeconds);
+        if (!itinerary.IsValid)
+        {
+          error = itinerary.FailureReason;
+          return false;
+        }
+
+        if (itinerary.Legs.Count == 0)
+        {
+          error = "Rail car is already at the destination station.";
+          return false;
+        }
       }
 
       // Rail cars are powered by the connected Rail Station power network (dedicated station power storage).
@@ -1025,8 +1038,10 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
+      var firstLeg = itinerary.Legs[0];
+      car.CurrentStationId = firstLeg.FromStationId;
       car.ItineraryStationIds.Clear();
-      car.ItineraryStationIds.Add(originStationId);
+      car.ItineraryStationIds.Add(firstLeg.FromStationId);
       for (var i = 0; i < itinerary.Legs.Count; i++)
       {
         car.ItineraryStationIds.Add(itinerary.Legs[i].ToStationId);
@@ -1035,10 +1050,17 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       car.CurrentLegIndex = 0;
       _dwellUntilTicks.Remove(carId);
 
-      var firstLeg = itinerary.Legs[0];
-      RailMotionTimeline.StartLeg(car, firstLeg.LineId, firstLeg.Direction, firstLeg.ArcLength, speed, currentTicks, isAutoDispatch);
-      car.ConsumedDistance = 0f;
-      _lastConsumedDistance[carId] = 0f;
+      RailMotionTimeline.StartLegAtProgress(
+        car,
+        firstLeg.LineId,
+        firstLeg.Direction,
+        firstLeg.ArcLength,
+        firstLegStartProgress,
+        speed,
+        currentTicks,
+        isAutoDispatch);
+      car.ConsumedDistance = firstLegStartProgress;
+      _lastConsumedDistance[carId] = firstLegStartProgress;
       if (!isAutoDispatch && car.Schedule != null && car.Schedule.Enabled)
       {
         car.Schedule.ManualOverridePaused = true;
@@ -1046,6 +1068,151 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
       IsDirty = true;
       error = string.Empty;
+      return true;
+    }
+
+    /// <summary>
+    /// Computes the shortest-time itinerary starting from a car's exact current mid-line spline progress,
+    /// choosing between continuing forward or reversing (if the active line is bi-directional) without
+    /// teleporting the car back to the departure station.
+    /// </summary>
+    public bool TryBuildMidLineItinerary(
+      RailCarState car,
+      string targetStationId,
+      long currentTicks,
+      float speed,
+      float dwellSeconds,
+      out RailItinerary itinerary,
+      out float startProgressDistance)
+    {
+      itinerary = RailItinerary.Invalid("No valid route from current mid-line position.");
+      startProgressDistance = 0f;
+
+      if (car == null || string.IsNullOrEmpty(targetStationId))
+        return false;
+
+      if (!RailMotionTimeline.IsMidLine(car, currentTicks, out var currentProgress))
+        return false;
+
+      if (!Graph.TryGetLine(car.ActiveLineId, out var activeLine) || activeLine == null)
+        return false;
+
+      var lineLength = car.LineLength > 0.01f ? car.LineLength : activeLine.CachedArcLength;
+      var clampedProgress = Mathf.Clamp(currentProgress, 0f, lineLength);
+      var effectiveSpeed = Mathf.Max(0.1f, speed);
+      var clampedDwell = Mathf.Max(0f, dwellSeconds);
+
+      var legFromId = car.Direction == RailTravelDirection.Forward ? activeLine.StationAId : activeLine.StationBId;
+      var legToId = car.Direction == RailTravelDirection.Forward ? activeLine.StationBId : activeLine.StationAId;
+
+      RailItinerary? forwardCandidate = null;
+      var forwardStart = clampedProgress;
+      if (TryBuildMidLineCandidate(
+            activeLine,
+            legFromId,
+            legToId,
+            car.Direction,
+            lineLength,
+            forwardStart,
+            targetStationId,
+            effectiveSpeed,
+            clampedDwell,
+            out var fwdItin))
+      {
+        forwardCandidate = fwdItin;
+      }
+
+      RailItinerary? reverseCandidate = null;
+      var reverseStart = Mathf.Max(0f, lineLength - clampedProgress);
+      var reverseDir = car.Direction == RailTravelDirection.Forward
+        ? RailTravelDirection.Reverse
+        : RailTravelDirection.Forward;
+      if (activeLine.CanTraverse(legToId, legFromId) &&
+          TryBuildMidLineCandidate(
+            activeLine,
+            legToId,
+            legFromId,
+            reverseDir,
+            lineLength,
+            reverseStart,
+            targetStationId,
+            effectiveSpeed,
+            clampedDwell,
+            out var revItin))
+      {
+        reverseCandidate = revItin;
+      }
+
+      if (forwardCandidate == null && reverseCandidate == null)
+        return false;
+
+      if (forwardCandidate != null &&
+          (reverseCandidate == null || forwardCandidate.TotalEstimatedSeconds <= reverseCandidate.TotalEstimatedSeconds))
+      {
+        itinerary = forwardCandidate;
+        startProgressDistance = forwardStart;
+        return true;
+      }
+
+      itinerary = reverseCandidate!;
+      startProgressDistance = reverseStart;
+      return true;
+    }
+
+    private bool TryBuildMidLineCandidate(
+      RailLineData activeLine,
+      string legFromId,
+      string legToId,
+      RailTravelDirection legDirection,
+      float lineLength,
+      float startProgress,
+      string targetStationId,
+      float effectiveSpeed,
+      float clampedDwell,
+      out RailItinerary candidate)
+    {
+      candidate = RailItinerary.Invalid("No route.");
+      var remainingFirstLeg = Mathf.Max(0f, lineLength - startProgress);
+      var firstLegSeconds = remainingFirstLeg / effectiveSpeed;
+
+      var firstLeg = new RailRouteLeg
+      {
+        LineId = activeLine.LineId,
+        FromStationId = legFromId,
+        ToStationId = legToId,
+        Direction = legDirection,
+        ArcLength = lineLength,
+        EstimatedSeconds = firstLegSeconds
+      };
+
+      if (string.Equals(legToId, targetStationId, StringComparison.Ordinal))
+      {
+        candidate = new RailItinerary
+        {
+          IsValid = true,
+          TotalDistance = remainingFirstLeg,
+          TotalEstimatedSeconds = firstLegSeconds
+        };
+        candidate.Legs.Add(firstLeg);
+        return true;
+      }
+
+      var rest = Graph.FindShortestTimeItinerary(legToId, targetStationId, effectiveSpeed, clampedDwell);
+      if (!rest.IsValid || rest.Legs.Count == 0)
+        return false;
+
+      candidate = new RailItinerary
+      {
+        IsValid = true,
+        TotalDistance = remainingFirstLeg + rest.TotalDistance,
+        TotalEstimatedSeconds = firstLegSeconds + clampedDwell + rest.TotalEstimatedSeconds
+      };
+      candidate.Legs.Add(firstLeg);
+      for (var i = 0; i < rest.Legs.Count; i++)
+      {
+        candidate.Legs.Add(rest.Legs[i]);
+      }
+
       return true;
     }
 

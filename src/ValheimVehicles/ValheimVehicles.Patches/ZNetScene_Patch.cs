@@ -35,6 +35,7 @@
     private static void InjectGlobalVehicleSyncRoutine()
     {
       VehiclePiecesController.StartServerUpdaters();
+      VehiclePiecesController.StartPendingPieceResyncWatcher();
     }
 
 

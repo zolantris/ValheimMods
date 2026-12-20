@@ -5,6 +5,41 @@ using UnityEngine;
 
 namespace ValheimVehicles.SharedScripts.RailSystem
 {
+  public readonly struct RailVehicleDestinationOption
+  {
+    public readonly string StationId;
+    public readonly string StationName;
+    public readonly bool IsCurrentDockedStation;
+    public readonly bool IsReturnMidLine;
+    public readonly bool CanDispatch;
+    public readonly int HopCount;
+    public readonly float DistanceMeters;
+    public readonly float EstimatedSeconds;
+    public readonly string SummaryLabel;
+
+    public RailVehicleDestinationOption(
+      string stationId,
+      string stationName,
+      bool isCurrentDockedStation,
+      bool isReturnMidLine,
+      bool canDispatch,
+      int hopCount,
+      float distanceMeters,
+      float estimatedSeconds,
+      string summaryLabel)
+    {
+      StationId = stationId;
+      StationName = stationName;
+      IsCurrentDockedStation = isCurrentDockedStation;
+      IsReturnMidLine = isReturnMidLine;
+      CanDispatch = canDispatch;
+      HopCount = hopCount;
+      DistanceMeters = distanceMeters;
+      EstimatedSeconds = estimatedSeconds;
+      SummaryLabel = summaryLabel;
+    }
+  }
+
   public enum RailUIRefreshAction
   {
     None,
@@ -816,6 +851,141 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       reason = string.Empty;
       return true;
+    }
+
+    public static bool CanResumeStoppedRoute(RailCarState? car)
+    {
+      if (car == null) return false;
+      if (car.Status != RailCarStatus.Stopped && car.Status != RailCarStatus.OutOfFuel) return false;
+      return !string.IsNullOrEmpty(car.ActiveLineId);
+    }
+
+    public static string FormatResumeRouteLabel(RailCarState? car, RailNetworkGraph? graph)
+    {
+      if (car == null) return "Resume Route";
+      var destId = RailMotionTimeline.GetDestinationStationId(car);
+      if (!string.IsNullOrEmpty(destId) && graph != null && graph.TryGetStation(destId, out var dest) && dest != null)
+      {
+        return $"Resume Route ({dest.Name})";
+      }
+
+      return "Resume Route";
+    }
+
+    /// <summary>
+    /// Builds all accessible destination station options for a rail vehicle, including its current station
+    /// (which acts as a return option when mid-line, or a status row when docked there).
+    /// </summary>
+    public static List<RailVehicleDestinationOption> BuildVehicleDestinationOptions(
+      RailNetworkSimulationCore? simulation,
+      RailCarState? car,
+      long currentTicks,
+      float speed,
+      float dwellSeconds)
+    {
+      var options = new List<RailVehicleDestinationOption>();
+      if (simulation == null || car == null || string.IsNullOrEmpty(car.CurrentStationId))
+        return options;
+
+      var graph = simulation.Graph;
+      var isMidLine = RailMotionTimeline.IsMidLine(car, currentTicks, out _);
+      var candidateIds = new List<string>();
+      var seen = new HashSet<string>(StringComparer.Ordinal);
+
+      if (seen.Add(car.CurrentStationId))
+      {
+        candidateIds.Add(car.CurrentStationId);
+      }
+
+      var reachable = graph.GetReachableStations(car.CurrentStationId);
+      foreach (var id in reachable)
+      {
+        if (seen.Add(id))
+        {
+          candidateIds.Add(id);
+        }
+      }
+
+      // If mid-line on a one-way or multi-branch line, also include stations reachable from the leg's destination endpoint.
+      if (isMidLine && graph.TryGetLine(car.ActiveLineId, out var activeLine) && activeLine != null)
+      {
+        var legToId = car.Direction == RailTravelDirection.Forward ? activeLine.StationBId : activeLine.StationAId;
+        if (!string.IsNullOrEmpty(legToId) && seen.Add(legToId))
+        {
+          candidateIds.Add(legToId);
+        }
+
+        foreach (var id in graph.GetReachableStations(legToId))
+        {
+          if (seen.Add(id))
+          {
+            candidateIds.Add(id);
+          }
+        }
+      }
+
+      for (var i = 0; i < candidateIds.Count; i++)
+      {
+        var targetId = candidateIds[i];
+        if (!simulation.CanCarAccessStation(car, targetId)) continue;
+        if (!graph.TryGetStation(targetId, out var target) || target == null) continue;
+
+        var isCurrentStation = string.Equals(car.CurrentStationId, targetId, StringComparison.Ordinal);
+
+        if (isMidLine)
+        {
+          if (!simulation.TryBuildMidLineItinerary(car, targetId, currentTicks, speed, dwellSeconds, out var midItin, out _))
+            continue;
+
+          var isReturn = isCurrentStation;
+          var label = isReturn
+            ? $"{target.Name} (Return, {midItin.TotalDistance:F0}m, ~{midItin.TotalEstimatedSeconds:F0}s)"
+            : $"{target.Name} ({midItin.Legs.Count} hop, {midItin.TotalDistance:F0}m, ~{midItin.TotalEstimatedSeconds:F0}s)";
+
+          options.Add(new RailVehicleDestinationOption(
+            targetId,
+            target.Name,
+            isCurrentDockedStation: false,
+            isReturnMidLine: isReturn,
+            canDispatch: true,
+            hopCount: midItin.Legs.Count,
+            distanceMeters: midItin.TotalDistance,
+            estimatedSeconds: midItin.TotalEstimatedSeconds,
+            summaryLabel: label));
+          continue;
+        }
+
+        if (isCurrentStation)
+        {
+          options.Add(new RailVehicleDestinationOption(
+            targetId,
+            target.Name,
+            isCurrentDockedStation: true,
+            isReturnMidLine: false,
+            canDispatch: false,
+            hopCount: 0,
+            distanceMeters: 0f,
+            estimatedSeconds: 0f,
+            summaryLabel: $"{target.Name} (Current Station)"));
+          continue;
+        }
+
+        var itinerary = graph.FindShortestTimeItinerary(car.CurrentStationId, targetId, speed, dwellSeconds);
+        if (!itinerary.IsValid) continue;
+
+        options.Add(new RailVehicleDestinationOption(
+          targetId,
+          target.Name,
+          isCurrentDockedStation: false,
+          isReturnMidLine: false,
+          canDispatch: true,
+          hopCount: itinerary.Legs.Count,
+          distanceMeters: itinerary.TotalDistance,
+          estimatedSeconds: itinerary.TotalEstimatedSeconds,
+          summaryLabel: $"{target.Name} ({itinerary.Legs.Count} hop, {itinerary.TotalDistance:F0}m, ~{itinerary.TotalEstimatedSeconds:F0}s)"));
+      }
+
+      return options;
     }
   }
 

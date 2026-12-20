@@ -37,6 +37,12 @@ public static class ServerPieceSyncHelper
   public const float OwnershipTakeoverDistanceSqr = 256f;
 
   /// <summary>
+  /// Squared distance (32m^2) at which an unparented loaded piece ZNetView whose parent vehicle
+  /// is not loaded in this area is considered stranded and relocated to its parent vehicle's ZDO position.
+  /// </summary>
+  public const float StrandedPieceResyncDistanceSqr = 1024f;
+
+  /// <summary>
   /// Server piece sync must run whenever this process is authoritative for the world,
   /// including singleplayer (e.g. autonomous RailVehicles moving while unloaded).
   /// </summary>
@@ -102,6 +108,33 @@ public static class ServerPieceSyncHelper
 
     // Client owns both the vehicle and the piece in the same sector within normal movement range; avoid ownership thrash.
     return PieceSyncDecision.None;
+  }
+
+  /// <summary>
+  /// Decides whether a loaded, unparented vehicle piece ZNetView (on client or server) is stranded far from
+  /// its parent vehicle ZDO and should immediately relocate its ZDO to the parent vehicle's position.
+  /// Only triggers on a big delta (different sector or &gt; 32m) while the parent vehicle is not loaded here,
+  /// preventing SetPosition spam when a vehicle is actively spawning in the same area.
+  /// </summary>
+  public static PieceSyncDecision EvaluateLoadedPieceResync(
+    Vector3 currentPiecePosition,
+    Vector3 targetPosition,
+    bool sectorChanged,
+    bool isParentLoaded,
+    bool isPieceOwnedByLocal,
+    bool isAuthoritativeMultiplayerServer)
+  {
+    if (isParentLoaded || !IsFinite(targetPosition))
+      return PieceSyncDecision.None;
+
+    var distanceSqr = (currentPiecePosition - targetPosition).sqrMagnitude;
+    if (!sectorChanged && distanceSqr <= StrandedPieceResyncDistanceSqr)
+      return PieceSyncDecision.None;
+
+    return new PieceSyncDecision(
+      shouldUpdatePosition: true,
+      shouldClaimOwner: !isPieceOwnedByLocal,
+      shouldForceSend: isAuthoritativeMultiplayerServer);
   }
 
   /// <summary>
