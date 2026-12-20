@@ -337,7 +337,7 @@ point of ship. This will encapsulate whole ship.
         <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_keel_4x2_left_iron.png" width="100"/>
         <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_keel_4x2_right_iron.png" width="100"/>
       </td>
-      <td>V4 Hull Floors. See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a>.</td>
+      <td>V4 Hull Keels. See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a>.</td>
     </tr>
     <tr>
       <td>Hull Rib Expander (Wood|Iron) (Left|Right) (v4)</td>
@@ -348,6 +348,18 @@ point of ship. This will encapsulate whole ship.
         <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_expander_right_iron.png" width="100"/>
       </td>
       <td>V4 Hull Expanders allow expanding the vehicle hull and perfectly seal with other hull V4 pieces</td>
+    </tr>
+    <tr>
+      <td>Hull Walls (2x1|2x2|4x4) (Wood|Iron) (v4)</td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_2x1_wood.png" width="100" alt="Hull Wall 2x1 Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_2x2_wood.png" width="100" alt="Hull Wall 2x2 Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_4x4_wood.png" width="100" alt="Hull Wall 4x4 Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_2x1_iron.png" width="100" alt="Hull Wall 2x1 Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_2x2_iron.png" width="100" alt="Hull Wall 2x2 Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_4x4_iron.png" width="100" alt="Hull Wall 4x4 Iron"/>
+      </td>
+      <td>V4 Hull Walls (2x1, 2x2, and 4x4 in Wood and Iron). See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a>.</td>
     </tr>
     <tr>
       <td>Rudder Basic</td>
