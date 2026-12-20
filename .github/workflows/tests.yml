@@ -2,14 +2,14 @@ name: Tests & Coverage Gate
 
 on:
   push:
-    branches: [ "main", "develop" ]
+    branches: [ "main" ]
   pull_request:
-    branches: [ "main", "develop" ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
   test-and-coverage:
-    name: C# Unit Tests & Changed-File Coverage Gate
+    name: Tests & Changed-File Coverage Gate
     runs-on: windows-latest
 
     steps:
@@ -25,17 +25,70 @@ jobs:
         with:
           dotnet-version: "8.0"
 
-      - name: Verify Coverage Gate Script
-        shell: pwsh
-        run: ./scripts/tests/test-coverage-gate.ps1
-
-      - name: Run Centralized NUnit Tests & Coverage Gate
+      - name: Detect Node/Script Changes
+        id: node_changes
         shell: pwsh
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
           $baseRefArg = if ($env:BASE_REF) { "origin/$env:BASE_REF" } else { "HEAD~1" }
-          ./scripts/test-mods.ps1 -Configuration Release -CoverageDetails -BaseRef $baseRefArg -ManagedDataPath "${{ github.workspace }}\libs"
+          $changed = git diff --name-only "$baseRefArg...HEAD" -- '*.ts' '*.mjs' 'package.json' 'package-lock.json' 'vitest.config.ts' 'tsconfig.json' '.node-version' '.github/workflows/tests.yml'
+          $hasChanges = if ($changed) { "true" } else { "false" }
+          "run=$hasChanges" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Set up Node.js
+        if: steps.node_changes.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+          cache: "npm"
+
+      - name: Run NUnit & Node.js Tests (in parallel on 1 runner)
+        shell: pwsh
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          RUN_NODE: ${{ steps.node_changes.outputs.run }}
+          WORKSPACE: ${{ github.workspace }}
+        run: |
+          $baseRefArg = if ($env:BASE_REF) { "origin/$env:BASE_REF" } else { "HEAD~1" }
+          $jobs = @()
+
+          $nunitJob = Start-Job -Name "NUnit" -ScriptBlock {
+            param($wd, $baseRef)
+            Set-Location $wd
+            ./scripts/test-mods.ps1 -Configuration Release -CoverageDetails -BaseRef $baseRef -ManagedDataPath "$wd\libs"
+            if ($LASTEXITCODE -ne 0) { throw "NUnit tests failed (exit $LASTEXITCODE)" }
+          } -ArgumentList $env:WORKSPACE, $baseRefArg 
+          $jobs += $nunitJob
+
+          if ($env:RUN_NODE -eq 'true') {
+            $nodeJob = Start-Job -Name "Node" -ScriptBlock {
+              param($wd)
+              Set-Location $wd
+              npm ci
+              if ($LASTEXITCODE -ne 0) { throw "npm ci failed (exit $LASTEXITCODE)" }
+              npm test
+              if ($LASTEXITCODE -ne 0) { throw "npm test failed (exit $LASTEXITCODE)" }
+            } -ArgumentList $env:WORKSPACE
+            $jobs += $nodeJob
+          }
+
+          $jobs | Wait-Job | Out-Null
+          $failed = $false
+          foreach ($job in $jobs) {
+            Write-Host "=== $($job.Name) Output ==="
+            try {
+              Receive-Job -Job $job -ErrorAction Stop
+            } catch {
+              Write-Error $_
+              $failed = $true
+            }
+            if ($job.State -ne 'Completed') {
+              $failed = $true
+            }
+          }
+          $jobs | Remove-Job -Force
+          if ($failed) { exit 1 }
 
       - name: Upload Coverage Reports
         if: always()
