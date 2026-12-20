@@ -424,9 +424,11 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
 
     return role switch
     {
-      LogisticsCrateRole.Demand => hasSupplyInRange
-        ? "<color=#66FF88>Demanding (Supply Connected)</color>"
-        : "<color=#CCCCCC>Idle (No Supply in Range)</color>",
+      LogisticsCrateRole.Demand => settings.ItemRules.Count == 0
+        ? "<color=#FFCC44>No Demand Rules (Shift+E)</color>"
+        : hasSupplyInRange
+          ? "<color=#66FF88>Demanding (Supply Connected)</color>"
+          : "<color=#CCCCCC>Idle (No Supply in Range)</color>",
       LogisticsCrateRole.Supply => hasDemandInRange
         ? "<color=#66FF88>Supplying (Demand Connected)</color>"
         : "<color=#CCCCCC>Idle (No Demand in Range)</color>",

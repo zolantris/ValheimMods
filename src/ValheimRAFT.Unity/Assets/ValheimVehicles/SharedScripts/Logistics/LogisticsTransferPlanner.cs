@@ -268,9 +268,10 @@ namespace ValheimVehicles.SharedScripts.Logistics
             outOrders);
         }
 
-        // Buffer crates (and Collector crates with no explicit supply ItemRules) can supply
-        // held items to nearby Demand/Buffer crates that explicitly request them.
+        // Supply crates with no explicit rules, Buffer crates, and Collector crates with no explicit
+        // supply ItemRules can supply held items to nearby Demand/Buffer crates that explicitly request them.
         var allowImplicitSupply = source.Settings.Role == LogisticsCrateRole.Buffer ||
+                                  (source.Settings.Role == LogisticsCrateRole.Supply && rules.Count == 0) ||
                                   (source.Settings.Role == LogisticsCrateRole.Collector &&
                                    source.Settings.ActAsSupplyCrate &&
                                    rules.Count == 0);

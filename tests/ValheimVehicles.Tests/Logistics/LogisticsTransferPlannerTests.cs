@@ -283,5 +283,43 @@ public class LogisticsTransferPlannerTests
     planner.PlanTransfers(crates, grid, defaults, nowSeconds: 13.0, maxTransfersPerTick: 16, orders);
     Assert.That(orders.Count, Is.EqualTo(1));
   }
+
+  [Test]
+  public void PlanTransfers_SupplyCrateWithNoExplicitRules_SuppliesRequestedItemsToDemand()
+  {
+    var planner = new LogisticsTransferPlanner();
+    var grid = new LogisticsSpatialGrid(16f);
+    var defaults = LogisticsGlobalDefaults.CreateDefault();
+    defaults.DefaultProximityDwellSeconds = 0f;
+
+    // Newly placed Supply crate with NO explicit ItemRules, holding 10 Wood
+    var supply = MakeCrate("s1", LogisticsCrateRole.Supply, Vector3.zero);
+    supply.Slots.Add(new LogisticsSlotSnapshot("Wood", 10, 50));
+
+    // Demand crate requesting 10 Wood
+    var demand = MakeCrate("d1", LogisticsCrateRole.Demand, new Vector3(4f, 0f, 0f));
+    demand.Settings.ItemRules.Add(new LogisticsItemRule("Wood", targetQuantity: 10));
+
+    var crates = new Dictionary<string, LogisticsContainerSnapshot>
+    {
+      [supply.CrateId] = supply,
+      [demand.CrateId] = demand
+    };
+    foreach (var c in crates.Values) grid.Upsert(c.CrateId, c.Position);
+
+    var orders = new List<LogisticsTransferOrder>();
+    planner.PlanTransfers(crates, grid, defaults, nowSeconds: 100.0, maxTransfersPerTick: 16, orders);
+
+    Assert.That(orders.Count, Is.EqualTo(1));
+    Assert.That(orders[0].SourceCrateId, Is.EqualTo("s1"));
+    Assert.That(orders[0].DestCrateId, Is.EqualTo("d1"));
+    Assert.That(orders[0].ItemPrefabName, Is.EqualTo("Wood"));
+    Assert.That(orders[0].Count, Is.EqualTo(10));
+
+    // Once an explicit Supply rule is added for a different item (Stone), Wood is no longer exported
+    supply.Settings.ItemRules.Add(new LogisticsItemRule("Stone", targetQuantity: 0));
+    planner.PlanTransfers(crates, grid, defaults, nowSeconds: 110.0, maxTransfersPerTick: 16, orders);
+    Assert.That(orders, Is.Empty);
+  }
 }
 

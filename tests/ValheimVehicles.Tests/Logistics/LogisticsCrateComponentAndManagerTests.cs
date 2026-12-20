@@ -62,12 +62,19 @@ public class LogisticsCrateComponentAndManagerTests
       LogisticsCrateComponent.FormatStatusLabel(LogisticsCrateRole.Supply, dockedSettings, defaults, noLoop, false, false, false, false),
       Does.Contain("Docked-Only"));
 
-    // Demand
+    // Demand with no rules -> prompts to configure
     Assert.That(
       LogisticsCrateComponent.FormatStatusLabel(LogisticsCrateRole.Demand, enabledSettings, defaults, noLoop, false, false, true, false),
+      Does.Contain("No Demand Rules"));
+
+    // Demand with rules
+    var demandWithRules = new LogisticsCrateSettings { Enabled = true };
+    demandWithRules.ItemRules.Add(new LogisticsItemRule("Wood", 50));
+    Assert.That(
+      LogisticsCrateComponent.FormatStatusLabel(LogisticsCrateRole.Demand, demandWithRules, defaults, noLoop, false, false, true, false),
       Does.Contain("Demanding (Supply Connected)"));
     Assert.That(
-      LogisticsCrateComponent.FormatStatusLabel(LogisticsCrateRole.Demand, enabledSettings, defaults, noLoop, false, false, false, false),
+      LogisticsCrateComponent.FormatStatusLabel(LogisticsCrateRole.Demand, demandWithRules, defaults, noLoop, false, false, false, false),
       Does.Contain("Idle (No Supply in Range)"));
 
     // Supply

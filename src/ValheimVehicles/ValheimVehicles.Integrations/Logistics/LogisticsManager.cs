@@ -79,9 +79,11 @@ public class LogisticsManager : MonoBehaviour
 
   private float _nextServerTick;
   private float _nextZdoScanTime;
+  private float _nextDiagnosticLogTime;
   private string _loadedWorldKey = string.Empty;
   private const float ServerTickInterval = 0.5f;
   private const float ZdoScanInterval = 2.0f;
+  private const float DiagnosticLogInterval = 10.0f;
   private const double PendingTransferTimeoutSeconds = 8.0;
 
   [ExcludeFromCodeCoverage(Justification = "Unity GameObject/MonoBehaviour singleton factory.")]
@@ -129,16 +131,19 @@ public class LogisticsManager : MonoBehaviour
     _crateIdToZdoId.Clear();
     _nextServerTick = 0f;
     _nextZdoScanTime = 0f;
+    _nextDiagnosticLogTime = 0f;
     _planner.LoopDetector.ClearAll();
     LoadLocalPresetsFromDisk();
 
     if (ZNet.instance != null && ZNet.instance.IsServer())
     {
       Server_LoadPresetsFromDisk();
+      LoggerProvider.LogInfo("[LogisticsManager] Initialized on server.");
     }
     else
     {
       LogisticsRPC.RequestFullPresetSync();
+      LoggerProvider.LogInfo("[LogisticsManager] Initialized on client.");
     }
   }
 
@@ -398,6 +403,12 @@ public class LogisticsManager : MonoBehaviour
     _orderScratch.Clear();
     _planner.PlanTransfers(_snapshotScratch, _spatialGrid, defaults, nowSeconds, maxTransfers, _orderScratch);
 
+    if (nowSeconds >= _nextDiagnosticLogTime)
+    {
+      _nextDiagnosticLogTime = (float)nowSeconds + DiagnosticLogInterval;
+      LogServerTickDiagnostics();
+    }
+
     // Sync loop warnings back to crate ZDOs (and clear stale persisted flags when no longer flagged)
     foreach (var kvp in _crateIdToZdoId)
     {
@@ -463,6 +474,7 @@ public class LogisticsManager : MonoBehaviour
     {
       SetCrateInsufficientPower(srcZdo, true);
       SetCrateInsufficientPower(dstZdo, true);
+      LoggerProvider.LogInfo($"[LogisticsManager] Insufficient Eitr power for {order.ItemPrefabName} x{order.Count} ({order.SourceCrateId} -> {order.DestCrateId}).");
       return;
     }
 
@@ -485,10 +497,12 @@ public class LogisticsManager : MonoBehaviour
     {
       if (ExecuteLocalOrZdoTransfer(srcZdo, dstZdo, order, out var movedCount) && movedCount > 0)
       {
+        LoggerProvider.LogInfo($"[LogisticsManager] DirectZdo transfer: {order.ItemPrefabName} x{movedCount} ({order.SourceCrateId} -> {order.DestCrateId}).");
         RecordCompletedTransfer(order, srcPos, dstPos, movedCount, defaults, nowSeconds, emitVisualDirectly: false);
       }
       else
       {
+        LoggerProvider.LogInfo($"[LogisticsManager] DirectZdo transfer failed/0-moved: {order.ItemPrefabName} x{order.Count} ({order.SourceCrateId} -> {order.DestCrateId}), srcInUse={srcZdo.GetBool(ZDOVars.s_inUse, false)}, dstInUse={dstZdo.GetBool(ZDOVars.s_inUse, false)}.");
         RefundReservedEitr(reservedDeductions);
       }
       return;
@@ -511,6 +525,7 @@ public class LogisticsManager : MonoBehaviour
 
     if (executionMode == LogisticsTransferExecutionMode.RemoteSourceFirst)
     {
+      LoggerProvider.LogInfo($"[LogisticsManager] RemoteSourceFirst tx={transferId}: SendTryTakeItems to peer={srcOwner} for {order.ItemPrefabName} x{order.Count} ({order.SourceCrateId} -> {order.DestCrateId}).");
       LogisticsRPC.SendTryTakeItems(
         srcOwner,
         transferId,
@@ -526,6 +541,7 @@ public class LogisticsManager : MonoBehaviour
       if (!TryTakeFromLocalOrZdo(srcZdo, order.SourceRole, order.ItemPrefabName, order.Count, order.MatchExactQuality, order.Quality, out var takenItems) ||
           takenItems.Count == 0)
       {
+        LoggerProvider.LogInfo($"[LogisticsManager] LocalSourceRemoteDest tx={transferId}: local take failed for {order.ItemPrefabName} x{order.Count} from {order.SourceCrateId}.");
         RefundReservedEitr(pending.ReservedPowerDeductions);
         _pendingTransfers.Remove(transferId);
         return;
@@ -533,6 +549,7 @@ public class LogisticsManager : MonoBehaviour
 
       pending.TakenCount = CountTotalStack(takenItems);
       pending.TakenItemsBase64 = LogisticsZdoInventoryHelper.SerializeItemsToBase64(takenItems);
+      LoggerProvider.LogInfo($"[LogisticsManager] LocalSourceRemoteDest tx={transferId}: SendTryAddItems to peer={dstOwner} for {order.ItemPrefabName} x{pending.TakenCount} ({order.SourceCrateId} -> {order.DestCrateId}).");
       LogisticsRPC.SendTryAddItems(dstOwner, transferId, dstZdoId, pending.TakenItemsBase64);
     }
   }
@@ -672,6 +689,7 @@ public class LogisticsManager : MonoBehaviour
         crate.NativeContainer == null ||
         crate.NativeContainer.IsInUse())
     {
+      LoggerProvider.LogDebug($"[LogisticsManager] Peer_HandleTryTakeItems rejected for {sourceZdoId} ({itemPrefabName} x{count}).");
       LogisticsRPC.SendTakeItemsAck(transferId, false, 0, string.Empty);
       return;
     }
@@ -702,6 +720,7 @@ public class LogisticsManager : MonoBehaviour
     if (!_pendingTransfers.TryGetValue(transferId, out var pending)) return;
     if (!success || takenCount <= 0 || string.IsNullOrEmpty(serializedItemsBase64))
     {
+      LoggerProvider.LogInfo($"[LogisticsManager] TakeItemsAck failed tx={transferId}: success={success}, takenCount={takenCount}.");
       RefundReservedEitr(pending.ReservedPowerDeductions);
       _pendingTransfers.Remove(transferId);
       return;
@@ -799,6 +818,7 @@ public class LogisticsManager : MonoBehaviour
 
     if (addedCount > 0)
     {
+      LoggerProvider.LogInfo($"[LogisticsManager] AddItemsAck completed tx={transferId}: added={addedCount} ({pending.Order.ItemPrefabName}, {pending.Order.SourceCrateId} -> {pending.Order.DestCrateId}).");
       RecordCompletedTransfer(
         pending.Order,
         pending.SourcePos,
@@ -910,6 +930,7 @@ public class LogisticsManager : MonoBehaviour
       {
         if (_pendingTransfers.TryGetValue(expired[i], out var timedOut))
         {
+          LoggerProvider.LogInfo($"[LogisticsManager] Pending transfer timed out tx={expired[i]}: {timedOut.Order.ItemPrefabName} x{timedOut.Order.Count} ({timedOut.Order.SourceCrateId} -> {timedOut.Order.DestCrateId}), takenCount={timedOut.TakenCount}.");
           if (!string.IsNullOrEmpty(timedOut.TakenItemsBase64))
           {
             RefundToSource(timedOut, timedOut.TakenItemsBase64);
@@ -1439,6 +1460,34 @@ public class LogisticsManager : MonoBehaviour
     }
 
     return false;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Throttled server-side diagnostic logger for inspecting ZDO crate snapshots and planner output.")]
+  private void LogServerTickDiagnostics()
+  {
+    var mySessionId = ZDOMan.GetSessionID();
+    LoggerProvider.LogInfo(
+      $"[LogisticsManager] ServerTick: cachedCrates={_crateZdoCache.Count}, snapshots={_snapshotScratch.Count}, plannedOrders={_orderScratch.Count}, pendingTx={_pendingTransfers.Count}, sessionId={mySessionId}");
+
+    var logged = 0;
+    foreach (var kvp in _snapshotScratch)
+    {
+      if (logged >= 12) break;
+      var s = kvp.Value;
+      var zdoId = _crateIdToZdoId.TryGetValue(s.CrateId, out var id) ? id : ZDOID.None;
+      var zdo = !zdoId.IsNone() ? ZDOMan.instance?.GetZDO(zdoId) : null;
+      var owner = zdo != null ? zdo.GetOwner() : 0L;
+      var rulesSummary = s.Settings.ItemRules.Count == 0
+        ? "none"
+        : string.Join(",", s.Settings.ItemRules.ConvertAll(r => $"{r.ItemPrefabName}:{r.TargetQuantity}(res={r.MinReserve})"));
+      var slotsSummary = s.Slots.Count == 0
+        ? "empty"
+        : string.Join(",", s.Slots.ConvertAll(sl => $"{sl.ItemPrefabName}x{sl.Stack}"));
+
+      LoggerProvider.LogInfo(
+        $"[LogisticsManager]   Crate {s.CrateId} role={s.Settings.Role} enabled={s.Settings.Enabled} ch={s.Settings.NormalizedChannelId} inUse={s.IsInUse} pos={s.Position} parentVeh={s.ParentVehicleId} docked={s.IsVehicleDocked} owner={owner}(conn={IsPeerConnected(owner)}) rules=[{rulesSummary}] slots=[{slotsSummary}]");
+      logged++;
+    }
   }
 
   public static bool TryGetRoleFromHash(int prefabHash, out LogisticsCrateRole role)
