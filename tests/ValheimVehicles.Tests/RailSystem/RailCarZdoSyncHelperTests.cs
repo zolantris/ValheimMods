@@ -424,4 +424,170 @@ public class RailCarZdoSyncHelperTests
     Assert.That(sim.Cars["clamp_car"].LocalWoodCapacity, Is.EqualTo(0f));
     Assert.That(sim.Cars["clamp_car"].LocalWoodFuel, Is.EqualTo(0f));
   }
+
+  [Test]
+  public void BuildAndRestoreTripState_MidRouteCarResumesAcrossServerRestartEvenIfClockResets()
+  {
+    var sim = CreateTwoStationNetwork(out var stationA, out var stationB);
+    sim.RegisterOrUpdateCar(new RailCarState
+    {
+      CarId = "express_1",
+      Name = "Express 1",
+      CurrentStationId = stationA,
+      Status = RailCarStatus.Docked,
+      Speed = 10f
+    });
+
+    var fuelConfig = new RailFuelConfig { RequireFuel = false };
+    var tDepart = 10_000_000_000L;
+    Assert.That(
+      sim.DispatchCarToStation("express_1", stationB, tDepart, false, 10f, 5f, in fuelConfig, out _, out _),
+      Is.True);
+
+    // Save 5 seconds into a ~100m trip (~50m progress, ~50% complete).
+    var tSave = tDepart + System.TimeSpan.FromSeconds(5).Ticks;
+    var tripData = RailCarZdoSyncHelper.BuildTripPersistenceData(sim.Cars["express_1"], tSave);
+    Assert.That(tripData, Is.Not.Null);
+    Assert.That(tripData!.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(tripData.ActiveLineId, Is.EqualTo("line_ab"));
+    Assert.That(tripData.ProgressDistance, Is.EqualTo(50f).Within(0.1f));
+    Assert.That(tripData.ProgressFraction, Is.GreaterThan(0.4f).And.LessThan(0.6f));
+
+    // Simulate server restart where the world clock starts at a lower tick value (e.g. 500L).
+    var restarted = CreateTwoStationNetwork(out _, out _);
+    var snapshot = new RailCarZdoSnapshot
+    {
+      CarId = "express_1",
+      PersistedStationId = stationA,
+      Position = new Vector3(50f, 0f, 0f),
+      ZdoUserId = 7L,
+      ZdoId = 8u
+    };
+    Assert.That(RailCarZdoSyncHelper.TrySyncCarFromZdo(restarted, in snapshot, 10f, 200f, 0f, 50f), Is.True);
+
+    var tRestart = 500L;
+    var restoredCar = restarted.Cars["express_1"];
+    Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(restarted, restoredCar, tripData, tRestart), Is.True);
+    Assert.That(restoredCar.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(restoredCar.ActiveLineId, Is.EqualTo("line_ab"));
+    Assert.That(restoredCar.StopProgressDistance, Is.EqualTo(50f).Within(0.1f));
+    Assert.That(restoredCar.DepartureTicks, Is.EqualTo(tRestart));
+
+    // Advancing 6 more seconds finishes the remaining ~50m and docks at Station B (not reverting to Station A!).
+    var tArrive = tRestart + System.TimeSpan.FromSeconds(6).Ticks;
+    restarted.ServerStep(tArrive, 0.25f, 10f, 5f, in fuelConfig);
+    Assert.That(restoredCar.Status, Is.EqualTo(RailCarStatus.Docked));
+    Assert.That(restoredCar.CurrentStationId, Is.EqualTo(stationB));
+  }
+
+  [Test]
+  public void TryRestoreTripState_WhenActiveLineMissing_LeavesCarStoppedAndOrphanedInsteadOfRushingToStationA()
+  {
+    var restarted = new RailNetworkSimulationCore();
+    restarted.Graph.AddOrUpdateStation(new VehicleStationData("station_a", "Alpha", new Vector3(0f, 0f, 0f)), out _);
+    restarted.Graph.AddOrUpdateStation(new VehicleStationData("station_b", "Beta", new Vector3(100f, 0f, 0f)), out _);
+    // Note: line_ab does NOT exist on reload.
+
+    var snapshot = new RailCarZdoSnapshot
+    {
+      CarId = "orphaned_1",
+      PersistedStationId = "station_a",
+      Position = new Vector3(50f, 0f, 0f),
+      ZdoUserId = 1L,
+      ZdoId = 2u
+    };
+    Assert.That(RailCarZdoSyncHelper.TrySyncCarFromZdo(restarted, in snapshot, 10f, 200f, 0f, 50f), Is.True);
+
+    var savedTrip = new RailCarTripPersistenceData
+    {
+      Status = RailCarStatus.Moving,
+      ActiveLineId = "line_ab",
+      CurrentStationId = "station_a",
+      ProgressDistance = 50f,
+      LineLength = 100f
+    };
+
+    var car = restarted.Cars["orphaned_1"];
+    Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(restarted, car, savedTrip, 1000L), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Stopped));
+    Assert.That(car.ActiveLineId, Is.Empty);
+    Assert.That(car.CurrentStationId, Is.Empty);
+    Assert.That(car.ItineraryStationIds, Is.Empty);
+  }
+
+  [Test]
+  public void BuildAndRestoreTripState_HandlesNullDockedFractionFallbackAndSpecialStatuses()
+  {
+    var sim = CreateTwoStationNetwork(out var stationA, out var stationB);
+
+    // Null / plain docked car produces null persistence payload
+    Assert.That(RailCarZdoSyncHelper.BuildTripPersistenceData(null, 0L), Is.Null);
+    var dockedCar = new RailCarState { CarId = "d1", CurrentStationId = stationA, Status = RailCarStatus.Docked };
+    Assert.That(RailCarZdoSyncHelper.BuildTripPersistenceData(dockedCar, 0L), Is.Null);
+
+    // Null guards on TryRestoreTripState
+    Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(null, dockedCar, new RailCarTripPersistenceData(), 0L), Is.False);
+    Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(sim, null, new RailCarTripPersistenceData(), 0L), Is.False);
+    Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(sim, dockedCar, null, 0L), Is.False);
+    Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(sim, dockedCar, new RailCarTripPersistenceData { Status = RailCarStatus.Docked }, 0L), Is.False);
+
+    // ProgressFraction fallback when ProgressDistance == 0
+    var fracTrip = new RailCarTripPersistenceData
+    {
+      Status = RailCarStatus.Docked, // coerces to Moving when ActiveLineId is set
+      ActiveLineId = "line_ab",
+      Direction = RailTravelDirection.Forward,
+      Speed = float.NaN,
+      LineLength = float.NaN,
+      ProgressDistance = 0f,
+      ProgressFraction = 0.25f,
+      ConsumedDistance = float.NaN,
+      CurrentStationId = stationA,
+      ItineraryStationIds = new List<string> { stationA, stationB }
+    };
+    Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(sim, dockedCar, fracTrip, 5000L), Is.True);
+    Assert.That(dockedCar.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(dockedCar.StopProgressDistance, Is.EqualTo(sim.Graph.Lines["line_ab"].CachedArcLength * 0.25f).Within(0.1f));
+
+    // Stopped / OutOfFuel without active line
+    var stoppedTrip = new RailCarTripPersistenceData
+    {
+      Status = RailCarStatus.OutOfFuel,
+      CurrentStationId = "deleted_station"
+    };
+    Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(sim, dockedCar, stoppedTrip, 5000L), Is.True);
+    Assert.That(dockedCar.Status, Is.EqualTo(RailCarStatus.OutOfFuel));
+    Assert.That(dockedCar.CurrentStationId, Is.Empty);
+
+    var waitingTrip = new RailCarTripPersistenceData
+    {
+      Status = RailCarStatus.WaitingForPower,
+      CurrentStationId = stationA
+    };
+    Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(sim, dockedCar, waitingTrip, 5000L), Is.True);
+    Assert.That(dockedCar.Status, Is.EqualTo(RailCarStatus.WaitingForPower));
+    Assert.That(dockedCar.CurrentStationId, Is.EqualTo(stationA));
+
+    // Docked with pending multi-hop itinerary
+    var itineraryCar = new RailCarState
+    {
+      CarId = "itinerary_car",
+      CurrentStationId = stationA,
+      Status = RailCarStatus.Docked,
+      ItineraryStationIds = new List<string> { stationA, stationB },
+      CurrentLegIndex = 0,
+      IsAutoDispatch = true,
+      Speed = float.NaN,
+      LineLength = float.NaN,
+      ConsumedDistance = float.NaN
+    };
+    var itineraryData = RailCarZdoSyncHelper.BuildTripPersistenceData(itineraryCar, 100L);
+    Assert.That(itineraryData, Is.Not.Null);
+    Assert.That(itineraryData!.Speed, Is.EqualTo(12f));
+
+    var restoredItineraryCar = new RailCarState { CarId = "itinerary_car" };
+    Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(sim, restoredItineraryCar, itineraryData, 200L), Is.True);
+    Assert.That(restoredItineraryCar.Status, Is.EqualTo(RailCarStatus.Docked));
+    Assert.That(restoredItineraryCar.ItineraryStationIds, Has.Count.EqualTo(2));
+  }
 }

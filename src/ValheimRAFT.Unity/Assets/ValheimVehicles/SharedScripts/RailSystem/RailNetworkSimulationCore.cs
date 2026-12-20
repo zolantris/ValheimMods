@@ -1000,21 +1000,23 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
-      // Draw Eitr into the car's trip buffer from:
-      // 1) Power Storages / Generators built directly on the Rail Platform vehicle (works for both auto & manual trips).
-      // 2) Any powered Rail Station on the connected rail network (for automated Eitr dispatch).
+      // Rail cars are powered by the connected Rail Station power network (dedicated station power storage).
+      // Draw the exact trip Eitr from connected stations at dispatch time (manual trips can still use local wood fuel).
       if (fuelConfig.RequireFuel)
       {
         var neededEitr = RailPowerAndFuelModel.CalculateRequiredEitr(itinerary.TotalDistance, in fuelConfig);
-        if (car.OnboardEitr + 0.0001f < neededEitr && getOnboardCarEnergy != null)
-        {
-          TryDrawOnboardCarEitrForTrip(car, neededEitr, getOnboardCarEnergy, consumeOnboardCarEnergy);
-        }
+        var neededWood = RailPowerAndFuelModel.CalculateRequiredWood(itinerary.TotalDistance, in fuelConfig);
+        var manualCoveredByWood = !isAutoDispatch && car.LocalWoodFuel + 0.0001f >= neededWood;
 
-        if (isAutoDispatch && fuelConfig.RequireEitrForAutoTravel && getAvailableStationEnergy != null &&
+        if (!manualCoveredByWood && getAvailableStationEnergy != null &&
             car.OnboardEitr + 0.0001f < neededEitr)
         {
           TryDrawNetworkEitrForTrip(car, originStationId, targetStationId, neededEitr, getAvailableStationEnergy, consumeStationEnergy);
+        }
+
+        if (!manualCoveredByWood && car.OnboardEitr + 0.0001f < neededEitr && getOnboardCarEnergy != null)
+        {
+          TryDrawOnboardCarEitrForTrip(car, neededEitr, getOnboardCarEnergy, consumeOnboardCarEnergy);
         }
       }
 
@@ -1075,10 +1077,6 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     {
       var shortfall = neededEitr - car.OnboardEitr;
       if (shortfall <= 0f) return;
-
-      // Never over-drain a station power network beyond the car's built-in Eitr capacitor capacity.
-      var capacityHeadroom = Mathf.Max(0f, car.OnboardEitrCapacity - car.OnboardEitr);
-      if (shortfall > capacityHeadroom + 0.0001f) return;
 
       // Collect all unique PowerNetworkIds attached to any station in the connected rail network
       // (undirected: Eitr flows across both One-Way and Bi-Directional lines).
@@ -1326,31 +1324,6 @@ namespace ValheimVehicles.SharedScripts.RailSystem
             {
               _dwellUntilTicks.Remove(car.CarId);
               stateChanged |= TryStartNextItineraryLeg(car, currentTicks, defaultSpeed, in fuelConfig);
-            }
-          }
-
-          // Top up onboard Eitr capacitor if docked at a station connected to any powered Eitr network
-          // (undirected: Eitr flows across both One-Way and Bi-Directional rail lines), rate-limited per tick.
-          if (deltaSeconds > 0f &&
-              getAvailableStationEnergy != null &&
-              !string.IsNullOrEmpty(car.CurrentStationId))
-          {
-            var remainingChargeBudget = RailPowerAndFuelModel.ComputeMaxStationChargeTransfer(deltaSeconds, in fuelConfig);
-            if (remainingChargeBudget > 0f && car.OnboardEitr < car.OnboardEitrCapacity - 0.0001f)
-            {
-              var connectedPowerNets = Graph.GetConnectedPowerNetworkIds(car.CurrentStationId);
-              for (var n = 0; n < connectedPowerNets.Count && remainingChargeBudget > 0.0001f && car.OnboardEitr < car.OnboardEitrCapacity - 0.0001f; n++)
-              {
-                var netId = connectedPowerNets[n];
-                var available = getAvailableStationEnergy(netId);
-                if (available <= 0f) continue;
-
-                var drawn = RailPowerAndFuelModel.ChargeFromStationWithBudget(car, available, ref remainingChargeBudget);
-                if (drawn > 0f)
-                {
-                  consumeStationEnergy?.Invoke(netId, drawn);
-                }
-              }
             }
           }
         }

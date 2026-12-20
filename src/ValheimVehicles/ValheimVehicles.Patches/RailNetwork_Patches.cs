@@ -18,6 +18,14 @@ public static class RailNetwork_Patches
     RailNetworkController.EnsureInstance()?.OnWorldStarted();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Harmony prefix glue around Valheim ZNet.SaveWorld.")]
+  [HarmonyPatch(typeof(ZNet), nameof(ZNet.SaveWorld))]
+  [HarmonyPrefix]
+  private static void ZNet_SaveWorld_PersistRailCarTripStates()
+  {
+    RailNetworkController.Instance?.Server_PersistAllCarTripStatesToZdo();
+  }
+
   [ExcludeFromCodeCoverage(Justification = "Harmony prefix glue around Valheim ZDOMan.DestroyZDO.")]
   [HarmonyPatch(typeof(ZDOMan), nameof(ZDOMan.DestroyZDO))]
   [HarmonyPrefix]

@@ -404,4 +404,46 @@ public class RailCarMovementDriverCoreTests
     Assert.That(hfront, Is.EqualTo(new Vector3(0f, 0f, 5f)));
     Assert.That(hrear, Is.EqualTo(new Vector3(0f, 0f, -5f)));
   }
+
+  [Test]
+  public void ShouldSnapResyncPose_ReturnsTrueOnlyWhenDriftExceedsThreshold()
+  {
+    var origin = Vector3.zero;
+
+    // Normal single-frame displacement (~0.24m at 12 m/s, 0.02s dt) -> smooth kinematic step, no snap
+    Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(origin, new Vector3(0.5f, 0f, 0f), 12f, 0.02f), Is.False);
+
+    // Large post-pause ETA jump (25m) -> snap atomically to stay true to route ETA
+    Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(origin, new Vector3(25f, 0f, 0f), 12f, 0.02f), Is.True);
+
+    // Non-finite positions return false; NaN parameters fall back safely
+    Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(new Vector3(float.NaN, 0f, 0f), new Vector3(50f, 0f, 0f), 12f, 0.02f), Is.False);
+    Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(origin, new Vector3(float.PositiveInfinity, 0f, 0f), 12f, 0.02f), Is.False);
+    Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(origin, new Vector3(10f, 0f, 0f), float.NaN, float.NaN, float.NaN), Is.True);
+  }
+
+  [Test]
+  public void ComputePassengerResyncTransform_PreservesLocalOffsetUnderTranslationAndRotation()
+  {
+    var oldVehiclePos = new Vector3(10f, 5f, 20f);
+    var oldVehicleRot = RailSplineEvaluator.CreateYawQuaternion(0f);
+    var newVehiclePos = new Vector3(110f, 15f, 20f);
+    var newVehicleRot = RailSplineEvaluator.CreateYawQuaternion(90f);
+
+    // Passenger standing 2m forward (+Z) and 1m above vehicle origin
+    var passengerPos = oldVehiclePos + new Vector3(0f, 1f, 2f);
+    RailCarMovementDriverCore.ComputePassengerResyncTransform(
+      oldVehiclePos, oldVehicleRot, newVehiclePos, newVehicleRot, passengerPos, out var newPassengerPos);
+
+    // After 90 deg yaw around +Y, local +Z maps to +X
+    Assert.That(newPassengerPos.x, Is.EqualTo(112f).Within(0.01f));
+    Assert.That(newPassengerPos.y, Is.EqualTo(16f).Within(0.01f));
+    Assert.That(newPassengerPos.z, Is.EqualTo(20f).Within(0.01f));
+
+    // Non-finite input preserves passenger position unchanged
+    var nanVec = new Vector3(float.NaN, 0f, 0f);
+    RailCarMovementDriverCore.ComputePassengerResyncTransform(
+      nanVec, oldVehicleRot, newVehiclePos, newVehicleRot, passengerPos, out var unchanged);
+    Assert.That(unchanged, Is.EqualTo(passengerPos));
+  }
 }

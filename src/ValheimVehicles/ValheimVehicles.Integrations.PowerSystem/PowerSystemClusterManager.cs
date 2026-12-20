@@ -118,6 +118,7 @@ namespace ValheimVehicles.Integrations
         case var p2 when p2 == PrefabNameHashes.Mechanism_Power_Conduit_Drain_Plate:
           return new PowerConduitData(zdo);
         case var p when p == PrefabNameHashes.Mechanism_Power_Storage_Eitr:
+        case var p2 when p2 == VehicleStationHash:
           return new PowerStorageData(zdo);
         case var p when p == PrefabNameHashes.Mechanism_Power_Consumer_Swivel:
           return new PowerConsumerData(zdo);
@@ -134,7 +135,6 @@ namespace ValheimVehicles.Integrations
           return new PowerSourceData(zdo);
         case var p when p == PrefabNameHashes.Mechanism_Power_Pylon:
         case var p2 when p2 == RailRelaySpireHash:
-        case var p3 when p3 == VehicleStationHash:
           return new PowerPylonData(zdo);
         default:
           return null;

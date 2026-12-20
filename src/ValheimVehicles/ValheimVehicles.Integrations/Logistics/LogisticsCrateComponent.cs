@@ -11,6 +11,7 @@ public static class LogisticsUIEvents
 {
   public static event Action<LogisticsCrateComponent>? OpenCrateRequested;
 
+  [ExcludeFromCodeCoverage(Justification = "UnityEngine.Object fake-null check (crate != null) cannot evaluate true outside the Unity runtime.")]
   public static void RequestOpenCrate(LogisticsCrateComponent crate)
   {
     if (crate != null)
@@ -41,9 +42,16 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
   private string _crateId = string.Empty;
   private uint _lastObservedRevision;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour constructor.")]
+  protected LogisticsCrateComponent() { }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour ZNetView accessor.")]
   public ZNetView? NetView => _nview;
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour Container accessor.")]
   public Container? NativeContainer => _container;
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour Transform accessor.")]
   public Transform? ConnectionPoint => _connectionPoint;
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour crate ID accessor.")]
   public string CrateId => _crateId;
 
   [ExcludeFromCodeCoverage(Justification = "Unity Transform world-position lookup.")]
@@ -216,6 +224,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     UpdateRadiusRingGeometry(radius);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer visibility state accessor.")]
   public bool IsRadiusRingVisible => _showRadiusRing;
 
   [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer geometry builder.")]

@@ -101,14 +101,14 @@ public class LogisticsCrateComponentAndManagerTests
   [Test]
   public void LogisticsUIEvents_NullCrateDoesNotInvoke()
   {
-    var invoked = false;
-    void Handler(LogisticsCrateComponent _) => invoked = true;
+    LogisticsCrateComponent? received = null;
+    void Handler(LogisticsCrateComponent crate) => received = crate;
 
     LogisticsUIEvents.OpenCrateRequested += Handler;
     try
     {
       LogisticsUIEvents.RequestOpenCrate(null!);
-      Assert.That(invoked, Is.False);
+      Assert.That(received, Is.Null);
     }
     finally
     {

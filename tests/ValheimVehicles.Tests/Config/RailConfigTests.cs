@@ -33,9 +33,9 @@ public class RailConfigTests
   }
 
   [Test]
-  public void OnBindConfig_DefaultsBuiltInEitrCapacityTo50AndChargeRateTo5()
+  public void OnBindConfig_DefaultsBuiltInEitrCapacityTo0AndChargeRateTo5()
   {
-    Assert.That(RailConfig.OnboardEitrCapacity.Value, Is.EqualTo(50f));
+    Assert.That(RailConfig.OnboardEitrCapacity.Value, Is.EqualTo(0f));
     Assert.That(RailConfig.StationChargeRatePerSecond.Value, Is.EqualTo(5f));
 
     var fuelCfg = RailConfig.GetFuelConfig();

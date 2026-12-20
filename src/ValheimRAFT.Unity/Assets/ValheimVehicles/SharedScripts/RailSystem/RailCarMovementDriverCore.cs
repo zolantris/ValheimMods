@@ -30,6 +30,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
   public class RailCarMovementDriverCore
   {
     public const float DefaultPylonClearanceHeight = 7.5f;
+    public const float DefaultSnapResyncDistance = 3f;
 
     private readonly RailSplineEvaluator _spline = new();
     private string _cachedLineId = string.Empty;
@@ -444,6 +445,71 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         var nextPitch = Mathf.MoveTowardsAngle(currentPitch, targetPitch, maxTurnDegreesPerSec * deltaTime);
         nextRotation = RailSplineEvaluator.CreateYawPitchQuaternion(nextYaw, nextPitch);
       }
+    }
+
+    /// <summary>
+    /// Returns true when the visual vehicle pose has fallen far enough behind its
+    /// authoritative timeline pose (for example after unpausing, a lag spike, or zone load)
+    /// that it should snap atomically to stay true to its promised route ETA rather than
+    /// lagging behind under the normal kinematic speed cap.
+    /// </summary>
+    public static bool ShouldSnapResyncPose(
+      Vector3 currentPosition,
+      Vector3 targetPosition,
+      float maxMoveSpeed,
+      float deltaTime,
+      float minSnapDistance = DefaultSnapResyncDistance)
+    {
+      if (!RailSplineEvaluator.IsFinite(currentPosition) || !RailSplineEvaluator.IsFinite(targetPosition))
+      {
+        return false;
+      }
+
+      var safeMin = float.IsNaN(minSnapDistance) || float.IsInfinity(minSnapDistance)
+        ? DefaultSnapResyncDistance
+        : Mathf.Max(0.25f, minSnapDistance);
+      var safeSpeed = float.IsNaN(maxMoveSpeed) || float.IsInfinity(maxMoveSpeed) ? 0f : Mathf.Max(0f, maxMoveSpeed);
+      var safeDt = float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) ? 0f : Mathf.Max(0f, deltaTime);
+      var threshold = Mathf.Max(safeMin, safeSpeed * safeDt * 4f);
+      return (targetPosition - currentPosition).sqrMagnitude > threshold * threshold;
+    }
+
+    /// <summary>
+    /// Computes a passenger's new world position when their vehicle atomically snaps from
+    /// (<paramref name="oldVehiclePos"/>, <paramref name="oldVehicleRot"/>) to
+    /// (<paramref name="newVehiclePos"/>, <paramref name="newVehicleRot"/>), preserving
+    /// their exact local offset without imparting physics acceleration.
+    /// </summary>
+    public static void ComputePassengerResyncTransform(
+      Vector3 oldVehiclePos,
+      Quaternion oldVehicleRot,
+      Vector3 newVehiclePos,
+      Quaternion newVehicleRot,
+      Vector3 passengerWorldPos,
+      out Vector3 newPassengerWorldPos)
+    {
+      if (!RailSplineEvaluator.IsFinite(oldVehiclePos) ||
+          !RailSplineEvaluator.IsFinite(newVehiclePos) ||
+          !RailSplineEvaluator.IsFinite(passengerWorldPos))
+      {
+        newPassengerWorldPos = passengerWorldPos;
+        return;
+      }
+
+      var normSq =
+        oldVehicleRot.x * oldVehicleRot.x +
+        oldVehicleRot.y * oldVehicleRot.y +
+        oldVehicleRot.z * oldVehicleRot.z +
+        oldVehicleRot.w * oldVehicleRot.w;
+      var invOldRot = normSq > 1e-8f
+        ? new Quaternion(
+          -oldVehicleRot.x / normSq,
+          -oldVehicleRot.y / normSq,
+          -oldVehicleRot.z / normSq,
+          oldVehicleRot.w / normSq)
+        : Quaternion.identity;
+      var localOffset = invOldRot * (passengerWorldPos - oldVehiclePos);
+      newPassengerWorldPos = newVehiclePos + newVehicleRot * localOffset;
     }
 
     public static float ExtractPitchDegrees(Quaternion q)

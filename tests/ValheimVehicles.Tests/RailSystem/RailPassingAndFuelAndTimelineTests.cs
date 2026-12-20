@@ -102,8 +102,9 @@ public class RailPassingAndFuelAndTimelineTests
     Assert.That(RailPowerAndFuelModel.CanStartTrip(car, 100f, isAutoDispatch: true, in config, out var failMsg), Is.False);
     Assert.That(failMsg, Does.Contain("Eitr"));
 
-    // Charge onboard Eitr capacitor from powered station (default 5/s * 10s = 50)
-    Assert.That(new RailCarState().OnboardEitrCapacity, Is.EqualTo(50f));
+    // Rail cars default to 0 built-in Eitr capacity (station-powered); explicit capacity still supports ChargeFromStation
+    Assert.That(new RailCarState().OnboardEitrCapacity, Is.EqualTo(0f));
+    car.OnboardEitrCapacity = 50f;
     Assert.That(config.StationChargeRatePerSecond, Is.EqualTo(5f));
     var drawn = RailPowerAndFuelModel.ChargeFromStation(car, availableStationEnergy: 100f, deltaSeconds: 10f, in config);
     Assert.That(drawn, Is.EqualTo(50f)); // 5/s * 10s

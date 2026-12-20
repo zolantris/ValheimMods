@@ -30,6 +30,9 @@ public class LogisticsManager : MonoBehaviour
 {
   private sealed class PendingRemoteTransfer
   {
+    [ExcludeFromCodeCoverage(Justification = "Internal pending RPC transfer state record.")]
+    public PendingRemoteTransfer() { }
+
     public string TransferId = string.Empty;
     public LogisticsTransferOrder Order;
     public ZDOID SourceZdoId;
@@ -42,9 +45,13 @@ public class LogisticsManager : MonoBehaviour
     public List<(PowerStorageData Storage, float Amount)>? ReservedPowerDeductions;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour constructor and runtime scratch-buffer initialization.")]
+  protected LogisticsManager() { }
+
   public static LogisticsManager? Instance { get; private set; }
 
   public LogisticsPresetRepository Presets { get; } = new();
+  [ExcludeFromCodeCoverage(Justification = "Runtime MonoBehaviour snapshot scratch dictionary accessor.")]
   public IReadOnlyDictionary<string, LogisticsContainerSnapshot> LatestSnapshots => _snapshotScratch;
   public event Action? OnPresetsChanged;
 

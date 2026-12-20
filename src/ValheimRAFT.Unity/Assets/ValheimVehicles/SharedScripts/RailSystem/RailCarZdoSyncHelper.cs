@@ -27,6 +27,28 @@ namespace ValheimVehicles.SharedScripts.RailSystem
   }
 
   /// <summary>
+  /// Serializable active-trip snapshot persisted in a RailPlatform ZDO so vehicles
+  /// traveling between stations resume from their exact mid-route progress after a
+  /// server/host save and restart, and remain stopped in place if their route was removed.
+  /// </summary>
+  [Serializable]
+  public class RailCarTripPersistenceData
+  {
+    public RailCarStatus Status;
+    public string ActiveLineId = string.Empty;
+    public RailTravelDirection Direction = RailTravelDirection.Forward;
+    public float Speed = 12f;
+    public float LineLength;
+    public float ProgressDistance;
+    public float ProgressFraction;
+    public float ConsumedDistance;
+    public bool IsAutoDispatch;
+    public List<string> ItineraryStationIds = new();
+    public int CurrentLegIndex;
+    public string CurrentStationId = string.Empty;
+  }
+
+  /// <summary>
   /// Pure C# helper for discovering and syncing unloaded RailPlatform ZDOs
   /// into <see cref="RailNetworkSimulationCore"/> without requiring a loaded MonoBehaviour.
   /// </summary>
@@ -259,6 +281,204 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       return anyChanged;
+    }
+
+    /// <summary>
+    /// Builds a serializable snapshot of a rail car's active route and live progress at
+    /// <paramref name="currentTicks"/>. Returns <c>null</c> when the car is simply docked
+    /// with no active line, pending itinerary, or dwell timer.
+    /// </summary>
+    public static RailCarTripPersistenceData? BuildTripPersistenceData(RailCarState? car, long currentTicks)
+    {
+      if (car == null) return null;
+
+      var hasActiveLine = !string.IsNullOrEmpty(car.ActiveLineId);
+      var hasItinerary = car.ItineraryStationIds != null && car.ItineraryStationIds.Count > 1;
+
+      if (car.Status == RailCarStatus.Docked && !hasActiveLine && !hasItinerary)
+      {
+        return null;
+      }
+
+      var lineLength = float.IsNaN(car.LineLength) || float.IsInfinity(car.LineLength)
+        ? 0f
+        : Mathf.Max(0f, car.LineLength);
+      var progressDist = hasActiveLine
+        ? RailMotionTimeline.ComputeProgressDistance(car, currentTicks, out _)
+        : 0f;
+      if (float.IsNaN(progressDist) || float.IsInfinity(progressDist)) progressDist = 0f;
+      var progressFrac = lineLength > 0.0001f ? Mathf.Clamp01(progressDist / lineLength) : 0f;
+      var consumed = float.IsNaN(car.ConsumedDistance) || float.IsInfinity(car.ConsumedDistance)
+        ? 0f
+        : Mathf.Clamp(car.ConsumedDistance, 0f, progressDist);
+
+      var itinerary = new List<string>();
+      if (car.ItineraryStationIds != null)
+      {
+        for (var i = 0; i < car.ItineraryStationIds.Count; i++)
+        {
+          var stId = car.ItineraryStationIds[i];
+          if (!string.IsNullOrEmpty(stId)) itinerary.Add(stId);
+        }
+      }
+
+      return new RailCarTripPersistenceData
+      {
+        Status = car.Status,
+        ActiveLineId = car.ActiveLineId ?? string.Empty,
+        Direction = car.Direction,
+        Speed = car.Speed > 0.1f && !float.IsNaN(car.Speed) && !float.IsInfinity(car.Speed) ? car.Speed : 12f,
+        LineLength = lineLength,
+        ProgressDistance = progressDist,
+        ProgressFraction = progressFrac,
+        ConsumedDistance = consumed,
+        IsAutoDispatch = car.IsAutoDispatch,
+        ItineraryStationIds = itinerary,
+        CurrentLegIndex = Math.Max(0, car.CurrentLegIndex),
+        CurrentStationId = car.CurrentStationId ?? string.Empty
+      };
+    }
+
+    /// <summary>
+    /// Restores a previously persisted active-trip snapshot onto <paramref name="car"/>
+    /// and re-anchors <see cref="RailCarState.DepartureTicks"/> to <paramref name="currentTicks"/>
+    /// so the vehicle seamlessly resumes from its saved progress regardless of server restarts
+    /// or world clock resets. If the active rail line no longer exists, the vehicle is left
+    /// <see cref="RailCarStatus.Stopped"/> in place (orphaned) rather than snapping back to its
+    /// departure station.
+    /// </summary>
+    public static bool TryRestoreTripState(
+      RailNetworkSimulationCore? simulation,
+      RailCarState? car,
+      RailCarTripPersistenceData? trip,
+      long currentTicks)
+    {
+      if (simulation == null || car == null || trip == null) return false;
+
+      var hasActiveLine = !string.IsNullOrEmpty(trip.ActiveLineId);
+      if (hasActiveLine)
+      {
+        if (!simulation.Graph.TryGetLine(trip.ActiveLineId, out var line) || line == null)
+        {
+          // Route was removed before reload: keep the vehicle stopped/orphaned at its saved ZDO position
+          // instead of rushing back to its previous departure station.
+          car.Status = RailCarStatus.Stopped;
+          car.ActiveLineId = string.Empty;
+          car.CurrentStationId = string.Empty;
+          car.StopProgressDistance = 0f;
+          car.ConsumedDistance = 0f;
+          car.LineLength = 0f;
+          car.ItineraryStationIds.Clear();
+          car.CurrentLegIndex = 0;
+          car.IsAutoDispatch = false;
+          simulation.IsDirty = true;
+          return true;
+        }
+
+        var lineLength = line.CachedArcLength > 0.0001f
+          ? line.CachedArcLength
+          : (float.IsNaN(trip.LineLength) || float.IsInfinity(trip.LineLength) ? 0f : Mathf.Max(0f, trip.LineLength));
+
+        var rawProgress = float.IsNaN(trip.ProgressDistance) || float.IsInfinity(trip.ProgressDistance)
+          ? 0f
+          : Mathf.Max(0f, trip.ProgressDistance);
+        if (rawProgress <= 0f && !float.IsNaN(trip.ProgressFraction) && !float.IsInfinity(trip.ProgressFraction) &&
+            trip.ProgressFraction > 0f && lineLength > 0.0001f)
+        {
+          rawProgress = Mathf.Clamp01(trip.ProgressFraction) * lineLength;
+        }
+
+        var clampedProgress = Mathf.Clamp(rawProgress, 0f, lineLength);
+        var clampedConsumed = float.IsNaN(trip.ConsumedDistance) || float.IsInfinity(trip.ConsumedDistance)
+          ? clampedProgress
+          : Mathf.Clamp(trip.ConsumedDistance, 0f, clampedProgress);
+
+        car.ActiveLineId = trip.ActiveLineId;
+        car.Direction = trip.Direction;
+        car.LineLength = lineLength;
+        if (trip.Speed > 0.1f && !float.IsNaN(trip.Speed) && !float.IsInfinity(trip.Speed))
+        {
+          car.Speed = trip.Speed;
+        }
+
+        car.StopProgressDistance = clampedProgress;
+        car.ConsumedDistance = clampedConsumed;
+        car.DepartureTicks = currentTicks;
+        car.IsAutoDispatch = trip.IsAutoDispatch;
+        car.Status = trip.Status == RailCarStatus.Docked ? RailCarStatus.Moving : trip.Status;
+
+        car.ItineraryStationIds.Clear();
+        if (trip.ItineraryStationIds != null)
+        {
+          for (var i = 0; i < trip.ItineraryStationIds.Count; i++)
+          {
+            var stId = trip.ItineraryStationIds[i];
+            if (!string.IsNullOrEmpty(stId) && simulation.Graph.TryGetStation(stId, out _))
+            {
+              car.ItineraryStationIds.Add(stId);
+            }
+          }
+        }
+
+        car.CurrentLegIndex = car.ItineraryStationIds.Count > 0
+          ? Mathf.Clamp(trip.CurrentLegIndex, 0, car.ItineraryStationIds.Count - 1)
+          : 0;
+
+        if (!string.IsNullOrEmpty(trip.CurrentStationId) &&
+            simulation.Graph.TryGetStation(trip.CurrentStationId, out _))
+        {
+          car.CurrentStationId = trip.CurrentStationId;
+        }
+
+        simulation.IsDirty = true;
+        return true;
+      }
+
+      if (trip.Status == RailCarStatus.Stopped || trip.Status == RailCarStatus.OutOfFuel ||
+          trip.Status == RailCarStatus.WaitingForPower)
+      {
+        car.Status = trip.Status;
+        car.ActiveLineId = string.Empty;
+        if (string.IsNullOrEmpty(trip.CurrentStationId) ||
+            !simulation.Graph.TryGetStation(trip.CurrentStationId, out _))
+        {
+          car.CurrentStationId = string.Empty;
+        }
+        else
+        {
+          car.CurrentStationId = trip.CurrentStationId;
+        }
+
+        simulation.IsDirty = true;
+        return true;
+      }
+
+      if (trip.Status == RailCarStatus.Docked &&
+          trip.ItineraryStationIds != null && trip.ItineraryStationIds.Count > 1 &&
+          !string.IsNullOrEmpty(trip.CurrentStationId) &&
+          simulation.Graph.TryGetStation(trip.CurrentStationId, out _))
+      {
+        car.Status = RailCarStatus.Docked;
+        car.CurrentStationId = trip.CurrentStationId;
+        car.ItineraryStationIds.Clear();
+        for (var i = 0; i < trip.ItineraryStationIds.Count; i++)
+        {
+          var stId = trip.ItineraryStationIds[i];
+          if (!string.IsNullOrEmpty(stId) && simulation.Graph.TryGetStation(stId, out _))
+          {
+            car.ItineraryStationIds.Add(stId);
+          }
+        }
+
+        car.CurrentLegIndex = car.ItineraryStationIds.Count > 0
+          ? Mathf.Clamp(trip.CurrentLegIndex, 0, car.ItineraryStationIds.Count - 1)
+          : 0;
+        car.IsAutoDispatch = trip.IsAutoDispatch;
+        simulation.IsDirty = true;
+        return true;
+      }
+
+      return false;
     }
   }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.RPC;
 using ValheimVehicles.Serialization;
@@ -16,9 +17,17 @@ namespace ValheimVehicles.Integrations.RailSystem;
 /// Evaluates deterministic time-based spline position & oncoming vertical clearance
 /// on all clients with zero vehicle physics simulation.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public class RailCarMovementDriver : MonoBehaviour
 {
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
+  public RailCarMovementDriver()
+  {
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
+  static RailCarMovementDriver()
+  {
+  }
   private float _lastSavedYawSmoothing = float.NaN;
   private int _lastSavedAlignMode = -1;
 
@@ -43,14 +52,18 @@ public class RailCarMovementDriver : MonoBehaviour
   private Vector3 _lastSentHullFront;
   private Vector3 _lastSentHullRear;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   public string CarId => _carId;
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   public ZDOID ZdoId => _zdoId;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   public void MarkRegistrationRequested()
   {
     _registrationRequested = true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void Awake()
   {
     _body = GetComponent<Rigidbody>();
@@ -58,6 +71,7 @@ public class RailCarMovementDriver : MonoBehaviour
     _movementController = GetComponent<VehicleMovementController>();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void Start()
   {
     if (_nview == null || !_nview.IsValid()) return;
@@ -174,6 +188,7 @@ public class RailCarMovementDriver : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   public void ApplyVehicleName(string newName)
   {
     var resolved = RailCarNaming.ResolveCarName(newName, _carId);
@@ -192,6 +207,7 @@ public class RailCarMovementDriver : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   public void SyncVehicleNameToRailNetwork(string? vehicleName)
   {
     if (string.IsNullOrEmpty(_carId)) return;
@@ -212,6 +228,7 @@ public class RailCarMovementDriver : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void HandleVehicleConfigLoaded()
   {
     if (_vehicleConfigSync == null) return;
@@ -222,6 +239,7 @@ public class RailCarMovementDriver : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void OnDestroy()
   {
     if (_vehicleConfigSync != null)
@@ -245,6 +263,7 @@ public class RailCarMovementDriver : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void HandleVehicleDestroyed()
   {
     if (string.IsNullOrEmpty(_carId)) return;
@@ -258,6 +277,7 @@ public class RailCarMovementDriver : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private static string FindNearestStationId(RailNetworkController controller, Vector3 position, float maxDistance)
   {
     var maxDistSq = maxDistance * maxDistance;
@@ -277,6 +297,7 @@ public class RailCarMovementDriver : MonoBehaviour
     return bestStationId;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   public void InitializeCarId(string carId)
   {
     _carId = carId ?? string.Empty;
@@ -301,6 +322,7 @@ public class RailCarMovementDriver : MonoBehaviour
   private readonly HashSet<Collider> _activeOverlapScratch = new();
   private Collider? _ignoredPlayerCollider;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private VehiclePiecesController? ResolvePiecesController()
   {
     if (_piecesController != null) return _piecesController;
@@ -314,6 +336,7 @@ public class RailCarMovementDriver : MonoBehaviour
     return _piecesController;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void OnEnable()
   {
     if (!ActiveDrivers.Contains(this))
@@ -323,6 +346,7 @@ public class RailCarMovementDriver : MonoBehaviour
     ResolvePiecesController();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void SyncConvexHullBoundsToCar(RailCarState car, RailNetworkController controller)
   {
     var piecesController = ResolvePiecesController();
@@ -378,12 +402,14 @@ public class RailCarMovementDriver : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void OnDisable()
   {
     RestoreIgnoredPlayerCollisions();
     ActiveDrivers.Remove(this);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void FixedUpdate()
   {
     if (ZNet.instance == null) return;
@@ -469,8 +495,43 @@ public class RailCarMovementDriver : MonoBehaviour
     ApplyKinematicPose(targetPos, output.Rotation, maxKinematicSpeed, yawSpeed);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void ApplyKinematicPose(Vector3 targetPos, Quaternion targetRot, float maxKinematicSpeed, float yawSpeed)
   {
+    var oldPos = _body != null ? _body.position : transform.position;
+    var oldRot = _body != null ? _body.rotation : transform.rotation;
+
+    if (RailCarMovementDriverCore.ShouldSnapResyncPose(oldPos, targetPos, maxKinematicSpeed, Time.fixedDeltaTime))
+    {
+      var localPlayer = Player.m_localPlayer;
+      var shouldCarryPlayer = ShouldCarryPlayerDuringSnap(localPlayer, oldPos, oldRot);
+
+      if (_body != null)
+      {
+        _body.position = targetPos;
+        _body.rotation = targetRot;
+      }
+      transform.SetPositionAndRotation(targetPos, targetRot);
+
+      if (shouldCarryPlayer && localPlayer != null && !localPlayer.transform.IsChildOf(transform))
+      {
+        RailCarMovementDriverCore.ComputePassengerResyncTransform(
+          oldPos,
+          oldRot,
+          targetPos,
+          targetRot,
+          localPlayer.transform.position,
+          out var newPlayerPos);
+        localPlayer.transform.position = newPlayerPos;
+        var playerBody = localPlayer.GetComponent<Rigidbody>();
+        if (playerBody != null)
+        {
+          playerBody.position = newPlayerPos;
+        }
+      }
+      return;
+    }
+
     if (_body != null)
     {
       RailCarMovementDriverCore.ComputeSafeKinematicStep(
@@ -504,6 +565,53 @@ public class RailCarMovementDriver : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
+  private bool ShouldCarryPlayerDuringSnap(Player? localPlayer, Vector3 vehiclePos, Quaternion vehicleRot)
+  {
+    if (localPlayer == null) return false;
+
+    var piecesController = ResolvePiecesController();
+    if (piecesController != null)
+    {
+      if (localPlayer.transform.IsChildOf(piecesController.transform))
+      {
+        return true;
+      }
+
+      if (HarnessMechanismComponent.ShouldSuppressFallDamage(localPlayer))
+      {
+        var playerId = localPlayer.GetPlayerID();
+        var harnesses = piecesController.GetComponentsInChildren<HarnessMechanismComponent>(true);
+        for (var i = 0; i < harnesses.Length; i++)
+        {
+          var h = harnesses[i];
+          if (h != null && h.BeltPlayerId == playerId)
+          {
+            return true;
+          }
+        }
+      }
+    }
+
+    var controller = RailNetworkController.Instance;
+    if (controller != null && !string.IsNullOrEmpty(_carId) &&
+        controller.Simulation.TryGetCar(_carId, out var car) && car != null)
+    {
+      var halfExtents = new Vector3(
+        Mathf.Max(1.5f, car.CarBoundsWidth * 0.5f + 0.75f),
+        Mathf.Max(2.0f, car.CarBoundsHeight * 0.5f + 1.5f),
+        Mathf.Max(1.5f, car.CarBoundsLength * 0.5f + 0.75f));
+      var boxCenter = new Vector3(vehiclePos.x, vehiclePos.y + car.CarBoundsMinY + halfExtents.y, vehiclePos.z);
+      var localPlayerPos = Quaternion.Inverse(vehicleRot) * (localPlayer.transform.position - boxCenter);
+      return Mathf.Abs(localPlayerPos.x) <= halfExtents.x &&
+             Mathf.Abs(localPlayerPos.y) <= halfExtents.y &&
+             Mathf.Abs(localPlayerPos.z) <= halfExtents.z;
+    }
+
+    return false;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private Vector3 ApplySmoothTerrainFollowing(
     RailCarState car,
     Vector3 targetPos,
@@ -542,6 +650,7 @@ public class RailCarMovementDriver : MonoBehaviour
     return targetPos;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void UpdateOnboardPlayerObstaclePassThrough(RailCarState car, Vector3 vehiclePos, Quaternion vehicleRot)
   {
     var localPlayer = Player.m_localPlayer;
@@ -632,6 +741,7 @@ public class RailCarMovementDriver : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void RestoreIgnoredPlayerCollisions()
   {
     if (_ignoredObstacleColliders.Count == 0)
@@ -656,6 +766,7 @@ public class RailCarMovementDriver : MonoBehaviour
     _ignoredPlayerCollider = null;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private static bool TrySampleLiveTerrainHeight(Vector3 worldPos, out float groundY)
   {
     if (ZoneSystem.instance != null && ZoneSystem.instance.GetGroundHeight(worldPos, out groundY))
@@ -670,6 +781,7 @@ public class RailCarMovementDriver : MonoBehaviour
     return false;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private static int GetObstacleLayerMask()
   {
     if (_obstacleLayerMask == -1)
@@ -680,6 +792,7 @@ public class RailCarMovementDriver : MonoBehaviour
     return _obstacleLayerMask;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void ApplyDamageColliderState(bool disableDamageColliders)
   {
     var shouldBeActive = !disableDamageColliders;
@@ -722,6 +835,7 @@ public class RailCarMovementDriver : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void SyncSettingsToZdoIfOwned(RailCarState car)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;

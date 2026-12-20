@@ -1,7 +1,9 @@
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 
 namespace ValheimVehicles.Patches;
@@ -10,6 +12,7 @@ public class GamePause_Patch
 {
   // does not need transpiler, should always set to 1f on a ship
   // This could be applied to other ships for QOL fixes...would be good for base valheim
+  [ExcludeFromCodeCoverage(Justification = "Harmony postfix glue around Valheim Game.UpdatePause.")]
   [HarmonyPatch(typeof(Game), "UpdatePause")]
   [HarmonyPostfix]
   private static void UpdatePausePostfix()
@@ -21,6 +24,7 @@ public class GamePause_Patch
   }
 
 
+  [ExcludeFromCodeCoverage(Justification = "Unity coroutine and Valheim ZoneSystem/ZDO integration glue.")]
   public static IEnumerator SetPlayerOnBoat(ZDO zdo, Player player)
   {
     var zdoSector = zdo.GetSector();
@@ -39,26 +43,58 @@ public class GamePause_Patch
     yield return null;
   }
 
-  private static void PreventTimeFreezeOnShip()
+  /// <summary>
+  /// Pure decision helper determining whether pause time-freeze should be overridden
+  /// and what <see cref="Time.timeScale"/> should be applied.
+  /// </summary>
+  public static bool TryResolvePauseTimeScale(
+    bool isOnVehicle,
+    bool isHarnessed,
+    bool isGamePaused,
+    bool hasPeerConnections,
+    bool preventSinglePlayerPause,
+    float defaultTimeScale,
+    out float resolvedTimeScale)
   {
-    if (!Player.m_localPlayer) return;
-    var baseVehicleShip = Player.m_localPlayer
-      ?.GetComponentInParent<VehiclePiecesController>();
+    resolvedTimeScale = defaultTimeScale;
+    if (!isOnVehicle && !isHarnessed) return false;
 
-    // not on ship, do nothing
-    if (!baseVehicleShip) return;
-
-    var hasPeerConnections = ZNet.instance?.GetPeerConnections() > 0 ||
-                             PatchConfig.ShipPausePatchSinglePlayer.Value;
-    // Previously onPause the time was set to 0 regarless if using multiplayer, which borks ZDOs and Physics updates that are reliant on the controlling player.
-    // Also causes issues with Players that are on a ship controlled by another player and the ship moves out of range. The player is forced through the wall or smashed up into the air.
-    if (Game.IsPaused())
+    var preventPause = hasPeerConnections || preventSinglePlayerPause;
+    if (isGamePaused)
     {
-      Time.timeScale = hasPeerConnections ? 1f : 0f;
+      resolvedTimeScale = preventPause ? 1f : 0f;
     }
     else
     {
-      Time.timeScale = hasPeerConnections ? 1f : Game.m_timeScale;
+      resolvedTimeScale = preventPause ? 1f : defaultTimeScale;
+    }
+
+    return true;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim Player/ZNet/Game/Time integration glue; pause timeScale logic is covered by TryResolvePauseTimeScale tests.")]
+  private static void PreventTimeFreezeOnShip()
+  {
+    var localPlayer = Player.m_localPlayer;
+    if (localPlayer == null) return;
+
+    var isOnVehicle = localPlayer.GetComponentInParent<VehiclePiecesController>() != null;
+    var isHarnessed = HarnessMechanismComponent.ShouldSuppressFallDamage(localPlayer);
+    var hasPeerConnections = ZNet.instance != null && ZNet.instance.GetPeerConnections() > 0;
+    var preventSinglePlayerPause = PatchConfig.ShipPausePatchSinglePlayer.Value;
+
+    // Previously onPause the time was set to 0 regardless if using multiplayer, which borks ZDOs and Physics updates that are reliant on the controlling player.
+    // Also causes issues with Players that are on a ship or attached to a harness when the ship moves out of range.
+    if (TryResolvePauseTimeScale(
+          isOnVehicle,
+          isHarnessed,
+          Game.IsPaused(),
+          hasPeerConnections,
+          preventSinglePlayerPause,
+          Game.m_timeScale,
+          out var resolvedTimeScale))
+    {
+      Time.timeScale = resolvedTimeScale;
     }
   }
 }
