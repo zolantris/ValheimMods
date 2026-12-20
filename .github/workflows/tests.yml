@@ -20,78 +20,56 @@ jobs:
           submodules: recursive
           token: ${{ secrets.REPO_TOKEN }}
 
+      - name: Detect Changes
+        id: changes
+        shell: pwsh
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if ($env:EVENT_NAME -eq 'workflow_dispatch') {
+            "dotnet=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            "node=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            exit 0
+          }
+          $baseRefArg = if ($env:BASE_REF) { "origin/$env:BASE_REF" } else { "HEAD~1" }
+          $dotnetChanged = git diff --name-only "$baseRefArg...HEAD" -- '*.cs' '*.csproj' '*.sln' '*.props' '*.targets' 'tests/**' 'scripts/test-mods.ps1' 'scripts/tests/test-coverage-gate.ps1' '.github/workflows/tests.yml'
+          $nodeChanged = git diff --name-only "$baseRefArg...HEAD" -- '*.ts' '*.mjs' 'package.json' 'package-lock.json' 'vitest.config.ts' 'tsconfig.json' '.node-version' '.github/workflows/tests.yml'
+          "dotnet=$(if ($dotnetChanged) { 'true' } else { 'false' })" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "node=$(if ($nodeChanged) { 'true' } else { 'false' })" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
       - name: Set up .NET
+        if: steps.changes.outputs.dotnet == 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0"
 
-      - name: Detect Node/Script Changes
-        id: node_changes
+      - name: Run NUnit Tests & Coverage Gate
+        if: steps.changes.outputs.dotnet == 'true'
         shell: pwsh
         env:
           BASE_REF: ${{ github.base_ref }}
+          WORKSPACE: ${{ github.workspace }}
         run: |
           $baseRefArg = if ($env:BASE_REF) { "origin/$env:BASE_REF" } else { "HEAD~1" }
-          $changed = git diff --name-only "$baseRefArg...HEAD" -- '*.ts' '*.mjs' 'package.json' 'package-lock.json' 'vitest.config.ts' 'tsconfig.json' '.node-version' '.github/workflows/tests.yml'
-          $hasChanges = if ($changed) { "true" } else { "false" }
-          "run=$hasChanges" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          ./scripts/test-mods.ps1 -Configuration Release -CoverageDetails -BaseRef $baseRefArg -ManagedDataPath "$env:WORKSPACE\libs"
 
       - name: Set up Node.js
-        if: steps.node_changes.outputs.run == 'true'
+        if: steps.changes.outputs.node == 'true'
         uses: actions/setup-node@v4
         with:
           node-version-file: ".node-version"
           cache: "npm"
 
-      - name: Run NUnit & Node.js Tests (in parallel on 1 runner)
+      - name: Run Node.js Tests
+        if: steps.changes.outputs.node == 'true'
         shell: pwsh
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          RUN_NODE: ${{ steps.node_changes.outputs.run }}
-          WORKSPACE: ${{ github.workspace }}
         run: |
-          $baseRefArg = if ($env:BASE_REF) { "origin/$env:BASE_REF" } else { "HEAD~1" }
-          $jobs = @()
-
-          $nunitJob = Start-Job -Name "NUnit" -ScriptBlock {
-            param($wd, $baseRef)
-            Set-Location $wd
-            ./scripts/test-mods.ps1 -Configuration Release -CoverageDetails -BaseRef $baseRef -ManagedDataPath "$wd\libs"
-            if ($LASTEXITCODE -ne 0) { throw "NUnit tests failed (exit $LASTEXITCODE)" }
-          } -ArgumentList $env:WORKSPACE, $baseRefArg 
-          $jobs += $nunitJob
-
-          if ($env:RUN_NODE -eq 'true') {
-            $nodeJob = Start-Job -Name "Node" -ScriptBlock {
-              param($wd)
-              Set-Location $wd
-              npm ci
-              if ($LASTEXITCODE -ne 0) { throw "npm ci failed (exit $LASTEXITCODE)" }
-              npm test
-              if ($LASTEXITCODE -ne 0) { throw "npm test failed (exit $LASTEXITCODE)" }
-            } -ArgumentList $env:WORKSPACE
-            $jobs += $nodeJob
-          }
-
-          $jobs | Wait-Job | Out-Null
-          $failed = $false
-          foreach ($job in $jobs) {
-            Write-Host "=== $($job.Name) Output ==="
-            try {
-              Receive-Job -Job $job -ErrorAction Stop
-            } catch {
-              Write-Error $_
-              $failed = $true
-            }
-            if ($job.State -ne 'Completed') {
-              $failed = $true
-            }
-          }
-          $jobs | Remove-Job -Force
-          if ($failed) { exit 1 }
+          npm ci
+          npm test
 
       - name: Upload Coverage Reports
-        if: always()
+        if: always() && steps.changes.outputs.dotnet == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: cobertura-coverage
