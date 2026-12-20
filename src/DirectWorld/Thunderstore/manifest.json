@@ -1,0 +1,9 @@
+{
+  "name": "DirectWorld",
+  "version_number": "1.0.0",
+  "website_url": "https://github.com/zolantris/ValheimMods/tree/main/src/DirectWorld",
+  "description": "Valheim mod for rapid world startup and server joining without UI interaction.",
+  "dependencies": [
+    "denikson-BepInExPack_Valheim-5.4.2202"
+  ]
+}
