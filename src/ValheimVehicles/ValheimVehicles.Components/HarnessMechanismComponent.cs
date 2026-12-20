@@ -279,7 +279,9 @@ public class HarnessMechanismComponent : MonoBehaviour, Hoverable, Interactable,
       return;
     }
 
-    var occupiedByOther = m_beltActive && m_beltPlayerId > 0 && m_beltPlayerId != playerId;
+    // A claimed occupant that no longer exists in the world (teleported/disconnected) is not blocking.
+    var occupiedByOther = m_beltActive && m_beltPlayerId > 0 && m_beltPlayerId != playerId &&
+                          Player.GetPlayer(m_beltPlayerId) != null;
     var attachedToOther = ActiveHarnessByPlayer.TryGetValue(playerId, out var existingHarness) &&
                           existingHarness != null &&
                           existingHarness != this;
@@ -396,7 +398,26 @@ public class HarnessMechanismComponent : MonoBehaviour, Hoverable, Interactable,
       }
     }
 
+    ReleaseStaleOccupantAsOwner();
     CheckGlobalPullHotkey();
+  }
+
+  private float m_missingOccupantSeconds;
+
+  private void ReleaseStaleOccupantAsOwner()
+  {
+    if (!m_beltActive || m_beltPlayerId <= 0 || m_nview == null || !m_nview.IsValid() || !m_nview.IsOwner())
+    {
+      m_missingOccupantSeconds = 0f;
+      return;
+    }
+
+    var present = Player.GetPlayer(m_beltPlayerId) != null;
+    m_missingOccupantSeconds = present ? 0f : m_missingOccupantSeconds + Time.deltaTime;
+    if (!HarnessCore.IsOccupantStale(m_beltActive, m_beltPlayerId, present, m_missingOccupantSeconds)) return;
+
+    m_missingOccupantSeconds = 0f;
+    ApplyRequestAsOwner(HarnessRequestAction.ReleaseAll, m_beltPlayerId);
   }
 
   private bool IsLookingAtHarnessLine(Player localPlayer)
