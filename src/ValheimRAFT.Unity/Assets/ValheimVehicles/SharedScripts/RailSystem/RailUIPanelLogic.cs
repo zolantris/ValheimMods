@@ -739,6 +739,14 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (string.IsNullOrEmpty(anchorStationId)) return result;
 
       var reachable = graph.GetReachableStations(anchorStationId);
+      if (car != null &&
+          car.Status != RailCarStatus.Docked &&
+          !string.IsNullOrEmpty(car.CurrentStationId) &&
+          graph.TryGetStation(car.CurrentStationId, out _))
+      {
+        reachable.Add(car.CurrentStationId);
+      }
+
       foreach (var stationId in reachable)
       {
         if (car != null &&
@@ -986,6 +994,57 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       return options;
+    }
+
+    /// <summary>
+    /// Builds the dispatchable destination options for the Station UI "Send vehicle to station" panel.
+    /// Uses <see cref="BuildVehicleDestinationOptions"/> so mid-line stopped/moving vehicles include
+    /// a return-to-departure-station option with live route distance and ETA from the vehicle's current position.
+    /// </summary>
+    public static List<RailVehicleDestinationOption> BuildStationSendDestinationOptions(
+      RailNetworkSimulationCore? simulation,
+      RailCarState? car,
+      long currentTicks,
+      float speed,
+      float dwellSeconds)
+    {
+      var allOptions = BuildVehicleDestinationOptions(simulation, car, currentTicks, speed, dwellSeconds);
+      var dispatchable = new List<RailVehicleDestinationOption>(allOptions.Count);
+      for (var i = 0; i < allOptions.Count; i++)
+      {
+        if (allOptions[i].CanDispatch)
+        {
+          dispatchable.Add(allOptions[i]);
+        }
+      }
+
+      return dispatchable;
+    }
+
+    /// <summary>
+    /// Computes the set of clickable station IDs and whether the active station itself is selectable
+    /// for the "Pick on Map" overlay in the Station UI send-vehicle flow.
+    /// </summary>
+    public static HashSet<string> BuildSendMapPickerAllowedStationIds(
+      IReadOnlyList<RailVehicleDestinationOption>? options,
+      string? sourceStationId,
+      out bool allowPickingSourceStation)
+    {
+      var allowed = new HashSet<string>(StringComparer.Ordinal);
+      if (options != null)
+      {
+        for (var i = 0; i < options.Count; i++)
+        {
+          var opt = options[i];
+          if (opt.CanDispatch && !string.IsNullOrEmpty(opt.StationId))
+          {
+            allowed.Add(opt.StationId);
+          }
+        }
+      }
+
+      allowPickingSourceStation = !string.IsNullOrEmpty(sourceStationId) && allowed.Contains(sourceStationId!);
+      return allowed;
     }
   }
 
