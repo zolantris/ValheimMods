@@ -31,6 +31,10 @@ namespace ValheimVehicles.SharedScripts.RailSystem
   {
     public const float DefaultPylonClearanceHeight = 7.5f;
     public const float DefaultSnapResyncDistance = 3f;
+    public const float DefaultDockingYawTurnSpeed = 25f;
+    public const float DefaultDockingLinearSpeed = 3f;
+    public const float MinDepartureClearanceDistance = 12f;
+    public const float DepartureYawBlendDistance = 12f;
 
     private readonly RailSplineEvaluator _spline = new();
     private string _cachedLineId = string.Empty;
@@ -74,6 +78,54 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (car == null || graph == null)
       {
         return false;
+      }
+
+      // Docking at a station: smoothly ease-in-out position, yaw, and pitch from the
+      // arrival pose into the exact station dock pose so colliders never smash riders.
+      if (car.Status == RailCarStatus.Docking)
+      {
+        if (!graph.TryGetStation(car.CurrentStationId, out var dockingStation) || dockingStation == null)
+        {
+          return false;
+        }
+
+        var targetDockYaw = dockingStation.GetEffectiveDockYawDegrees();
+        var targetDockRot = RailSplineEvaluator.CreateYawPitchQuaternion(targetDockYaw, 0f);
+        var targetDockPos = dockingStation.GetDockWorldPosition(car.StationDockOffset);
+        targetDockPos.y = ApplyHeightConstraints(targetDockPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight)
+          + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
+        targetDockPos = ApplyHullReferenceOffset(targetDockPos, targetDockRot, car);
+
+        var t = RailMotionTimeline.ComputeDockingNormalizedProgress(car, currentTicks, out var isComplete);
+        var s = t * t * (3f - 2f * t);
+
+        var startYaw = float.IsNaN(car.DockingStartYawDegrees) || float.IsInfinity(car.DockingStartYawDegrees)
+          ? targetDockYaw
+          : car.DockingStartYawDegrees;
+        var startPitch = float.IsNaN(car.DockingStartPitchDegrees) || float.IsInfinity(car.DockingStartPitchDegrees)
+          ? 0f
+          : car.DockingStartPitchDegrees;
+        var startPos = RailSplineEvaluator.IsFinite(car.DockingStartPosition)
+          ? car.DockingStartPosition
+          : targetDockPos;
+
+        _currentYawDegrees = VehicleStationData.NormalizeYawDegrees(Mathf.LerpAngle(startYaw, targetDockYaw, s));
+        _currentPitchDegrees = Mathf.Lerp(startPitch, 0f, s);
+        _hasInitializedYaw = true;
+
+        var dockingRot = RailSplineEvaluator.CreateYawPitchQuaternion(_currentYawDegrees, _currentPitchDegrees);
+        var dockingPos = Vector3.Lerp(startPos, targetDockPos, s);
+        output = new RailDriverStepOutput
+        {
+          HasValidPose = true,
+          Position = dockingPos,
+          Rotation = dockingRot,
+          YawDegrees = _currentYawDegrees,
+          ProgressDistance = 0f,
+          VerticalOffset = 0f,
+          HasArrivedAtLegEnd = isComplete
+        };
+        return true;
       }
 
       // Docked at a station with no active line: hold exact station dock pose.
@@ -152,28 +204,32 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         + verticalOffset
         + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
 
+      var targetYaw = ComputeMovingTargetYaw(car, pose.YawDegrees, progressDistance, _spline.TotalLength);
+      var isReverseOriented = IsReverseOriented(car.TravelYawOffsetDegrees);
+      var targetSplinePitch = isReverseOriented ? -pose.PitchDegrees : pose.PitchDegrees;
+
       if (!_hasInitializedYaw || yawTurnSpeedDegreesPerSec <= 0f || deltaTime <= 0f)
       {
-        _currentYawDegrees = pose.YawDegrees;
-        _currentPitchDegrees = pose.PitchDegrees;
+        _currentYawDegrees = targetYaw;
+        _currentPitchDegrees = targetSplinePitch;
         _hasInitializedYaw = true;
       }
       else
       {
         var maxStep = yawTurnSpeedDegreesPerSec * deltaTime;
-        var target = pose.YawDegrees;
+        var target = targetYaw;
         if (yawSmoothingSeconds > 0f)
         {
           var t = 1f - Mathf.Exp(-deltaTime / yawSmoothingSeconds);
-          target = Mathf.LerpAngle(_currentYawDegrees, pose.YawDegrees, t);
+          target = Mathf.LerpAngle(_currentYawDegrees, targetYaw, t);
         }
         _currentYawDegrees = Mathf.MoveTowardsAngle(_currentYawDegrees, target, maxStep);
 
-        var targetPitch = pose.PitchDegrees;
+        var targetPitch = targetSplinePitch;
         if (yawSmoothingSeconds > 0f)
         {
           var t = 1f - Mathf.Exp(-deltaTime / yawSmoothingSeconds);
-          targetPitch = Mathf.Lerp(_currentPitchDegrees, pose.PitchDegrees, t);
+          targetPitch = Mathf.Lerp(_currentPitchDegrees, targetSplinePitch, t);
         }
         _currentPitchDegrees = Mathf.MoveTowards(
           _currentPitchDegrees,
@@ -236,7 +292,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       if (car != null &&
           allCars != null &&
-          car.Status == RailCarStatus.Docked &&
+          (car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.Docking) &&
           !string.IsNullOrEmpty(car.CurrentStationId))
       {
         var dockStackOffset = RailPassingResolver.ComputeDockStackVerticalOffset(
@@ -247,8 +303,16 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           RailPassingResolver.DefaultDockStackPadding);
         if (dockStackOffset > 0f)
         {
-          output.Position += Vector3.up * dockStackOffset;
-          output.VerticalOffset += dockStackOffset;
+          var stackFactor = 1f;
+          if (car.Status == RailCarStatus.Docking)
+          {
+            var t = RailMotionTimeline.ComputeDockingNormalizedProgress(car, currentTicks, out _);
+            stackFactor = t * t * (3f - 2f * t);
+          }
+
+          var appliedOffset = dockStackOffset * stackFactor;
+          output.Position += Vector3.up * appliedOffset;
+          output.VerticalOffset += appliedOffset;
         }
       }
 
@@ -523,6 +587,73 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var sinyCosp = 2f * (q.w * q.y + q.x * q.z);
       var cosyCosp = 1f - 2f * (q.y * q.y + q.z * q.z);
       return Mathf.Atan2(sinyCosp, cosyCosp) * Mathf.Rad2Deg;
+    }
+
+    /// <summary>
+    /// Chooses 0 or 180 degrees travel yaw offset so a departing vehicle does not perform
+    /// a 180-degree spin in place when exiting a station onto a line pointing behind it.
+    /// </summary>
+    public static float ComputeDepartureTravelYawOffset(float departureYawDegrees, float outgoingSplineYawDegrees)
+    {
+      var safeDep = float.IsNaN(departureYawDegrees) || float.IsInfinity(departureYawDegrees) ? 0f : departureYawDegrees;
+      var safeOut = float.IsNaN(outgoingSplineYawDegrees) || float.IsInfinity(outgoingSplineYawDegrees) ? 0f : outgoingSplineYawDegrees;
+      return Mathf.Abs(Mathf.DeltaAngle(safeDep, safeOut)) > 90f ? 180f : 0f;
+    }
+
+    public static bool IsReverseOriented(float travelYawOffsetDegrees)
+    {
+      if (float.IsNaN(travelYawOffsetDegrees) || float.IsInfinity(travelYawOffsetDegrees)) return false;
+      return Mathf.Abs(Mathf.DeltaAngle(travelYawOffsetDegrees, 180f)) < 45f;
+    }
+
+    /// <summary>
+    /// Computes the distance a departing vehicle travels straight out of its station
+    /// holding its docked yaw before smoothly aligning to the rail spline tangent.
+    /// </summary>
+    public static float ComputeDepartureClearanceDistance(float boundsLength, float boundsWidth, float lineLength)
+    {
+      if (float.IsNaN(lineLength) || float.IsInfinity(lineLength) || lineLength <= 0f) return 0f;
+      var safeLen = float.IsNaN(boundsLength) || float.IsInfinity(boundsLength) ? 0f : Mathf.Max(0f, boundsLength);
+      var safeWid = float.IsNaN(boundsWidth) || float.IsInfinity(boundsWidth) ? 0f : Mathf.Max(0f, boundsWidth);
+      var desired = Mathf.Max(MinDepartureClearanceDistance, Mathf.Max(safeLen, safeWid) * 1.25f);
+      return Mathf.Min(desired, lineLength * 0.35f);
+    }
+
+    /// <summary>
+    /// Computes the desired moving yaw along the spline, holding the departure station's
+    /// dock yaw while exiting the station so the hull never spins in place into players or objects.
+    /// </summary>
+    public static float ComputeMovingTargetYaw(
+      RailCarState car,
+      float splineYawDegrees,
+      float progressDistance,
+      float lineLength)
+    {
+      var safeSplineYaw = float.IsNaN(splineYawDegrees) || float.IsInfinity(splineYawDegrees) ? 0f : splineYawDegrees;
+      var yawOffset = float.IsNaN(car.TravelYawOffsetDegrees) || float.IsInfinity(car.TravelYawOffsetDegrees)
+        ? 0f
+        : car.TravelYawOffsetDegrees;
+      var travelYaw = VehicleStationData.NormalizeYawDegrees(safeSplineYaw + yawOffset);
+
+      if (!car.HasDepartureYaw)
+      {
+        return travelYaw;
+      }
+
+      var departureYaw = float.IsNaN(car.DepartureYawDegrees) || float.IsInfinity(car.DepartureYawDegrees)
+        ? travelYaw
+        : VehicleStationData.NormalizeYawDegrees(car.DepartureYawDegrees);
+
+      var clearance = ComputeDepartureClearanceDistance(car.CarBoundsLength, car.CarBoundsWidth, lineLength);
+      if (progressDistance <= clearance)
+      {
+        return departureYaw;
+      }
+
+      var blendDist = Mathf.Min(DepartureYawBlendDistance, Mathf.Max(1f, Mathf.Max(0f, lineLength) * 0.2f));
+      var blendT = Mathf.Clamp01((progressDistance - clearance) / blendDist);
+      var smoothT = blendT * blendT * (3f - 2f * blendT);
+      return VehicleStationData.NormalizeYawDegrees(Mathf.LerpAngle(departureYaw, travelYaw, smoothT));
     }
 
     private void EnsureSplineBuilt(

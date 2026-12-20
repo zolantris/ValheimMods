@@ -48,6 +48,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     private readonly Dictionary<string, float> _lastConsumedDistance = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _dwellUntilTicks = new(StringComparer.Ordinal);
     private readonly List<RailCarPassingSnapshot> _passingBuffer = new();
+    private readonly RailCarMovementDriverCore _poseEvaluator = new();
+    private readonly RailSplineEvaluator _departureSplineEvaluator = new();
 
     public RailNetworkGraph Graph { get; } = new();
     public IReadOnlyDictionary<string, RailCarState> Cars => _cars;
@@ -909,6 +911,10 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       car.ActiveLineId = string.Empty;
       car.StopProgressDistance = 0f;
+      car.DockingStartTicks = 0L;
+      car.DockingDurationSeconds = 0f;
+      car.HasDepartureYaw = false;
+      car.TravelYawOffsetDegrees = 0f;
       car.ItineraryStationIds.Clear();
       car.CurrentLegIndex = 0;
       _dwellUntilTicks.Remove(car.CarId);
@@ -964,6 +970,14 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (string.IsNullOrEmpty(originStationId))
       {
         error = "Rail car must be at a known station to start a new itinerary.";
+        return false;
+      }
+
+      if (car.Status == RailCarStatus.Docking)
+      {
+        error = string.Equals(car.CurrentStationId, targetStationId, StringComparison.Ordinal)
+          ? "Rail car is already docking at that destination."
+          : "Rail car is currently docking. Please wait for it to finish docking.";
         return false;
       }
 
@@ -1039,6 +1053,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       var firstLeg = itinerary.Legs[0];
+      var reversedMidLine = isMidLine && firstLeg.Direction != car.Direction;
       car.CurrentStationId = firstLeg.FromStationId;
       car.ItineraryStationIds.Clear();
       car.ItineraryStationIds.Add(firstLeg.FromStationId);
@@ -1049,6 +1064,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       car.CurrentLegIndex = 0;
       _dwellUntilTicks.Remove(carId);
+
+      ConfigureDepartureOrientation(car, firstLeg.FromStationId, firstLeg.LineId, firstLeg.Direction, isMidLine, reversedMidLine);
 
       RailMotionTimeline.StartLegAtProgress(
         car,
@@ -1410,6 +1427,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
+      if (car.Status == RailCarStatus.Docking)
+      {
+        error = "Rail car is currently docking.";
+        return false;
+      }
+
       var connectedLines = Graph.GetLinesForStation(car.CurrentStationId);
       if (connectedLines.Count == 0)
       {
@@ -1450,7 +1473,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       RailScheduleConfig? scheduleConfig = null,
       float dayFraction = 0.5f,
       Func<string, float>? getOnboardCarEnergy = null,
-      Action<string, float>? consumeOnboardCarEnergy = null)
+      Action<string, float>? consumeOnboardCarEnergy = null,
+      float dockingLinearSpeed = RailCarMovementDriverCore.DefaultDockingLinearSpeed,
+      float dockingYawTurnSpeed = RailCarMovementDriverCore.DefaultDockingYawTurnSpeed)
     {
       var stateChanged = false;
 
@@ -1479,7 +1504,15 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
           if (hasArrived)
           {
-            stateChanged |= HandleLegArrival(car, currentTicks, dwellSeconds);
+            stateChanged |= HandleLegArrival(car, currentTicks, dwellSeconds, dockingLinearSpeed, dockingYawTurnSpeed);
+          }
+        }
+        else if (car.Status == RailCarStatus.Docking)
+        {
+          RailMotionTimeline.ComputeDockingNormalizedProgress(car, currentTicks, out var isDockingComplete);
+          if (isDockingComplete)
+          {
+            stateChanged |= CompleteDocking(car, currentTicks, dwellSeconds);
           }
         }
         else if (car.Status == RailCarStatus.Docked)
@@ -1709,8 +1742,82 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       IsDirty = false;
     }
 
-    private bool HandleLegArrival(RailCarState car, long currentTicks, float dwellSeconds)
+    private void ConfigureDepartureOrientation(
+      RailCarState car,
+      string fromStationId,
+      string lineId,
+      RailTravelDirection direction,
+      bool isMidLine,
+      bool reversedMidLine)
     {
+      car.DockingStartTicks = 0L;
+      car.DockingDurationSeconds = 0f;
+
+      if (isMidLine)
+      {
+        car.HasDepartureYaw = false;
+        if (reversedMidLine)
+        {
+          car.TravelYawOffsetDegrees = VehicleStationData.NormalizeYawDegrees(car.TravelYawOffsetDegrees + 180f);
+        }
+        return;
+      }
+
+      if (Graph.TryGetStation(fromStationId, out var originStation) && originStation != null &&
+          Graph.TryGetLine(lineId, out var line) && line != null &&
+          Graph.TryGetStation(line.StationAId, out var stationA) && stationA != null &&
+          Graph.TryGetStation(line.StationBId, out var stationB) && stationB != null)
+      {
+        var controlPoints = RailSplineEvaluator.BuildControlPoints(
+          stationA.GetDockWorldPosition(car.StationDockOffset),
+          stationB.GetDockWorldPosition(car.StationDockOffset),
+          line.PylonTowers,
+          direction);
+        if (controlPoints.Count > 2)
+        {
+          for (var i = 1; i < controlPoints.Count - 1; i++)
+          {
+            var pt = controlPoints[i];
+            pt.y += RailCarMovementDriverCore.DefaultPylonClearanceHeight;
+            controlPoints[i] = pt;
+          }
+        }
+
+        _departureSplineEvaluator.Build(controlPoints, Graph.SplineSubdivisions);
+        var departureYaw = originStation.GetEffectiveDockYawDegrees();
+        var outgoingPose = _departureSplineEvaluator.EvaluateAtDistance(0f, 0f, departureYaw);
+        car.HasDepartureYaw = true;
+        car.DepartureYawDegrees = departureYaw;
+        car.TravelYawOffsetDegrees = RailCarMovementDriverCore.ComputeDepartureTravelYawOffset(
+          departureYaw,
+          outgoingPose.YawDegrees);
+        return;
+      }
+
+      car.HasDepartureYaw = false;
+      car.TravelYawOffsetDegrees = 0f;
+    }
+
+    private bool HandleLegArrival(
+      RailCarState car,
+      long currentTicks,
+      float dwellSeconds,
+      float dockingLinearSpeed,
+      float dockingYawTurnSpeed)
+    {
+      _poseEvaluator.ResetCache();
+      var hasArrivalPose = _poseEvaluator.TryEvaluateAuthoritativePose(
+        car,
+        Graph,
+        _cars.Values,
+        currentTicks,
+        0f,
+        null,
+        0f,
+        0f,
+        0f,
+        out var arrivalPose) && arrivalPose.HasValidPose;
+
       var arrivedStationId = string.Empty;
       if (car.ItineraryStationIds.Count > car.CurrentLegIndex + 1)
       {
@@ -1724,10 +1831,61 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       car.CurrentStationId = arrivedStationId;
       car.ActiveLineId = string.Empty;
       car.StopProgressDistance = 0f;
-      car.Status = RailCarStatus.Docked;
       car.CurrentLegIndex++;
       car.ConsumedDistance = 0f;
       _lastConsumedDistance[car.CarId] = 0f;
+      car.HasDepartureYaw = false;
+      car.TravelYawOffsetDegrees = 0f;
+
+      if (hasArrivalPose &&
+          !string.IsNullOrEmpty(arrivedStationId) &&
+          Graph.TryGetStation(arrivedStationId, out var arrivedStation) && arrivedStation != null)
+      {
+        car.Status = RailCarStatus.Docked;
+        _poseEvaluator.ResetCache();
+        if (_poseEvaluator.TryEvaluateAuthoritativePose(
+              car,
+              Graph,
+              _cars.Values,
+              currentTicks,
+              0f,
+              null,
+              0f,
+              0f,
+              0f,
+              out var targetDockPose) && targetDockPose.HasValidPose)
+        {
+          var arrivalPitch = RailCarMovementDriverCore.ExtractPitchDegrees(arrivalPose.Rotation);
+          var dockingDuration = RailMotionTimeline.ComputeDockingDurationSeconds(
+            arrivalPose.Position,
+            arrivalPose.YawDegrees,
+            arrivalPitch,
+            targetDockPose.Position,
+            targetDockPose.YawDegrees,
+            dockingLinearSpeed,
+            dockingYawTurnSpeed);
+
+          if (dockingDuration > 0f)
+          {
+            car.Status = RailCarStatus.Docking;
+            car.DockingStartTicks = currentTicks;
+            car.DockingDurationSeconds = dockingDuration;
+            car.DockingStartPosition = arrivalPose.Position;
+            car.DockingStartYawDegrees = arrivalPose.YawDegrees;
+            car.DockingStartPitchDegrees = arrivalPitch;
+            return true;
+          }
+        }
+      }
+
+      return CompleteDocking(car, currentTicks, dwellSeconds);
+    }
+
+    private bool CompleteDocking(RailCarState car, long currentTicks, float dwellSeconds)
+    {
+      car.Status = RailCarStatus.Docked;
+      car.DockingStartTicks = 0L;
+      car.DockingDurationSeconds = 0f;
 
       // More legs in itinerary? Schedule dwell before next leg.
       if (car.ItineraryStationIds.Count > car.CurrentLegIndex + 1)
@@ -1770,6 +1928,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       var speed = car.Speed > 0.1f ? car.Speed : defaultSpeed;
       var direction = line.GetDirection(fromId, toId);
+      ConfigureDepartureOrientation(car, fromId, line.LineId, direction, isMidLine: false, reversedMidLine: false);
       RailMotionTimeline.StartLeg(car, line.LineId, direction, line.CachedArcLength, speed, currentTicks, car.IsAutoDispatch);
       car.ConsumedDistance = 0f;
       _lastConsumedDistance[car.CarId] = 0f;

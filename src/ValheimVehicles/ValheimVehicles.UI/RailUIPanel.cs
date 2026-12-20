@@ -2270,6 +2270,11 @@ public class RailUIPanel : MonoBehaviour
         new Color(0.55f, 1f, 0.65f, 1f), true);
       _liveEtaBindings.Add(new LiveEtaBinding(etaLbl, car.CarId, null, prefix, string.Empty));
     }
+    else if (car.Status == RailCarStatus.Docking)
+    {
+      CreateLabel(_contentRoot, $"Docking at {currentStationName}...", 15, TextAnchor.MiddleLeft,
+        new Color(0.95f, 0.85f, 0.45f, 1f), true);
+    }
 
     var fuelEitrLabel = CreateLabel(_contentRoot, RailUIPanelLogic.FormatCarControllerFuelAndEitr(car), 14,
       TextAnchor.MiddleLeft, Color.white);

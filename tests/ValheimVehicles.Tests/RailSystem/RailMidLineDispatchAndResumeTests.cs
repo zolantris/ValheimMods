@@ -88,8 +88,12 @@ public class RailMidLineDispatchAndResumeTests
     Assert.That(arrived, Is.False);
     Assert.That(progressAtResend, Is.EqualTo(400f).Within(0.01f));
 
-    // 60 seconds later (remaining 600m / 10 m/s), it arrives at B.
-    sim.ServerStep(tResend + 60L * TimeSpan.TicksPerSecond, 0.1f, 10f, 2f, in fuel);
+    // 60 seconds later (remaining 600m / 10 m/s), it arrives at B -> Docking -> Docked.
+    var tArriveB = tResend + 60L * TimeSpan.TicksPerSecond;
+    sim.ServerStep(tArriveB, 0.1f, 10f, 2f, in fuel);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docking));
+    Assert.That(car.CurrentStationId, Is.EqualTo("B"));
+    sim.ServerStep(tArriveB + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks, 0.1f, 10f, 2f, in fuel);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
     Assert.That(car.CurrentStationId, Is.EqualTo("B"));
   }
@@ -119,8 +123,12 @@ public class RailMidLineDispatchAndResumeTests
     Assert.That(itin.TotalDistance, Is.EqualTo(400f).Within(0.01f));
     Assert.That(car.ItineraryStationIds, Is.EqualTo(new List<string> { "B", "A" }));
 
-    // 40 seconds later (400m / 10 m/s), it docks back at A.
-    sim.ServerStep(tReturn + 40L * TimeSpan.TicksPerSecond, 0.1f, 10f, 2f, in fuel);
+    // 40 seconds later (400m / 10 m/s), it arrives at A -> Docking -> Docked.
+    var tArriveA = tReturn + 40L * TimeSpan.TicksPerSecond;
+    sim.ServerStep(tArriveA, 0.1f, 10f, 2f, in fuel);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docking));
+    Assert.That(car.CurrentStationId, Is.EqualTo("A"));
+    sim.ServerStep(tArriveA + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks, 0.1f, 10f, 2f, in fuel);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
     Assert.That(car.CurrentStationId, Is.EqualTo("A"));
   }
@@ -147,13 +155,23 @@ public class RailMidLineDispatchAndResumeTests
     Assert.That(car.StopProgressDistance, Is.EqualTo(300f).Within(0.01f));
     Assert.That(car.ItineraryStationIds, Is.EqualTo(new List<string> { "A", "B", "C" }));
 
-    // Finish AB (70s remaining) -> docks briefly at B, then dwell (2s) -> departs for C -> finishes BC (100s).
-    sim.ServerStep(tResume + 70L * TimeSpan.TicksPerSecond, 0.1f, 10f, 2f, in fuel);
+    // Finish AB (70s remaining) -> Docking at B -> Docked dwell (2s) -> departs for C -> finishes BC (100s) -> Docking -> Docked.
+    var tArriveB = tResume + 70L * TimeSpan.TicksPerSecond;
+    sim.ServerStep(tArriveB, 0.1f, 10f, 2f, in fuel);
     Assert.That(car.CurrentStationId, Is.EqualTo("B"));
-    sim.ServerStep(tResume + 73L * TimeSpan.TicksPerSecond, 0.1f, 10f, 2f, in fuel);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docking));
+    var tDockedB = tArriveB + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks;
+    sim.ServerStep(tDockedB, 0.1f, 10f, 2f, in fuel);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
+    var tDepartB = tDockedB + 3L * TimeSpan.TicksPerSecond;
+    sim.ServerStep(tDepartB, 0.1f, 10f, 2f, in fuel);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
     Assert.That(car.ActiveLineId, Is.EqualTo("BC"));
-    sim.ServerStep(tResume + 173L * TimeSpan.TicksPerSecond, 0.1f, 10f, 2f, in fuel);
+    var tArriveC = tDepartB + 100L * TimeSpan.TicksPerSecond;
+    sim.ServerStep(tArriveC, 0.1f, 10f, 2f, in fuel);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docking));
+    Assert.That(car.CurrentStationId, Is.EqualTo("C"));
+    sim.ServerStep(tArriveC + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks, 0.1f, 10f, 2f, in fuel);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
     Assert.That(car.CurrentStationId, Is.EqualTo("C"));
   }

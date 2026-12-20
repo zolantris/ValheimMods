@@ -552,7 +552,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       position = Vector3.zero;
       if (car == null) return false;
 
-      if (car.Status == RailCarStatus.Moving && graph != null)
+      if ((car.Status == RailCarStatus.Moving || car.Status == RailCarStatus.Docking) && graph != null)
       {
         var evaluator = poseEvaluator ?? new RailCarMovementDriverCore();
         if (evaluator.TryStep(car, graph, currentTicks, 0f, null, 0f, 0f, 0f, out var movingPose) &&
@@ -741,6 +741,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var reachable = graph.GetReachableStations(anchorStationId);
       if (car != null &&
           car.Status != RailCarStatus.Docked &&
+          car.Status != RailCarStatus.Docking &&
           !string.IsNullOrEmpty(car.CurrentStationId) &&
           graph.TryGetStation(car.CurrentStationId, out _))
       {
@@ -750,7 +751,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       foreach (var stationId in reachable)
       {
         if (car != null &&
-            car.Status == RailCarStatus.Docked &&
+            (car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.Docking) &&
             string.Equals(stationId, car.CurrentStationId, StringComparison.Ordinal))
         {
           continue;
@@ -797,6 +798,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     {
       if (car == null) return "Unknown";
       if (car.Status == RailCarStatus.Moving) return "Moving";
+      if (car.Status == RailCarStatus.Docking) return "Docking";
       if (car.Status == RailCarStatus.Stopped) return "Stopped";
 
       if (string.IsNullOrEmpty(car.CurrentStationId))
@@ -835,6 +837,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (car.Status == RailCarStatus.Moving)
       {
         reason = "Vehicle is currently moving.";
+        return false;
+      }
+
+      if (car.Status == RailCarStatus.Docking)
+      {
+        reason = "Vehicle is currently docking.";
         return false;
       }
 

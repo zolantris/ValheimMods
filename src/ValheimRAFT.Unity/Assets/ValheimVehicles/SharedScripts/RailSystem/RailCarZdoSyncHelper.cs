@@ -145,7 +145,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           changed = true;
         }
 
-        if (string.IsNullOrEmpty(existing.CurrentStationId) && existing.Status != RailCarStatus.Moving)
+        if (string.IsNullOrEmpty(existing.CurrentStationId) &&
+            existing.Status != RailCarStatus.Moving &&
+            existing.Status != RailCarStatus.Docking)
         {
           var resolvedStation = ResolveStationIdForUnloadedCar(
             simulation.Graph,
@@ -259,7 +261,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       foreach (var car in simulation.Cars.Values)
       {
-        if (car == null || !string.IsNullOrEmpty(car.CurrentStationId) || car.Status == RailCarStatus.Moving)
+        if (car == null || !string.IsNullOrEmpty(car.CurrentStationId) ||
+            car.Status == RailCarStatus.Moving || car.Status == RailCarStatus.Docking)
         {
           continue;
         }
@@ -453,20 +456,30 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return true;
       }
 
-      if (trip.Status == RailCarStatus.Docked &&
-          trip.ItineraryStationIds != null && trip.ItineraryStationIds.Count > 1 &&
+      if ((trip.Status == RailCarStatus.Docked || trip.Status == RailCarStatus.Docking) &&
           !string.IsNullOrEmpty(trip.CurrentStationId) &&
           simulation.Graph.TryGetStation(trip.CurrentStationId, out _))
       {
+        var hasRemainingItinerary = trip.ItineraryStationIds != null && trip.ItineraryStationIds.Count > 1;
+        if (trip.Status == RailCarStatus.Docked && !hasRemainingItinerary)
+        {
+          return false;
+        }
+
         car.Status = RailCarStatus.Docked;
+        car.DockingStartTicks = 0L;
+        car.DockingDurationSeconds = 0f;
         car.CurrentStationId = trip.CurrentStationId;
         car.ItineraryStationIds.Clear();
-        for (var i = 0; i < trip.ItineraryStationIds.Count; i++)
+        if (hasRemainingItinerary)
         {
-          var stId = trip.ItineraryStationIds[i];
-          if (!string.IsNullOrEmpty(stId) && simulation.Graph.TryGetStation(stId, out _))
+          for (var i = 0; i < trip.ItineraryStationIds!.Count; i++)
           {
-            car.ItineraryStationIds.Add(stId);
+            var stId = trip.ItineraryStationIds[i];
+            if (!string.IsNullOrEmpty(stId) && simulation.Graph.TryGetStation(stId, out _))
+            {
+              car.ItineraryStationIds.Add(stId);
+            }
           }
         }
 

@@ -94,22 +94,29 @@ public class RailNetworkSimulationCoreTests
     Assert.That(snapshots.Count, Is.EqualTo(1));
     Assert.That(snapshots[0].ProgressDistance, Is.EqualTo(50f).Within(0.1f));
 
-    // Arrive at Base 2 at t0 + 10s -> enters Docked dwell (10 Eitr left for second leg)
+    // Arrive at Base 2 at t0 + 10s -> enters Docking (ETA = 0s on time), then Docked dwell (10 Eitr left for second leg)
     var t10 = t0 + TimeSpan.FromSeconds(10).Ticks;
     Assert.That(_sim.ServerStep(t10, 1f, 10f, 5f, in fuelCfg), Is.True);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docking));
     Assert.That(car.CurrentStationId, Is.EqualTo("s2"));
     Assert.That(car.OnboardEitr, Is.EqualTo(10f).Within(0.1f));
+    var tDocked2 = t10 + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks;
+    Assert.That(_sim.ServerStep(tDocked2, 1f, 10f, 5f, in fuelCfg), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
 
-    // After 5s dwell (t15) -> automatically departs Base 2 -> Base 3
-    var t15 = t0 + TimeSpan.FromSeconds(15).Ticks;
-    Assert.That(_sim.ServerStep(t15, 1f, 10f, 5f, in fuelCfg), Is.True);
+    // After 5s dwell -> automatically departs Base 2 -> Base 3
+    var tDepart2 = tDocked2 + TimeSpan.FromSeconds(5).Ticks;
+    Assert.That(_sim.ServerStep(tDepart2, 1f, 10f, 5f, in fuelCfg), Is.True);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
     Assert.That(car.ActiveLineId, Is.EqualTo("l23"));
 
-    // Arrive at Base 3 at t25 -> docked and itinerary cleared
-    var t25 = t0 + TimeSpan.FromSeconds(25).Ticks;
-    Assert.That(_sim.ServerStep(t25, 1f, 10f, 5f, in fuelCfg), Is.True);
+    // Arrive at Base 3 -> Docking -> Docked and itinerary cleared
+    var tArrive3 = tDepart2 + TimeSpan.FromSeconds(10).Ticks;
+    Assert.That(_sim.ServerStep(tArrive3, 1f, 10f, 5f, in fuelCfg), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docking));
+    Assert.That(car.CurrentStationId, Is.EqualTo("s3"));
+    var tDocked3 = tArrive3 + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks;
+    Assert.That(_sim.ServerStep(tDocked3, 1f, 10f, 5f, in fuelCfg), Is.True);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
     Assert.That(car.CurrentStationId, Is.EqualTo("s3"));
     Assert.That(car.ItineraryStationIds, Is.Empty);

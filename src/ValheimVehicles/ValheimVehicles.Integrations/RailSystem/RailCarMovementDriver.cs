@@ -478,7 +478,7 @@ public class RailCarMovementDriver : MonoBehaviour
     }
 
     var targetPos = output.Position;
-    if (car.Status == RailCarStatus.Moving)
+    if (car.Status == RailCarStatus.Moving || car.Status == RailCarStatus.Docking)
     {
       UpdateOnboardPlayerObstaclePassThrough(car, targetPos, output.Rotation);
     }
@@ -488,11 +488,14 @@ public class RailCarMovementDriver : MonoBehaviour
     }
 
     var approachSpeed = RailConfig.DockingApproachSpeed?.Value ?? 6f;
-    var maxKinematicSpeed = car.Status == RailCarStatus.Docked
+    var dockingYawSpeed = RailConfig.DockingYawTurnSpeed?.Value ?? RailCarMovementDriverCore.DefaultDockingYawTurnSpeed;
+    var isStationAligning = car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.Docking;
+    var maxKinematicSpeed = isStationAligning
       ? approachSpeed
       : Mathf.Max(car.Speed * 1.5f, approachSpeed);
+    var effectiveYawSpeed = isStationAligning ? dockingYawSpeed : yawSpeed;
 
-    ApplyKinematicPose(targetPos, output.Rotation, maxKinematicSpeed, yawSpeed);
+    ApplyKinematicPose(targetPos, output.Rotation, maxKinematicSpeed, effectiveYawSpeed);
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]

@@ -45,6 +45,7 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
   public static ConfigEntry<bool> DisableDamageCollidersByDefault = null!;
   public static ConfigEntry<float> MaxDockingDistance = null!;
   public static ConfigEntry<float> DockingApproachSpeed = null!;
+  public static ConfigEntry<float> DockingYawTurnSpeed = null!;
   public static ConfigEntry<float> DefaultStationDockOffsetX = null!;
   public static ConfigEntry<float> DefaultStationDockOffsetY = null!;
   public static ConfigEntry<float> DefaultStationDockOffsetZ = null!;
@@ -341,6 +342,16 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
         true,
         false,
         new AcceptableValueRange<float>(1f, 20f)));
+
+    DockingYawTurnSpeed = config.BindUnique(
+      SectionKey,
+      "DockingYawTurnSpeed",
+      RailCarMovementDriverCore.DefaultDockingYawTurnSpeed,
+      ConfigHelpers.CreateConfigDescription(
+        "Maximum gentle yaw/pitch rotation rate (degrees/second) while a rail vehicle is in the Docking state aligning with a station dock.",
+        true,
+        false,
+        new AcceptableValueRange<float>(5f, 90f)));
 
     DefaultStationDockOffsetX = config.BindUnique(
       SectionKey,

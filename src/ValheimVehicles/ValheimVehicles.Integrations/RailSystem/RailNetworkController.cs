@@ -522,6 +522,8 @@ public class RailNetworkController : MonoBehaviour
     var scheduleConfig = RailConfig.GetScheduleConfig();
     var defaultSpeed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
     var dwellSeconds = RailConfig.StationDwellSeconds?.Value ?? 5f;
+    var dockingLinearSpeed = RailConfig.DockingApproachSpeed?.Value ?? RailCarMovementDriverCore.DefaultDockingLinearSpeed;
+    var dockingYawSpeed = RailConfig.DockingYawTurnSpeed?.Value ?? RailCarMovementDriverCore.DefaultDockingYawTurnSpeed;
     var dayFraction = EnvMan.instance != null ? EnvMan.instance.GetDayFraction() : 0.5f;
 
     var changed = Simulation.ServerStep(
@@ -535,7 +537,9 @@ public class RailNetworkController : MonoBehaviour
       scheduleConfig,
       dayFraction,
       GetAvailableOnboardCarEnergy,
-      ConsumeOnboardCarEnergy);
+      ConsumeOnboardCarEnergy,
+      dockingLinearSpeed,
+      dockingYawSpeed);
 
     if (changed || Simulation.IsDirty)
     {
@@ -1348,6 +1352,10 @@ public class RailNetworkController : MonoBehaviour
     car.CurrentStationId = stationId;
     car.ActiveLineId = string.Empty;
     car.StopProgressDistance = 0f;
+    car.DockingStartTicks = 0L;
+    car.DockingDurationSeconds = 0f;
+    car.HasDepartureYaw = false;
+    car.TravelYawOffsetDegrees = 0f;
     car.ItineraryStationIds.Clear();
     car.CurrentLegIndex = 0;
     car.Status = RailCarStatus.Docked;
