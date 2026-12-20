@@ -83,6 +83,7 @@ public class RailNetworkController : MonoBehaviour
 
     Instance = this;
     ApplyConfigToGraph();
+    SubscribeToConfigChanges();
     ZdoWatchController.OnLoad += HandleZdoLoadedOrDeserialized;
     ZdoWatchController.OnDeserialize += HandleZdoLoadedOrDeserialized;
     ZdoWatchController.OnReset += HandleZdoReset;
@@ -91,10 +92,43 @@ public class RailNetworkController : MonoBehaviour
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private void OnDestroy()
   {
+    UnsubscribeFromConfigChanges();
     ZdoWatchController.OnLoad -= HandleZdoLoadedOrDeserialized;
     ZdoWatchController.OnDeserialize -= HandleZdoLoadedOrDeserialized;
     ZdoWatchController.OnReset -= HandleZdoReset;
     if (Instance == this) Instance = null;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private void SubscribeToConfigChanges()
+  {
+    if (RailConfig.OnboardEitrCapacity != null)
+      RailConfig.OnboardEitrCapacity.SettingChanged += HandleRailConfigSettingChanged;
+    if (RailConfig.LocalWoodCapacity != null)
+      RailConfig.LocalWoodCapacity.SettingChanged += HandleRailConfigSettingChanged;
+    if (RailConfig.MinPylonTowersPerLine != null)
+      RailConfig.MinPylonTowersPerLine.SettingChanged += HandleRailConfigSettingChanged;
+    if (RailConfig.MaxPoleSpacing != null)
+      RailConfig.MaxPoleSpacing.SettingChanged += HandleRailConfigSettingChanged;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private void UnsubscribeFromConfigChanges()
+  {
+    if (RailConfig.OnboardEitrCapacity != null)
+      RailConfig.OnboardEitrCapacity.SettingChanged -= HandleRailConfigSettingChanged;
+    if (RailConfig.LocalWoodCapacity != null)
+      RailConfig.LocalWoodCapacity.SettingChanged -= HandleRailConfigSettingChanged;
+    if (RailConfig.MinPylonTowersPerLine != null)
+      RailConfig.MinPylonTowersPerLine.SettingChanged -= HandleRailConfigSettingChanged;
+    if (RailConfig.MaxPoleSpacing != null)
+      RailConfig.MaxPoleSpacing.SettingChanged -= HandleRailConfigSettingChanged;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private void HandleRailConfigSettingChanged(object sender, EventArgs e)
+  {
+    ApplyConfigToGraph();
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
@@ -293,7 +327,7 @@ public class RailNetworkController : MonoBehaviour
       in snapshot,
       RailConfig.DefaultRailSpeed?.Value ?? 12f,
       RailConfig.LocalWoodCapacity?.Value ?? 200f,
-      RailConfig.OnboardEitrCapacity?.Value ?? 500f,
+      RailConfig.OnboardEitrCapacity?.Value ?? RailCarState.DefaultOnboardEitrCapacity,
       maxDockDist,
       id =>
       {
@@ -419,6 +453,9 @@ public class RailNetworkController : MonoBehaviour
   {
     Simulation.Graph.MinPylonTowersPerLine = RailConfig.MinPylonTowersPerLine?.Value ?? 2;
     Simulation.Graph.MaxPoleSpacing = RailConfig.MaxPoleSpacing?.Value ?? 120f;
+    Simulation.ApplyCarCapacities(
+      RailConfig.OnboardEitrCapacity?.Value ?? RailCarState.DefaultOnboardEitrCapacity,
+      RailConfig.LocalWoodCapacity?.Value ?? 200f);
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]

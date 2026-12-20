@@ -792,4 +792,44 @@ public class RailNetworkSimulationCoreTests
     Assert.That(connectedAtS2.Exists(c => c.CarId == "c_unlinked"), Is.False);
     Assert.That(connectedAtS2.Exists(c => c.CarId == "c_other"), Is.False);
   }
+
+  [Test]
+  public void ApplyCarCapacities_UpdatesExistingCarsClampsStoredValuesAndMarksDirty()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.RegisterOrUpdateCar(new RailCarState
+    {
+      CarId = "car_1",
+      OnboardEitr = 500f,
+      OnboardEitrCapacity = 500f,
+      LocalWoodFuel = 200f,
+      LocalWoodCapacity = 200f
+    });
+    sim.IsDirty = false;
+
+    // Lowering capacity updates car and clamps stored Eitr & Wood
+    Assert.That(sim.ApplyCarCapacities(50f, 100f), Is.True);
+    Assert.That(sim.IsDirty, Is.True);
+    Assert.That(sim.Cars["car_1"].OnboardEitrCapacity, Is.EqualTo(50f));
+    Assert.That(sim.Cars["car_1"].OnboardEitr, Is.EqualTo(50f));
+    Assert.That(sim.Cars["car_1"].LocalWoodCapacity, Is.EqualTo(100f));
+    Assert.That(sim.Cars["car_1"].LocalWoodFuel, Is.EqualTo(100f));
+
+    // Calling again with identical values is a no-op
+    sim.IsDirty = false;
+    Assert.That(sim.ApplyCarCapacities(50f, 100f), Is.False);
+    Assert.That(sim.IsDirty, Is.False);
+
+    // Zero capacity is allowed and clamps to 0
+    Assert.That(sim.ApplyCarCapacities(0f, 0f), Is.True);
+    Assert.That(sim.Cars["car_1"].OnboardEitrCapacity, Is.EqualTo(0f));
+    Assert.That(sim.Cars["car_1"].OnboardEitr, Is.EqualTo(0f));
+    Assert.That(sim.Cars["car_1"].LocalWoodCapacity, Is.EqualTo(0f));
+    Assert.That(sim.Cars["car_1"].LocalWoodFuel, Is.EqualTo(0f));
+
+    // NaN / Infinity fall back to defaults safely
+    Assert.That(sim.ApplyCarCapacities(float.NaN, float.PositiveInfinity), Is.True);
+    Assert.That(sim.Cars["car_1"].OnboardEitrCapacity, Is.EqualTo(RailCarState.DefaultOnboardEitrCapacity));
+    Assert.That(sim.Cars["car_1"].LocalWoodCapacity, Is.EqualTo(200f));
+  }
 }

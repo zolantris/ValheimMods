@@ -424,7 +424,6 @@ public class HarnessCoreTests
       Is.EqualTo(expected));
   }
 
-  [TestCase(false, false, true)]
   [TestCase(true, 5L, false, 3f, true)]
   [TestCase(true, 5L, false, 2.9f, false)]
   [TestCase(true, 5L, true, 100f, false)]
@@ -437,6 +436,7 @@ public class HarnessCoreTests
     Assert.That(HarnessCore.IsOccupantStale(beltActive, id, present, missing), Is.EqualTo(expected));
   }
 
+  [TestCase(false, false, true)]
   [TestCase(true, false, false)]
   [TestCase(false, true, false)]
   [TestCase(true, true, false)]

@@ -382,4 +382,46 @@ public class RailCarZdoSyncHelperTests
     Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Moving));
     Assert.That(reloadedCar.ActiveLineId, Is.EqualTo("line_bc"));
   }
+
+  [Test]
+  public void TrySyncCarFromZdo_AllowsZeroCapacityAndClampsStoredFuelAndEitr()
+  {
+    var sim = CreateTwoStationNetwork(out var stationA, out _);
+    sim.RegisterOrUpdateCar(new RailCarState
+    {
+      CarId = "clamp_car",
+      Name = "Clamp Car",
+      CurrentStationId = stationA,
+      Status = RailCarStatus.Docked,
+      OnboardEitr = 500f,
+      OnboardEitrCapacity = 500f,
+      LocalWoodFuel = 200f,
+      LocalWoodCapacity = 200f,
+      ZdoUserId = 10L,
+      ZdoId = 20u
+    });
+
+    var snapshot = new RailCarZdoSnapshot
+    {
+      CarId = "clamp_car",
+      Position = new Vector3(0f, 0f, 0f),
+      ZdoUserId = 10L,
+      ZdoId = 20u,
+      PieceCount = 5
+    };
+
+    // Lowering to 50 Eitr and 100 Wood clamps both stored values
+    Assert.That(RailCarZdoSyncHelper.TrySyncCarFromZdo(sim, in snapshot, 12f, 100f, 50f, 50f), Is.True);
+    Assert.That(sim.Cars["clamp_car"].OnboardEitrCapacity, Is.EqualTo(50f));
+    Assert.That(sim.Cars["clamp_car"].OnboardEitr, Is.EqualTo(50f));
+    Assert.That(sim.Cars["clamp_car"].LocalWoodCapacity, Is.EqualTo(100f));
+    Assert.That(sim.Cars["clamp_car"].LocalWoodFuel, Is.EqualTo(100f));
+
+    // Zero capacity is honored (disables onboard capacitor / firebox)
+    Assert.That(RailCarZdoSyncHelper.TrySyncCarFromZdo(sim, in snapshot, 12f, 0f, 0f, 50f), Is.True);
+    Assert.That(sim.Cars["clamp_car"].OnboardEitrCapacity, Is.EqualTo(0f));
+    Assert.That(sim.Cars["clamp_car"].OnboardEitr, Is.EqualTo(0f));
+    Assert.That(sim.Cars["clamp_car"].LocalWoodCapacity, Is.EqualTo(0f));
+    Assert.That(sim.Cars["clamp_car"].LocalWoodFuel, Is.EqualTo(0f));
+  }
 }

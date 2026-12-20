@@ -1635,5 +1635,56 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       _lastConsumedDistance[car.CarId] = 0f;
       return true;
     }
+
+    /// <summary>
+    /// Reconciles live rail car onboard Eitr and local wood capacities against current server config.
+    /// Safe to call repeatedly (including after late config initialization or live config sync).
+    /// </summary>
+    public bool ApplyCarCapacities(float onboardEitrCapacity, float localWoodCapacity)
+    {
+      var safeEitrCap = float.IsNaN(onboardEitrCapacity) || float.IsInfinity(onboardEitrCapacity)
+        ? RailCarState.DefaultOnboardEitrCapacity
+        : Mathf.Max(0f, onboardEitrCapacity);
+      var safeWoodCap = float.IsNaN(localWoodCapacity) || float.IsInfinity(localWoodCapacity)
+        ? 200f
+        : Mathf.Max(0f, localWoodCapacity);
+
+      var changed = false;
+      foreach (var car in Cars.Values)
+      {
+        if (car == null) continue;
+
+        if (!Mathf.Approximately(car.OnboardEitrCapacity, safeEitrCap))
+        {
+          car.OnboardEitrCapacity = safeEitrCap;
+          changed = true;
+        }
+
+        if (car.OnboardEitr > car.OnboardEitrCapacity)
+        {
+          car.OnboardEitr = car.OnboardEitrCapacity;
+          changed = true;
+        }
+
+        if (!Mathf.Approximately(car.LocalWoodCapacity, safeWoodCap))
+        {
+          car.LocalWoodCapacity = safeWoodCap;
+          changed = true;
+        }
+
+        if (car.LocalWoodFuel > car.LocalWoodCapacity)
+        {
+          car.LocalWoodFuel = car.LocalWoodCapacity;
+          changed = true;
+        }
+      }
+
+      if (changed)
+      {
+        IsDirty = true;
+      }
+
+      return changed;
+    }
   }
 }

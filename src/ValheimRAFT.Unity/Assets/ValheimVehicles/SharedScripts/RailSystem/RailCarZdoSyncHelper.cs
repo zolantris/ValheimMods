@@ -139,10 +139,34 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           }
         }
 
-        if (onboardEitrCapacity > 0f && !Mathf.Approximately(existing.OnboardEitrCapacity, onboardEitrCapacity))
+        if (onboardEitrCapacity >= 0f && !float.IsNaN(onboardEitrCapacity) && !float.IsInfinity(onboardEitrCapacity))
         {
-          existing.OnboardEitrCapacity = onboardEitrCapacity;
-          changed = true;
+          if (!Mathf.Approximately(existing.OnboardEitrCapacity, onboardEitrCapacity))
+          {
+            existing.OnboardEitrCapacity = onboardEitrCapacity;
+            changed = true;
+          }
+
+          if (existing.OnboardEitr > existing.OnboardEitrCapacity)
+          {
+            existing.OnboardEitr = existing.OnboardEitrCapacity;
+            changed = true;
+          }
+        }
+
+        if (localWoodCapacity >= 0f && !float.IsNaN(localWoodCapacity) && !float.IsInfinity(localWoodCapacity))
+        {
+          if (!Mathf.Approximately(existing.LocalWoodCapacity, localWoodCapacity))
+          {
+            existing.LocalWoodCapacity = localWoodCapacity;
+            changed = true;
+          }
+
+          if (existing.LocalWoodFuel > existing.LocalWoodCapacity)
+          {
+            existing.LocalWoodFuel = existing.LocalWoodCapacity;
+            changed = true;
+          }
         }
 
         if (changed)
