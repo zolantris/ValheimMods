@@ -605,7 +605,17 @@
       var stopWatchRuntime = Stopwatch.StartNew();
       var totalTime = Stopwatch.StartNew();
 
+      // Snapshot persistent ids + ZDOIDs: the registry can change while this coroutine yields, and ZDOs can be
+      // destroyed/recycled. Only ZDOIDs are held across yields; ZDO objects are re-resolved after every yield.
+      var snapshot = new List<KeyValuePair<int, ZDOID[]>>(m_allPieces.Count);
       foreach (var kvp in m_allPieces)
+      {
+        var ids = new ZDOID[kvp.Value.Count];
+        kvp.Value.CopyTo(ids);
+        snapshot.Add(new KeyValuePair<int, ZDOID[]>(kvp.Key, ids));
+      }
+
+      foreach (var entry in snapshot)
       {
         // ensure we never run for too long in one frame to avoid holding FPS. This can happen if there are a lot of pieces to update and the position updates are heavy.
         if (stopWatchRuntime.ElapsedMilliseconds > 10)
@@ -619,24 +629,18 @@
           LoggerProvider.LogError("ZdoWatchController instance not found, cannot sync vehicle pieces to position");
           yield break;
         }
-        var vehicleZdo = ZdoWatchController.Instance.GetZdo(kvp.Key);
-        if (vehicleZdo == null) continue;
 
-        if (!RPCUtils.HasNearbyPlayersOrPeers([vehicleZdo], VehicleActiveAreaSyncRadius)) continue;
-
-        var vehicleNetView = ZNetScene.instance.FindInstance(vehicleZdo);
-        if (!vehicleNetView) yield break;
-
-        yield return SyncAllPrefabsToVehiclePosition_Routine(vehicleNetView, kvp.Key, kvp.Value, stopWatchRuntime);
+        yield return SyncAllPrefabsToVehiclePosition_Routine(entry.Key, entry.Value, stopWatchRuntime);
         yield return null;
       }
 
       totalTime.Stop();
       LoggerProvider.LogDebugDebounced($"<sync_all_pieces_runtime> Total runtime for syncing all pieces: {totalTime.ElapsedMilliseconds}ms");
 
-      if (totalTime.ElapsedMilliseconds < 500)
+      var sweepDelay = ServerPieceSyncHelper.GetSweepDelaySeconds(totalTime.ElapsedMilliseconds, VehicleGlobalConfig.ServerRaftUpdateZoneInterval.Value);
+      if (sweepDelay > 0f)
       {
-        yield return new WaitForSeconds(1000f - totalTime.ElapsedMilliseconds);
+        yield return new WaitForSeconds(sweepDelay);
       }
 
       yield return null;
@@ -653,22 +657,44 @@
     /// <param name="zdoPieces"></param>
     /// <param name="stopWatchRuntime"></param>
     /// <returns></returns>
-    public static IEnumerator SyncAllPrefabsToVehiclePosition_Routine(ZNetView vehicleNetView, int vehiclePersistentId, HashSet<ZDOID> zdoPieces, Stopwatch stopWatchRuntime)
+    public static IEnumerator SyncAllPrefabsToVehiclePosition_Routine(int vehiclePersistentId, ZDOID[] zdoPieceIds, Stopwatch stopWatchRuntime)
     {
-      var vehiclePosition = GetVehiclePosition(vehicleNetView);
       if (ZDOMan.instance == null) yield break;
-      if (!vehiclePosition.HasValue) yield break;
       List<ZDOID>? foreignZdoIds = null;
-      foreach (var zdoId in zdoPieces)
+      var needsPosition = true;
+      var vehiclePosition = Vector3.zero;
+      foreach (var zdoId in zdoPieceIds)
       {
-        var zdo = ZDOMan.instance.GetZDO(zdoId);
         // ensure we never run for too long in one frame to avoid holding FPS. This can happen if there are a lot of pieces to update and the position updates are heavy.
         if (stopWatchRuntime.ElapsedMilliseconds > 10)
         {
           yield return null;
           stopWatchRuntime.Restart();
+          needsPosition = true;
         }
 
+        if (ZDOMan.instance == null) yield break;
+
+        // Re-resolve the vehicle by persistent id after every yield (never cache the ZDO object).
+        // Do not gate on nearby players: pieces must follow the vehicle even when the area is unloaded.
+        if (needsPosition)
+        {
+          if (!ZdoWatchController.Instance) yield break;
+          var vehicleZdo = ZdoWatchController.Instance.GetZdo(vehiclePersistentId);
+          if (vehicleZdo == null || !vehicleZdo.IsValid()) yield break;
+          // Vehicle prefab may be unloaded on the server, so fall back to the vehicle ZDO position.
+          Vector3? livePosition = null;
+          var vehicleNetView = ZNetScene.instance != null ? ZNetScene.instance.FindInstance(vehicleZdo) : null;
+          if (vehicleNetView != null && vehicleNetView.IsValid() && vehicleNetView.m_body != null)
+          {
+            livePosition = vehicleNetView.m_body.position;
+          }
+          vehiclePosition = ServerPieceSyncHelper.ResolveVehiclePosition(livePosition, vehicleZdo.GetPosition());
+          needsPosition = false;
+        }
+
+        // Resolve by ZDOID after the yield; IsPieceOfVehicle below guards against a recycled/foreign ZDO.
+        var zdo = ZDOMan.instance.GetZDO(zdoId);
         if (zdo == null) continue;
         if (!zdo.IsValid()) continue;
         if (!IsPieceOfVehicle(zdo, vehiclePersistentId))
@@ -676,10 +702,15 @@
           (foreignZdoIds ??= new List<ZDOID>()).Add(zdoId);
           continue;
         }
-        SetPrefabWorldPosition(zdo, vehiclePosition.Value);
+        // Orphaned piece ZDOs (previous owner left) never replicate position changes; server must own them.
+        if (!zdo.HasOwner() && !zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        SetPrefabWorldPosition(zdo, vehiclePosition);
       }
 
-      RemoveForeignZdoIds(vehiclePersistentId, zdoPieces, foreignZdoIds);
+      if (foreignZdoIds != null && m_allPieces.TryGetValue(vehiclePersistentId, out var currentPieces))
+      {
+        RemoveForeignZdoIds(vehiclePersistentId, currentPieces, foreignZdoIds);
+      }
     }
 
     /// <summary>
