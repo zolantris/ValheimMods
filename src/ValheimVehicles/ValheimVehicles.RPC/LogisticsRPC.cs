@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Integrations.Logistics;
@@ -48,6 +49,7 @@ public static class LogisticsRPC
   private static RPCEntity _tryAddItemsRpc = null!;
   private static RPCEntity _addItemsAckRpc = null!;
   private static RPCEntity _broadcastTransferVisualsRpc = null!;
+  private static RPCEntity _syncCrateStateRpc = null!;
 
   public static void RegisterAll()
   {
@@ -62,8 +64,10 @@ public static class LogisticsRPC
     _tryAddItemsRpc = RPCManager.RegisterRPC(nameof(RPC_Logistics_TryAddItems), RPC_Logistics_TryAddItems);
     _addItemsAckRpc = RPCManager.RegisterRPC(nameof(RPC_Logistics_AddItemsAck), RPC_Logistics_AddItemsAck);
     _broadcastTransferVisualsRpc = RPCManager.RegisterRPC(nameof(RPC_Logistics_BroadcastTransferVisuals), RPC_Logistics_BroadcastTransferVisuals);
+    _syncCrateStateRpc = RPCManager.RegisterRPC(nameof(RPC_Logistics_SyncCrateState), RPC_Logistics_SyncCrateState);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
   public static void RequestUpdateCrateConfig(ZDOID zdoId, LogisticsCrateSettings settings)
   {
     if (zdoId.IsNone() || settings == null || ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -73,6 +77,7 @@ public static class LogisticsRPC
     _requestUpdateCrateConfigRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
   public static void RequestClearLoopFlag(ZDOID zdoId)
   {
     if (zdoId.IsNone() || ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -81,6 +86,7 @@ public static class LogisticsRPC
     _requestClearLoopFlagRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
   public static void BroadcastServerPresets(List<LogisticsPreset> presets, long targetPeer = ZRoutedRpc.Everybody)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
@@ -89,12 +95,14 @@ public static class LogisticsRPC
     _syncServerPresetsRpc.Send(targetPeer, pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
   public static void RequestFullPresetSync()
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
     _requestFullPresetSyncRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), new ZPackage());
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
   public static void RequestUpsertPreset(LogisticsPreset preset)
   {
     if (preset == null || ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -103,6 +111,7 @@ public static class LogisticsRPC
     _requestUpsertPresetRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
   public static void RequestDeletePreset(string presetId)
   {
     if (string.IsNullOrWhiteSpace(presetId) || ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -111,6 +120,7 @@ public static class LogisticsRPC
     _requestDeletePresetRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
   public static void SendTryTakeItems(
     long ownerPeerId,
     string transferId,
@@ -131,6 +141,7 @@ public static class LogisticsRPC
     _tryTakeItemsRpc.Send(ownerPeerId, pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
   public static void SendTakeItemsAck(string transferId, bool success, int takenCount, string serializedItemsBase64)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -142,6 +153,7 @@ public static class LogisticsRPC
     _takeItemsAckRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
   public static void SendTryAddItems(long ownerPeerId, string transferId, ZDOID destZdoId, string serializedItemsBase64)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
@@ -152,6 +164,7 @@ public static class LogisticsRPC
     _tryAddItemsRpc.Send(ownerPeerId, pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
   public static void SendAddItemsAck(string transferId, int addedCount, string remainderItemsBase64)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -162,6 +175,7 @@ public static class LogisticsRPC
     _addItemsAckRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
   public static void BroadcastTransferVisuals(IReadOnlyList<LogisticsTransferVisualEvent> events)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer() || events == null || events.Count == 0) return;
@@ -180,6 +194,30 @@ public static class LogisticsRPC
     _broadcastTransferVisualsRpc.Send(ZRoutedRpc.Everybody, pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; routing rules are tested in LogisticsMultiplayerSyncHelper.")]
+  public static void SendSyncCrateState(
+    long targetPeerId,
+    ZDOID zdoId,
+    LogisticsCrateRole role,
+    string settingsJson,
+    bool loopFlagged,
+    string loopReason,
+    string loopItem,
+    bool insufficientPower)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer() || zdoId.IsNone() || _syncCrateStateRpc == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(zdoId);
+    pkg.Write((int)role);
+    pkg.Write(settingsJson ?? string.Empty);
+    pkg.Write(loopFlagged);
+    pkg.Write(loopReason ?? string.Empty);
+    pkg.Write(loopItem ?? string.Empty);
+    pkg.Write(insufficientPower);
+    _syncCrateStateRpc.Send(targetPeerId, pkg);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
   private static IEnumerator RPC_Logistics_RequestUpdateCrateConfig(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -192,6 +230,7 @@ public static class LogisticsRPC
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
   private static IEnumerator RPC_Logistics_RequestClearLoopFlag(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -199,6 +238,7 @@ public static class LogisticsRPC
     LogisticsManager.EnsureInstance()?.Server_ClearLoopFlag(zdoId);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
   private static IEnumerator RPC_Logistics_SyncServerPresets(long sender, ZPackage pkg)
   {
     var json = pkg.ReadString();
@@ -207,6 +247,7 @@ public static class LogisticsRPC
     yield break;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
   private static IEnumerator RPC_Logistics_RequestFullPresetSync(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -214,6 +255,7 @@ public static class LogisticsRPC
     yield break;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
   private static IEnumerator RPC_Logistics_RequestUpsertPreset(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -226,6 +268,7 @@ public static class LogisticsRPC
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
   private static IEnumerator RPC_Logistics_RequestDeletePreset(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -234,6 +277,7 @@ public static class LogisticsRPC
     LogisticsManager.EnsureInstance()?.Server_DeletePreset(presetId);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
   private static IEnumerator RPC_Logistics_TryTakeItems(long sender, ZPackage pkg)
   {
     var transferId = pkg.ReadString();
@@ -246,6 +290,7 @@ public static class LogisticsRPC
     yield break;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
   private static IEnumerator RPC_Logistics_TakeItemsAck(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -257,6 +302,7 @@ public static class LogisticsRPC
     yield break;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
   private static IEnumerator RPC_Logistics_TryAddItems(long sender, ZPackage pkg)
   {
     var transferId = pkg.ReadString();
@@ -266,6 +312,7 @@ public static class LogisticsRPC
     yield break;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
   private static IEnumerator RPC_Logistics_AddItemsAck(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -276,6 +323,7 @@ public static class LogisticsRPC
     yield break;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
   private static IEnumerator RPC_Logistics_BroadcastTransferVisuals(long sender, ZPackage pkg)
   {
     var count = pkg.ReadInt();
@@ -296,6 +344,28 @@ public static class LogisticsRPC
     LogisticsTransferVisualPool.Instance?.EnqueueVisualEvents(events);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper; routing rules are tested in LogisticsMultiplayerSyncHelper.")]
+  private static IEnumerator RPC_Logistics_SyncCrateState(long sender, ZPackage pkg)
+  {
+    var zdoId = pkg.ReadZDOID();
+    var role = (LogisticsCrateRole)pkg.ReadInt();
+    var settingsJson = pkg.ReadString();
+    var loopFlagged = pkg.ReadBool();
+    var loopReason = pkg.ReadString();
+    var loopItem = pkg.ReadString();
+    var insufficientPower = pkg.ReadBool();
+    LogisticsManager.EnsureInstance()?.Peer_HandleSyncCrateState(
+      zdoId,
+      role,
+      settingsJson,
+      loopFlagged,
+      loopReason,
+      loopItem,
+      insufficientPower);
+    yield break;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNet peer/admin-list lookup wrapper.")]
   private static bool CanPeerEditServerPresets(long senderPeerId)
   {
     if (LogisticsConfig.AllowNonAdminServerPresetEdits?.Value ?? true) return true;

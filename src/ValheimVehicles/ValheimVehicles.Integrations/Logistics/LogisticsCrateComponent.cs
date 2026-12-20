@@ -7,7 +7,6 @@ using ValheimVehicles.SharedScripts.Logistics;
 
 namespace ValheimVehicles.Integrations.Logistics;
 
-[ExcludeFromCodeCoverage]
 public static class LogisticsUIEvents
 {
   public static event Action<LogisticsCrateComponent>? OpenCrateRequested;
@@ -26,7 +25,6 @@ public static class LogisticsUIEvents
 /// Normal Interact (E) delegates to Container; Alt-Interact (Shift+E) opens the Logistics Config & Preset GUI.
 /// Also renders an optional radius preview ring and status indicator light.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
 {
   public const string ConnectionPointChildName = "eitr-pylon-connection-point";
@@ -41,12 +39,14 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
   private bool _showRadiusRing;
   private float _lastRenderedRadius = -1f;
   private string _crateId = string.Empty;
+  private uint _lastObservedRevision;
 
   public ZNetView? NetView => _nview;
   public Container? NativeContainer => _container;
   public Transform? ConnectionPoint => _connectionPoint;
   public string CrateId => _crateId;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity Transform world-position lookup.")]
   public Vector3 GetConnectionPointWorldPosition()
   {
     if (_connectionPoint != null)
@@ -56,10 +56,12 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     return transform.position + Vector3.up * 0.9f;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNetView ZDO ID accessor.")]
   public ZDOID ZdoId => _nview != null && _nview.IsValid() && _nview.GetZDO() != null
     ? _nview.GetZDO().m_uid
     : ZDOID.None;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle.")]
   private void Awake()
   {
     _nview = GetComponent<ZNetView>();
@@ -72,6 +74,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     _connectionPoint = transform.Find(ConnectionPointChildName);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and ZNetView/ZDO initialization.")]
   private void Start()
   {
     if (_nview == null || !_nview.IsValid()) return;
@@ -93,14 +96,32 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
 
     ApplyConfiguredDimensions();
     LogisticsManager.EnsureInstance()?.RegisterLoadedCrate(this);
+    _lastObservedRevision = zdo.DataRevision;
     RefreshStatusIndicator();
+    InvokeRepeating(nameof(PollZdoRevisionForVisuals), 1f, 1f);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle.")]
   private void OnDestroy()
   {
+    CancelInvoke(nameof(PollZdoRevisionForVisuals));
     LogisticsManager.Instance?.UnregisterLoadedCrate(this);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNetView/ZDO revision polling for Unity renderer tint.")]
+  private void PollZdoRevisionForVisuals()
+  {
+    if (_nview == null || !_nview.IsValid()) return;
+    var zdo = _nview.GetZDO();
+    if (zdo == null) return;
+    if (zdo.DataRevision != _lastObservedRevision)
+    {
+      _lastObservedRevision = zdo.DataRevision;
+      RefreshStatusIndicator();
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim Container dimension wiring.")]
   private void ApplyConfiguredDimensions()
   {
     if (_container == null) return;
@@ -109,6 +130,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     _container.m_height = Mathf.Clamp(h, 2, 8);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNetView/ZDO read adapter.")]
   public LogisticsCrateSettings GetCurrentSettings()
   {
     if (_nview == null || !_nview.IsValid()) return new LogisticsCrateSettings { Role = DefaultRole };
@@ -117,6 +139,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     return LogisticsCrateZdoCodec.ReadSettings(zdo, DefaultRole);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNetView/ZDO read adapter.")]
   public LogisticsLoopStatus GetCurrentLoopStatus()
   {
     if (_nview == null || !_nview.IsValid()) return default;
@@ -125,6 +148,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     return LogisticsCrateZdoCodec.ReadLoopStatus(zdo);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNetView/ZDO read adapter.")]
   public bool IsInsufficientPower()
   {
     if (!(LogisticsConfig.RequireEitrPower?.Value ?? true)) return false;
@@ -134,6 +158,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     return LogisticsCrateZdoCodec.ReadInsufficientPower(zdo);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNet/LogisticsRPC settings commit adapter.")]
   public void CommitSettingsChange(LogisticsCrateSettings updated)
   {
     if (updated == null || _nview == null || !_nview.IsValid()) return;
@@ -158,6 +183,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNet/LogisticsRPC loop-flag clear adapter.")]
   public void RequestClearLoopFlag()
   {
     if (_nview == null || !_nview.IsValid()) return;
@@ -176,6 +202,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     RefreshStatusIndicator();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer visibility toggle.")]
   public void SetRadiusRingVisible(bool visible)
   {
     _showRadiusRing = visible;
@@ -191,6 +218,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
 
   public bool IsRadiusRingVisible => _showRadiusRing;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer geometry builder.")]
   private void UpdateRadiusRingGeometry(float radius)
   {
     if (_radiusRing == null)
@@ -230,6 +258,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     _radiusRing.enabled = true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity Renderer material tint updater.")]
   public void RefreshStatusIndicator()
   {
     if (_indicatorRenderer == null) return;
@@ -267,6 +296,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Interactable/Container interaction adapter; claim rules are tested in LogisticsMultiplayerSyncHelper.")]
   public bool Interact(Humanoid user, bool hold, bool alt)
   {
     if (hold) return false;
@@ -279,12 +309,25 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
 
     if (_container != null)
     {
+      if (_nview != null && _nview.IsValid())
+      {
+        var zdo = _nview.GetZDO();
+        if (zdo != null && LogisticsMultiplayerSyncHelper.ShouldClaimOwnershipBeforeOpen(
+              ZNet.instance != null && ZNet.instance.IsServer(),
+              _nview.IsOwner(),
+              zdo.GetOwner(),
+              ZRoutedRpc.instance != null ? ZRoutedRpc.instance.GetServerPeerID() : 0L))
+        {
+          _nview.ClaimOwnership();
+        }
+      }
       return _container.Interact(user, hold, false);
     }
 
     return false;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Container item-use delegation.")]
   public bool UseItem(Humanoid user, ItemDrop.ItemData item)
   {
     if (_container != null)
@@ -294,6 +337,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     return false;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization/Hoverable adapter; status formatting is tested via FormatStatusLabel.")]
   public string GetHoverText()
   {
     var settings = GetCurrentSettings();
@@ -310,7 +354,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     }
 
     var roleLabel = DefaultRole.ToString();
-    var stateLabel = FormatStatusLabel(settings, defaults, loop, insufficientPower, isOpen, hasSupplyInRange, hasDemandInRange);
+    var stateLabel = FormatStatusLabel(DefaultRole, settings, defaults, loop, insufficientPower, isOpen, hasSupplyInRange, hasDemandInRange);
 
     var radius = settings.ResolveTransferRadius(defaults);
     var header = $"Logistics {roleLabel} Crate [{settings.NormalizedChannelId}]";
@@ -338,7 +382,8 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
       $"{header}\n{summary}{extraLine}\n[<color=yellow><b>$KEY_Use</b></color>] Open Storage\n[<color=yellow><b>Shift + $KEY_Use</b></color>] Configure Logistics");
   }
 
-  private string FormatStatusLabel(
+  public static string FormatStatusLabel(
+    LogisticsCrateRole role,
     LogisticsCrateSettings settings,
     LogisticsGlobalDefaults defaults,
     LogisticsLoopStatus loop,
@@ -368,7 +413,7 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
       return "<color=#66DDFF>Docked-Only</color>";
     }
 
-    return DefaultRole switch
+    return role switch
     {
       LogisticsCrateRole.Demand => hasSupplyInRange
         ? "<color=#66FF88>Demanding (Supply Connected)</color>"
@@ -387,10 +432,12 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
     };
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour Hoverable name accessor.")]
   public string GetHoverName()
   {
     return $"Logistics {DefaultRole} Crate";
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour Hoverable offset accessor.")]
   public float GetHoverOffset() => 0f;
 }
