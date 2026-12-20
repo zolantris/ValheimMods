@@ -398,6 +398,7 @@ modSync.json5
 modSync*.json5
 
 mod-releases
+build/build-ready/
 .pr-risks/
 .multipeer/
 
@@ -422,3 +423,5 @@ AssetBundle/
 # testing
 
 coverage
+
+build/build-ready/  
