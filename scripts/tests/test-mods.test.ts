@@ -1,0 +1,1064 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, it, vi } from "vitest";
+
+const { spawnSyncMock } = vi.hoisted(() => ({
+  spawnSyncMock: vi.fn(),
+}));
+
+vi.mock("node:child_process", () => ({
+  execFileSync: vi.fn(),
+  spawnSync: spawnSyncMock,
+}));
+
+import {
+  convertGlobToRegex,
+  convertToRepoRelativePath,
+  evaluateChangedFileCoverageGate,
+  formatCoverageBar,
+  formatLineRanges,
+  formatTruncatedRanges,
+  getGitChangedCsFiles,
+  getModuleGroupName,
+  getRepoRoot,
+  main,
+  parseArgs,
+  parseCoberturaCoverage,
+  resolveDotnetExe,
+  resolvePathTestFilter,
+  testGlobMatch,
+  testPathMatchesCoveragePolicy,
+} from "../test-mods.mjs";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const repoRoot = path.resolve(__dirname, "..", "..");
+
+describe("Glob matching", () => {
+  it("matches ** directly inside directory and nested paths", () => {
+    assert.equal(
+      testGlobMatch(
+        "src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/ConvexHullCalculator.cs",
+        "src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/**/*.cs",
+      ),
+      true,
+    );
+    assert.equal(
+      testGlobMatch(
+        "src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/PowerSystem/Foo.cs",
+        "src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/**/*.cs",
+      ),
+      true,
+    );
+  });
+
+  it("matches nested helpers and excludes non-matching paths", () => {
+    assert.equal(
+      testGlobMatch(
+        "src/ValheimVehicles/Helpers/MathHelper.cs",
+        "src/**/Helpers/**/*.cs",
+      ),
+      true,
+    );
+    assert.equal(
+      testGlobMatch(
+        "src/ValheimVehicles/Controllers/VehicleMovementController.cs",
+        "src/**/Helpers/**/*.cs",
+      ),
+      false,
+    );
+    assert.equal(
+      testGlobMatch("src/Shared/Generated/Version.cs", "**/Generated/**"),
+      true,
+    );
+  });
+});
+
+describe("Policy matching", () => {
+  const includes = ["src/Shared/**/*.cs", "src/**/Helpers/**/*.cs"];
+  const excludes = ["**/Generated/**", "**/*Stub*.cs"];
+
+  it("enforces include, exclude, and .cs extension checks", () => {
+    assert.equal(
+      testPathMatchesCoveragePolicy(
+        "src/Shared/MathHelper.cs",
+        includes,
+        excludes,
+      ),
+      true,
+    );
+    assert.equal(
+      testPathMatchesCoveragePolicy(
+        "src/Shared/Generated/Auto.cs",
+        includes,
+        excludes,
+      ),
+      false,
+    );
+    assert.equal(
+      testPathMatchesCoveragePolicy(
+        "src/Shared/LoggerStub.cs",
+        includes,
+        excludes,
+      ),
+      false,
+    );
+    assert.equal(
+      testPathMatchesCoveragePolicy("src/Shared/README.md", includes, excludes),
+      false,
+    );
+    assert.equal(
+      testPathMatchesCoveragePolicy(
+        "src/ValheimRAFT/Patch.cs",
+        includes,
+        excludes,
+      ),
+      false,
+    );
+  });
+
+  it("repo tests/test-coverage.json enforces all src/**/*.cs files", () => {
+    const repoPolicy = JSON.parse(
+      fs.readFileSync(
+        path.join(repoRoot, "tests", "test-coverage.json"),
+        "utf8",
+      ),
+    );
+    assert.equal(
+      testPathMatchesCoveragePolicy(
+        "src/ValheimVehicles/ValheimVehicles.UI/RailUIPanel.cs",
+        repoPolicy.includePatterns,
+        repoPolicy.excludePatterns,
+      ),
+      true,
+    );
+    assert.equal(
+      testPathMatchesCoveragePolicy(
+        "src/ValheimVehicles/ValheimVehicles.Controllers/VehiclePiecesController.cs",
+        repoPolicy.includePatterns,
+        repoPolicy.excludePatterns,
+      ),
+      true,
+    );
+    assert.equal(
+      testPathMatchesCoveragePolicy(
+        "src/ValheimVehicles/obj/Debug/Auto.cs",
+        repoPolicy.includePatterns,
+        repoPolicy.excludePatterns,
+      ),
+      false,
+    );
+    assert.equal(
+      testPathMatchesCoveragePolicy(
+        "tests/ValheimVehicles.Tests/FooTests.cs",
+        repoPolicy.includePatterns,
+        repoPolicy.excludePatterns,
+      ),
+      false,
+    );
+  });
+});
+
+describe("Line range formatting", () => {
+  it("formats contiguous and single line numbers", () => {
+    assert.equal(
+      formatLineRanges([10, 11, 12, 15, 20, 21]),
+      "10-12, 15, 20-21",
+    );
+    assert.equal(formatLineRanges([]), "");
+  });
+});
+
+describe("Cobertura XML parsing & multi-report merging", () => {
+  it("merges max hits across multiple Cobertura reports", () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "valheim-cov-test-"));
+    try {
+      const xml1 = path.join(tempDir, "cov1.xml");
+      const xml2 = path.join(tempDir, "cov2.xml");
+      const fakeRoot = repoRoot.replace(/\\/g, "/");
+
+      fs.writeFileSync(
+        xml1,
+        `<?xml version="1.0" encoding="utf-8"?>
+<coverage>
+  <sources><source>${fakeRoot}/</source></sources>
+  <packages>
+    <package name="Test">
+      <classes>
+        <class name="Foo" filename="src/Shared/Foo.cs">
+          <lines>
+            <line number="1" hits="1" />
+            <line number="2" hits="0" />
+            <line number="3" hits="1" />
+            <line number="4" hits="1" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+  </packages>
+</coverage>`,
+        "utf8",
+      );
+
+      fs.writeFileSync(
+        xml2,
+        `<?xml version="1.0" encoding="utf-8"?>
+<coverage>
+  <sources><source>${fakeRoot}/</source></sources>
+  <packages>
+    <package name="Test2">
+      <classes>
+        <class name="Foo" filename="src/Shared/Foo.cs">
+          <lines>
+            <line number="1" hits="0" />
+            <line number="2" hits="2" />
+            <line number="3" hits="1" />
+            <line number="4" hits="0" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+  </packages>
+</coverage>`,
+        "utf8",
+      );
+
+      const parsed = parseCoberturaCoverage([xml1, xml2], repoRoot);
+      assert.equal(parsed.TotalLines, 4);
+      assert.equal(parsed.TotalCovered, 4);
+      assert.equal(parsed.TotalPercent, 100.0);
+    } finally {
+      fs.rmSync(tempDir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("Changed-file coverage gate", () => {
+  const includes = ["src/Shared/**/*.cs", "src/**/Helpers/**/*.cs"];
+  const excludes = ["**/Generated/**", "**/*Stub*.cs"];
+  const covMap = {
+    "src/Shared/High.cs": {
+      CoveredLines: 96,
+      File: "src/Shared/High.cs",
+      Percent: 96.0,
+      TotalLines: 100,
+      UncoveredRanges: "10-13",
+    },
+    "src/Shared/Low.cs": {
+      CoveredLines: 80,
+      File: "src/Shared/Low.cs",
+      Percent: 80.0,
+      TotalLines: 100,
+      UncoveredRanges: "1-20",
+    },
+    "src/Shared/Mid.cs": {
+      CoveredLines: 92,
+      File: "src/Shared/Mid.cs",
+      Percent: 92.0,
+      TotalLines: 100,
+      UncoveredRanges: "1-8",
+    },
+  };
+
+  it("passes when all matched changed files >= 90% and warns below 95%", () => {
+    const res = evaluateChangedFileCoverageGate({
+      changedFiles: [
+        "src/Shared/High.cs",
+        "src/Shared/Mid.cs",
+        "src/ValheimRAFT/Ignored.cs",
+      ],
+      coverageByFile: covMap,
+      excludePatterns: excludes,
+      includePatterns: includes,
+      minCoverage: 90,
+      targetCoverage: 95,
+    });
+    assert.equal(res.Passed, true);
+    assert.equal(res.EvaluatedFiles.length, 2);
+    assert.equal(res.Warnings, 1);
+  });
+
+  it("fails when matched changed file is below minimum", () => {
+    const res = evaluateChangedFileCoverageGate({
+      changedFiles: ["src/Shared/Low.cs"],
+      coverageByFile: covMap,
+      excludePatterns: excludes,
+      includePatterns: includes,
+      minCoverage: 90,
+      targetCoverage: 95,
+    });
+    assert.equal(res.Passed, false);
+    assert.equal(res.EvaluatedFiles[0].Status, "FAIL_BELOW_MIN");
+  });
+
+  it("fails when matched changed file has no coverage entry", () => {
+    const res = evaluateChangedFileCoverageGate({
+      changedFiles: ["src/Shared/BrandNewUntested.cs"],
+      coverageByFile: covMap,
+      excludePatterns: excludes,
+      includePatterns: includes,
+      minCoverage: 90,
+      targetCoverage: 95,
+    });
+    assert.equal(res.Passed, false);
+    assert.equal(res.EvaluatedFiles[0].Status, "FAIL_UNCOVERED");
+  });
+
+  it("skips files marked with [ExcludeFromCodeCoverage] when uninstrumented", () => {
+    const tempDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "valheim-excl-test-"),
+    );
+    try {
+      const uiDir = path.join(tempDir, "src", "Shared");
+      fs.mkdirSync(uiDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(uiDir, "UnityAdapter.cs"),
+        "using System.Diagnostics.CodeAnalysis;\n[ExcludeFromCodeCoverage]\npublic class UnityAdapter {}\n",
+        "utf8",
+      );
+      const res = evaluateChangedFileCoverageGate({
+        changedFiles: ["src/Shared/UnityAdapter.cs"],
+        coverageByFile: covMap,
+        excludePatterns: excludes,
+        includePatterns: includes,
+        minCoverage: 90,
+        repoRoot: tempDir,
+        targetCoverage: 95,
+      });
+      assert.equal(res.Passed, true);
+      assert.equal(res.EvaluatedFiles[0].Status, "EXCLUDED");
+    } finally {
+      fs.rmSync(tempDir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("Path-scoped test filter resolution", () => {
+  const vvTestsDir = path.join(repoRoot, "tests", "ValheimVehicles.Tests");
+
+  it("resolves directory, source file, untested file, and test file scopes", () => {
+    const zdoDirRes = resolvePathTestFilter(
+      path.join(repoRoot, "src", "ZdoWatcher"),
+      repoRoot,
+      vvTestsDir,
+    );
+    assert.equal(zdoDirRes.IsTestPath, false);
+    assert.ok(zdoDirRes.MatchedTestFiles.length >= 6);
+    assert.ok(zdoDirRes.Filter.includes("ZdoUtilsTests"));
+
+    const zdoFileRes = resolvePathTestFilter(
+      path.join(
+        repoRoot,
+        "src",
+        "ZdoWatcher",
+        "ZdoWatcher.Utils",
+        "ZdoUtils.cs",
+      ),
+      repoRoot,
+      vvTestsDir,
+    );
+    assert.ok(zdoFileRes.MatchedTestFiles.length >= 1);
+    assert.ok(zdoFileRes.Filter.includes("FullyQualifiedName~ZdoUtilsTests"));
+
+    const noTestRes = resolvePathTestFilter(
+      path.join(repoRoot, "src", "ZdoWatcher", "ZdoWatcherPlugin.cs"),
+      repoRoot,
+      vvTestsDir,
+    );
+    assert.equal(noTestRes.MatchedTestFiles.length, 0);
+    assert.equal(noTestRes.Filter, "");
+
+    const testPathRes = resolvePathTestFilter(
+      path.join(
+        repoRoot,
+        "tests",
+        "ValheimVehicles.Tests",
+        "ZdoWatcher",
+        "ZdoUtilsTests.cs",
+      ),
+      repoRoot,
+      vvTestsDir,
+    );
+    assert.equal(testPathRes.IsTestPath, true);
+    assert.equal(testPathRes.Filter, "FullyQualifiedName~ZdoUtilsTests");
+  });
+});
+
+describe("CLI argument parsing", () => {
+  it("parses both kebab-case and PowerShell-style flags", () => {
+    const opts = parseArgs([
+      "--project",
+      "ValheimVehicles.Tests",
+      "-Configuration",
+      "Release",
+      "--coverage-details",
+      "--min-coverage",
+      "92",
+    ]);
+    assert.equal(opts.project, "ValheimVehicles.Tests");
+    assert.equal(opts.configuration, "Release");
+    assert.equal(opts.coverageDetails, true);
+    assert.equal(opts.minCoverage, 92);
+  });
+});
+
+describe("Path, glob, and formatting helpers", () => {
+  it("resolves repo root from anchor directories", () => {
+    assert.equal(getRepoRoot(__dirname), repoRoot);
+
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "valheim-root-"));
+    try {
+      const nested = path.join(tempDir, "a", "b");
+      fs.mkdirSync(nested, { recursive: true });
+      fs.writeFileSync(path.join(tempDir, "ValheimMods.sln"), "", "utf8");
+      assert.equal(getRepoRoot(nested), tempDir);
+    } finally {
+      fs.rmSync(tempDir, { force: true, recursive: true });
+    }
+  });
+
+  it("converts absolute, dot-relative, and leading-slash paths to repo-relative", () => {
+    assert.equal(
+      convertToRepoRelativePath("C:\\Repo\\src\\Foo.cs", "C:\\Repo\\"),
+      "src/Foo.cs",
+    );
+    assert.equal(
+      convertToRepoRelativePath("./src/Foo.cs", "C:\\Other"),
+      "src/Foo.cs",
+    );
+    assert.equal(
+      convertToRepoRelativePath("/src/Foo.cs", "C:\\Other"),
+      "src/Foo.cs",
+    );
+  });
+
+  it("converts globs with ?, *, **, and regex metacharacters", () => {
+    const regex = new RegExp(convertGlobToRegex("src/Foo?.cs"), "i");
+    assert.equal(regex.test("src/Foo1.cs"), true);
+    assert.equal(regex.test("src/Foo12.cs"), false);
+
+    assert.equal(testGlobMatch("src/a/b/c.cs", "src/**"), true);
+    assert.equal(testPathMatchesCoveragePolicy("", ["**/*.cs"], []), false);
+    assert.equal(testPathMatchesCoveragePolicy("src/a.cs", [""], [""]), false);
+  });
+
+  it("formats coverage bars, truncated ranges, and module group names", () => {
+    assert.equal(formatCoverageBar(0), "[..........]");
+    assert.equal(formatCoverageBar(50, 4), "[##..]");
+    assert.equal(formatCoverageBar(150, 5), "[#####]");
+    assert.equal(formatCoverageBar(-10, 5), "[.....]");
+
+    assert.equal(formatTruncatedRanges(""), "");
+    assert.equal(formatTruncatedRanges("1-2, 4, 6", 5), "1-2, 4, 6");
+    assert.equal(formatTruncatedRanges("1-2, 4, 6", 0), "1-2, 4, 6");
+    assert.equal(
+      formatTruncatedRanges("1, 3, 5, 7", 2),
+      "1, 3, ... (+2 more ranges)",
+    );
+
+    assert.equal(
+      getModuleGroupName(
+        "src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/Foo.cs",
+      ),
+      "ValheimVehicles.SharedScripts",
+    );
+    assert.equal(getModuleGroupName("src/Eldritch/Bar.cs"), "Eldritch");
+    assert.equal(getModuleGroupName("tools/Baz.cs"), "Other");
+  });
+});
+
+describe("Cobertura XML edge cases", () => {
+  it("handles missing files, XML entities, relative source resolution, invalid lines, and empty classes", () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "valheim-cov-edge-"));
+    try {
+      const srcDir = path.join(tempDir, "src", "Mod");
+      fs.mkdirSync(srcDir, { recursive: true });
+      const existingCs = path.join(srcDir, "Real.cs");
+      fs.writeFileSync(existingCs, "public class Real {}", "utf8");
+
+      const xmlPath = path.join(tempDir, "cov.xml");
+      const absCs = path.join(tempDir, "src", "Mod", "Abs.cs");
+      fs.writeFileSync(
+        xmlPath,
+        `<?xml version="1.0" encoding="utf-8"?>
+<coverage>
+  <sources>
+    <source>${tempDir.replace(/&/g, "&amp;")}</source>
+  </sources>
+  <packages>
+    <package name="P">
+      <classes>
+        <class name="NoFile" filename="">
+          <lines><line number="1" hits="1" /></lines>
+        </class>
+        <class name="Real" filename='src/Mod/Real.cs'>
+          <lines>
+            <line number="bad" hits="1" />
+            <line number="5" hits="bad" />
+            <line number="6" hits="3" />
+          </lines>
+        </class>
+        <class name="MissingOnDisk" filename="src/Mod/Missing.cs">
+          <lines></lines>
+        </class>
+        <class name="Abs" filename="${absCs}">
+          <lines>
+            <line number="10" hits="0" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+  </packages>
+</coverage>`,
+        "utf8",
+      );
+
+      const parsed = parseCoberturaCoverage(
+        [path.join(tempDir, "does-not-exist.xml"), xmlPath],
+        tempDir,
+      );
+      assert.equal(parsed.TotalLines, 3);
+      assert.equal(parsed.TotalCovered, 1);
+      assert.equal(parsed.Files.get("src/mod/missing.cs").Percent, 100.0);
+      assert.equal(parsed.Files.get("src/mod/real.cs").UncoveredRanges, "5");
+      assert.equal(parsed.Files.get("src/mod/abs.cs").Percent, 0.0);
+
+      const emptyParsed = parseCoberturaCoverage(
+        [path.join(tempDir, "nope.xml")],
+        tempDir,
+      );
+      assert.equal(emptyParsed.TotalLines, 0);
+      assert.equal(emptyParsed.TotalPercent, 0.0);
+    } finally {
+      fs.rmSync(tempDir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("Git changed files & coverage gate Map input", () => {
+  beforeEach(() => {
+    spawnSyncMock.mockReset();
+  });
+
+  it("collects changed .cs files using baseRef with fallback when three-dot diff fails", () => {
+    spawnSyncMock
+      .mockReturnValueOnce({ status: 1, stdout: "" })
+      .mockReturnValueOnce({
+        status: 0,
+        stdout: "src\\Mod\\A.cs\nREADME.md\nsrc/Mod/B.cs\n",
+      });
+
+    const files = getGitChangedCsFiles("C:/repo", "origin/main");
+    assert.deepEqual(files, ["src/Mod/A.cs", "src/Mod/B.cs"]);
+    assert.equal(spawnSyncMock.mock.calls.length, 2);
+  });
+
+  it("collects local git changes (unstaged, staged, untracked) without baseRef", () => {
+    spawnSyncMock
+      .mockReturnValueOnce({ status: 0, stdout: "src/Mod/Z.cs\n" })
+      .mockReturnValueOnce({
+        status: 0,
+        stdout: "src/Mod/a.cs\nsrc/Mod/Z.cs\n",
+      })
+      .mockReturnValueOnce({
+        status: 0,
+        stdout: "src/Mod/New.cs\nnotes.txt\n",
+      });
+
+    const files = getGitChangedCsFiles("C:/repo");
+    assert.deepEqual(files, ["src/Mod/a.cs", "src/Mod/New.cs", "src/Mod/Z.cs"]);
+  });
+
+  it("accepts a Map for coverageByFile and handles non-excluded files on disk", () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "valheim-gate-map-"));
+    try {
+      const modDir = path.join(tempDir, "src", "Mod");
+      fs.mkdirSync(modDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(modDir, "Plain.cs"),
+        "public class Plain {}",
+        "utf8",
+      );
+
+      const covMap = new Map([
+        [
+          "src/Mod/Covered.cs",
+          {
+            CoveredLines: 10,
+            File: "src/Mod/Covered.cs",
+            Percent: 100,
+            TotalLines: 10,
+            UncoveredRanges: "",
+          },
+        ],
+      ]);
+
+      const res = evaluateChangedFileCoverageGate({
+        changedFiles: ["src/Mod/Covered.cs", "src/Mod/Plain.cs", ""],
+        coverageByFile: covMap,
+        includePatterns: ["src/**/*.cs"],
+        repoRoot: tempDir,
+      });
+      assert.equal(res.Passed, false);
+      assert.equal(res.Failures, 1);
+      assert.equal(res.EvaluatedFiles[0].Status, "PASS");
+      assert.equal(res.EvaluatedFiles[1].Status, "FAIL_UNCOVERED");
+    } finally {
+      fs.rmSync(tempDir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("CLI argument parsing edge cases", () => {
+  it("parses all supported flags and positional project argument", () => {
+    const opts = parseArgs([
+      "MyMod",
+      "--filter",
+      "Name~Foo",
+      "-c",
+      "Debug",
+      "--changed-only",
+      "--base-ref",
+      "main",
+      "--target-coverage",
+      "96.5",
+      "--enforce-global",
+      "--include-zero",
+      "--file-filter",
+      "Helper",
+      "--show-build-warnings",
+      "--no-coverage",
+      "--no-restore",
+      "--config-path",
+      "custom.json",
+      "--results-dir",
+      "out",
+      "--managed-data-path",
+      "libs",
+    ]);
+    assert.equal(opts.project, "MyMod");
+    assert.equal(opts.filter, "Name~Foo");
+    assert.equal(opts.changedOnly, true);
+    assert.equal(opts.baseRef, "main");
+    assert.equal(opts.targetCoverage, 96.5);
+    assert.equal(opts.enforceGlobal, true);
+    assert.equal(opts.includeZero, true);
+    assert.equal(opts.fileFilter, "Helper");
+    assert.equal(opts.showBuildWarnings, true);
+    assert.equal(opts.noCoverage, true);
+    assert.equal(opts.noRestore, true);
+    assert.equal(opts.configPath, "custom.json");
+    assert.equal(opts.resultsDir, "out");
+    assert.equal(opts.managedDataPath, "libs");
+  });
+
+  it("throws on missing option value, unknown argument, and invalid configuration", () => {
+    assert.throws(() => parseArgs(["--project"]), /Missing value/);
+    assert.throws(() => parseArgs(["--unknown-flag"]), /Unknown argument/);
+    assert.throws(() => parseArgs(["A", "B"]), /Unknown argument/);
+    assert.throws(() => parseArgs(["-c", "Staging"]), /Invalid configuration/);
+  });
+});
+
+describe("resolveDotnetExe", () => {
+  beforeEach(() => {
+    spawnSyncMock.mockReset();
+  });
+
+  it("returns 'dotnet' when probe succeeds", () => {
+    spawnSyncMock.mockReturnValueOnce({ status: 0 });
+    assert.equal(resolveDotnetExe(), "dotnet");
+  });
+
+  it("handles missing dotnet on PATH (Windows fallback or throws)", () => {
+    spawnSyncMock.mockReturnValueOnce({ status: 1 });
+    const existsSpy = vi.spyOn(fs, "existsSync").mockReturnValue(false);
+    try {
+      assert.throws(() => resolveDotnetExe(), /Could not find dotnet CLI/);
+    } finally {
+      existsSpy.mockRestore();
+    }
+  });
+});
+
+describe("main() end-to-end execution with mocked dotnet & git", () => {
+  let stdoutSpy: ReturnType<typeof vi.spyOn>;
+  let stderrSpy: ReturnType<typeof vi.spyOn>;
+  let output = "";
+
+  beforeEach(() => {
+    spawnSyncMock.mockReset();
+    output = [];
+    stdoutSpy = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation((chunk) => {
+        output.push(String(chunk));
+        return true;
+      });
+    stderrSpy = vi
+      .spyOn(process.stderr, "write")
+      .mockImplementation(() => true);
+  });
+
+  afterEach(() => {
+    stdoutSpy.mockRestore();
+    stderrSpy.mockRestore();
+  });
+
+  function createFakeRepo() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "valheim-main-test-"));
+    fs.writeFileSync(path.join(root, "ValheimMods.sln"), "", "utf8");
+    fs.mkdirSync(path.join(root, "libs"), { recursive: true });
+    fs.mkdirSync(path.join(root, "src", "Alpha"), { recursive: true });
+    fs.mkdirSync(path.join(root, "src", "Beta"), { recursive: true });
+    fs.mkdirSync(path.join(root, "tests", "Alpha.Tests", "Alpha"), {
+      recursive: true,
+    });
+
+    fs.writeFileSync(
+      path.join(root, "src", "Alpha", "Alpha.csproj"),
+      "<Project></Project>",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(root, "src", "Beta", "Beta.csproj"),
+      "<Project></Project>",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(root, "src", "Alpha", "PassFile.cs"),
+      "public class PassFile { public int A() => 1; }\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(root, "src", "Alpha", "WarnFile.cs"),
+      "public class WarnFile { public int B() => 2; }\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(root, "src", "Alpha", "LowFile.cs"),
+      "public class LowFile { public int C() => 3; }\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(root, "src", "Alpha", "ZeroFile.cs"),
+      "using System;\npublic class ZeroFile {\n  public int D() => 4;\n}\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(root, "src", "Alpha", "ExcludedFile.cs"),
+      "[ExcludeFromCodeCoverage]\npublic class ExcludedFile {}\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(root, "src", "Beta", "BetaHelper.cs"),
+      "public struct BetaHelper {}\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(root, "tests", "Alpha.Tests", "Alpha.Tests.csproj"),
+      `<Project>
+  <ItemGroup>
+    <ProjectReference Include="..\\..\\src\\Alpha\\Alpha.csproj" />
+    <ProjectReference Include="..\\..\\src\\Beta\\Beta.csproj" />
+  </ItemGroup>
+</Project>`,
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(root, "tests", "Alpha.Tests", "Alpha", "PassFileTests.cs"),
+      "public class PassFileTests { PassFile f; }\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(root, "tests", "Alpha.Tests", "NoClassTest.cs"),
+      "// no class declaration\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(root, "tests", "coverlet.runsettings"),
+      "<RunSettings></RunSettings>",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(root, "tests", "test-coverage.json"),
+      JSON.stringify({
+        enforceChangedFilesMin: true,
+        enforceGlobalMin: false,
+        excludePatterns: ["**/obj/**"],
+        includePatterns: ["src/**/*.cs"],
+        minLineCoverage: 90,
+        targetLineCoverage: 95,
+      }),
+      "utf8",
+    );
+    return root;
+  }
+
+  function makeCoberturaXml(root) {
+    const r = root.replace(/\\/g, "/");
+    return `<?xml version="1.0" encoding="utf-8"?>
+<coverage>
+  <sources><source>${r}/</source></sources>
+  <packages>
+    <package name="Alpha">
+      <classes>
+        <class name="PassFile" filename="src/Alpha/PassFile.cs">
+          <lines>
+            <line number="1" hits="1" />
+            <line number="2" hits="1" />
+          </lines>
+        </class>
+        <class name="WarnFile" filename="src/Alpha/WarnFile.cs">
+          <lines>
+            ${Array.from({ length: 18 }, (_, i) => `<line number="${i + 1}" hits="1" />`).join("\n")}
+            <line number="19" hits="0" />
+            <line number="20" hits="0" />
+          </lines>
+        </class>
+        <class name="LowFile" filename="src/Alpha/LowFile.cs">
+          <lines>
+            <line number="1" hits="1" />
+            <line number="2" hits="0" />
+          </lines>
+        </class>
+        <class name="ZeroFile" filename="src/Alpha/ZeroFile.cs">
+          <lines>
+            <line number="1" hits="0" />
+          </lines>
+        </class>
+        <class name="BetaHelper" filename="src/Beta/BetaHelper.cs">
+          <lines>
+            <line number="1" hits="1" />
+            <line number="2" hits="0" />
+            <line number="3" hits="0" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+  </packages>
+</coverage>`;
+  }
+
+  it("runs full test + coverage summary + rollup + per-library + changed-file gate (pass & warn & excluded)", () => {
+    const root = createFakeRepo();
+    try {
+      // Pre-create results dir to cover cleanup branch
+      fs.mkdirSync(path.join(root, "tests", ".results"), { recursive: true });
+
+      spawnSyncMock.mockImplementation((cmd, args) => {
+        if (cmd === "dotnet" && args[0] === "--version") {
+          return { status: 0 };
+        }
+        if (cmd === "dotnet" && args[0] === "test") {
+          const resIdx = args.indexOf("--results-directory");
+          if (resIdx >= 0) {
+            const resDir = args[resIdx + 1];
+            fs.writeFileSync(
+              path.join(resDir, "coverage.cobertura.xml"),
+              makeCoberturaXml(root),
+              "utf8",
+            );
+          }
+          return { status: 0 };
+        }
+        if (cmd === "git") {
+          if (args.includes("HEAD")) {
+            return {
+              status: 0,
+              stdout:
+                "src/Alpha/PassFile.cs\nsrc/Alpha/WarnFile.cs\nsrc/Alpha/ExcludedFile.cs\n",
+            };
+          }
+          return { status: 0, stdout: "" };
+        }
+        return { status: 0, stdout: "" };
+      });
+
+      main(
+        ["--coverage-details", "--no-restore", "--show-build-warnings"],
+        root,
+      );
+
+      const text = output.join("");
+      assert.ok(text.includes("=== C# Line Coverage Summary ==="));
+      assert.ok(text.includes("=== Untested Files Rollup (0.00%) ==="));
+      assert.ok(text.includes("=== Per-Library Coverage Summary ==="));
+      assert.ok(text.includes("Changed-file coverage gate passed."));
+      assert.ok(text.includes("[PASS]"));
+      assert.ok(text.includes("[WARN]"));
+      assert.ok(text.includes("[SKIP]"));
+    } finally {
+      fs.rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("supports --no-coverage early return", () => {
+    const root = createFakeRepo();
+    try {
+      spawnSyncMock.mockReturnValue({ status: 0 });
+      main(["--no-coverage", "--filter", "FullyQualifiedName~Pass"], root);
+      assert.ok(output.join("").includes("coverage collection skipped"));
+    } finally {
+      fs.rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("supports path-scoped src/ directory, transitive ProjectReference fallback, and SCOPE TOTAL", () => {
+    const root = createFakeRepo();
+    try {
+      spawnSyncMock.mockImplementation((cmd, args) => {
+        if (cmd === "dotnet" && args[0] === "--version") return { status: 0 };
+        if (cmd === "dotnet" && args[0] === "test") {
+          const resIdx = args.indexOf("--results-directory");
+          if (resIdx >= 0) {
+            const resDir = args[resIdx + 1];
+            fs.writeFileSync(
+              path.join(resDir, "coverage.cobertura.xml"),
+              makeCoberturaXml(root),
+              "utf8",
+            );
+          }
+          return { status: 0 };
+        }
+        return { status: 0, stdout: "" };
+      });
+
+      // Scoped to src/Alpha (has matching tests)
+      main(["--project", "src/Alpha"], root);
+      assert.ok(output.join("").includes("SCOPE TOTAL:"));
+
+      // Scoped to src/Beta (resolved via transitive ProjectReference, no matching tests -> 0 xmls handled)
+      output.length = 0;
+      main(["--project", "src/Beta"], root);
+      assert.ok(output.join("").includes("no matching tests found"));
+      assert.ok(output.join("").includes("SCOPE TOTAL:"));
+
+      // Scoped to tests/Alpha.Tests/NoClassTest.cs (test path)
+      output.length = 0;
+      main(
+        ["--project", "tests/Alpha.Tests/NoClassTest.cs", "--no-coverage"],
+        root,
+      );
+      assert.ok(output.join("").includes("matched 1 test file(s)"));
+    } finally {
+      fs.rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("supports --file-filter and --include-zero, and fails on changed-file gate / global threshold / dotnet failure / missing xml / missing project", () => {
+    const root = createFakeRepo();
+    try {
+      // 1. No matching test project
+      assert.throws(
+        () => main(["--project", "NonExistentMod"], root),
+        /No \*\.Tests\.csproj projects found/,
+      );
+
+      // 2. dotnet test fails
+      spawnSyncMock.mockImplementation((cmd, args) => {
+        if (cmd === "dotnet" && args[0] === "--version") return { status: 0 };
+        if (cmd === "dotnet" && args[0] === "test") return { status: 2 };
+        return { status: 0, stdout: "" };
+      });
+      assert.throws(() => main([], root), /failed with exit code 2/);
+
+      // 3. No cobertura xml produced
+      spawnSyncMock.mockImplementation((cmd, args) => {
+        if (cmd === "dotnet" && args[0] === "--version") return { status: 0 };
+        if (cmd === "dotnet" && args[0] === "test") return { status: 0 };
+        return { status: 0, stdout: "" };
+      });
+      assert.throws(
+        () => main([], root),
+        /No coverage\.cobertura\.xml reports were produced/,
+      );
+
+      // 4. --enforce-global below min
+      spawnSyncMock.mockImplementation((cmd, args) => {
+        if (cmd === "dotnet" && args[0] === "--version") return { status: 0 };
+        if (cmd === "dotnet" && args[0] === "test") {
+          const resIdx = args.indexOf("--results-directory");
+          fs.writeFileSync(
+            path.join(args[resIdx + 1], "coverage.cobertura.xml"),
+            makeCoberturaXml(root),
+            "utf8",
+          );
+          return { status: 0 };
+        }
+        return { status: 0, stdout: "" };
+      });
+      assert.throws(
+        () => main(["--enforce-global", "--min-coverage", "95"], root),
+        /Global line coverage/,
+      );
+
+      // 5. Changed-file gate failure (FAIL_BELOW_MIN + FAIL_UNCOVERED) with --base-ref and --file-filter
+      spawnSyncMock.mockImplementation((cmd, args) => {
+        if (cmd === "dotnet" && args[0] === "--version") return { status: 0 };
+        if (cmd === "dotnet" && args[0] === "test") {
+          const resIdx = args.indexOf("--results-directory");
+          fs.writeFileSync(
+            path.join(args[resIdx + 1], "coverage.cobertura.xml"),
+            makeCoberturaXml(root),
+            "utf8",
+          );
+          return { status: 0 };
+        }
+        if (cmd === "git") {
+          return {
+            status: 0,
+            stdout: "src/Alpha/LowFile.cs\nsrc/Alpha/UntestedNew.cs\n",
+          };
+        }
+        return { status: 0, stdout: "" };
+      });
+      assert.throws(
+        () =>
+          main(
+            [
+              "--base-ref",
+              "main",
+              "--file-filter",
+              "Alpha",
+              "--include-zero",
+              "--coverage-details",
+            ],
+            root,
+          ),
+        /Changed-file coverage gate failed/,
+      );
+      const text = output.join("");
+      assert.ok(text.includes("diff vs main"));
+      assert.ok(text.includes("below 90% minimum!"));
+      assert.ok(text.includes("has NO tests!"));
+
+      // 6. No changed .cs files matched coverage patterns
+      output.length = 0;
+      spawnSyncMock.mockImplementation((cmd, args) => {
+        if (cmd === "dotnet" && args[0] === "--version") return { status: 0 };
+        if (cmd === "dotnet" && args[0] === "test") {
+          const resIdx = args.indexOf("--results-directory");
+          fs.writeFileSync(
+            path.join(args[resIdx + 1], "coverage.cobertura.xml"),
+            makeCoberturaXml(root),
+            "utf8",
+          );
+          return { status: 0 };
+        }
+        return { status: 0, stdout: "" };
+      });
+      main([], root);
+      assert.ok(
+        output
+          .join("")
+          .includes("No changed .cs files matched coverage patterns"),
+      );
+    } finally {
+      fs.rmSync(root, { force: true, recursive: true });
+    }
+  });
+});

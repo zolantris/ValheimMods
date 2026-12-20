@@ -101,11 +101,17 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       Func<string, string>? pickUniqueName = null)
     {
       if (simulation == null) return false;
-      if (snapshot.PieceCount == 0) return false;
 
+      // A rail chassis is a valid persistent vehicle before player pieces are attached.
       var carId = ResolveCarId(snapshot.CarId, snapshot.ZdoUserId, snapshot.ZdoId);
 
-      if (simulation.TryGetCar(carId, out var existing) && existing != null)
+      var foundExisting = simulation.TryGetCar(carId, out var existing) && existing != null;
+      if (!foundExisting && (snapshot.ZdoUserId != 0L || snapshot.ZdoId != 0u))
+      {
+        foundExisting = simulation.TryFindCarByZdo(snapshot.ZdoUserId, snapshot.ZdoId, out existing) && existing != null;
+      }
+
+      if (foundExisting && existing != null)
       {
         var changed = false;
 
@@ -131,6 +137,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
             existing.Status = RailCarStatus.Docked;
             changed = true;
           }
+        }
+
+        if (onboardEitrCapacity > 0f && !Mathf.Approximately(existing.OnboardEitrCapacity, onboardEitrCapacity))
+        {
+          existing.OnboardEitrCapacity = onboardEitrCapacity;
+          changed = true;
         }
 
         if (changed)
@@ -161,7 +173,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         Status = RailCarStatus.Docked,
         Speed = defaultSpeed > 0f ? defaultSpeed : 12f,
         LocalWoodCapacity = localWoodCapacity > 0f ? localWoodCapacity : 200f,
-        OnboardEitrCapacity = onboardEitrCapacity > 0f ? onboardEitrCapacity : 500f,
+        OnboardEitrCapacity = onboardEitrCapacity > 0f ? onboardEitrCapacity : RailCarState.DefaultOnboardEitrCapacity,
         HeightOffset = snapshot.HeightOffset,
         StationDockOffset = snapshot.StationDockOffset,
         YawSmoothingSeconds = snapshot.YawSmoothingSeconds,

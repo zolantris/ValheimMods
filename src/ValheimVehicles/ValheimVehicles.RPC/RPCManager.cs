@@ -19,8 +19,8 @@ public static class RPCManager
     var currentInstance = ZRoutedRpc.instance;
     if (currentInstance == null)
     {
-      LoggerProvider.LogError("RegisterAllRPCs failed to run due to ZRoutedRpc.instance being null.");
-      PowerNetworkControllerIntegration.Instance?.Invoke(nameof(RegisterAllRPCs), 1f);
+      HasRegistered = false;
+      LoggerProvider.LogDebug("RegisterAllRPCs deferred because ZRoutedRpc.instance is null.");
       return;
     }
 
@@ -28,6 +28,7 @@ public static class RPCManager
     if (_lastRoutedRpcInstance != null && _lastRoutedRpcInstance != currentInstance)
     {
       registeredRpcNames.Clear();
+      HasRegistered = false;
       LoggerProvider.LogWarning("ZRoutedRpc.instance changed! Cleared previous registered RPCs.");
     }
     _lastRoutedRpcInstance = currentInstance;

@@ -9,6 +9,8 @@ description: Use when writing, modifying, or reviewing C# mod code, NUnit tests,
 
 Never use `[ExcludeFromCodeCoverage]` to bypass the 90% changed-file coverage gate.
 
+**Testing integrity:** Do not bypass production code, disable coverage, or add exclusions solely to avoid adding tests. Do not actively duplicate working production code solely to avoid testing or covering an existing file. Reuse and extend the existing implementation, or extract the smallest testable shared seam and test it through the real production behavior.
+
 - **Never exclude at the class level** if the class contains any state mutations, conditional logic, calculations, event wiring, or registry updates (e.g., `Update*()` methods inside `*Config` classes).
 - **Allowed only on isolated, untestable framework glue methods** that directly invoke Unity native `InternalCall`s or BepInEx file-binding APIs:
   - `BepInEx` `OnBindConfig(ConfigFile config)` methods (extract any state-sync logic into testable `Update*()` methods first).

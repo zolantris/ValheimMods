@@ -22,6 +22,9 @@ namespace ValheimVehicles.BepInExConfig;
 public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
 {
   public static ConfigEntry<VehicleShipInitPiece>? StartingPiece { get; private set; }
+  public static ConfigEntry<VehicleShipInitPiece>? LandVehicleStartingPiece { get; private set; }
+  public static ConfigEntry<VehicleShipInitPiece>? RailVehicleStartingPiece { get; private set; }
+  public static event Action? OnStartingPieceConfigChanged;
 
   public static ConfigEntry<bool> ProtectVehiclePiecesOnErrorFromWearNTearDamage { get; set; }
 
@@ -113,9 +116,10 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
 
   public enum VehicleShipInitPiece
   {
-    Hull4X8,
-    HullFloor2X2,
-    HullFloor4X4,
+    HullFloor4X4Wood,
+    HullFloor4X4Iron,
+    HullFloor2X2Wood,
+    HullFloor2X2Iron,
     WoodFloor2X2,
     Nautilus
   }
@@ -389,10 +393,25 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
 
 
     StartingPiece = config.BindUnique(PrefabConfigKey, "Vehicle Hull Starting Piece",
-      VehicleShipInitPiece.Hull4X8,
+      VehicleShipInitPiece.HullFloor4X4Wood,
       ConfigHelpers.CreateConfigDescription(
-        "Allows you to customize what piece the raft initializes with. Admins only as this can be overpowered.",
+        "Allows you to customize what v4 hull piece water vehicles initialize with (spawns 2x for 4x4 hull variants). Changing this automatically updates the vehicle build recipe to match the starter piece cost. Admins only.",
         true, true));
+    StartingPiece.SettingChanged += (_, _) => OnStartingPieceConfigChanged?.Invoke();
+
+    LandVehicleStartingPiece = config.BindUnique(PrefabConfigKey, "Land Vehicle Hull Starting Piece",
+      VehicleShipInitPiece.HullFloor4X4Wood,
+      ConfigHelpers.CreateConfigDescription(
+        "Allows you to customize what v4 hull piece land vehicles initialize with (spawns 2x for 4x4 hull variants). Changing this automatically updates the land vehicle build recipe to match the starter piece cost. Admins only.",
+        true, true));
+    LandVehicleStartingPiece.SettingChanged += (_, _) => OnStartingPieceConfigChanged?.Invoke();
+
+    RailVehicleStartingPiece = config.BindUnique(PrefabConfigKey, "Rail Vehicle Hull Starting Piece",
+      VehicleShipInitPiece.HullFloor4X4Iron,
+      ConfigHelpers.CreateConfigDescription(
+        "Allows you to customize what v4 hull piece rail vehicles initialize with (spawns 2x for 4x4 hull variants). Changing this automatically updates the rail vehicle build recipe to match the starter piece cost. Admins only.",
+        true, true));
+    RailVehicleStartingPiece.SettingChanged += (_, _) => OnStartingPieceConfigChanged?.Invoke();
     RopeLadderRunMultiplier = config.BindUnique(PrefabConfigKey,
       "ropeLadderRunClimbSpeedMult", 2,
       ConfigHelpers.CreateConfigDescription(

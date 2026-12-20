@@ -39,17 +39,38 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
   public static class PowerCrossNetworkTransferSimulator
   {
     public const float MinTransferThreshold = 0.01f;
+    public const float DefaultTransferRatePerSecond = 5f;
+    public static float MaxTransferRatePerSecond = DefaultTransferRatePerSecond;
 
     /// <summary>
-    /// Simulates cross-network transfers between base networks (<c>VehicleId == 0</c>)
+    /// Simulates rate-limited cross-network transfers between base networks (<c>VehicleId == 0</c>)
     /// and vehicle networks (<c>VehicleId != 0</c>) on matching channels within range.
     /// </summary>
     public static int SimulateTransfers(
       IReadOnlyList<PowerSimulationData> networks,
-      List<PowerTransferVisualEvent> outVisualEvents)
+      List<PowerTransferVisualEvent> outVisualEvents,
+      float deltaTime = 1f,
+      float? maxTransferRatePerSecond = null)
     {
       outVisualEvents.Clear();
       if (networks == null || networks.Count < 2)
+      {
+        return 0;
+      }
+
+      if (float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) || deltaTime <= 0f)
+      {
+        return 0;
+      }
+
+      var rate = maxTransferRatePerSecond ?? MaxTransferRatePerSecond;
+      if (float.IsNaN(rate) || float.IsInfinity(rate) || rate <= 0f)
+      {
+        return 0;
+      }
+
+      var maxTransferPerTick = rate * deltaTime;
+      if (maxTransferPerTick < MinTransferThreshold)
       {
         return 0;
       }
@@ -77,6 +98,13 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
       }
 
       var totalTransfers = 0;
+      var vehicleReceiveBudget = new float[vehicleNetworks.Count];
+      var vehicleExportBudget = new float[vehicleNetworks.Count];
+      for (var i = 0; i < vehicleNetworks.Count; i++)
+      {
+        vehicleReceiveBudget[i] = maxTransferPerTick;
+        vehicleExportBudget[i] = maxTransferPerTick;
+      }
 
       for (var bIdx = 0; bIdx < baseNetworks.Count; bIdx++)
       {
@@ -91,7 +119,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
 
           var combinedPylons = CollectCombinedPylons(baseNet.Pylons, vehicleNet.Pylons);
 
-          // 1. Base -> Vehicle recharge (always allowed on same channel)
+          // 1. Base -> Vehicle recharge (rate-limited per vehicle, always allowed on same channel)
           totalTransfers += TransferBetweenStorages(
             baseNet.Storages,
             vehicleNet.Storages,
@@ -99,9 +127,10 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
             combinedPylons,
             requireSenderShared: false,
             isChargingVehicle: true,
+            ref vehicleReceiveBudget[vIdx],
             outVisualEvents);
 
-          // 2. Vehicle -> Base export (only for vehicle storages opted into Shared)
+          // 2. Vehicle -> Base export (rate-limited per vehicle, only for vehicle storages opted into Shared)
           totalTransfers += TransferBetweenStorages(
             vehicleNet.Storages,
             baseNet.Storages,
@@ -109,6 +138,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
             combinedPylons,
             requireSenderShared: true,
             isChargingVehicle: false,
+            ref vehicleExportBudget[vIdx],
             outVisualEvents);
         }
       }
@@ -163,22 +193,23 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
       List<PowerPylonData> pylons,
       bool requireSenderShared,
       bool isChargingVehicle,
+      ref float remainingTransferBudget,
       List<PowerTransferVisualEvent> outVisualEvents)
     {
-      if (senderStorages.Count == 0 || receiverStorages.Count == 0)
+      if (senderStorages.Count == 0 || receiverStorages.Count == 0 || remainingTransferBudget < MinTransferThreshold)
       {
         return 0;
       }
 
       var transferCount = 0;
 
-      for (var rIdx = 0; rIdx < receiverStorages.Count; rIdx++)
+      for (var rIdx = 0; rIdx < receiverStorages.Count && remainingTransferBudget >= MinTransferThreshold; rIdx++)
       {
         var receiver = receiverStorages[rIdx];
         var needed = receiver.EnergyCapacityRemaining;
         if (needed < MinTransferThreshold) continue;
 
-        for (var sIdx = 0; sIdx < senderStorages.Count && needed >= MinTransferThreshold; sIdx++)
+        for (var sIdx = 0; sIdx < senderStorages.Count && needed >= MinTransferThreshold && remainingTransferBudget >= MinTransferThreshold; sIdx++)
         {
           var sender = senderStorages[sIdx];
           if (requireSenderShared && sender.SharingMode != PowerSharingMode.Shared)
@@ -193,7 +224,8 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
 
           if (sender.Energy < MinTransferThreshold) continue;
 
-          var amount = sender.Energy < needed ? sender.Energy : needed;
+          var cappedNeeded = needed < remainingTransferBudget ? needed : remainingTransferBudget;
+          var amount = sender.Energy < cappedNeeded ? sender.Energy : cappedNeeded;
           if (amount < MinTransferThreshold) continue;
 
           sender.SetEnergy(sender.Energy - amount);
@@ -202,6 +234,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
           receiver.Save();
 
           needed -= amount;
+          remainingTransferBudget = Mathf.Max(0f, remainingTransferBudget - amount);
           transferCount++;
 
           // Arc from storage bank through nearest pylon chain (if available) to receiver source or receiver storage.

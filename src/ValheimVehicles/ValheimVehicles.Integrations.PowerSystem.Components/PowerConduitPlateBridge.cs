@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using UnityEngine;
 using ValheimVehicles.Helpers;
@@ -20,11 +21,16 @@ public class PowerConduitPlateBridge :
   PowerNetworkDataEntity<PowerConduitPlateBridge, PowerConduitPlateComponent, PowerConduitData>,
   IPowerConduit
 {
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour delegation property; conduit behavior is covered by PowerConduitData.")]
   public string NetworkId => Logic.NetworkId;
+  [ExcludeFromCodeCoverage(Justification = "Unity Transform native ICall wrapper.")]
   public Vector3 Position => transform.position;
+  [ExcludeFromCodeCoverage(Justification = "Unity Transform native ICall wrapper.")]
   public Vector3 ConnectorPoint => Position;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour delegation property; conduit state is covered by PowerConduitData.")]
   public bool IsActive => Data.IsActive;
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour delegation property; conduit state is covered by PowerConduitData.")]
   public bool IsDemanding => Logic.IsDemanding;
 
   public static List<PowerConduitPlateBridge> Instances = new();
@@ -34,11 +40,12 @@ public class PowerConduitPlateBridge :
   private const float MaxCheckRangeSqr = 16f; // 4m fast early-out before InverseTransformPoint
 
   public List<Player> m_localPlayers = new();
-  private readonly List<Player> _playersInZoneScratch = new();
+  private readonly PowerConduitLocalPlayerTracker _localPlayerTracker = new();
   public Coroutine? _triggerCoroutine;
-  public float interval = 2f;
+  public float interval = 1f;
   public float playerBoundsMargin = 0.35f;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle hook; zone tracking state is covered by PowerConduitLocalPlayerTracker.")]
   public void OnEnable()
   {
     if (!Instances.Contains(this))
@@ -49,6 +56,7 @@ public class PowerConduitPlateBridge :
     EnsureSharedPollRunning();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle hook; zone tracking cleanup is covered by PowerConduitLocalPlayerTracker.")]
   public void OnDisable()
   {
     if (_triggerCoroutine != null)
@@ -73,6 +81,7 @@ public class PowerConduitPlateBridge :
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity coroutine lifecycle adapter; zone tracking logic is covered by PowerConduitLocalPlayerTracker.")]
   private static void EnsureSharedPollRunning()
   {
     if (_sharedPollCoroutine != null && _sharedPollOwner != null && _sharedPollOwner.isActiveAndEnabled)
@@ -98,13 +107,15 @@ public class PowerConduitPlateBridge :
   /// <summary>
   /// Single shared polling loop across all active power plates so hundreds of plates only use one coroutine
   /// and no Rigidbody/FixedJoint is needed on vehicles.
+  /// Polls only Player.m_localPlayer because Valheim does not sync m_eitr/m_maxEitr for remote player proxies.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity coroutine polling loop over Player.m_localPlayer; transition logic is covered by PowerConduitLocalPlayerTracker.")]
   private static IEnumerator SharedPollPlayersInZoneRoutine()
   {
     var wait = new WaitForSeconds(SharedPollInterval);
     while (_sharedPollOwner != null && _sharedPollOwner.isActiveAndEnabled)
     {
-      var allPlayers = Player.GetAllPlayers();
+      var localPlayer = Player.m_localPlayer;
       for (var i = Instances.Count - 1; i >= 0; i--)
       {
         var instance = Instances[i];
@@ -115,7 +126,7 @@ public class PowerConduitPlateBridge :
         }
         if (instance.isActiveAndEnabled)
         {
-          instance.UpdatePlayersInZone(allPlayers);
+          instance.UpdateLocalPlayerInZone(localPlayer);
         }
       }
       yield return wait;
@@ -126,11 +137,14 @@ public class PowerConduitPlateBridge :
     EnsureSharedPollRunning();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Deprecated IPowerConduit stub retained for interface compatibility.")]
   public float RequestPower(float deltaTime)
   {
     LoggerProvider.LogWarning("Deprecated RequestPower");
     return 0f;
   }
+
+  [ExcludeFromCodeCoverage(Justification = "Deprecated IPowerConduit stub retained for interface compatibility.")]
   public float SupplyPower(float deltaTime)
   {
     LoggerProvider.LogWarning("Deprecated SupplyPower");
@@ -139,63 +153,24 @@ public class PowerConduitPlateBridge :
 
   public bool MustSync = false;
 
-  private void HandlePlayerEnterActiveZone(Player player)
-  {
-    if (player == null) return;
-    if (Data != null)
-    {
-      Data.AddOrUpdate(player.GetOwner(), player.GetEitr(), player.GetMaxEitr());
-    }
-    if (!m_localPlayers.Contains(player)) m_localPlayers.Add(player);
-    if (Logic != null && Data != null)
-    {
-      Logic.SetHasPlayerInRange(Data.HasPlayersWithEitr);
-    }
-  }
-
-  private void HandlePlayerExitActiveZone(Player player)
-  {
-    if (player == null) return;
-    if (Data != null)
-    {
-      Data.RemovePlayer(player.GetOwner());
-    }
-    if (m_localPlayers.Contains(player)) m_localPlayers.Remove(player);
-    if (Logic != null && Data != null)
-    {
-      Logic.SetHasPlayerInRange(Data.HasPlayersWithEitr);
-    }
-  }
-
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour cleanup adapter; local player exit state is covered by PowerConduitLocalPlayerTracker.")]
   private void ClearTrackedPlayers()
   {
-    if (m_localPlayers.Count == 0) return;
+    var hadLocalPlayer = _localPlayerTracker.Clear(Data, out var exitedPeerId);
+    m_localPlayers.Clear();
 
-    var hasNetView = this.IsNetViewValid(out var netView);
-    for (var i = m_localPlayers.Count - 1; i >= 0; i--)
+    if (hadLocalPlayer && this.IsNetViewValid(out var netView))
     {
-      var player = m_localPlayers[i];
-      if (player != null)
-      {
-        var peerId = player.GetOwner();
-        if (Data != null)
-        {
-          Data.RemovePlayer(peerId);
-        }
-        if (hasNetView)
-        {
-          PowerSystemRPC.Request_PlayerExitedConduit(netView.GetZDO().m_uid, peerId);
-        }
-      }
+      PowerSystemRPC.Request_PlayerExitedConduit(netView.GetZDO().m_uid, exitedPeerId);
     }
 
-    m_localPlayers.Clear();
     if (Logic != null && Data != null)
     {
       Logic.SetHasPlayerInRange(Data.HasPlayersWithEitr);
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity Transform/Collider hierarchy lookup.")]
   private Collider? FindTriggerCollider()
   {
     var colliders = transform.GetComponentsInChildren<Collider>(true);
@@ -210,6 +185,7 @@ public class PowerConduitPlateBridge :
     return transform.GetComponentInChildren<Collider>();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity Collider/Transform bounds adapter; box containment math is covered by PowerConduitData.IsLocalPointInBox.")]
   private bool IsPlayerInsideTriggerZone(Player player)
   {
     if (player == null || player.IsDead()) return false;
@@ -242,63 +218,44 @@ public class PowerConduitPlateBridge :
     return triggerCollider.bounds.Contains(samplePoint);
   }
 
-  private void UpdatePlayersInZone(List<Player>? allPlayers)
+  [ExcludeFromCodeCoverage(Justification = "Unity Player/ZNetView polling adapter; enter/stay/exit transitions are covered by PowerConduitLocalPlayerTracker.")]
+  private void UpdateLocalPlayerInZone(Player? localPlayer)
   {
     if (Data == null || Logic == null) return;
 
-    _playersInZoneScratch.Clear();
-    if (allPlayers != null)
+    var hasLiveLocalPlayer = localPlayer != null && !localPlayer.IsDead();
+    var isInsideZone = hasLiveLocalPlayer && IsPlayerInsideTriggerZone(localPlayer!);
+    var localPeerId = hasLiveLocalPlayer ? localPlayer!.GetOwner() : 0L;
+    var localEitr = isInsideZone ? localPlayer!.GetEitr() : 0f;
+    var localMaxEitr = isInsideZone ? localPlayer!.GetMaxEitr() : 0f;
+
+    var step = _localPlayerTracker.Step(
+      Data,
+      hasLiveLocalPlayer,
+      localPeerId,
+      isInsideZone,
+      localEitr,
+      localMaxEitr);
+
+    m_localPlayers.Clear();
+    if (step.IsTrackedInsideZone && localPlayer != null)
     {
-      for (var i = 0; i < allPlayers.Count; i++)
-      {
-        var player = allPlayers[i];
-        if (player != null && IsPlayerInsideTriggerZone(player))
-        {
-          _playersInZoneScratch.Add(player);
-        }
-      }
+      m_localPlayers.Add(localPlayer);
     }
 
-    // Handle players that exited or were destroyed.
+    Logic.SetHasPlayerInRange(Data.HasPlayersWithEitr);
+
     var hasNetView = this.IsNetViewValid(out var netView);
-    for (var i = m_localPlayers.Count - 1; i >= 0; i--)
+    if (step.ShouldSendExit && hasNetView)
     {
-      var tracked = m_localPlayers[i];
-      if (tracked == null || !_playersInZoneScratch.Contains(tracked))
-      {
-        if (tracked != null)
-        {
-          var peerId = tracked.GetOwner();
-          HandlePlayerExitActiveZone(tracked);
-          if (hasNetView)
-          {
-            PowerSystemRPC.Request_PlayerExitedConduit(netView.GetZDO().m_uid, peerId);
-          }
-        }
-        else
-        {
-          m_localPlayers.RemoveAt(i);
-        }
-      }
+      PowerSystemRPC.Request_PlayerExitedConduit(netView.GetZDO().m_uid, step.ExitedPeerId);
     }
 
-    // Handle players that entered or remain in the zone.
-    var anyEntered = false;
-    for (var i = 0; i < _playersInZoneScratch.Count; i++)
+    if (step.IsTrackedInsideZone)
     {
-      var player = _playersInZoneScratch[i];
-      if (!m_localPlayers.Contains(player))
+      if (step.ShouldSendOffer && hasNetView && m_localPlayers.Count > 0)
       {
-        anyEntered = true;
-      }
-      HandlePlayerEnterActiveZone(player);
-    }
-
-    if (m_localPlayers.Count > 0)
-    {
-      if (anyEntered && hasNetView)
-      {
-        PowerSystemRPC.Request_OfferAllPlayerEitr(netView.m_zdo, m_localPlayers);
+        PowerSystemRPC.Request_OfferAllPlayerEitr(netView.GetZDO(), m_localPlayers);
       }
 
       if (_triggerCoroutine == null)
@@ -314,8 +271,10 @@ public class PowerConduitPlateBridge :
   }
 
   /// <summary>
-  /// A polling system to update eitr across active conduits. Will only call from active client components.
+  /// A polling system to update the local player's eitr across active conduits.
+  /// Waits one interval before the next refresh because entry already sends an immediate report.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity coroutine loop for periodic local player Eitr RPC refresh.")]
   private IEnumerator HandleTriggerRoutine()
   {
     if (!this.IsNetViewValid(out var netview))
@@ -323,14 +282,24 @@ public class PowerConduitPlateBridge :
       _triggerCoroutine = null;
       yield break;
     }
-    while (isActiveAndEnabled && m_localPlayers.Count > 0 && netview != null && netview.m_zdo != null)
+
+    var wait = new WaitForSeconds(interval);
+    while (isActiveAndEnabled && _localPlayerTracker.HasTrackedLocalPlayer && m_localPlayers.Count > 0 && netview != null && netview.IsValid())
     {
-      PowerSystemRPC.Request_OfferAllPlayerEitr(netview.m_zdo, m_localPlayers);
-      yield return new WaitForSeconds(interval);
+      yield return wait;
+      if (!isActiveAndEnabled || !_localPlayerTracker.HasTrackedLocalPlayer || m_localPlayers.Count == 0 || netview == null || !netview.IsValid())
+      {
+        break;
+      }
+
+      var zdo = netview.GetZDO();
+      if (zdo == null) break;
+      PowerSystemRPC.Request_OfferAllPlayerEitr(zdo, m_localPlayers);
     }
     _triggerCoroutine = null;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour Start wiring to PowerSystemRegistry coroutine.")]
   protected override void Start()
   {
     this.WaitForPowerSystemNodeData<PowerConduitData>((data) =>
@@ -345,12 +314,16 @@ public class PowerConduitPlateBridge :
     base.Start();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle override.")]
   protected override void OnDestroy()
   {
     base.OnDestroy();
   }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour RPC registration hook.")]
   protected override void RegisterDefaultRPCs() {}
 
+  [ExcludeFromCodeCoverage(Justification = "Unity ZNetView/ZDO network ID sync wrapper.")]
   public void SetNetworkId(string id)
   {
     if (!this.IsNetViewValid(out var netView)) return;

@@ -29,6 +29,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
   /// </summary>
   public class RailCarMovementDriverCore
   {
+    public const float DefaultPylonClearanceHeight = 7.5f;
+
     private readonly RailSplineEvaluator _spline = new();
     private string _cachedLineId = string.Empty;
     private RailTravelDirection _cachedDirection = RailTravelDirection.Forward;
@@ -194,6 +196,133 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         HasArrivedAtLegEnd = hasArrived || pose.IsComplete
       };
       return true;
+    }
+
+    /// <summary>
+    /// Evaluates the single canonical server-authoritative pose for a rail vehicle,
+    /// combining spline/dock pose, vertical align mode, pylon clearance, and upward-only
+    /// station dock stacking so server ZDO positioning and client animation agree identically.
+    /// </summary>
+    public bool TryEvaluateAuthoritativePose(
+      RailCarState car,
+      RailNetworkGraph graph,
+      IEnumerable<RailCarState>? allCars,
+      long currentTicks,
+      float deltaTime,
+      IReadOnlyList<RailCarPassingSnapshot>? allActiveCars,
+      float encounterDistance,
+      float clearancePadding,
+      float yawTurnSpeedDegreesPerSec,
+      out RailDriverStepOutput output,
+      float pylonClearanceHeight = DefaultPylonClearanceHeight)
+    {
+      if (!TryStep(
+            car,
+            graph,
+            currentTicks,
+            deltaTime,
+            allActiveCars,
+            encounterDistance,
+            clearancePadding,
+            yawTurnSpeedDegreesPerSec,
+            out output,
+            car?.YawSmoothingSeconds ?? 0f,
+            car?.VerticalAlignMode ?? RailVerticalAlignMode.Bottom,
+            pylonClearanceHeight) || !output.HasValidPose)
+      {
+        return false;
+      }
+
+      if (car != null &&
+          allCars != null &&
+          car.Status == RailCarStatus.Docked &&
+          !string.IsNullOrEmpty(car.CurrentStationId))
+      {
+        var dockStackOffset = RailPassingResolver.ComputeDockStackVerticalOffset(
+          car.CarId,
+          car.CarBoundsHeight,
+          car.CurrentStationId,
+          allCars,
+          RailPassingResolver.DefaultDockStackPadding);
+        if (dockStackOffset > 0f)
+        {
+          output.Position += Vector3.up * dockStackOffset;
+          output.VerticalOffset += dockStackOffset;
+        }
+      }
+
+      return true;
+    }
+
+    public static bool ShouldSyncAuthoritativeZdoPose(
+      Vector3 currentZdoPosition,
+      Quaternion currentZdoRotation,
+      Vector3 targetPosition,
+      Quaternion targetRotation,
+      float positionThresholdSq = 0.0025f,
+      float rotationAngleThresholdDeg = 0.25f)
+    {
+      if (!RailSplineEvaluator.IsFinite(targetPosition)) return false;
+      if (!RailSplineEvaluator.IsFinite(currentZdoPosition)) return true;
+
+      var posThreshSq = Mathf.Max(0f, positionThresholdSq);
+      if ((currentZdoPosition - targetPosition).sqrMagnitude > posThreshSq) return true;
+
+      var rotThresh = Mathf.Max(0f, rotationAngleThresholdDeg);
+      return Quaternion.Angle(currentZdoRotation, targetRotation) > rotThresh;
+    }
+
+    public static bool SanitizeHullBounds(
+      float width,
+      float height,
+      float length,
+      float minY,
+      Vector3 hullReference,
+      Vector3 hullFront,
+      Vector3 hullRear,
+      out float safeWidth,
+      out float safeHeight,
+      out float safeLength,
+      out float safeMinY,
+      out Vector3 safeHullReference,
+      out Vector3 safeHullFront,
+      out Vector3 safeHullRear)
+    {
+      safeWidth = 4f;
+      safeHeight = 4f;
+      safeLength = 8f;
+      safeMinY = 0f;
+      safeHullReference = Vector3.zero;
+      safeHullFront = Vector3.zero;
+      safeHullRear = Vector3.zero;
+
+      if (float.IsNaN(width) || float.IsInfinity(width) ||
+          float.IsNaN(height) || float.IsInfinity(height) ||
+          float.IsNaN(length) || float.IsInfinity(length) ||
+          float.IsNaN(minY) || float.IsInfinity(minY) ||
+          !RailSplineEvaluator.IsFinite(hullReference) ||
+          !RailSplineEvaluator.IsFinite(hullFront) ||
+          !RailSplineEvaluator.IsFinite(hullRear))
+      {
+        return false;
+      }
+
+      safeWidth = Mathf.Clamp(width, 0.5f, 128f);
+      safeHeight = Mathf.Clamp(height, 0.5f, 128f);
+      safeLength = Mathf.Clamp(length, 0.5f, 256f);
+      safeMinY = Mathf.Clamp(minY, -64f, 64f);
+      safeHullReference = ClampVector(hullReference, 128f);
+      safeHullFront = ClampVector(hullFront, 128f);
+      safeHullRear = ClampVector(hullRear, 128f);
+      return true;
+    }
+
+    private static Vector3 ClampVector(Vector3 v, float maxAbs)
+    {
+      return new Vector3(
+        Mathf.Clamp(v.x, -maxAbs, maxAbs),
+        Mathf.Clamp(v.y, -maxAbs, maxAbs),
+        Mathf.Clamp(v.z, -maxAbs, maxAbs));
     }
 
     private static Vector3 ApplyHullReferenceOffset(Vector3 splinePosition, Quaternion splineRotation, RailCarState car)

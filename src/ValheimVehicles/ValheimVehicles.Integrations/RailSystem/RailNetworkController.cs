@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.IO;
-using Newtonsoft.Json;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Helpers;
@@ -24,12 +22,24 @@ namespace ValheimVehicles.Integrations.RailSystem;
 /// integrates with PowerSystemClusterManager to charge docked rail cars from Eitr power
 /// networks, and broadcasts infrequent state snapshots over RailSystemRPC.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public class RailNetworkController : MonoBehaviour
 {
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  public RailNetworkController()
+  {
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  static RailNetworkController()
+  {
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public static RailNetworkController? Instance { get; private set; }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public RailNetworkSimulationCore Simulation { get; } = new();
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public int NetworkVersion { get; private set; }
   public event Action? OnNetworkChanged;
 
@@ -40,14 +50,16 @@ public class RailNetworkController : MonoBehaviour
   private static readonly int RailStationPrefabHash = PrefabNames.VehicleStation.GetStableHashCode();
   private static readonly int RailPlatformPrefabHash = PrefabNames.RailVehicle.GetStableHashCode();
   private readonly HashSet<long> _syncedPeerIds = new();
-  private readonly RailCarMovementDriverCore _unloadedPoseEvaluator = new();
+  private readonly Dictionary<string, RailCarMovementDriverCore> _serverPoseEvaluators = new(StringComparer.Ordinal);
+  private readonly RailCarTelemetryTracker _carTelemetryTracker = new();
   private float _nextServerTick;
-  private float _nextUnloadedZdoSync;
   private float _nextPowerLinkRefresh;
+  private float _nextRailZdoScan;
   private float _lastTickTime;
   private string _loadedWorldKey = string.Empty;
   private const float ServerTickInterval = 0.25f;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public static RailNetworkController? EnsureInstance()
   {
     if (Instance != null) return Instance;
@@ -60,6 +72,7 @@ public class RailNetworkController : MonoBehaviour
     return Instance;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private void Awake()
   {
     if (Instance != null && Instance != this)
@@ -75,6 +88,7 @@ public class RailNetworkController : MonoBehaviour
     ZdoWatchController.OnReset += HandleZdoReset;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private void OnDestroy()
   {
     ZdoWatchController.OnLoad -= HandleZdoLoadedOrDeserialized;
@@ -83,13 +97,18 @@ public class RailNetworkController : MonoBehaviour
     if (Instance == this) Instance = null;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private void HandleZdoLoadedOrDeserialized(ZDO zdo)
   {
     if (zdo == null || !zdo.IsValid()) return;
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
-    Server_SyncRailZdo(zdo);
+    if (Server_SyncRailZdo(zdo))
+    {
+      Simulation.IsDirty = true;
+    }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private void HandleZdoReset(ZDO zdo)
   {
     if (zdo == null) return;
@@ -103,12 +122,17 @@ public class RailNetworkController : MonoBehaviour
       var poleId = zdo.GetString(RailZdoVars.RailPoleId, string.Empty);
       if (string.IsNullOrEmpty(poleId)) poleId = $"pole_{zdo.m_uid.UserID}_{zdo.m_uid.ID}";
       _poleZdoIds.Remove(poleId);
+      if (ZNet.instance != null && ZNet.instance.IsServer() &&
+          Simulation.PylonTowers.TryGetValue(poleId, out var pole) && pole != null)
+        Server_RemovePylonTowerAt(pole.Position);
     }
     else if (prefab == RailStationPrefabHash)
     {
       var stationId = zdo.GetString(RailZdoVars.RailStationId, string.Empty);
       if (string.IsNullOrEmpty(stationId)) stationId = $"station_{zdo.m_uid.UserID}_{zdo.m_uid.ID}";
       _stationZdoIds.Remove(stationId);
+      if (ZNet.instance != null && ZNet.instance.IsServer())
+        Server_RemoveStation(stationId);
     }
     else if (prefab == RailPlatformPrefabHash)
     {
@@ -117,9 +141,12 @@ public class RailNetworkController : MonoBehaviour
         zdo.m_uid.UserID,
         zdo.m_uid.ID);
       _carZdoIds.Remove(carId);
+      if (ZNet.instance != null && ZNet.instance.IsServer() && Simulation.RemoveCar(carId))
+        BroadcastAndNotify();
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private bool Server_SyncRailZdo(ZDO zdo)
   {
     if (zdo == null || !zdo.IsValid()) return false;
@@ -188,13 +215,14 @@ public class RailNetworkController : MonoBehaviour
 
       var dockOffset = zdo.GetVec3(RailZdoVars.RailDockOffset, RailConfig.GetDefaultStationDockOffset());
       var dockYawOffset = zdo.GetFloat(RailZdoVars.RailDockYawOffset, 0f);
+      var railNetworkId = zdo.GetString(RailZdoVars.RailStationNetworkId, "default");
       var stationData = new VehicleStationData(
         stationId,
         stationName,
         zdo.GetPosition(),
         zdo.GetRotation().eulerAngles.y,
         string.Empty,
-        "default",
+        railNetworkId,
         dockOffset,
         dockYawOffset);
       var addedStation = Simulation.Graph.AddOrUpdateStation(stationData, out _);
@@ -217,6 +245,7 @@ public class RailNetworkController : MonoBehaviour
     return false;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private Vector3? TryGetCarZdoPosition(string carId)
   {
     if (string.IsNullOrEmpty(carId) || ZDOMan.instance == null) return null;
@@ -226,11 +255,11 @@ public class RailNetworkController : MonoBehaviour
     return zdo.GetPosition();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private bool Server_SyncRailPlatformZdo(ZDO zdo)
   {
     if (zdo == null || !zdo.IsValid()) return false;
     var pieceCount = zdo.GetInt(VehicleZdoVars.MBPieceCount, -1);
-    if (pieceCount == 0) return false;
 
     ZdoWatchController.Instance?.GetOrCreatePersistentID(zdo);
     var rawCarId = zdo.GetString(RailZdoVars.RailCarId, string.Empty);
@@ -278,6 +307,18 @@ public class RailNetworkController : MonoBehaviour
 
     if (changed && Simulation.TryGetCar(carId, out var syncedCar) && syncedCar != null)
     {
+      var subscribedNetId = zdo.GetString(RailZdoVars.RailCarSubscribedNetworkId, string.Empty);
+      if (!string.IsNullOrWhiteSpace(subscribedNetId))
+        syncedCar.SubscribedNetworkId = subscribedNetId.Trim();
+
+      var scheduleJson = zdo.GetString(RailZdoVars.RailCarSchedule, string.Empty);
+      if (!string.IsNullOrWhiteSpace(scheduleJson) &&
+          RailScheduleSerializer.TryDeserializeSchedule(scheduleJson, out var restoredSchedule, out _, out _))
+      {
+        restoredSchedule.Enabled = zdo.GetBool(RailZdoVars.RailCarScheduleEnabled, false);
+        syncedCar.Schedule = restoredSchedule;
+      }
+
       if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
       if (string.IsNullOrEmpty(rawCarId)) zdo.Set(RailZdoVars.RailCarId, carId);
       if (string.IsNullOrWhiteSpace(snapshot.VehicleName) && !string.IsNullOrWhiteSpace(syncedCar.Name))
@@ -289,37 +330,65 @@ public class RailNetworkController : MonoBehaviour
     return changed;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private void Server_ScanZdoWatcherForRailZdos()
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
-    if (ZdoWatchController.Instance == null || ZDOMan.instance == null) return;
+    if (ZDOMan.instance == null || ZDOMan.instance.m_objectsByID == null) return;
 
-    var guids = ZdoWatchController.Instance.GetAllZdoIdGuids();
     var anyChanged = false;
+    var deferredStationZdos = new List<ZDO>();
     var deferredPlatformZdos = new List<ZDO>();
 
-    // Pass 1: sync Stations and Pylon Towers so the graph is populated before RailPlatforms resolve stations.
-    foreach (var kvp in guids)
+    // Pass 1: scan ZDOMan.m_objectsByID directly (Valheim's authoritative live world ZDO table)
+    // for Stations and Pylon Towers so the graph is populated before lines and RailPlatforms resolve stations.
+    foreach (var zdo in ZDOMan.instance.m_objectsByID.Values)
     {
-      var zdo = ZDOMan.instance.GetZDO(kvp.Value);
       if (zdo == null || !zdo.IsValid()) continue;
-      if (zdo.GetPrefab() == RailPlatformPrefabHash)
+      var prefab = zdo.GetPrefab();
+      if (prefab != RailStationPrefabHash && prefab != RailPylonTowerPrefabHash && prefab != RailPlatformPrefabHash)
+        continue;
+
+      if (prefab == RailPlatformPrefabHash)
       {
         deferredPlatformZdos.Add(zdo);
         continue;
       }
 
+      if (prefab == RailStationPrefabHash)
+        deferredStationZdos.Add(zdo);
+
       if (Server_SyncRailZdo(zdo)) anyChanged = true;
     }
 
-    // Pass 2: sync unloaded RailPlatform ZDOs now that all stations are registered.
+    // Pass 2: restore station-owned lines from station ZDOs now that all live stations are registered.
+    for (var i = 0; i < deferredStationZdos.Count; i++)
+    {
+      var stationZdo = deferredStationZdos[i];
+      var stationId = stationZdo.GetString(RailZdoVars.RailStationId, string.Empty);
+      if (string.IsNullOrEmpty(stationId)) stationId = $"station_{stationZdo.m_uid.UserID}_{stationZdo.m_uid.ID}";
+      var linesJson = stationZdo.GetString(RailZdoVars.RailStationLines, string.Empty);
+      if (!string.IsNullOrWhiteSpace(linesJson) &&
+          RailZdoTruthSyncCore.RestoreStationOwnedLines(
+            Simulation,
+            stationId,
+            linesJson,
+            RailJsonSerializer.Deserialize<List<RailLineData>>) > 0)
+        anyChanged = true;
+    }
+
+    // Pass 3: sync unloaded RailPlatform ZDOs now that all stations and lines are registered.
     for (var i = 0; i < deferredPlatformZdos.Count; i++)
       if (Server_SyncRailZdo(deferredPlatformZdos[i]))
         anyChanged = true;
 
+    // Pass 4: prune any station, pylon tower, or rail car whose backing ZDO no longer exists in ZDOMan.
+    if (Server_PruneDestroyedEntities()) anyChanged = true;
+
     if (anyChanged) BroadcastAndNotify();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private void PersistPoleAssignedLineIdToZdo(string poleId, string assignedLineId)
   {
     if (string.IsNullOrEmpty(poleId)) return;
@@ -345,28 +414,44 @@ public class RailNetworkController : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void ApplyConfigToGraph()
   {
     Simulation.Graph.MinPylonTowersPerLine = RailConfig.MinPylonTowersPerLine?.Value ?? 2;
     Simulation.Graph.MaxPoleSpacing = RailConfig.MaxPoleSpacing?.Value ?? 120f;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void RegisterCarZdo(string carId, ZDOID zdoId)
   {
     if (string.IsNullOrEmpty(carId) || zdoId.IsNone()) return;
     _carZdoIds[carId] = zdoId;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  public void RegisterStationZdo(string stationId, ZDOID zdoId)
+  {
+    if (string.IsNullOrEmpty(stationId) || zdoId.IsNone()) return;
+    _stationZdoIds[stationId] = zdoId;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private void Update()
   {
     if (ZNet.instance == null) return;
     if (!ZNet.instance.IsServer()) return;
 
-    // Ensure world snapshot is loaded once ZNet.GetWorldName() is populated.
-    if (string.IsNullOrEmpty(_loadedWorldKey)) Server_LoadFromDisk();
+    // Ensure rail network is initialized from live ZDOs once ZNet.GetWorldName() is populated.
+    if (string.IsNullOrEmpty(_loadedWorldKey)) Server_InitializeFromZdos();
 
     // Automatically push full Rail Network snapshot to any newly connected / rejoining peer once ready.
     Server_SyncNewPeers();
+
+    if (Time.time >= _nextRailZdoScan)
+    {
+      _nextRailZdoScan = Time.time + 2f;
+      Server_ScanZdoWatcherForRailZdos();
+    }
 
     if (Time.time < _nextServerTick) return;
     var now = Time.time;
@@ -403,15 +488,14 @@ public class RailNetworkController : MonoBehaviour
         if (car != null && !string.IsNullOrEmpty(car.CurrentStationId))
           PersistCarStationIdToZdo(car.CarId, car.CurrentStationId);
 
-      Server_UpdateUnloadedCarZdoPositions(ticks);
+      Server_UpdateAuthoritativeCarZdoPositions(ticks);
       BroadcastAndNotify();
     }
-
-    var zdoSyncInterval = RailConfig.UnloadedZoneSyncIntervalSeconds?.Value ?? 4f;
-    if (now >= _nextUnloadedZdoSync)
+    else
     {
-      _nextUnloadedZdoSync = now + Mathf.Max(1f, zdoSyncInterval);
-      Server_UpdateUnloadedCarZdoPositions(ticks);
+      // Server / LAN Host is the sole data-driven source of truth for all RailVehicle ZDO positions,
+      // regardless of whether Unity objects are instantiated on the server.
+      Server_UpdateAuthoritativeCarZdoPositions(ticks);
     }
 
     if (now >= _nextPowerLinkRefresh)
@@ -419,11 +503,25 @@ public class RailNetworkController : MonoBehaviour
       _nextPowerLinkRefresh = now + 2f;
       var powerChanged = Server_RefreshStationPowerLinks();
       var onboardChanged = Server_RefreshCarOnboardPower();
-      var prunedCars = Server_PruneDestroyedCars();
-      if (powerChanged || onboardChanged || prunedCars) BroadcastAndNotify();
+      var prunedEntities = Server_PruneDestroyedEntities();
+      var telemetryChanged = _carTelemetryTracker.HasSignificantChange(Simulation.Cars.Values);
+      if (powerChanged || onboardChanged || prunedEntities)
+      {
+        BroadcastAndNotify();
+      }
+      else if (telemetryChanged)
+      {
+        _carTelemetryTracker.RecordBroadcast(Simulation.Cars.Values);
+        var peers = ZNet.instance.GetPeers();
+        if (peers != null && peers.Count > 0)
+        {
+          RailSystemRPC.BroadcastSnapshot(Simulation.ExportSnapshot());
+        }
+      }
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Client_ApplySnapshot(RailNetworkSnapshot? snapshot)
   {
     ApplyConfigToGraph();
@@ -439,36 +537,131 @@ public class RailNetworkController : MonoBehaviour
         comp.SaveAssignedLineIdToZdo(poleData.AssignedLineId);
     }
 
+    // Keep loaded Vehicle Station components aligned with server-authoritative station names.
+    foreach (var kvp in VehicleStationComponent.ActiveById)
+    {
+      var comp = kvp.Value;
+      if (comp != null && Simulation.Graph.TryGetStation(kvp.Key, out var stationData) && stationData != null)
+        comp.ApplyStationName(stationData.Name, persistToZdo: false);
+    }
+
     OnNetworkChanged?.Invoke();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public bool Server_RegisterStation(VehicleStationData station, out string error)
   {
     ApplyConfigToGraph();
     if (!Simulation.Graph.AddOrUpdateStation(station, out error)) return false;
+
+    var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
+    if (RailCarZdoSyncHelper.TryAttachUnconnectedCarsNearStation(Simulation, station.StationId, TryGetCarZdoPosition,
+          maxDockDist))
+    {
+      foreach (var car in Simulation.Cars.Values)
+        if (car != null && string.Equals(car.CurrentStationId, station.StationId, StringComparison.Ordinal))
+          PersistCarStationIdToZdo(car.CarId, station.StationId);
+    }
+
+    if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ZNet.instance.GetTime().Ticks);
     BroadcastAndNotify();
     return true;
   }
 
-  public void Server_RemoveStation(string stationId)
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  public void Server_RegisterStationOrSyncPeer(VehicleStationData station, long requestingPeer)
   {
-    var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
-    if (Simulation.RemoveStationAndResetAffectedCars(stationId, ticks)) BroadcastAndNotify();
+    if (station == null || string.IsNullOrWhiteSpace(station.StationId)) return;
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
+
+    if (Simulation.Graph.TryGetStation(station.StationId, out var existing) && existing != null)
+    {
+      // Station already registered on server; push authoritative snapshot directly to requesting peer.
+      RailSystemRPC.BroadcastSnapshot(Simulation.ExportSnapshot(), requestingPeer);
+      return;
+    }
+
+    if (!Server_RegisterStation(station, out _))
+    {
+      RailSystemRPC.BroadcastSnapshot(Simulation.ExportSnapshot(), requestingPeer);
+    }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  public void Server_RemoveStation(string stationId, bool destroyBackingZdo = true)
+  {
+    if (string.IsNullOrEmpty(stationId)) return;
+
+    if (destroyBackingZdo && ZNet.instance != null && ZNet.instance.IsServer() && ZDOMan.instance != null)
+    {
+      ZDO? stationZdo = null;
+      if (_stationZdoIds.TryGetValue(stationId, out var mappedUid) && !mappedUid.IsNone())
+        stationZdo = ZDOMan.instance.GetZDO(mappedUid);
+
+      if (stationZdo == null && ZDOMan.instance.m_objectsByID != null)
+        foreach (var candidate in ZDOMan.instance.m_objectsByID.Values)
+        {
+          if (candidate == null || !candidate.IsValid() || candidate.GetPrefab() != RailStationPrefabHash) continue;
+          var candidateId = candidate.GetString(RailZdoVars.RailStationId, string.Empty);
+          if (string.IsNullOrEmpty(candidateId))
+            candidateId = $"station_{candidate.m_uid.UserID}_{candidate.m_uid.ID}";
+          if (string.Equals(candidateId, stationId, StringComparison.Ordinal))
+          {
+            stationZdo = candidate;
+            break;
+          }
+        }
+
+      if (stationZdo != null && stationZdo.IsValid())
+      {
+        if (!stationZdo.IsOwner()) stationZdo.SetOwner(ZDOMan.GetSessionID());
+        ZDOMan.instance.DestroyZDO(stationZdo);
+      }
+    }
+
+    var affectedOwnerStations = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var line in Simulation.Graph.Lines.Values)
+      if (line != null && line.ConnectsStation(stationId) &&
+          !string.Equals(line.StationAId, stationId, StringComparison.Ordinal))
+        affectedOwnerStations.Add(line.StationAId);
+
+    var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+    var removed = Simulation.RemoveStationAndResetAffectedCars(stationId, ticks);
+    _stationZdoIds.Remove(stationId);
+    if (removed)
+    {
+      foreach (var ownerStationId in affectedOwnerStations)
+        PersistStationLinesToZdo(ownerStationId);
+      BroadcastAndNotify();
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_SetStationNetwork(string stationId, string railNetworkId)
   {
     if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
     station.RailNetworkId = string.IsNullOrWhiteSpace(railNetworkId) ? "default" : railNetworkId.Trim();
+    if (_stationZdoIds.TryGetValue(stationId, out var zdoId) && !zdoId.IsNone() && ZDOMan.instance != null)
+    {
+      var zdo = ZDOMan.instance.GetZDO(zdoId);
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.RailStationNetworkId, station.RailNetworkId);
+      }
+    }
+
     BroadcastAndNotify();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_RegisterPylonTower(RailPylonTowerData pole)
   {
     if (pole == null) return;
     if (Simulation.RegisterOrUpdatePylonTower(pole)) BroadcastAndNotify();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public bool Server_AssignPylonTowerToLine(string poleId, string lineId, out string error)
   {
     ApplyConfigToGraph();
@@ -481,6 +674,7 @@ public class RailNetworkController : MonoBehaviour
     return true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public bool Server_ConnectUsingRegisteredPoles(
     string lineId,
     string stationAId,
@@ -496,26 +690,33 @@ public class RailNetworkController : MonoBehaviour
       if (pole != null && string.Equals(pole.AssignedLineId, lineId, StringComparison.Ordinal))
         PersistPoleAssignedLineIdToZdo(pole.PoleId, lineId);
 
+    PersistStationLinesToZdo(stationAId);
     BroadcastAndNotify();
     return true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_RemovePylonTowerAt(Vector3 polePosition)
   {
     var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
     if (Simulation.RemovePylonTowerAtPosition(polePosition, 2.5f, ticks)) BroadcastAndNotify();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_RenameStation(string stationId, string newName)
   {
     if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
     station.Name = string.IsNullOrWhiteSpace(newName) ? station.StationId : newName.Trim();
 
     // Persist station name directly to its ZDO so it survives even without the JSON snapshot.
-    if (_stationZdoIds.TryGetValue(stationId, out var zdoId) && ZDOMan.instance != null)
+    if (_stationZdoIds.TryGetValue(stationId, out var zdoId) && !zdoId.IsNone() && ZDOMan.instance != null)
     {
       var zdo = ZDOMan.instance.GetZDO(zdoId);
-      if (zdo != null) zdo.Set(RailZdoVars.RailStationName, station.Name);
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.RailStationName, station.Name);
+      }
     }
 
     var stations = FindObjectsOfType<VehicleStationComponent>();
@@ -526,6 +727,7 @@ public class RailNetworkController : MonoBehaviour
     BroadcastAndNotify();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_RenameCar(string carId, string newName)
   {
     if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
@@ -556,6 +758,7 @@ public class RailNetworkController : MonoBehaviour
     BroadcastAndNotify();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_UpdateStationDockOffset(string stationId, Vector3 dockOffset)
   {
     if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
@@ -569,7 +772,18 @@ public class RailNetworkController : MonoBehaviour
     // Recalculate incident line lengths with updated dock endpoint.
     Simulation.Graph.AddOrUpdateStation(station, out _);
 
-    // Persist to loaded station ZDO if present.
+    // Persist to ZDO directly (works on headless dedicated server as well as LAN host).
+    if (_stationZdoIds.TryGetValue(stationId, out var stationZdoId) && !stationZdoId.IsNone() && ZDOMan.instance != null)
+    {
+      var stationZdo = ZDOMan.instance.GetZDO(stationZdoId);
+      if (stationZdo != null && stationZdo.IsValid())
+      {
+        if (!stationZdo.IsOwner()) stationZdo.SetOwner(ZDOMan.GetSessionID());
+        stationZdo.Set(RailZdoVars.RailDockOffset, station.DockOffset);
+      }
+    }
+
+    // Also update any loaded station component if present.
     var stations = FindObjectsByType<VehicleStationComponent>(FindObjectsSortMode.None);
     for (var i = 0; i < stations.Length; i++)
       if (string.Equals(stations[i].StationId, stationId, StringComparison.Ordinal))
@@ -584,9 +798,11 @@ public class RailNetworkController : MonoBehaviour
         break;
       }
 
+    if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ZNet.instance.GetTime().Ticks);
     BroadcastAndNotify();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_UpdateStationDockYawOffset(string stationId, float dockYawOffsetDegrees)
   {
     if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
@@ -594,6 +810,16 @@ public class RailNetworkController : MonoBehaviour
 
     station.DockYawOffsetDegrees = VehicleStationData.NormalizeYawDegrees(dockYawOffsetDegrees);
     Simulation.Graph.AddOrUpdateStation(station, out _);
+
+    if (_stationZdoIds.TryGetValue(stationId, out var stationZdoId) && !stationZdoId.IsNone() && ZDOMan.instance != null)
+    {
+      var stationZdo = ZDOMan.instance.GetZDO(stationZdoId);
+      if (stationZdo != null && stationZdo.IsValid())
+      {
+        if (!stationZdo.IsOwner()) stationZdo.SetOwner(ZDOMan.GetSessionID());
+        stationZdo.Set(RailZdoVars.RailDockYawOffset, station.DockYawOffsetDegrees);
+      }
+    }
 
     var stations = FindObjectsByType<VehicleStationComponent>(FindObjectsSortMode.None);
     for (var i = 0; i < stations.Length; i++)
@@ -609,9 +835,11 @@ public class RailNetworkController : MonoBehaviour
         break;
       }
 
+    if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ZNet.instance.GetTime().Ticks);
     BroadcastAndNotify();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public bool Server_AddOrUpdateLine(
     string lineId,
     string stationAId,
@@ -627,12 +855,18 @@ public class RailNetworkController : MonoBehaviour
           isRemoteBuilt, directionMode)) return false;
     var updatedPoles = Simulation.SyncPoleAssignmentsForLine(lineId, pylonTowers);
     for (var i = 0; i < updatedPoles.Count; i++) PersistPoleAssignedLineIdToZdo(updatedPoles[i].PoleId, lineId);
+    PersistStationLinesToZdo(stationAId);
     BroadcastAndNotify();
     return true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_RemoveLine(string lineId)
   {
+    string? ownerStationId = null;
+    if (Simulation.Graph.Lines.TryGetValue(lineId, out var existingLine) && existingLine != null)
+      ownerStationId = existingLine.StationAId;
+
     var releasedPoleIds = new List<string>();
     foreach (var pole in Simulation.PylonTowers.Values)
       if (pole != null && string.Equals(pole.AssignedLineId, lineId, StringComparison.Ordinal))
@@ -642,10 +876,12 @@ public class RailNetworkController : MonoBehaviour
     if (Simulation.RemoveLineAndResetAffectedCars(lineId, ticks))
     {
       for (var i = 0; i < releasedPoleIds.Count; i++) PersistPoleAssignedLineIdToZdo(releasedPoleIds[i], string.Empty);
+      if (!string.IsNullOrEmpty(ownerStationId)) PersistStationLinesToZdo(ownerStationId!);
       BroadcastAndNotify();
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public bool Server_DispatchCar(string carId, string targetStationId, bool isAutoDispatch, out string error)
   {
     if (ZNet.instance == null)
@@ -680,6 +916,7 @@ public class RailNetworkController : MonoBehaviour
     return ok;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public bool Server_HandleControlAction(string carId, RailControlAction action, out string error)
   {
     error = string.Empty;
@@ -720,6 +957,7 @@ public class RailNetworkController : MonoBehaviour
     return ok;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_AddWoodFuel(string carId, string itemPrefabName, int count)
   {
     if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
@@ -727,11 +965,13 @@ public class RailNetworkController : MonoBehaviour
     if (RailPowerAndFuelModel.AddWoodFuel(car, itemPrefabName, count, baseValue) > 0f) BroadcastAndNotify();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void SetLogisticsQueryProvider(IRailLogisticsQueryProvider? provider)
   {
     Simulation.LogisticsProvider = provider ?? new StubRailLogisticsQueryProvider(false);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private void EnsureLogisticsProviderWired()
   {
     if (Simulation.LogisticsProvider is StubRailLogisticsQueryProvider &&
@@ -739,20 +979,31 @@ public class RailNetworkController : MonoBehaviour
       Simulation.LogisticsProvider = new LogisticsRailQueryAdapter(Simulation);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_UpdateCarSchedule(string carId, RailPlatformSchedule schedule)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
     var ticks = ZNet.instance.GetTime().Ticks;
-    if (Simulation.UpdateCarSchedule(carId, schedule, ticks)) BroadcastAndNotify();
+    if (Simulation.UpdateCarSchedule(carId, schedule, ticks))
+    {
+      PersistCarScheduleToZdo(carId);
+      BroadcastAndNotify();
+    }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_SetCarScheduleEnabled(string carId, bool enabled)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
     var ticks = ZNet.instance.GetTime().Ticks;
-    if (Simulation.SetCarScheduleEnabled(carId, enabled, ticks)) BroadcastAndNotify();
+    if (Simulation.SetCarScheduleEnabled(carId, enabled, ticks))
+    {
+      PersistCarScheduleToZdo(carId);
+      BroadcastAndNotify();
+    }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void OnWorldStarted()
   {
     if (ZNet.instance == null) return;
@@ -760,7 +1011,7 @@ public class RailNetworkController : MonoBehaviour
 
     if (ZNet.instance.IsServer())
     {
-      Server_LoadFromDisk();
+      Server_InitializeFromZdos();
     }
     else
     {
@@ -769,17 +1020,60 @@ public class RailNetworkController : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_RegisterCar(RailCarState car)
   {
     if (car == null) return;
     if (car.ZdoUserId != 0 || car.ZdoId != 0) _carZdoIds[car.CarId] = new ZDOID(car.ZdoUserId, car.ZdoId);
     if (Simulation.RegisterOrUpdateCar(car))
     {
-      if (!string.IsNullOrEmpty(car.CurrentStationId)) PersistCarStationIdToZdo(car.CarId, car.CurrentStationId);
+      if (Simulation.TryGetCar(car.CarId, out var registered) && registered != null)
+      {
+        if (registered.ZdoUserId != 0 || registered.ZdoId != 0)
+        {
+          var zdoId = new ZDOID(registered.ZdoUserId, registered.ZdoId);
+          _carZdoIds[registered.CarId] = zdoId;
+          if (ZDOMan.instance != null)
+          {
+            var zdo = ZDOMan.instance.GetZDO(zdoId);
+            if (zdo != null && zdo.IsValid())
+            {
+              if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+              zdo.Set(RailZdoVars.RailCarId, registered.CarId);
+              if (!string.IsNullOrEmpty(registered.CurrentStationId))
+                zdo.Set(RailZdoVars.RailCarStationId, registered.CurrentStationId);
+            }
+          }
+        }
+
+        if (!string.IsNullOrEmpty(registered.CurrentStationId))
+          PersistCarStationIdToZdo(registered.CarId, registered.CurrentStationId);
+      }
+
+      if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ZNet.instance.GetTime().Ticks);
       BroadcastAndNotify();
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  public void Server_UpdateCarBounds(
+    string carId,
+    float width,
+    float height,
+    float length,
+    float minY,
+    Vector3 hullReference,
+    Vector3 hullFront,
+    Vector3 hullRear)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
+    if (!Simulation.UpdateCarBounds(carId, width, height, length, minY, hullReference, hullFront, hullRear)) return;
+
+    Server_UpdateAuthoritativeCarZdoPositions(ZNet.instance.GetTime().Ticks);
+    BroadcastAndNotify();
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private void PersistCarStationIdToZdo(string carId, string stationId)
   {
     if (string.IsNullOrEmpty(carId) || ZDOMan.instance == null) return;
@@ -792,9 +1086,11 @@ public class RailNetworkController : MonoBehaviour
     zdo.Set(RailZdoVars.RailCarStationId, stationId ?? string.Empty);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_RemoveCar(string carId)
   {
     _carZdoIds.Remove(carId);
+    _serverPoseEvaluators.Remove(carId);
     if (Simulation.RemoveCar(carId)) BroadcastAndNotify();
   }
 
@@ -802,6 +1098,7 @@ public class RailNetworkController : MonoBehaviour
   /// Called from ZDOMan.DestroyZDO prefix so rail vehicles, manually placed pylon towers,
   /// and stations are immediately removed from the network when ZDOMan deletes their ZDO.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void HandleZdoDestroyed(ZDO zdo)
   {
     if (zdo == null || ZNet.instance == null || !ZNet.instance.IsServer()) return;
@@ -863,6 +1160,7 @@ public class RailNetworkController : MonoBehaviour
   /// Removes any rail car whose backing ZDO no longer exists in ZDOMan (deleted/broken vehicle).
   /// Unloaded zones retain their ZDO in ZDOMan, so unloaded rail cars are never pruned.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private bool Server_PruneDestroyedCars()
   {
     if (ZDOMan.instance == null) return false;
@@ -928,24 +1226,6 @@ public class RailNetworkController : MonoBehaviour
         continue;
       }
 
-      // Prune orphaned 0-piece RailPlatform ZDOs (e.g. left behind after all pieces were destroyed).
-      if (zdo.GetInt(VehicleZdoVars.MBPieceCount, -1) == 0)
-      {
-        if (ZNetScene.instance != null)
-        {
-          var inst = ZNetScene.instance.FindInstance(zdoId);
-          if (inst != null)
-            ZNetScene.instance.Destroy(inst);
-          else
-            ZDOMan.instance.DestroyZDO(zdo);
-        }
-        else
-        {
-          ZDOMan.instance.DestroyZDO(zdo);
-        }
-
-        toRemove.Add(car.CarId);
-      }
     }
 
     for (var i = 0; i < toRemove.Count; i++)
@@ -957,12 +1237,28 @@ public class RailNetworkController : MonoBehaviour
     return toRemove.Count > 0;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_SubscribeCarToNetwork(string carId, string railNetworkId)
   {
     var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
-    if (Simulation.SubscribeCarToNetwork(carId, railNetworkId, ticks)) BroadcastAndNotify();
+    if (Simulation.SubscribeCarToNetwork(carId, railNetworkId, ticks))
+    {
+      if (_carZdoIds.TryGetValue(carId, out var zdoId) && !zdoId.IsNone() && ZDOMan.instance != null)
+      {
+        var zdo = ZDOMan.instance.GetZDO(zdoId);
+        if (zdo != null && zdo.IsValid())
+        {
+          if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+          zdo.Set(RailZdoVars.RailCarSubscribedNetworkId,
+            string.IsNullOrWhiteSpace(railNetworkId) ? "default" : railNetworkId.Trim());
+        }
+      }
+
+      BroadcastAndNotify();
+    }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_DockCarToStation(string carId, string stationId)
   {
     if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
@@ -985,9 +1281,11 @@ public class RailNetworkController : MonoBehaviour
     car.CurrentLegIndex = 0;
     car.Status = RailCarStatus.Docked;
     PersistCarStationIdToZdo(carId, stationId);
+    if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ZNet.instance.GetTime().Ticks);
     BroadcastAndNotify();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_UpdateCarSettings(string carId, float heightOffset, bool useMinHeight, float minHeight,
     bool disableDamageColliders)
   {
@@ -1012,9 +1310,11 @@ public class RailNetworkController : MonoBehaviour
       }
     }
 
+    if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ZNet.instance.GetTime().Ticks);
     BroadcastAndNotify();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_UpdateCarDockOffset(string carId, Vector3 dockOffset)
   {
     if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
@@ -1035,9 +1335,11 @@ public class RailNetworkController : MonoBehaviour
       }
     }
 
+    if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ZNet.instance.GetTime().Ticks);
     BroadcastAndNotify();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_UpdateCarAlignment(string carId, float yawSmoothingSeconds, int alignMode)
   {
     if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
@@ -1058,35 +1360,88 @@ public class RailNetworkController : MonoBehaviour
       }
     }
 
+    if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ZNet.instance.GetTime().Ticks);
     BroadcastAndNotify();
   }
 
-  public void Server_SaveToDisk()
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private bool IsStationZdoAlive(string stationId)
   {
-    if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
-    var worldKey = GetWorldKey();
-    if (string.IsNullOrEmpty(_loadedWorldKey) || !string.Equals(_loadedWorldKey, worldKey, StringComparison.Ordinal))
-      // Never overwrite the persisted world snapshot before Server_LoadFromDisk() has loaded it.
-      return;
-
-    var path = GetWorldPersistencePath();
-    if (string.IsNullOrEmpty(path)) return;
-
-    try
-    {
-      var dir = Path.GetDirectoryName(path);
-      if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
-
-      var json = RailJsonSerializer.Serialize(Simulation.ExportSnapshot(), true);
-      File.WriteAllText(path, json);
-    }
-    catch (Exception e)
-    {
-      LoggerProvider.LogError($"[RailNetworkController] Failed to save rail network snapshot: {e}");
-    }
+    if (string.IsNullOrEmpty(stationId) || ZDOMan.instance == null) return false;
+    if (!_stationZdoIds.TryGetValue(stationId, out var zdoId) || zdoId.IsNone()) return false;
+    var zdo = ZDOMan.instance.GetZDO(zdoId);
+    return zdo != null && zdo.IsValid() && zdo.GetPrefab() == RailStationPrefabHash;
   }
 
-  public void Server_LoadFromDisk()
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private bool IsPoleZdoAlive(string poleId)
+  {
+    if (string.IsNullOrEmpty(poleId) || ZDOMan.instance == null) return false;
+    if (!_poleZdoIds.TryGetValue(poleId, out var zdoId) || zdoId.IsNone()) return false;
+    var zdo = ZDOMan.instance.GetZDO(zdoId);
+    return zdo != null && zdo.IsValid() && zdo.GetPrefab() == RailPylonTowerPrefabHash;
+  }
+
+  /// <summary>
+  /// Enforces ZDOs as the single source of truth by pruning any station, pylon tower,
+  /// or rail car whose backing ZDO no longer exists in ZDOMan.
+  /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private bool Server_PruneDestroyedEntities()
+  {
+    if (ZDOMan.instance == null) return false;
+    var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+
+    var removedStations = RailZdoTruthSyncCore.PruneMissingStations(Simulation, IsStationZdoAlive, ticks);
+    for (var i = 0; i < removedStations.Count; i++)
+      _stationZdoIds.Remove(removedStations[i]);
+
+    var removedPoles = RailZdoTruthSyncCore.PruneMissingPylonTowers(Simulation, IsPoleZdoAlive, ticks);
+    for (var i = 0; i < removedPoles.Count; i++)
+      _poleZdoIds.Remove(removedPoles[i]);
+
+    var removedCars = Server_PruneDestroyedCars();
+    return removedStations.Count > 0 || removedPoles.Count > 0 || removedCars;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private void PersistStationLinesToZdo(string stationId)
+  {
+    if (string.IsNullOrEmpty(stationId) || ZDOMan.instance == null) return;
+    if (!_stationZdoIds.TryGetValue(stationId, out var zdoId) || zdoId.IsNone()) return;
+    var zdo = ZDOMan.instance.GetZDO(zdoId);
+    if (zdo == null || !zdo.IsValid()) return;
+
+    var serialized = RailZdoTruthSyncCore.SerializeStationOwnedLines(
+      Simulation,
+      stationId,
+      lines => RailJsonSerializer.Serialize(lines, false));
+
+    if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+    zdo.Set(RailZdoVars.RailStationLines, serialized);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private void PersistCarScheduleToZdo(string carId)
+  {
+    if (string.IsNullOrEmpty(carId) || ZDOMan.instance == null) return;
+    if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
+    if (!_carZdoIds.TryGetValue(carId, out var zdoId) || zdoId.IsNone()) return;
+    var zdo = ZDOMan.instance.GetZDO(zdoId);
+    if (zdo == null || !zdo.IsValid()) return;
+
+    var serialized = RailScheduleSerializer.SerializeSchedule(car.Schedule, null, false);
+    if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+    zdo.Set(RailZdoVars.RailCarSchedule, serialized);
+    zdo.Set(RailZdoVars.RailCarScheduleEnabled, car.Schedule.Enabled);
+  }
+
+  /// <summary>
+  /// Initializes the server's rail network exclusively from live ZDOs in ZDOMan.
+  /// No external JSON files are read or written on disk.
+  /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  public void Server_InitializeFromZdos()
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
     var worldName = ZNet.instance.GetWorldName();
@@ -1096,34 +1451,21 @@ public class RailNetworkController : MonoBehaviour
     if (string.Equals(_loadedWorldKey, worldKey, StringComparison.Ordinal)) return;
     _loadedWorldKey = worldKey;
     _syncedPeerIds.Clear();
+    _stationZdoIds.Clear();
+    _poleZdoIds.Clear();
+    _carZdoIds.Clear();
+    _carTelemetryTracker.Clear();
 
     Simulation.Clear();
-    var path = GetWorldPersistencePath();
-    if (string.IsNullOrEmpty(path) || !File.Exists(path))
-    {
-      LoggerProvider.LogInfo($"[RailNetworkController] No existing rail network save at '{path}'.");
-      Server_ScanZdoWatcherForRailZdos();
-      return;
-    }
-
-    try
-    {
-      var json = File.ReadAllText(path);
-      var snapshot = RailJsonSerializer.Deserialize<RailNetworkSnapshot>(json);
-      Simulation.ImportSnapshot(snapshot);
-      NetworkVersion++;
-      LoggerProvider.LogInfo(
-        $"[RailNetworkController] Loaded {Simulation.Graph.Stations.Count} station(s), {Simulation.Graph.Lines.Count} line(s), {Simulation.PylonTowers.Count} pole(s), {Simulation.Cars.Count} car(s) from '{path}'.");
-      Server_ScanZdoWatcherForRailZdos();
-      if (Server_PruneDestroyedCars()) Server_SaveToDisk();
-      OnNetworkChanged?.Invoke();
-    }
-    catch (Exception e)
-    {
-      LoggerProvider.LogError($"[RailNetworkController] Failed to load rail network snapshot: {e}");
-    }
+    Server_ScanZdoWatcherForRailZdos();
+    _carTelemetryTracker.RecordBroadcast(Simulation.Cars.Values);
+    NetworkVersion++;
+    LoggerProvider.LogInfo(
+      $"[RailNetworkController] Initialized rail network from ZDOs: {Simulation.Graph.Stations.Count} station(s), {Simulation.Graph.Lines.Count} line(s), {Simulation.PylonTowers.Count} pole(s), {Simulation.Cars.Count} car(s).");
+    OnNetworkChanged?.Invoke();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private void Server_SyncNewPeers()
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
@@ -1149,6 +1491,7 @@ public class RailNetworkController : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private static string GetWorldKey()
   {
     var worldName = ZNet.instance != null ? ZNet.instance.GetWorldName() : string.Empty;
@@ -1156,23 +1499,13 @@ public class RailNetworkController : MonoBehaviour
     return $"{worldName}_{worldUid}";
   }
 
-  private static string GetWorldPersistencePath()
-  {
-    if (ZNet.instance == null) return string.Empty;
-    var worldName = ZNet.instance.GetWorldName();
-    if (string.IsNullOrEmpty(worldName)) return string.Empty;
-
-    var safeName = string.Join("_", worldName.Split(Path.GetInvalidFileNameChars()));
-    var root = Path.Combine(Utils.GetSaveDataPath(FileHelpers.FileSource.Local), "ValheimVehicles", "RailNetworks");
-    return Path.Combine(root, $"{safeName}_{ZNet.instance.GetWorldUID()}.json");
-  }
-
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private void BroadcastAndNotify()
   {
+    _carTelemetryTracker.RecordBroadcast(Simulation.Cars.Values);
     NetworkVersion++;
     if (ZNet.instance != null && ZNet.instance.IsServer())
     {
-      Server_SaveToDisk();
       RailSystemRPC.BroadcastSnapshot(Simulation.ExportSnapshot());
     }
 
@@ -1184,6 +1517,7 @@ public class RailNetworkController : MonoBehaviour
   /// for every Rail Station using PowerSystemClusterManager.Networks (authoritative cluster keys
   /// &amp; ZDO positions, works across unloaded zones even when in-memory data.NetworkId is unset).
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private bool Server_RefreshStationPowerLinks()
   {
     var range = Mathf.Max(60f, PowerSystemConfig.PowerPylonRange?.Value ?? 60f);
@@ -1227,6 +1561,7 @@ public class RailNetworkController : MonoBehaviour
   /// <summary>
   /// Resolves the backing vehicle ZDO and persistent vehicle ID for a Rail Car.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private bool TryGetCarPersistentId(RailCarState car, out int persistentId)
   {
     persistentId = 0;
@@ -1257,6 +1592,7 @@ public class RailNetworkController : MonoBehaviour
   /// (matched via MBParentId == vehicle persistent ZDO ID, works in loaded and unloaded zones)
   /// and syncs their live Eitr energy &amp; capacity into RailCarState.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private bool Server_RefreshCarOnboardPower()
   {
     var anyChanged = false;
@@ -1295,6 +1631,7 @@ public class RailNetworkController : MonoBehaviour
     return anyChanged;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private float GetAvailableOnboardCarEnergy(string carId)
   {
     if (string.IsNullOrEmpty(carId) || !Simulation.TryGetCar(carId, out var car) || car == null) return 0f;
@@ -1316,6 +1653,7 @@ public class RailNetworkController : MonoBehaviour
     return total;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private void ConsumeOnboardCarEnergy(string carId, float amount)
   {
     if (string.IsNullOrEmpty(carId) || amount <= 0f) return;
@@ -1347,11 +1685,13 @@ public class RailNetworkController : MonoBehaviour
     // Generator fuel is never drawn directly: generators only feed storages via the power simulation (rate-capped).
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public List<string> GetStationConnectedPowerNetworkIds(string stationId)
   {
     return Simulation.Graph.GetConnectedPowerNetworkIds(stationId);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public float GetAvailableStationNetworkEnergy(string stationId)
   {
     var networkIds = GetStationConnectedPowerNetworkIds(stationId);
@@ -1360,6 +1700,7 @@ public class RailNetworkController : MonoBehaviour
     return total;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public bool TryConsumeStationNetworkEnergy(string stationId, float amount, out string error)
   {
     var networkIds = GetStationConnectedPowerNetworkIds(stationId);
@@ -1382,6 +1723,7 @@ public class RailNetworkController : MonoBehaviour
     return true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public float GetAvailablePowerNetworkEnergy(string networkId)
   {
     if (string.IsNullOrEmpty(networkId)) return 0f;
@@ -1402,6 +1744,7 @@ public class RailNetworkController : MonoBehaviour
     return total;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public bool TryConsumePowerNetworkEnergy(string networkId, float amount, out string error)
   {
     var available = GetAvailablePowerNetworkEnergy(networkId);
@@ -1411,6 +1754,7 @@ public class RailNetworkController : MonoBehaviour
     return true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   private void ConsumePowerNetworkEnergy(string networkId, float amount)
   {
     if (string.IsNullOrEmpty(networkId) || amount <= 0f) return;
@@ -1440,20 +1784,27 @@ public class RailNetworkController : MonoBehaviour
     }
   }
 
-  private static bool IsCarLoadedInScene(string carId)
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private RailCarMovementDriverCore GetOrCreateServerPoseEvaluator(string carId)
   {
-    for (var i = 0; i < RailCarMovementDriver.ActiveDrivers.Count; i++)
+    if (!_serverPoseEvaluators.TryGetValue(carId, out var evaluator) || evaluator == null)
     {
-      var driver = RailCarMovementDriver.ActiveDrivers[i];
-      if (driver != null && string.Equals(driver.CarId, carId, StringComparison.Ordinal)) return true;
+      evaluator = new RailCarMovementDriverCore();
+      _serverPoseEvaluators[carId] = evaluator;
     }
 
-    return false;
+    return evaluator;
   }
 
-  private void Server_UpdateUnloadedCarZdoPositions(long currentTicks)
+  /// <summary>
+  /// Purely data-driven authoritative ZDO pose update run exclusively on the Server / LAN Host.
+  /// Owns every RailVehicle ZDO unconditionally (regardless of whether Unity objects are instantiated
+  /// on the server) and writes the exact canonical pose computed from RailNetworkSimulationCore.
+  /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private void Server_UpdateAuthoritativeCarZdoPositions(long currentTicks)
   {
-    if (ZDOMan.instance == null) return;
+    if (ZDOMan.instance == null || ZNet.instance == null || !ZNet.instance.IsServer()) return;
 
     var passingSnapshots = Simulation.BuildActivePassingSnapshots(currentTicks);
     var encounterDist = RailConfig.PassingEncounterDistance?.Value ?? 40f;
@@ -1462,19 +1813,45 @@ public class RailNetworkController : MonoBehaviour
     foreach (var car in Simulation.Cars.Values)
     {
       if (car == null) continue;
-      if (IsCarLoadedInScene(car.CarId)) continue;
-      if (!_carZdoIds.TryGetValue(car.CarId, out var zdoId) || zdoId.IsNone()) continue;
+      ZDOID zdoId;
+      if (!_carZdoIds.TryGetValue(car.CarId, out zdoId) || zdoId.IsNone())
+      {
+        if (car.ZdoUserId == 0L && car.ZdoId == 0u) continue;
+        zdoId = new ZDOID(car.ZdoUserId, car.ZdoId);
+        _carZdoIds[car.CarId] = zdoId;
+      }
+
       var zdo = ZDOMan.instance.GetZDO(zdoId);
       if (zdo == null || !zdo.IsValid()) continue;
 
-      if (_unloadedPoseEvaluator.TryStep(car, Simulation.Graph, currentTicks, 0f, passingSnapshots, encounterDist,
-            clearance, 0f, out var pose) && pose.HasValidPose)
-        if ((zdo.GetPosition() - pose.Position).sqrMagnitude > 0.25f)
-        {
-          if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
-          zdo.SetPosition(pose.Position);
-          zdo.SetRotation(pose.Rotation);
-        }
+      // Server / LAN Host must always own RailVehicle ZDOs to prevent client-vs-server ownership fighting.
+      if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+
+      var evaluator = GetOrCreateServerPoseEvaluator(car.CarId);
+      if (!evaluator.TryEvaluateAuthoritativePose(
+            car,
+            Simulation.Graph,
+            Simulation.Cars.Values,
+            currentTicks,
+            0f,
+            passingSnapshots,
+            encounterDist,
+            clearance,
+            0f,
+            out var pose) || !pose.HasValidPose)
+      {
+        continue;
+      }
+
+      if (RailCarMovementDriverCore.ShouldSyncAuthoritativeZdoPose(
+            zdo.GetPosition(),
+            zdo.GetRotation(),
+            pose.Position,
+            pose.Rotation))
+      {
+        zdo.SetPosition(pose.Position);
+        zdo.SetRotation(pose.Rotation);
+      }
     }
   }
 }

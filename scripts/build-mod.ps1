@@ -15,6 +15,7 @@ param(
     [switch]$Production,
     [switch]$SkipCompile,
     [switch]$NoArchive,
+    [switch]$ShowBuildWarnings,
     [switch]$DryRun
 )
 
@@ -70,12 +71,17 @@ if (-not $SkipCompile) {
     if (-not $mod.CsprojPath) {
         Write-Warning "No .csproj found in '$($mod.ModRoot)'; skipping dotnet build."
     } elseif ($DryRun) {
-        Write-Host "[DRY-RUN] Would run: dotnet build `"$($mod.CsprojPath)`" -c $Configuration" -ForegroundColor DarkCyan
+        $dryClp = if ($ShowBuildWarnings) { "" } else { " -clp:ErrorsOnly" }
+        Write-Host "[DRY-RUN] Would run: dotnet build `"$($mod.CsprojPath)`" -c $Configuration$dryClp" -ForegroundColor DarkCyan
     } else {
         $dotnetExe = Resolve-DotnetExe
         $slnDirArg = "-p:SolutionDir=$($repoRoot.Replace('\', '/'))/"
+        $buildArgs = @("build", $mod.CsprojPath, "-c", $Configuration, $slnDirArg, "-v", "minimal")
+        if (-not $ShowBuildWarnings) {
+            $buildArgs += "-clp:ErrorsOnly"
+        }
         Write-Host "Building $($mod.ModName) ($Configuration)..." -ForegroundColor Yellow
-        & $dotnetExe build $mod.CsprojPath -c $Configuration $slnDirArg -v minimal
+        & $dotnetExe @buildArgs
         if ($LASTEXITCODE -ne 0) {
             throw "dotnet build failed for '$($mod.CsprojPath)' with exit code $LASTEXITCODE."
         }

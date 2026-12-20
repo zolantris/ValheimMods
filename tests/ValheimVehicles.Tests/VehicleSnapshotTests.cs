@@ -7,7 +7,12 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NSubstitute;
 using NUnit.Framework;
+using ValheimVehicles.Controllers;
+using ValheimVehicles.Enums;
 using ValheimVehicles.Serialization.Snapshots;
+using ValheimVehicles.Services;
+using ValheimVehicles.SharedScripts;
+using ValheimVehicles.SharedScripts.Fabrication;
 using ValheimVehicles.UI.State;
 
 namespace ValheimVehicles.Tests;
@@ -15,6 +20,78 @@ namespace ValheimVehicles.Tests;
 [TestFixture]
 public class VehicleSnapshotTests
 {
+  [Test]
+  public void VehiclePrefabResolver_MapsRailAndEverySupportedVariant()
+  {
+    Assert.That(VehicleSpawnPositionCore.ResolveVehiclePrefabName(VehicleVariant.Rail),
+      Is.EqualTo(PrefabNames.RailVehicle));
+    Assert.That(VehicleSpawnPositionCore.ResolveVehiclePrefabName(VehicleVariant.Land),
+      Is.EqualTo(PrefabNames.LandVehicle));
+    Assert.That(VehicleSpawnPositionCore.ResolveVehiclePrefabName(VehicleVariant.Water),
+      Is.EqualTo(PrefabNames.WaterVehicleShip));
+    Assert.That(VehicleSpawnPositionCore.ResolveVehiclePrefabName(VehicleVariant.Air),
+      Is.EqualTo(PrefabNames.AirVehicle));
+    Assert.That(VehicleSpawnPositionCore.ResolveVehiclePrefabName(VehicleVariant.Sub),
+      Is.EqualTo(PrefabNames.WaterVehicleShip));
+    Assert.That(VehicleSpawnPositionCore.ResolveVehiclePrefabName(VehicleVariant.All),
+      Is.EqualTo(PrefabNames.WaterVehicleShip));
+    Assert.That(VehicleSpawnPositionCore.ResolveVehiclePrefabName((VehicleVariant)999),
+      Is.EqualTo(PrefabNames.WaterVehicleShip));
+  }
+
+  [Test]
+  public void SpawnVehicleTypeOverride_ResolvesEffectiveVariant()
+  {
+    Assert.That(
+      VehicleSpawnPositionCore.ResolveVehicleVariant(VehicleVariant.Rail, SpawnVehicleTypeOverride.Inherit),
+      Is.EqualTo(VehicleVariant.Rail));
+    Assert.That(
+      VehicleSpawnPositionCore.ResolveVehicleVariant(VehicleVariant.Rail, SpawnVehicleTypeOverride.Water),
+      Is.EqualTo(VehicleVariant.Water));
+    Assert.That(
+      VehicleSpawnPositionCore.ResolveVehicleVariant(VehicleVariant.Water, SpawnVehicleTypeOverride.Rail),
+      Is.EqualTo(VehicleVariant.Rail));
+    Assert.That(
+      VehicleSpawnPositionCore.ResolveVehicleVariant(VehicleVariant.Water, SpawnVehicleTypeOverride.Land),
+      Is.EqualTo(VehicleVariant.Land));
+  }
+
+  [Test]
+  public void SafeSpawnY_ClampsAndRejectsInvalidInputs()
+  {
+    Assert.That(
+      VehicleSpawnPositionCore.TryResolveSafeY(10f, 5f, 0.25f, out var safeY),
+      Is.True);
+    Assert.That(safeY, Is.EqualTo(10f));
+
+    Assert.That(
+      VehicleSpawnPositionCore.TryResolveSafeY(2f, 5f, 0.25f, out safeY),
+      Is.True);
+    Assert.That(safeY, Is.EqualTo(5.25f));
+
+    Assert.That(
+      VehicleSpawnPositionCore.TryResolveSafeY(float.NaN, 5f, 0.25f, out _),
+      Is.False);
+    Assert.That(
+      VehicleSpawnPositionCore.TryResolveSafeY(10f, float.PositiveInfinity, 0.25f, out _),
+      Is.False);
+    Assert.That(
+      VehicleSpawnPositionCore.TryResolveSafeY(10f, 5f, -1f, out _),
+      Is.False);
+  }
+
+  [Test]
+  public void FileNameUtility_SanitizesNamesAndCreatesTimestampedBackupNames()
+  {
+    Assert.That(VehicleSnapshotFileNameUtility.SanitizeName("  My:Vehicle / One  "), Is.EqualTo("My_Vehicle_One"));
+    Assert.That(VehicleSnapshotFileNameUtility.SanitizeName(""), Is.EqualTo("Vehicle"));
+
+    var timestamp = new DateTime(2026, 12, 19, 12, 34, 56, DateTimeKind.Utc);
+    Assert.That(
+      VehicleSnapshotFileNameUtility.BuildTimestampedName("Ship/Mk 1_scrapped", timestamp),
+      Is.EqualTo("Ship_Mk_1_scrapped_2026-12-19_12-34-56"));
+  }
+
   [Test]
   public void SchemaContractGuard_DetectsBreakingChangesWithoutVersionBumpAndMigration()
   {
@@ -361,6 +438,56 @@ public class VehicleSnapshotTests
     finally
     {
       Directory.Delete(tmpDir, true);
+    }
+  }
+
+  [Test]
+  public void CatalogFilter_LoadEntries_UsesSharedValidationAndIncludesRecursiveSources()
+  {
+    Assert.That(
+      VehicleSnapshotCatalogFilter.LoadEntries(null, true, null),
+      Is.Empty);
+
+    var root = Path.Combine(Path.GetTempPath(), $"vv_catalog_{Guid.NewGuid():N}");
+    var nested = Path.Combine(root, "nested");
+    Directory.CreateDirectory(nested);
+    try
+    {
+      var document = new VehicleSnapshotDocument
+      {
+        VehicleName = "Shared Barge",
+        Pieces = new List<VehicleSnapshotPiece>
+        {
+          new()
+          {
+            PrefabName = "Hull"
+          }
+        }
+      };
+      var validPath = Path.Combine(root, "valid.json");
+      var nestedPath = Path.Combine(nested, "nested-invalid.json");
+      File.WriteAllText(validPath, JsonConvert.SerializeObject(document));
+      File.WriteAllText(nestedPath, "{invalid");
+
+      var topLevel = VehicleSnapshotCatalogFilter.LoadEntries(
+        new[] { root, root, Path.Combine(root, "missing") },
+        false,
+        null);
+      Assert.That(topLevel, Has.Count.EqualTo(1));
+      Assert.That(topLevel[0].VehicleName, Is.EqualTo("Shared Barge"));
+      Assert.That(topLevel[0].PieceCount, Is.EqualTo(1));
+      Assert.That(topLevel[0].HasParseError, Is.False);
+
+      var recursive = VehicleSnapshotCatalogFilter.LoadEntries(
+        new[] { root },
+        true,
+        null);
+      Assert.That(recursive, Has.Count.EqualTo(2));
+      Assert.That(recursive.Single(entry => entry.FilePath == nestedPath).HasParseError, Is.True);
+    }
+    finally
+    {
+      Directory.Delete(root, true);
     }
   }
 }

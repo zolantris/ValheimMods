@@ -26,6 +26,86 @@ public sealed class VehicleSnapshotCatalogEntry
 
 public static class VehicleSnapshotCatalogFilter
 {
+  public static List<VehicleSnapshotCatalogEntry> LoadEntries(
+    IEnumerable<string>? directories,
+    bool recursive,
+    IInstalledModProvider? installedModProvider)
+  {
+    var entries = new List<VehicleSnapshotCatalogEntry>();
+    var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    if (directories == null)
+    {
+      return entries;
+    }
+
+    foreach (var directory in directories)
+    {
+      if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+      {
+        continue;
+      }
+
+      foreach (var file in Directory.GetFiles(
+        directory,
+        "*.json",
+        recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly))
+      {
+        var fullPath = Path.GetFullPath(file);
+        if (!seenPaths.Add(fullPath))
+        {
+          continue;
+        }
+
+        entries.Add(LoadEntry(fullPath, installedModProvider));
+      }
+    }
+
+    return entries;
+  }
+
+  private static VehicleSnapshotCatalogEntry LoadEntry(
+    string filePath,
+    IInstalledModProvider? installedModProvider)
+  {
+    var entry = new VehicleSnapshotCatalogEntry
+    {
+      FilePath = filePath,
+      VehicleName = Path.GetFileNameWithoutExtension(filePath),
+      SavedAtUtc = File.GetLastWriteTimeUtc(filePath)
+    };
+
+    try
+    {
+      var json = File.ReadAllText(filePath);
+      var validation = VehicleSnapshotValidator.ValidateJson(json, entry.VehicleName);
+      entry.SchemaVersion = validation.DetectedSchemaVersion;
+      if (!validation.IsValid || validation.Document == null)
+      {
+        entry.HasParseError = true;
+        entry.ParseErrorMessage = string.Join("; ", validation.Errors);
+        return entry;
+      }
+
+      var document = validation.Document;
+      entry.VehicleName = string.IsNullOrWhiteSpace(document.VehicleName)
+        ? entry.VehicleName
+        : document.VehicleName;
+      entry.PieceCount = document.Pieces?.Count ?? 0;
+      entry.ModVersion = document.ModVersion ?? string.Empty;
+      entry.OriginType = document.Origin?.Type ?? VehicleSnapshotOriginType.Local;
+      entry.OriginSource = document.Origin?.Source ?? string.Empty;
+      entry.PackName = document.Origin?.PackName ?? string.Empty;
+      entry.MissingMods = VehicleModDependencyChecker.FindMissingMods(document, installedModProvider);
+    }
+    catch (Exception ex)
+    {
+      entry.HasParseError = true;
+      entry.ParseErrorMessage = ex.Message;
+    }
+
+    return entry;
+  }
+
   public static List<VehicleSnapshotCatalogEntry> FilterAndSort(
     IEnumerable<VehicleSnapshotCatalogEntry>? entries,
     string? searchQuery,

@@ -23,12 +23,16 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
       public static float Swivel = 0.1f;
     }
 
+    public const float DefaultMaxTransferRatePerSecond = 5f;
+    public static float MaxTransferRatePerSecondDefault = DefaultMaxTransferRatePerSecond;
+
     private float _basePowerConsumption;
     private float powerNone = 0f;
     private float powerLow = 1f;
     private float powerMedium = 10f;
     private float powerHigh = 20f;
     private PowerIntensityLevel powerIntensityLevel = PowerIntensityLevel.Low;
+    public float MaxTransferRatePerSecond = MaxTransferRatePerSecondDefault;
 
     public PowerIntensityLevel PowerIntensityLevel => powerIntensityLevel;
 
@@ -76,7 +80,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
 
     public float GetRequestedEnergy(float deltaTime)
     {
-      if (!IsDemanding) return 0f;
+      if (!IsDemanding || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) || deltaTime <= 0f) return 0f;
       return GetWattsForLevel(powerIntensityLevel) * deltaTime;
     }
 
@@ -118,13 +122,26 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
 
     private float GetWattsForLevel(PowerIntensityLevel level)
     {
-      return level switch
+      var watts = level switch
       {
         PowerIntensityLevel.Low => powerLow,
         PowerIntensityLevel.Medium => powerMedium,
         PowerIntensityLevel.High => powerHigh,
         _ => powerNone
       };
+
+      if (float.IsNaN(watts) || float.IsInfinity(watts) || watts <= 0f)
+      {
+        return 0f;
+      }
+
+      var maxRate = MaxTransferRatePerSecond;
+      if (!float.IsNaN(maxRate) && !float.IsInfinity(maxRate) && maxRate > 0f && watts > maxRate)
+      {
+        return maxRate;
+      }
+
+      return watts;
     }
   }
 }

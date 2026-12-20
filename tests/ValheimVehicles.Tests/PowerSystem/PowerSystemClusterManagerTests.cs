@@ -243,6 +243,58 @@ public class PowerSystemClusterManagerTests
   }
 
   [Test]
+  public void RebuildClusters_UsesStableIdAndClientCannotPersistNetworkIds()
+  {
+    PowerSystemClusterManager.Init();
+
+    const int vehicleId = 556;
+    var source = CreateZdo(
+      PrefabNameHashes.Mechanism_Power_Source_Coal,
+      Vector3.zero,
+      vehicleId);
+    var storage = CreateZdo(
+      PrefabNameHashes.Mechanism_Power_Storage_Eitr,
+      new Vector3(1f, 0f, 0f),
+      vehicleId);
+    RegisterDirectly(source, new PowerSourceData());
+    RegisterDirectly(storage, new PowerStorageData());
+
+    PowerSystemClusterManager.RebuildClusters(canWriteNetworkIds: true);
+    var firstId = PowerSystemClusterManager.Networks.Single().Key;
+    Assert.That(firstId, Is.EqualTo($"power_{source.m_uid.UserID}_{source.m_uid.ID}"));
+    Assert.That(_writtenStrings, Has.Count.EqualTo(2));
+
+    _writtenStrings.Clear();
+    PowerSystemClusterManager.RebuildClusters(canWriteNetworkIds: false);
+
+    Assert.That(PowerSystemClusterManager.Networks.Single().Key, Is.EqualTo(firstId));
+    Assert.That(_writtenStrings, Is.Empty);
+  }
+
+  [Test]
+  public void IsLogisticsPowerNode_IdentifiesCratesAndExcludesMutablePowerNodes()
+  {
+    PowerSystemClusterManager.Init();
+    var nameToHash = (Dictionary<string, int>)typeof(PowerSystemClusterManager)
+      .GetField("_powerNameToHash", BindingFlags.Static | BindingFlags.NonPublic)!
+      .GetValue(null)!;
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(PowerSystemClusterManager.IsLogisticsPowerNode(
+        nameToHash[LogisticsPrefabNames.SupplyCrate]), Is.True);
+      Assert.That(PowerSystemClusterManager.IsLogisticsPowerNode(
+        nameToHash[LogisticsPrefabNames.DemandCrate]), Is.True);
+      Assert.That(PowerSystemClusterManager.IsLogisticsPowerNode(
+        nameToHash[LogisticsPrefabNames.BufferCrate]), Is.True);
+      Assert.That(PowerSystemClusterManager.IsLogisticsPowerNode(
+        nameToHash[LogisticsPrefabNames.CollectorCrate]), Is.True);
+      Assert.That(PowerSystemClusterManager.IsLogisticsPowerNode(
+        PrefabNameHashes.Mechanism_Power_Storage_Eitr), Is.False);
+    });
+  }
+
+  [Test]
   public void CreatePowerDataForZdo_LogisticsCrates_CreateNonDemandingConsumers()
   {
     PowerSystemClusterManager.Init();
@@ -308,7 +360,7 @@ public class PowerSystemClusterManagerTests
       Assert.That(storageData.NetworkId, Is.EqualTo(networkId));
       Assert.That(PowerSystemClusterManager.TryBuildPowerNetworkSimData(networkId, out var simData), Is.True);
       Assert.That(simData.Storages, Has.Count.EqualTo(1));
-      Assert.That(simData.Consumers, Has.Count.EqualTo(1));
+      Assert.That(simData.Consumers, Is.Empty);
     }
     finally
     {

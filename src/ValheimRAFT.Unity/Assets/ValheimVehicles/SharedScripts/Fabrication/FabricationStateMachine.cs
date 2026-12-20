@@ -54,6 +54,17 @@ namespace ValheimVehicles.SharedScripts.Fabrication
       station.BuildZoneYaw = normalizedYaw;
     }
 
+    public void SetSpawnVehicleType(string stationId, SpawnVehicleTypeOverride vehicleType)
+    {
+      var station = GetOrCreateStation(stationId);
+      if (!Enum.IsDefined(typeof(SpawnVehicleTypeOverride), vehicleType))
+      {
+        vehicleType = SpawnVehicleTypeOverride.Inherit;
+      }
+
+      station.SpawnVehicleType = vehicleType;
+    }
+
     private static float ClampRange(float value, float min, float max)
     {
       if (float.IsNaN(value) || float.IsInfinity(value))

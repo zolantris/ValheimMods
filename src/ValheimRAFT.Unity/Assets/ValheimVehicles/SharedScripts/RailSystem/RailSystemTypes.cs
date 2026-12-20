@@ -256,10 +256,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public List<string> ItineraryStationIds = new();
     public int CurrentLegIndex;
 
+    public const float DefaultOnboardEitrCapacity = 50f;
+
     public float LocalWoodFuel;
     public float LocalWoodCapacity = 200f;
     public float OnboardEitr;
-    public float OnboardEitrCapacity = 500f;
+    public float OnboardEitrCapacity = DefaultOnboardEitrCapacity;
     public float OnboardStorageEitr;
     public float OnboardStorageCapacity;
 

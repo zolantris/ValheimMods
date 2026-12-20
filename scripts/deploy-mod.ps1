@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory = $true, Position = 0)]
     [string]$ModFolder,
     [ValidateSet("client", "server", "vm", "all")]
-    [string]$Scope = "client",
+    [string]$Scope = "all",
     [string]$Target = "",
     [ValidateSet("Debug", "Release")]
     [string]$Configuration = "Debug",

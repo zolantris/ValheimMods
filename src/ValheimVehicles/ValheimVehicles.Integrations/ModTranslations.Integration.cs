@@ -324,6 +324,32 @@ public partial class ModTranslations
     Swivel_TargetXOffset = SafeLocalize("$valheim_vehicles_swivel_target_x_offset");
     Swivel_TargetYOffset = SafeLocalize("$valheim_vehicles_swivel_target_y_offset");
     Swivel_TargetZOffset = SafeLocalize("$valheim_vehicles_swivel_target_z_offset");
+    Swivel_PanelTitle = SafeLocalize("$valheim_vehicles_swivel_panel_title");
+    Swivel_TabConnection = SafeLocalize("$valheim_vehicles_swivel_tab_connection");
+    Swivel_TabConfig = SafeLocalize("$valheim_vehicles_swivel_tab_config");
+    Swivel_MechanismMode = SafeLocalize("$valheim_vehicles_swivel_mechanism_mode");
+    Swivel_SelectedConnection = SafeLocalize("$valheim_vehicles_swivel_selected_connection");
+    Swivel_NoConnectionOption = SafeLocalize("$valheim_vehicles_swivel_no_connection_option");
+    Swivel_SaveConnection = SafeLocalize("$valheim_vehicles_swivel_save_connection");
+    Swivel_SaveConfig = SafeLocalize("$valheim_vehicles_swivel_save_config");
+    Swivel_ConnectionSaved = SafeLocalize("$valheim_vehicles_swivel_connection_saved");
+    Swivel_ConfigSaved = SafeLocalize("$valheim_vehicles_swivel_config_saved");
+    Swivel_ConnectionNoMechanism = SafeLocalize("$valheim_vehicles_swivel_connection_no_mechanism");
+    Swivel_ConfigNoConnection = SafeLocalize("$valheim_vehicles_swivel_config_no_connection");
+    Swivel_ConfigConnectionUnavailable = SafeLocalize("$valheim_vehicles_swivel_config_connection_unavailable");
+    Swivel_ConfigNoMechanism = SafeLocalize("$valheim_vehicles_swivel_config_no_mechanism");
+    Swivel_ErrorPrefix = SafeLocalize("$valheim_vehicles_swivel_error_prefix");
+    Swivel_ErrorNoValidMechanism = SafeLocalize("$valheim_vehicles_swivel_error_no_valid_mechanism");
+    Swivel_ErrorNoValidSwivel = SafeLocalize("$valheim_vehicles_swivel_error_no_valid_swivel");
+    Swivel_Unsaved = SafeLocalize("$valheim_vehicles_swivel_unsaved");
+    Swivel_ActionCommandsHud = SafeLocalize("$valheim_vehicles_swivel_action_commands_hud");
+    Swivel_ActionCreativeMode = SafeLocalize("$valheim_vehicles_swivel_action_creative_mode");
+    Swivel_ActionColliderEdit = SafeLocalize("$valheim_vehicles_swivel_action_collider_edit");
+    Swivel_ActionSwivelEdit = SafeLocalize("$valheim_vehicles_swivel_action_swivel_edit");
+    Swivel_ActionSwivelActivate = SafeLocalize("$valheim_vehicles_swivel_action_swivel_activate");
+    Swivel_ActionNone = SafeLocalize("$valheim_vehicles_swivel_action_none");
+    Swivel_ActionVehicleDock = SafeLocalize("$valheim_vehicles_swivel_action_vehicle_dock");
+    Swivel_ActionFireCannons = SafeLocalize("$valheim_vehicles_swivel_action_fire_cannons");
 
 // Enum values
     SwivelMode_None = SafeLocalize("$valheim_vehicles_swivel_mode_none");

@@ -136,42 +136,90 @@ public class LandVehiclePowerModelTests
   }
 
   [Test]
+  public void DefaultConfig_UsesBuiltInCapacity50AndRateLimit5()
+  {
+    var config = LandVehiclePowerConfig.Default;
+    Assert.That(config.InternalEitrCapacity, Is.EqualTo(50f));
+    Assert.That(config.InternalChargeRatePerSecond, Is.EqualTo(5f));
+  }
+
+  [Test]
   public void ChargeInternalEitr_RateClampsAndCapsAtInternalCapacity()
   {
-    var config = LandVehiclePowerConfig.Default; // 25 Eitr/sec
+    var config = LandVehiclePowerConfig.Default; // 5 Eitr/sec
 
-    // Rate-clamped: 25 * 0.5s = 12.5 Eitr even when generator has 50 available
+    // Rate-clamped: 5 * 0.5s = 2.5 Eitr even when generator has 50 available
     var transferred1 = LandVehiclePowerModel.ChargeInternalEitr(
       currentInternalEitr: 10f,
-      internalCapacity: 100f,
+      internalCapacity: 50f,
       availableGeneratorEnergy: 50f,
       deltaSeconds: 0.5f,
       in config,
       out var updated1);
-    Assert.That(transferred1, Is.EqualTo(12.5f).Within(0.0001f));
-    Assert.That(updated1, Is.EqualTo(22.5f).Within(0.0001f));
+    Assert.That(transferred1, Is.EqualTo(2.5f).Within(0.0001f));
+    Assert.That(updated1, Is.EqualTo(12.5f).Within(0.0001f));
 
     // Capped at internal capacity
     var transferred2 = LandVehiclePowerModel.ChargeInternalEitr(
-      currentInternalEitr: 95f,
-      internalCapacity: 100f,
+      currentInternalEitr: 48f,
+      internalCapacity: 50f,
       availableGeneratorEnergy: 50f,
       deltaSeconds: 1f,
       in config,
       out var updated2);
-    Assert.That(transferred2, Is.EqualTo(5f).Within(0.0001f));
-    Assert.That(updated2, Is.EqualTo(100f).Within(0.0001f));
+    Assert.That(transferred2, Is.EqualTo(2f).Within(0.0001f));
+    Assert.That(updated2, Is.EqualTo(50f).Within(0.0001f));
 
     // Already full -> 0 transferred
     var transferred3 = LandVehiclePowerModel.ChargeInternalEitr(
-      currentInternalEitr: 100f,
-      internalCapacity: 100f,
+      currentInternalEitr: 50f,
+      internalCapacity: 50f,
       availableGeneratorEnergy: 50f,
       deltaSeconds: 1f,
       in config,
       out var updated3);
     Assert.That(transferred3, Is.EqualTo(0f));
-    Assert.That(updated3, Is.EqualTo(100f));
+    Assert.That(updated3, Is.EqualTo(50f));
+  }
+
+  [Test]
+  public void ChargeInternalEitrWithBudget_SharesSingleRateCapAcrossMultipleSources()
+  {
+    var config = LandVehiclePowerConfig.Default; // 5 Eitr/sec
+    var budget = LandVehiclePowerModel.ComputeMaxInternalChargeTransfer(deltaSeconds: 1f, in config);
+    Assert.That(budget, Is.EqualTo(5f).Within(0.0001f));
+
+    // First source only offers 3 Eitr -> draws 3, leaving 2 Eitr in tick budget
+    var fromGen1 = LandVehiclePowerModel.ChargeInternalEitrWithBudget(
+      currentInternalEitr: 0f,
+      internalCapacity: 50f,
+      availableEnergy: 3f,
+      ref budget,
+      out var current);
+    Assert.That(fromGen1, Is.EqualTo(3f).Within(0.0001f));
+    Assert.That(current, Is.EqualTo(3f).Within(0.0001f));
+    Assert.That(budget, Is.EqualTo(2f).Within(0.0001f));
+
+    // Second source offers 100 Eitr -> capped to remaining 2 Eitr budget
+    var fromGen2 = LandVehiclePowerModel.ChargeInternalEitrWithBudget(
+      currentInternalEitr: current,
+      internalCapacity: 50f,
+      availableEnergy: 100f,
+      ref budget,
+      out current);
+    Assert.That(fromGen2, Is.EqualTo(2f).Within(0.0001f));
+    Assert.That(current, Is.EqualTo(5f).Within(0.0001f));
+    Assert.That(budget, Is.EqualTo(0f).Within(0.0001f));
+
+    // Third source cannot draw anything once budget is exhausted
+    var fromStorage = LandVehiclePowerModel.ChargeInternalEitrWithBudget(
+      currentInternalEitr: current,
+      internalCapacity: 50f,
+      availableEnergy: 100f,
+      ref budget,
+      out current);
+    Assert.That(fromStorage, Is.EqualTo(0f));
+    Assert.That(current, Is.EqualTo(5f).Within(0.0001f));
   }
 
   [Test]

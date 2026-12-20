@@ -495,17 +495,9 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
 
   public bool TriggerSwivelPanel()
   {
-    if (!TargetSwivel)
+    if (!TargetSwivel && TargetSwivelId != 0)
     {
-      if (!SwivelHelpers.FindAllSwivelsWithinRange(transform.position, out nearbySwivelComponents, out var swivelComponent))
-      {
-        TargetSwivel = null;
-        TargetSwivelId = 0;
-        return false;
-      }
-
-      TargetSwivel = swivelComponent;
-      TargetSwivelId = swivelComponent.SwivelPersistentId;
+      TargetSwivel = MechanismSwitchCustomConfig.ResolveSwivel(TargetSwivelId);
     }
 
     if (!SwivelUIPanelComponentIntegration.Instance)
@@ -513,9 +505,9 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
       SwivelUIPanelComponentIntegration.Init();
     }
 
-    if (SwivelUIPanelComponentIntegration.Instance && TargetSwivel)
+    if (SwivelUIPanelComponentIntegration.Instance)
     {
-      SwivelUIPanelComponentIntegration.Instance.BindTo(TargetSwivel, true);
+      SwivelUIPanelComponentIntegration.Instance.BindUnified(this, SwivelPanelTab.Config, true);
       return true;
     }
 
@@ -592,12 +584,12 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
 
   public bool OnAltPressHandler()
   {
-    if (!MechanismSelectorPanelIntegration.Instance)
+    if (!SwivelUIPanelComponentIntegration.Instance)
     {
-      MechanismSelectorPanelIntegration.Init();
+      SwivelUIPanelComponentIntegration.Init();
     }
-    if (!MechanismSelectorPanelIntegration.Instance) return false;
-    MechanismSelectorPanelIntegration.Instance.BindTo(this, true);
+    if (!SwivelUIPanelComponentIntegration.Instance) return false;
+    SwivelUIPanelComponentIntegration.Instance.BindUnified(this, SwivelPanelTab.Connection, true);
 
     return true;
   }

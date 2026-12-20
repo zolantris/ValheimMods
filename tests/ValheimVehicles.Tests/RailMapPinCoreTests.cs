@@ -284,4 +284,50 @@ public class RailMapPinCoreTests
     Assert.That(pins[1].RotationDegrees, Is.EqualTo(-90f).Within(1e-3f));
     Assert.That(pins[2].RotationDegrees, Is.EqualTo(-90f).Within(1e-3f));
   }
+
+  [Test]
+  public void MapUvToWorld_RoundTripsWithWorldToMapUvAndGuardsInvalidSpan()
+  {
+    var world = new Vector3(1234.5f, 0f, -2468.25f);
+    var uv = RailMapPinCore.WorldToMapUv(world, 2048, 12f);
+    var roundTripped = RailMapPinCore.MapUvToWorld(uv, 2048, 12f);
+
+    Assert.That(roundTripped.x, Is.EqualTo(world.x).Within(1e-2f));
+    Assert.That(roundTripped.y, Is.EqualTo(0f));
+    Assert.That(roundTripped.z, Is.EqualTo(world.z).Within(1e-2f));
+
+    Assert.That(RailMapPinCore.MapUvToWorld(new Vector2(0.5f, 0.5f), 2048, 12f), Is.EqualTo(Vector3.zero));
+    Assert.That(RailMapPinCore.MapUvToWorld(new Vector2(0.75f, 0.25f), 0, 12f), Is.EqualTo(Vector3.zero));
+    Assert.That(RailMapPinCore.MapUvToWorld(new Vector2(0.75f, 0.25f), 2048, float.NaN), Is.EqualTo(Vector3.zero));
+    Assert.That(RailMapPinCore.MapUvToWorld(new Vector2(0.75f, 0.25f), 2048, float.PositiveInfinity), Is.EqualTo(Vector3.zero));
+  }
+
+  [Test]
+  public void ComputeShaderPixelSize_MatchesMinimapFormulaAndClampsZoom()
+  {
+    Assert.That(RailMapPinCore.ComputeShaderPixelSize(0.25f), Is.EqualTo(800f).Within(1e-3f));
+    Assert.That(RailMapPinCore.ComputeShaderPixelSize(1f), Is.EqualTo(200f).Within(1e-3f));
+    Assert.That(RailMapPinCore.ComputeShaderPixelSize(0f), Is.EqualTo(200f / RailMapPinCore.MinMapZoom).Within(1e-2f));
+    Assert.That(RailMapPinCore.ComputeShaderPixelSize(float.NaN), Is.EqualTo(200f / 0.15f).Within(1e-2f));
+  }
+
+  [Test]
+  public void StationRename_RoundTripsThroughSnapshotAndUpdatesMapPinLabel()
+  {
+    var serverSim = new RailNetworkSimulationCore();
+    serverSim.Graph.AddOrUpdateStation(new VehicleStationData("st-1", "station-1", new Vector3(0f, 0f, 0f)), out _);
+    serverSim.Graph.AddOrUpdateStation(new VehicleStationData("st-2", "Aegir's Port", new Vector3(120f, 0f, 40f)), out _);
+
+    Assert.That(serverSim.Graph.TryGetStation("st-2", out var st2), Is.True);
+    st2.Name = "Station 2a";
+
+    var snapshot = serverSim.ExportSnapshot();
+    var clientSim = new RailNetworkSimulationCore();
+    clientSim.ImportSnapshot(snapshot);
+
+    var pins = RailMapPinCore.BuildStationPins(clientSim.Graph, "st-1");
+    Assert.That(pins, Has.Count.EqualTo(2));
+    Assert.That(pins.Find(p => p.EntityId == "st-1").Label, Is.EqualTo("[Here] station-1"));
+    Assert.That(pins.Find(p => p.EntityId == "st-2").Label, Is.EqualTo("Station 2a"));
+  }
 }

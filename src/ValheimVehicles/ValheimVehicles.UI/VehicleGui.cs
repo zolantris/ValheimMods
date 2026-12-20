@@ -17,6 +17,7 @@
   using ValheimVehicles.Constants;
   using ValheimVehicles.Controllers;
   using ValheimVehicles.Integrations.RailSystem;
+  using ValheimVehicles.RPC;
   using ValheimVehicles.SharedScripts;
   using ValheimVehicles.SharedScripts.Helpers;
   using ValheimVehicles.SharedScripts.UI;
@@ -881,9 +882,8 @@
       if (GUILayout.Button("Delete ShipZDO"))
       {
         var currentVehicle = VehicleCommands.GetNearestVehicleManager();
-        if (currentVehicle != null && currentVehicle.m_nview != null && ZNetScene.instance != null)
-          ZNetScene.instance.Destroy(currentVehicle.m_nview
-            .gameObject);
+        if (currentVehicle != null)
+          VehicleDeletionRPC.RequestForceDestroyVehicle(currentVehicle);
       }
 
       if (GUILayout.Button("Set logoutpoint"))
@@ -925,10 +925,14 @@
       {
         var allObjects = Resources.FindObjectsOfTypeAll<ZNetView>();
         foreach (var obj in allObjects)
-          if (obj.name.Contains($"{PrefabNames.WaterVehicleShip}(Clone)") || obj.name.Contains($"{PrefabNames.LandVehicle}(Clone)"))
+          if (obj != null && (obj.name.Contains($"{PrefabNames.WaterVehicleShip}(Clone)") || obj.name.Contains($"{PrefabNames.LandVehicle}(Clone)") || obj.name.Contains($"{PrefabNames.RailVehicle}(Clone)")))
           {
             Logger.LogInfo($"Destroying {obj.name}");
-            ZNetScene.instance.Destroy(obj.gameObject);
+            var manager = obj.GetComponent<VehicleManager>();
+            if (manager != null)
+              VehicleDeletionRPC.RequestForceDestroyVehicle(manager);
+            else
+              VehicleDeletionRPC.ClaimAndDestroyNetView(obj);
           }
       }
 

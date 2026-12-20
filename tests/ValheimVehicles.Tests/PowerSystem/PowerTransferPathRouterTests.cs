@@ -327,5 +327,46 @@ namespace ValheimVehicles.Tests.PowerSystem
       Assert.That(visuals[0].ToPosition, Is.EqualTo(chargeableStorage.Position));
       Assert.That(visuals[0].IsChargingVehicle, Is.True);
     }
+
+    [Test]
+    public void PowerPylon_DisambiguateSharedPylonEndpoint_DrainPadNearPylon_KeepsPylonOnToEndpoint()
+    {
+      var pylonPos = new Vector3(1.0f, 0f, 0f);
+      var padPos = new Vector3(0.0f, 0f, 0f);
+
+      PowerPylon.DisambiguateSharedPylonEndpoint(
+        pylonPos,
+        fromWorldPosition: padPos,
+        toWorldPosition: pylonPos,
+        out var keepFromPylon,
+        out var keepToPylon);
+
+      Assert.That(keepFromPylon, Is.False);
+      Assert.That(keepToPylon, Is.True);
+    }
+
+    [Test]
+    public void PowerPylon_DisambiguateSharedPylonEndpoint_ChargePadNearPylon_KeepsPylonOnFromEndpoint()
+    {
+      var pylonPos = new Vector3(1.0f, 0f, 0f);
+      var padPos = new Vector3(0.0f, 0f, 0f);
+
+      PowerPylon.DisambiguateSharedPylonEndpoint(
+        pylonPos,
+        fromWorldPosition: pylonPos,
+        toWorldPosition: padPos,
+        out var keepFromPylon,
+        out var keepToPylon);
+
+      Assert.That(keepFromPylon, Is.True);
+      Assert.That(keepToPylon, Is.False);
+    }
+
+    [Test]
+    public void PowerTransferVisualPool_ShouldUseChargePreset_SelectsChargeOrDrain()
+    {
+      Assert.That(global::ValheimVehicles.Integrations.PowerSystem.PowerTransferVisualPool.ShouldUseChargePreset(true), Is.True);
+      Assert.That(global::ValheimVehicles.Integrations.PowerSystem.PowerTransferVisualPool.ShouldUseChargePreset(false), Is.False);
+    }
   }
 }

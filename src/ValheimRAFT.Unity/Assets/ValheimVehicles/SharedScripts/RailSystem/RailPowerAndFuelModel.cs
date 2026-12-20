@@ -12,13 +12,15 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public float StationChargeRatePerSecond;
     public float BaseWoodItemFuelValue;
 
+    public const float DefaultStationChargeRatePerSecond = 5f;
+
     public static RailFuelConfig Default => new()
     {
       RequireFuel = true,
       RequireEitrForAutoTravel = true,
       WoodFuelPerMeter = 0.05f,
       EitrCostPerMeter = 0.1f,
-      StationChargeRatePerSecond = 25f,
+      StationChargeRatePerSecond = DefaultStationChargeRatePerSecond,
       BaseWoodItemFuelValue = 10f
     };
   }
@@ -162,6 +164,50 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     }
 
     /// <summary>
+    /// Computes the maximum Eitr that can be transferred into a rail car during a single simulation tick.
+    /// </summary>
+    public static float ComputeMaxStationChargeTransfer(float deltaSeconds, in RailFuelConfig config)
+    {
+      if (float.IsNaN(deltaSeconds) || float.IsInfinity(deltaSeconds) || deltaSeconds <= 0f)
+      {
+        return 0f;
+      }
+
+      var rate = config.StationChargeRatePerSecond;
+      if (float.IsNaN(rate) || float.IsInfinity(rate) || rate <= 0f)
+      {
+        return 0f;
+      }
+
+      return rate * deltaSeconds;
+    }
+
+    /// <summary>
+    /// Tops up the rail car's onboard Eitr capacitor from a powered station using a shared per-tick transfer budget.
+    /// Decrements <paramref name="remainingTransferBudget"/> by the transferred amount and returns it.
+    /// </summary>
+    public static float ChargeFromStationWithBudget(
+      RailCarState car,
+      float availableStationEnergy,
+      ref float remainingTransferBudget)
+    {
+      if (car == null ||
+          float.IsNaN(availableStationEnergy) || float.IsInfinity(availableStationEnergy) || availableStationEnergy <= 0f ||
+          float.IsNaN(remainingTransferBudget) || float.IsInfinity(remainingTransferBudget) || remainingTransferBudget <= 0f)
+      {
+        return 0f;
+      }
+
+      var missingEitr = Mathf.Max(0f, car.OnboardEitrCapacity - car.OnboardEitr);
+      if (missingEitr <= 0f) return 0f;
+
+      var transferred = Mathf.Min(missingEitr, Mathf.Min(remainingTransferBudget, availableStationEnergy));
+      car.OnboardEitr += transferred;
+      remainingTransferBudget = Mathf.Max(0f, remainingTransferBudget - transferred);
+      return transferred;
+    }
+
+    /// <summary>
     /// Tops up the rail car's onboard Eitr capacitor from a powered station.
     /// Returns the exact amount of energy drawn from the station's power network.
     /// </summary>
@@ -171,18 +217,13 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       float deltaSeconds,
       in RailFuelConfig config)
     {
-      if (car == null || availableStationEnergy <= 0f || deltaSeconds <= 0f || config.StationChargeRatePerSecond <= 0f)
+      var budget = ComputeMaxStationChargeTransfer(deltaSeconds, in config);
+      if (budget <= 0f)
       {
         return 0f;
       }
 
-      var missingEitr = Mathf.Max(0f, car.OnboardEitrCapacity - car.OnboardEitr);
-      if (missingEitr <= 0f) return 0f;
-
-      var maxTransfer = config.StationChargeRatePerSecond * deltaSeconds;
-      var transferred = Mathf.Min(missingEitr, Mathf.Min(maxTransfer, availableStationEnergy));
-      car.OnboardEitr += transferred;
-      return transferred;
+      return ChargeFromStationWithBudget(car, availableStationEnergy, ref budget);
     }
   }
 }

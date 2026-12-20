@@ -1,0 +1,25 @@
+{
+  "name": "valheim-mods",
+  "version": "1.0.0",
+  "author": "zolantris",
+  "type": "module",
+  "scripts": {
+    "lint": "biome check .",
+    "lint-fix": "biome check --write --unsafe .",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "commander": "^15.1.0",
+    "listr2": "^11.4.1"
+  }
+}

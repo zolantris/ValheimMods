@@ -126,7 +126,8 @@ source the mod on 12/25/2023.
 - Vehicles can go underwater [>=2.4.0] with realistic underwater rendering, water displacement zones, and underwater building [>=6.0.0]
 - **Eitr Rail Network System [>=6.0.0]:** Build automated elevated rail lines between bases with `Rail Station` docks, `Rail Pylon Tower` waypoints with dual Eitr lightning streams, customizable `Rail Platform` cars, schedules, and an interactive rail map overlay.
 - **Storage & Logistics Transfer System [>=6.0.0]:** Automate item transport between bases and vehicles using `Logistics Supply Crate`, `Logistics Demand Crate`, `Logistics Buffer Crate`, and `Logistics Collector Crate` (ground-item vacuum + supply) with animated `EitrTransferBeam` visuals, presets, and loop protection.
-- **Vehicle Fabrication & Scrapping [>=6.0.0]:** Automated batch vehicle fabrication with hologram preview controls, animated lightning VFX, and vehicle scrapping with container filtering.
+- **Vehicle Fabrication & Scrapping [>=6.0.0]:** Automated batch vehicle fabrication with hologram preview controls, animated lightning VFX, vehicle snapshot saving, and vehicle scrapping with container filtering and automatic scrap backups.
+- **Vehicle Harness [>=6.0.0]:** Safety tether (`ValheimVehicles_HarnessMechanism`) that prevents fall damage, winds players back to the harness, supports configurable max tether distance and hang-glide bounce mode, and provides ascend/descend/hover line controls and a global pull-back hotkey.
 
 ### Cannon Controls
 
@@ -172,7 +173,8 @@ Create dry underwater rooms, submarines, and ocean-floor bases:
 ### Vehicle Fabrication & Scrapping
 
 - **Fabrication:** Use the Vehicle Fabrication system to construct saved vehicle blueprints in-world with configurable **hologram preview rotation and scaling**, **build zone controls**, and automated concurrent batch building with animated Eitr lightning VFX.
-- **Scrapping:** Dismantle unwanted vehicles automatically with configurable **scrap container filtering** so recovered materials are routed directly into designated chests.
+- **Snapshot Saving:** Open the Rail Station Builder tab, select **Save Vehicle**, choose a vehicle in the station radius, and save a timestamped restorable snapshot to `SavedVehicles`.
+- **Scrapping:** Dismantle unwanted vehicles automatically with configurable **scrap container filtering** so recovered materials are routed directly into designated chests. Before dismantling, a timestamped copy using the saved-vehicle format is created under `SavedVehicles/Scrap`.
 
 ## Community
 
@@ -472,12 +474,12 @@ point of ship. This will encapsulate whole ship.
     <tr>
       <td>Swivels (v3.4.0+)</td>
       <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/swivel.png" width="48"/></td>
-      <td>Allows for rotating or moving any prefab in the game using mechanism toggles as a trigger._.</td>
+      <td>Allows for rotating or moving any prefab in the game using mechanism toggles as a trigger. The shared Swivel Controls panel uses Connection and Config tabs to link the toggle and edit the connected swivel.</td>
     </tr>
     <tr>
       <td>Mechanism Toggle (v3.4.0+)</td>
       <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/mechanism_switch.png" width="48"/></td>
-      <td>Allows for customizing the swivels and activating them at a distance. Requires power by default to activate a swivel. Additionally defaults to opening the vehicle debug panel which can toggle creative mode and other things._.</td>
+      <td>Allows for customizing the swivels and activating them at a distance. Alt-use opens the Connection tab of Swivel Controls, while holding use opens the Config tab. Requires power by default to activate a swivel.</td>
     </tr>
     <tr>
       <td>Eitr Power Generator (v3.4.0+)</td>
@@ -514,6 +516,18 @@ point of ship. This will encapsulate whole ship.
       </td>
       <td>
         Allows for docking of ships. A single land vehicle can be attached to the dock and then undocked. This allows players to drop a land vehicle near the shore and the redock it when returning. Docks can also work in the air and can allow an air vehicle to drop a land vehicle and then later grab it from the ground.
+      </td>
+    </tr>
+    <tr>
+      <td>Vehicle Harness (<code>ValheimVehicles_HarnessMechanism</code>)</td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/harness_mechanism.png" width="48" alt="Vehicle Harness"/>
+      </td>
+      <td>
+        Safety tether found in the Vehicle Hammer <strong>Propulsion</strong> tab (10 Wood). Can be placed on vehicles or structures.<br/>
+        <strong>Attach &amp; Fall Protection:</strong> Interact (<code>E</code>) to attach or release the harness. Suppresses fall damage while tethered and automatically winds you back to the harness if you exceed max distance.<br/>
+        <strong>Configurator (<code>Shift+E</code>):</strong> Set max tether distance (1–300m standalone, or 0–300m additional distance beyond vehicle hull radius) and toggle <strong>Bounce at max distance (hang-glide mode)</strong>.<br/>
+        <strong>Line &amp; Pull Controls:</strong> Look at the harness rope and press <code>E</code> to pull back or <code>Shift+E</code> to disconnect. Press <code>LeftCtrl+Space</code> (or <code>Crouch+Jump</code> on controller) anytime to pull back. Hold <code>LeftShift+E</code> to ascend or <code>LeftControl+E</code> to descend on the line (releasing holds position in Hover Mode); double-tap <code>LeftShift</code> or <code>LeftControl</code> to release hover. Hotkeys, climb/return speeds, safe return offset, and torso overlay alignment are configurable in BepInEx config.
       </td>
     </tr>
 

@@ -158,6 +158,17 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
     }
 
     /// <summary>
+    /// Validates that a conduit Eitr or exit report came from either local loopback (sender == 0)
+    /// or the peer that owns the reported player. Prevents other clients—which only see 0 Eitr for
+    /// remote player proxies in Valheim—from overwriting or evicting another player's conduit state.
+    /// </summary>
+    public static bool CanAcceptPeerReport(long rpcSenderPeerId, long reportedPlayerPeerId)
+    {
+      if (reportedPlayerPeerId == 0L) return false;
+      return rpcSenderPeerId == 0L || rpcSenderPeerId == reportedPlayerPeerId;
+    }
+
+    /// <summary>
     /// Must convert from energy to eitr regen. Then back to energy to see how much energy was consumed
     /// </summary>
     /// <param name="energyBudget"></param>
@@ -171,19 +182,28 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
       List<PlayerEitrData> validReceivers = new(PlayerPeerToData.Count);
       foreach (var playerEitrData in PlayerPeerToData.Values)
       {
-        if (playerEitrData.Eitr > 0.1f && playerEitrData.Eitr < playerEitrData.EitrCapacity * 0.9f && playerEitrData.EitrCapacity > 10f && playerEitrData.EitrCapacity > EitrRegenCostPerInterval)
+        if (playerEitrData.Eitr >= 0f &&
+            playerEitrData.EitrCapacity > 10f &&
+            playerEitrData.Eitr < playerEitrData.EitrCapacity * 0.9f)
+        {
           validReceivers.Add(playerEitrData);
+        }
       }
 
       if (validReceivers.Count == 0) return 0f;
 
-      var perPlayer = MathX.Clamp(maxEitrRecharge / validReceivers.Count, 0, EitrRegenCostPerInterval);
+      var perPlayer = MathX.Clamp(maxEitrRecharge / validReceivers.Count, 0f, EitrRegenCostPerInterval);
       var totalEitrUsed = 0f;
 
       foreach (var playerEitrData in validReceivers)
       {
-        playerEitrData.Request_AddEitr(playerEitrData.PlayerId, perPlayer);
-        totalEitrUsed += perPlayer;
+        var remainingToThreshold = playerEitrData.EitrCapacity * 0.9f - playerEitrData.Eitr;
+        var eitrGrant = MathX.Min(perPlayer, remainingToThreshold);
+        if (eitrGrant <= 0f) continue;
+
+        playerEitrData.Eitr += eitrGrant;
+        playerEitrData.Request_AddEitr(playerEitrData.PlayerId, eitrGrant);
+        totalEitrUsed += eitrGrant;
       }
 
       var totalEnergyUsed = totalEitrUsed / EitrRegenCostPerInterval * EnergyChargePerInterval;
@@ -246,7 +266,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem.Compute
     {
       if (!CanRunSimulation(dt)) return 0f;
       if (Mode == PowerConduitMode.Drain) return 0f;
-      var totalRemainingCapacity = MathX.Min(GetAllPlayerRemainingEitrCapacity() / EitrRegenCostPerInterval, PlayerPeerToData.Count * EnergyChargePerInterval);
+      var totalRemainingCapacity = MathX.Min(GetAllPlayerRemainingEitrCapacity() / EitrRegenCostPerInterval * EnergyChargePerInterval, PlayerPeerToData.Count * EnergyChargePerInterval);
       return totalRemainingCapacity;
     }
 

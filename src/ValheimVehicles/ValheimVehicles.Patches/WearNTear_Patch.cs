@@ -82,16 +82,6 @@
     [HarmonyPrefix]
     private static bool WearNTear_Destroy(WearNTear __instance)
     {
-      var chassisProxy = __instance.GetComponentInParent<Integrations.RailSystem.RailChassisInteractProxy>();
-      if (chassisProxy != null)
-      {
-        if (chassisProxy.Controller != null && chassisProxy.Controller.IsEmptyRailVehicle())
-        {
-          chassisProxy.Controller.TryDestroyEmptyRailVehicle();
-        }
-        return false;
-      }
-
       if (PrefabNames.IsVehicle(__instance.gameObject.name))
         try
         {

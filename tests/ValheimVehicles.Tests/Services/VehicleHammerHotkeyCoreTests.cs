@@ -32,12 +32,78 @@ public class VehicleHammerHotkeyCoreTests
 
       Assert.That(InputsConfig.ShouldSkipSyncOnBind, Is.True);
       Assert.That(InputsConfig.PanelsCanUseKeyboardOrControllerInputs.Value, Is.True);
+      Assert.That(InputsConfig.PanelsBlockGameInput.Value, Is.True);
+      Assert.That(InputsConfig.PanelsBlockGameInputForController.Value, Is.True);
+      Assert.That(InputsConfig.VehiclePanelBlocksGameInput.Value, Is.True);
+      Assert.That(InputsConfig.RailPanelBlocksGameInput.Value, Is.True);
+      Assert.That(InputsConfig.RailMapBlocksGameInput.Value, Is.True);
+      Assert.That(InputsConfig.PowerSettingsPanelBlocksGameInput.Value, Is.True);
+      Assert.That(InputsConfig.LogisticsPanelBlocksGameInput.Value, Is.True);
       Assert.That(SwivelUIHelpers.CanNavigatorInteractWithPanel, Is.True);
       Assert.That(InputsConfig.VehicleHammerGuiShortcut.Value, Is.EqualTo(InputsConfig.DefaultVehicleHammerGuiShortcut));
       Assert.That(InputsConfig.VehicleHammerGuiGamepadShortcut.Value, Is.EqualTo("JoyAltKeys+JoyRemove"));
 
+      InputsConfig.VehiclePanelBlocksGameInput.Value = false;
+      Assert.That(InputsConfig.VehiclePanelBlocksGameInput.Value, Is.False);
+      Assert.That(InputsConfig.RailPanelBlocksGameInput.Value, Is.True);
+      Assert.That(InputsConfig.PowerSettingsPanelBlocksGameInput.Value, Is.True);
+
       InputsConfig.PanelsCanUseKeyboardOrControllerInputs.Value = false;
       Assert.That(SwivelUIHelpers.CanNavigatorInteractWithPanel, Is.False);
+      InputsConfig.PanelsBlockGameInput.Value = false;
+      Assert.That(
+        PanelInputBlockPolicy.ShouldBlockInput(hasOpenPanel: true, blockGameInputWhenPanelsOpen: false),
+        Is.False);
+      Assert.That(
+        PanelInputBlockPolicy.ShouldBlockInput(hasOpenPanel: true, blockGameInputWhenPanelsOpen: true),
+        Is.True);
+      Assert.That(
+        PanelInputBlockPolicy.ShouldBlockInput(hasOpenPanel: false, blockGameInputWhenPanelsOpen: true),
+        Is.False);
+      Assert.That(
+        PanelInputBlockPolicy.ShouldBlockInput(
+          hasOpenPanel: true,
+          blockGameInputWhenPanelsOpen: false,
+          isControllerActive: true,
+          blockGameInputForController: true),
+        Is.True);
+      Assert.That(
+        PanelInputBlockPolicy.ShouldBlockInput(
+          hasOpenPanel: true,
+          blockGameInputWhenPanelsOpen: false,
+          isControllerActive: false,
+          blockGameInputForController: true),
+        Is.False);
+
+      // Unblock requests must always pass through so Jotunn's InputBlockRequests counter stays balanced.
+      Assert.That(
+        PanelInputBlockPolicy.ShouldAllowBlockInputRequest(
+          requestedState: false,
+          blockGameInputWhenPanelsOpen: false,
+          isControllerActive: false,
+          blockGameInputForController: false),
+        Is.True);
+      Assert.That(
+        PanelInputBlockPolicy.ShouldAllowBlockInputRequest(
+          requestedState: true,
+          blockGameInputWhenPanelsOpen: false,
+          isControllerActive: false,
+          blockGameInputForController: true),
+        Is.False);
+      Assert.That(
+        PanelInputBlockPolicy.ShouldAllowBlockInputRequest(
+          requestedState: true,
+          blockGameInputWhenPanelsOpen: false,
+          isControllerActive: true,
+          blockGameInputForController: true),
+        Is.True);
+      Assert.That(
+        PanelInputBlockPolicy.ShouldAllowBlockInputRequest(
+          requestedState: true,
+          blockGameInputWhenPanelsOpen: true,
+          isControllerActive: false,
+          blockGameInputForController: false),
+        Is.True);
     }
     finally
     {
@@ -266,5 +332,147 @@ public class VehicleHammerHotkeyCoreTests
         b => b == "JoyRemove",
         b => b == "JoyAltKeys"),
       Is.True);
+
+    // Keyboard shortcut still works when a gamepad is connected/active if keyboard chord is pressed.
+    Assert.That(
+      VehicleHammerHotkeyCore.ShouldTriggerVehicleHammerGui(
+        isUiBlockingInput: false,
+        isGamepadActive: true,
+        KeyCode.T,
+        ShiftModifiers,
+        gamepad,
+        k => k == KeyCode.T,
+        k => k == KeyCode.LeftShift,
+        _ => false,
+        _ => false),
+      Is.True);
+  }
+
+  [Test]
+  public void KeyboardShortcut_CompletesReversedChordForCustomKeys_AndBlocksPrimaryMouseClicks()
+  {
+    // Pressing T one frame before LeftShift still fires when LeftShift goes down while T is held.
+    Assert.That(
+      VehicleHammerHotkeyCore.IsKeyboardShortcutPressed(
+        KeyCode.T,
+        ShiftModifiers,
+        k => k == KeyCode.LeftShift,
+        k => k == KeyCode.T || k == KeyCode.LeftShift),
+      Is.True);
+
+    // Holding both T and LeftShift with neither newly pressed this frame does not re-fire continuously.
+    Assert.That(
+      VehicleHammerHotkeyCore.IsKeyboardShortcutPressed(
+        KeyCode.T,
+        ShiftModifiers,
+        _ => false,
+        k => k == KeyCode.T || k == KeyCode.LeftShift),
+      Is.False);
+
+    // Primary mouse clicks (Mouse0/Mouse1) never trigger via reversed modifier press.
+    Assert.That(
+      VehicleHammerHotkeyCore.IsKeyboardShortcutPressed(
+        KeyCode.Mouse0,
+        ShiftModifiers,
+        k => k == KeyCode.LeftShift,
+        k => k == KeyCode.Mouse0 || k == KeyCode.LeftShift),
+      Is.False);
+    Assert.That(
+      VehicleHammerHotkeyCore.IsKeyboardShortcutPressed(
+        KeyCode.Mouse1,
+        ShiftModifiers,
+        k => k == KeyCode.LeftShift,
+        k => k == KeyCode.Mouse1 || k == KeyCode.LeftShift),
+      Is.False);
+  }
+
+  [Test]
+  public void ShouldSuppressHammerRemovePiece_SuppressesOnlyWhenHoldingHammerAndRemoveShortcutModifier()
+  {
+    var gamepad = VehicleHammerHotkeyCore.ParseGamepadShortcut("JoyAltKeys+JoyRemove");
+
+    // Shift held with Mouse2+Shift shortcut while holding Vehicle Hammer -> suppress vanilla RemovePiece.
+    Assert.That(
+      VehicleHammerHotkeyCore.ShouldSuppressHammerRemovePiece(
+        isHoldingCustomHammer: true,
+        isGamepadActive: false,
+        KeyCode.Mouse2,
+        ShiftModifiers,
+        gamepad,
+        k => k == KeyCode.LeftShift,
+        _ => false),
+      Is.True);
+
+    // Plain middle-click without Shift -> allow normal RemovePiece.
+    Assert.That(
+      VehicleHammerHotkeyCore.ShouldSuppressHammerRemovePiece(
+        isHoldingCustomHammer: true,
+        isGamepadActive: false,
+        KeyCode.Mouse2,
+        ShiftModifiers,
+        gamepad,
+        _ => false,
+        _ => false),
+      Is.False);
+
+    // Not holding Vehicle Hammer -> never suppress vanilla RemovePiece.
+    Assert.That(
+      VehicleHammerHotkeyCore.ShouldSuppressHammerRemovePiece(
+        isHoldingCustomHammer: false,
+        isGamepadActive: false,
+        KeyCode.Mouse2,
+        ShiftModifiers,
+        gamepad,
+        k => k == KeyCode.LeftShift,
+        _ => false),
+      Is.False);
+
+    // Rebound to non-Mouse2 key (e.g. T+Shift) -> do not suppress Mouse2 RemovePiece.
+    Assert.That(
+      VehicleHammerHotkeyCore.ShouldSuppressHammerRemovePiece(
+        isHoldingCustomHammer: true,
+        isGamepadActive: false,
+        KeyCode.T,
+        ShiftModifiers,
+        gamepad,
+        k => k == KeyCode.LeftShift,
+        _ => false),
+      Is.False);
+
+    // Gamepad JoyAltKeys held with JoyAltKeys+JoyRemove shortcut -> suppress JoyRemove.
+    Assert.That(
+      VehicleHammerHotkeyCore.ShouldSuppressHammerRemovePiece(
+        isHoldingCustomHammer: true,
+        isGamepadActive: true,
+        KeyCode.T,
+        ShiftModifiers,
+        gamepad,
+        _ => false,
+        b => b == "JoyAltKeys"),
+      Is.True);
+
+    // Mouse2 with empty modifiers should never suppress normal RemovePiece.
+    Assert.That(
+      VehicleHammerHotkeyCore.ShouldSuppressHammerRemovePiece(
+        isHoldingCustomHammer: true,
+        isGamepadActive: false,
+        KeyCode.Mouse2,
+        System.Array.Empty<KeyCode>(),
+        gamepad,
+        _ => true,
+        _ => false),
+      Is.False);
+
+    // Gamepad JoyAltKeys NOT held -> do not suppress JoyRemove.
+    Assert.That(
+      VehicleHammerHotkeyCore.ShouldSuppressHammerRemovePiece(
+        isHoldingCustomHammer: true,
+        isGamepadActive: true,
+        KeyCode.T,
+        ShiftModifiers,
+        gamepad,
+        _ => false,
+        _ => false),
+      Is.False);
   }
 }

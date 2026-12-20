@@ -60,7 +60,8 @@ public static class VehicleHammerHotkeyCore
   /// <summary>
   /// Evaluates whether a mouse/keyboard shortcut (<paramref name="mainKey"/> + <paramref name="modifiers"/>)
   /// was pressed this frame. Left/Right Shift, Control, and Alt modifiers are treated as interchangeable
-  /// so either side works.
+  /// so either side works. Also tolerates simultaneous/reversed chord order (e.g. pressing <c>T</c> one
+  /// frame before <c>LeftShift</c>) for non-primary-click keys.
   /// </summary>
   public static bool IsKeyboardShortcutPressed(
     KeyCode mainKey,
@@ -71,19 +72,75 @@ public static class VehicleHammerHotkeyCore
     if (mainKey == KeyCode.None || isKeyDown == null || isKeyHeld == null)
       return false;
 
-    if (!isKeyDown(mainKey))
+    var mainDown = isKeyDown(mainKey);
+    var allowModifierCompletion = mainKey != KeyCode.Mouse0 && mainKey != KeyCode.Mouse1;
+    var mainHeld = !mainDown && allowModifierCompletion && isKeyHeld(mainKey);
+    if (!mainDown && !mainHeld)
       return false;
 
+    var hasModifiers = false;
+    var anyModifierDown = false;
     if (modifiers != null)
     {
       foreach (var modifier in modifiers)
       {
-        if (!IsModifierHeld(modifier, isKeyHeld))
+        hasModifiers = true;
+        if (IsModifierPressed(modifier, isKeyDown))
+        {
+          anyModifierDown = true;
+        }
+        else if (!IsModifierPressed(modifier, isKeyHeld))
+        {
           return false;
+        }
       }
     }
 
-    return true;
+    return mainDown || (hasModifiers && anyModifierDown);
+  }
+
+  /// <summary>
+  /// Returns <c>true</c> when vanilla hammer piece removal (<c>Mouse2</c> / <c>JoyRemove</c>)
+  /// should be suppressed because the player is holding the Vehicle Hammer GUI shortcut modifier(s).
+  /// </summary>
+  public static bool ShouldSuppressHammerRemovePiece(
+    bool isHoldingCustomHammer,
+    bool isGamepadActive,
+    KeyCode keyboardMainKey,
+    IEnumerable<KeyCode>? keyboardModifiers,
+    ParsedGamepadShortcut? gamepadShortcut,
+    Func<KeyCode, bool>? isKeyHeld,
+    Func<string, bool>? isButtonHeld)
+  {
+    if (!isHoldingCustomHammer)
+      return false;
+
+    if (isGamepadActive && gamepadShortcut.HasValue && isButtonHeld != null)
+    {
+      var gp = gamepadShortcut.Value;
+      if (string.Equals(gp.MainButton, "JoyRemove", StringComparison.OrdinalIgnoreCase) &&
+          gp.Modifiers.Length > 0 &&
+          AreAllGamepadModifiersHeld(gp.Modifiers, isButtonHeld, isKeyHeld))
+      {
+        return true;
+      }
+    }
+
+    if (keyboardMainKey == KeyCode.Mouse2 && keyboardModifiers != null && isKeyHeld != null)
+    {
+      var hasAnyModifier = false;
+      foreach (var modifier in keyboardModifiers)
+      {
+        hasAnyModifier = true;
+        if (!IsModifierPressed(modifier, isKeyHeld))
+          return false;
+      }
+
+      if (hasAnyModifier)
+        return true;
+    }
+
+    return false;
   }
 
   /// <summary>
@@ -105,13 +162,7 @@ public static class VehicleHammerHotkeyCore
     if (!IsGamepadTokenTriggered(shortcut.MainButton, isButtonDown, isKeyDown))
       return false;
 
-    for (var i = 0; i < shortcut.Modifiers.Length; i++)
-    {
-      if (!IsGamepadTokenTriggered(shortcut.Modifiers[i], isButtonHeld, isKeyHeld))
-        return false;
-    }
-
-    return true;
+    return AreAllGamepadModifiersHeld(shortcut.Modifiers, isButtonHeld, isKeyHeld);
   }
 
   /// <summary>
@@ -131,31 +182,46 @@ public static class VehicleHammerHotkeyCore
     if (isUiBlockingInput)
       return false;
 
-    if (isGamepadActive)
+    if (isGamepadActive &&
+        IsGamepadShortcutPressed(
+          gamepadShortcut,
+          isButtonDown,
+          isButtonHeld,
+          isKeyDown,
+          isKeyHeld))
     {
-      return IsGamepadShortcutPressed(
-        gamepadShortcut,
-        isButtonDown,
-        isButtonHeld,
-        isKeyDown,
-        isKeyHeld);
+      return true;
     }
 
     return IsKeyboardShortcutPressed(keyboardMainKey, keyboardModifiers, isKeyDown, isKeyHeld);
   }
 
-  private static bool IsModifierHeld(KeyCode modifier, Func<KeyCode, bool> isKeyHeld)
+  private static bool IsModifierPressed(KeyCode modifier, Func<KeyCode, bool> checkKey)
   {
     return modifier switch
     {
       KeyCode.LeftShift or KeyCode.RightShift =>
-        isKeyHeld(KeyCode.LeftShift) || isKeyHeld(KeyCode.RightShift),
+        checkKey(KeyCode.LeftShift) || checkKey(KeyCode.RightShift),
       KeyCode.LeftControl or KeyCode.RightControl =>
-        isKeyHeld(KeyCode.LeftControl) || isKeyHeld(KeyCode.RightControl),
+        checkKey(KeyCode.LeftControl) || checkKey(KeyCode.RightControl),
       KeyCode.LeftAlt or KeyCode.RightAlt =>
-        isKeyHeld(KeyCode.LeftAlt) || isKeyHeld(KeyCode.RightAlt),
-      _ => isKeyHeld(modifier)
+        checkKey(KeyCode.LeftAlt) || checkKey(KeyCode.RightAlt),
+      _ => checkKey(modifier)
     };
+  }
+
+  private static bool AreAllGamepadModifiersHeld(
+    string[] modifiers,
+    Func<string, bool> isButtonHeld,
+    Func<KeyCode, bool>? isKeyHeld)
+  {
+    for (var i = 0; i < modifiers.Length; i++)
+    {
+      if (!IsGamepadTokenTriggered(modifiers[i], isButtonHeld, isKeyHeld))
+        return false;
+    }
+
+    return true;
   }
 
   private static bool IsGamepadTokenTriggered(

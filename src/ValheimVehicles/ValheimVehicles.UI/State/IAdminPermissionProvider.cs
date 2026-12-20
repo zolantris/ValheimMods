@@ -34,13 +34,33 @@ public static class VehicleAdminGate
       ? new AdminGateBadge(true, true, AdminBadgeText)
       : new AdminGateBadge(false, false, AdminOnlyBadgeText);
   }
+
+  public static bool CanRunPrivilegedCommand(
+    bool allowForNonAdmins,
+    bool hasLocalPlayer,
+    bool hasZNet,
+    bool isServerOrHost,
+    bool isSyncedAdmin)
+  {
+    if (allowForNonAdmins)
+    {
+      return true;
+    }
+
+    if (!hasLocalPlayer || !hasZNet)
+    {
+      return false;
+    }
+
+    return isServerOrHost || isSyncedAdmin;
+  }
 }
 
-[ExcludeFromCodeCoverage]
 public sealed class SynchronizationManagerAdminProvider : IAdminPermissionProvider
 {
   public static readonly SynchronizationManagerAdminProvider Instance = new();
 
+  [ExcludeFromCodeCoverage(Justification = "Runtime-only Jotunn SynchronizationManager singleton adapter.")]
   public bool IsLocalPlayerAdmin()
   {
     return SynchronizationManager.Instance != null && SynchronizationManager.Instance.PlayerIsAdmin;

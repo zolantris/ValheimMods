@@ -19,7 +19,7 @@ using ValheimVehicles.SharedScripts;
 using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Interfaces;
-using ValheimVehicles.Shared.Constants;
+using ValheimVehicles.RPC;
 using ValheimVehicles.UI;
 using Zolantris.Shared;
 using Zolantris.Shared.Debug;
@@ -806,20 +806,30 @@ public class VehicleCommands : ConsoleCommand
   {
     try
     {
-      if (!VehicleGuiMenuConfig.AllowDebugCommandsForNonAdmins.Value)
+      var allowNonAdmins = VehicleGuiMenuConfig.AllowDebugCommandsForNonAdmins.Value;
+      var hasLocalPlayer = Player.m_localPlayer != null;
+      var hasZNet = ZNet.instance != null;
+      var isServerOrHost = hasZNet && ZNet.instance.IsServer();
+      var isSyncedAdmin = SynchronizationManager.Instance != null &&
+                          SynchronizationManager.Instance.PlayerIsAdmin;
+
+      if (!UI.State.VehicleAdminGate.CanRunPrivilegedCommand(
+            allowNonAdmins,
+            hasLocalPlayer,
+            hasZNet,
+            isServerOrHost,
+            isSyncedAdmin))
       {
-        if (Player.m_localPlayer == null || ZNet.instance == false) return false;
-        var playerId = Player.m_localPlayer.GetPlayerID();
-        if (!ZNet.instance.IsAdmin(playerId))
+        if (hasLocalPlayer && hasZNet)
         {
           Logger.LogMessage($"Player is not an admin. They cannot run this cheat command without setting configKeySection <{VehicleGuiMenuConfig.AllowDebugCommandsForNonAdmins.Definition.Section}> ConfigKey: <{VehicleGuiMenuConfig.AllowDebugCommandsForNonAdmins.Definition.Key}> to true in the raft config or being an Admin.");
-          return false;
         }
+        return false;
       }
 
       return true;
     }
-    catch (Exception e)
+    catch (Exception)
     {
       return false;
     }
@@ -827,15 +837,25 @@ public class VehicleCommands : ConsoleCommand
 
   public static bool CanRunEditCommand()
   {
-    if (!VehicleGuiMenuConfig.AllowDebugCommandsForNonAdmins.Value)
+    var allowNonAdmins = VehicleGuiMenuConfig.AllowEditCommandsForNonAdmins.Value;
+    var hasLocalPlayer = Player.m_localPlayer != null;
+    var hasZNet = ZNet.instance != null;
+    var isServerOrHost = hasZNet && ZNet.instance.IsServer();
+    var isSyncedAdmin = SynchronizationManager.Instance != null &&
+                        SynchronizationManager.Instance.PlayerIsAdmin;
+
+    if (!UI.State.VehicleAdminGate.CanRunPrivilegedCommand(
+          allowNonAdmins,
+          hasLocalPlayer,
+          hasZNet,
+          isServerOrHost,
+          isSyncedAdmin))
     {
-      if (Player.m_localPlayer == null || ZNet.instance == false) return false;
-      var playerId = Player.m_localPlayer.GetPlayerID();
-      if (!ZNet.instance.IsAdmin(playerId))
+      if (hasLocalPlayer && hasZNet)
       {
         Logger.LogMessage($"Player is not an admin. They cannot run this edit command without setting configKeySection <{VehicleGuiMenuConfig.AllowEditCommandsForNonAdmins.Definition.Section}> ConfigKey: <{VehicleGuiMenuConfig.AllowEditCommandsForNonAdmins.Definition.Key}> to true in the raft config or being an Admin.");
-        return false;
       }
+      return false;
     }
 
     return true;
@@ -935,7 +955,6 @@ public class VehicleCommands : ConsoleCommand
 
   public static void ToggleVehicleCommandsHud(UI.State.VehicleGuiTab? targetTab = null)
   {
-    if (!CanRunCheatCommand()) return;
     if (Player.m_localPlayer == null) return;
 
     var isOpen = VehicleUIPanel.Instance.State.IsOpen;
@@ -948,7 +967,7 @@ public class VehicleCommands : ConsoleCommand
       VehicleUIPanel.Instance.OpenPanel(targetTab);
     }
 
-    var closestVehicle = GetNearestVehicleManager();
+    var closestVehicle = GetNearestVehicleManager(notifyIfNotFound: false);
 
     if (closestVehicle != null)
     {
@@ -1116,9 +1135,9 @@ public class VehicleCommands : ConsoleCommand
   /// Distance based on player relative to camera looking direction intersection.
   /// </summary>
   /// <returns></returns>
-  public static VehicleManager? GetNearestVehicleManager()
+  public static VehicleManager? GetNearestVehicleManager(bool notifyIfNotFound = true)
   {
-    if (!GameCamera.instance || !GameCamera.instance) return null;
+    if (!GameCamera.instance || GameCamera.instance.m_camera == null) return null;
     if (!Player.m_localPlayer) return null;
 
     var playerDistanceToCamera = Mathf.Abs(Vector3.Distance(Player.m_localPlayer.transform.position, GameCamera.instance.transform.position));
@@ -1143,7 +1162,7 @@ public class VehicleCommands : ConsoleCommand
     var hits = Physics.RaycastNonAlloc(cameraPos, cameraDir, AllocatedRaycast, maxDistance, LayerHelpers.PieceAndCustomVehicleMask);
     if (hits == 0)
     {
-      VehicleNotDetectedMessage();
+      if (notifyIfNotFound) VehicleNotDetectedMessage();
       return null;
     }
 
@@ -1155,7 +1174,7 @@ public class VehicleCommands : ConsoleCommand
 
     if (!vehicleManager)
     {
-      VehicleNotDetectedMessage();
+      if (notifyIfNotFound) VehicleNotDetectedMessage();
       return null;
     }
 
@@ -1461,22 +1480,24 @@ public class VehicleCommands : ConsoleCommand
 
   public static void DestroyCurrentVehicle()
   {
-    if (!CanRunCheatCommand()) return;
-    if (!Player.m_localPlayer) return;
-    var closestVehicle = GetNearestVehicleManager();
-    if (closestVehicle == null || closestVehicle.PiecesController == null) return;
+    DestroyVehicle(GetNearestVehicleManager());
+  }
 
-    var nvPiecesClone = closestVehicle.PiecesController.m_pieces.ToList();
+  public static bool DestroyVehicle(VehicleManager? targetVehicle)
+  {
+    if (!CanRunCheatCommand()) return false;
+    if (!Player.m_localPlayer) return false;
+    var vehicleToDestroy = targetVehicle != null ? targetVehicle : GetNearestVehicleManager();
+    if (vehicleToDestroy == null) return false;
 
-    foreach (var piecesControllerMNviewPiece in nvPiecesClone)
+    if (!VehicleDeletionRPC.RequestForceDestroyVehicle(vehicleToDestroy))
     {
-      if (piecesControllerMNviewPiece == null) continue;
-      piecesControllerMNviewPiece.Destroy();
+      LoggerProvider.LogWarning("Failed to destroy vehicle.");
+      return false;
     }
 
-    closestVehicle.Instance.m_nview.Destroy();
-
     LoggerProvider.LogMessage("Completed destroy vehicle command.");
+    return true;
   }
 
   private static int _pendingSelfDestructVehicleId;

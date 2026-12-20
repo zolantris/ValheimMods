@@ -17,6 +17,7 @@ public static class FabricationRPC
   private static RPCEntity _requestStartBuildRpc = null!;
   private static RPCEntity _requestStartScrapRpc = null!;
   private static RPCEntity _requestSetBuildZoneRpc = null!;
+  private static RPCEntity _requestSetSpawnVehicleTypeRpc = null!;
   private static RPCEntity _requestSyncRpc = null!;
   private static RPCEntity _broadcastStateRpc = null!;
   private static RPCEntity _playPieceVfxRpc = null!;
@@ -33,6 +34,8 @@ public static class FabricationRPC
       nameof(RPC_Fabrication_RequestStartScrap), RPC_Fabrication_RequestStartScrap);
     _requestSetBuildZoneRpc = RPCManager.RegisterRPC(
       nameof(RPC_Fabrication_RequestSetBuildZone), RPC_Fabrication_RequestSetBuildZone);
+    _requestSetSpawnVehicleTypeRpc = RPCManager.RegisterRPC(
+      nameof(RPC_Fabrication_RequestSetSpawnVehicleType), RPC_Fabrication_RequestSetSpawnVehicleType);
     _requestSyncRpc = RPCManager.RegisterRPC(
       nameof(RPC_Fabrication_RequestSync), RPC_Fabrication_RequestSync);
     _broadcastStateRpc = RPCManager.RegisterRPC(
@@ -136,6 +139,25 @@ public static class FabricationRPC
     pkg.Write(z);
     pkg.Write(yaw);
     _requestSetBuildZoneRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestSetSpawnVehicleType(string stationId, SpawnVehicleTypeOverride vehicleType)
+  {
+    if (string.IsNullOrWhiteSpace(stationId))
+    {
+      return;
+    }
+
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      VehicleFabricationController.Server_SetSpawnVehicleType(stationId, vehicleType);
+      return;
+    }
+
+    var pkg = new ZPackage();
+    pkg.Write(stationId);
+    pkg.Write((int)vehicleType);
+    _requestSetSpawnVehicleTypeRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
   public static void RequestSync(string stationId)
@@ -263,6 +285,19 @@ public static class FabricationRPC
     var z = pkg.ReadSingle();
     var yaw = pkg.ReadSingle();
     VehicleFabricationController.Server_SetBuildZone(stationId, x, y, z, yaw);
+    yield break;
+  }
+
+  private static IEnumerator RPC_Fabrication_RequestSetSpawnVehicleType(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer())
+    {
+      yield break;
+    }
+
+    var stationId = pkg.ReadString();
+    var vehicleType = (SpawnVehicleTypeOverride)pkg.ReadInt();
+    VehicleFabricationController.Server_SetSpawnVehicleType(stationId, vehicleType);
     yield break;
   }
 

@@ -863,8 +863,10 @@
 
     public void ClaimOwnershipAllPieces(long playerOwnerId)
     {
-      if (m_nview == null) return;
-      m_nview.GetZDO().SetOwner(playerOwnerId);
+      if (m_nview == null || playerOwnerId == 0L) return;
+      var rootZdo = m_nview.GetZDO();
+      if (rootZdo == null) return;
+      rootZdo.SetOwner(playerOwnerId);
 
       foreach (var zNetView in m_pieces)
       {
@@ -969,6 +971,44 @@
 
       var isRam = RamPrefabRegistry.IsRam(netView.name);
       if (isRam) m_ramPieces.Remove(netView);
+    }
+
+    public void OnPieceNetViewDestroyed(ZNetView netView)
+    {
+      if (netView == null || PrefabNames.IsVehicle(netView.name)) return;
+
+      var wasTracked = m_pieces.Contains(netView);
+      var pieceZdoId = netView.m_zdo != null ? netView.m_zdo.m_uid : ZDOID.None;
+
+      RemovePiece(netView);
+
+      if (!wasTracked || IsInvalid() || Manager == null || Manager.IsDestroying || HasRunCleanup)
+      {
+        return;
+      }
+
+      UpdatePieceCount();
+      cachedTotalSailArea = 0f;
+
+      var livePendingPieces = CountLivePendingPieces(Manager.PersistentZdoId);
+      var isFabricating = Manager.PersistentZdoId != 0 &&
+                          VehicleFabricationController.IsVehicleFabricating(Manager.PersistentZdoId);
+
+      if (!global::ValheimVehicles.Services.VehicleDeletionCore.ShouldTriggerEmptyVehicleDeletion(
+            wasTracked,
+            m_pieces.Count,
+            livePendingPieces,
+            Manager.IsDestroying,
+            HasRunCleanup,
+            isFabricating))
+      {
+        return;
+      }
+
+      VehicleDeletionRPC.RequestDestroyEmptyVehicle(
+        Manager,
+        pieceZdoId,
+        verifyWorldZdosWhenLocal: true);
     }
 
     public static CannonballVariant AmmoVariantDefault = CannonballVariant.Solid;
@@ -1177,6 +1217,7 @@
     public void DestroyPiece(WearNTear wnt)
     {
       if (IsInvalid()) return;
+      var lastDestroyedPieceZdoId = ZDOID.None;
       if ((bool)wnt)
       {
         if (PrefabNames.IsVehicle(wnt.name))
@@ -1184,28 +1225,38 @@
           return;
 
         var netview = wnt.GetComponent<ZNetView>();
+        if (netview != null && netview.IsValid())
+        {
+          var pieceZdo = netview.GetZDO();
+          if (pieceZdo != null)
+          {
+            lastDestroyedPieceZdoId = pieceZdo.m_uid;
+          }
+        }
+
         RemovePiece(netview);
         UpdatePieceCount();
         cachedTotalSailArea = 0f;
       }
 
-      var pieceCount = GetPieceCount();
+      if (m_nview == null || Manager == null) return;
 
-      if (pieceCount > 0 || m_nview == null) return;
-      if (Manager == null) return;
+      var livePendingPieces = CountLivePendingPieces(Manager.PersistentZdoId);
+      var isFabricating = Manager.PersistentZdoId != 0 &&
+                          VehicleFabricationController.IsVehicleFabricating(Manager.PersistentZdoId);
 
-      if (Manager.IsRailVehicle)
+      if (!global::ValheimVehicles.Services.VehicleDeletionCore.ShouldTriggerEmptyVehicleDeletion(
+            wasTrackedPiece: true,
+            remainingLoadedPieces: m_pieces.Count,
+            livePendingPieces: livePendingPieces,
+            isVehicleDestroying: Manager.IsDestroying,
+            hasRunCleanup: HasRunCleanup,
+            isFabricating: isFabricating))
       {
-        var chassis = Manager.GetComponent<Integrations.RailSystem.RailVehicleChassisController>();
-        if (chassis != null)
-        {
-          chassis.RebuildChassis(null);
-        }
         return;
       }
 
-      var wntShip = Manager.GetComponent<WearNTear>();
-      if ((bool)wntShip) wntShip.Destroy();
+      VehicleDeletionRPC.RequestDestroyEmptyVehicle(Manager, lastDestroyedPieceZdoId);
     }
 
     public static bool CanRemoveRigidbodyFromChild(string name)
@@ -1348,6 +1399,7 @@
         .Set(VehicleZdoVars.ZdoKeyBaseVehicleInitState, true);
       BaseVehicleInitState = InitializationState.Complete;
       IgnoreAllVehicleColliders();
+      OnBaseVehicleInitializationStateChange(BaseVehicleInitState);
     }
 
 
@@ -1780,6 +1832,44 @@
       {
         SyncVehiclePortals(m_syncRigidbody.position);
       }
+
+      TryAutoCleanupEmptyVehicle();
+    }
+
+    private float _lastZeroPieceCleanupAttemptTime = -1f;
+
+    private void TryAutoCleanupEmptyVehicle()
+    {
+      if (m_pieces.Count > 0 || Manager == null || Manager.IsDestroying || HasRunCleanup)
+      {
+        return;
+      }
+
+      var livePendingPieces = CountLivePendingPieces(Manager.PersistentZdoId);
+      var isFabricating = Manager.PersistentZdoId != 0 &&
+                          VehicleFabricationController.IsVehicleFabricating(Manager.PersistentZdoId);
+      var elapsedSinceInit = _initializedAtTime >= 0f ? Time.time - _initializedAtTime : -1f;
+
+      if (!global::ValheimVehicles.Services.VehicleDeletionCore.ShouldAutoCleanupZeroPieceVehicle(
+            BaseVehicleInitState == InitializationState.Complete,
+            IsActivationComplete,
+            m_pieces.Count,
+            livePendingPieces,
+            Manager.IsDestroying,
+            HasRunCleanup,
+            isFabricating,
+            elapsedSinceInit,
+            Time.unscaledTime,
+            _lastZeroPieceCleanupAttemptTime))
+      {
+        return;
+      }
+
+      _lastZeroPieceCleanupAttemptTime = Time.unscaledTime;
+      VehicleDeletionRPC.RequestDestroyEmptyVehicle(
+        Manager,
+        ZDOID.None,
+        verifyWorldZdosWhenLocal: true);
     }
 
     /// <summary>
@@ -2575,18 +2665,23 @@
 
     public void DestroyVehicle()
     {
-      var wntVehicle = GetComponent<WearNTear>();
-
       RemovePlayersFromBoat();
 
       if (!CanDestroyVehicle(m_nview)) return;
 
-      if ((bool)wntVehicle)
-        wntVehicle.Destroy();
-      else if (ZNetScene.instance != null && m_nview != null && m_nview.IsValid())
-        ZNetScene.instance.Destroy(m_nview.gameObject);
+      if (Manager != null && VehicleDeletionRPC.RequestDestroyEmptyVehicle(Manager, ZDOID.None))
+      {
+        return;
+      }
+
+      if (m_nview != null && m_nview.IsValid())
+      {
+        VehicleDeletionRPC.ClaimAndDestroyNetView(m_nview);
+      }
       else if (gameObject)
+      {
         Destroy(gameObject);
+      }
     }
 
     public void AddPendingPieceToActiveVehicle(int vehicleId, ZNetView piece,
@@ -3765,6 +3860,24 @@
       return false;
     }
 
+    public static int CountLivePendingPieces(int persistentId)
+    {
+      if (persistentId == 0 || !m_pendingPieces.TryGetValue(persistentId, out var pendingPieces) || pendingPieces == null)
+      {
+        return 0;
+      }
+
+      for (var i = pendingPieces.Count - 1; i >= 0; i--)
+      {
+        if (pendingPieces[i] == null)
+        {
+          pendingPieces.RemoveAt(i);
+        }
+      }
+
+      return pendingPieces.Count;
+    }
+
     /**
      * True let's WearNTear destroy this vehicle
      *
@@ -3782,22 +3895,14 @@
           return false;
         }
 
-        // Rail vehicles have a persistent generated chassis and must not auto-delete at 0 pieces.
-        if (vehicleController.IsRailVehicle)
-        {
-          return false;
-        }
-
-        var hasPendingPieces =
-          m_pendingPieces.TryGetValue(vehicleController.PersistentZdoId,
-            out var pendingPieces);
-        var hasPieces = vehicleController.PiecesController.GetPieceCount() != 0;
-
-        // if there are pending pieces, do not let vehicle be destroyed
-        if (pendingPieces != null && hasPendingPieces && pendingPieces.Count > 0)
-          return false;
-
-        return !hasPieces;
+        var piecesController = vehicleController.PiecesController;
+        var livePendingPieces = CountLivePendingPieces(vehicleController.PersistentZdoId);
+        return global::ValheimVehicles.Services.VehicleDeletionCore.CanDestroyVehicle(
+          hasValidController: true,
+          loadedPieceCount: piecesController.m_pieces.Count,
+          livePendingPieceCount: livePendingPieces,
+          reportedZdoPieceCount: piecesController.GetPieceCount(),
+          isActivationComplete: piecesController.IsActivationComplete);
       }
       catch (Exception e)
       {
@@ -5192,7 +5297,6 @@
 
     public bool CanDestroy()
     {
-      if (Manager != null && Manager.IsRailVehicle) return false;
       return GetPieceCount() == 0;
     }
 

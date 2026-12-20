@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/zolantris/ValheimMods/scripts/valheim-launcher.schema.json",
+  "title": "Valheim launcher configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": ["singleplayer", "clientServer", "clientDedicated", "multipeer"]
+    },
+    "hostMode": {
+      "type": "string",
+      "enum": ["lan", "dedicated", "external"]
+    },
+    "profileRoot": { "type": "string" },
+    "profile": { "type": "string" },
+    "gamePath": { "type": "string" },
+    "serverPath": { "type": "string" },
+    "saveSource": { "type": "string" },
+    "serverSaveDir": { "type": "string" },
+    "host": { "type": "string" },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "peers": { "type": "integer", "minimum": 1, "maximum": 10 },
+    "world": { "type": "string" },
+    "serverName": { "type": "string" },
+    "character": { "type": "string" },
+    "originalCharacter": { "type": "string" },
+    "peerCharacters": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "password": { "type": "string" },
+    "timeoutSeconds": { "type": "integer", "minimum": 5 },
+    "readyTimeoutSeconds": { "type": "integer", "minimum": 1 },
+    "peerLaunchDelaySeconds": { "type": "integer", "minimum": 0 },
+    "dryRun": { "type": "boolean" },
+    "noLaunch": { "type": "boolean" },
+    "recreate": { "type": "boolean" },
+    "includeOriginal": { "type": "boolean" },
+    "allowCreateWorld": { "type": "boolean" },
+    "followLogs": { "type": "boolean" },
+    "platformId": { "type": "string" },
+    "adminCharacters": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

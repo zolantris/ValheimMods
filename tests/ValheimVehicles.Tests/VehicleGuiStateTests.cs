@@ -129,6 +129,69 @@ public class VehicleGuiStateTests
     Assert.That(nullBadge.IsAdmin, Is.False);
     Assert.That(nullBadge.IsInteractable, Is.False);
     Assert.That(nullBadge.BadgeText, Is.EqualTo("[Admin Only]"));
+    Assert.That(SynchronizationManagerAdminProvider.Instance, Is.Not.Null);
+  }
+
+  [Test]
+  public void VehicleAdminGate_CanRunPrivilegedCommand_HandlesDedicatedServerAdminsAndConfig()
+  {
+    // Config allows non-admins -> always allowed regardless of network/admin state.
+    Assert.That(
+      VehicleAdminGate.CanRunPrivilegedCommand(
+        allowForNonAdmins: true,
+        hasLocalPlayer: false,
+        hasZNet: false,
+        isServerOrHost: false,
+        isSyncedAdmin: false),
+      Is.True);
+
+    // Missing local player or ZNet -> denied when admin-only.
+    Assert.That(
+      VehicleAdminGate.CanRunPrivilegedCommand(
+        allowForNonAdmins: false,
+        hasLocalPlayer: false,
+        hasZNet: true,
+        isServerOrHost: true,
+        isSyncedAdmin: true),
+      Is.False);
+    Assert.That(
+      VehicleAdminGate.CanRunPrivilegedCommand(
+        allowForNonAdmins: false,
+        hasLocalPlayer: true,
+        hasZNet: false,
+        isServerOrHost: true,
+        isSyncedAdmin: true),
+      Is.False);
+
+    // Host / singleplayer -> allowed.
+    Assert.That(
+      VehicleAdminGate.CanRunPrivilegedCommand(
+        allowForNonAdmins: false,
+        hasLocalPlayer: true,
+        hasZNet: true,
+        isServerOrHost: true,
+        isSyncedAdmin: false),
+      Is.True);
+
+    // Dedicated server admin client (IsServer == false, Jotunn PlayerIsAdmin == true) -> allowed.
+    Assert.That(
+      VehicleAdminGate.CanRunPrivilegedCommand(
+        allowForNonAdmins: false,
+        hasLocalPlayer: true,
+        hasZNet: true,
+        isServerOrHost: false,
+        isSyncedAdmin: true),
+      Is.True);
+
+    // Dedicated server non-admin client -> denied.
+    Assert.That(
+      VehicleAdminGate.CanRunPrivilegedCommand(
+        allowForNonAdmins: false,
+        hasLocalPlayer: true,
+        hasZNet: true,
+        isServerOrHost: false,
+        isSyncedAdmin: false),
+      Is.False);
   }
 
   [Test]

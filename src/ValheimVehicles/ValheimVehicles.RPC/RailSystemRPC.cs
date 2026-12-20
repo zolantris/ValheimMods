@@ -44,6 +44,8 @@ public static class RailSystemRPC
   private static RPCEntity _requestRemoveCarRpc = null!;
   private static RPCEntity _requestUpdateCarScheduleRpc = null!;
   private static RPCEntity _requestSetCarScheduleEnabledRpc = null!;
+  private static RPCEntity _requestRegisterStationRpc = null!;
+  private static RPCEntity _requestUpdateCarBoundsRpc = null!;
 
   public static void RegisterAll()
   {
@@ -73,6 +75,8 @@ public static class RailSystemRPC
     _requestRemoveCarRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRemoveCar), RPC_Rail_RequestRemoveCar);
     _requestUpdateCarScheduleRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestUpdateCarSchedule), RPC_Rail_RequestUpdateCarSchedule);
     _requestSetCarScheduleEnabledRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestSetCarScheduleEnabled), RPC_Rail_RequestSetCarScheduleEnabled);
+    _requestRegisterStationRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRegisterStation), RPC_Rail_RequestRegisterStation);
+    _requestUpdateCarBoundsRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestUpdateCarBounds), RPC_Rail_RequestUpdateCarBounds);
   }
 
   public static void BroadcastSnapshot(RailNetworkSnapshot snapshot, long targetPeer = ZRoutedRpc.Everybody)
@@ -314,6 +318,37 @@ public static class RailSystemRPC
     _requestRemoveCarRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  public static void RequestRegisterStation(VehicleStationData station)
+  {
+    if (station == null || ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(RailJsonSerializer.Serialize(station));
+    _requestRegisterStationRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  public static void RequestUpdateCarBounds(
+    string carId,
+    float width,
+    float height,
+    float length,
+    float minY,
+    Vector3 hullReference,
+    Vector3 hullFront,
+    Vector3 hullRear)
+  {
+    if (string.IsNullOrEmpty(carId) || ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    var pkg = new ZPackage();
+    pkg.Write(carId);
+    pkg.Write(width);
+    pkg.Write(height);
+    pkg.Write(length);
+    pkg.Write(minY);
+    pkg.Write(hullReference);
+    pkg.Write(hullFront);
+    pkg.Write(hullRear);
+    _requestUpdateCarBoundsRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
   private static IEnumerator RPC_Rail_SyncSnapshot(long sender, ZPackage pkg)
   {
     if (ZNet.instance != null && ZNet.instance.IsServer()) yield break;
@@ -442,6 +477,51 @@ public static class RailSystemRPC
     {
       LoggerProvider.LogError($"[RailSystemRPC] Failed to deserialize rail car registration: {e}");
     }
+  }
+
+  private static IEnumerator RPC_Rail_RequestRegisterStation(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var json = pkg.ReadString();
+    if (string.IsNullOrEmpty(json)) yield break;
+
+    try
+    {
+      var station = RailJsonSerializer.Deserialize<VehicleStationData>(json);
+      if (station != null)
+      {
+        RailNetworkController.EnsureInstance()?.Server_RegisterStationOrSyncPeer(station, sender);
+      }
+    }
+    catch (Exception e)
+    {
+      LoggerProvider.LogError($"[RailSystemRPC] Failed to deserialize rail station registration: {e}");
+    }
+  }
+
+  private static IEnumerator RPC_Rail_RequestUpdateCarBounds(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
+    pkg.SetPos(0);
+    var carId = pkg.ReadString();
+    var width = pkg.ReadSingle();
+    var height = pkg.ReadSingle();
+    var length = pkg.ReadSingle();
+    var minY = pkg.ReadSingle();
+    var hullReference = pkg.ReadVector3();
+    var hullFront = pkg.ReadVector3();
+    var hullRear = pkg.ReadVector3();
+
+    RailNetworkController.EnsureInstance()?.Server_UpdateCarBounds(
+      carId,
+      width,
+      height,
+      length,
+      minY,
+      hullReference,
+      hullFront,
+      hullRear);
   }
 
   private static IEnumerator RPC_Rail_RequestDockCarToStation(long sender, ZPackage pkg)

@@ -56,14 +56,18 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
   public string StationName => _stationName;
   public RailPylonTowerController? PylonForwarder => _pylonForwarder;
 
-  public void ApplyStationName(string newName)
+  public void ApplyStationName(string newName, bool persistToZdo = true)
   {
     if (string.IsNullOrWhiteSpace(newName)) return;
     _stationName = newName.Trim();
-    if (_nview != null && _nview.IsValid())
+    if (persistToZdo && _nview != null && _nview.IsValid())
     {
       var zdo = _nview.GetZDO();
-      if (zdo != null) zdo.Set(RailZdoVars.RailStationName, _stationName);
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.RailStationName, _stationName);
+      }
     }
   }
 
@@ -93,10 +97,17 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
 
     ActiveById[_stationId] = this;
 
+    var hologram = GetComponent<FabricationHologramProjector>() ??
+                   gameObject.AddComponent<FabricationHologramProjector>();
+    hologram.BindStation(_stationId);
+    if (ZNet.instance != null && !ZNet.instance.IsServer())
+      FabricationRPC.RequestSync(_stationId);
+
     var wnt = GetComponent<WearNTear>();
     if (wnt != null) wnt.m_onDestroyed += HandleStationDestroyed;
 
     var controller = RailNetworkController.EnsureInstance();
+    if (controller != null) controller.RegisterStationZdo(_stationId, zdo.m_uid);
     var persistedStationName = zdo.GetString(RailZdoVars.RailStationName, string.Empty);
     if (!string.IsNullOrWhiteSpace(persistedStationName))
     {
@@ -119,24 +130,37 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
       if (_nview.IsOwner()) zdo.Set(RailZdoVars.RailStationName, _stationName);
     }
 
-    if (controller != null && ZNet.instance != null && ZNet.instance.IsServer())
-      // Preserve existing station name/network if already loaded from world persistence.
+    if (controller != null && ZNet.instance != null)
+    {
+      // Preserve existing station name/network if already loaded from world persistence or server snapshot.
       if (!controller.Simulation.Graph.TryGetStation(_stationId, out _))
       {
-        var powerNetworkId = FindNearbyPowerNetworkId();
-        var dockOffset = zdo.GetVec3(RailZdoVars.RailDockOffset, RailConfig.GetDefaultStationDockOffset());
-        var dockYawOffset = zdo.GetFloat(RailZdoVars.RailDockYawOffset, 0f);
-        var stationData = new VehicleStationData(
-          _stationId,
-          _stationName,
-          transform.position,
-          transform.eulerAngles.y,
-          powerNetworkId,
-          "default",
-          dockOffset,
-          dockYawOffset);
-        controller.Server_RegisterStation(stationData, out _);
+        var stationData = BuildStationDataFromScene();
+        if (ZNet.instance.IsServer())
+          controller.Server_RegisterStation(stationData, out _);
+        else
+          RailSystemRPC.RequestRegisterStation(stationData);
       }
+    }
+  }
+
+  public VehicleStationData BuildStationDataFromScene()
+  {
+    var zdo = _nview != null && _nview.IsValid() ? _nview.GetZDO() : null;
+    var powerNetworkId = FindNearbyPowerNetworkId();
+    var dockOffset = zdo != null
+      ? zdo.GetVec3(RailZdoVars.RailDockOffset, RailConfig.GetDefaultStationDockOffset())
+      : RailConfig.GetDefaultStationDockOffset();
+    var dockYawOffset = zdo != null ? zdo.GetFloat(RailZdoVars.RailDockYawOffset, 0f) : 0f;
+    return new VehicleStationData(
+      _stationId,
+      _stationName,
+      transform.position,
+      transform.eulerAngles.y,
+      powerNetworkId,
+      "default",
+      dockOffset,
+      dockYawOffset);
   }
 
   private void OnDestroy()
@@ -193,11 +217,19 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
     var driver = instance.GetComponent<RailCarMovementDriver>();
     if (driver == null) driver = instance.AddComponent<RailCarMovementDriver>();
 
-    var carId = $"railcar_{Guid.NewGuid():N}".Substring(0, 16);
-    driver.InitializeCarId(carId);
-
     var nview = instance.GetComponent<ZNetView>();
     var zdo = nview != null && nview.IsValid() ? nview.GetZDO() : null;
+    var carId = zdo != null
+      ? RailCarZdoSyncHelper.ResolveCarId(string.Empty, zdo.m_uid.UserID, zdo.m_uid.ID)
+      : $"railcar_{Guid.NewGuid():N}".Substring(0, 16);
+    driver.InitializeCarId(carId);
+    driver.MarkRegistrationRequested();
+
+    if (zdo != null && !string.IsNullOrEmpty(_stationId))
+    {
+      zdo.Set(RailZdoVars.RailCarStationId, _stationId);
+    }
+
     if (controller != null && zdo != null) controller.RegisterCarZdo(carId, zdo.m_uid);
 
     var existingVehicleName =
@@ -250,6 +282,11 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
   public bool OnSwitchInteract(Humanoid user, bool hold, bool alt)
   {
     if (hold || string.IsNullOrEmpty(_stationId)) return false;
+    if (ZNet.instance != null && !ZNet.instance.IsServer())
+    {
+      ZdoWatchController.Instance?.RequestAllPersistentZdosFromServer();
+      RailSystemRPC.RequestFullSync();
+    }
     RailUIEvents.RequestOpenStation(_stationId);
     return true;
   }

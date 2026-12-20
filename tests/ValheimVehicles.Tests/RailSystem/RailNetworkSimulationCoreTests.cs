@@ -66,11 +66,11 @@ public class RailNetworkSimulationCoreTests
     Assert.That(baseEnergy, Is.LessThan(100f));
     _sim.RemoveCar("remote_car");
 
-    // Charge docked car from Base 1's Eitr power network
+    // Charge docked car from Base 1's Eitr power network (rate-limited at 5 Eitr/sec -> 10s = 50 Eitr)
     var networkEnergy = 100f;
     _sim.ServerStep(
       t0,
-      deltaSeconds: 2f,
+      deltaSeconds: 10f,
       defaultSpeed: 10f,
       dwellSeconds: 5f,
       in fuelCfg,
@@ -553,7 +553,7 @@ public class RailNetworkSimulationCoreTests
     var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
     var hubEnergy = 100f;
 
-    // Docked at unpowered s2, car charges from s1's net_hub across the One-Way line
+    // Docked at unpowered s2, car charges from s1's net_hub across the One-Way line at default 5/s
     sim.ServerStep(
       t0,
       deltaSeconds: 1f,
@@ -563,8 +563,8 @@ public class RailNetworkSimulationCoreTests
       getAvailableStationEnergy: netId => netId == "net_hub" ? hubEnergy : 0f,
       consumeStationEnergy: (_, drawn) => hubEnergy -= drawn);
 
-    Assert.That(car.OnboardEitr, Is.EqualTo(25f).Within(0.01f));
-    Assert.That(hubEnergy, Is.EqualTo(75f).Within(0.01f));
+    Assert.That(car.OnboardEitr, Is.EqualTo(5f).Within(0.01f));
+    Assert.That(hubEnergy, Is.EqualTo(95f).Within(0.01f));
 
     // Reset onboard Eitr to 0 and auto-dispatch from unpowered s2 -> unpowered s3;
     // TryDrawNetworkEitrForTrip should draw from s1's net_hub despite l12 being One-Way s1 -> s2.
@@ -573,6 +573,223 @@ public class RailNetworkSimulationCoreTests
       "car_unpowered", "s3", t0, isAutoDispatch: true, 10f, 5f, in fuelCfg, out _, out var err,
       getAvailableStationEnergy: netId => netId == "net_hub" ? hubEnergy : 0f,
       consumeStationEnergy: (_, drawn) => hubEnergy -= drawn), Is.True, err);
-    Assert.That(hubEnergy, Is.LessThan(75f));
+    Assert.That(hubEnergy, Is.LessThan(95f));
+  }
+
+  [Test]
+  public void DockedCharging_AcrossMultiplePowerNetworks_EnforcesCombinedTransferRateBudget()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("st_a", "Station A", Vector3.zero, 0f, "net_a"), out _);
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("st_b", "Station B", new Vector3(100f, 0f, 0f), 0f, "net_b"), out _);
+    sim.Graph.AddOrUpdateLine("l_ab", "st_a", "st_b", new[] { new Vector3(33f, 0f, 0f), new Vector3(66f, 0f, 0f) }, out _, out _);
+
+    var car = new RailCarState
+    {
+      CarId = "car_rate",
+      CurrentStationId = "st_a",
+      OnboardEitr = 0f,
+      Status = RailCarStatus.Docked
+    };
+    Assert.That(car.OnboardEitrCapacity, Is.EqualTo(50f));
+    sim.RegisterOrUpdateCar(car);
+
+    var netAEnergy = 2f;
+    var netBEnergy = 100f;
+    var fuelCfg = RailFuelConfig.Default; // 5 Eitr/sec
+    var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+
+    // Combined draw across both connected networks must stay capped at 5 Eitr for 1s (2 from net_a + 3 from net_b)
+    sim.ServerStep(
+      t0,
+      deltaSeconds: 1f,
+      defaultSpeed: 10f,
+      dwellSeconds: 5f,
+      in fuelCfg,
+      getAvailableStationEnergy: netId => netId == "net_a" ? netAEnergy : netId == "net_b" ? netBEnergy : 0f,
+      consumeStationEnergy: (netId, drawn) =>
+      {
+        if (netId == "net_a") netAEnergy -= drawn;
+        else if (netId == "net_b") netBEnergy -= drawn;
+      });
+
+    Assert.That(car.OnboardEitr, Is.EqualTo(5f).Within(0.01f));
+    Assert.That(netAEnergy, Is.EqualTo(0f).Within(0.01f));
+    Assert.That(netBEnergy, Is.EqualTo(97f).Within(0.01f));
+  }
+
+  [Test]
+  public void DispatchCarToStation_DoesNotOverDrainStationNetworkBeyondBuiltinCapacity()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("st_0", "Origin", Vector3.zero, 0f, "net_origin"), out _);
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("st_far", "Far Outpost", new Vector3(800f, 0f, 0f), 0f, string.Empty), out _);
+    var poles = new List<Vector3>();
+    for (var x = 80f; x < 800f; x += 80f) poles.Add(new Vector3(x, 0f, 0f));
+    Assert.That(sim.Graph.AddOrUpdateLine("l_long", "st_0", "st_far", poles, out _, out var lineErr), Is.True, lineErr);
+
+    // 800m trip requires 80 Eitr, which exceeds the car's 50 Eitr built-in capacity
+    var car = new RailCarState
+    {
+      CarId = "car_small_cap",
+      CurrentStationId = "st_0",
+      OnboardEitr = 0f,
+      Status = RailCarStatus.Docked
+    };
+    sim.RegisterOrUpdateCar(car);
+
+    var stationEnergy = 500f;
+    var fuelCfg = RailFuelConfig.Default;
+    var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+
+    var dispatched = sim.DispatchCarToStation(
+      "car_small_cap",
+      "st_far",
+      t0,
+      isAutoDispatch: true,
+      speed: 12f,
+      dwellSeconds: 5f,
+      in fuelCfg,
+      out _,
+      out var error,
+      getAvailableStationEnergy: _ => stationEnergy,
+      consumeStationEnergy: (_, drawn) => stationEnergy -= drawn);
+
+    Assert.That(dispatched, Is.False);
+    Assert.That(error, Does.Contain("Eitr"));
+    Assert.That(stationEnergy, Is.EqualTo(500f).Within(0.01f));
+
+    // Adding an onboard PowerStorage allows the long trip without over-draining the station network
+    var onboardStorage = 120f;
+    var dispatchedWithStorage = sim.DispatchCarToStation(
+      "car_small_cap",
+      "st_far",
+      t0,
+      isAutoDispatch: true,
+      speed: 12f,
+      dwellSeconds: 5f,
+      in fuelCfg,
+      out _,
+      out var storageErr,
+      getAvailableStationEnergy: _ => stationEnergy,
+      consumeStationEnergy: (_, drawn) => stationEnergy -= drawn,
+      getOnboardCarEnergy: _ => onboardStorage,
+      consumeOnboardCarEnergy: (_, drawn) => onboardStorage -= drawn);
+
+    Assert.That(dispatchedWithStorage, Is.True, storageErr);
+    Assert.That(stationEnergy, Is.EqualTo(500f).Within(0.01f));
+    Assert.That(onboardStorage, Is.LessThan(120f));
+  }
+
+  [Test]
+  public void RegisterOrUpdateCar_DeduplicatesByZdoIdAndPreservesStationLink()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("st-1", "Dock 1", Vector3.zero, 0f), out _);
+
+    Assert.That(sim.TryFindCarByZdo(0L, 0u, out _), Is.False);
+    Assert.That(sim.TryFindCarByZdo(100L, 5u, out _), Is.False);
+
+    var first = new RailCarState
+    {
+      CarId = "railcar_guid_1",
+      Name = "Car One",
+      CurrentStationId = "st-1",
+      ZdoUserId = 100L,
+      ZdoId = 5u,
+      Status = RailCarStatus.Docked
+    };
+    Assert.That(sim.RegisterOrUpdateCar(first), Is.True);
+    Assert.That(sim.TryFindCarByZdo(100L, 5u, out var found), Is.True);
+    Assert.That(found!.CarId, Is.EqualTo("railcar_guid_1"));
+
+    // Re-registering the same physical ZDO under deterministic CarId with empty CurrentStationId
+    // should deduplicate the old entry and preserve the station binding.
+    var replacement = new RailCarState
+    {
+      CarId = "railcar_100_5",
+      Name = "Car One",
+      CurrentStationId = string.Empty,
+      ZdoUserId = 100L,
+      ZdoId = 5u,
+      Status = RailCarStatus.Docked
+    };
+    Assert.That(sim.RegisterOrUpdateCar(replacement), Is.True);
+    Assert.That(sim.Cars.Count, Is.EqualTo(1));
+    Assert.That(sim.TryGetCar("railcar_guid_1", out _), Is.False);
+    Assert.That(sim.TryGetCar("railcar_100_5", out var merged), Is.True);
+    Assert.That(merged!.CurrentStationId, Is.EqualTo("st-1"));
+
+    // Re-registering same CarId with zero ZDO IDs preserves existing ZDO IDs and station
+    var partial = new RailCarState
+    {
+      CarId = "railcar_100_5",
+      Name = "Car One",
+      CurrentStationId = string.Empty,
+      ZdoUserId = 0L,
+      ZdoId = 0u,
+      Status = RailCarStatus.Docked
+    };
+    Assert.That(sim.RegisterOrUpdateCar(partial), Is.True);
+    Assert.That(sim.Cars["railcar_100_5"].ZdoUserId, Is.EqualTo(100L));
+    Assert.That(sim.Cars["railcar_100_5"].ZdoId, Is.EqualTo(5u));
+    Assert.That(sim.Cars["railcar_100_5"].CurrentStationId, Is.EqualTo("st-1"));
+  }
+
+  [Test]
+  public void UpdateCarBounds_UpdatesSanitizedHullBoundsAndRejectsInvalidInputs()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.RegisterOrUpdateCar(new RailCarState { CarId = "c1", Name = "Car 1" });
+
+    Assert.That(sim.UpdateCarBounds("missing", 4f, 4f, 8f, 0f, Vector3.zero, Vector3.forward, Vector3.back), Is.False);
+    Assert.That(sim.UpdateCarBounds("c1", float.NaN, 4f, 8f, 0f, Vector3.zero, Vector3.forward, Vector3.back), Is.False);
+
+    var updated = sim.UpdateCarBounds(
+      "c1",
+      width: 6f,
+      height: 5.5f,
+      length: 12f,
+      minY: -1.5f,
+      hullReference: new Vector3(0f, 1f, 0f),
+      hullFront: new Vector3(0f, 1f, 6f),
+      hullRear: new Vector3(0f, 1f, -6f));
+    Assert.That(updated, Is.True);
+
+    var car = sim.Cars["c1"];
+    Assert.That(car.CarBoundsWidth, Is.EqualTo(6f));
+    Assert.That(car.CarBoundsHeight, Is.EqualTo(5.5f));
+    Assert.That(car.CarBoundsLength, Is.EqualTo(12f));
+    Assert.That(car.CarBoundsMinY, Is.EqualTo(-1.5f));
+    Assert.That(car.HullLocalFrontPoint, Is.EqualTo(new Vector3(0f, 1f, 6f)));
+  }
+
+  [Test]
+  public void GetConnectedCarsForStation_IncludesUndirectedOneWayNetworkAndExcludesUnlinked()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("s1", "S1", Vector3.zero, 0f), out _);
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("s2", "S2", new Vector3(100f, 0f, 0f), 0f), out _);
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("s_other", "Other", new Vector3(500f, 0f, 0f), 0f), out _);
+
+    // One-way line s1 -> s2
+    Assert.That(sim.Graph.AddOrUpdateLine(
+      "l12", "s1", "s2",
+      new List<Vector3> { new(33f, 0f, 0f), new(66f, 0f, 0f) },
+      out _, out _,
+      directionMode: RailLineDirectionMode.OneWay), Is.True);
+
+    sim.RegisterOrUpdateCar(new RailCarState { CarId = "c_s1", CurrentStationId = "s1", Status = RailCarStatus.Docked });
+    sim.RegisterOrUpdateCar(new RailCarState { CarId = "c_s2", CurrentStationId = "s2", Status = RailCarStatus.Docked });
+    sim.RegisterOrUpdateCar(new RailCarState { CarId = "c_unlinked", CurrentStationId = string.Empty, Status = RailCarStatus.Docked });
+    sim.RegisterOrUpdateCar(new RailCarState { CarId = "c_other", CurrentStationId = "s_other", Status = RailCarStatus.Docked });
+
+    // Even from downstream s2, undirected connected network includes c_s1 and c_s2, but excludes c_unlinked and c_other.
+    var connectedAtS2 = sim.GetConnectedCarsForStation("s2");
+    Assert.That(connectedAtS2.Count, Is.EqualTo(2));
+    Assert.That(connectedAtS2.Exists(c => c.CarId == "c_s1"), Is.True);
+    Assert.That(connectedAtS2.Exists(c => c.CarId == "c_s2"), Is.True);
+    Assert.That(connectedAtS2.Exists(c => c.CarId == "c_unlinked"), Is.False);
+    Assert.That(connectedAtS2.Exists(c => c.CarId == "c_other"), Is.False);
   }
 }

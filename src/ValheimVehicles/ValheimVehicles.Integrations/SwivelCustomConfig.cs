@@ -97,7 +97,8 @@ namespace ValheimVehicles.SharedScripts
           config.Mode = (SwivelMode)zdo.GetInt(Key_Mode, (int)config.Mode);
           break;
         case Key_LerpSpeed:
-          config.InterpolationSpeed = zdo.GetFloat(Key_LerpSpeed, config.InterpolationSpeed);
+          config.InterpolationSpeed = SwivelInterpolationCore.Normalize(
+            zdo.GetFloat(Key_LerpSpeed, config.InterpolationSpeed));
           break;
         case Key_TrackMin:
           config.MinTrackingRange = zdo.GetFloat(Key_TrackMin, config.MinTrackingRange);
@@ -215,7 +216,8 @@ namespace ValheimVehicles.SharedScripts
       var newConfig = new SwivelCustomConfig
       {
         Mode = (SwivelMode)zdo.GetInt(Key_Mode, (int)configFromComponent.Mode),
-        InterpolationSpeed = zdo.GetFloat(Key_LerpSpeed, Mathf.Clamp(configFromComponent.InterpolationSpeed, 1f, 100f)),
+        InterpolationSpeed = SwivelInterpolationCore.Normalize(
+          zdo.GetFloat(Key_LerpSpeed, SwivelInterpolationCore.Normalize(configFromComponent.InterpolationSpeed))),
         MinTrackingRange = zdo.GetFloat(Key_TrackMin, configFromComponent.MinTrackingRange),
         MaxTrackingRange = zdo.GetFloat(Key_TrackMax, configFromComponent.MaxTrackingRange),
         HingeAxes = (HingeAxis)zdo.GetInt(Key_HingeAxes, (int)configFromComponent.HingeAxes),

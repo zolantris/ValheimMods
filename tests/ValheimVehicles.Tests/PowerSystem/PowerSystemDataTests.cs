@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.PowerSystem;
@@ -10,6 +12,9 @@ namespace ValheimVehicles.Tests.PowerSystem;
 [TestFixture]
 public class PowerSystemDataTests
 {
+  private static readonly FieldInfo ZdoPrefabField =
+    typeof(ZDO).GetField("m_prefab", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!;
+
   private class TestComputeData : PowerSystemComputeData
   {
     public bool HasDirtyField(string key) => _dirtyFields.Contains(key);
@@ -446,6 +451,47 @@ public class PowerSystemDataTests
     Assert.That(PowerConsumerData.GetPowerIntensityFromPrefab((int)PowerIntensityLevel.High), Is.EqualTo(PowerIntensityLevel.High));
   }
 
+  [Test]
+  public void ConsumerData_MaxTransferRatePerSecond_ClampsHighDemandAndSanitizesDeltaTime()
+  {
+    var consumer = new PowerConsumerData
+    {
+      IsDemanding = true
+    };
+    Assert.That(consumer.MaxTransferRatePerSecond, Is.EqualTo(PowerConsumerData.DefaultMaxTransferRatePerSecond));
+
+    // Configure an intentionally huge wattage (25 base -> 100 at High)
+    consumer.UpdatePowerConsumptionValues(25f);
+    consumer.SetPowerIntensity(PowerIntensityLevel.High);
+
+    // Clamped to default MaxTransferRatePerSecond (5 Eitr/sec)
+    Assert.That(consumer.GetRequestedEnergy(1f), Is.EqualTo(PowerConsumerData.DefaultMaxTransferRatePerSecond).Within(0.001f));
+    Assert.That(consumer.GetRequestedEnergy(2f), Is.EqualTo(PowerConsumerData.DefaultMaxTransferRatePerSecond * 2f).Within(0.001f));
+
+    // Custom transfer rate limit overrides cap
+    consumer.MaxTransferRatePerSecond = 2f;
+    Assert.That(consumer.GetRequestedEnergy(1f), Is.EqualTo(2f).Within(0.001f));
+
+    // Non-positive or non-finite deltaTime never draws power
+    Assert.That(consumer.GetRequestedEnergy(0f), Is.EqualTo(0f));
+    Assert.That(consumer.GetRequestedEnergy(-1f), Is.EqualTo(0f));
+    Assert.That(consumer.GetRequestedEnergy(float.NaN), Is.EqualTo(0f));
+    Assert.That(consumer.GetRequestedEnergy(float.PositiveInfinity), Is.EqualTo(0f));
+
+    // Non-positive watts returns 0
+    consumer.UpdatePowerConsumptionValues(-5f);
+    Assert.That(consumer.GetRequestedEnergy(1f), Is.EqualTo(0f));
+
+    // Simulator respects consumer transfer rate limit so a single consumer cannot drain all storage
+    consumer.UpdatePowerConsumptionValues(50f);
+    consumer.MaxTransferRatePerSecond = 3f;
+    var supply = 100f;
+    var demand = consumer.GetRequestedEnergy(1f);
+    var used = PowerSystemSimulator.RunConsumerUpdate(consumer, 1f, ref supply, ref demand);
+    Assert.That(used, Is.EqualTo(3f).Within(0.001f));
+    Assert.That(supply, Is.EqualTo(97f).Within(0.001f));
+  }
+
   #endregion
 
   #region PowerConduitPlateZoneAndDrain
@@ -503,6 +549,84 @@ public class PowerSystemDataTests
   }
 
   [Test]
+  public void ConduitData_PlayerSnapshotMerge_PreservesOtherClients()
+  {
+    var conduit = new PowerConduitData { Mode = PowerConduitMode.Drain };
+    conduit.AddOrUpdate(1001L, 50f, 100f);
+
+    conduit.ClearData();
+    conduit.AddOrUpdate(1002L, 80f, 100f);
+
+    Assert.That(conduit.PlayerPeerToData.Count, Is.EqualTo(2));
+    Assert.That(conduit.PlayerPeerToData[1001L].Eitr, Is.EqualTo(50f));
+    Assert.That(conduit.PlayerPeerToData[1002L].Eitr, Is.EqualTo(80f));
+  }
+
+  [Test]
+  public void ConduitData_SnapshotMaintenance_UpdatesAndRemovesPlayers()
+  {
+    var conduit = new PowerConduitData { Mode = PowerConduitMode.Drain };
+    conduit.AddOrUpdate(42L, 20f, 100f);
+    conduit.AddOrUpdate(42L, 40f, 100f);
+    conduit.RemovePlayer(42L);
+    conduit.RemovePlayer(999L);
+
+    Assert.That(conduit.PlayerPeerToData, Is.Empty);
+    Assert.That(conduit.HasPlayersWithEitr, Is.False);
+  }
+
+  [Test]
+  public void ConduitData_LegacySimulationAndAverageHelpers_UseCurrentPlayerState()
+  {
+    var conduit = new PowerConduitData { Mode = PowerConduitMode.Drain };
+    conduit.PlayerPeerToData[1L] = new PowerConduitData.PlayerEitrData(1L, 50f, 100f, conduit);
+    conduit.PlayerPeerToData[2L] = new PowerConduitData.PlayerEitrData(2L, 0f, 100f, conduit);
+
+    Assert.That(
+      PowerConduitData.GetAverageEitr(conduit.PlayerPeerToData.Values.ToList(), conduit.PlayerPeerToData),
+      Is.EqualTo(50f));
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(2L), Is.False);
+    Assert.That(conduit.HasPlayersWithEitr, Is.True);
+    Assert.That(conduit.DrainSimulate(1f), Is.EqualTo(0f));
+    Assert.That(conduit.ChargeSimulate(1f), Is.EqualTo(0f));
+  }
+
+  [Test]
+  public void PowerDataBridges_ConstructLoadAndSaveWithZdo()
+  {
+    var storageZdo = (ZDO)RuntimeHelpers.GetUninitializedObject(typeof(ZDO));
+    storageZdo.m_uid = new ZDOID(7001L, 1u);
+    ZdoPrefabField.SetValue(storageZdo, PrefabNameHashes.Mechanism_Power_Storage_Eitr);
+
+    var conduitZdo = (ZDO)RuntimeHelpers.GetUninitializedObject(typeof(ZDO));
+    conduitZdo.m_uid = new ZDOID(7001L, 2u);
+    ZdoPrefabField.SetValue(conduitZdo, PrefabNameHashes.Mechanism_Power_Conduit_Charge_Plate);
+
+    try
+    {
+      var storage = new PowerStorageData(storageZdo);
+      storage.Load();
+      storage.SetEnergy(50f);
+      storage.Save();
+
+      var conduit = new PowerConduitData(conduitZdo);
+      conduit.Load();
+      conduit.AddOrUpdate(42L, 20f, 100f);
+      var bridgePlayer = new PowerConduitData.PlayerEitrDataBridge(42L, 20f, 100f, conduit);
+      conduit.Save();
+
+      Assert.That(storage.Energy, Is.EqualTo(50f));
+      Assert.That(conduit.PlayerPeerToData.ContainsKey(42L), Is.True);
+      Assert.That(bridgePlayer.PlayerId, Is.EqualTo(42L));
+    }
+    finally
+    {
+      ZDOExtraData.Release(storageZdo, storageZdo.m_uid);
+      ZDOExtraData.Release(conduitZdo, conduitZdo.m_uid);
+    }
+  }
+
+  [Test]
   public void ConduitData_TryRemoveEitrFromPlayers_DeductsEitrAndInvokesCallbackWithPeerId()
   {
     var conduit = new PowerConduitData { Mode = PowerConduitMode.Drain };
@@ -525,6 +649,168 @@ public class PowerSystemDataTests
     Assert.That(callbackPeerId, Is.EqualTo(4242L));
     Assert.That(callbackAmount, Is.EqualTo(10f).Within(0.001f));
     Assert.That(playerData.Eitr, Is.EqualTo(40f).Within(0.001f));
+  }
+
+  [Test]
+  public void ConduitData_CanAcceptPeerReport_RejectsZeroAndMismatchedPeers()
+  {
+    Assert.That(PowerConduitData.CanAcceptPeerReport(0L, 0L), Is.False);
+    Assert.That(PowerConduitData.CanAcceptPeerReport(1001L, 0L), Is.False);
+    Assert.That(PowerConduitData.CanAcceptPeerReport(0L, 1001L), Is.True);
+    Assert.That(PowerConduitData.CanAcceptPeerReport(1001L, 1001L), Is.True);
+    Assert.That(PowerConduitData.CanAcceptPeerReport(1001L, 1002L), Is.False);
+  }
+
+  [Test]
+  public void ConduitData_TryApplyAndRemovePeerReport_PreventsRemoteClientFromZeroingOrEvictingOtherPlayer()
+  {
+    // Regression test: on dedicated servers, another client observing a remote player proxy
+    // saw 0/0 Eitr and overwrote or evicted the player standing on the plate.
+    var conduit = new PowerConduitData { Mode = PowerConduitMode.Drain };
+
+    Assert.That(conduit.TryApplyPeerReport(senderPeerId: 2002L, playerPeerId: 2002L, currentEitr: 80f, maxEitr: 100f), Is.True);
+    // Remote peer 1001 tries to overwrite peer 2002 with 0/0 Eitr or evict peer 2002.
+    Assert.That(conduit.TryApplyPeerReport(senderPeerId: 1001L, playerPeerId: 2002L, currentEitr: 0f, maxEitr: 0f), Is.False);
+    Assert.That(conduit.TryRemovePlayerFromPeer(senderPeerId: 1001L, playerPeerId: 2002L), Is.False);
+
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(2002L), Is.True);
+    Assert.That(conduit.PlayerPeerToData[2002L].Eitr, Is.EqualTo(80f));
+    Assert.That(conduit.PlayerPeerToData[2002L].EitrCapacity, Is.EqualTo(100f));
+
+    // Peer 1001 reports its own Eitr: both players coexist on the same plate.
+    Assert.That(conduit.TryApplyPeerReport(senderPeerId: 1001L, playerPeerId: 1001L, currentEitr: 60f, maxEitr: 100f), Is.True);
+    Assert.That(conduit.PlayerPeerToData.Count, Is.EqualTo(2));
+
+    // Peer 2002 exits on its own behalf: peer 1001 remains tracked.
+    Assert.That(conduit.TryRemovePlayerFromPeer(senderPeerId: 2002L, playerPeerId: 2002L), Is.True);
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(2002L), Is.False);
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(1001L), Is.True);
+  }
+
+  [Test]
+  public void LocalPlayerZoneTracker_TracksOnlyLocalPlayer_PreservesRemotePlayers()
+  {
+    var conduit = new PowerConduitData { Mode = PowerConduitMode.Drain };
+    // Another remote client already reported peer 2002 on this conduit.
+    conduit.AddOrUpdate(2002L, 75f, 100f);
+
+    var tracker = new PowerConduitLocalPlayerTracker();
+    Assert.That(tracker.HasTrackedLocalPlayer, Is.False);
+    Assert.That(tracker.Clear(conduit, out var initialClearedPeer), Is.False);
+    Assert.That(initialClearedPeer, Is.EqualTo(0L));
+
+    // Local player 1001 outside zone: no exit, no offer, remote peer untouched.
+    var outsideStep = tracker.Step(conduit, hasLiveLocalPlayer: true, localPlayerPeerId: 1001L, isLocalPlayerInsideZone: false, 50f, 100f);
+    Assert.That(outsideStep.ShouldSendExit, Is.False);
+    Assert.That(outsideStep.ShouldSendOffer, Is.False);
+    Assert.That(outsideStep.IsTrackedInsideZone, Is.False);
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(2002L), Is.True);
+
+    // Local player 1001 enters zone: sends initial offer, both players present.
+    var enterStep = tracker.Step(conduit, hasLiveLocalPlayer: true, localPlayerPeerId: 1001L, isLocalPlayerInsideZone: true, 50f, 100f);
+    Assert.That(enterStep.ShouldSendExit, Is.False);
+    Assert.That(enterStep.ShouldSendOffer, Is.True);
+    Assert.That(enterStep.IsTrackedInsideZone, Is.True);
+    Assert.That(tracker.TrackedPeerId, Is.EqualTo(1001L));
+    Assert.That(conduit.PlayerPeerToData.Count, Is.EqualTo(2));
+
+    // Local player 1001 stays in zone with updated Eitr: no duplicate entry offer.
+    var stayStep = tracker.Step(conduit, hasLiveLocalPlayer: true, localPlayerPeerId: 1001L, isLocalPlayerInsideZone: true, 40f, 100f);
+    Assert.That(stayStep.ShouldSendExit, Is.False);
+    Assert.That(stayStep.ShouldSendOffer, Is.False);
+    Assert.That(stayStep.IsTrackedInsideZone, Is.True);
+    Assert.That(conduit.PlayerPeerToData[1001L].Eitr, Is.EqualTo(40f));
+    Assert.That(conduit.PlayerPeerToData[2002L].Eitr, Is.EqualTo(75f));
+
+    // Local peer ID changes while inside zone: exits old peer and offers new peer.
+    var switchStep = tracker.Step(conduit, hasLiveLocalPlayer: true, localPlayerPeerId: 3003L, isLocalPlayerInsideZone: true, 90f, 100f);
+    Assert.That(switchStep.ShouldSendExit, Is.True);
+    Assert.That(switchStep.ExitedPeerId, Is.EqualTo(1001L));
+    Assert.That(switchStep.ShouldSendOffer, Is.True);
+    Assert.That(switchStep.IsTrackedInsideZone, Is.True);
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(1001L), Is.False);
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(3003L), Is.True);
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(2002L), Is.True);
+
+    // Local player exits zone: sends exit ONLY for local peer; remote peer 2002 stays intact.
+    var exitStep = tracker.Step(conduit, hasLiveLocalPlayer: true, localPlayerPeerId: 3003L, isLocalPlayerInsideZone: false, 90f, 100f);
+    Assert.That(exitStep.ShouldSendExit, Is.True);
+    Assert.That(exitStep.ExitedPeerId, Is.EqualTo(3003L));
+    Assert.That(exitStep.ShouldSendOffer, Is.False);
+    Assert.That(exitStep.IsTrackedInsideZone, Is.False);
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(3003L), Is.False);
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(2002L), Is.True);
+
+    // Re-enter then Clear() on OnDisable: removes ONLY local peer, never remote peer 2002.
+    tracker.Step(conduit, hasLiveLocalPlayer: true, localPlayerPeerId: 1001L, isLocalPlayerInsideZone: true, 50f, 100f);
+    Assert.That(tracker.Clear(conduit, out var disabledExitedPeer), Is.True);
+    Assert.That(disabledExitedPeer, Is.EqualTo(1001L));
+    Assert.That(tracker.HasTrackedLocalPlayer, Is.False);
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(1001L), Is.False);
+    Assert.That(conduit.PlayerPeerToData.ContainsKey(2002L), Is.True);
+  }
+
+  [Test]
+  public void ConduitData_DrainPlate_SupportsSimultaneousPlayersAndImmediatePlayerSwitching()
+  {
+    var conduit = new PowerConduitData { Mode = PowerConduitMode.Drain };
+    var drainedByPeer = new Dictionary<long, float>();
+
+    var player1 = new PowerConduitData.PlayerEitrData(1001L, 80f, 100f, conduit)
+    {
+      Request_UseEitr = (peerId, amount) => drainedByPeer[peerId] = drainedByPeer.GetValueOrDefault(peerId) + amount
+    };
+    var player2 = new PowerConduitData.PlayerEitrData(2002L, 80f, 100f, conduit)
+    {
+      Request_UseEitr = (peerId, amount) => drainedByPeer[peerId] = drainedByPeer.GetValueOrDefault(peerId) + amount
+    };
+
+    // Both players standing on the same drain plate simultaneously both charge storage.
+    conduit.PlayerPeerToData[1001L] = player1;
+    conduit.PlayerPeerToData[2002L] = player2;
+
+    var combinedEnergy = conduit.SimulateConduit(energyAvailableOrDrainable: 10f, deltaTime: 1f);
+    Assert.That(combinedEnergy, Is.EqualTo(2f * PowerConduitData.EnergyChargePerInterval).Within(0.001f));
+    Assert.That(drainedByPeer[1001L], Is.EqualTo(PowerConduitData.EitrRegenCostPerInterval).Within(0.001f));
+    Assert.That(drainedByPeer[2002L], Is.EqualTo(PowerConduitData.EitrRegenCostPerInterval).Within(0.001f));
+
+    // Player 1 steps off; Player 2 continues draining immediately on the very next tick.
+    conduit.RemovePlayer(1001L);
+    var soloEnergy = conduit.SimulateConduit(energyAvailableOrDrainable: 10f, deltaTime: 1f);
+    Assert.That(soloEnergy, Is.EqualTo(PowerConduitData.EnergyChargePerInterval).Within(0.001f));
+    Assert.That(drainedByPeer[2002L], Is.EqualTo(2f * PowerConduitData.EitrRegenCostPerInterval).Within(0.001f));
+  }
+
+  [Test]
+  public void ConduitData_ChargePlate_ChargesMultiplePlayersIncludingZeroEitrAndClampsToThreshold()
+  {
+    var conduit = new PowerConduitData { Mode = PowerConduitMode.Charge };
+    var addedByPeer = new Dictionary<long, float>();
+
+    // Player 1 is completely empty (0 Eitr), Player 2 is close to the 90% cap (86 / 100 -> 4 Eitr remaining).
+    var player1 = new PowerConduitData.PlayerEitrData(1001L, 0f, 100f, conduit)
+    {
+      Request_AddEitr = (peerId, amount) => addedByPeer[peerId] = addedByPeer.GetValueOrDefault(peerId) + amount
+    };
+    var player2 = new PowerConduitData.PlayerEitrData(2002L, 86f, 100f, conduit)
+    {
+      Request_AddEitr = (peerId, amount) => addedByPeer[peerId] = addedByPeer.GetValueOrDefault(peerId) + amount
+    };
+    conduit.PlayerPeerToData[1001L] = player1;
+    conduit.PlayerPeerToData[2002L] = player2;
+
+    var energyUsed = conduit.SimulateConduit(energyAvailableOrDrainable: 10f, deltaTime: 1f);
+
+    Assert.That(addedByPeer[1001L], Is.EqualTo(10f).Within(0.001f));
+    Assert.That(addedByPeer[2002L], Is.EqualTo(4f).Within(0.001f));
+    Assert.That(player1.Eitr, Is.EqualTo(10f).Within(0.001f));
+    Assert.That(player2.Eitr, Is.EqualTo(90f).Within(0.001f));
+    Assert.That(energyUsed, Is.EqualTo(1.4f).Within(0.001f));
+
+    // When both players are already at or above the 90% cap, no energy is consumed.
+    player1.Eitr = 95f;
+    Assert.That(conduit.AddEitrToPlayers(10f), Is.EqualTo(0f));
+    Assert.That(conduit.AddEitrToPlayers(0f), Is.EqualTo(0f));
   }
 
   #endregion

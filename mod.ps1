@@ -101,6 +101,28 @@ function Parse-CliArgs {
                 continue
             }
 
+            if ($paramName -in @("PeerCharacters", "Characters", "Admins")) {
+                $values = New-Object System.Collections.Generic.List[string]
+                $i++
+                while ($i -lt $RawArgs.Count -and
+                    -not (($RawArgs[$i] -is [string]) -and $RawArgs[$i] -match '^-')) {
+                    $rawValue = $RawArgs[$i]
+                    foreach ($value in @($rawValue)) {
+                        foreach ($part in ([string]$value).Split(',')) {
+                            if (-not [string]::IsNullOrWhiteSpace($part)) {
+                                $values.Add($part.Trim())
+                            }
+                        }
+                    }
+                    $i++
+                }
+                if ($values.Count -eq 0) {
+                    throw "Missing value for parameter '-$paramName'."
+                }
+                $named[$paramName] = ($values -join ',')
+                continue
+            }
+
             if (($i + 1) -ge $RawArgs.Count) {
                 throw "Missing value for parameter '-$paramName'."
             }
@@ -137,12 +159,26 @@ Commands:
   build        <mod>   Compile mod & build release archive(s) via ModSync (aliases: b, archive)
                        Options: -Bump <patch|minor|major>, -Version <ver>, -Channel <ch>,
                                 -BuildType <All|Nexus|Thunderstore>, -Target <modSyncTarget>,
-                                -Configuration <Release|Debug>, -Prod, -SkipCompile, -NoArchive, -DryRun
+                                -Configuration <Release|Debug>, -Prod, -SkipCompile, -NoArchive, -ShowBuildWarnings, -DryRun
   deploy       <mod>   Sync built mod files to client/server/vm via ModSync (aliases: d, sync)
-                       Options: -Scope <client|server|vm|all>, -Target <modSyncTarget>,
-                                -Configuration <Debug|Release>, -Release (-Prod), -DryRun (-WhatIf)
-  build-deploy <mod>   Compile mod & sync via ModSync (alias: bd)
-                       Options: accepts build + deploy options (e.g. -Bump, -Scope, -Configuration, -Prod)
+                       Options: -Scope <all|client|server|vm> (default: all), -Target <modSyncTarget>,
+                                -Configuration <Debug|Release>, -Release (-Prod), -DryRun (-WhatIf), help
+  build-deploy <mod>   Compile mod & sync everywhere via ModSync (alias: bd; run '.\mod.ps1 build-deploy help' for all options)
+                       Options: -Scope <all|client|server|vm> (default: all), -Target <targets>,
+                                -Configuration <Debug|Release> (default: Debug), -Release/-Prod, -Bump, -Version,
+                                -Channel, -SkipCompile, -ShowBuildWarnings, -DryRun,
+                                -Launch <singleplayer|clientServer|clientDedicated|multipeer> + launcher options
+  launch       <mode>  Launch singleplayer, client-server, client-dedicated, or multipeer Valheim processes
+                       Options: -Config <path>, -Profile <name>, -HostMode <lan|dedicated|external>, -Peers <n>,
+                                -SaveSource <path>, -Host <ip>, -Port <n>, -ServerSaveDir <path>,
+                                -World <name>, -ServerName <name>, -PeerCharacters <peer1,peer2,...>,
+                                -Peer1Character <name>, -Peer2Character <name>, -IncludeOriginal,
+                                -OriginalCharacter <name>, -AllowCreateWorld, -FollowLogs,
+                                -Admins <peer1,...>, -PlatformId <steamId>,
+                                -ReadyTimeoutSeconds 60, -PeerLaunchDelaySeconds 5,
+                                -DryRun, -NoLaunch, -Recreate
+                                Subcommands: .\mod.ps1 launch stop, .\mod.ps1 launch status, .\mod.ps1 launch logs,
+                                         .\mod.ps1 launch verify
   bump         <mod>   Bump or set mod version across build/*_version.props, .csproj, and Thunderstore manifests
                        Options: -Bump <patch|minor|major> (or positional patch|minor|major), -Version <ver>, -Channel <ch>
   release      <mod>   Update changelog, build ModSync archive(s), tag, & publish GitHub Release via gh CLI (aliases: r, publish)
@@ -176,8 +212,12 @@ Examples:
   .\mod.ps1 test -CoverageDetails -BaseRef origin/main
   .\mod.ps1 build ValheimRAFT
   .\mod.ps1 build ValheimRAFT -Bump patch
-  .\mod.ps1 deploy ValheimRAFT -Scope client
-  .\mod.ps1 build-deploy Eldritch.Valheim -Scope client
+  .\mod.ps1 deploy ValheimRAFT
+  .\mod.ps1 deploy ValheimRAFT -Scope server
+  .\mod.ps1 build-deploy ValheimRAFT
+  .\mod.ps1 build-deploy ValheimRAFT -Launch clientServer
+  .\mod.ps1 build-deploy help
+  .\mod.ps1 launch multipeer -HostMode dedicated -Peers 3 -Character Zol
   .\mod.ps1 bump ValheimRAFT patch
   .\mod.ps1 release ValheimRAFT --dry-run
   .\mod.ps1 thunderstore ValheimRAFT --dry-run
@@ -191,10 +231,102 @@ Examples:
 "@
 }
 
+function Show-DeployHelp {
+    Write-Host @"
+ValheimMods Deploy CLI
+
+Usage:
+  .\mod.ps1 deploy <mod|all> [options]    (aliases: d, sync)
+
+Defaults:
+  -Scope all          Deploys to every configured ModSync target (client, server, vm)
+  -Configuration Debug
+
+Options:
+  -Scope <all|client|server|vm>   Filter ModSync targets by scope (default: all)
+  -Target <name1,name2>           Explicit ModSync target name(s) (overrides -Scope)
+  -Configuration <Debug|Release>  Build configuration folder to sync (default: Debug)
+  -Release / -Prod / -Production  Shortcut for -Configuration Release
+  -DryRun / -WhatIf               Preview sync without copying files
+
+Examples:
+  .\mod.ps1 deploy ValheimRAFT
+  .\mod.ps1 deploy ValheimRAFT -Scope client
+  .\mod.ps1 deploy ValheimRAFT -Scope server
+  .\mod.ps1 deploy ValheimRAFT -Target localClient,server
+  .\mod.ps1 deploy ValheimRAFT -DryRun
+"@
+}
+
+function Show-BuildDeployHelp {
+    Write-Host @"
+ValheimMods Build & Deploy CLI
+
+Usage:
+  .\mod.ps1 build-deploy <mod|all> [options]    (alias: bd)
+
+Defaults:
+  -Scope all            Deploys to all ModSync targets (client, server, vm)
+  -Configuration Debug  Compiles & deploys Debug unless -Release/-Prod/-Configuration is passed
+
+Build Options:
+  -Configuration <Debug|Release>  Build configuration (default: Debug)
+  -Release / -Prod / -Production  Build & deploy Release
+  -Bump <patch|minor|major>       Bump mod version before building
+  -Version <ver>                  Set explicit mod version
+  -Channel <ch>                   Version channel (e.g. beta)
+  -SkipCompile                    Skip dotnet build and deploy existing binaries
+  -ShowBuildWarnings              Show MSBuild compiler warnings
+  -DryRun / -WhatIf               Preview build & sync without writing files
+
+Deploy Options:
+  -Scope <all|client|server|vm>   Filter ModSync sync targets (default: all)
+  -Target <name1,name2>           Explicit ModSync target(s), e.g. localClient,server
+
+Launch Options (optional — also builds/deploys DirectWorld and starts Valheim):
+  -Launch <singleplayer|clientServer|clientDedicated|multipeer>
+  -HostMode <lan|dedicated|external>
+  -Profile <name>                 r2modman profile name
+  -World <name>                   World name
+  -Character <name>               Character name
+  -Peers <n>                      Number of peers (multipeer)
+  -PeerCharacters <c1,c2,...>     Peer character list
+  -Host <ip> / -Port <n>          Server address and port
+  -ServerName <name> / -Password <pw>
+  -Config <path>                  Path to .valheim-launcher.json
+  -FollowLogs / -NoLaunch / -Recreate / -IncludeOriginal / -AllowCreateWorld
+
+Examples:
+  .\mod.ps1 build-deploy ValheimRAFT
+  .\mod.ps1 build-deploy ValheimRAFT -Launch clientServer
+  .\mod.ps1 build-deploy ValheimRAFT -Scope server
+  .\mod.ps1 build-deploy ValheimRAFT -Target localClient,server -Release
+  .\mod.ps1 build-deploy ValheimRAFT -DryRun
+"@
+}
+
+function Test-IsHelpRequest {
+    param([object[]]$RawArgs)
+    if (-not $RawArgs -or $RawArgs.Count -eq 0) { return $false }
+    foreach ($arg in $RawArgs) {
+        if ($arg -is [string] -and $arg.ToLowerInvariant() -in @("help", "-help", "--help", "-h", "-?")) {
+            return $true
+        }
+    }
+    return $false
+}
+
 $cmd = if ($Command) { $Command.ToLowerInvariant() } else { "help" }
 
 switch ($cmd) {
     { $_ -in @("help", "-help", "--help", "-h", "-?") } {
+        if ($RemainingArgs -and $RemainingArgs.Count -gt 0) {
+            $topic = [string]$RemainingArgs[0]
+            switch ($topic.ToLowerInvariant()) {
+                { $_ -in @("build-deploy", "bd") } { Show-BuildDeployHelp; return }
+                { $_ -in @("deploy", "d", "sync") } { Show-DeployHelp; return }
+            }
+        }
         Show-Help
         return
     }
@@ -233,7 +365,7 @@ switch ($cmd) {
 
     { $_ -in @("build", "b", "archive") } {
         $parsed = Parse-CliArgs -RawArgs $RemainingArgs -SwitchNames @(
-            "Prod", "Production", "SkipCompile", "NoArchive", "DryRun", "Verbose", "Debug"
+            "Prod", "Production", "SkipCompile", "NoArchive", "ShowBuildWarnings", "DryRun", "Verbose", "Debug"
         )
         $targets = Resolve-ModTargets -Named $parsed.Named -Positional $parsed.Positional -ExampleCommand "build ValheimRAFT"
         foreach ($modFolder in $targets) {
@@ -246,10 +378,25 @@ switch ($cmd) {
     }
 
     { $_ -in @("deploy", "d", "sync") } {
+        if (Test-IsHelpRequest -RawArgs $RemainingArgs) {
+            Show-DeployHelp
+            return
+        }
         $parsed = Parse-CliArgs -RawArgs $RemainingArgs -SwitchNames @(
             "Release", "Prod", "Production", "DryRun", "WhatIf", "Verbose", "Debug"
         )
         $targets = Resolve-ModTargets -Named $parsed.Named -Positional $parsed.Positional -ExampleCommand "deploy ValheimRAFT"
+        $scope = if ($parsed.Named.ContainsKey("Scope")) { [string]$parsed.Named["Scope"] } else { "all" }
+        $explicitTarget = if ($parsed.Named.ContainsKey("Target")) { [string]$parsed.Named["Target"] } else { "" }
+        $deploysServer = if (-not [string]::IsNullOrWhiteSpace($explicitTarget)) {
+            $explicitTarget -match '(?i)\bserver'
+        } else {
+            $scope -ieq "server" -or $scope -ieq "all"
+        }
+        if ($deploysServer -and -not $parsed.Named.ContainsKey("DryRun") -and -not $parsed.Named.ContainsKey("WhatIf")) {
+            & node (Join-Path $scriptsDir "valheim-launcher.ts") "stop"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
         foreach ($modFolder in $targets) {
             $params = @{}
             foreach ($k in $parsed.Named.Keys) { $params[$k] = $parsed.Named[$k] }
@@ -260,14 +407,43 @@ switch ($cmd) {
     }
 
     { $_ -in @("build-deploy", "bd") } {
+        if (Test-IsHelpRequest -RawArgs $RemainingArgs) {
+            Show-BuildDeployHelp
+            return
+        }
         $parsed = Parse-CliArgs -RawArgs $RemainingArgs -SwitchNames @(
-            "Release", "Prod", "Production", "SkipCompile", "DryRun", "WhatIf", "Verbose", "Debug"
+            "Release", "Prod", "Production", "SkipCompile", "ShowBuildWarnings", "DryRun", "WhatIf", "Verbose", "Debug",
+            "NoLaunch", "Recreate"
         )
         $all = $parsed.Named
         $targets = Resolve-ModTargets -Named $all -Positional $parsed.Positional -ExampleCommand "build-deploy ValheimRAFT"
 
-        $buildKeys = @("Version", "Channel", "Bump", "Configuration", "Prod", "Production", "SkipCompile", "DryRun")
+        $buildKeys = @("Version", "Channel", "Bump", "Configuration", "Prod", "Production", "SkipCompile", "ShowBuildWarnings", "DryRun")
         $deployKeys = @("Scope", "Target", "Configuration", "Release", "Prod", "Production", "DryRun", "WhatIf")
+        $launchKeys = @(
+            "Launch", "HostMode", "Peers", "Profile", "ProfileRoot", "GamePath", "ServerPath",
+            "SaveSource", "ServerSaveDir", "Host", "Port", "World", "Character",
+            "OriginalCharacter", "Characters", "PeerCharacters", "Password",
+            "TimeoutSeconds", "ServerName", "Config", "IncludeOriginal", "AllowCreateWorld", "FollowLogs", "NoLaunch",
+            "Admins", "PlatformId", "ReadyTimeoutSeconds",
+            "PeerLaunchDelaySeconds",
+            "Recreate", "DryRun"
+        )
+
+        $launchMode = if ($all.ContainsKey("Launch")) { [string]$all["Launch"] } else { $null }
+        $scope = if ($all.ContainsKey("Scope")) { [string]$all["Scope"] } else { "all" }
+        $explicitTarget = if ($all.ContainsKey("Target")) { [string]$all["Target"] } else { "" }
+        $deploysServer = if (-not [string]::IsNullOrWhiteSpace($explicitTarget)) {
+            $explicitTarget -match '(?i)\bserver'
+        } else {
+            $scope -ieq "server" -or $scope -ieq "all"
+        }
+        $mustStopServer = $launchMode -or $deploysServer
+        if ($mustStopServer -and -not $all.ContainsKey("DryRun") -and -not $all.ContainsKey("WhatIf")) {
+            $stopArgs = @("stop")
+            & node (Join-Path $scriptsDir "valheim-launcher.ts") @stopArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
 
         foreach ($modFolder in $targets) {
             $buildParams = @{ ModFolder = $modFolder; NoArchive = $true }
@@ -283,7 +459,11 @@ switch ($cmd) {
                 if ($k -ieq "ModFolder") { continue }
                 $matchedBuild = @($buildKeys | Where-Object { $_ -ieq $k })
                 $matchedDeploy = @($deployKeys | Where-Object { $_ -ieq $k })
-                if ($matchedBuild.Count -eq 0 -and $matchedDeploy.Count -eq 0) {
+                $matchedLaunch = @($launchKeys | Where-Object { $_ -ieq $k })
+                if ($matchedLaunch.Count -eq 0 -and $k -match '^Peer\d+Character$') {
+                    $matchedLaunch = @($k)
+                }
+                if ($matchedBuild.Count -eq 0 -and $matchedDeploy.Count -eq 0 -and $matchedLaunch.Count -eq 0) {
                     throw "Unknown option '-$k' for 'build-deploy'."
                 }
                 if ($matchedBuild.Count -gt 0) { $buildParams[$matchedBuild[0]] = $all[$k] }
@@ -293,6 +473,80 @@ switch ($cmd) {
             & (Join-Path $scriptsDir "build-mod.ps1") @buildParams
             & (Join-Path $scriptsDir "deploy-mod.ps1") @deployParams
         }
+        if ($launchMode) {
+            $directWorldBuildParams = @{
+                ModFolder = "DirectWorld"
+                NoArchive = $true
+            }
+            $directWorldDeployParams = @{ ModFolder = "DirectWorld" }
+            foreach ($k in @($all.Keys)) {
+                $matchedBuild = @($buildKeys | Where-Object { $_ -ieq $k })
+                $matchedDeploy = @($deployKeys | Where-Object { $_ -ieq $k })
+                if ($matchedBuild.Count -gt 0) {
+                    $directWorldBuildParams[$matchedBuild[0]] = $all[$k]
+                }
+                if ($matchedDeploy.Count -gt 0) {
+                    $directWorldDeployParams[$matchedDeploy[0]] = $all[$k]
+                }
+            }
+            if (-not $all.ContainsKey("Configuration") -and
+                -not $all.ContainsKey("Release") -and
+                -not $all.ContainsKey("Prod") -and
+                -not $all.ContainsKey("Production")) {
+                $directWorldBuildParams["Configuration"] = "Debug"
+                $directWorldDeployParams["Configuration"] = "Debug"
+            }
+            & (Join-Path $scriptsDir "build-mod.ps1") @directWorldBuildParams
+            & (Join-Path $scriptsDir "deploy-mod.ps1") @directWorldDeployParams
+            if ($launchMode -ieq "multipeer") {
+                $multiPeerBuildParams = $directWorldBuildParams.Clone()
+                $multiPeerBuildParams["ModFolder"] = "MultiPeer"
+                $multiPeerDeployParams = $directWorldDeployParams.Clone()
+                $multiPeerDeployParams["ModFolder"] = "MultiPeer"
+                & (Join-Path $scriptsDir "build-mod.ps1") @multiPeerBuildParams
+                & (Join-Path $scriptsDir "deploy-mod.ps1") @multiPeerDeployParams
+            }
+        }
+        if ($launchMode) {
+            $launcherArgs = @("launch", $launchMode)
+            foreach ($k in $all.Keys) {
+                if ($k -ieq "Launch") { continue }
+                $matchedLaunch = @($launchKeys | Where-Object { $_ -ieq $k })
+                if ($matchedLaunch.Count -eq 0 -and $k -match '^Peer\d+Character$') {
+                    $matchedLaunch = @($k)
+                }
+                if ($matchedLaunch.Count -eq 0) { continue }
+                if ($all[$k] -eq $true) {
+                    $launcherArgs += "-$($matchedLaunch[0])"
+                } else {
+                    $launcherArgs += @("-$($matchedLaunch[0])", [string]$all[$k])
+                }
+            }
+            & node (Join-Path $scriptsDir "valheim-launcher.ts") @launcherArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        return
+    }
+
+    { $_ -in @("launch", "run") } {
+        $launcherArgs = @(
+            foreach ($arg in $RemainingArgs) {
+                if ($arg -is [System.Array] -and $arg -isnot [string]) {
+                    foreach ($nestedArg in $arg) {
+                        if ($null -ne $nestedArg) { [string]$nestedArg }
+                    }
+                } elseif ($null -ne $arg) {
+                    [string]$arg
+                }
+            }
+        )
+        if ($launcherArgs.Count -eq 0) {
+            $launcherArgs = @("launch", "normal")
+        } elseif ($launcherArgs[0] -notin @("launch", "stop", "status", "logs", "verify")) {
+            $launcherArgs = @("launch") + $launcherArgs
+        }
+        & node (Join-Path $scriptsDir "valheim-launcher.ts") @launcherArgs
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         return
     }
 

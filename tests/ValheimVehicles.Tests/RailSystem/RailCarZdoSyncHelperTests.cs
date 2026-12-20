@@ -140,21 +140,26 @@ public class RailCarZdoSyncHelperTests
   }
 
   [Test]
-  public void TrySyncCarFromZdo_SkipsNullSimulationAndOrphanedZeroPieceCars()
+  public void TrySyncCarFromZdo_RegistersZeroPieceCarsAndSkipsNullSimulation()
   {
     var sim = CreateTwoStationNetwork(out _, out _);
 
     var zeroPiece = new RailCarZdoSnapshot
     {
-      CarId = "orphan_car",
+      CarId = "empty_car",
       PieceCount = 0,
       ZdoUserId = 1,
       ZdoId = 2
     };
 
     Assert.That(RailCarZdoSyncHelper.TrySyncCarFromZdo(null, in zeroPiece, 12f, 200f, 500f, 50f), Is.False);
-    Assert.That(RailCarZdoSyncHelper.TrySyncCarFromZdo(sim, in zeroPiece, 12f, 200f, 500f, 50f), Is.False);
-    Assert.That(sim.Cars.Count, Is.EqualTo(0));
+    Assert.That(RailCarZdoSyncHelper.TrySyncCarFromZdo(sim, in zeroPiece, 12f, 200f, 500f, 50f), Is.True);
+    Assert.Multiple(() =>
+    {
+      Assert.That(sim.Cars.Count, Is.EqualTo(1));
+      Assert.That(sim.Cars["empty_car"].ZdoUserId, Is.EqualTo(1));
+      Assert.That(sim.Cars["empty_car"].ZdoId, Is.EqualTo(2));
+    });
   }
 
   [Test]
@@ -184,7 +189,7 @@ public class RailCarZdoSyncHelperTests
     Assert.That(sim.Cars["car_picker"].Name, Is.EqualTo("Picked_car_picker"));
     Assert.That(sim.Cars["car_picker"].Speed, Is.EqualTo(12f));
     Assert.That(sim.Cars["car_picker"].LocalWoodCapacity, Is.EqualTo(200f));
-    Assert.That(sim.Cars["car_picker"].OnboardEitrCapacity, Is.EqualTo(500f));
+    Assert.That(sim.Cars["car_picker"].OnboardEitrCapacity, Is.EqualTo(RailCarState.DefaultOnboardEitrCapacity));
 
     // Fallback when no name picker is supplied
     var snapshot2 = new RailCarZdoSnapshot
@@ -230,6 +235,12 @@ public class RailCarZdoSyncHelperTests
     // Second sync with nothing new to update returns false
     var changedAgain = RailCarZdoSyncHelper.TrySyncCarFromZdo(sim, in snapshot, 12f, 200f, 500f, 50f);
     Assert.That(changedAgain, Is.False);
+
+    // Updating configured OnboardEitrCapacity propagates to existing cars (e.g. migrating 500 -> 50)
+    var updatedCap = RailCarZdoSyncHelper.TrySyncCarFromZdo(sim, in snapshot, 12f, 200f, 50f, 50f);
+    Assert.That(updatedCap, Is.True);
+    Assert.That(sim.Cars["existing_car"].OnboardEitrCapacity, Is.EqualTo(50f));
+    Assert.That(RailCarZdoSyncHelper.TrySyncCarFromZdo(sim, in snapshot, 12f, 200f, 50f, 50f), Is.False);
   }
 
   [Test]

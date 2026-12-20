@@ -5,6 +5,7 @@ using BepInEx.Configuration;
 using BepInEx.Logging;
 using NUnit.Framework;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Prefabs.Registry;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Enums;
 using ValheimVehicles.SharedScripts.Logistics;
@@ -72,6 +73,28 @@ public class PrefabRecipeConfigTests
       Assert.That(PrefabRecipeConfig.GetRequirements(prefab).Length, Is.GreaterThan(0),
         $"Expected non-empty requirements for {prefab}");
     }
+  }
+
+  [Test]
+  public void RailVehicleFrame_DefaultRequirementsAreRecoverable()
+  {
+    var requirements = PrefabRecipeConfig.GetRequirements(PrefabNames.RailVehicle);
+
+    Assert.That(requirements, Has.Length.EqualTo(2));
+    foreach (var requirement in requirements)
+    {
+      Assert.That(requirement.Recover, Is.True,
+        $"Expected {requirement.Item} to be recoverable for rail vehicle frame");
+    }
+  }
+
+  [Test]
+  public void VehiclePrefabs_VehicleRequirementApis_AreAccessible()
+  {
+    Assert.That(VehiclePrefabs.GetWaterVehicleRequirements(), Is.Not.Empty);
+    Assert.That(VehiclePrefabs.GetLandVehicleRequirements(), Is.Not.Empty);
+    Assert.That(VehiclePrefabs.GetRailVehicleRequirements(), Is.Not.Empty);
+    Assert.That(VehiclePrefabs.IsRailPieceEnabled(), Is.True);
   }
 
   [Test]
@@ -243,6 +266,52 @@ public class PrefabRecipeConfigTests
 
     var unknownHull = PrefabRecipeConfig.GetHullMaterialRecipeConfig("nonexistent_hull_variant", 4);
     Assert.That(unknownHull, Is.Empty);
+  }
+
+  [Test]
+  public void HullRecipeConfigChanges_FireOnHullRecipeConfigChanged()
+  {
+    var fired = 0;
+    Action handler = () => fired++;
+    PrefabRecipeConfig.OnHullRecipeConfigChanged += handler;
+    try
+    {
+      PrefabRecipeConfig.HullMaterialWoodRatio.Value = 3f;
+      PrefabRecipeConfig.HullMaterialIronRatio.Value = 0.5f;
+      PrefabRecipeConfig.HullMaterialBronzeRatio.Value = 0.5f;
+      PrefabRecipeConfig.HullMaterialNailsRatio.Value = 2f;
+      PrefabRecipeConfig.HullMaterialYggdrasilWoodRatio.Value = 2f;
+      PrefabRecipeConfig.RecipeRequirementConfigs[PrefabRecipeConfig.GetHullMaterialRecipe(HullMaterial.Wood)].Value = "Wood,4,true";
+
+      Assert.That(fired, Is.EqualTo(6));
+    }
+    finally
+    {
+      PrefabRecipeConfig.OnHullRecipeConfigChanged -= handler;
+    }
+  }
+
+  [Test]
+  public void HullMaterialRecipes_TwoByOne_IsHalfCostOfTwoByTwoAndOmitsZeroRequirements()
+  {
+    var area2x1 = PrefabNames.GetPrefabSizeArea(PrefabNames.PrefabSizeVariant.TwoByOne);
+    var area2x2 = PrefabNames.GetPrefabSizeArea(PrefabNames.PrefabSizeVariant.TwoByTwo);
+    Assert.That(area2x1, Is.EqualTo(2));
+    Assert.That(area2x2, Is.EqualTo(4));
+
+    var wood2x1 = PrefabRecipeConfig.GetHullMaterialRecipeConfig(HullMaterial.Wood, area2x1);
+    var wood2x2 = PrefabRecipeConfig.GetHullMaterialRecipeConfig(HullMaterial.Wood, area2x2);
+    Assert.That(wood2x1.Length, Is.EqualTo(1));
+    Assert.That(wood2x1[0].Item, Is.EqualTo("Wood"));
+    Assert.That(wood2x1[0].Amount, Is.EqualTo(4));
+    Assert.That(wood2x1[0].Amount * 2, Is.EqualTo(wood2x2[0].Amount));
+
+    var iron2x1 = PrefabRecipeConfig.GetHullMaterialRecipeConfig(HullMaterial.Iron, area2x1);
+    Assert.That(iron2x1.All(r => r.Amount > 0), Is.True);
+    Assert.That(iron2x1.First(r => r.Item == "YggdrasilWood").Amount, Is.EqualTo(2));
+    Assert.That(iron2x1.First(r => r.Item == "BronzeNails").Amount, Is.EqualTo(2));
+    Assert.That(iron2x1.Any(r => r.Item == "Iron"), Is.False);
+    Assert.That(iron2x1.Any(r => r.Item == "Bronze"), Is.False);
   }
 
   [Test]

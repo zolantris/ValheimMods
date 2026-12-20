@@ -35,7 +35,7 @@ namespace ValheimVehicles.SharedScripts
     {
       get;
       set;
-    } = 10f;
+    } = SwivelInterpolationCore.DefaultSpeed;
     public float MinTrackingRange
     {
       get;
@@ -60,7 +60,7 @@ namespace ValheimVehicles.SharedScripts
     public void ApplyTo(ISwivelConfig component)
     {
       component.Mode = Mode;
-      component.InterpolationSpeed = Mathf.Clamp(InterpolationSpeed, 1f, 100f);
+      component.InterpolationSpeed = SwivelInterpolationCore.Normalize(InterpolationSpeed);
       component.MinTrackingRange = MinTrackingRange;
       component.MaxTrackingRange = MaxTrackingRange;
       component.HingeAxes = HingeAxes;
@@ -72,7 +72,7 @@ namespace ValheimVehicles.SharedScripts
     public void ApplyFrom(ISwivelConfig component)
     {
       Mode = component.Mode;
-      InterpolationSpeed = Mathf.Clamp(component.InterpolationSpeed, 1f, 100f);
+      InterpolationSpeed = SwivelInterpolationCore.Normalize(component.InterpolationSpeed);
       MinTrackingRange = component.MinTrackingRange;
       MaxTrackingRange = component.MaxTrackingRange;
       HingeAxes = component.HingeAxes;

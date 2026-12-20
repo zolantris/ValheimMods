@@ -19,11 +19,14 @@ using ValheimVehicles.Constants;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Integrations;
 using ValheimVehicles.Prefabs;
+using ValheimVehicles.RPC;
 using ValheimVehicles.Serialization;
 using ValheimVehicles.Serialization.Snapshots;
 using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
+using ValheimVehicles.SharedScripts.UI;
 using ValheimVehicles.UI.State;
+using Zolantris.Shared;
 
 namespace ValheimVehicles.UI;
 
@@ -32,10 +35,10 @@ namespace ValheimVehicles.UI;
 /// Consolidates Local Vehicle Settings, Vehicle Snapshots (Local / Public / Migrations),
 /// Mod Info (Docs / Changelog / Additional Info), Debugger, and Commands.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public sealed class VehicleUIPanel : MonoBehaviour
 {
   private static VehicleUIPanel? _instance;
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   public static VehicleUIPanel Instance
   {
     get
@@ -51,52 +54,89 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
-  public VehicleGuiState State { get; } = new();
-  private IAdminPermissionProvider _adminProvider = SynchronizationManagerAdminProvider.Instance;
+  public VehicleGuiState State { get; }
+  private IAdminPermissionProvider _adminProvider;
 
+  private const int PanelSortingOrder = 520;
+  private const float DefaultPanelWidth = 1280f;
+  private const float DefaultPanelHeight = 840f;
+
+  private GameObject? _canvasRoot;
   private GameObject? _panelRoot;
   private Transform? _tabBarRoot;
   private Transform? _contentRoot;
   private Text? _titleText;
   private Text? _statusText;
   private float _openedRealtime;
-  private string _activeDocRelativePath = "README.md";
-  private readonly RaycastHit[] _lookHitBuffer = new RaycastHit[16];
-  private readonly List<VehicleManager> _lookCandidates = new();
-  private string _snapshotSearch = string.Empty;
-  private SnapshotSortField _snapshotSortField = SnapshotSortField.Date;
+  private bool _isBlockingInput;
+  private string _activeDocRelativePath;
+  private readonly RaycastHit[] _lookHitBuffer;
+  private readonly List<VehicleManager> _lookCandidates;
+  private string _snapshotSearch;
+  private SnapshotSortField _snapshotSortField;
   private bool _snapshotSortAscending;
-  private List<RemoteVehicleDescriptor> _publicVehicles = new();
+  private List<RemoteVehicleDescriptor> _publicVehicles;
   private bool _isLoadingPublicVehicles;
-  private string _publicLoadError = string.Empty;
+  private string _publicLoadError;
   private bool _needsRebuildFromAsync;
-  private readonly RemotePackSourceRegistry _remoteSources = new();
+  private readonly RemotePackSourceRegistry _remoteSources;
   private int _selectedRemoteSourceIndex;
   private bool _remoteSourcesLoaded;
   private string? _renamingSnapshotPath;
   private string? _colliderAuditSummary;
+  private readonly Dictionary<string, byte[]> _pendingImageBytes;
 
-  private static readonly Color BgColor = new(0.09f, 0.11f, 0.14f, 0.96f);
-  private static readonly Color TabActiveColor = new(0.22f, 0.34f, 0.48f, 1f);
-  private static readonly Color TabInactiveColor = new(0.14f, 0.17f, 0.22f, 1f);
-  private static readonly Color AdminGreenColor = new(0.32f, 0.85f, 0.45f, 1f);
-  private static readonly Color AdminRedColor = new(0.92f, 0.32f, 0.32f, 1f);
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour constructor; panel state and math are covered by VehicleGuiState and PanelResizeMath.")]
+  public VehicleUIPanel()
+  {
+    State = new VehicleGuiState();
+    _adminProvider = SynchronizationManagerAdminProvider.Instance;
+    _activeDocRelativePath = "README.md";
+    _lookHitBuffer = new RaycastHit[16];
+    _lookCandidates = new List<VehicleManager>();
+    _snapshotSearch = string.Empty;
+    _snapshotSortField = SnapshotSortField.Date;
+    _publicVehicles = new List<RemoteVehicleDescriptor>();
+    _publicLoadError = string.Empty;
+    _remoteSources = new RemotePackSourceRegistry();
+    _pendingImageBytes = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+  }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel theme color.")]
+  private static Color PanelFallbackColor => new(0.18f, 0.16f, 0.15f, 0.98f);
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel theme color.")]
+  private static Color TabActiveColor => new(0.55f, 0.39f, 0.18f, 0.98f);
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel theme color.")]
+  private static Color TabInactiveColor => new(0.28f, 0.23f, 0.18f, 0.98f);
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel theme color.")]
+  private static Color AdminGreenColor => new(0.32f, 0.85f, 0.45f, 1f);
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel theme color.")]
+  private static Color AdminRedColor => new(0.92f, 0.32f, 0.32f, 1f);
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   public void OpenPanel(VehicleGuiTab? targetTab = null, int? vehicleNetId = null)
   {
     EnsureBuilt();
+    if (_panelRoot == null) return;
+
     _colliderAuditSummary = null;
     State.Open(targetTab, vehicleNetId);
     _openedRealtime = Time.unscaledTime;
-    if (_panelRoot != null)
+
+    if (_canvasRoot != null && !_canvasRoot.activeSelf)
     {
-      _panelRoot.SetActive(true);
+      _canvasRoot.SetActive(true);
     }
 
-    GUIManager.BlockInput(true);
+    _panelRoot.SetActive(true);
+    _panelRoot.transform.SetAsLastSibling();
+    ClampPanelToParentBounds((RectTransform)_panelRoot.transform);
+
+    SetInputBlockState(InputsConfig.VehiclePanelBlocksGameInput?.Value ?? true);
     RebuildContent();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   public void ClosePanel()
   {
     _colliderAuditSummary = null;
@@ -106,9 +146,39 @@ public sealed class VehicleUIPanel : MonoBehaviour
       _panelRoot.SetActive(false);
     }
 
-    GUIManager.BlockInput(false);
+    SetInputBlockState(false);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
+  private void SetInputBlockState(bool shouldBlock)
+  {
+    var effectiveBlock = shouldBlock && PanelInputBlockPolicy.ShouldAllowBlockInputRequest(
+      requestedState: true,
+      blockGameInputWhenPanelsOpen: InputsConfig.PanelsBlockGameInput?.Value ?? InputsConfig.DefaultPanelsBlockGameInput,
+      isControllerActive: ZInput.IsGamepadActive(),
+      blockGameInputForController: InputsConfig.PanelsBlockGameInputForController?.Value ?? InputsConfig.DefaultPanelsBlockGameInputForController);
+
+    if (effectiveBlock == _isBlockingInput) return;
+    _isBlockingInput = effectiveBlock;
+    GUIManager.BlockInput(effectiveBlock);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
+  private static void ClampPanelToParentBounds(RectTransform panelRect)
+  {
+    var parentRect = panelRect.parent as RectTransform;
+    if (parentRect == null) return;
+
+    var parentSize = parentRect.rect.size;
+    if (parentSize.x <= 0f || parentSize.y <= 0f) return;
+
+    panelRect.anchoredPosition = PanelResizeMath.ClampAnchoredPositionToParent(
+      panelRect.anchoredPosition,
+      panelRect.rect.size,
+      parentSize);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void Update()
   {
     if (!State.IsOpen) return;
@@ -127,6 +197,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void DecodePendingImagesOnMainThread()
   {
     List<KeyValuePair<string, byte[]>> batch;
@@ -152,11 +223,15 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void OnDestroy()
   {
-    if (State.IsOpen)
+    SetInputBlockState(false);
+
+    if (_canvasRoot != null)
     {
-      GUIManager.BlockInput(false);
+      Destroy(_canvasRoot);
+      _canvasRoot = null;
     }
 
     if (_instance == this)
@@ -165,24 +240,69 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void EnsureBuilt()
   {
-    if (_panelRoot != null || GUIManager.CustomGUIFront == null) return;
+    if (_panelRoot != null && _canvasRoot != null) return;
 
-    _panelRoot = new GameObject("VehicleUIPanelRoot", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
-    _panelRoot.transform.SetParent(GUIManager.CustomGUIFront.transform, false);
+    if (_canvasRoot == null)
+    {
+      _canvasRoot = new GameObject("ValheimVehicles_VehicleUIPanel_Canvas");
+      DontDestroyOnLoad(_canvasRoot);
 
+      var canvas = _canvasRoot.AddComponent<Canvas>();
+      canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+      canvas.sortingOrder = PanelSortingOrder;
+
+      var scaler = _canvasRoot.AddComponent<CanvasScaler>();
+      scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+      scaler.referenceResolution = new Vector2(1920f, 1080f);
+      scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+      scaler.matchWidthOrHeight = 1f;
+
+      _canvasRoot.AddComponent<GraphicRaycaster>();
+    }
+
+    if (GUIManager.Instance != null)
+    {
+      _panelRoot = GUIManager.Instance.CreateWoodpanel(
+        _canvasRoot.transform,
+        new Vector2(0.5f, 0.5f),
+        new Vector2(0.5f, 0.5f),
+        Vector2.zero,
+        DefaultPanelWidth,
+        DefaultPanelHeight,
+        false);
+    }
+
+    if (_panelRoot == null)
+    {
+      _panelRoot = new GameObject("VehicleUIPanelRoot", typeof(RectTransform), typeof(Image));
+      _panelRoot.transform.SetParent(_canvasRoot.transform, false);
+      var fallbackRt = (RectTransform)_panelRoot.transform;
+      fallbackRt.anchorMin = new Vector2(0.5f, 0.5f);
+      fallbackRt.anchorMax = new Vector2(0.5f, 0.5f);
+      fallbackRt.pivot = new Vector2(0.5f, 0.5f);
+      fallbackRt.anchoredPosition = Vector2.zero;
+      fallbackRt.sizeDelta = new Vector2(DefaultPanelWidth, DefaultPanelHeight);
+    }
+
+    _panelRoot.name = "VehicleUIPanelRoot";
     var rt = (RectTransform)_panelRoot.transform;
-    rt.anchorMin = new Vector2(0.5f, 0.5f);
-    rt.anchorMax = new Vector2(0.5f, 0.5f);
-    rt.sizeDelta = new Vector2(
-      Mathf.Clamp(Screen.width * 0.72f, 1080f, 1480f),
-      Mathf.Clamp(Screen.height * 0.78f, 700f, 920f));
+    rt.anchoredPosition = Vector2.zero;
 
     var bg = _panelRoot.GetComponent<Image>();
-    bg.color = BgColor;
+    if (bg != null)
+    {
+      bg.color = PanelFallbackColor;
+      bg.raycastTarget = true;
+    }
 
     var layout = _panelRoot.GetComponent<VerticalLayoutGroup>();
+    if (layout == null)
+    {
+      layout = _panelRoot.AddComponent<VerticalLayoutGroup>();
+    }
     layout.padding = new RectOffset(16, 16, 16, 16);
     layout.spacing = 10f;
     layout.childControlWidth = true;
@@ -195,10 +315,11 @@ public sealed class VehicleUIPanel : MonoBehaviour
     BuildScrollBody(_panelRoot.transform);
     BuildStatusBar(_panelRoot.transform);
     PanelDragHandle.Attach(_panelRoot, rt);
-    PanelResizeHandle.Attach(rt, new Vector2(760f, 520f), new Vector2(1800f, 1040f));
+    PanelResizeHandle.Attach(rt, new Vector2(760f, 520f), new Vector2(1800f, 1000f));
     _panelRoot.SetActive(false);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void BuildHeader(Transform parent)
   {
     var header = new GameObject("Header", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
@@ -236,6 +357,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     CreateButton(header.transform, "Close", 120f, ClosePanel, true, centerText: true);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void BuildTabBar(Transform parent)
   {
     var bar = new GameObject("TabBar", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
@@ -255,17 +377,26 @@ public sealed class VehicleUIPanel : MonoBehaviour
     _tabBarRoot = bar.transform;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void BuildScrollBody(Transform parent)
   {
-    var body = new GameObject("Body", typeof(RectTransform), typeof(ScrollRect), typeof(Image), typeof(Mask), typeof(LayoutElement));
+    var body = new GameObject("Body", typeof(RectTransform), typeof(ScrollRect), typeof(Image), typeof(LayoutElement));
     body.transform.SetParent(parent, false);
-    body.GetComponent<Image>().color = new Color(0.07f, 0.09f, 0.12f, 0.92f);
+    body.GetComponent<Image>().color = new Color(0.08f, 0.07f, 0.06f, 0.94f);
     var bodyLe = body.GetComponent<LayoutElement>();
     bodyLe.flexibleHeight = 1f;
     bodyLe.minHeight = 200f;
 
+    var viewport = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
+    viewport.transform.SetParent(body.transform, false);
+    var viewportRt = (RectTransform)viewport.transform;
+    viewportRt.anchorMin = Vector2.zero;
+    viewportRt.anchorMax = Vector2.one;
+    viewportRt.offsetMin = Vector2.zero;
+    viewportRt.offsetMax = Vector2.zero;
+
     var content = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
-    content.transform.SetParent(body.transform, false);
+    content.transform.SetParent(viewport.transform, false);
     var contentRt = (RectTransform)content.transform;
     contentRt.anchorMin = new Vector2(0f, 1f);
     contentRt.anchorMax = new Vector2(1f, 1f);
@@ -282,12 +413,15 @@ public sealed class VehicleUIPanel : MonoBehaviour
 
     content.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
     var sr = body.GetComponent<ScrollRect>();
-    sr.content = (RectTransform)content.transform;
+    sr.viewport = viewportRt;
+    sr.content = contentRt;
     sr.vertical = true;
     sr.horizontal = false;
+    sr.scrollSensitivity = 90f;
     _contentRoot = content.transform;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void BuildStatusBar(Transform parent)
   {
     var footer = new GameObject("StatusBar", typeof(RectTransform), typeof(LayoutElement));
@@ -300,6 +434,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     StretchRect((RectTransform)_statusText.transform, 4f, 0f);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RebuildContent()
   {
     if (_tabBarRoot == null || _contentRoot == null) return;
@@ -328,6 +463,21 @@ public sealed class VehicleUIPanel : MonoBehaviour
           RebuildContent();
         },
         true);
+      CreateButton(row,
+        (InputsConfig.VehiclePanelBlocksGameInput?.Value ?? true)
+          ? "Block Game Input: ON"
+          : "Block Game Input: OFF",
+        300f,
+        () =>
+        {
+          var setting = InputsConfig.VehiclePanelBlocksGameInput;
+          if (setting == null) return;
+          setting.Value = !setting.Value;
+          SetInputBlockState(setting.Value);
+          State.SetSavedStatus($"blockGameInput={setting.Value}");
+          RebuildContent();
+        },
+        true);
     }
 
     switch (State.ActiveTab)
@@ -352,6 +502,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     RefreshStatusBar();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void AddTabButton(string label, VehicleGuiTab tab)
   {
     if (_tabBarRoot == null) return;
@@ -367,18 +518,26 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private VehicleTargetResolution<VehicleManager> ResolveTargetVehicle()
   {
     _lookCandidates.Clear();
 
     if (GameCamera.instance != null)
     {
-      var camTransform = GameCamera.instance.transform;
+      var camTransform = GameCamera.instance.m_camera != null
+        ? GameCamera.instance.m_camera.transform
+        : GameCamera.instance.transform;
+      var playerDistanceToCamera = Player.m_localPlayer != null
+        ? Vector3.Distance(Player.m_localPlayer.transform.position, camTransform.position)
+        : 0f;
+      var maxDistance = Mathf.Min(50f + playerDistanceToCamera, 200f);
       var hitCount = Physics.RaycastNonAlloc(
         camTransform.position,
         camTransform.forward,
         _lookHitBuffer,
-        50f);
+        maxDistance,
+        LayerHelpers.PieceAndCustomVehicleMask);
 
       for (var i = 0; i < hitCount; i++)
       {
@@ -408,6 +567,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     return VehicleTargetResolver.Resolve(_lookCandidates, onboard);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RenderLocalSettings()
   {
     if (_contentRoot == null) return;
@@ -528,6 +688,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RenderSnapshots()
   {
     if (_contentRoot == null) return;
@@ -562,6 +723,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static string GetSavedVehiclesFolder()
   {
     var dir = Path.Combine(Paths.ConfigPath, $"{ValheimVehiclesPlugin.Author}-{ValheimVehiclesPlugin.ModName}", "SavedVehicles");
@@ -569,53 +731,16 @@ public sealed class VehicleUIPanel : MonoBehaviour
     return dir;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private List<VehicleSnapshotCatalogEntry> LoadLocalSnapshotEntries()
   {
-    var entries = new List<VehicleSnapshotCatalogEntry>();
-    var folder = GetSavedVehiclesFolder();
-    foreach (var file in Directory.GetFiles(folder, "*.json"))
-    {
-      var entry = new VehicleSnapshotCatalogEntry
-      {
-        FilePath = file,
-        VehicleName = Path.GetFileNameWithoutExtension(file),
-        SavedAtUtc = File.GetLastWriteTimeUtc(file)
-      };
-
-      try
-      {
-        var json = File.ReadAllText(file);
-        var validation = VehicleSnapshotValidator.ValidateJson(json, entry.VehicleName);
-        entry.SchemaVersion = validation.DetectedSchemaVersion;
-        if (!validation.IsValid || validation.Document == null)
-        {
-          entry.HasParseError = true;
-          entry.ParseErrorMessage = string.Join("; ", validation.Errors);
-        }
-        else
-        {
-          var doc = validation.Document;
-          entry.VehicleName = string.IsNullOrWhiteSpace(doc.VehicleName) ? entry.VehicleName : doc.VehicleName;
-          entry.PieceCount = doc.Pieces?.Count ?? 0;
-          entry.ModVersion = doc.ModVersion ?? string.Empty;
-          entry.OriginType = doc.Origin?.Type ?? VehicleSnapshotOriginType.Local;
-          entry.OriginSource = doc.Origin?.Source ?? string.Empty;
-          entry.PackName = doc.Origin?.PackName ?? string.Empty;
-          entry.MissingMods = VehicleModDependencyChecker.FindMissingMods(doc, BepInExInstalledModProvider.Instance);
-        }
-      }
-      catch (Exception ex)
-      {
-        entry.HasParseError = true;
-        entry.ParseErrorMessage = ex.Message;
-      }
-
-      entries.Add(entry);
-    }
-
-    return entries;
+    return VehicleSnapshotCatalogFilter.LoadEntries(
+      new[] { GetSavedVehiclesFolder() },
+      false,
+      BepInExInstalledModProvider.Instance);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RenderLocalSnapshots(Transform parent)
   {
     var adminBadge = VehicleAdminGate.Evaluate(_adminProvider);
@@ -752,6 +877,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void EnsureRemoteSourcesLoaded()
   {
     if (_remoteSourcesLoaded) return;
@@ -764,6 +890,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void SaveRemoteSources()
   {
     var dir = Path.Combine(Paths.ConfigPath, $"{ValheimVehiclesPlugin.Author}-{ValheimVehiclesPlugin.ModName}");
@@ -771,6 +898,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     File.WriteAllText(Path.Combine(dir, "RemoteVehicleSources.json"), _remoteSources.SerializeJson());
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RenderPublicSnapshots(Transform parent)
   {
     EnsureRemoteSourcesLoaded();
@@ -877,6 +1005,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private async Task LoadPublicVehiclesAsync(RemoteVehiclePackSource source)
   {
     try
@@ -896,6 +1025,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private async Task DownloadPublicVehicleAsync(RemoteVehicleDescriptor desc)
   {
     try
@@ -923,6 +1053,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RenderMigrationSnapshots(Transform parent)
   {
     var runner = new VehicleSnapshotMigrationRunner();
@@ -971,8 +1102,11 @@ public sealed class VehicleUIPanel : MonoBehaviour
 
   private sealed class SystemNetRemoteHttpClient : IRemoteHttpClient
   {
-    private static readonly HttpClient Client = CreateClient();
+    private static HttpClient? _clientBacking;
+    [ExcludeFromCodeCoverage(Justification = "Live HTTP client for remote snapshot packs.")]
+    private static HttpClient Client => _clientBacking ??= CreateClient();
 
+    [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
     private static HttpClient CreateClient()
     {
       var c = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
@@ -980,8 +1114,10 @@ public sealed class VehicleUIPanel : MonoBehaviour
       return c;
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
     public Task<string> GetStringAsync(string url) => Client.GetStringAsync(url);
 
+    [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
     public async Task<long?> GetContentLengthAsync(string url)
     {
       using var req = new HttpRequestMessage(HttpMethod.Head, url);
@@ -990,6 +1126,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static InputField CreateLabeledInput(Transform parent, string label, string initialValue)
   {
     var row = CreateRow(parent);
@@ -1001,6 +1138,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     return CreateInlineInput(row, string.Empty, initialValue, null);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static InputField CreateInlineInput(Transform parent, string placeholder, string initialValue, Action<string>? onEndEdit)
   {
     var go = new GameObject("InputField", typeof(RectTransform), typeof(Image), typeof(InputField), typeof(LayoutElement));
@@ -1009,7 +1147,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     le.minHeight = 38f;
     le.preferredHeight = 38f;
     le.flexibleWidth = 1f;
-    go.GetComponent<Image>().color = new Color(0.16f, 0.20f, 0.26f, 1f);
+    go.GetComponent<Image>().color = new Color(0.22f, 0.18f, 0.14f, 1f);
 
     var textComp = CreateText(go.transform, initialValue, 16, Color.white);
     StretchRect((RectTransform)textComp.transform, 8f, 4f);
@@ -1029,6 +1167,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     return input;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RenderModInfo()
   {
     if (_contentRoot == null) return;
@@ -1079,6 +1218,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void CreateSubTabButton(Transform parent, string label, bool active, Action onClick)
   {
     var btn = CreateButton(parent, label, 0f, onClick, true, centerText: true);
@@ -1086,6 +1226,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     if (img != null) img.color = active ? TabActiveColor : TabInactiveColor;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RenderMarkdownFile(Transform parent, string relativePath, string fallbackMarkdown)
   {
     var content = TryReadPluginMarkdownFile(relativePath) ?? fallbackMarkdown;
@@ -1145,6 +1286,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RenderInlineLinks(Transform parent, List<MarkdownInlineLink> links, string prefix = "  ↗ ")
   {
     if (links == null || links.Count == 0) return;
@@ -1167,6 +1309,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static Button CreateHyperlink(Transform parent, string label, Action onClick)
   {
     var go = new GameObject("Hyperlink", typeof(RectTransform), typeof(Text), typeof(Button), typeof(LayoutElement));
@@ -1203,14 +1346,18 @@ public sealed class VehicleUIPanel : MonoBehaviour
     return btn;
   }
 
-  private static readonly Dictionary<string, Texture2D?> _remoteImageCache = new(StringComparer.OrdinalIgnoreCase);
+  private static Dictionary<string, Texture2D?>? _remoteImageCacheBacking;
+  [ExcludeFromCodeCoverage(Justification = "Unity Texture2D runtime cache.")]
+  private static Dictionary<string, Texture2D?> _remoteImageCache =>
+    _remoteImageCacheBacking ??= new Dictionary<string, Texture2D?>(StringComparer.OrdinalIgnoreCase);
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RenderMarkdownTableRow(Transform parent, List<MarkdownTableCell> cells)
   {
     if (cells.Count == 0) return;
     var rowGo = new GameObject("TableRow", typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
     rowGo.transform.SetParent(parent, false);
-    rowGo.GetComponent<Image>().color = new Color(0.11f, 0.14f, 0.19f, 0.75f);
+    rowGo.GetComponent<Image>().color = new Color(0.16f, 0.13f, 0.10f, 0.82f);
     var rowLe = rowGo.GetComponent<LayoutElement>();
     rowLe.minHeight = 56f;
     rowLe.flexibleHeight = 0f;
@@ -1257,6 +1404,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RenderMarkdownImage(Transform parent, string url, string altText, int? requestedWidth)
   {
     var width = Mathf.Clamp(requestedWidth ?? 200, 48, 320);
@@ -1286,6 +1434,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     _ = FetchMarkdownImageAsync(url);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private async Task FetchMarkdownImageAsync(string url)
   {
     try
@@ -1322,8 +1471,8 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
-  private readonly Dictionary<string, byte[]> _pendingImageBytes = new(StringComparer.OrdinalIgnoreCase);
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RenderAdditionalBinaryInfo(Transform parent)
   {
     var detected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -1373,6 +1522,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static string? TryReadPluginMarkdownFile(string relativePath)
   {
     try
@@ -1403,6 +1553,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     return null;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RenderDebugger()
   {
     if (_contentRoot == null) return;
@@ -1527,12 +1678,21 @@ public sealed class VehicleUIPanel : MonoBehaviour
         }
 
         State.ClearConfirmation();
-        VehicleCommands.DestroyCurrentVehicle();
-        State.SetSavedStatus("deleted vehicle");
+        var resolution = ResolveTargetVehicle();
+        var target = resolution.Success ? resolution.Target : null;
+        if (VehicleCommands.DestroyVehicle(target))
+        {
+          State.SetSavedStatus("deleted vehicle");
+        }
+        else
+        {
+          State.SetErrorStatus(resolution.Success ? "Unable to delete target vehicle." : resolution.ErrorMessage);
+        }
         RebuildContent();
       });
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RunVehicleColliderAudit(bool autoIgnore)
   {
     var resolution = ResolveTargetVehicle();
@@ -1627,6 +1787,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     RebuildContent();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void CreateDestructiveConfirmRow(
     Transform parent,
     string label,
@@ -1652,8 +1813,10 @@ public sealed class VehicleUIPanel : MonoBehaviour
   private sealed class UnityVehicleSailTarget : IVehicleSailTarget
   {
     private readonly VehicleManager _vehicle;
+    [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
     public UnityVehicleSailTarget(VehicleManager vehicle) => _vehicle = vehicle;
 
+    [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
     public int DeleteAllSails()
     {
       if (_vehicle == null || _vehicle.PiecesController == null) return 0;
@@ -1665,7 +1828,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
         var nview = sail.GetComponent<ZNetView>();
         if (nview != null && ZNetScene.instance != null)
         {
-          ZNetScene.instance.Destroy(nview.gameObject);
+          VehicleDeletionRPC.ClaimAndDestroyNetView(nview);
         }
         else
         {
@@ -1677,6 +1840,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static Text CreateWrappedText(Transform parent, string value, int fontSize, Color color)
   {
     var txt = CreateText(parent, value, fontSize, color);
@@ -1685,12 +1849,14 @@ public sealed class VehicleUIPanel : MonoBehaviour
     return txt;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RenderCommands()
   {
     if (_contentRoot == null) return;
     CreateText(_contentRoot, "Grouped Vehicle Commands", 18, Color.white);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void CreateAdminActionRow(Transform parent, string label, AdminGateBadge badge, Action onClick)
   {
     var row = CreateRow(parent);
@@ -1702,6 +1868,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     badgeLe.flexibleWidth = 0f;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RefreshStatusBar()
   {
     if (_statusText == null) return;
@@ -1709,6 +1876,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     _statusText.color = State.StatusIsError ? AdminRedColor : AdminGreenColor;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static (Transform left, Transform right) CreateTwoColumns(Transform parent)
   {
     var container = new GameObject("Columns", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
@@ -1723,11 +1891,12 @@ public sealed class VehicleUIPanel : MonoBehaviour
     return (CreateColumnCard(container.transform, "LeftColumn"), CreateColumnCard(container.transform, "RightColumn"));
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static Transform CreateColumnCard(Transform parent, string name)
   {
     var card = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
     card.transform.SetParent(parent, false);
-    card.GetComponent<Image>().color = new Color(0.11f, 0.14f, 0.18f, 0.85f);
+    card.GetComponent<Image>().color = new Color(0.16f, 0.13f, 0.10f, 0.88f);
     card.GetComponent<LayoutElement>().flexibleWidth = 1f;
 
     var vl = card.GetComponent<VerticalLayoutGroup>();
@@ -1740,6 +1909,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     return card.transform;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static Transform CreateRow(Transform parent)
   {
     var row = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
@@ -1758,6 +1928,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     return row.transform;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static Text CreateText(Transform parent, string value, int fontSize, Color color)
   {
     var go = new GameObject("Text", typeof(RectTransform), typeof(Text));
@@ -1772,6 +1943,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     return txt;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static Button CreateButton(Transform parent, string label, float width, Action onClick, bool interactable, bool centerText = false)
   {
     var go = new GameObject("Button", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
@@ -1808,6 +1980,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     return btn;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static Button CreateIconButton(Transform parent, Sprite? icon, string fallbackLabel, float width, Action onClick, bool interactable)
   {
     if (icon == null)
@@ -1850,6 +2023,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     return btn;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static void StretchRect(RectTransform rt, float padX, float padY)
   {
     rt.anchorMin = Vector2.zero;
@@ -1858,6 +2032,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     rt.offsetMax = new Vector2(-padX, -padY);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static void ClearChildren(Transform parent)
   {
     for (var i = parent.childCount - 1; i >= 0; i--)

@@ -71,6 +71,33 @@ public class PrefabConfigTests
     Assert.That(PrefabConfig.VehicleDockPositionChangeSpeed.Value, Is.EqualTo(1f));
     Assert.That(PrefabConfig.VehicleDockVerticalHeight.Value, Is.EqualTo(200f));
     Assert.That(PrefabConfig.VehicleDockSphericalRadius.Value, Is.EqualTo(20f));
+
+    Assert.That(PrefabConfig.StartingPiece.Value, Is.EqualTo(PrefabConfig.VehicleShipInitPiece.HullFloor4X4Wood));
+    Assert.That(PrefabConfig.LandVehicleStartingPiece.Value, Is.EqualTo(PrefabConfig.VehicleShipInitPiece.HullFloor4X4Wood));
+    Assert.That(PrefabConfig.RailVehicleStartingPiece.Value, Is.EqualTo(PrefabConfig.VehicleShipInitPiece.HullFloor4X4Iron));
+  }
+
+  [Test]
+  public void StartingPieceConfigs_FireOnStartingPieceConfigChanged_WhenSwapped()
+  {
+    var changeCount = 0;
+    Action handler = () => changeCount++;
+    PrefabConfig.OnStartingPieceConfigChanged += handler;
+    try
+    {
+      PrefabConfig.StartingPiece.Value = PrefabConfig.VehicleShipInitPiece.HullFloor4X4Iron;
+      PrefabConfig.LandVehicleStartingPiece.Value = PrefabConfig.VehicleShipInitPiece.HullFloor4X4Iron;
+      PrefabConfig.RailVehicleStartingPiece.Value = PrefabConfig.VehicleShipInitPiece.HullFloor4X4Wood;
+
+      Assert.That(changeCount, Is.EqualTo(3));
+    }
+    finally
+    {
+      PrefabConfig.OnStartingPieceConfigChanged -= handler;
+      PrefabConfig.StartingPiece.Value = PrefabConfig.VehicleShipInitPiece.HullFloor4X4Wood;
+      PrefabConfig.LandVehicleStartingPiece.Value = PrefabConfig.VehicleShipInitPiece.HullFloor4X4Wood;
+      PrefabConfig.RailVehicleStartingPiece.Value = PrefabConfig.VehicleShipInitPiece.HullFloor4X4Iron;
+    }
   }
 
   [Test]

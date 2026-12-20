@@ -22,6 +22,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ValheimMods.TestKit\ValheimMods.TestKit.csproj" />
+    <ProjectReference Include="..\..\src\DirectWorld\DirectWorld.csproj" />
+    <ProjectReference Include="..\..\src\MultiPeer\MultiPeer.csproj" />
     <ProjectReference Include="..\..\src\ValheimVehicles\ValheimVehicles.csproj" />
   </ItemGroup>
 </Project>

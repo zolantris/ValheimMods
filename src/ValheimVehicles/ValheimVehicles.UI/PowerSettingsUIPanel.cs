@@ -7,6 +7,7 @@ using System.Diagnostics.CodeAnalysis;
 using Jotunn.Managers;
 using UnityEngine;
 using UnityEngine.UI;
+using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Integrations;
 using ValheimVehicles.Integrations.PowerSystem;
 using ValheimVehicles.RPC;
@@ -130,7 +131,7 @@ namespace ValheimVehicles.UI
 
       SetStatus(string.Empty, Color.white);
       _panelRoot!.SetActive(true);
-      GUIManager.BlockInput(true);
+      GUIManager.BlockInput(InputsConfig.PowerSettingsPanelBlocksGameInput.Value);
       _needsRebuild = true;
     }
 

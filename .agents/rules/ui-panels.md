@@ -24,6 +24,17 @@ Every panel with editable fields or user actions must include a bottom status/to
 
 ## 4. List and Datasets
 
-- Lists should be searchable
-- Datasets should sort by their critical keys
-- Each row should contain critical keys and fit well and adjust based on the window size so content fits and is legible.
+- All user-facing data lists (including station tabs such as Routes, Vehicles, Builder, and any station/route/vehicle picker lists) must use the same searchable, sortable list pattern unless the user explicitly requests a custom layout.
+- Reuse `VehicleGuiListComponent` for Unity/Jotunn list rows and search/sort controls:
+  - `CreateListControls(parent, state, sortLabel, searchPlaceholder, requestRebuild)` for the standard search bar + sort direction toggle above each list.
+  - `CreateHorizontalRow(parent, height)` for consistent row layout.
+  - `CreateSearchInput(parent, initialValue, onValueChanged, placeholder)` when a standalone search box is needed.
+- Reuse `GuiListState` (defaulting to `sortAscending: true`) for transient search text and ascending/descending state, and call `state.Reset(sortAscending: true)` whenever opening a panel for a station/entity or closing the panel so stale filters do not leak across stations.
+- Reuse `GuiListFilterCore` for search filtering and distance/name sorting. Do not copy independent list filtering/sorting algorithms into individual panels.
+- Add a sort control above every dataset unless sorting is not meaningful. The control must show both field and direction, e.g. `Sort: Distance` with the `↑`/`↓` direction button.
+- Default distance sorting must be closest first (`ASC`, `sortAscending: true`), not farthest first, with deterministic tie-breaking (e.g. name then ID).
+- Search name and type/other critical labels, trim whitespace, and sort by the most meaningful critical key.
+- Put the primary row action on the right (`Save Snapshot`, `Scrap Vehicle`, `Spawn`, `Delete`, etc.).
+- Highlight the selected row with a clear `[SELECTED]` indicator and matching accent text. Reset selection/highlighting when the tab, station, or entity changes.
+- Each row should contain critical keys, fit the available window, and remain legible and easy to click.
+- Keep row and search behavior pure/testable where possible. Extract sorting/filtering to `GuiListFilterCore` or a named pure-C# list core and add NUnit tests for search, tie-breaking, and ASC/DESC behavior.

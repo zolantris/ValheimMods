@@ -23,6 +23,17 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public const float DropdownItemHeight = 38f;
     public const int DropdownFontSize = 18;
     public const int DropdownMinFontSize = 14;
+    public const float ButtonHeight = 32f;
+    public const int ButtonFontSize = 14;
+    public const float LiveEitrRefreshIntervalSeconds = 0.25f;
+    public const float LivePositionRefreshIntervalSeconds = 2.0f;
+
+    public static float ComputeButtonWidth(string? label, float fixedWidth = 0f)
+    {
+      if (fixedWidth > 0f) return Mathf.Max(56f, fixedWidth);
+      var textLength = string.IsNullOrWhiteSpace(label) ? 1 : label!.Trim().Length;
+      return Mathf.Clamp(textLength * 8f + 28f, 72f, 280f);
+    }
 
     public static string FormatErrorToast(string? message)
     {
@@ -391,6 +402,15 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return RailUIRefreshAction.Rebuild;
     }
 
+    public static bool ShouldRequestMissingStationSync(
+      bool isClient,
+      bool isStationRegistered,
+      float currentTime,
+      float nextRequestTime)
+    {
+      return isClient && !isStationRegistered && currentTime >= nextRequestTime;
+    }
+
     public static string ComputeCarScheduleFingerprint(RailCarState? car)
     {
       if (car == null) return "null";
@@ -446,6 +466,229 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return $"{available:F0}/{capacity:F0} (Ready)";
     }
 
+    public static string FormatCarControllerFuelAndEitr(RailCarState? car)
+    {
+      if (car == null) return "Wood Fuel: 0.0/0  |  Eitr: 0.0/0";
+      var eitrDisplay = car.OnboardStorageCapacity > 0f
+        ? $"Eitr: {car.TotalAvailableEitr:F1}/{car.TotalEitrCapacity:F0} (Storage: {car.OnboardStorageEitr:F1}/{car.OnboardStorageCapacity:F0})"
+        : $"Eitr: {car.OnboardEitr:F1}/{car.OnboardEitrCapacity:F0}";
+      return $"Wood Fuel: {car.LocalWoodFuel:F1}/{car.LocalWoodCapacity:F0}  |  {eitrDisplay}";
+    }
+
+    public static string FormatRelativePosition(
+      bool hasPosition,
+      Vector3 referencePosition,
+      Vector3 vehiclePosition,
+      string? unitSuffix = "from station")
+    {
+      if (!hasPosition) return "Position unavailable";
+      var suffix = string.IsNullOrWhiteSpace(unitSuffix) ? "from station" : unitSuffix!.Trim();
+      return $"{Vector3.Distance(referencePosition, vehiclePosition):F0}m {suffix}";
+    }
+
+    public static bool ShouldRefreshLiveElement(float currentTime, float nextRefreshTime)
+    {
+      return currentTime >= nextRefreshTime;
+    }
+
+    public static bool TryComputeUpdatedText(string? currentText, string? nextText, out string updatedText)
+    {
+      var safeCurrent = currentText ?? string.Empty;
+      var safeNext = nextText ?? string.Empty;
+      if (string.Equals(safeCurrent, safeNext, StringComparison.Ordinal))
+      {
+        updatedText = safeCurrent;
+        return false;
+      }
+
+      updatedText = safeNext;
+      return true;
+    }
+
+    public static bool TryResolveVehicleWorldPosition(
+      RailCarState? car,
+      RailNetworkGraph? graph,
+      long currentTicks,
+      bool hasZdoPosition,
+      Vector3 zdoPosition,
+      RailCarMovementDriverCore? poseEvaluator,
+      out Vector3 position)
+    {
+      position = Vector3.zero;
+      if (car == null) return false;
+
+      if (car.Status == RailCarStatus.Moving && graph != null)
+      {
+        var evaluator = poseEvaluator ?? new RailCarMovementDriverCore();
+        if (evaluator.TryStep(car, graph, currentTicks, 0f, null, 0f, 0f, 0f, out var movingPose) &&
+            movingPose.HasValidPose)
+        {
+          position = movingPose.Position;
+          return true;
+        }
+      }
+
+      if (hasZdoPosition)
+      {
+        position = zdoPosition;
+        return true;
+      }
+
+      if (graph != null)
+      {
+        var evaluator = poseEvaluator ?? new RailCarMovementDriverCore();
+        if (evaluator.TryStep(car, graph, currentTicks, 0f, null, 0f, 0f, 0f, out var fallbackPose) &&
+            fallbackPose.HasValidPose)
+        {
+          position = fallbackPose.Position;
+          return true;
+        }
+
+        if (!string.IsNullOrEmpty(car.CurrentStationId) &&
+            graph.TryGetStation(car.CurrentStationId, out var st) &&
+            st != null)
+        {
+          position = st.Position;
+          return true;
+        }
+      }
+
+      return false;
+    }
+
+    /// <summary>
+    /// Structural fingerprint for the Station -> Vehicles table.
+    /// Deliberately excludes Eitr amounts and vehicle world coordinates so live Eitr and
+    /// relative-position updates mutate only their individual Text labels without destroying
+    /// or regenerating table rows or buttons.
+    /// </summary>
+    public static string ComputeStationVehiclesTableFingerprint(
+      string? stationId,
+      IReadOnlyList<RailCarState>? allCars,
+      ICollection<string>? connectedCarIds,
+      bool networkOnly,
+      int sortMode,
+      bool sortAscending,
+      Func<RailCarState, bool>? canDockHereResolver = null)
+    {
+      var sb = new StringBuilder(160);
+      sb.Append("vehicles|")
+        .Append(stationId ?? string.Empty).Append('|')
+        .Append(networkOnly ? '1' : '0').Append('|')
+        .Append(sortMode).Append('|')
+        .Append(sortAscending ? '1' : '0').Append('|');
+
+      if (allCars == null || allCars.Count == 0)
+      {
+        sb.Append("empty");
+        return sb.ToString();
+      }
+
+      var visible = new List<RailCarState>(allCars.Count);
+      for (var i = 0; i < allCars.Count; i++)
+      {
+        var car = allCars[i];
+        if (car == null) continue;
+        var isConnected = connectedCarIds != null && connectedCarIds.Contains(car.CarId);
+        if (networkOnly && !isConnected) continue;
+        visible.Add(car);
+      }
+
+      visible.Sort((a, b) => string.CompareOrdinal(a.CarId, b.CarId));
+
+      sb.Append('V').Append(visible.Count).Append(':');
+      for (var i = 0; i < visible.Count; i++)
+      {
+        var car = visible[i];
+        var isConnected = connectedCarIds != null && connectedCarIds.Contains(car.CarId);
+        var canDock = canDockHereResolver != null && canDockHereResolver(car);
+        sb.Append(car.CarId).Append('|')
+          .Append(car.Name).Append('|')
+          .Append((int)car.Status).Append('|')
+          .Append(car.CurrentStationId).Append('|')
+          .Append(isConnected ? '1' : '0').Append('|')
+          .Append(canDock ? '1' : '0').Append(';');
+      }
+
+      return sb.ToString();
+    }
+
+    /// <summary>
+    /// Structural fingerprint for the Station -> Vehicles -> Send Destination sub-panel.
+    /// Deliberately excludes Eitr amounts and live vehicle distances so Eitr updates in-place.
+    /// </summary>
+    public static string ComputeStationSendPanelFingerprint(
+      string? stationId,
+      RailCarState? car,
+      string? pendingDestinationId,
+      IReadOnlyList<string>? reachableDestinationIds)
+    {
+      var sb = new StringBuilder(128);
+      sb.Append("send|")
+        .Append(stationId ?? string.Empty).Append('|')
+        .Append(pendingDestinationId ?? string.Empty).Append('|');
+
+      if (car == null)
+      {
+        sb.Append("missing");
+        return sb.ToString();
+      }
+
+      sb.Append(car.CarId).Append('|')
+        .Append(car.Name).Append('|')
+        .Append((int)car.Status).Append('|')
+        .Append(car.CurrentStationId).Append('|')
+        .Append(HasActiveScheduleForOverride(car) ? '1' : '0').Append('|');
+
+      if (reachableDestinationIds != null && reachableDestinationIds.Count > 0)
+      {
+        var sorted = new List<string>(reachableDestinationIds.Count);
+        for (var i = 0; i < reachableDestinationIds.Count; i++)
+        {
+          if (!string.IsNullOrEmpty(reachableDestinationIds[i]))
+          {
+            sorted.Add(reachableDestinationIds[i]);
+          }
+        }
+
+        sorted.Sort(StringComparer.Ordinal);
+        for (var i = 0; i < sorted.Count; i++)
+        {
+          sb.Append(sorted[i]).Append(',');
+        }
+      }
+
+      return sb.ToString();
+    }
+
+    /// <summary>
+    /// Structural fingerprint for the Rail Vehicle Controller panel.
+    /// Deliberately excludes live fuel/Eitr amounts so they update in-place without rebuilding buttons.
+    /// </summary>
+    public static string ComputeCarControllerFingerprint(
+      RailCarState? car,
+      int activeTabIndex,
+      string? currentStationName,
+      string? destinationStationId)
+    {
+      if (car == null) return $"car|missing|{activeTabIndex}";
+      return string.Concat(
+        "car|",
+        activeTabIndex, "|",
+        car.CarId, "|",
+        car.Name, "|",
+        (int)car.Status, "|",
+        car.CurrentStationId, "|",
+        currentStationName ?? string.Empty, "|",
+        destinationStationId ?? string.Empty, "|",
+        car.DisableDamageColliders ? "1" : "0", "|",
+        (int)car.VerticalAlignMode, "|",
+        car.YawSmoothingSeconds.ToString("F2", System.Globalization.CultureInfo.InvariantCulture), "|",
+        car.HeightOffset.ToString("F2", System.Globalization.CultureInfo.InvariantCulture), "|",
+        car.UseMinHeight ? "1" : "0", "|",
+        car.MinHeight.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     public static List<(string Id, string Name, float DistanceToVehicle)> BuildReachableSendDestinations(
       RailNetworkGraph? graph,
       RailCarState? car,
@@ -476,6 +719,188 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       return result;
+    }
+
+    /// <summary>
+    /// Explains why a Vehicle Station tab is in a degraded/read-only state when the station
+    /// has not yet finished syncing with the server's authoritative RailNetworkGraph.
+    /// Guarantees the HUD always renders tabs with actionable diagnostics instead of a blank screen.
+    /// </summary>
+    public static string FormatUnregisteredStationTabNotice(string? tabName, string? stationId, bool isClient)
+    {
+      var safeId = string.IsNullOrWhiteSpace(stationId) ? "unknown" : stationId!.Trim();
+      var syncContext = isClient
+        ? $"Waiting for server registration for station '{safeId}'. Use 'Retry Sync / Register Station' above if sync does not complete automatically."
+        : $"Station '{safeId}' is not yet registered in the local server rail graph. Use 'Register Station' above to register it now.";
+
+      var normalizedTab = string.IsNullOrWhiteSpace(tabName) ? "Overview" : tabName!.Trim();
+      return normalizedTab switch
+      {
+        "Overview" => $"Station settings, dock offsets, and vehicle spawning are disabled until this station is registered on the server. {syncContext}",
+        "Vehicles" => $"Current-network filtering and docking to this station are unavailable until this station is registered on the server. Switch to 'Network: All' below to inspect vehicles already synced from the server. {syncContext}",
+        "Schedules" => $"Vehicle schedules anchored to this station cannot be edited until this station is registered on the server. {syncContext}",
+        "Routes" => $"Routes and track connections for this station are unavailable until this station is registered on the server. {syncContext}",
+        "Rail IDs" => $"Showing any Rail IDs already synced from the server relative to this station's local position. Editing assignments requires this station to finish syncing. {syncContext}",
+        "Builder" => $"Fabrication builder tools remain accessible locally, but server-side station rail/power checks require station registration. {syncContext}",
+        "Map" => $"Map pin naming and station-specific map metadata require server station registration. {syncContext}",
+        _ => syncContext
+      };
+    }
+
+    public static string FormatVehicleStationLinkStatus(
+      RailCarState? car,
+      string? currentStationId,
+      RailNetworkGraph? graph)
+    {
+      if (car == null) return "Unknown";
+      if (car.Status == RailCarStatus.Moving) return "Moving";
+      if (car.Status == RailCarStatus.Stopped) return "Stopped";
+
+      if (string.IsNullOrEmpty(car.CurrentStationId))
+      {
+        return "Unlinked";
+      }
+
+      if (!string.IsNullOrEmpty(currentStationId) &&
+          string.Equals(car.CurrentStationId, currentStationId, StringComparison.Ordinal))
+      {
+        return "Docked (Here)";
+      }
+
+      if (graph != null && graph.TryGetStation(car.CurrentStationId, out var dockedStation) && dockedStation != null)
+      {
+        return $"Docked ({dockedStation.Name})";
+      }
+
+      return "Docked (Unknown Station)";
+    }
+
+    public static bool CanConnectVehicleToStation(
+      RailCarState? car,
+      VehicleStationData? station,
+      bool hasCarPosition,
+      Vector3 carPosition,
+      float maxDockingDistance,
+      out string reason)
+    {
+      if (car == null || station == null)
+      {
+        reason = "Station or vehicle data unavailable.";
+        return false;
+      }
+
+      if (car.Status == RailCarStatus.Moving)
+      {
+        reason = "Vehicle is currently moving.";
+        return false;
+      }
+
+      if (string.Equals(car.CurrentStationId, station.StationId, StringComparison.Ordinal))
+      {
+        reason = "Already docked at this station.";
+        return false;
+      }
+
+      if (!hasCarPosition)
+      {
+        reason = "Vehicle position unavailable.";
+        return false;
+      }
+
+      if (!RailCarMovementDriverCore.IsWithinDockingRange(carPosition, station.Position, maxDockingDistance))
+      {
+        var dist = Vector3.Distance(carPosition, station.Position);
+        reason = $"Out of docking range ({dist:F0}m / {maxDockingDistance:F0}m max).";
+        return false;
+      }
+
+      reason = string.Empty;
+      return true;
+    }
+  }
+
+  /// <summary>
+  /// Tracks the last broadcast Eitr and wood-fuel telemetry per rail car so the server
+  /// can push periodic snapshots to clients whenever live Eitr or fuel values change
+  /// (e.g., during station charging or travel) without spamming identical snapshots when idle.
+  /// </summary>
+  public sealed class RailCarTelemetryTracker
+  {
+    private readonly struct CarTelemetrySnapshot
+    {
+      public readonly float OnboardEitr;
+      public readonly float OnboardEitrCapacity;
+      public readonly float OnboardStorageEitr;
+      public readonly float OnboardStorageCapacity;
+      public readonly float LocalWoodFuel;
+      public readonly float LocalWoodCapacity;
+
+      public CarTelemetrySnapshot(RailCarState car)
+      {
+        OnboardEitr = car.OnboardEitr;
+        OnboardEitrCapacity = car.OnboardEitrCapacity;
+        OnboardStorageEitr = car.OnboardStorageEitr;
+        OnboardStorageCapacity = car.OnboardStorageCapacity;
+        LocalWoodFuel = car.LocalWoodFuel;
+        LocalWoodCapacity = car.LocalWoodCapacity;
+      }
+    }
+
+    private readonly Dictionary<string, CarTelemetrySnapshot> _lastSent = new(StringComparer.Ordinal);
+
+    public void Clear()
+    {
+      _lastSent.Clear();
+    }
+
+    public void RecordBroadcast(IEnumerable<RailCarState>? cars)
+    {
+      _lastSent.Clear();
+      if (cars == null) return;
+
+      foreach (var car in cars)
+      {
+        if (car == null || string.IsNullOrEmpty(car.CarId)) continue;
+        _lastSent[car.CarId] = new CarTelemetrySnapshot(car);
+      }
+    }
+
+    public bool HasSignificantChange(IEnumerable<RailCarState>? cars, float epsilon = 0.5f)
+    {
+      if (cars == null) return false;
+      var safeEpsilon = Mathf.Max(0.01f, epsilon);
+      var liveCount = 0;
+
+      foreach (var car in cars)
+      {
+        if (car == null || string.IsNullOrEmpty(car.CarId)) continue;
+        liveCount++;
+
+        if (!_lastSent.TryGetValue(car.CarId, out var prev))
+        {
+          return true;
+        }
+
+        if (HasValueChanged(car.OnboardEitr, prev.OnboardEitr, safeEpsilon) ||
+            HasValueChanged(car.OnboardEitrCapacity, prev.OnboardEitrCapacity, safeEpsilon) ||
+            HasValueChanged(car.OnboardStorageEitr, prev.OnboardStorageEitr, safeEpsilon) ||
+            HasValueChanged(car.OnboardStorageCapacity, prev.OnboardStorageCapacity, safeEpsilon) ||
+            HasValueChanged(car.LocalWoodFuel, prev.LocalWoodFuel, safeEpsilon) ||
+            HasValueChanged(car.LocalWoodCapacity, prev.LocalWoodCapacity, safeEpsilon))
+        {
+          return true;
+        }
+      }
+
+      return liveCount != _lastSent.Count;
+    }
+
+    private static bool HasValueChanged(float current, float previous, float epsilon)
+    {
+      var clampedCurrent = Mathf.Max(0f, current);
+      var clampedPrevious = Mathf.Max(0f, previous);
+      if (Mathf.Abs(clampedCurrent - clampedPrevious) >= epsilon) return true;
+      return Mathf.RoundToInt(clampedCurrent) != Mathf.RoundToInt(clampedPrevious);
     }
   }
 }

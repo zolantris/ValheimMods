@@ -350,12 +350,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return result;
       }
 
-      var reachable = Graph.GetReachableStations(stationId);
-      reachable.Add(stationId);
+      var connectedNetwork = Graph.GetConnectedNetworkStations(stationId);
+      connectedNetwork.Add(stationId);
 
       foreach (var car in _cars.Values)
       {
-        if (!string.IsNullOrEmpty(car.CurrentStationId) && reachable.Contains(car.CurrentStationId))
+        if (!string.IsNullOrEmpty(car.CurrentStationId) && connectedNetwork.Contains(car.CurrentStationId))
         {
           result.Add(car);
         }
@@ -560,10 +560,156 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
     }
 
+    public bool TryFindCarByZdo(long zdoUserId, uint zdoId, out RailCarState? car)
+    {
+      car = null;
+      if (zdoUserId == 0L && zdoId == 0u) return false;
+
+      foreach (var candidate in _cars.Values)
+      {
+        if (candidate != null && candidate.ZdoUserId == zdoUserId && candidate.ZdoId == zdoId)
+        {
+          car = candidate;
+          return true;
+        }
+      }
+
+      return false;
+    }
+
     public bool RegisterOrUpdateCar(RailCarState car)
     {
       if (car == null || string.IsNullOrWhiteSpace(car.CarId)) return false;
+
+      RailCarState? prior = null;
+      if (_cars.TryGetValue(car.CarId, out var existingSameId) && existingSameId != null)
+      {
+        prior = existingSameId;
+      }
+
+      // Deduplicate any stale entry referencing the exact same physical ZDO under a different CarId.
+      if (car.ZdoUserId != 0L || car.ZdoId != 0u)
+      {
+        string? duplicateCarId = null;
+        foreach (var kvp in _cars)
+        {
+          var existing = kvp.Value;
+          if (existing == null || string.Equals(kvp.Key, car.CarId, StringComparison.Ordinal)) continue;
+          if (existing.ZdoUserId == car.ZdoUserId && existing.ZdoId == car.ZdoId)
+          {
+            duplicateCarId = kvp.Key;
+            prior ??= existing;
+            break;
+          }
+        }
+
+        if (!string.IsNullOrEmpty(duplicateCarId))
+        {
+          _cars.Remove(duplicateCarId!);
+          _lastConsumedDistance.Remove(duplicateCarId!);
+          _dwellUntilTicks.Remove(duplicateCarId!);
+        }
+      }
+
+      if (prior != null && !ReferenceEquals(prior, car))
+      {
+        if (string.IsNullOrEmpty(car.CurrentStationId) && !string.IsNullOrEmpty(prior.CurrentStationId))
+        {
+          car.CurrentStationId = prior.CurrentStationId;
+        }
+
+        if (car.ZdoUserId == 0L && car.ZdoId == 0u && (prior.ZdoUserId != 0L || prior.ZdoId != 0u))
+        {
+          car.ZdoUserId = prior.ZdoUserId;
+          car.ZdoId = prior.ZdoId;
+        }
+
+        if (car.OnboardEitr <= 0f && prior.OnboardEitr > 0f)
+        {
+          car.OnboardEitr = prior.OnboardEitr;
+        }
+
+        if (car.LocalWoodFuel <= 0f && prior.LocalWoodFuel > 0f)
+        {
+          car.LocalWoodFuel = prior.LocalWoodFuel;
+        }
+
+        if (car.HullLocalReferenceOffset == Vector3.zero &&
+            car.HullLocalFrontPoint == Vector3.zero &&
+            car.HullLocalRearPoint == Vector3.zero &&
+            (prior.HullLocalReferenceOffset != Vector3.zero ||
+             prior.HullLocalFrontPoint != Vector3.zero ||
+             prior.HullLocalRearPoint != Vector3.zero))
+        {
+          car.CarBoundsWidth = prior.CarBoundsWidth;
+          car.CarBoundsHeight = prior.CarBoundsHeight;
+          car.CarBoundsLength = prior.CarBoundsLength;
+          car.CarBoundsMinY = prior.CarBoundsMinY;
+          car.HullLocalReferenceOffset = prior.HullLocalReferenceOffset;
+          car.HullLocalFrontPoint = prior.HullLocalFrontPoint;
+          car.HullLocalRearPoint = prior.HullLocalRearPoint;
+        }
+
+        if ((car.Schedule == null || car.Schedule.Stops == null || car.Schedule.Stops.Count == 0) &&
+            prior.Schedule != null && prior.Schedule.Stops != null && prior.Schedule.Stops.Count > 0)
+        {
+          car.Schedule = prior.Schedule.Clone();
+        }
+      }
+
       _cars[car.CarId] = car;
+      IsDirty = true;
+      return true;
+    }
+
+    public bool UpdateCarBounds(
+      string carId,
+      float width,
+      float height,
+      float length,
+      float minY,
+      Vector3 hullReference,
+      Vector3 hullFront,
+      Vector3 hullRear)
+    {
+      if (!TryGetCar(carId, out var car) || car == null) return false;
+      if (!RailCarMovementDriverCore.SanitizeHullBounds(
+            width,
+            height,
+            length,
+            minY,
+            hullReference,
+            hullFront,
+            hullRear,
+            out var safeWidth,
+            out var safeHeight,
+            out var safeLength,
+            out var safeMinY,
+            out var safeRef,
+            out var safeFront,
+            out var safeRear))
+      {
+        return false;
+      }
+
+      var changed =
+        Mathf.Abs(car.CarBoundsWidth - safeWidth) > 0.05f ||
+        Mathf.Abs(car.CarBoundsHeight - safeHeight) > 0.05f ||
+        Mathf.Abs(car.CarBoundsLength - safeLength) > 0.05f ||
+        Mathf.Abs(car.CarBoundsMinY - safeMinY) > 0.05f ||
+        (car.HullLocalReferenceOffset - safeRef).sqrMagnitude > 0.0025f ||
+        (car.HullLocalFrontPoint - safeFront).sqrMagnitude > 0.0025f ||
+        (car.HullLocalRearPoint - safeRear).sqrMagnitude > 0.0025f;
+
+      if (!changed) return false;
+
+      car.CarBoundsWidth = safeWidth;
+      car.CarBoundsHeight = safeHeight;
+      car.CarBoundsLength = safeLength;
+      car.CarBoundsMinY = safeMinY;
+      car.HullLocalReferenceOffset = safeRef;
+      car.HullLocalFrontPoint = safeFront;
+      car.HullLocalRearPoint = safeRear;
       IsDirty = true;
       return true;
     }
@@ -930,6 +1076,10 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var shortfall = neededEitr - car.OnboardEitr;
       if (shortfall <= 0f) return;
 
+      // Never over-drain a station power network beyond the car's built-in Eitr capacitor capacity.
+      var capacityHeadroom = Mathf.Max(0f, car.OnboardEitrCapacity - car.OnboardEitr);
+      if (shortfall > capacityHeadroom + 0.0001f) return;
+
       // Collect all unique PowerNetworkIds attached to any station in the connected rail network
       // (undirected: Eitr flows across both One-Way and Bi-Directional lines).
       var powerNetworkIds = Graph.GetConnectedPowerNetworkIds(originStationId);
@@ -1180,23 +1330,26 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           }
 
           // Top up onboard Eitr capacitor if docked at a station connected to any powered Eitr network
-          // (undirected: Eitr flows across both One-Way and Bi-Directional rail lines).
+          // (undirected: Eitr flows across both One-Way and Bi-Directional rail lines), rate-limited per tick.
           if (deltaSeconds > 0f &&
               getAvailableStationEnergy != null &&
               !string.IsNullOrEmpty(car.CurrentStationId))
           {
-            var connectedPowerNets = Graph.GetConnectedPowerNetworkIds(car.CurrentStationId);
-            for (var n = 0; n < connectedPowerNets.Count; n++)
+            var remainingChargeBudget = RailPowerAndFuelModel.ComputeMaxStationChargeTransfer(deltaSeconds, in fuelConfig);
+            if (remainingChargeBudget > 0f && car.OnboardEitr < car.OnboardEitrCapacity - 0.0001f)
             {
-              var netId = connectedPowerNets[n];
-              var available = getAvailableStationEnergy(netId);
-              if (available <= 0f) continue;
-
-              var drawn = RailPowerAndFuelModel.ChargeFromStation(car, available, deltaSeconds, in fuelConfig);
-              if (drawn > 0f)
+              var connectedPowerNets = Graph.GetConnectedPowerNetworkIds(car.CurrentStationId);
+              for (var n = 0; n < connectedPowerNets.Count && remainingChargeBudget > 0.0001f && car.OnboardEitr < car.OnboardEitrCapacity - 0.0001f; n++)
               {
-                consumeStationEnergy?.Invoke(netId, drawn);
-                break;
+                var netId = connectedPowerNets[n];
+                var available = getAvailableStationEnergy(netId);
+                if (available <= 0f) continue;
+
+                var drawn = RailPowerAndFuelModel.ChargeFromStationWithBudget(car, available, ref remainingChargeBudget);
+                if (drawn > 0f)
+                {
+                  consumeStationEnergy?.Invoke(netId, drawn);
+                }
               }
             }
           }

@@ -15,6 +15,8 @@ This monorepo contains modular **Unity / BepInEx C#** mods for *Valheim* (such a
    - Every new feature, behavior change, simulation rule, helper, geometry/math routine, or bug fix **must** include offline NUnit tests under `tests/<ModName>.Tests/`.
    - Every bug fix **must** include a regression test that reproduces the original failure mode and verifies the fix prevents recurrence.
    - Never delete, skip, or weaken existing assertions just to make a test pass.
+   - **DO NOT BYPASS CODE JUST TO AVOID ADDING TESTS.** Do not disable, exclude, route around, or otherwise bypass working production code solely to avoid testing it.
+   - **DO NOT ACTIVELY DUPLICATE CODE THAT IS PERFECTLY FINE SO YOU DO NOT HAVE TO TEST A FILE.** Reuse and extend existing working production logic through the smallest appropriate seam instead of creating parallel implementations to avoid changed-file coverage or test work.
 
 3. **All Tests & Changed-File Coverage Gate Must Pass Before Finishing**
    - Before finishing any code change, run the centralized test runner and confirm **zero failures**:
@@ -74,6 +76,7 @@ Valheim runs on Unity Mono; per-frame GC allocations and heavy physics scans cau
 - **Canonical `ValheimVehicles_` Prefix (Never Use `VV_` Alias)**: All `ValheimVehicles` prefab names, ZDO keys, and runtime `GameObject` names **must** use the full `ValheimVehicles_` prefix—never abbreviate to `VV_` (or `vv_`). When renaming any existing persisted ZDO key to `ValheimVehicles_*`, keep `*ZdoVars` classes free of legacy constants and register the temporary mapping in `LegacyZdoKeyMapper` (auto-migrated on ZDO load/read) with offline NUnit tests so existing saves and multiplayer clients are not broken.
 - **Extend Reusable Helper Components Instead of Duplicating Logic**: Before writing new lifecycle, placement-ghost, or self-cleanup boilerplate on a `MonoBehaviour`, check for an existing helper component and extend it via virtual hooks (for example, subclass `DelayedSelfDeletingComponent` and override `OnGhostStart()` / `OnPlaced()` instead of attaching both `DelayedSelfDeletingComponent` and a separate component that duplicates `ZNetView` / `m_ghost` checks and `Destroy`).
 - **Wire New BepInEx Configs in `ValheimVehiclesPlugin.cs`**: Any new `BepInExBaseConfig<T>` class added to `ValheimVehicles` **must** call `<ConfigClass>.BindConfig(config, ModConfigSync)` in `src\ValheimVehicles\ValheimVehiclesPlugin.cs`.
+- **Reusable GUI Lists**: Before creating a data list, reuse `VehicleGuiListComponent`, `GuiListState`, and `GuiListFilterCore` under `src/ValheimVehicles/`. Use searchable rows, an explicit `ASC`/`DESC` sort control, and primary actions on the right unless the user explicitly requests otherwise. Default distance sorting is closest first (`ASC`).
 - Use `.\mod.ps1` for testing, building, deploying, versioning, and releasing mods (`.\mod.ps1 help` for all commands).
 - **Workflow Scripts Rule**: Keep GitHub Actions workflows thin—put non-trivial logic in `scripts/` and add script tests under `scripts/tests/` (see `.agents/rules/github-workflows.md`).
 - Keep `tests/` strictly runnable via `dotnet test` (and `.\mod.ps1 test`) using the `libs/` submodule without requiring a running Valheim or Unity Editor instance.

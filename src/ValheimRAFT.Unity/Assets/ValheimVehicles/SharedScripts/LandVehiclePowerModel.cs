@@ -11,13 +11,16 @@ namespace ValheimVehicles.SharedScripts
     public float InternalChargeRatePerSecond;
     public float InputDeadzone;
 
+    public const float DefaultInternalEitrCapacity = 50f;
+    public const float DefaultInternalChargeRatePerSecond = 5f;
+
     public static LandVehiclePowerConfig Default => new()
     {
       RequirePower = true,
-      InternalEitrCapacity = 100f,
+      InternalEitrCapacity = DefaultInternalEitrCapacity,
       EitrCostPerMeter = 0.05f,
       TurnInPlaceEitrPerDegree = 0.002f,
-      InternalChargeRatePerSecond = 25f,
+      InternalChargeRatePerSecond = DefaultInternalChargeRatePerSecond,
       InputDeadzone = 0.01f
     };
   }
@@ -140,6 +143,45 @@ namespace ValheimVehicles.SharedScripts
     }
 
     /// <summary>
+    /// Computes the maximum Eitr that can be transferred into a LandVehicle's internal buffer during a tick.
+    /// </summary>
+    public static float ComputeMaxInternalChargeTransfer(float deltaSeconds, in LandVehiclePowerConfig config)
+    {
+      var dt = SanitizeNonNegative(deltaSeconds);
+      var chargeRate = SanitizeNonNegative(config.InternalChargeRatePerSecond);
+      return chargeRate * dt;
+    }
+
+    /// <summary>
+    /// Charges the vehicle's internal Eitr buffer using a shared per-tick transfer budget.
+    /// Decrements <paramref name="remainingTransferBudget"/> by the transferred amount and returns it.
+    /// </summary>
+    public static float ChargeInternalEitrWithBudget(
+      float currentInternalEitr,
+      float internalCapacity,
+      float availableEnergy,
+      ref float remainingTransferBudget,
+      out float updatedInternalEitr)
+    {
+      var capacity = SanitizeNonNegative(internalCapacity);
+      var current = Mathf.Clamp(SanitizeNonNegative(currentInternalEitr), 0f, capacity);
+      var available = SanitizeNonNegative(availableEnergy);
+      var budget = SanitizeNonNegative(remainingTransferBudget);
+
+      var missing = Mathf.Max(0f, capacity - current);
+      if (missing <= 0f || available <= 0f || budget <= 0f)
+      {
+        updatedInternalEitr = current;
+        return 0f;
+      }
+
+      var transferred = Mathf.Min(missing, Mathf.Min(budget, available));
+      updatedInternalEitr = current + transferred;
+      remainingTransferBudget = Mathf.Max(0f, budget - transferred);
+      return transferred;
+    }
+
+    /// <summary>
     /// Charges the vehicle's internal Eitr buffer from available generator energy, rate-clamped by InternalChargeRatePerSecond.
     /// Returns the exact amount of energy drawn from the generator(s).
     /// </summary>
@@ -151,23 +193,13 @@ namespace ValheimVehicles.SharedScripts
       in LandVehiclePowerConfig config,
       out float updatedInternalEitr)
     {
-      var capacity = SanitizeNonNegative(internalCapacity);
-      var current = Mathf.Clamp(SanitizeNonNegative(currentInternalEitr), 0f, capacity);
-      var available = SanitizeNonNegative(availableGeneratorEnergy);
-      var dt = SanitizeNonNegative(deltaSeconds);
-      var chargeRate = SanitizeNonNegative(config.InternalChargeRatePerSecond);
-
-      var missing = Mathf.Max(0f, capacity - current);
-      if (missing <= 0f || available <= 0f || dt <= 0f || chargeRate <= 0f)
-      {
-        updatedInternalEitr = current;
-        return 0f;
-      }
-
-      var maxTransfer = chargeRate * dt;
-      var transferred = Mathf.Min(missing, Mathf.Min(maxTransfer, available));
-      updatedInternalEitr = current + transferred;
-      return transferred;
+      var budget = ComputeMaxInternalChargeTransfer(deltaSeconds, in config);
+      return ChargeInternalEitrWithBudget(
+        currentInternalEitr,
+        internalCapacity,
+        availableGeneratorEnergy,
+        ref budget,
+        out updatedInternalEitr);
     }
 
     /// <summary>
