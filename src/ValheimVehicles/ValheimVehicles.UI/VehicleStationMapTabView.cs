@@ -79,13 +79,14 @@ public static class VehicleStationMapTabView
       13,
       new Color(0.78f, 0.82f, 0.88f));
 
-    var actionRow = CreateHorizontalRow(contentRoot, 34f);
-    CreateButton(actionRow, $"Open Interactive Network Map ({station.Name})", false, openInteractiveMap);
+    var actionRow = CreateHorizontalRow(contentRoot, RailUIPanelLogic.ButtonHeight + 4f);
+    CreateButton(actionRow, $"Open Interactive Network Map ({station.Name})", false, openInteractiveMap,
+      RailUIPanelLogic.ComputeButtonWidth($"Open Interactive Network Map ({station.Name})"));
   }
 
   private static void CreateToggleRow(Transform parent, string label, bool isOn, Action onToggle)
   {
-    var row = CreateHorizontalRow(parent, 32f);
+    var row = CreateHorizontalRow(parent, RailUIPanelLogic.ButtonHeight + 2f);
     var labelGo = new GameObject("ToggleLabel", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
     labelGo.transform.SetParent(row, false);
     var txt = labelGo.GetComponent<Text>();
@@ -98,7 +99,7 @@ public static class VehicleStationMapTabView
     labelLe.flexibleWidth = 1f;
     labelLe.minHeight = 28f;
 
-    var btn = CreateButton(row, isOn ? "Shown" : "Hidden", isOn, onToggle);
+    var btn = CreateButton(row, isOn ? "Shown" : "Hidden", isOn, onToggle, 92f);
     var btnLe = btn.GetComponent<LayoutElement>();
     if (btnLe != null)
     {
@@ -114,7 +115,7 @@ public static class VehicleStationMapTabView
     var hlg = go.GetComponent<HorizontalLayoutGroup>();
     hlg.spacing = 8f;
     hlg.childAlignment = TextAnchor.MiddleLeft;
-    hlg.childForceExpandWidth = true;
+    hlg.childForceExpandWidth = false;
     hlg.childForceExpandHeight = false;
     var le = go.GetComponent<LayoutElement>();
     le.minHeight = height;
@@ -145,7 +146,12 @@ public static class VehicleStationMapTabView
     le.minHeight = fontSize + 8f;
   }
 
-  private static Button CreateButton(Transform parent, string label, bool highlighted, Action onClick)
+  private static Button CreateButton(
+    Transform parent,
+    string label,
+    bool highlighted,
+    Action onClick,
+    float width)
   {
     var btnGo = GUIManager.Instance.CreateButton(
       label,
@@ -153,12 +159,17 @@ public static class VehicleStationMapTabView
       new Vector2(0.5f, 0.5f),
       new Vector2(0.5f, 0.5f),
       Vector2.zero,
-      140f,
-      30f);
+      width,
+      RailUIPanelLogic.ButtonHeight);
     var le = btnGo.GetComponent<LayoutElement>() ?? btnGo.AddComponent<LayoutElement>();
-    le.minHeight = 30f;
-    le.preferredHeight = 30f;
-    le.flexibleWidth = 1f;
+    le.minWidth = width;
+    le.preferredWidth = width;
+    le.minHeight = RailUIPanelLogic.ButtonHeight;
+    le.preferredHeight = RailUIPanelLogic.ButtonHeight;
+    le.flexibleWidth = 0f;
+
+    var txt = btnGo.GetComponentInChildren<Text>();
+    if (txt != null) txt.fontSize = RailUIPanelLogic.ButtonFontSize;
 
     var btn = btnGo.GetComponent<Button>();
     if (btn != null)

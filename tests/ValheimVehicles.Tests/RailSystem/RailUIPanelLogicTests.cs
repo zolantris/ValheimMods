@@ -8,6 +8,24 @@ namespace ValheimVehicles.Tests.RailSystem;
 [TestFixture]
 public class RailUIPanelLogicTests
 {
+  [TestCase(null, 0f, 72f)]
+  [TestCase("Map", 0f, 72f)]
+  [TestCase("Schedules", 0f, 100f)]
+  [TestCase("Open Interactive Network Map", 0f, 252f)]
+  [TestCase("A", 40f, 56f)]
+  [TestCase("A very long station action label that needs a hard cap", 0f, 280f)]
+  public void ComputeButtonWidth_ProducesCompactBoundedWidths(string? label, float fixedWidth, float expected)
+  {
+    Assert.That(RailUIPanelLogic.ComputeButtonWidth(label, fixedWidth), Is.EqualTo(expected));
+  }
+
+  [Test]
+  public void CompactButtonMetrics_AreSmallerThanLegacyPanelButtons()
+  {
+    Assert.That(RailUIPanelLogic.ButtonHeight, Is.EqualTo(32f));
+    Assert.That(RailUIPanelLogic.ButtonFontSize, Is.EqualTo(14));
+  }
+
   [Test]
   public void FormatErrorToast_TrimsMessageAndFallsBackOnEmpty()
   {
@@ -376,6 +394,15 @@ public class RailUIPanelLogicTests
   }
 
   [Test]
+  public void ShouldRequestMissingStationSync_OnlyRetriesClientsWhenDue()
+  {
+    Assert.That(RailUIPanelLogic.ShouldRequestMissingStationSync(false, false, 5f, 4f), Is.False);
+    Assert.That(RailUIPanelLogic.ShouldRequestMissingStationSync(true, true, 5f, 4f), Is.False);
+    Assert.That(RailUIPanelLogic.ShouldRequestMissingStationSync(true, false, 3f, 4f), Is.False);
+    Assert.That(RailUIPanelLogic.ShouldRequestMissingStationSync(true, false, 5f, 4f), Is.True);
+  }
+
+  [Test]
   public void ComputeStationSchedulesFingerprint_ChangesOnlyWhenVisibleScheduleDataChanges()
   {
     Assert.That(RailUIPanelLogic.ComputeCarScheduleFingerprint(null), Is.EqualTo("null"));
@@ -450,5 +477,473 @@ public class RailUIPanelLogicTests
 
     Assert.That(RailUIPanelLogic.BuildReachableSendDestinations(null, car, "A", Vector3.zero), Is.Empty);
     Assert.That(RailUIPanelLogic.BuildReachableSendDestinations(graph, null, "", Vector3.zero), Is.Empty);
+  }
+
+  [Test]
+  public void FormatUnregisteredStationTabNotice_ExplainsEveryTabForClientAndServer()
+  {
+    var tabs = new[] { "Overview", "Vehicles", "Schedules", "Routes", "Rail IDs", "Builder", "Map" };
+    foreach (var tab in tabs)
+    {
+      var clientNotice = RailUIPanelLogic.FormatUnregisteredStationTabNotice(tab, "station-1", isClient: true);
+      var serverNotice = RailUIPanelLogic.FormatUnregisteredStationTabNotice(tab, "station-1", isClient: false);
+
+      Assert.That(clientNotice, Is.Not.Empty, $"Client notice for {tab}");
+      Assert.That(clientNotice, Does.Contain("station-1"));
+      Assert.That(clientNotice, Does.Contain("Retry Sync / Register Station"));
+
+      Assert.That(serverNotice, Is.Not.Empty, $"Server notice for {tab}");
+      Assert.That(serverNotice, Does.Contain("station-1"));
+      Assert.That(serverNotice, Does.Contain("Register Station"));
+    }
+
+    var fallbackNotice = RailUIPanelLogic.FormatUnregisteredStationTabNotice("CustomTab", "  ", isClient: true);
+    Assert.That(fallbackNotice, Does.Contain("unknown"));
+    var blankTabNotice = RailUIPanelLogic.FormatUnregisteredStationTabNotice(" ", "st-9", isClient: false);
+    Assert.That(blankTabNotice, Does.Contain("Station settings"));
+  }
+
+  [Test]
+  public void FormatVehicleStationLinkStatus_LabelsMovingStoppedUnlinkedDockedHereAndOther()
+  {
+    var graph = new RailNetworkGraph();
+    graph.AddOrUpdateStation(new VehicleStationData("st-a", "Alpha Dock", Vector3.zero, 0f), out _);
+    graph.AddOrUpdateStation(new VehicleStationData("st-b", "Beta Dock", new Vector3(100f, 0f, 0f), 0f), out _);
+
+    Assert.That(RailUIPanelLogic.FormatVehicleStationLinkStatus(null, "st-a", graph), Is.EqualTo("Unknown"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleStationLinkStatus(new RailCarState { Status = RailCarStatus.Moving }, "st-a", graph),
+      Is.EqualTo("Moving"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleStationLinkStatus(new RailCarState { Status = RailCarStatus.Stopped }, "st-a", graph),
+      Is.EqualTo("Stopped"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+        new RailCarState { Status = RailCarStatus.Docked, CurrentStationId = string.Empty }, "st-a", graph),
+      Is.EqualTo("Unlinked"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+        new RailCarState { Status = RailCarStatus.Docked, CurrentStationId = "st-a" }, "st-a", graph),
+      Is.EqualTo("Docked (Here)"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+        new RailCarState { Status = RailCarStatus.Docked, CurrentStationId = "st-b" }, "st-a", graph),
+      Is.EqualTo("Docked (Beta Dock)"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+        new RailCarState { Status = RailCarStatus.Docked, CurrentStationId = "st-missing" }, "st-a", graph),
+      Is.EqualTo("Docked (Unknown Station)"));
+  }
+
+  [Test]
+  public void CanConnectVehicleToStation_ValidatesRangeAndState()
+  {
+    var station = new VehicleStationData("st-a", "Alpha", Vector3.zero, 0f);
+    var unlinkedCar = new RailCarState { CarId = "c1", Status = RailCarStatus.Docked, CurrentStationId = string.Empty };
+
+    Assert.That(RailUIPanelLogic.CanConnectVehicleToStation(null, station, true, Vector3.zero, 50f, out var r1), Is.False);
+    Assert.That(r1, Is.Not.Empty);
+
+    Assert.That(RailUIPanelLogic.CanConnectVehicleToStation(unlinkedCar, null, true, Vector3.zero, 50f, out var r2), Is.False);
+    Assert.That(r2, Is.Not.Empty);
+
+    var movingCar = new RailCarState { CarId = "c2", Status = RailCarStatus.Moving };
+    Assert.That(RailUIPanelLogic.CanConnectVehicleToStation(movingCar, station, true, Vector3.zero, 50f, out var r3), Is.False);
+    Assert.That(r3, Does.Contain("moving"));
+
+    var dockedHere = new RailCarState { CarId = "c3", Status = RailCarStatus.Docked, CurrentStationId = "st-a" };
+    Assert.That(RailUIPanelLogic.CanConnectVehicleToStation(dockedHere, station, true, Vector3.zero, 50f, out var r4), Is.False);
+    Assert.That(r4, Does.Contain("Already docked"));
+
+    Assert.That(RailUIPanelLogic.CanConnectVehicleToStation(unlinkedCar, station, false, Vector3.zero, 50f, out var r5), Is.False);
+    Assert.That(r5, Does.Contain("position unavailable"));
+
+    Assert.That(RailUIPanelLogic.CanConnectVehicleToStation(unlinkedCar, station, true, new Vector3(120f, 0f, 0f), 50f, out var r6), Is.False);
+    Assert.That(r6, Does.Contain("Out of docking range"));
+
+    Assert.That(RailUIPanelLogic.CanConnectVehicleToStation(unlinkedCar, station, true, new Vector3(10f, 0f, 0f), 50f, out var r7), Is.True);
+    Assert.That(r7, Is.Empty);
+  }
+
+  [Test]
+  public void LiveRefreshCadence_AndTextDiffHelpers_OnlyUpdateOnRealChanges()
+  {
+    Assert.That(RailUIPanelLogic.LiveEitrRefreshIntervalSeconds, Is.EqualTo(0.25f));
+    Assert.That(RailUIPanelLogic.LivePositionRefreshIntervalSeconds, Is.EqualTo(2.0f));
+
+    Assert.That(RailUIPanelLogic.ShouldRefreshLiveElement(1.9f, 2.0f), Is.False);
+    Assert.That(RailUIPanelLogic.ShouldRefreshLiveElement(2.0f, 2.0f), Is.True);
+    Assert.That(RailUIPanelLogic.ShouldRefreshLiveElement(2.5f, 2.0f), Is.True);
+
+    Assert.That(RailUIPanelLogic.TryComputeUpdatedText(null, "", out var unchangedEmpty), Is.False);
+    Assert.That(unchangedEmpty, Is.EqualTo(string.Empty));
+
+    Assert.That(RailUIPanelLogic.TryComputeUpdatedText("128/500 (Ready)", "128/500 (Ready)", out var unchanged), Is.False);
+    Assert.That(unchanged, Is.EqualTo("128/500 (Ready)"));
+
+    Assert.That(RailUIPanelLogic.TryComputeUpdatedText("128/500 (Ready)", "135/500 (Ready)", out var updated), Is.True);
+    Assert.That(updated, Is.EqualTo("135/500 (Ready)"));
+
+    Assert.That(RailUIPanelLogic.TryComputeUpdatedText("7m from station", null, out var cleared), Is.True);
+    Assert.That(cleared, Is.EqualTo(string.Empty));
+  }
+
+  [Test]
+  public void FormatCarControllerFuelAndEitr_FormatsNullCapacitorAndStorageModes()
+  {
+    Assert.That(RailUIPanelLogic.FormatCarControllerFuelAndEitr(null), Is.EqualTo("Wood Fuel: 0.0/0  |  Eitr: 0.0/0"));
+
+    var capacitorOnly = new RailCarState
+    {
+      LocalWoodFuel = 42.5f,
+      LocalWoodCapacity = 200f,
+      OnboardEitr = 128.4f,
+      OnboardEitrCapacity = 500f,
+      OnboardStorageCapacity = 0f
+    };
+    Assert.That(
+      RailUIPanelLogic.FormatCarControllerFuelAndEitr(capacitorOnly),
+      Is.EqualTo("Wood Fuel: 42.5/200  |  Eitr: 128.4/500"));
+
+    var withStorage = new RailCarState
+    {
+      LocalWoodFuel = 10f,
+      LocalWoodCapacity = 200f,
+      OnboardEitr = 120f,
+      OnboardEitrCapacity = 500f,
+      OnboardStorageEitr = 80.5f,
+      OnboardStorageCapacity = 1000f
+    };
+    Assert.That(
+      RailUIPanelLogic.FormatCarControllerFuelAndEitr(withStorage),
+      Is.EqualTo("Wood Fuel: 10.0/200  |  Eitr: 200.5/1500 (Storage: 80.5/1000)"));
+  }
+
+  [Test]
+  public void FormatRelativePosition_FormatsDistanceSuffixesAndUnavailableFallback()
+  {
+    Assert.That(
+      RailUIPanelLogic.FormatRelativePosition(false, Vector3.zero, new Vector3(10f, 0f, 0f)),
+      Is.EqualTo("Position unavailable"));
+
+    Assert.That(
+      RailUIPanelLogic.FormatRelativePosition(true, Vector3.zero, new Vector3(7f, 0f, 0f)),
+      Is.EqualTo("7m from station"));
+
+    Assert.That(
+      RailUIPanelLogic.FormatRelativePosition(true, Vector3.zero, new Vector3(15f, 0f, 0f), "away"),
+      Is.EqualTo("15m away"));
+
+    Assert.That(
+      RailUIPanelLogic.FormatRelativePosition(true, Vector3.zero, new Vector3(12f, 0f, 0f), "   "),
+      Is.EqualTo("12m from station"));
+  }
+
+  [Test]
+  public void TryResolveVehicleWorldPosition_AdvancesMovingCarOnSplineAndFallsBackCleanly()
+  {
+    Assert.That(
+      RailUIPanelLogic.TryResolveVehicleWorldPosition(null, null, 0L, true, Vector3.one, null, out _),
+      Is.False);
+
+    var graph = new RailNetworkGraph();
+    Assert.That(graph.AddOrUpdateStation(new VehicleStationData("st-a", "Alpha", Vector3.zero, 0f), out _), Is.True);
+    Assert.That(graph.AddOrUpdateStation(new VehicleStationData("st-b", "Beta", new Vector3(100f, 0f, 0f), 0f), out _), Is.True);
+    Assert.That(graph.AddOrUpdateLine("L1", "st-a", "st-b", new List<Vector3> { new(30f, 0f, 0f), new(70f, 0f, 0f) }, out _, out _), Is.True);
+
+    var startTicks = 10_000_000L;
+    var movingCar = new RailCarState
+    {
+      CarId = "c-move",
+      Status = RailCarStatus.Moving,
+      ActiveLineId = "L1",
+      Direction = RailTravelDirection.Forward,
+      LineLength = 100f,
+      Speed = 10f,
+      DepartureTicks = startTicks
+    };
+    var evaluator = new RailCarMovementDriverCore();
+    var staleZdoPos = new Vector3(999f, 0f, 0f);
+
+    // Moving car uses live spline position rather than stale ZDO position
+    Assert.That(
+      RailUIPanelLogic.TryResolveVehicleWorldPosition(
+        movingCar, graph, startTicks + System.TimeSpan.FromSeconds(2).Ticks, true, staleZdoPos, evaluator, out var posAt2s),
+      Is.True);
+    Assert.That(
+      RailUIPanelLogic.TryResolveVehicleWorldPosition(
+        movingCar, graph, startTicks + System.TimeSpan.FromSeconds(4).Ticks, true, staleZdoPos, evaluator, out var posAt4s),
+      Is.True);
+    Assert.That(posAt4s.x, Is.GreaterThan(posAt2s.x + 15f));
+
+    // Moving car whose line is missing falls back to ZDO position
+    var movingMissingLine = new RailCarState
+    {
+      CarId = "c-missing-line",
+      Status = RailCarStatus.Moving,
+      ActiveLineId = "NO_SUCH_LINE"
+    };
+    Assert.That(
+      RailUIPanelLogic.TryResolveVehicleWorldPosition(
+        movingMissingLine, graph, startTicks, true, new Vector3(12f, 0f, 0f), null, out var zdoFallback),
+      Is.True);
+    Assert.That(zdoFallback, Is.EqualTo(new Vector3(12f, 0f, 0f)));
+
+    // Docked car with valid ZDO position returns exact ZDO offset (e.g. 7m from station)
+    var dockedCar = new RailCarState
+    {
+      CarId = "c-dock",
+      Status = RailCarStatus.Docked,
+      CurrentStationId = "st-a"
+    };
+    Assert.That(
+      RailUIPanelLogic.TryResolveVehicleWorldPosition(
+        dockedCar, graph, startTicks, true, new Vector3(7f, 0f, 0f), null, out var dockedZdoPos),
+      Is.True);
+    Assert.That(dockedZdoPos, Is.EqualTo(new Vector3(7f, 0f, 0f)));
+
+    // Docked car without ZDO resolves dock pose via TryStep
+    Assert.That(
+      RailUIPanelLogic.TryResolveVehicleWorldPosition(
+        dockedCar, graph, startTicks, false, Vector3.zero, null, out var dockedStepPos),
+      Is.True);
+    Assert.That(Vector3.Distance(dockedStepPos, Vector3.zero), Is.LessThan(20f));
+
+    // Docked car with stale/missing ActiveLineId and no ZDO falls back to CurrentStationId position
+    var dockedBrokenLine = new RailCarState
+    {
+      CarId = "c-broken-line",
+      Status = RailCarStatus.Docked,
+      ActiveLineId = "REMOVED_LINE",
+      CurrentStationId = "st-b"
+    };
+    Assert.That(
+      RailUIPanelLogic.TryResolveVehicleWorldPosition(
+        dockedBrokenLine, graph, startTicks, false, Vector3.zero, null, out var stationFallbackPos),
+      Is.True);
+    Assert.That(stationFallbackPos, Is.EqualTo(new Vector3(100f, 0f, 0f)));
+
+    // Unlinked car with no ZDO and no station returns false
+    var unlinked = new RailCarState { CarId = "c-unlinked", Status = RailCarStatus.Docked };
+    Assert.That(
+      RailUIPanelLogic.TryResolveVehicleWorldPosition(
+        unlinked, graph, startTicks, false, Vector3.zero, null, out _),
+      Is.False);
+  }
+
+  [Test]
+  public void ComputeStationVehiclesTableFingerprint_StaysStableOnEitrUpdatesAndChangesOnStructuralEdits()
+  {
+    const int sortName = 0;
+    const int sortDistance = 1;
+
+    var fpEmpty = RailUIPanelLogic.ComputeStationVehiclesTableFingerprint(
+      "st-1", null, null, true, sortName, true);
+    Assert.That(fpEmpty, Does.Contain("empty"));
+
+    var carA = new RailCarState
+    {
+      CarId = "car-a",
+      Name = "Cursed Eikthyr",
+      Status = RailCarStatus.Docked,
+      CurrentStationId = "st-1",
+      OnboardEitr = 128f,
+      OnboardEitrCapacity = 500f,
+      OnboardStorageEitr = 0f,
+      LocalWoodFuel = 10f
+    };
+    var carB = new RailCarState
+    {
+      CarId = "car-b",
+      Name = "Singing Lox-Pie",
+      Status = RailCarStatus.Docked,
+      CurrentStationId = "st-1",
+      OnboardEitr = 500f,
+      OnboardEitrCapacity = 500f
+    };
+    var carOther = new RailCarState
+    {
+      CarId = "car-other",
+      Name = "Remote Wagon",
+      Status = RailCarStatus.Docked,
+      CurrentStationId = "st-other"
+    };
+    var connectedIds = new HashSet<string> { "car-a", "car-b" };
+
+    var fpInitial = RailUIPanelLogic.ComputeStationVehiclesTableFingerprint(
+      "st-1", new[] { carA, carB, carOther }, connectedIds, true, sortName, true, _ => false);
+
+    // Order-independent for input car list
+    var fpReordered = RailUIPanelLogic.ComputeStationVehiclesTableFingerprint(
+      "st-1", new[] { carOther, carB, carA }, connectedIds, true, sortName, true, _ => false);
+    Assert.That(fpReordered, Is.EqualTo(fpInitial));
+
+    // Mutating Eitr & fuel MUST NOT change the structural fingerprint (no row regeneration)
+    carA.OnboardEitr = 265f;
+    carA.OnboardStorageEitr = 75f;
+    carA.LocalWoodFuel = 0f;
+    carOther.Status = RailCarStatus.Moving;
+    var fpAfterLiveTelemetry = RailUIPanelLogic.ComputeStationVehiclesTableFingerprint(
+      "st-1", new[] { carA, carB, carOther }, connectedIds, true, sortName, true, _ => false);
+    Assert.That(fpAfterLiveTelemetry, Is.EqualTo(fpInitial));
+
+    // Showing all networks changes fingerprint
+    var fpAllNetworks = RailUIPanelLogic.ComputeStationVehiclesTableFingerprint(
+      "st-1", new[] { carA, carB, carOther }, connectedIds, false, sortName, true, _ => false);
+    Assert.That(fpAllNetworks, Is.Not.EqualTo(fpInitial));
+
+    // Dock-button eligibility change updates fingerprint
+    var fpDockChanged = RailUIPanelLogic.ComputeStationVehiclesTableFingerprint(
+      "st-1", new[] { carA, carB, carOther }, connectedIds, true, sortName, true, c => c.CarId == "car-a");
+    Assert.That(fpDockChanged, Is.Not.EqualTo(fpInitial));
+
+    // Status change updates fingerprint
+    carA.Status = RailCarStatus.Moving;
+    var fpStatusChanged = RailUIPanelLogic.ComputeStationVehiclesTableFingerprint(
+      "st-1", new[] { carA, carB, carOther }, connectedIds, true, sortName, true, _ => false);
+    Assert.That(fpStatusChanged, Is.Not.EqualTo(fpInitial));
+
+    // Null entry in list is safely skipped
+    var fpWithNull = RailUIPanelLogic.ComputeStationVehiclesTableFingerprint(
+      "st-1", new RailCarState?[] { null, carB }!, connectedIds, true, sortDistance, false);
+    Assert.That(fpWithNull, Does.Contain("car-b"));
+  }
+
+  [Test]
+  public void ComputeStationSendPanelFingerprint_StaysStableOnEitrUpdatesAndChangesOnStructure()
+  {
+    var fpMissing = RailUIPanelLogic.ComputeStationSendPanelFingerprint("st-1", null, "", null);
+    Assert.That(fpMissing, Does.Contain("missing"));
+
+    var car = new RailCarState
+    {
+      CarId = "car-1",
+      Name = "Cursed Eikthyr",
+      Status = RailCarStatus.Docked,
+      CurrentStationId = "st-1",
+      OnboardEitr = 128f,
+      OnboardEitrCapacity = 500f,
+      Schedule = new RailPlatformSchedule { Enabled = true, ManualOverridePaused = false }
+    };
+
+    var fp1 = RailUIPanelLogic.ComputeStationSendPanelFingerprint("st-1", car, "", new[] { "st-c", "", "st-b" });
+    var fpReordered = RailUIPanelLogic.ComputeStationSendPanelFingerprint("st-1", car, "", new[] { "st-b", "st-c" });
+    Assert.That(fpReordered, Is.EqualTo(fp1));
+
+    // Live Eitr charging does not change Send panel structural fingerprint
+    car.OnboardEitr = 410f;
+    var fpAfterCharge = RailUIPanelLogic.ComputeStationSendPanelFingerprint("st-1", car, "", new[] { "st-b", "st-c" });
+    Assert.That(fpAfterCharge, Is.EqualTo(fp1));
+
+    // Selecting pending destination or disabling schedule changes fingerprint
+    var fpPending = RailUIPanelLogic.ComputeStationSendPanelFingerprint("st-1", car, "st-b", new[] { "st-b", "st-c" });
+    Assert.That(fpPending, Is.Not.EqualTo(fp1));
+
+    car.Schedule.Enabled = false;
+    var fpScheduleOff = RailUIPanelLogic.ComputeStationSendPanelFingerprint("st-1", car, "", new[] { "st-b", "st-c" });
+    Assert.That(fpScheduleOff, Is.Not.EqualTo(fp1));
+  }
+
+  [Test]
+  public void ComputeCarControllerFingerprint_StaysStableOnFuelAndEitrUpdates()
+  {
+    Assert.That(RailUIPanelLogic.ComputeCarControllerFingerprint(null, 0, "", ""), Is.EqualTo("car|missing|0"));
+
+    var car = new RailCarState
+    {
+      CarId = "car-1",
+      Name = "Cursed Eikthyr",
+      Status = RailCarStatus.Docked,
+      CurrentStationId = "st-1",
+      OnboardEitr = 128f,
+      OnboardStorageEitr = 10f,
+      LocalWoodFuel = 45f,
+      DisableDamageColliders = true,
+      VerticalAlignMode = RailVerticalAlignMode.Bottom,
+      YawSmoothingSeconds = 0.5f,
+      HeightOffset = 0f,
+      UseMinHeight = false,
+      MinHeight = 0f
+    };
+
+    var fp1 = RailUIPanelLogic.ComputeCarControllerFingerprint(car, 0, "Alpha", "");
+
+    car.OnboardEitr = 390f;
+    car.OnboardStorageEitr = 200f;
+    car.LocalWoodFuel = 12f;
+    Assert.That(RailUIPanelLogic.ComputeCarControllerFingerprint(car, 0, "Alpha", ""), Is.EqualTo(fp1));
+
+    car.Status = RailCarStatus.Moving;
+    Assert.That(RailUIPanelLogic.ComputeCarControllerFingerprint(car, 0, "Alpha", "st-2"), Is.Not.EqualTo(fp1));
+  }
+
+  [Test]
+  public void RailCarTelemetryTracker_DetectsVisibleEitrAndFuelChangesAndIgnoresSteadyState()
+  {
+    var tracker = new RailCarTelemetryTracker();
+    Assert.That(tracker.HasSignificantChange(null), Is.False);
+    Assert.That(tracker.HasSignificantChange(System.Array.Empty<RailCarState>()), Is.False);
+
+    var car = new RailCarState
+    {
+      CarId = "car-1",
+      OnboardEitr = 128f,
+      OnboardEitrCapacity = 500f,
+      OnboardStorageEitr = 0f,
+      OnboardStorageCapacity = 0f,
+      LocalWoodFuel = 50f,
+      LocalWoodCapacity = 200f
+    };
+
+    // Unseen car triggers sync
+    Assert.That(tracker.HasSignificantChange(new[] { car }), Is.True);
+
+    // After recording broadcast, steady state returns false
+    tracker.RecordBroadcast(new RailCarState?[] { null, new RailCarState { CarId = "" }, car }!);
+    Assert.That(tracker.HasSignificantChange(new RailCarState?[] { null, new RailCarState { CarId = "" }, car }!), Is.False);
+
+    // Sub-epsilon change that keeps the same displayed integer stays quiet
+    car.OnboardEitr = 128.2f;
+    Assert.That(tracker.HasSignificantChange(new[] { car }), Is.False);
+
+    // Crossing displayed integer boundary (128 -> 129) triggers sync even below 0.5 delta
+    car.OnboardEitr = 128.6f;
+    Assert.That(tracker.HasSignificantChange(new[] { car }), Is.True);
+    tracker.RecordBroadcast(new[] { car });
+    Assert.That(tracker.HasSignificantChange(new[] { car }), Is.False);
+
+    // Charging onboard Eitr triggers sync
+    car.OnboardEitr = 153.6f;
+    Assert.That(tracker.HasSignificantChange(new[] { car }), Is.True);
+    tracker.RecordBroadcast(new[] { car });
+
+    // Changing capacity, storage Eitr, storage capacity, wood fuel, wood capacity each trigger sync
+    car.OnboardEitrCapacity = 600f;
+    Assert.That(tracker.HasSignificantChange(new[] { car }), Is.True);
+    tracker.RecordBroadcast(new[] { car });
+
+    car.OnboardStorageEitr = 25f;
+    Assert.That(tracker.HasSignificantChange(new[] { car }), Is.True);
+    tracker.RecordBroadcast(new[] { car });
+
+    car.OnboardStorageCapacity = 1000f;
+    Assert.That(tracker.HasSignificantChange(new[] { car }), Is.True);
+    tracker.RecordBroadcast(new[] { car });
+
+    car.LocalWoodFuel = 48f;
+    Assert.That(tracker.HasSignificantChange(new[] { car }), Is.True);
+    tracker.RecordBroadcast(new[] { car });
+
+    car.LocalWoodCapacity = 250f;
+    Assert.That(tracker.HasSignificantChange(new[] { car }), Is.True);
+    tracker.RecordBroadcast(new[] { car });
+
+    // Removed car count mismatch triggers sync
+    Assert.That(tracker.HasSignificantChange(System.Array.Empty<RailCarState>()), Is.True);
+
+    // Clear resets baseline so existing car triggers again
+    tracker.Clear();
+    tracker.RecordBroadcast(null);
+    Assert.That(tracker.HasSignificantChange(new[] { car }), Is.True);
   }
 }

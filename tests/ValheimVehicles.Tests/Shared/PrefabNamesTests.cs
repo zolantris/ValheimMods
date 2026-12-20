@@ -29,6 +29,7 @@ public class PrefabNamesTests
   [TestCase(PrefabNames.PrefabSizeVariant.TwoByTwoByTwo, "2x2x2", 4)]
   [TestCase(PrefabNames.PrefabSizeVariant.TwoByTwoByFour, "2x2x4", 8)]
   [TestCase(PrefabNames.PrefabSizeVariant.TwoByTwoByEight, "2x2x8", 16)]
+  [TestCase(PrefabNames.PrefabSizeVariant.TwoByOne, "2x1", 2)]
   [TestCase(PrefabNames.PrefabSizeVariant.TwoByTwo, "2x2", 4)]
   [TestCase(PrefabNames.PrefabSizeVariant.TwoByThree, "2x3", 6)]
   [TestCase(PrefabNames.PrefabSizeVariant.TwoByFour, "2x4", 8)]
@@ -120,10 +121,15 @@ public class PrefabNamesTests
 
     Assert.That(PrefabNames.IsHull(PrefabNames.ShipHullCenterWoodPrefabName), Is.True);
     Assert.That(PrefabNames.IsHull(PrefabNames.HullWall + "_Wood_2x2"), Is.True);
+    Assert.That(PrefabNames.IsHull(PrefabNames.HullFloor4X4Wood), Is.True);
+    Assert.That(PrefabNames.IsHull(PrefabNames.HullFloor4X4Iron), Is.True);
+    Assert.That(PrefabNames.IsHull(PrefabNames.HullFloor2X2Wood), Is.True);
+    Assert.That(PrefabNames.IsHull(PrefabNames.HullFloor2X2Iron), Is.True);
     Assert.That(PrefabNames.IsHull("wood_floor"), Is.False);
 
     Assert.That(PrefabNames.IsVehicle(PrefabNames.WaterVehicleShip), Is.True);
     Assert.That(PrefabNames.IsVehicle(PrefabNames.LandVehicle), Is.True);
+    Assert.That(PrefabNames.IsVehicle(PrefabNames.RailVehicle), Is.True);
     Assert.That(PrefabNames.IsVehicle("Karve"), Is.False);
   }
 }

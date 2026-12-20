@@ -314,4 +314,94 @@ public class RailCarMovementDriverCoreTests
     station.DockYawOffsetDegrees = float.NegativeInfinity;
     Assert.That(station.GetEffectiveDockYawDegrees(), Is.EqualTo(0f));
   }
+
+  [Test]
+  public void TryEvaluateAuthoritativePose_AppliesDockStackOffsetAndRejectsNullCar()
+  {
+    var graph = new RailNetworkGraph();
+    var station = new VehicleStationData("st1", "Dock", new Vector3(0f, 0f, 0f), 0f);
+    graph.AddOrUpdateStation(station, out _);
+
+    var car1 = new RailCarState
+    {
+      CarId = "car_a",
+      CurrentStationId = "st1",
+      Status = RailCarStatus.Docked,
+      CarBoundsHeight = 4f
+    };
+    var car2 = new RailCarState
+    {
+      CarId = "car_b",
+      CurrentStationId = "st1",
+      Status = RailCarStatus.Docked,
+      CarBoundsHeight = 4f
+    };
+    var allCars = new[] { car1, car2 };
+
+    var driver = new RailCarMovementDriverCore();
+    Assert.That(
+      driver.TryEvaluateAuthoritativePose(null, graph, allCars, 0L, 0.02f, null, 20f, 2f, 180f, out _),
+      Is.False);
+
+    Assert.That(
+      driver.TryEvaluateAuthoritativePose(car1, graph, allCars, 0L, 0.02f, null, 20f, 2f, 180f, out var pose1),
+      Is.True);
+    Assert.That(
+      driver.TryEvaluateAuthoritativePose(car2, graph, allCars, 0L, 0.02f, null, 20f, 2f, 180f, out var pose2),
+      Is.True);
+
+    Assert.That(pose2.Position.y, Is.GreaterThan(pose1.Position.y));
+  }
+
+  [Test]
+  public void ShouldSyncAuthoritativeZdoPose_RespectsThresholdsAndNonFiniteGuards()
+  {
+    var origin = Vector3.zero;
+    var identity = Quaternion.identity;
+
+    Assert.That(
+      RailCarMovementDriverCore.ShouldSyncAuthoritativeZdoPose(origin, identity, new Vector3(float.NaN, 0f, 0f), identity),
+      Is.False);
+    Assert.That(
+      RailCarMovementDriverCore.ShouldSyncAuthoritativeZdoPose(new Vector3(float.NaN, 0f, 0f), identity, origin, identity),
+      Is.True);
+    Assert.That(
+      RailCarMovementDriverCore.ShouldSyncAuthoritativeZdoPose(origin, identity, new Vector3(0.01f, 0f, 0f), identity),
+      Is.False);
+    Assert.That(
+      RailCarMovementDriverCore.ShouldSyncAuthoritativeZdoPose(origin, identity, new Vector3(1f, 0f, 0f), identity),
+      Is.True);
+    var halfRad = 5f * Mathf.Deg2Rad * 0.5f;
+    var rotated5Deg = new Quaternion(0f, Mathf.Sin(halfRad), 0f, Mathf.Cos(halfRad));
+    Assert.That(
+      RailCarMovementDriverCore.ShouldSyncAuthoritativeZdoPose(origin, identity, origin, rotated5Deg),
+      Is.True);
+  }
+
+  [Test]
+  public void SanitizeHullBounds_ClampsValidValuesAndRejectsNonFinite()
+  {
+    Assert.That(
+      RailCarMovementDriverCore.SanitizeHullBounds(
+        float.NaN, 4f, 8f, 0f, Vector3.zero, Vector3.zero, Vector3.zero,
+        out _, out _, out _, out _, out _, out _, out _),
+      Is.False);
+
+    Assert.That(
+      RailCarMovementDriverCore.SanitizeHullBounds(
+        200f, 0.1f, 500f, -100f,
+        new Vector3(200f, -200f, 10f),
+        new Vector3(0f, 0f, 5f),
+        new Vector3(0f, 0f, -5f),
+        out var w, out var h, out var l, out var minY, out var href, out var hfront, out var hrear),
+      Is.True);
+
+    Assert.That(w, Is.EqualTo(128f));
+    Assert.That(h, Is.EqualTo(0.5f));
+    Assert.That(l, Is.EqualTo(256f));
+    Assert.That(minY, Is.EqualTo(-64f));
+    Assert.That(href, Is.EqualTo(new Vector3(128f, -128f, 10f)));
+    Assert.That(hfront, Is.EqualTo(new Vector3(0f, 0f, 5f)));
+    Assert.That(hrear, Is.EqualTo(new Vector3(0f, 0f, -5f)));
+  }
 }

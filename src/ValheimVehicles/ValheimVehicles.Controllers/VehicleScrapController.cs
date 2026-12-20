@@ -12,6 +12,7 @@ using ValheimVehicles.Patches;
 using ValheimVehicles.RPC;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts.Fabrication;
+using ValheimVehicles.Serialization.Snapshots;
 using ZdoWatcher;
 using Zolantris.Shared;
 
@@ -25,6 +26,71 @@ namespace ValheimVehicles.Controllers;
 [ExcludeFromCodeCoverage]
 public static class VehicleScrapController
 {
+  private static GameObject? _scrapHighlightRoot;
+  private static LineRenderer? _scrapHighlightLine;
+
+  public static int GetVehiclePersistentIdForGui(VehicleManager vehicle)
+  {
+    return ResolveVehiclePersistentId(vehicle);
+  }
+
+  public static void SetGuiScrapHighlight(VehicleManager? vehicle)
+  {
+    ClearGuiScrapHighlight();
+    if (vehicle == null)
+    {
+      return;
+    }
+
+    var radius = 5f;
+    var renderers = vehicle.GetComponentsInChildren<Renderer>(true);
+    for (var i = 0; i < renderers.Length; i++)
+    {
+      var renderer = renderers[i];
+      if (renderer == null)
+      {
+        continue;
+      }
+
+      var horizontalExtent = Mathf.Max(renderer.bounds.extents.x, renderer.bounds.extents.z);
+      var distance = (renderer.bounds.center - vehicle.transform.position).magnitude + horizontalExtent;
+      radius = Mathf.Max(radius, distance);
+    }
+
+    _scrapHighlightRoot = new GameObject("VehicleScrapHighlight");
+    _scrapHighlightRoot.transform.SetParent(vehicle.transform, false);
+    _scrapHighlightRoot.transform.localPosition = Vector3.zero;
+
+    _scrapHighlightLine = _scrapHighlightRoot.AddComponent<LineRenderer>();
+    _scrapHighlightLine.useWorldSpace = false;
+    _scrapHighlightLine.loop = true;
+    _scrapHighlightLine.positionCount = 64;
+    _scrapHighlightLine.startWidth = 0.18f;
+    _scrapHighlightLine.endWidth = 0.18f;
+    _scrapHighlightLine.startColor = new Color(1f, 0.25f, 0.15f, 1f);
+    _scrapHighlightLine.endColor = new Color(1f, 0.55f, 0.25f, 1f);
+    _scrapHighlightLine.material = new Material(Shader.Find("Sprites/Default"));
+
+    var points = new Vector3[64];
+    for (var i = 0; i < points.Length; i++)
+    {
+      var angle = i * Mathf.PI * 2f / points.Length;
+      points[i] = new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+    }
+    _scrapHighlightLine.SetPositions(points);
+  }
+
+  public static void ClearGuiScrapHighlight()
+  {
+    if (_scrapHighlightRoot != null)
+    {
+      UnityEngine.Object.Destroy(_scrapHighlightRoot);
+    }
+
+    _scrapHighlightRoot = null;
+    _scrapHighlightLine = null;
+  }
+
   public static List<VehicleManager> FindVehiclesInStationRadius(VehicleStationComponent station)
   {
     var results = new List<VehicleManager>();
@@ -61,7 +127,9 @@ public static class VehicleScrapController
   {
     var manifest = new ScrapManifest
     {
-      VehicleName = vehicle != null ? vehicle.name : "Vehicle"
+      VehicleName = vehicle != null
+        ? !string.IsNullOrWhiteSpace(vehicle.VehicleName) ? vehicle.VehicleName : vehicle.name
+        : "Vehicle"
     };
 
     if (station == null || vehicle == null)
@@ -163,6 +231,24 @@ public static class VehicleScrapController
       VehicleFabricationController.Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
       return;
     }
+
+    var backupName = VehicleSnapshotFileNameUtility.BuildTimestampedName(
+      $"{manifest.VehicleName}_scrapped",
+      DateTime.UtcNow);
+    if (!VehicleStorageController.SaveVehicleSnapshot(
+          loadedVehicle,
+          backupName,
+          "Scrap",
+          out var backupPath))
+    {
+      var snap = VehicleFabricationController.StateMachine.GetOrCreateStation(stationId);
+      snap.StatusMessage = "Scrap aborted: could not create vehicle backup.";
+      VehicleFabricationController.Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      LoggerProvider.LogWarning($"[VehicleScrap] Scrap aborted; backup could not be written for vehicle {vehiclePersistentId}");
+      return;
+    }
+
+    LoggerProvider.LogMessage($"[VehicleScrap] Backup saved before scrapping: {backupPath}");
 
     if (!VehicleFabricationController.StateMachine.TryBeginScrap(
           stationId, vehiclePersistentId, manifest.PieceCount, out var error))
@@ -281,6 +367,22 @@ public static class VehicleScrapController
       VehicleFabricationController.Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
       return;
     }
+
+    var backupName = $"Vehicle_{vehiclePersistentId}_scrapped";
+    if (!VehicleStorageController.SaveVehicleZdoSnapshot(
+          vehicleZdo,
+          pieceZdos,
+          backupName,
+          out var backupPath))
+    {
+      var snap = VehicleFabricationController.StateMachine.GetOrCreateStation(stationId);
+      snap.StatusMessage = "Scrap aborted: could not create vehicle backup.";
+      VehicleFabricationController.Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      LoggerProvider.LogWarning($"[VehicleScrap] ZDO scrap aborted; backup could not be written for vehicle {vehiclePersistentId}");
+      return;
+    }
+
+    LoggerProvider.LogMessage($"[VehicleScrap] ZDO backup saved before scrapping: {backupPath}");
 
     if (!VehicleFabricationController.StateMachine.TryBeginScrap(
           stationId, vehiclePersistentId, pieceZdos.Count, out var error))

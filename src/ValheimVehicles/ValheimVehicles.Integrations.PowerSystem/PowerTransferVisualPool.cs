@@ -14,17 +14,24 @@ namespace ValheimVehicles.Integrations.PowerSystem
   /// Pre-allocated pool of <see cref="EitrTransferBeamController"/> instances for rendering
   /// blue (charge) and green (drain/export) power transfer arcs between storage banks and vehicles.
   /// </summary>
-  [ExcludeFromCodeCoverage]
   public class PowerTransferVisualPool : MonoBehaviour
   {
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour constructor.")]
+    public PowerTransferVisualPool() {}
+
+    public static bool ShouldUseChargePreset(bool isChargingVehicle)
+    {
+      return isChargingVehicle;
+    }
     private const int DefaultMaxConcurrentBeams = 48;
     private static PowerTransferVisualPool? _instance;
 
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour singleton accessor.")]
     public static PowerTransferVisualPool? Instance => _instance;
 
     private sealed class ActiveBeamSlot
     {
-      public EitrTransferBeamController Controller = null!;
+      public EitrTransferBeamController Controller;
       public float Elapsed;
       public float Duration;
       public float JitterTimer;
@@ -37,6 +44,7 @@ namespace ValheimVehicles.Integrations.PowerSystem
     private EitrTransferBeamConfig _chargePreset = null!;
     private EitrTransferBeamConfig _drainPreset = null!;
 
+    [ExcludeFromCodeCoverage(Justification = "Unity GameObject/MonoBehaviour singleton bootstrap.")]
     public static PowerTransferVisualPool EnsureInstance()
     {
       if (_instance != null) return _instance;
@@ -46,6 +54,7 @@ namespace ValheimVehicles.Integrations.PowerSystem
       return _instance;
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and Shader/Material initialization.")]
     private void Awake()
     {
       if (_instance != null && _instance != this)
@@ -83,6 +92,7 @@ namespace ValheimVehicles.Integrations.PowerSystem
       }
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle.")]
     private void OnDestroy()
     {
       if (_instance == this)
@@ -91,6 +101,7 @@ namespace ValheimVehicles.Integrations.PowerSystem
       }
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer/Physics visual beam pool enqueue.")]
     public void EnqueueTransferEvents(IReadOnlyList<PowerTransferVisualEvent> events)
     {
       if (events == null || events.Count == 0) return;
@@ -111,7 +122,7 @@ namespace ValheimVehicles.Integrations.PowerSystem
           toPos = PowerNodeComponentBase.ResolveVisualPosition(evt.ToPosition);
         }
 
-        var config = _chargePreset;
+        var config = ShouldUseChargePreset(evt.IsChargingVehicle) ? _chargePreset : _drainPreset;
         slot.Controller.ApplyConfig(config);
         slot.Controller.gameObject.SetActive(true);
         slot.Controller.SetPath(fromPos, toPos, IsSegmentBlocked, applyJitter: true, startDirection: fromDir, endDirection: toDir);
@@ -124,6 +135,7 @@ namespace ValheimVehicles.Integrations.PowerSystem
       }
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour beam pool slot lookup.")]
     private ActiveBeamSlot? AcquireSlot()
     {
       for (var i = 0; i < _pool.Count; i++)
@@ -133,6 +145,7 @@ namespace ValheimVehicles.Integrations.PowerSystem
       return null;
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity Physics.RaycastNonAlloc occlusion check.")]
     private bool IsSegmentBlocked(Vector3 from, Vector3 to)
     {
       var delta = to - from;
@@ -148,6 +161,7 @@ namespace ValheimVehicles.Integrations.PowerSystem
       return hits > 0;
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour Update loop.")]
     private void Update()
     {
       var dt = Time.deltaTime;

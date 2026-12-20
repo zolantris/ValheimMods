@@ -21,6 +21,14 @@ namespace ValheimVehicles.SharedScripts.Fabrication
     Complex = 4
   }
 
+  public enum SpawnVehicleTypeOverride
+  {
+    Inherit = 0,
+    Water = 1,
+    Land = 2,
+    Rail = 3
+  }
+
   public enum FabricationHologramMode
   {
     Off = 0,
@@ -116,6 +124,7 @@ namespace ValheimVehicles.SharedScripts.Fabrication
   {
     public string StationId { get; set; } = string.Empty;
     public FabricationState State { get; set; } = FabricationState.Idle;
+    public SpawnVehicleTypeOverride SpawnVehicleType { get; set; } = SpawnVehicleTypeOverride.Inherit;
     public FabricationPlanSummary PinnedPlan { get; set; }
     public int BuiltPieceCount { get; set; }
     public int TotalPieceCount { get; set; }

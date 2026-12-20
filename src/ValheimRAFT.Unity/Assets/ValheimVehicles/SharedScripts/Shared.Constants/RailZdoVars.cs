@@ -32,7 +32,6 @@ namespace ValheimVehicles.Shared.Constants
   /// <summary>
   /// Canonical ZDO string keys for the Eitr Rail System.
   /// </summary>
-  [ExcludeFromCodeCoverage]
   public static class RailZdoVars
   {
     // Rail Car (RailPlatform)
@@ -45,15 +44,23 @@ namespace ValheimVehicles.Shared.Constants
     public const string RailUseMinHeight = "ValheimVehicles_RailUseMinHeight";
     public const string RailMinHeight = "ValheimVehicles_RailMinHeight";
     public const string RailDisableDamageColliders = "ValheimVehicles_RailDisableDamageColliders";
+    public const string RailCarSubscribedNetworkId = "ValheimVehicles_RailCarSubscribedNetworkId";
+    public const string RailCarSchedule = "ValheimVehicles_RailCarSchedule";
+    public const string RailCarScheduleEnabled = "ValheimVehicles_RailCarScheduleEnabled";
 
     // Rail Station
     public const string RailStationId = "ValheimVehicles_RailStationId";
     public const string RailStationName = "ValheimVehicles_RailStationName";
     public const string RailDockOffset = "ValheimVehicles_RailDockOffset";
     public const string RailDockYawOffset = "ValheimVehicles_RailDockYawOffset";
+    public const string RailStationNetworkId = "ValheimVehicles_RailStationNetworkId";
+    public const string RailStationLines = "ValheimVehicles_RailStationLines";
 
     // Rail Pylon Tower
     public const string RailPoleId = "ValheimVehicles_RailPoleId";
     public const string RailPoleLineId = "ValheimVehicles_RailPoleLineId";
+
+    public static bool HasCanonicalPrefix(string key) =>
+      !string.IsNullOrEmpty(key) && key.StartsWith("ValheimVehicles_", System.StringComparison.Ordinal);
   }
 }

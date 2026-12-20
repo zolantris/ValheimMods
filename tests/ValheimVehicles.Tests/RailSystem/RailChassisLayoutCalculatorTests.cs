@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.Tests.RailSystem;
@@ -94,5 +96,22 @@ public class RailChassisLayoutCalculatorTests
     Assert.That(layout.ThrusterRows, Is.EqualTo(1));
     Assert.That(layout.BottomY, Is.EqualTo(0f));
     Assert.That(layout.PlateLocalPositions, Has.Count.EqualTo(2));
+  }
+
+  [Test]
+  public void ComputeThrusterRailEndpoints_ReturnsMinRearAndMaxFrontWithHalfLengthPadding()
+  {
+    var positions = new List<Vector3>
+    {
+      new(-2f, -0.5f, 4f),
+      new(-2f, -0.5f, -4f),
+      new(-2f, -0.5f, 12f)
+    };
+
+    RailVehicleChassisController.ComputeThrusterRailEndpoints(positions, out var rear, out var front);
+
+    Assert.That(RailVehicleChassisController.ActiveInstances, Is.Not.Null);
+    Assert.That(rear, Is.EqualTo(new Vector3(-2f, -0.5f, -8f)));
+    Assert.That(front, Is.EqualTo(new Vector3(-2f, -0.5f, 16f)));
   }
 }

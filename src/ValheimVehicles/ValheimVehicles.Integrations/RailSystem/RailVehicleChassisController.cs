@@ -11,14 +11,14 @@ using Zolantris.Shared;
 namespace ValheimVehicles.Integrations.RailSystem;
 
 /// <summary>
-/// Manages the visual-only, buildable bottom chassis of a Rail Vehicle:
-/// a centered grid of 4x4 iron plates flanked by left/right 1x1x8 rail thrusters
-/// that expands dynamically as the vehicle's piece bounds grow.
-/// Also implements Hoverable/Interactable so any player can Shift+E delete
-/// the empty rail vehicle when it has 0 pieces.
+/// Manages the flanking left/right 1x1x8 rail thrusters on a Rail Vehicle
+/// that expand dynamically to match the vehicle's convex hull piece bounds.
+/// Thrusters are parented inside the vehicle's pieces container on the piece layer with
+/// their colliders preserved so players can stand and jump on them without phasing through,
+/// while snappoints, pieces, rigidbodies, and networked components are stripped so they
+/// never interfere with building, networking, or convex hull generation.
 /// </summary>
-[ExcludeFromCodeCoverage]
-public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Interactable
+public sealed class RailVehicleChassisController : MonoBehaviour
 {
   public static readonly List<RailVehicleChassisController> ActiveInstances = new();
 
@@ -26,11 +26,8 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
   private const float ThrusterHalfLength = 4f;
 
   private Transform? _chassisRoot;
-  private Piece? _chassisPiece;
-  private readonly List<GameObject> _platePool = new();
   private readonly List<GameObject> _leftThrusterPool = new();
   private readonly List<GameObject> _rightThrusterPool = new();
-  private readonly List<GameObject> _hoistedSnapPoints = new();
 
   private int _lastPlateCols = -1;
   private int _lastThrusterRows = -1;
@@ -41,6 +38,12 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
   private Vector3 _localRightThrusterRear;
   private Vector3 _localRightThrusterFront;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour constructor cannot run outside Unity Player/Editor.")]
+  public RailVehicleChassisController()
+  {
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
   private void OnEnable()
   {
     if (!ActiveInstances.Contains(this))
@@ -49,11 +52,13 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
   private void OnDisable()
   {
     ActiveInstances.Remove(this);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
   public bool TryGetThrusterBeamAnchors(
     out Vector3 leftRear,
     out Vector3 leftFront,
@@ -73,74 +78,28 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
     return true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
   private void Awake()
   {
     EnsureRoot();
     RebuildChassis(null);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
   private void Start()
   {
     EnsureRoot();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
   private VehicleManager? GetVehicleManager()
   {
-    return GetComponent<VehicleManager>() ?? GetComponentInParent<VehicleManager>();
+    var manager = GetComponent<VehicleManager>();
+    if (manager != null) return manager;
+    return GetComponentInParent<VehicleManager>();
   }
 
-  public bool IsEmptyRailVehicle()
-  {
-    var manager = GetVehicleManager();
-    if (manager == null || manager.PiecesController == null) return false;
-    return RailSelfDestructPolicy.CanZeroPieceShiftDelete(
-      manager.IsRailVehicle,
-      manager.PiecesController.GetPieceCount());
-  }
-
-  public bool TryDestroyEmptyRailVehicle()
-  {
-    if (!IsEmptyRailVehicle()) return false;
-    var manager = GetVehicleManager();
-    if (manager == null) return false;
-    return VehicleSelfDestructController.StartSelfDestruct(manager);
-  }
-
-  public string GetHoverText()
-  {
-    if (!IsEmptyRailVehicle()) return string.Empty;
-    return Localization.instance.Localize(
-      "Rail Vehicle Frame (0 pieces)\n[<color=yellow><b>Shift + $KEY_Use</b></color>] Delete Rail Vehicle");
-  }
-
-  public string GetHoverName()
-  {
-    return IsEmptyRailVehicle() ? "Rail Vehicle Frame" : string.Empty;
-  }
-
-  public float GetHoverOffset()
-  {
-    return 0f;
-  }
-
-  public bool Interact(Humanoid user, bool hold, bool alt)
-  {
-    if (hold || !IsEmptyRailVehicle()) return false;
-
-    var shiftHeld = alt || Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
-    if (!shiftHeld) return false;
-
-    var manager = GetVehicleManager();
-    if (manager == null) return false;
-
-    return VehicleSelfDestructController.StartSelfDestruct(manager);
-  }
-
-  public bool UseItem(Humanoid user, ItemDrop.ItemData item)
-  {
-    return false;
-  }
-
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
   private void EnsureRoot()
   {
     var targetParent = GetChassisParent();
@@ -159,7 +118,6 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
     if (existing != null)
     {
       _chassisRoot = existing;
-      EnsureInteractProxy(_chassisRoot.gameObject);
       return;
     }
 
@@ -168,10 +126,10 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
     rootObj.transform.localPosition = Vector3.zero;
     rootObj.transform.localRotation = Quaternion.identity;
     rootObj.layer = LayerHelpers.PieceLayer;
-    EnsureInteractProxy(rootObj);
     _chassisRoot = rootObj.transform;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
   private Transform GetChassisParent()
   {
     var manager = GetVehicleManager();
@@ -183,20 +141,11 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
     return transform;
   }
 
-  private void EnsureInteractProxy(GameObject rootObj)
-  {
-    var proxy = rootObj.GetComponent<RailChassisInteractProxy>() ??
-                rootObj.AddComponent<RailChassisInteractProxy>();
-    proxy.Controller = this;
-
-    _chassisPiece = rootObj.GetComponent<Piece>() ?? rootObj.AddComponent<Piece>();
-    ConfigureChassisPiece(_chassisPiece);
-  }
-
   /// <summary>
-  /// Rebuilds or repositions the pooled iron floor plates and rail thrusters
-  /// to match the current local piece bounds of the rail vehicle.
+  /// Rebuilds or repositions the pooled left and right rail thrusters inside the
+  /// vehicle's pieces container to match the current local convex hull bounds of the rail vehicle.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
   public void RebuildChassis(Bounds? localPieceBounds)
   {
     EnsureRoot();
@@ -217,12 +166,6 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
     _lastAnchor = anchor;
 
     SyncPool(
-      _platePool,
-      LoadValheimVehicleAssets.HullFloor4X4IronAsset,
-      layout.PlateLocalPositions,
-      "RailChassisPlate");
-
-    SyncPool(
       _leftThrusterPool,
       LoadValheimVehicleAssets.RailThrusterLeft,
       layout.LeftThrusterLocalPositions,
@@ -234,14 +177,50 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
       layout.RightThrusterLocalPositions,
       "RailThrusterRight");
 
+    IgnoreThrusterCollisionsWithConvexHull();
     CacheThrusterBeamAnchors(layout.LeftThrusterLocalPositions, layout.RightThrusterLocalPositions);
-    RegenerateHoistedSnapPoints();
-    UpdateChassisRemovableState();
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
+  private void IgnoreThrusterCollisionsWithConvexHull()
+  {
+    var manager = GetVehicleManager();
+    if (manager == null || manager.PiecesController == null) return;
+    var hullApi = manager.PiecesController.convexHullComponent;
+    if (hullApi == null || hullApi.convexHullMeshColliders == null) return;
+
+    IgnorePoolCollisionsWithConvexHull(_leftThrusterPool, hullApi.convexHullMeshColliders);
+    IgnorePoolCollisionsWithConvexHull(_rightThrusterPool, hullApi.convexHullMeshColliders);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
+  private static void IgnorePoolCollisionsWithConvexHull(
+    List<GameObject> pool,
+    List<MeshCollider> convexColliders)
+  {
+    for (var i = 0; i < pool.Count; i++)
+    {
+      var item = pool[i];
+      if (item == null) continue;
+      var thrusterColliders = item.GetComponentsInChildren<Collider>(true);
+      for (var c = 0; c < thrusterColliders.Length; c++)
+      {
+        var thrusterCollider = thrusterColliders[c];
+        if (thrusterCollider == null) continue;
+        for (var h = 0; h < convexColliders.Count; h++)
+        {
+          var convexCollider = convexColliders[h];
+          if (convexCollider == null) continue;
+          Physics.IgnoreCollision(convexCollider, thrusterCollider, true);
+        }
+      }
+    }
   }
 
   private const string PlasmaEntranceName = "plasma_entrance";
   private const string PlasmaExitName = "plasma_exit";
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
   private void CacheThrusterBeamAnchors(List<Vector3> leftPositions, List<Vector3> rightPositions)
   {
     if (leftPositions.Count == 0 || rightPositions.Count == 0)
@@ -267,6 +246,7 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
   /// Resolves the back-most <c>plasma_exit</c> (rear) and front-most <c>plasma_entrance</c> (front)
   /// top-level child transforms on active RailThrusterLeft/RailThrusterRight instances in chassis-local space.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
   private bool TryResolvePlasmaEndpoints(List<GameObject> pool, out Vector3 rear, out Vector3 front)
   {
     rear = Vector3.zero;
@@ -311,7 +291,7 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
     return foundRear && foundFront;
   }
 
-  private static void ComputeThrusterRailEndpoints(List<Vector3> positions, out Vector3 rear, out Vector3 front)
+  public static void ComputeThrusterRailEndpoints(List<Vector3> positions, out Vector3 rear, out Vector3 front)
   {
     var first = positions[0];
     var minZ = first.z;
@@ -331,66 +311,10 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
   }
 
   /// <summary>
-  /// Valheim's Piece.GetSnapPoints only inspects direct children of the Piece transform.
-  /// Hoists all "snappoint" transforms from active iron floor plates (and thrusters) up to
-  /// direct children of RailChassisRoot so Valheim's build hammer snaps cleanly.
-  /// </summary>
-  private void RegenerateHoistedSnapPoints()
-  {
-    if (_chassisRoot == null) return;
-
-    for (var i = 0; i < _hoistedSnapPoints.Count; i++)
-    {
-      if (_hoistedSnapPoints[i] != null)
-      {
-        Destroy(_hoistedSnapPoints[i]);
-      }
-    }
-    _hoistedSnapPoints.Clear();
-
-    HoistSnapPointsFromPool(_platePool);
-    HoistSnapPointsFromPool(_leftThrusterPool);
-    HoistSnapPointsFromPool(_rightThrusterPool);
-  }
-
-  private void HoistSnapPointsFromPool(List<GameObject> pool)
-  {
-    if (_chassisRoot == null) return;
-
-    for (var i = 0; i < pool.Count; i++)
-    {
-      var item = pool[i];
-      if (item == null || !item.activeSelf) continue;
-
-      foreach (var tr in item.GetComponentsInChildren<Transform>(true))
-      {
-        if (tr == null || !tr.CompareTag("snappoint")) continue;
-
-        var localPos = _chassisRoot.InverseTransformPoint(tr.position);
-        var snapObj = new GameObject(tr.name);
-        snapObj.tag = "snappoint";
-        snapObj.transform.SetParent(_chassisRoot, false);
-        snapObj.transform.localPosition = localPos;
-        snapObj.transform.localRotation = Quaternion.identity;
-        snapObj.SetActive(false); // Valheim snappoints are inactive GameObjects tagged "snappoint"
-        _hoistedSnapPoints.Add(snapObj);
-      }
-    }
-  }
-
-  private void UpdateChassisRemovableState()
-  {
-    if (_chassisPiece != null)
-    {
-      _chassisPiece.m_canBeRemoved = IsEmptyRailVehicle();
-    }
-  }
-
-  /// <summary>
   /// Position-preserving pool sync: already-existing active instances whose local position
-  /// matches a target position stay untouched in-place so players standing on them never
-  /// experience a physics drop when the chassis expands.
+  /// matches a target position stay untouched in-place when the thruster visuals expand.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
   private void SyncPool(
     List<GameObject> pool,
     GameObject? sourcePrefab,
@@ -457,7 +381,7 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
       {
         item = Instantiate(sourcePrefab, _chassisRoot, false);
         item.name = $"{namePrefix}_{pool.Count}";
-        SanitizeVisualOnlyInstance(item);
+        SanitizeThrusterInstance(item);
         pool.Add(item);
       }
 
@@ -477,10 +401,12 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
   }
 
   /// <summary>
-  /// Strips Valheim networked/damageable components so the generated chassis
-  /// acts purely as a visual + buildable surface without ZDOs or WearNTear.
+  /// Strips snappoints, rigidbodies, and Valheim networked/damageable components while
+  /// preserving walkable colliders on the piece layer so players can stand and jump on
+  /// the rail thrusters without phasing through.
   /// </summary>
-  private static void SanitizeVisualOnlyInstance(GameObject instance)
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]
+  private static void SanitizeThrusterInstance(GameObject instance)
   {
     foreach (var nv in instance.GetComponentsInChildren<ZNetView>(true))
     {
@@ -492,8 +418,6 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
       if (zst != null) DestroyImmediate(zst);
     }
 
-    // Strip WearNTear and child Piece components so Valheim never NREs on a WearNTear
-    // with m_nview == null; snappoints are hoisted to RailChassisRoot's single Piece instead.
     foreach (var wnt in instance.GetComponentsInChildren<WearNTear>(true))
     {
       if (wnt != null) DestroyImmediate(wnt);
@@ -509,45 +433,15 @@ public sealed class RailVehicleChassisController : MonoBehaviour, Hoverable, Int
       if (rb != null) DestroyImmediate(rb);
     }
 
-    // Set layer to PieceLayer so players stand solidly on the chassis and build raycasts snap to it
     foreach (var tr in instance.GetComponentsInChildren<Transform>(true))
     {
-      if (tr != null) tr.gameObject.layer = LayerHelpers.PieceLayer;
+      if (tr == null) continue;
+      if (tr.CompareTag("snappoint"))
+      {
+        DestroyImmediate(tr.gameObject);
+        continue;
+      }
+      tr.gameObject.layer = LayerHelpers.PieceLayer;
     }
   }
-
-  private static void ConfigureChassisPiece(Piece piece)
-  {
-    piece.m_name = "$valheim_vehicles_rail_platform";
-    piece.m_description = "$valheim_vehicles_rail_platform_desc";
-    piece.m_icon = LoadValheimVehicleAssets.VehicleSprites != null
-      ? LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.LandVehicle)
-      : null;
-    if (LoadValheimAssets.woodFloorPiece != null)
-    {
-      piece.m_placeEffect = LoadValheimAssets.woodFloorPiece.m_placeEffect;
-    }
-    piece.m_canBeRemoved = false;
-    piece.m_resources = System.Array.Empty<Piece.Requirement>();
-    piece.m_primaryTarget = false;
-    piece.m_randomTarget = false;
-    piece.m_targetNonPlayerBuilt = false;
-  }
-}
-
-/// <summary>
-/// Attached to <c>RailChassisRoot</c> under <see cref="VehiclePiecesController"/> so
-/// Valheim's <c>GetComponentInParent&lt;Hoverable/Interactable&gt;()</c> on chassis colliders
-/// routes to <see cref="RailVehicleChassisController"/>.
-/// </summary>
-[ExcludeFromCodeCoverage]
-public sealed class RailChassisInteractProxy : MonoBehaviour, Hoverable, Interactable
-{
-  public RailVehicleChassisController? Controller { get; set; }
-
-  public string GetHoverText() => Controller != null ? Controller.GetHoverText() : string.Empty;
-  public string GetHoverName() => Controller != null ? Controller.GetHoverName() : string.Empty;
-  public float GetHoverOffset() => Controller != null ? Controller.GetHoverOffset() : 0f;
-  public bool Interact(Humanoid user, bool hold, bool alt) => Controller != null && Controller.Interact(user, hold, alt);
-  public bool UseItem(Humanoid user, ItemDrop.ItemData item) => Controller != null && Controller.UseItem(user, item);
 }

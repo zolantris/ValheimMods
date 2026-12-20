@@ -93,6 +93,18 @@ public class PersistentIdService
     return result;
   }
 
+  public static bool TryGetNewestPeerIndex(int peerCount, out int index)
+  {
+    if (peerCount <= 0)
+    {
+      index = -1;
+      return false;
+    }
+
+    index = peerCount - 1;
+    return true;
+  }
+
   public bool RegisterFromZdo(int rawId, ZDOID zdoId)
   {
     if (!TryReadPersistentId(rawId, out var id)) return false;

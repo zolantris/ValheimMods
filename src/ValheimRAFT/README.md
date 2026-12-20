@@ -126,7 +126,7 @@ source the mod on 12/25/2023.
 - Vehicles can go underwater [>=2.4.0] with realistic underwater rendering, water displacement zones, and underwater building [>=6.0.0]
 - **Eitr Rail Network System [>=6.0.0]:** Build automated elevated rail lines between bases with `Rail Station` docks, `Rail Pylon Tower` waypoints with dual Eitr lightning streams, customizable `Rail Platform` cars, schedules, and an interactive rail map overlay.
 - **Storage & Logistics Transfer System [>=6.0.0]:** Automate item transport between bases and vehicles using `Logistics Supply Crate`, `Logistics Demand Crate`, `Logistics Buffer Crate`, and `Logistics Collector Crate` (ground-item vacuum + supply) with animated `EitrTransferBeam` visuals, presets, and loop protection.
-- **Vehicle Fabrication & Scrapping [>=6.0.0]:** Automated batch vehicle fabrication with hologram preview controls, animated lightning VFX, and vehicle scrapping with container filtering.
+- **Vehicle Fabrication & Scrapping [>=6.0.0]:** Automated batch vehicle fabrication with hologram preview controls, animated lightning VFX, vehicle snapshot saving, and vehicle scrapping with container filtering and automatic scrap backups.
 - **Vehicle Harness [>=6.0.0]:** Safety tether (`ValheimVehicles_HarnessMechanism`) that prevents fall damage, winds players back to the harness, supports configurable max tether distance and hang-glide bounce mode, and provides ascend/descend/hover line controls and a global pull-back hotkey.
 
 ### Cannon Controls
@@ -173,7 +173,8 @@ Create dry underwater rooms, submarines, and ocean-floor bases:
 ### Vehicle Fabrication & Scrapping
 
 - **Fabrication:** Use the Vehicle Fabrication system to construct saved vehicle blueprints in-world with configurable **hologram preview rotation and scaling**, **build zone controls**, and automated concurrent batch building with animated Eitr lightning VFX.
-- **Scrapping:** Dismantle unwanted vehicles automatically with configurable **scrap container filtering** so recovered materials are routed directly into designated chests.
+- **Snapshot Saving:** Open the Rail Station Builder tab, select **Save Vehicle**, choose a vehicle in the station radius, and save a timestamped restorable snapshot to `SavedVehicles`.
+- **Scrapping:** Dismantle unwanted vehicles automatically with configurable **scrap container filtering** so recovered materials are routed directly into designated chests. Before dismantling, a timestamped copy using the saved-vehicle format is created under `SavedVehicles/Scrap`.
 
 ## Community
 
@@ -336,7 +337,7 @@ point of ship. This will encapsulate whole ship.
         <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_keel_4x2_left_iron.png" width="100"/>
         <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_keel_4x2_right_iron.png" width="100"/>
       </td>
-      <td>V4 Hull Floors. See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a>.</td>
+      <td>V4 Hull Keels. See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a>.</td>
     </tr>
     <tr>
       <td>Hull Rib Expander (Wood|Iron) (Left|Right) (v4)</td>
@@ -347,6 +348,18 @@ point of ship. This will encapsulate whole ship.
         <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_expander_right_iron.png" width="100"/>
       </td>
       <td>V4 Hull Expanders allow expanding the vehicle hull and perfectly seal with other hull V4 pieces</td>
+    </tr>
+    <tr>
+      <td>Hull Walls (2x1|2x2|4x4) (Wood|Iron) (v4)</td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_2x1_wood.png" width="100" alt="Hull Wall 2x1 Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_2x2_wood.png" width="100" alt="Hull Wall 2x2 Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_4x4_wood.png" width="100" alt="Hull Wall 4x4 Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_2x1_iron.png" width="100" alt="Hull Wall 2x1 Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_2x2_iron.png" width="100" alt="Hull Wall 2x2 Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_4x4_iron.png" width="100" alt="Hull Wall 4x4 Iron"/>
+      </td>
+      <td>V4 Hull Walls (2x1, 2x2, and 4x4 in Wood and Iron). See more info on <a href="https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#hull-mechanics-link">Hull Mechanics</a>.</td>
     </tr>
     <tr>
       <td>Rudder Basic</td>
@@ -473,12 +486,12 @@ point of ship. This will encapsulate whole ship.
     <tr>
       <td>Swivels (v3.4.0+)</td>
       <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/swivel.png" width="48"/></td>
-      <td>Allows for rotating or moving any prefab in the game using mechanism toggles as a trigger._.</td>
+      <td>Allows for rotating or moving any prefab in the game using mechanism toggles as a trigger. The shared Swivel Controls panel uses Connection and Config tabs to link the toggle and edit the connected swivel.</td>
     </tr>
     <tr>
       <td>Mechanism Toggle (v3.4.0+)</td>
       <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/mechanism_switch.png" width="48"/></td>
-      <td>Allows for customizing the swivels and activating them at a distance. Requires power by default to activate a swivel. Additionally defaults to opening the vehicle debug panel which can toggle creative mode and other things._.</td>
+      <td>Allows for customizing the swivels and activating them at a distance. Alt-use opens the Connection tab of Swivel Controls, while holding use opens the Config tab. Requires power by default to activate a swivel.</td>
     </tr>
     <tr>
       <td>Eitr Power Generator (v3.4.0+)</td>

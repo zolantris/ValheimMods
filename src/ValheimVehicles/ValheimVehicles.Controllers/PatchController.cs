@@ -30,6 +30,7 @@ public static class PatchController
       typeof(WearNTear_Patch),
       typeof(ZNetScene_Patch),
       typeof(ZNetView_Patch),
+      typeof(GUIManager_Patches),
       typeof(Hud_Patch),
       typeof(MonoUpdaterPatches),
       typeof(EffectsArea_VehiclePatches),

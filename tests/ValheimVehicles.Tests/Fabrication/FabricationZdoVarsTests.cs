@@ -43,6 +43,8 @@ public class FabricationZdoVarsTests
     Assert.That(FabricationZdoVars.BuildZoneOffset, Does.StartWith("ValheimVehicles_"));
     Assert.That(FabricationZdoVars.BuildZoneYaw, Does.StartWith("ValheimVehicles_"));
     Assert.That(FabricationZdoVars.BuildZoneSet, Does.StartWith("ValheimVehicles_"));
+    Assert.That(FabricationZdoVars.PinnedBlueprint, Does.StartWith("ValheimVehicles_"));
+    Assert.That(FabricationZdoVars.SpawnVehicleType, Does.StartWith("ValheimVehicles_"));
     Assert.That(FabricationZdoVars.FabricationProtected, Does.StartWith("ValheimVehicles_"));
   }
 

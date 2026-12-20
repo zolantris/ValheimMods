@@ -18,7 +18,6 @@ using Logger = HarmonyLib.Tools.Logger;
 
 namespace ValheimVehicles.Integrations;
 
-[ExcludeFromCodeCoverage]
 public partial class PowerNetworkControllerIntegration : PowerNetworkController
 {
   private readonly List<string> _networksToRemove = new();
@@ -32,6 +31,7 @@ public partial class PowerNetworkControllerIntegration : PowerNetworkController
   public bool canLateUpdate = false;
 
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour Update tick wrapper; power simulation logic is tested in PowerSystemSimulator and PowerCrossNetworkTransferSimulator.")]
   protected override void Update()
   {
     base.Update();
@@ -47,6 +47,7 @@ public partial class PowerNetworkControllerIntegration : PowerNetworkController
   }
 
   // Do nothing for fixed update. Hosts can run for it. But a host/client could freeze and not run this causing massive desyncs for non-hosts. 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour FixedUpdate no-op override.")]
   protected override void FixedUpdate()
   {
     // SimulateOnClientAndServer();
@@ -91,6 +92,7 @@ public partial class PowerNetworkControllerIntegration : PowerNetworkController
     status = ModTranslations.Power_NetworkInfo_NetworkLowPower;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim client stats synchronization wrapper over PowerSystemClusterManager and PowerNetworkController.")]
   public static void Client_SyncNetworkStats(string networkId, float dt)
   {
     if (!PowerSystemClusterManager.TryBuildPowerNetworkSimData(networkId, out var simData))
@@ -145,6 +147,7 @@ public partial class PowerNetworkControllerIntegration : PowerNetworkController
     UpdateNetworkPowerData(networkId, newData);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim client MonoBehaviour bridge instance refresh wrapper.")]
   public static void Client_SyncActiveInstances()
   {
 
@@ -168,6 +171,13 @@ public partial class PowerNetworkControllerIntegration : PowerNetworkController
   }
 
 
+  public static float ClampCrossNetworkTransferDeltaTime(float deltaTime)
+  {
+    if (float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) || deltaTime <= 0f) return 0f;
+    return Mathf.Clamp(deltaTime, 0f, 5f);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim server ZNet/ZoneSystem simulation loop and RPC dispatch wrapper; core simulation is tested directly.")]
   public void Server_Simulate()
   {
     if (!isActiveAndEnabled || !ZNet.instance || !ZoneSystem.instance || !ZNet.instance.IsServer()) return;
@@ -215,7 +225,14 @@ public partial class PowerNetworkControllerIntegration : PowerNetworkController
 
     if (_simulatedNetworks.Count >= 2)
     {
-      PowerCrossNetworkTransferSimulator.SimulateTransfers(_simulatedNetworks, _crossNetworkVisualEvents);
+      var transferDt = ClampCrossNetworkTransferDeltaTime(lastDeltaTime);
+      var maxTransferRate = PowerSystemConfig.PowerConsumer_MaxTransferRatePerSecond?.Value
+        ?? PowerCrossNetworkTransferSimulator.MaxTransferRatePerSecond;
+      PowerCrossNetworkTransferSimulator.SimulateTransfers(
+        _simulatedNetworks,
+        _crossNetworkVisualEvents,
+        transferDt,
+        maxTransferRate);
       if (_crossNetworkVisualEvents.Count > 0)
       {
         for (var i = 0; i < _crossNetworkVisualEvents.Count; i++)
@@ -239,7 +256,7 @@ public partial class PowerNetworkControllerIntegration : PowerNetworkController
     _networksToRemove.Clear();
   }
 
-  private static void RecordNetworkDemandHistory(string networkId, PowerSimulationData simData, float nowSeconds)
+  public static void RecordNetworkDemandHistory(string networkId, PowerSimulationData simData, float nowSeconds)
   {
     var dt = simData.DeltaTime > 0f ? simData.DeltaTime : 1f;
     var totalSupply = 0f;
@@ -303,6 +320,7 @@ public partial class PowerNetworkControllerIntegration : PowerNetworkController
   }
 
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour LateUpdate wrapper over client sync helpers.")]
   public void LateUpdate()
   {
     if (!canLateUpdate || !ZNet.instance) return;

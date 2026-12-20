@@ -25,13 +25,13 @@ using ValheimVehicles.Integrations;
 using ZdoWatcher;
 using Zolantris.Shared;
 using Zolantris.Shared.BepInExAutoDoc;
+
 namespace ValheimRAFT;
 
 /// <summary>
 /// ValheimRAFTPlugin is mostly a wrapper around ValheimVehicles which was added >=2.0.0. As of 3.2.0 ValheimVehicles contains 99% of the code.
 /// </summary>
 // [SentryDSN()]
-[ExcludeFromCodeCoverage]
 [BepInPlugin(ModGuid, ModName, BuildInfo.Version)]
 [BepInDependency(ZdoWatcherPlugin.ModGuid)]
 [BepInDependency(DynamicLocationsPlugin.BepInGuid, DynamicLocationsPlugin.Version)]
@@ -47,9 +47,11 @@ public class ValheimRaftPlugin : BaseUnityPlugin
   public const string ModGuid = $"{Author}.{ModName}";
   public static string Version => BuildInfo.Version;
   public static string HarmonyGuid => ModGuid;
+
   public const string ModDescription =
     "Valheim Mod for building on the sea, requires Jotunn to be installed.";
-  public const string CopyRight = "Copyright © 2023-2024, GNU-v3 licensed";
+
+  public const string CopyRight = "Copyright © 2023-2026, GNU-v3 licensed";
   // ReSharper restore MemberCanBePrivate.Global
 
   public static ValheimRaftPlugin Instance { get; private set; }
@@ -95,7 +97,6 @@ public class ValheimRaftPlugin : BaseUnityPlugin
 #if DEBUG
   internal void ApplyMetricIfAvailable()
   {
-
     // var @namespace = "SentryUnityWrapper";
     // var @pluginClass = "SentryUnityWrapperPlugin";
     // Logger.LogDebug(
@@ -138,10 +139,8 @@ public class ValheimRaftPlugin : BaseUnityPlugin
     PrefabManager.OnVanillaPrefabsAvailable += () =>
     {
       // do not load custom textures on a dedicated server. This will do nothing but cause an error.
-      if (ZNet.instance == null || ZNet.instance.IsLocalInstance() || ZNet.instance.IsClientInstance() || ZNet.instance.IsDedicated() == false)
-      {
-        LoadCustomTextures();
-      }
+      if (ZNet.instance == null || ZNet.instance.IsLocalInstance() || ZNet.instance.IsClientInstance() ||
+          ZNet.instance.IsDedicated() == false) LoadCustomTextures();
       AddCustomItemsAndPieces();
     };
 

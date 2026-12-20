@@ -97,7 +97,7 @@ public class LogisticsUIPanel : MonoBehaviour
 
     _isOpen = true;
     _panelRoot.SetActive(true);
-    GUIManager.BlockInput(true);
+    GUIManager.BlockInput(InputsConfig.LogisticsPanelBlocksGameInput.Value);
     RebuildContent();
   }
 

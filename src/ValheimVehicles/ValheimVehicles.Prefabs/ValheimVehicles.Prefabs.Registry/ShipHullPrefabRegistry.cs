@@ -17,24 +17,26 @@ namespace ValheimVehicles.Prefabs.Registry;
 
 public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
 {
-
   private List<PrefabNames.PrefabSizeVariant> sizeVariants = new()
   {
     PrefabNames.PrefabSizeVariant.TwoByTwo,
     PrefabNames.PrefabSizeVariant.FourByFour
   };
+
   private string[] hullMaterialTypes = new[]
     { HullMaterial.Wood, HullMaterial.Iron };
 
   public PrefabNames.PrefabSizeVariant GetV4PrefabSizeVariant(string prefabName)
   {
+    if (prefabName.Contains("2x1")) return PrefabNames.PrefabSizeVariant.TwoByOne;
     if (prefabName.Contains("rail") || prefabName.Contains("2x2")) return PrefabNames.PrefabSizeVariant.TwoByTwo;
     if (prefabName.Contains("4x4")) return PrefabNames.PrefabSizeVariant.FourByFour;
 
     if (prefabName.Contains("seal_expander")) return PrefabNames.PrefabSizeVariant.FourByFour;
     if (prefabName.Contains("seal") || prefabName.Contains("aft")) return PrefabNames.PrefabSizeVariant.TwoByThree;
 
-    if (prefabName.Contains("hull_rib_expander_") || prefabName.Contains("hull_bow_")) return PrefabNames.PrefabSizeVariant.FourByEight;
+    if (prefabName.Contains("hull_rib_expander_") || prefabName.Contains("hull_bow_"))
+      return PrefabNames.PrefabSizeVariant.FourByEight;
     if (prefabName.Contains("rib") || prefabName.Contains("corner")) return PrefabNames.PrefabSizeVariant.FourByFour;
 
     return PrefabNames.PrefabSizeVariant.None;
@@ -61,13 +63,14 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
 
   public override void OnRegister()
   {
-
     var v4Hulls = new List<string>
     {
       "hull_floor_2x2_wood",
       "hull_floor_2x2_iron",
       "hull_floor_4x4_wood",
       "hull_floor_4x4_iron",
+      "hull_wall_2x1_wood",
+      "hull_wall_2x1_iron",
       "hull_wall_2x2_iron",
       "hull_wall_4x4_iron",
       "hull_floor_keel_4x2_left_wood",
@@ -159,6 +162,20 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
         }
       },
       {
+        "hull_wall_2x1_wood", new TranslationData
+        {
+          Name = "$valheim_vehicles_hull_wall $valheim_vehicles_material_wood 2x1",
+          Description = "$valheim_vehicles_hull_wall_desc"
+        }
+      },
+      {
+        "hull_wall_2x1_iron", new TranslationData
+        {
+          Name = "$valheim_vehicles_hull_wall $valheim_vehicles_material_iron 2x1",
+          Description = "$valheim_vehicles_hull_wall_desc"
+        }
+      },
+      {
         "hull_wall_2x2_iron", new TranslationData
         {
           Name = "$valheim_vehicles_hull_wall $valheim_vehicles_material_iron 2x2",
@@ -175,28 +192,32 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
       {
         "hull_floor_keel_4x2_left_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_with_keel $valheim_vehicles_direction_left $valheim_vehicles_material_wood 4x2",
+          Name =
+            "$valheim_vehicles_hull_with_keel $valheim_vehicles_direction_left $valheim_vehicles_material_wood 4x2",
           Description = "$valheim_vehicles_hull_with_keel_desc"
         }
       },
       {
         "hull_floor_keel_4x2_right_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_with_keel $valheim_vehicles_direction_right $valheim_vehicles_material_wood 4x2",
+          Name =
+            "$valheim_vehicles_hull_with_keel $valheim_vehicles_direction_right $valheim_vehicles_material_wood 4x2",
           Description = "$valheim_vehicles_hull_with_keel_desc"
         }
       },
       {
         "hull_floor_keel_4x2_left_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_with_keel $valheim_vehicles_direction_left $valheim_vehicles_material_iron 4x2",
+          Name =
+            "$valheim_vehicles_hull_with_keel $valheim_vehicles_direction_left $valheim_vehicles_material_iron 4x2",
           Description = "$valheim_vehicles_hull_with_keel_desc"
         }
       },
       {
         "hull_floor_keel_4x2_right_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_with_keel $valheim_vehicles_direction_right $valheim_vehicles_material_iron 4x2",
+          Name =
+            "$valheim_vehicles_hull_with_keel $valheim_vehicles_direction_right $valheim_vehicles_material_iron 4x2",
           Description = "$valheim_vehicles_hull_with_keel_desc"
         }
       },
@@ -231,56 +252,64 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
       {
         "hull_bow_curved_left_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_left $valheim_vehicles_material_wood",
+          Name =
+            "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_left $valheim_vehicles_material_wood",
           Description = "$valheim_vehicles_hull_rib_prow_desc"
         }
       },
       {
         "hull_bow_curved_right_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_right $valheim_vehicles_material_wood",
+          Name =
+            "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_right $valheim_vehicles_material_wood",
           Description = "$valheim_vehicles_hull_rib_prow_desc"
         }
       },
       {
         "hull_bow_curved_left_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_left $valheim_vehicles_material_iron",
+          Name =
+            "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_left $valheim_vehicles_material_iron",
           Description = "$valheim_vehicles_hull_rib_prow_desc"
         }
       },
       {
         "hull_bow_curved_right_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_right $valheim_vehicles_material_iron",
+          Name =
+            "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_right $valheim_vehicles_material_iron",
           Description = "$valheim_vehicles_hull_rib_prow_desc"
         }
       },
       {
         "hull_bow_tri_left_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_left $valheim_vehicles_material_wood",
+          Name =
+            "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_left $valheim_vehicles_material_wood",
           Description = "$valheim_vehicles_hull_rib_prow_desc"
         }
       },
       {
         "hull_bow_tri_right_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_right $valheim_vehicles_material_wood",
+          Name =
+            "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_right $valheim_vehicles_material_wood",
           Description = "$valheim_vehicles_hull_rib_prow_desc"
         }
       },
       {
         "hull_bow_tri_left_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_left $valheim_vehicles_material_iron",
+          Name =
+            "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_left $valheim_vehicles_material_iron",
           Description = "$valheim_vehicles_hull_rib_prow_desc"
         }
       },
       {
         "hull_bow_tri_right_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_right $valheim_vehicles_material_iron",
+          Name =
+            "$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_right $valheim_vehicles_material_iron",
           Description = "$valheim_vehicles_hull_rib_prow_desc"
         }
       },
@@ -336,7 +365,8 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
       {
         "hull_rib_expander_right_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_rib_expander $valheim_vehicles_direction_right $valheim_vehicles_material_wood",
+          Name =
+            "$valheim_vehicles_hull_rib_expander $valheim_vehicles_direction_right $valheim_vehicles_material_wood",
           Description = "$valheim_vehicles_hull_rib_expander_desc"
         }
       },
@@ -350,35 +380,40 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
       {
         "hull_rib_expander_right_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_rib_expander $valheim_vehicles_direction_right $valheim_vehicles_material_iron",
+          Name =
+            "$valheim_vehicles_hull_rib_expander $valheim_vehicles_direction_right $valheim_vehicles_material_iron",
           Description = "$valheim_vehicles_hull_rib_expander_desc"
         }
       },
       {
         "hull_seal_bow_left_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_left $valheim_vehicles_material_wood",
+          Name =
+            "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_left $valheim_vehicles_material_wood",
           Description = "$valheim_vehicles_hull_prow_seal_desc"
         }
       },
       {
         "hull_seal_bow_right_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_right $valheim_vehicles_material_wood",
+          Name =
+            "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_right $valheim_vehicles_material_wood",
           Description = "$valheim_vehicles_hull_prow_seal_desc"
         }
       },
       {
         "hull_seal_bow_left_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_left $valheim_vehicles_material_iron",
+          Name =
+            "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_left $valheim_vehicles_material_iron",
           Description = "$valheim_vehicles_hull_prow_seal_desc"
         }
       },
       {
         "hull_seal_bow_right_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_right $valheim_vehicles_material_iron",
+          Name =
+            "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_curved $valheim_vehicles_direction_right $valheim_vehicles_material_iron",
           Description = "$valheim_vehicles_hull_prow_seal_desc"
         }
       },
@@ -413,56 +448,64 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
       {
         "hull_seal_expander_left_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_seal_expander $valheim_vehicles_direction_left $valheim_vehicles_material_wood",
+          Name =
+            "$valheim_vehicles_hull_seal_expander $valheim_vehicles_direction_left $valheim_vehicles_material_wood",
           Description = "$valheim_vehicles_hull_seal_expander_desc"
         }
       },
       {
         "hull_seal_expander_right_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_seal_expander $valheim_vehicles_direction_right $valheim_vehicles_material_wood",
+          Name =
+            "$valheim_vehicles_hull_seal_expander $valheim_vehicles_direction_right $valheim_vehicles_material_wood",
           Description = "$valheim_vehicles_hull_seal_expander_desc"
         }
       },
       {
         "hull_seal_expander_left_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_seal_expander $valheim_vehicles_direction_left $valheim_vehicles_material_iron",
+          Name =
+            "$valheim_vehicles_hull_seal_expander $valheim_vehicles_direction_left $valheim_vehicles_material_iron",
           Description = "$valheim_vehicles_hull_seal_expander_desc"
         }
       },
       {
         "hull_seal_expander_right_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_seal_expander $valheim_vehicles_direction_right $valheim_vehicles_material_iron",
+          Name =
+            "$valheim_vehicles_hull_seal_expander $valheim_vehicles_direction_right $valheim_vehicles_material_iron",
           Description = "$valheim_vehicles_hull_seal_expander_desc"
         }
       },
       {
         "hull_seal_tri_bow_left_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_left $valheim_vehicles_material_wood",
+          Name =
+            "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_left $valheim_vehicles_material_wood",
           Description = "$valheim_vehicles_hull_prow_seal_desc"
         }
       },
       {
         "hull_seal_tri_bow_right_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_right $valheim_vehicles_material_wood",
+          Name =
+            "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_right $valheim_vehicles_material_wood",
           Description = "$valheim_vehicles_hull_prow_seal_desc"
         }
       },
       {
         "hull_seal_tri_bow_left_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_left $valheim_vehicles_material_iron",
+          Name =
+            "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_left $valheim_vehicles_material_iron",
           Description = "$valheim_vehicles_hull_prow_seal_desc"
         }
       },
       {
         "hull_seal_tri_bow_right_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_right $valheim_vehicles_material_iron",
+          Name =
+            "$valheim_vehicles_hull_prow_seal $valheim_vehicles_hull_variant_triangular $valheim_vehicles_direction_right $valheim_vehicles_material_iron",
           Description = "$valheim_vehicles_hull_prow_seal_desc"
         }
       },
@@ -504,14 +547,16 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
       {
         "hull_rail_prow_corner_left_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_rail_variant_prow_corner $valheim_vehicles_direction_left $valheim_vehicles_material_wood",
+          Name =
+            "$valheim_vehicles_hull_rail_variant_prow_corner $valheim_vehicles_direction_left $valheim_vehicles_material_wood",
           Description = "$valheim_vehicles_hull_rail_desc"
         }
       },
       {
         "hull_rail_prow_corner_right_wood", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_rail_variant_prow_corner $valheim_vehicles_direction_right $valheim_vehicles_material_wood",
+          Name =
+            "$valheim_vehicles_hull_rail_variant_prow_corner $valheim_vehicles_direction_right $valheim_vehicles_material_wood",
           Description = "$valheim_vehicles_hull_rail_desc"
         }
       },
@@ -553,14 +598,16 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
       {
         "hull_rail_prow_corner_left_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_rail_variant_prow_corner $valheim_vehicles_direction_left $valheim_vehicles_material_iron",
+          Name =
+            "$valheim_vehicles_hull_rail_variant_prow_corner $valheim_vehicles_direction_left $valheim_vehicles_material_iron",
           Description = "$valheim_vehicles_hull_rail_desc"
         }
       },
       {
         "hull_rail_prow_corner_right_iron", new TranslationData
         {
-          Name = "$valheim_vehicles_hull_rail_variant_prow_corner $valheim_vehicles_direction_right $valheim_vehicles_material_iron",
+          Name =
+            "$valheim_vehicles_hull_rail_variant_prow_corner $valheim_vehicles_direction_right $valheim_vehicles_material_iron",
           Description = "$valheim_vehicles_hull_rail_desc"
         }
       }
@@ -571,12 +618,13 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
     var priority = new[] { "wood", "iron" };
     var sortedCustom = PieceMenuSortUtil.MaybeSortByMaterial(v4Hulls, priority);
 
-    sortedCustom.ForEach(x => RegisterHullV4Prefab(x, v4HullsTranslations.GetValueSafe(x), x.Contains("wood") ? "wood" : "iron", GetV4PrefabSizeVariant(x)));
+    sortedCustom.ForEach(x => RegisterHullV4Prefab(x, v4HullsTranslations.GetValueSafe(x),
+      x.Contains("wood") ? "wood" : "iron", GetV4PrefabSizeVariant(x)));
 
     RegisterV3Prefabs();
-    // RegisterDeprecatedHulls();
   }
 
+  // These walls/floors/windows are support
   public void RegisterV3Prefabs()
   {
     RegisterWindowWallPorthole2x2Iron();
@@ -585,7 +633,7 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
     RegisterWindowWallPorthole8x4Iron();
     RegisterWindowFloorPorthole4x4Iron();
 
-    // Only keep hull_slab_iron 2x2 and 4x4; other deprecated slabs are commented out until stripped from the asset bundle.
+    // v3 hull_slab_iron 2x2 and 4x4;
     foreach (var sizeVariant in sizeVariants)
     {
       var materialCount = PrefabNames.GetPrefabSizeArea(sizeVariant);
@@ -594,104 +642,12 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
         HullMaterial.Iron,
         materialCount,
         sizeVariant);
-      foreach (var hullMaterialType in hullMaterialTypes)
-      {
-        RegisterHull(
-          PrefabNames.GetHullWallName(hullMaterialType, sizeVariant),
-          hullMaterialType,
-          materialCount,
-          sizeVariant);
-      }
+      RegisterHull(
+        PrefabNames.GetHullWallName(HullMaterial.Iron, sizeVariant),
+        HullMaterial.Iron,
+        materialCount,
+        sizeVariant);
     }
-
-    // foreach (var hullMaterialType in hullMaterialTypes)
-    // foreach (var sizeVariant in sizeVariants)
-    // {
-    //   var materialCount = PrefabNames.GetPrefabSizeArea(sizeVariant);
-    //   RegisterHull(
-    //     PrefabNames.GetHullSlabName(hullMaterialType, sizeVariant),
-    //     hullMaterialType,
-    //     materialCount,
-    //     sizeVariant);
-    // }
-    //
-    // foreach (var hullMaterialType in hullMaterialTypes)
-    // foreach (var sizeVariant in sizeVariants)
-    // {
-    //   var materialCount = PrefabNames.GetPrefabSizeArea(sizeVariant);
-    //   RegisterHull(
-    //     PrefabNames.GetHullWallName(hullMaterialType, sizeVariant),
-    //     hullMaterialType,
-    //     materialCount,
-    //     sizeVariant);
-    // }
-  }
-
-  public void RegisterDeprecatedHulls()
-  {
-    RegisterHullRib(HullMaterial.Wood, PrefabNames.PrefabSizeVariant.TwoByTwoByTwo);
-    RegisterHullRib(HullMaterial.Iron, PrefabNames.PrefabSizeVariant.TwoByTwoByTwo);
-
-    RegisterHullRib(HullMaterial.Wood, PrefabNames.PrefabSizeVariant.TwoByOneByTwo);
-    RegisterHullRib(HullMaterial.Iron, PrefabNames.PrefabSizeVariant.TwoByOneByTwo);
-
-    RegisterHullRib(HullMaterial.Iron, PrefabNames.PrefabSizeVariant.TwoByOneByEight);
-
-
-    // hull-rib-corner
-    RegisterHullRibCorner(HullMaterial.Wood, null, PrefabNames.PrefabSizeVariant.TwoByTwoByTwo);
-    RegisterHullRibCorner(HullMaterial.Iron, null, PrefabNames.PrefabSizeVariant.TwoByTwoByTwo);
-
-
-    RegisterHullRibCorner(HullMaterial.Wood, PrefabNames.DirectionVariant.Left, PrefabNames.PrefabSizeVariant.TwoByTwoByFour);
-    RegisterHullRibCorner(HullMaterial.Wood, PrefabNames.DirectionVariant.Right, PrefabNames.PrefabSizeVariant.TwoByTwoByFour);
-
-    RegisterHullRibCorner(HullMaterial.Iron, PrefabNames.DirectionVariant.Left, PrefabNames.PrefabSizeVariant.TwoByTwoByFour);
-    RegisterHullRibCorner(HullMaterial.Iron, PrefabNames.DirectionVariant.Right, PrefabNames.PrefabSizeVariant.TwoByTwoByFour);
-
-    // for larger hulls 
-    RegisterHullRibCorner(HullMaterial.Iron, PrefabNames.DirectionVariant.Left, PrefabNames.PrefabSizeVariant.TwoByOneByEight);
-    RegisterHullRibCorner(HullMaterial.Iron, PrefabNames.DirectionVariant.Right, PrefabNames.PrefabSizeVariant.TwoByOneByEight);
-
-    // hull-rib-corner-floor
-    RegisterHullCornerFloor(HullMaterial.Wood, PrefabNames.DirectionVariant.Left, PrefabNames.PrefabSizeVariant.TwoByTwo);
-    RegisterHullCornerFloor(HullMaterial.Wood, PrefabNames.DirectionVariant.Right, PrefabNames.PrefabSizeVariant.TwoByTwo);
-
-    RegisterHullCornerFloor(HullMaterial.Iron, PrefabNames.DirectionVariant.Left, PrefabNames.PrefabSizeVariant.TwoByTwo);
-    RegisterHullCornerFloor(HullMaterial.Iron, PrefabNames.DirectionVariant.Right, PrefabNames.PrefabSizeVariant.TwoByTwo);
-
-    RegisterHullCornerFloor(HullMaterial.Wood, PrefabNames.DirectionVariant.Left, PrefabNames.PrefabSizeVariant.TwoByFour);
-    RegisterHullCornerFloor(HullMaterial.Wood, PrefabNames.DirectionVariant.Right, PrefabNames.PrefabSizeVariant.TwoByFour);
-
-    RegisterHullCornerFloor(HullMaterial.Iron, PrefabNames.DirectionVariant.Left, PrefabNames.PrefabSizeVariant.TwoByFour);
-    RegisterHullCornerFloor(HullMaterial.Iron, PrefabNames.DirectionVariant.Right, PrefabNames.PrefabSizeVariant.TwoByFour);
-
-    RegisterHullCornerFloor(HullMaterial.Wood, PrefabNames.DirectionVariant.Left, PrefabNames.PrefabSizeVariant.TwoByEight);
-    RegisterHullCornerFloor(HullMaterial.Wood, PrefabNames.DirectionVariant.Right, PrefabNames.PrefabSizeVariant.TwoByEight);
-
-    RegisterHullCornerFloor(HullMaterial.Iron, PrefabNames.DirectionVariant.Left, PrefabNames.PrefabSizeVariant.TwoByEight);
-    RegisterHullCornerFloor(HullMaterial.Iron, PrefabNames.DirectionVariant.Right, PrefabNames.PrefabSizeVariant.TwoByEight);
-
-    RegisterHullProw(HullMaterial.Wood, PrefabNames.PrefabSizeVariant.TwoByTwoByFour);
-    RegisterHullProw(HullMaterial.Iron, PrefabNames.PrefabSizeVariant.TwoByTwoByFour);
-
-    RegisterHullProwSeal();
-
-    RegisterHullProwSpecialVariant(HullMaterial.Wood, PrefabNames.PrefabSizeVariant.TwoByTwoByEight, PrefabNames.DirectionVariant.Left, "sleek");
-    RegisterHullProwSpecialVariant(HullMaterial.Wood, PrefabNames.PrefabSizeVariant.TwoByTwoByEight, PrefabNames.DirectionVariant.Right, "sleek");
-
-    RegisterHullProwSpecialVariant(HullMaterial.Iron, PrefabNames.PrefabSizeVariant.TwoByTwoByEight, PrefabNames.DirectionVariant.Left, "cutter");
-    RegisterHullProwSpecialVariant(HullMaterial.Iron, PrefabNames.PrefabSizeVariant.TwoByTwoByEight, PrefabNames.DirectionVariant.Right, "cutter");
-
-    RegisterHullProwSpecialVariant(HullMaterial.Iron, PrefabNames.PrefabSizeVariant.TwoByTwoByEight, PrefabNames.DirectionVariant.Left, "sleek");
-    RegisterHullProwSpecialVariant(HullMaterial.Iron, PrefabNames.PrefabSizeVariant.TwoByTwoByEight, PrefabNames.DirectionVariant.Right, "sleek");
-
-    // todo remove iteration as it can be less stable when prefabs are updated with new variants.
-
-    foreach (var hullMaterialType in hullMaterialTypes)
-      RegisterHull(PrefabNames.GetShipHullCenterName(hullMaterialType), hullMaterialType,
-        20,
-        PrefabNames.PrefabSizeVariant.FourByEight);
   }
 
   public static void RegisterHullProwSeal()
@@ -710,10 +666,7 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
 
     var icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(prefabAssetName);
 
-    if (!icon)
-    {
-      icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.ErrorIcon);
-    }
+    if (!icon) icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.ErrorIcon);
 
     PrefabRegistryHelpers.PieceDataDictionary.Add(prefabName, new PrefabRegistryHelpers.PieceData
     {
@@ -809,12 +762,10 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
   {
     var requirements = PrefabRecipeConfig.GetHullMaterialRecipeConfig(material, materialCount);
 
-    if (requirements.Length > 0)
-    {
-      return requirements;
-    }
+    if (requirements.Length > 0) return requirements;
 
-    LoggerProvider.LogWarning("RequirementConfig is using deprecated material method. This means something is wrong with the base hull material config that can be set by the user.");
+    LoggerProvider.LogWarning(
+      "RequirementConfig is using deprecated material method. This means something is wrong with the base hull material config that can be set by the user.");
 
     // fallback for old approach if things fail.
     return material switch
@@ -895,14 +846,15 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
   }
 
   public void RegisterHullRibCorner(
-    string materialVariant, PrefabNames.DirectionVariant? directionVariant, PrefabNames.PrefabSizeVariant sizeVariant, bool hasInverse = true)
+    string materialVariant, PrefabNames.DirectionVariant? directionVariant, PrefabNames.PrefabSizeVariant sizeVariant,
+    bool hasInverse = true)
   {
     var prefabName = PrefabNames.GetHullRibCornerName(materialVariant, directionVariant, sizeVariant);
-    var prefabAssetString = LoadValheimVehicleAssets.GetShipHullRibCornerAssetName(materialVariant, directionVariant, sizeVariant);
+    var prefabAssetString =
+      LoadValheimVehicleAssets.GetShipHullRibCornerAssetName(materialVariant, directionVariant, sizeVariant);
 
     try
     {
-
       PrefabRegistryHelpers.RegisterHullRibCornerWall(materialVariant, directionVariant, sizeVariant);
 
       var prefabAsset =
@@ -920,11 +872,11 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
 
       SetupHullPrefab(prefab, prefabName,
         materialVariant, 4, prefab.transform.FindDeepChild("mesh"));
-
     }
     catch (Exception e)
     {
-      LoggerProvider.LogError($"Error while registering for HullRibCorner {prefabName}, asset: {prefabAssetString}\n {e}");
+      LoggerProvider.LogError(
+        $"Error while registering for HullRibCorner {prefabName}, asset: {prefabAssetString}\n {e}");
     }
     // if (hasInverse)
     //   RegisterInverseHullRibCorner(hullMaterial,
@@ -972,7 +924,8 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
     }
     catch (Exception e)
     {
-      LoggerProvider.LogError($"Error while registering for HullRibCorner {prefabName}, asset: {prefabAssetName}\n {e}");
+      LoggerProvider.LogError(
+        $"Error while registering for HullRibCorner {prefabName}, asset: {prefabAssetName}\n {e}");
     }
   }
 
@@ -1019,6 +972,7 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
       if (!visualMesh.sharedMesh) continue;
       points.AddRange(visualMesh.sharedMesh.vertices);
     }
+
     var prefabTransform = prefab.transform;
 
     if (points.Count <= 0) return;
@@ -1039,7 +993,8 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
             ref tris,
             ref normals, out _))
       {
-        LoggerProvider.LogWarning($"Cannot generate a solid convex hull for prefab <{prefab.name}>; leaving its colliders unchanged.");
+        LoggerProvider.LogWarning(
+          $"Cannot generate a solid convex hull for prefab <{prefab.name}>; leaving its colliders unchanged.");
         return;
       }
     }
@@ -1052,7 +1007,8 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
     GenerateMeshFromConvexOutput(meshObject, verts.ToArray(), tris.ToArray(), normals.ToArray());
   }
 
-  public void GenerateMeshFromConvexOutput(GameObject meshObject, Vector3[] vertices, int[] triangles, Vector3[] normals)
+  public void GenerateMeshFromConvexOutput(GameObject meshObject, Vector3[] vertices, int[] triangles,
+    Vector3[] normals)
   {
     if (meshObject == null) return;
 
@@ -1076,10 +1032,7 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
 
     // todo we get this twice. Possibly optimize this better.
     var meshCollider = meshObject.GetComponent<MeshCollider>();
-    if (!meshCollider)
-    {
-      meshCollider = meshObject.AddComponent<MeshCollider>();
-    }
+    if (!meshCollider) meshCollider = meshObject.AddComponent<MeshCollider>();
 
     meshCollider.sharedMesh = mesh;
     // convex means it would be inaccurate the whole point of generating the mesh is so I can be an optimize concave collider.
@@ -1102,10 +1055,7 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
       false,
       assetName);
 
-    if (!ShouldRegisterInverseV4Prefab(assetName))
-    {
-      return;
-    }
+    if (!ShouldRegisterInverseV4Prefab(assetName)) return;
 
     var inverseAssetName = GetInverseV4AssetName(assetName);
 
@@ -1150,15 +1100,9 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
 
       var icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(iconAssetName);
 
-      if (!icon)
-      {
-        icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.ErrorIcon);
-      }
+      if (!icon) icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.ErrorIcon);
 
-      if (isInverse)
-      {
-        icon = TryCreateInverseIcon(icon) ?? icon;
-      }
+      if (isInverse) icon = TryCreateInverseIcon(icon) ?? icon;
 
       if (!PrefabRegistryHelpers.PieceDataDictionary.ContainsKey(prefabName))
       {
@@ -1167,7 +1111,9 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
           Name = isInverse
             ? $"{translationData.Name} $valheim_vehicles_inverse"
             : translationData.Name,
-          Description = isInverse ? $"{translationData.Description} $valheim_vehicles_inverse_desc" : translationData.Description,
+          Description = isInverse
+            ? $"{translationData.Description} $valheim_vehicles_inverse_desc"
+            : translationData.Description,
           Icon = icon
         });
       }
@@ -1182,23 +1128,16 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
           prefabName,
           prefabAsset);
 
-      if (isInverse)
-      {
-        ConvertPrefabToInverseTopLevelLayout(prefab);
-      }
+      if (isInverse) ConvertPrefabToInverseTopLevelLayout(prefab);
 
       var colliders = prefab.GetComponentsInChildren<Collider>();
       if (colliders == null || colliders.Length == 0)
       {
         var visual = prefab.transform.Find("Visual");
         if (!visual)
-        {
           LoggerProvider.LogDebug("Failed to find visual to add collider to");
-        }
         else
-        {
           GenerateConvexHullMeshFromMeshFilters(prefab, visual.gameObject);
-        }
       }
 
       var materialCount = PrefabNames.GetPrefabSizeArea(sizeVariant);
@@ -1220,25 +1159,16 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
 
   private static string GetInverseV4AssetName(string assetName)
   {
-    if (assetName.Contains("_left_"))
-    {
-      return assetName.Replace("_left_", "_right_");
-    }
+    if (assetName.Contains("_left_")) return assetName.Replace("_left_", "_right_");
 
-    if (assetName.Contains("_right_"))
-    {
-      return assetName.Replace("_right_", "_left_");
-    }
+    if (assetName.Contains("_right_")) return assetName.Replace("_right_", "_left_");
 
     return assetName;
   }
 
   private static void ConvertPrefabToInverseTopLevelLayout(GameObject prefab)
   {
-    if (!prefab)
-    {
-      return;
-    }
+    if (!prefab) return;
 
     var prefabTransform = prefab.transform;
     var temporaryPivot = new GameObject("__inverse_pivot__").transform;
@@ -1248,18 +1178,12 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
     for (var i = 0; i < prefabTransform.childCount; i++)
     {
       var child = prefabTransform.GetChild(i);
-      if (child == temporaryPivot)
-      {
-        continue;
-      }
+      if (child == temporaryPivot) continue;
 
       topLevelChildren.Add(child);
     }
 
-    foreach (var child in topLevelChildren)
-    {
-      child.SetParent(temporaryPivot, true);
-    }
+    foreach (var child in topLevelChildren) child.SetParent(temporaryPivot, true);
 
     // visually new Vector3(0f, 8f, 0f); is inverse + opposite side, but prefab must be 0,0,0 aligned so 0,4f,0.
     temporaryPivot.localPosition = new Vector3(0f, 4f, 0f);
@@ -1267,25 +1191,16 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
     temporaryPivot.localScale = Vector3.one;
 
     var transformedChildren = new List<Transform>();
-    for (var i = 0; i < temporaryPivot.childCount; i++)
-    {
-      transformedChildren.Add(temporaryPivot.GetChild(i));
-    }
+    for (var i = 0; i < temporaryPivot.childCount; i++) transformedChildren.Add(temporaryPivot.GetChild(i));
 
-    foreach (var child in transformedChildren)
-    {
-      child.SetParent(prefabTransform, true);
-    }
+    foreach (var child in transformedChildren) child.SetParent(prefabTransform, true);
 
     UnityEngine.Object.DestroyImmediate(temporaryPivot.gameObject);
   }
 
   private static Sprite TryCreateInverseIcon(Sprite sourceSprite)
   {
-    if (!sourceSprite || !sourceSprite.texture)
-    {
-      return sourceSprite;
-    }
+    if (!sourceSprite || !sourceSprite.texture) return sourceSprite;
 
     try
     {
@@ -1298,10 +1213,7 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
       }
 
       var readableTexture = TryCreateReadableTexture(sourceSprite.texture);
-      if (!readableTexture)
-      {
-        return sourceSprite;
-      }
+      if (!readableTexture) return sourceSprite;
 
       var textureRect = sourceSprite.textureRect;
       var x = Mathf.RoundToInt(textureRect.x);
@@ -1313,14 +1225,12 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
       var flippedPixels = new Color[sourcePixels.Length];
 
       for (var row = 0; row < height; row++)
+      for (var col = 0; col < width; col++)
       {
-        for (var col = 0; col < width; col++)
-        {
-          var sourceIndex = row * width + col;
-          var flippedRow = height - 1 - row;
-          var flippedIndex = flippedRow * width + col;
-          flippedPixels[flippedIndex] = sourcePixels[sourceIndex];
-        }
+        var sourceIndex = row * width + col;
+        var flippedRow = height - 1 - row;
+        var flippedIndex = flippedRow * width + col;
+        flippedPixels[flippedIndex] = sourcePixels[sourceIndex];
       }
 
       var flippedTexture = new Texture2D(width, height, TextureFormat.RGBA32, false)
@@ -1353,10 +1263,7 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
 
   private static Texture2D TryCreateReadableTexture(Texture2D sourceTexture)
   {
-    if (!sourceTexture)
-    {
-      return null;
-    }
+    if (!sourceTexture) return null;
 
     try
     {
@@ -1414,11 +1321,14 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
     PrefabNames.PrefabSizeVariant sizeVariant, PrefabNames.DirectionVariant? directionVariant, string prowTypeVariant)
   {
     var prefabName = PrefabNames.GetHullProwRibVariants(hullMaterial, sizeVariant, directionVariant, prowTypeVariant);
-    var assetName = LoadValheimVehicleAssets.GetShipProwRibSpecialVariantAssetName(hullMaterial, sizeVariant, directionVariant, prowTypeVariant);
+    var assetName =
+      LoadValheimVehicleAssets.GetShipProwRibSpecialVariantAssetName(hullMaterial, sizeVariant, directionVariant,
+        prowTypeVariant);
     try
     {
       var prefabAsset =
-        LoadValheimVehicleAssets.GetShipHullRibProwSpecialVariant(hullMaterial, sizeVariant, directionVariant, prowTypeVariant);
+        LoadValheimVehicleAssets.GetShipHullRibProwSpecialVariant(hullMaterial, sizeVariant, directionVariant,
+          prowTypeVariant);
 
       if (!prefabAsset)
       {
@@ -1429,17 +1339,16 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
       var icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(assetName);
 
       if (!icon)
-      {
         icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames
           .ErrorIcon);
-      }
 
       if (!PrefabRegistryHelpers.PieceDataDictionary.ContainsKey(prefabName))
       {
         var sizeVariantString = PrefabNames.GetPrefabSizeVariantName(sizeVariant);
         PrefabRegistryHelpers.PieceDataDictionary.Add(prefabName, new PrefabRegistryHelpers.PieceData
         {
-          Name = $"$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_rib_prow_variant_{prowTypeVariant} $valheim_vehicles_material_{hullMaterial.ToLower()} {sizeVariantString}",
+          Name =
+            $"$valheim_vehicles_hull_rib_prow $valheim_vehicles_hull_rib_prow_variant_{prowTypeVariant} $valheim_vehicles_material_{hullMaterial.ToLower()} {sizeVariantString}",
           Description = $"$valheim_vehicles_hull_rib_prow_variant_{prowTypeVariant}_desc",
           Icon = icon
         });
@@ -1474,17 +1383,14 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
     var assetName = LoadValheimVehicleAssets.GetShipProwAssetName(hullMaterial, sizeVariant);
     try
     {
-
       var prefabAsset =
         LoadValheimVehicleAssets.GetShipHullProw(hullMaterial, sizeVariant);
 
       var icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(assetName);
 
       if (!icon)
-      {
         icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames
           .ErrorIcon);
-      }
 
       if (!PrefabRegistryHelpers.PieceDataDictionary.ContainsKey(prefabName))
       {
@@ -1513,7 +1419,8 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
     }
     catch (Exception e)
     {
-      LoggerProvider.LogError($"Error while registering for HullRib assetName {assetName}, prefabName {prefabName} {e}");
+      LoggerProvider.LogError(
+        $"Error while registering for HullRib assetName {assetName}, prefabName {prefabName} {e}");
     }
   }
 
@@ -1547,7 +1454,6 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
   {
     try
     {
-
       var prefabAsset =
         PrefabRegistryController.vehicleAssetBundle.LoadAsset<GameObject>($"{assetName}.prefab");
       var prefab =
@@ -1556,10 +1462,8 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
 
       var sprite = LoadValheimVehicleAssets.VehicleSprites.GetSprite(assetName);
       if (!sprite)
-      {
         sprite = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames
           .ExperimentIcon);
-      }
 
       // placeholder for wall component.
       PrefabRegistryHelpers.PieceDataDictionary.Add(assetName, new PrefabRegistryHelpers.PieceData
@@ -1642,9 +1546,7 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
   )
   {
     if (hammerTableCategory == null || !VehicleHammerTableCategories.IsHammerTableCategory(hammerTableCategory))
-    {
       hammerTableCategory = VehicleHammerTableCategories.Deprecated;
-    }
 
     try
     {
@@ -1678,7 +1580,8 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
     }
     catch (Exception e)
     {
-      LoggerProvider.LogError($"Failed to setupHullPrefab, prefab: {prefab} prefabName: {prefabName}, hullMaterial {hullMaterial} hoistParent: {hoistParent} hoistfilters {hoistFilters} \n{e}");
+      LoggerProvider.LogError(
+        $"Failed to setupHullPrefab, prefab: {prefab} prefabName: {prefabName}, hullMaterial {hullMaterial} hoistParent: {hoistParent} hoistfilters {hoistFilters} \n{e}");
     }
   }
 
@@ -1710,7 +1613,8 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
       }
       else
       {
-        LoggerProvider.LogDev($"RegisterHullRib Skipping registry of asset that already exists. Possible duplicate {prefabName}");
+        LoggerProvider.LogDev(
+          $"RegisterHullRib Skipping registry of asset that already exists. Possible duplicate {prefabName}");
       }
 
       var prefabAsset = LoadValheimVehicleAssets.GetShipHullRib(hullMaterial, sizeVariant);

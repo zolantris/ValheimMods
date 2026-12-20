@@ -9,6 +9,35 @@ namespace ValheimVehicles.Tests.Fabrication;
 public class FabricationCoreTests
 {
   [Test]
+  public void HologramSync_RebuildsOnlyForChangedOrMissingBlueprintMeshes()
+  {
+    Assert.Multiple(() =>
+    {
+      Assert.That(FabricationHologramSyncCore.ShouldRebuildBlueprint("", "", false), Is.False);
+      Assert.That(FabricationHologramSyncCore.ShouldRebuildBlueprint("same", "same", true), Is.False);
+      Assert.That(FabricationHologramSyncCore.ShouldRebuildBlueprint("same", "same", false), Is.True);
+      Assert.That(FabricationHologramSyncCore.ShouldRebuildBlueprint("old", "new", true), Is.True);
+      Assert.That(FabricationHologramSyncCore.ShouldRebuildBlueprint(null, null, false), Is.False);
+      Assert.That(FabricationHologramSyncCore.ShouldRebuildBlueprint("old", null, true), Is.True);
+    });
+  }
+
+  [Test]
+  public void StateMachine_SetsAndSanitizesSpawnVehicleType()
+  {
+    var state = new FabricationStateMachine();
+    var station = state.GetOrCreateStation("station-1");
+
+    Assert.That(station.SpawnVehicleType, Is.EqualTo(SpawnVehicleTypeOverride.Inherit));
+
+    state.SetSpawnVehicleType("station-1", SpawnVehicleTypeOverride.Rail);
+    Assert.That(station.SpawnVehicleType, Is.EqualTo(SpawnVehicleTypeOverride.Rail));
+
+    state.SetSpawnVehicleType("station-1", (SpawnVehicleTypeOverride)999);
+    Assert.That(station.SpawnVehicleType, Is.EqualTo(SpawnVehicleTypeOverride.Inherit));
+  }
+
+  [Test]
   public void CostCalculator_AggregatesResourcesPrefabsAndPower()
   {
     var pieces = new List<FabricationPieceDescriptor>

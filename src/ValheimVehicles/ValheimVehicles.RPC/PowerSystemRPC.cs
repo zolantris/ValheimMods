@@ -4,6 +4,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using ValheimVehicles.Integrations;
 using ValheimVehicles.Integrations.PowerSystem;
 using ValheimVehicles.Shared.Constants;
@@ -36,6 +37,7 @@ namespace ValheimVehicles.RPC
     private static RPCEntity UpdatePowerNodeSettings_RPC;
     private static RPCEntity BroadcastPowerTransferVisuals_RPC;
 
+    [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC registration glue.")]
     public static void RegisterAll()
     {
       Conduit_PlayerExitedConduit_RPC = RPCManager.RegisterRPC(nameof(RPC_Conduit_PlayerExitedConduit), RPC_Conduit_PlayerExitedConduit);
@@ -56,6 +58,7 @@ namespace ValheimVehicles.RPC
       BroadcastPowerTransferVisuals_RPC = RPCManager.RegisterRPC(nameof(RPC_PowerSystem_BroadcastTransferVisuals), RPC_PowerSystem_BroadcastTransferVisuals);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
     public static void Request_UpdatePowerNodeSettings(ZDOID zdoid, PowerSharingMode sharingMode, string channel)
     {
       var normalized = PowerSystemComputeData.NormalizeChannel(channel);
@@ -85,6 +88,7 @@ namespace ValheimVehicles.RPC
       UpdatePowerNodeSettings_RPC.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
     private static IEnumerator RPC_PowerSystem_UpdateNodeSettings(long sender, ZPackage pkg)
     {
       if (!ZNet.instance || !ZNet.instance.IsServer()) yield break;
@@ -97,6 +101,7 @@ namespace ValheimVehicles.RPC
       ApplyPowerNodeSettingsOnServer(zdoid, mode, PowerSystemComputeData.NormalizeChannel(channel));
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim ZDO server mutation wrapper.")]
     private static void ApplyPowerNodeSettingsOnServer(ZDOID zdoid, PowerSharingMode sharingMode, string normalizedChannel)
     {
       var zdo = ZDOMan.instance?.GetZDO(zdoid);
@@ -118,6 +123,7 @@ namespace ValheimVehicles.RPC
       PowerNetworkRebuildScheduler.Trigger();
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
     public static void Broadcast_PowerTransferVisuals(IReadOnlyList<PowerTransferVisualEvent> events, float range = 60f)
     {
       if (events == null || events.Count == 0 || !ZNet.instance) return;
@@ -142,6 +148,7 @@ namespace ValheimVehicles.RPC
       }
 
       var rangeSqr = range * range;
+      var sentPeers = 0;
       foreach (var peer in peers)
       {
         if (peer == null || !peer.IsReady()) continue;
@@ -160,10 +167,15 @@ namespace ValheimVehicles.RPC
         if (isNear)
         {
           BroadcastPowerTransferVisuals_RPC.Send(peer.m_uid, pkg);
+          sentPeers++;
         }
       }
+
+      LoggerProvider.LogDebugDebounced(
+        $"[PowerTransferVisuals] Server broadcast {events.Count} event(s) to {sentPeers}/{peers.Count} peer(s) (range={range:F0}m).");
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
     private static IEnumerator RPC_PowerSystem_BroadcastTransferVisuals(long sender, ZPackage pkg)
     {
       if (!ZNet.instance || ZNet.instance.IsDedicated()) yield break;
@@ -180,9 +192,12 @@ namespace ValheimVehicles.RPC
         events.Add(new PowerTransferVisualEvent(fromPos, toPos, isCharging, energy));
       }
 
+      LoggerProvider.LogDebugDebounced(
+        $"[PowerTransferVisuals] Client received {events.Count} transfer visual event(s) from sender={sender}.");
       PowerTransferVisualPool.EnsureInstance().EnqueueTransferEvents(events);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
     public static void Request_PowerZDOsChangedToNearbyPlayers(string networkId, List<ZDOID> zdos, PowerSimulationData simData, float range = 40f)
     {
       if (!ZNet.instance) return;
@@ -261,6 +276,7 @@ namespace ValheimVehicles.RPC
       }
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
     public static void Request_AddFuelToSource(ZDOID zdoid, int amount, string commitId)
     {
       if (!ZNet.instance) return;
@@ -272,6 +288,7 @@ namespace ValheimVehicles.RPC
       AddFuelToSource_RPC.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
     public static void Request_CommitFuelUsed(long sender, string commitId)
     {
       if (!ZNet.instance) return;
@@ -284,6 +301,7 @@ namespace ValheimVehicles.RPC
 
   #region RPCS
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper; peer ownership validation is covered by PowerConduitData.TryRemovePlayerFromPeer.")]
     private static IEnumerator RPC_Conduit_PlayerExitedConduit(long sender, ZPackage pkg)
     {
       pkg.SetPos(0);
@@ -303,9 +321,10 @@ namespace ValheimVehicles.RPC
         yield break;
       }
 
-      data.RemovePlayer(playerId);
+      data.TryRemovePlayerFromPeer(sender, playerId);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim ZDO consumer update wrapper.")]
     public static void Server_UpdatePowerConsumer(ZDO zdo, bool isDemanding)
     {
       if (!PowerSystemRegistry.TryGetData<PowerConsumerData>(zdo, out var powerData)) return;
@@ -320,14 +339,26 @@ namespace ValheimVehicles.RPC
     /// </summary>
     /// <param name="conduitZdo"></param>
     /// <param name="players"></param>
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; peer report validation is covered by PowerConduitData.TryApplyPeerReport.")]
     public static void Request_OfferAllPlayerEitr(ZDO conduitZdo, List<Player> players)
     {
+      if (conduitZdo == null || players == null || players.Count == 0) return;
+
+      var validCount = 0;
+      for (var i = 0; i < players.Count; i++)
+      {
+        if (players[i] != null) validCount++;
+      }
+      if (validCount == 0) return;
+
       var pkg = new ZPackage();
       pkg.Write(conduitZdo.m_uid);
-      pkg.Write(players.Count);
+      pkg.Write(validCount);
 
-      foreach (var player in players)
+      for (var i = 0; i < players.Count; i++)
       {
+        var player = players[i];
+        if (player == null) continue;
         pkg.Write(player.GetOwner());
         pkg.Write(player.GetEitr());
         pkg.Write(player.GetMaxEitr());
@@ -336,6 +367,7 @@ namespace ValheimVehicles.RPC
       Conduit_OfferAllEitr_RPC.Send(pkg);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper; peer ownership validation is covered by PowerConduitData.TryApplyPeerReport.")]
     public static IEnumerator RPC_Conduit_OfferAllEitr(long sender, ZPackage pkg)
     {
       pkg.SetPos(0);
@@ -356,10 +388,11 @@ namespace ValheimVehicles.RPC
         var playerPeerId = pkg.ReadLong();
         var eitrAmount = pkg.ReadSingle();
         var eitrMaxAmount = pkg.ReadSingle();
-        conduitData.AddOrUpdate(playerPeerId, eitrAmount, eitrMaxAmount);
+        conduitData.TryApplyPeerReport(sender, playerPeerId, eitrAmount, eitrMaxAmount);
       }
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
     public static IEnumerator RPC_UpdatePowerConsumer(long sender, ZPackage pkg)
     {
       pkg.SetPos(0);
@@ -401,6 +434,7 @@ namespace ValheimVehicles.RPC
       }
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
     private static IEnumerator RPC_PowerSystem_AddFuel(long sender, ZPackage pkg)
     {
       pkg.SetPos(0);
@@ -422,6 +456,7 @@ namespace ValheimVehicles.RPC
       Request_CommitFuelUsed(sender, commitId);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
     private static IEnumerator RPC_PowerSystem_CommitFuel(long sender, ZPackage pkg)
     {
       pkg.SetPos(0);
@@ -430,6 +465,7 @@ namespace ValheimVehicles.RPC
       yield return null;
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
     private static IEnumerator RPC_Client_NotifyZDOsChanged(long sender, ZPackage pkg)
     {
       if (ZNet.instance == null || ZNet.instance.IsDedicated()) yield break;
@@ -454,6 +490,7 @@ namespace ValheimVehicles.RPC
 
   #endregion
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
     public static void Request_UpdatePowerConsumer(ZDOID consumerId, PowerConsumerData data)
     {
       var pkg = new ZPackage();
@@ -463,6 +500,7 @@ namespace ValheimVehicles.RPC
       UpdatePowerConsumer_RPC.Send(pkg);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
     public static void Request_PlayerExitedConduit(ZDOID conduitId, long playerId)
     {
       var pkg = new ZPackage();

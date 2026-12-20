@@ -7,6 +7,7 @@ using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
 using ValheimVehicles.Enums;
 using ValheimVehicles.Integrations.RailSystem;
+using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Helpers;
 using ValheimVehicles.SharedScripts.PowerSystem;
@@ -16,18 +17,17 @@ using Zolantris.Shared;
 namespace ValheimVehicles.Prefabs.Registry;
 
 /// <summary>
-/// Registers the 4 Eitr Rail Network prefabs using clean placeholder cube/pole+wire
+/// Registers the rail network prefabs using clean placeholder cube/pole+wire
 /// geometry until dedicated Unity AssetBundle meshes are authored:
 /// 1. Rail Station (ValheimVehicles_RailStation)
 /// 2. Rail Pylon Tower (ValheimVehicles_RailRelaySpire)
 /// 3. Rail Controller (ValheimVehicles_RailController)
-/// 4. Rail Platform (ValheimVehicles_RailPlatform) - buildable kinematic vehicle hull
 /// </summary>
-[ExcludeFromCodeCoverage]
 public class RailPrefabs : RegisterPrefab<RailPrefabs>
 {
   private static bool _subscribedToRecipeChanges;
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn prefab registry lifecycle adapter.")]
   public override void OnRegister()
   {
     if (!_subscribedToRecipeChanges)
@@ -39,28 +39,37 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     RegisterPieceData();
     RegisterRailPylonTower();
     RegisterRailController();
-    RegisterRailPlatform();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn PieceManager and rail config integration adapter.")]
   public static bool IsRailPieceEnabled(string prefabName)
   {
     return (RailConfig.EnableRailPrefabs?.Value ?? true) &&
            PrefabRecipeConfig.IsRecipeEnabled(prefabName);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Compatibility forwarding API for rail vehicle requirement consumers.")]
+  public static RequirementConfig[] GetRailVehicleRequirements()
+  {
+    return VehiclePrefabs.GetRailVehicleRequirements();
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Jotunn PieceManager enabled-state integration adapter.")]
   public static void OnEnabledChange()
   {
     UpdatePieceEnabledState(RailPrefabNames.RailRelaySpire, IsRailPieceEnabled(RailPrefabNames.RailRelaySpire));
     UpdatePieceEnabledState(RailPrefabNames.RailController, IsRailPieceEnabled(RailPrefabNames.RailController));
-    UpdatePieceEnabledState(PrefabNames.RailVehicle, IsRailPieceEnabled(PrefabNames.RailVehicle));
+    VehiclePrefabs.OnEnabledChange();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Prefab recipe config event adapter.")]
   private static void OnRecipeEnabledChanged(string prefabName, bool _)
   {
     if (!RailPrefabNames.IsRailPrefab(prefabName)) return;
     UpdatePieceEnabledState(prefabName, IsRailPieceEnabled(prefabName));
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn PieceManager enabled-state integration adapter.")]
   private static void UpdatePieceEnabledState(string prefabName, bool isEnabled)
   {
     if (PieceManager.Instance == null) return;
@@ -72,6 +81,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn PieceData and Unity asset registration adapter.")]
   private static void RegisterPieceData()
   {
     PrefabRegistryHelpers.PieceDataDictionary[RailPrefabNames.RailRelaySpire] = new PrefabRegistryHelpers.PieceData
@@ -88,14 +98,9 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
       Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.MechanismSwitch)
     };
 
-    PrefabRegistryHelpers.PieceDataDictionary[PrefabNames.RailVehicle] = new PrefabRegistryHelpers.PieceData
-    {
-      Name = "$valheim_vehicles_rail_platform",
-      Description = "$valheim_vehicles_rail_platform_desc",
-      Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.LandVehicle)
-    };
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn placeholder prefab construction adapter.")]
   internal static GameObject CreatePlaceholderRoot(string prefabName)
   {
     var root = PrefabManager.Instance.CreateEmptyPrefab(prefabName, true);
@@ -108,6 +113,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     return root;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity placeholder mesh construction adapter.")]
   internal static GameObject AddCubePart(
     Transform parent,
     string partName,
@@ -143,6 +149,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     return cube;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn nested pylon component adapter.")]
   internal static void ConfigurePylonTowerChild(GameObject pylonChild)
   {
     // Strip piece/network components so the parent station/pole owns persistence
@@ -157,6 +164,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
       pylonChild.AddComponent<RailPylonTowerController>();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn nested pylon construction adapter.")]
   internal static void AttachPylonTowerChild(Transform parent, string childName, Vector3 localPosition)
   {
     if (LoadValheimVehicleAssets.PylonTower == null) return;
@@ -169,6 +177,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     ConfigurePylonTowerChild(pylonChild);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn pylon prefab registration adapter.")]
   private static void RegisterRailPylonTower()
   {
     var prefab = CreatePlaceholderRoot(RailPrefabNames.RailRelaySpire);
@@ -219,6 +228,7 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     }), poleEnabled);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn rail controller prefab registration adapter.")]
   private static void RegisterRailController()
   {
     GameObject prefab;
@@ -268,41 +278,4 @@ public class RailPrefabs : RegisterPrefab<RailPrefabs>
     }), controllerEnabled);
   }
 
-  private static void RegisterRailPlatform()
-  {
-    var prefab = PrefabManager.Instance.CreateClonedPrefab(
-      PrefabNames.RailVehicle,
-      LoadValheimVehicleAssets.VehicleRail);
-
-    PrefabRegistryHelpers.AddNetViewWithPersistence(prefab, true);
-    PrefabRegistryHelpers.GetOrAddMovementZSyncTransform(prefab);
-
-    var vehicleManager = prefab.GetOrAddComponent<VehicleManager>();
-    vehicleManager.SetVehicleVariant(VehicleVariant.Rail);
-    vehicleManager.gameObject.layer = LayerHelpers.CustomRaftLayer;
-
-    var rb = prefab.GetComponent<Rigidbody>();
-    if (rb != null) rb.isKinematic = true;
-
-    prefab.AddComponent<RailCarMovementDriver>();
-    prefab.AddComponent<RailVehicleChassisController>();
-
-    var piece = PrefabRegistryHelpers.AddPieceForPrefab(PrefabNames.RailVehicle, prefab);
-    piece.m_primaryTarget = false;
-    piece.m_randomTarget = true;
-    piece.m_targetNonPlayerBuilt = true;
-    piece.m_waterPiece = false;
-    piece.m_noClipping = true;
-    piece.m_canRotate = true;
-
-    var platformEnabled = IsRailPieceEnabled(PrefabNames.RailVehicle);
-    PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
-    {
-      PieceTable = PrefabRegistryController.GetPieceTableName(),
-      Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Vehicles),
-      Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.RailVehicle),
-      Enabled = platformEnabled,
-      Requirements = PrefabRecipeConfig.GetRequirements(PrefabNames.RailVehicle)
-    }), platformEnabled);
-  }
 }

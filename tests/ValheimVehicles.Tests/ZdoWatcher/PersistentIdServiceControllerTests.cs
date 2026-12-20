@@ -1,5 +1,11 @@
+using System;
+using System.Collections;
+using System.Reflection;
+using System.Runtime.Serialization;
 using NSubstitute;
 using NUnit.Framework;
+using ZdoWatcher;
+using ZdoWatcher.Patches;
 using ZdoWatcher.ZdoWatcher.Services;
 
 namespace ValheimVehicles.Tests.ZdoWatcher;
@@ -97,6 +103,43 @@ public class PersistentIdServiceControllerTests
 
     _store.IsAvailable.Returns(false);
     Assert.That(_service.GetSyncTargets(true, true), Is.Empty);
+  }
+
+  [TestCase(0, false, -1)]
+  [TestCase(1, true, 0)]
+  [TestCase(2, true, 1)]
+  public void TryGetNewestPeerIndex_HandlesFirstAndLaterPeers(int peerCount, bool expected, int expectedIndex)
+  {
+    Assert.That(PersistentIdService.TryGetNewestPeerIndex(peerCount, out var index), Is.EqualTo(expected));
+    Assert.That(index, Is.EqualTo(expectedIndex));
+  }
+
+  [Test]
+  public void TrySyncNewestPeer_HandlesEmptyAndFirstPeerLists()
+  {
+    var manager = (ZDOMan)FormatterServices.GetUninitializedObject(typeof(ZDOMan));
+    var peersField = typeof(ZDOMan).GetField("m_peers", BindingFlags.Instance | BindingFlags.Public |
+                                                        BindingFlags.NonPublic);
+    var peers = (IList)Activator.CreateInstance(peersField!.FieldType)!;
+    peersField.SetValue(manager, peers);
+    var syncNewest = typeof(ZDOMan_Patch).GetMethod("TrySyncNewestPeer",
+      BindingFlags.Static | BindingFlags.NonPublic);
+
+    var previous = ZdoWatchController.Instance;
+    ZdoWatchController.Instance = null!;
+    try
+    {
+      Assert.That(syncNewest!.Invoke(null, new object[] { manager }), Is.False);
+      peers.Add(null);
+      Assert.That(syncNewest.Invoke(null, new object[] { manager }), Is.True);
+      Assert.DoesNotThrow(() =>
+        typeof(ZDOMan_Patch).GetMethod("OnAddPeer", BindingFlags.Static | BindingFlags.NonPublic)!
+          .Invoke(null, new object[] { manager }));
+    }
+    finally
+    {
+      ZdoWatchController.Instance = previous;
+    }
   }
 
   [Test]

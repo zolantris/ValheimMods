@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.Components;
+using ValheimVehicles.RPC;
 using Zolantris.Shared;
 
 namespace ValheimVehicles.Controllers;
@@ -15,12 +16,12 @@ namespace ValheimVehicles.Controllers;
 /// spawned <see cref="PrefabNames.VehicleDeletionChest"/> containers, then
 /// destroys the vehicle root.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public sealed class VehicleSelfDestructController : MonoBehaviour
 {
   private const int PiecesPerFrameBatch = 20;
   private bool _isRunning;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour coroutine launcher adapter; self-destruct policy and chest packing are covered by RailSelfDestructPolicyTests and DeletionChestPackerTests.")]
   public static bool StartSelfDestruct(VehicleManager? vehicleManager)
   {
     if (vehicleManager == null || vehicleManager.PiecesController == null)
@@ -50,6 +51,7 @@ public sealed class VehicleSelfDestructController : MonoBehaviour
     return true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity coroutine iterating live ZNetView/Piece/Container instances and spawning deletion chests; packing and deletion logic are covered by DeletionChestPacker and VehicleDeletionCore.")]
   private IEnumerator SelfDestructRoutine(VehicleManager vehicleManager)
   {
     _isRunning = true;
@@ -62,6 +64,12 @@ public sealed class VehicleSelfDestructController : MonoBehaviour
     }
 
     piecesController.RemovePlayersFromBoat();
+
+    var framePiece = vehicleManager.GetComponent<Piece>();
+    if (framePiece != null)
+    {
+      framePiece.DropResources();
+    }
 
     var originPos = vehicleManager.transform.position;
     var piecesSnapshot = new List<ZNetView>(piecesController.m_pieces);
@@ -138,15 +146,20 @@ public sealed class VehicleSelfDestructController : MonoBehaviour
     var manifests = DeletionChestPacker.Pack(refundItems);
     SpawnDeletionChests(originPos, manifests);
 
-    // 4. Destroy the vehicle root
-    if (vehicleManager != null && vehicleManager.m_nview != null && vehicleManager.m_nview.IsValid())
+    // 4. Destroy the vehicle root (authoritatively via server on dedicated/multiplayer servers)
+    if (vehicleManager != null)
     {
-      vehicleManager.m_nview.ClaimOwnership();
-      vehicleManager.m_nview.Destroy();
-    }
-    else if (vehicleManager != null)
-    {
-      Destroy(vehicleManager.gameObject);
+      if (!VehicleDeletionRPC.RequestSelfDestructVehicle(vehicleManager))
+      {
+        if (vehicleManager.m_nview != null && vehicleManager.m_nview.IsValid())
+        {
+          VehicleDeletionRPC.ClaimAndDestroyNetView(vehicleManager.m_nview);
+        }
+        else
+        {
+          Destroy(vehicleManager.gameObject);
+        }
+      }
     }
 
     LoggerProvider.LogMessage(
@@ -155,6 +168,7 @@ public sealed class VehicleSelfDestructController : MonoBehaviour
     _isRunning = false;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity prefab instantiation and Container/Inventory population adapter; packing manifests are covered by DeletionChestPacker.")]
   private static void SpawnDeletionChests(Vector3 originPos, List<DeletionChestManifest> manifests)
   {
     if (manifests.Count == 0 || ZNetScene.instance == null) return;

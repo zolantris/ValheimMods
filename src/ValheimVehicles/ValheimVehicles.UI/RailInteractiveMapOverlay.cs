@@ -5,6 +5,7 @@ using Jotunn.Managers;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.Prefabs;
 using ValheimVehicles.SharedScripts.RailSystem;
@@ -145,7 +146,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
 
     _isOpen = true;
     _rootObj.SetActive(true);
-    GUIManager.BlockInput(true);
+    GUIManager.BlockInput(InputsConfig.RailMapBlocksGameInput.Value);
     RefreshViewport();
     return true;
   }
@@ -201,26 +202,62 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     if (_mapImage == null || Minimap.instance == null) return;
 
     _mapImage.texture = Minimap.instance.m_mapTexture;
+    _mapImage.color = Color.white;
 
-    var sourceMat = Minimap.instance.m_mapImageLarge != null
-      ? Minimap.instance.m_mapImageLarge.material
-      : Minimap.instance.m_mapImageSmall != null
-        ? Minimap.instance.m_mapImageSmall.material
-        : null;
+    var sourceMat = Minimap.instance.m_mapLargeShader != null
+      ? Minimap.instance.m_mapLargeShader
+      : Minimap.instance.m_mapImageLarge != null && Minimap.instance.m_mapImageLarge.material != null
+        ? Minimap.instance.m_mapImageLarge.material
+        : Minimap.instance.m_mapSmallShader != null
+          ? Minimap.instance.m_mapSmallShader
+          : Minimap.instance.m_mapImageSmall != null
+            ? Minimap.instance.m_mapImageSmall.material
+            : null;
 
     if (sourceMat != null)
     {
-      if (_mapMaterial == null) _mapMaterial = new Material(sourceMat);
+      if (_mapMaterial == null || _mapMaterial.shader != sourceMat.shader)
+      {
+        if (_mapMaterial != null) Destroy(_mapMaterial);
+        _mapMaterial = new Material(sourceMat);
+      }
 
-      if (Minimap.instance.m_forestMaskTexture != null && _mapMaterial.HasProperty("_ForestTex"))
-        _mapMaterial.SetTexture("_ForestTex", Minimap.instance.m_forestMaskTexture);
+      if (Minimap.instance.m_mapTexture != null && _mapMaterial.HasProperty("_MainTex"))
+        _mapMaterial.SetTexture("_MainTex", Minimap.instance.m_mapTexture);
+      if (Minimap.instance.m_forestMaskTexture != null && _mapMaterial.HasProperty("_MaskTex"))
+        _mapMaterial.SetTexture("_MaskTex", Minimap.instance.m_forestMaskTexture);
       if (Minimap.instance.m_heightTexture != null && _mapMaterial.HasProperty("_HeightTex"))
         _mapMaterial.SetTexture("_HeightTex", Minimap.instance.m_heightTexture);
       if (Minimap.instance.m_fogTexture != null && _mapMaterial.HasProperty("_FogTex"))
         _mapMaterial.SetTexture("_FogTex", Minimap.instance.m_fogTexture);
+      if (_mapMaterial.HasProperty("_SharedFade"))
+        _mapMaterial.SetFloat("_SharedFade", Minimap.instance.m_sharedMapDataFade);
 
       _mapImage.material = _mapMaterial;
+      _mapImage.SetMaterialDirty();
     }
+  }
+
+  private void UpdateMapShaderUniforms(Rect uvRect, int texSize, float pixelSize)
+  {
+    if (_mapMaterial == null || Minimap.instance == null) return;
+
+    var clampedZoom = RailMapPinCore.ClampZoom(uvRect.height);
+    if (_mapMaterial.HasProperty("_zoom"))
+      _mapMaterial.SetFloat("_zoom", clampedZoom);
+    if (_mapMaterial.HasProperty("_pixelSize"))
+      _mapMaterial.SetFloat("_pixelSize", RailMapPinCore.ComputeShaderPixelSize(clampedZoom));
+    if (_mapMaterial.HasProperty("_mapCenter"))
+    {
+      var centerWorld = RailMapPinCore.MapUvToWorld(uvRect.center, texSize, pixelSize);
+      _mapMaterial.SetVector("_mapCenter", centerWorld);
+    }
+    if (_mapMaterial.HasProperty("_SharedFade"))
+      _mapMaterial.SetFloat("_SharedFade", Minimap.instance.m_sharedMapDataFade);
+    if (Minimap.instance.m_fogTexture != null && _mapMaterial.HasProperty("_FogTex"))
+      _mapMaterial.SetTexture("_FogTex", Minimap.instance.m_fogTexture);
+
+    if (_mapImage != null) _mapImage.SetMaterialDirty();
   }
 
   private void GetViewportSize(out float width, out float height)
@@ -243,14 +280,21 @@ public class RailInteractiveMapOverlay : MonoBehaviour
 
     _circleSprite = CreateCircleSprite();
 
-    _rootObj = new GameObject("ValheimVehicles_RailInteractiveMap", typeof(RectTransform), typeof(Image));
-    _rootObj.transform.SetParent(GUIManager.CustomGUIFront.transform, false);
+    _rootObj = GUIManager.Instance.CreateWoodpanel(
+      GUIManager.CustomGUIFront.transform,
+      new Vector2(0.5f, 0.5f),
+      new Vector2(0.5f, 0.5f),
+      Vector2.zero,
+      DefaultPanelWidth,
+      DefaultPanelHeight,
+      false);
+    _rootObj.name = "ValheimVehicles_RailInteractiveMap";
     var rootRt = _rootObj.GetComponent<RectTransform>();
-    rootRt.anchorMin = new Vector2(0.5f, 0.5f);
-    rootRt.anchorMax = new Vector2(0.5f, 0.5f);
-    rootRt.pivot = new Vector2(0.5f, 0.5f);
-    rootRt.sizeDelta = new Vector2(DefaultPanelWidth, DefaultPanelHeight);
-    _rootObj.GetComponent<Image>().color = new Color(0.05f, 0.06f, 0.09f, 0.96f);
+    var rootImage = _rootObj.GetComponent<Image>();
+    if (rootImage != null)
+    {
+      rootImage.color = new Color(0.18f, 0.16f, 0.15f, 0.98f);
+    }
 
     // Header bar (draggable)
     var headerObj = new GameObject("Header", typeof(RectTransform), typeof(HorizontalLayoutGroup));
@@ -296,22 +340,43 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     _viewportRect.anchorMax = Vector2.one;
     _viewportRect.offsetMin = new Vector2(16f, 44f);
     _viewportRect.offsetMax = new Vector2(-16f, -56f);
-    viewportObj.GetComponent<Image>().color = new Color(0.08f, 0.14f, 0.22f, 1f);
+    var viewportImage = viewportObj.GetComponent<Image>();
+    if (viewportImage != null)
+    {
+      viewportImage.color = new Color(0.18f, 0.16f, 0.15f, 0.98f);
+    }
 
     var inputHandler = viewportObj.AddComponent<MapViewportInputHandler>();
     inputHandler.OnDragged = HandlePanDrag;
     inputHandler.OnScrolled = HandleZoomScroll;
 
-    // Cloned Valheim Map RawImage
-    var mapImgObj = new GameObject("MapTexture", typeof(RectTransform), typeof(RawImage));
-    mapImgObj.transform.SetParent(viewportObj.transform, false);
+    // Clone Valheim's actual m_mapImageLarge RawImage so all prefab shader/renderer settings match
+    GameObject mapImgObj;
+    if (Minimap.instance != null && Minimap.instance.m_mapImageLarge != null)
+    {
+      mapImgObj = Instantiate(Minimap.instance.m_mapImageLarge.gameObject, viewportObj.transform, false);
+      mapImgObj.name = "MapTexture";
+      mapImgObj.SetActive(true);
+      ClearChildren(mapImgObj.transform);
+    }
+    else
+    {
+      mapImgObj = new GameObject("MapTexture", typeof(RectTransform), typeof(RawImage));
+      mapImgObj.transform.SetParent(viewportObj.transform, false);
+    }
+
     var mapImgRt = mapImgObj.GetComponent<RectTransform>();
     mapImgRt.anchorMin = Vector2.zero;
     mapImgRt.anchorMax = Vector2.one;
+    mapImgRt.pivot = new Vector2(0.5f, 0.5f);
     mapImgRt.offsetMin = Vector2.zero;
     mapImgRt.offsetMax = Vector2.zero;
+    mapImgRt.localScale = Vector3.one;
+    mapImgRt.localRotation = Quaternion.identity;
     _mapImage = mapImgObj.GetComponent<RawImage>();
+    if (_mapImage == null) _mapImage = mapImgObj.AddComponent<RawImage>();
     _mapImage.raycastTarget = false;
+    _mapImage.maskable = false;
 
     // Dedicated Marker Container (stretches with viewport)
     var markersRoot = new GameObject("MarkersRoot", typeof(RectTransform));
@@ -381,6 +446,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     var graph = controller.Simulation.Graph;
     var texSize = Minimap.instance.m_textureSize;
     var pixelSize = Minimap.instance.m_pixelSize;
+    UpdateMapShaderUniforms(uvRect, texSize, pixelSize);
 
     // 1. Render Route Lines & Route Poles
     var routesInteractive = _mode == RailInteractiveMapMode.PickRoute;

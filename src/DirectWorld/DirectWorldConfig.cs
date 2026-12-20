@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using BepInEx.Configuration;
 using DirectWorld.Patches;
 
@@ -13,6 +14,12 @@ public class DirectWorldConfig
 #if DEBUG
   public static ConfigEntry<string> DirectWorldName { get; private set; } =
     null!;
+
+  public static ConfigEntry<string> ExpectedServerWorld
+  { get; private set; } = null!;
+
+  public static ConfigEntry<DirectWorldRole> DirectWorldRole
+  { get; private set; } = null!;
 
   public static ConfigEntry<bool> DirectWorldEnabled { get; private set; } =
     null!;
@@ -58,6 +65,7 @@ public class DirectWorldConfig
 #endif
 
 #if DEBUG
+  [ExcludeFromCodeCoverage( /* Justification = "BepInEx setting-change lifecycle adapter performs Unity scene guards and invokes startup integration." */)]
   public static void OnDirectWorldEnabled()
   {
     if (FejdStartup.instance == null) return;
@@ -72,14 +80,29 @@ public class DirectWorldConfig
   }
 #endif
 
+  [ExcludeFromCodeCoverage( /* Justification = "BepInEx ConfigFile binding wrapper; DirectWorld startup behavior is covered through DirectWorldStartupRules." */)]
   public static void BindConfig(ConfigFile config, object? configSync)
   {
 #if DEBUG
     ServerOnlineBackendType = config.Bind(DirectWorldSection, "ServerOnlineBackendType", OnlineBackendType.Steamworks, new ConfigDescription("For setting the server type."));
 
+    DirectWorldRole = config.Bind(
+      DirectWorldSection,
+      "DirectWorldRole",
+      global::DirectWorld.DirectWorldRole.Disabled,
+      new ConfigDescription(
+        "DirectWorld startup role. ClientJoin must never host or load a local world."));
+
     DirectWorldName = config.Bind(DirectWorldSection, "DirectWorldName",
       "",
       new ConfigDescription("Name of the world to load"));
+
+    ExpectedServerWorld = config.Bind(
+      DirectWorldSection,
+      "ExpectedServerWorld",
+      "",
+      new ConfigDescription(
+        "World the client must receive from the server. Never used to host a local world."));
 
     DirectWorldPassword = config.Bind(DirectWorldSection,
       "DirectWorldPassword",

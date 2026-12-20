@@ -68,6 +68,7 @@
         None, // for no size variant.
 
         // width/length
+        TwoByOne, // 2x1
         TwoByTwo, // 2x2
         TwoByThree, // 2x3 
         TwoByFour, // 2x4 
@@ -226,6 +227,12 @@
       public static readonly string HullRib_BaseName = $"{ValheimVehiclesPrefix}_Ship_Hull_Rib";
 
       // to only be used for matching with generic prefab names
+      public static readonly string HullV4Prefix = $"{ValheimVehiclesPrefix}_hull_";
+      public static readonly string HullFloor2X2Wood = $"{ValheimVehiclesPrefix}_hull_floor_2x2_wood";
+      public static readonly string HullFloor2X2Iron = $"{ValheimVehiclesPrefix}_hull_floor_2x2_iron";
+      public static readonly string HullFloor4X4Wood = $"{ValheimVehiclesPrefix}_hull_floor_4x4_wood";
+      public static readonly string HullFloor4X4Iron = $"{ValheimVehiclesPrefix}_hull_floor_4x4_iron";
+
       public static readonly string HullSlab = $"{ValheimVehiclesPrefix}_Hull_Slab";
 
       public static readonly string HullWall =
@@ -402,6 +409,8 @@
           case PrefabSizeVariant.TwoByTwoByEight:
             return "2x2x8";
           // width by length variants
+          case PrefabSizeVariant.TwoByOne:
+            return "2x1";
           case PrefabSizeVariant.TwoByTwo:
             return "2x2";
           case PrefabSizeVariant.TwoByThree:
@@ -435,6 +444,7 @@
       {
         return variant switch
         {
+          PrefabSizeVariant.TwoByOne => 2 * 1,
           PrefabSizeVariant.TwoByTwo => 2 * 2,
           PrefabSizeVariant.TwoByThree => 2 * 3,
           PrefabSizeVariant.FourByFour => 4 * 4,
@@ -637,7 +647,8 @@
 
       public static bool IsHull(string goName)
       {
-        return goName.StartsWith(ShipHullCenterWoodPrefabName) ||
+        return goName.StartsWith(HullV4Prefix) ||
+               goName.StartsWith(ShipHullCenterWoodPrefabName) ||
                goName.StartsWith(ShipHullCenterIronPrefabName) ||
                goName.StartsWith(HullRib_BaseName) ||
                goName.StartsWith(HullRibCorner)
@@ -660,7 +671,9 @@
 
       public static bool IsVehicle(string goName)
       {
-        return goName.StartsWith(LandVehicle) || goName.StartsWith(WaterVehicleShip);
+        return goName.StartsWith(LandVehicle) ||
+               goName.StartsWith(WaterVehicleShip) ||
+               goName.StartsWith(RailVehicle);
       }
 
       public static class MastLevels

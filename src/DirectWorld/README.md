@@ -82,6 +82,7 @@ Launch the game—you're connected and in the world.
 - Automated testing with consistent game state
 - CI/CD integration for game testing pipelines
 - Load specific configurations for mod testing
+- Pairs well with the separate `MultiPeer` mod for hands-free local multi-client testing
 
 ## How It Works
 
@@ -92,6 +93,9 @@ When enabled and properly configured, the mod patches the `FejdStartup.Start` me
 3. Either hosts the world or connects to the configured server
 4. Loads the main scene directly
 5. Your character spawns and the world is fully loaded
+
+When `IsJoinServer` is enabled, DirectWorld does not require a local world and
+does not create or load one.
 
 No menus. No clicking. Just gameplay.
 

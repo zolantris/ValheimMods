@@ -6,6 +6,31 @@ the [GitHub Releases](https://github.com/zolantris/ValheimMods/releases) page.
 
 ---
 
+## v6.x.x Highlights
+
+For the full player-facing release guide — including why each major feature was built and how to use it — see the **[v6.x.x Release Guide & Changelog](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/changelogs/v6.0.0.md)**.
+
+- **Dedicated Server Ownership:** Moves vehicle control to server-owned authority to eliminate multiplayer ownership and desync issues.
+- **Underwater Travel & Building:** Displace water with the Watermesh exclusion system, pilot submarines, and build dry underwater bases.
+- **Vehicle Harness (`ValheimVehicles_HarnessMechanism`):** Stay tethered while diving underwater or flying at max speed, with fall-damage suppression, hang-glide bounce mode, hover line controls, and instant pull-back.
+- **Eitr Rail Network & Logistics Storage:** Automate long-distance resource transport across bases and vehicles using Eitr power instead of risking all valuables on a single voyage.
+- **Survival Vehicle Fabrication & Scrapping:** Legitimately build vehicles from saved templates using real materials, and break down old vehicles with a single **Scrap** button into chests.
+- **GUI Overhaul:** Modernized interfaces across v6 prefabs and an expanded, far more usable Vehicle Dev Menu.
+
+### Bug Fixes & Stability Resolved
+
+- **Multiplayer Vehicle Ownership (`#373`):** Resolves player-owned control handoff and desync issues via server-owned vehicle handling.
+- **Ammo Controller Null-Safety (`#374`):** Adds defensive null checks to prevent runtime exceptions during combat and vehicle state transitions.
+- **Power Cluster & Logistics Reliability:** Fixes transfer loops and improves power cluster/logistics network handling.
+- **Vehicle Harness Stability (`#377`):** Hardens fall-damage suppression, tether clamping, hover controls, and safe wind-back behavior.
+- **Sail Shaders Fixed:** Resolves sail shader rendering issues so custom and tiered sails render properly.
+- **Streamlined Asset Loading:** Removes the need for external `Assets` to be loaded outside of `Translations`, simplifying mod installation and packaging.
+- **Automatic Translations & Key Validation:** Automates syncing, pruning, and validating all mod translation keys across supported languages against the English source of truth.
+- **Automated Offline Testing & Coverage:** Adds a centralized offline NUnit test suite and 90%+ changed-file coverage gate (`.\mod.ps1 test`) to validate core gameplay systems and prevent regressions.
+- **Build & Packaging:** Ensures AssetBundles are always bundled reliably during build and publish.
+
+---
+
 
 <!-- CHANGELOG:START -->
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))

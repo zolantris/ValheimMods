@@ -15,6 +15,7 @@
   using ValheimVehicles.Integrations.PowerSystem;
   using ValheimVehicles.Interfaces;
   using ValheimVehicles.Prefabs;
+  using ValheimVehicles.Services;
   using ValheimVehicles.Shared.Constants;
   using ValheimVehicles.SharedScripts;
   using ValheimVehicles.SharedScripts.Enums;
@@ -1109,39 +1110,23 @@
       zdo.SetPosition(PiecesController.m_localRigidbody.worldCenterOfMass);
     }
 
-    private GameObject GetStarterPiece()
+    private VehicleStarterPieceSpec GetStarterPieceSpec()
     {
-      string selectedPrefab;
-      if (IsLandVehicle)
-        return PrefabManager.Instance.GetPrefab(PrefabNames.GetHullSlabName(
-          HullMaterial.Wood,
-          PrefabNames.PrefabSizeVariant.FourByFour));
+      return VehicleStarterPieceCore.ResolveSpec(
+        vehicleVariant,
+        StartingPiece?.Value,
+        LandVehicleStartingPiece?.Value,
+        RailVehicleStartingPiece?.Value);
+    }
 
-      switch (StartingPiece?.Value)
-      {
-        case VehicleShipInitPiece.HullFloor2X2:
-          selectedPrefab = PrefabNames.GetHullSlabName(
-            HullMaterial.Wood,
-            PrefabNames.PrefabSizeVariant.TwoByTwo);
-          break;
-        case VehicleShipInitPiece.HullFloor4X4:
-          selectedPrefab = PrefabNames.GetHullSlabName(
-            HullMaterial.Wood,
-            PrefabNames.PrefabSizeVariant.FourByFour);
-          break;
-        case VehicleShipInitPiece.Nautilus:
-          selectedPrefab = PrefabNames.Nautilus;
-          break;
-        case VehicleShipInitPiece.WoodFloor2X2:
-          selectedPrefab = "wood_floor";
-          break;
-        case VehicleShipInitPiece.Hull4X8:
-        default:
-          selectedPrefab = PrefabNames.ShipHullCenterWoodPrefabName;
-          break;
-      }
+    private GameObject? ResolveStarterPiecePrefab(VehicleStarterPieceSpec spec)
+    {
+      var prefab = PrefabManager.Instance.GetPrefab(spec.PrefabName);
+      if (prefab != null) return prefab;
 
-      return PrefabManager.Instance.GetPrefab(selectedPrefab);
+      LoggerProvider.LogError(
+        $"Failed to find starter piece prefab '{spec.PrefabName}' for vehicle variant {vehicleVariant}; falling back to '{VehicleStarterPieceCore.FallbackStarterPrefabName}'.");
+      return PrefabManager.Instance.GetPrefab(VehicleStarterPieceCore.FallbackStarterPrefabName);
     }
 
     /**
@@ -1172,71 +1157,67 @@
     private void InitStarterPiece()
     {
       if (PiecesController == null) return;
-      if (!CanInitHullPiece || IsRailVehicle)
-      {
-        if (m_nview != null && m_nview.IsValid())
-        {
-          m_nview.GetZDO().Set(
-            VehicleZdoVars.ZdoKeyBaseVehicleInitState, true);
-        }
 
-        if (IsRailVehicle)
+      var hasValidNetView = m_nview != null && m_nview.IsValid();
+      var isOwner = hasValidNetView && m_nview.IsOwner();
+
+      if (!CanInitHullPiece)
+      {
+        if (VehicleStarterPieceCore.ShouldMarkInitCompleteWithoutStarterPiece(
+              CanInitHullPiece, hasValidNetView, isOwner))
         {
-          PiecesController.IsInitialPieceActivationComplete = true;
+          m_nview.GetZDO()?.Set(
+            VehicleZdoVars.ZdoKeyBaseVehicleInitState, true);
         }
         return;
       }
 
       var pieceCount = PiecesController.GetPieceCount();
-      if (pieceCount != 0) return;
+      if (!VehicleStarterPieceCore.ShouldInitStarterPieces(
+            CanInitHullPiece,
+            hasValidNetView,
+            isOwner,
+            pieceCount,
+            PiecesController.BaseVehicleInitState))
+      {
+        return;
+      }
 
       // Having this value sooner is better
       GetPersistentID();
 
-      if (PiecesController.BaseVehicleInitState !=
-          InitializationState.Created)
+      var spec = GetStarterPieceSpec();
+      var prefab = ResolveStarterPiecePrefab(spec);
+      if (prefab == null)
+      {
+        LoggerProvider.LogError(
+          $"Unable to initialize starter piece(s) for vehicle {name} ({vehicleVariant}): no valid starter prefab found.");
         return;
+      }
 
-      var prefab = GetStarterPiece();
-      if (!prefab) return;
       var localTransform = transform;
-      if (IsLandVehicle)
+      var vehiclePosition = localTransform.position;
+      var vehicleRotation = localTransform.rotation;
+      var spawnedAny = false;
+
+      for (var i = 0; i < spec.LocalPositions.Count; i++)
       {
-        // we use the same alignments of the slabs in the ghost preview
-        var slabTransform = transform.Find("ghostContainer/preview_slabs");
-        if (slabTransform != null)
-        {
-          for (var i = 0; i < slabTransform.childCount; i++)
-          {
-            var slabTopLevelChild = slabTransform.GetChild(i);
-            if (slabTopLevelChild == null) continue;
-            var hull =
-              Instantiate(prefab, slabTopLevelChild.position,
-                slabTopLevelChild.rotation, null);
-            if (hull == null) return;
-            var hullNetView = hull.GetComponent<ZNetView>();
-            PiecesController.AddNewPiece(hullNetView);
-          }
-        }
-        else
-        {
-          var hull = Instantiate(prefab, localTransform.position,
-            localTransform.rotation, null);
-          if (hull == null) return;
-          var hullNetView = hull.GetComponent<ZNetView>();
-          PiecesController.AddNewPiece(hullNetView);
-        }
-      }
-      else
-      {
-        var hull = Instantiate(prefab, localTransform.position,
-          localTransform.rotation, null);
-        if (hull == null) return;
+        var spawnPosition = VehicleStarterPieceCore.ComputeWorldSpawnPosition(
+          vehiclePosition,
+          vehicleRotation,
+          spec.LocalPositions[i]);
+        var hull = Instantiate(prefab, spawnPosition, vehicleRotation, null);
+        if (hull == null) continue;
         var hullNetView = hull.GetComponent<ZNetView>();
+        if (hullNetView == null) continue;
         PiecesController.AddNewPiece(hullNetView);
+        spawnedAny = true;
       }
 
-      PiecesController.SetInitComplete();
+      if (spawnedAny)
+      {
+        PiecesController.SetInitComplete();
+      }
     }
 
     public void AddOrRemoveVehicleDebugger()

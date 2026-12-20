@@ -98,6 +98,9 @@ namespace ValheimVehicles.Integrations
       if (zdo == null || !_powerHashes.Contains(zdo.GetPrefab())) return;
       if (PowerSystemRegistry.ContainsZDO(zdo)) return; // already registered
 
+      if (ZNet.instance != null && ZNet.instance.IsServer())
+        ZdoWatchController.Instance?.GetOrCreatePersistentID(zdo);
+
       var data = CreatePowerDataForZdo(zdo);
       if (data != null)
       {
@@ -191,6 +194,13 @@ namespace ValheimVehicles.Integrations
 
     public static void RebuildClusters()
     {
+      var canWriteNetworkIds =
+        ZNet.instance == null || ZNet.instance.IsServer();
+      RebuildClusters(canWriteNetworkIds);
+    }
+
+    public static void RebuildClusters(bool canWriteNetworkIds)
+    {
       _networks.Clear();
       ResetPowerNetworkSimDataCache();
 
@@ -205,12 +215,15 @@ namespace ValheimVehicles.Integrations
 
       foreach (var cluster in clusters)
       {
-        var networkId = Guid.NewGuid().ToString();
+        var networkId = CreateStableNetworkId(cluster);
 
         // Assign the chosen network ID to every ZDO in the cluster and sync in-memory data
         foreach (var zdo in cluster)
         {
-          SetZdoString(zdo, VehicleZdoVars.PowerSystem_NetworkId, networkId);
+          if (canWriteNetworkIds)
+          {
+            SetZdoString(zdo, VehicleZdoVars.PowerSystem_NetworkId, networkId);
+          }
           if (PowerSystemRegistry.TryGetData<PowerSystemComputeData>(zdo, out var computeData) && computeData != null)
           {
             computeData.NetworkId = networkId;
@@ -233,6 +246,39 @@ namespace ValheimVehicles.Integrations
       NetworkRebuildLogger();
     }
 
+    internal static string CreateStableNetworkId(IReadOnlyList<ZDO> cluster)
+    {
+      if (cluster == null || cluster.Count == 0)
+      {
+        return string.Empty;
+      }
+
+      ZDO? first = null;
+      for (var i = 0; i < cluster.Count; i++)
+      {
+        var candidate = cluster[i];
+        if (candidate == null || !candidate.IsValid()) continue;
+        if (first == null ||
+            candidate.m_uid.UserID < first.m_uid.UserID ||
+            (candidate.m_uid.UserID == first.m_uid.UserID &&
+             candidate.m_uid.ID < first.m_uid.ID))
+        {
+          first = candidate;
+        }
+      }
+
+      return first == null
+        ? string.Empty
+        : $"power_{first.m_uid.UserID}_{first.m_uid.ID}";
+    }
+
+    public static bool IsLogisticsPowerNode(int prefabHash)
+    {
+      return prefabHash == LogisticsSupplyHash ||
+             prefabHash == LogisticsDemandHash ||
+             prefabHash == LogisticsBufferHash ||
+             prefabHash == LogisticsCollectorHash;
+    }
 
     public static void NetworkRebuildLogger()
     {
@@ -310,10 +356,7 @@ namespace ValheimVehicles.Integrations
             simData.Storages.Add(storage);
         }
         else if (prefab == PrefabNameHashes.Mechanism_Power_Consumer_Swivel ||
-                 prefab == PrefabNameHashes.Mechanism_Power_Consumer_LandVehicle ||
-                 prefab == LogisticsSupplyHash ||
-                 prefab == LogisticsDemandHash ||
-                 prefab == LogisticsBufferHash)
+                 prefab == PrefabNameHashes.Mechanism_Power_Consumer_LandVehicle)
         {
           if (PowerSystemRegistry.TryGetData<PowerConsumerData>(zdo, out var consumer))
             simData.Consumers.Add(consumer);

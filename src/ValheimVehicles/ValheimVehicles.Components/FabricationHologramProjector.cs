@@ -36,6 +36,13 @@ public class FabricationHologramProjector : MonoBehaviour
   public Vector3 DockOffset { get; set; } = new(0f, 2f, 12f);
   public float DockYaw { get; set; }
 
+  public void BindStation(string stationId)
+  {
+    StationId = stationId ?? string.Empty;
+    if (string.IsNullOrWhiteSpace(StationId)) return;
+    ApplyStationState(VehicleFabricationController.GetStationSnapshot(StationId));
+  }
+
   private void Awake()
   {
     VehicleFabricationController.OnStationStateChanged += HandleStationStateChanged;
@@ -58,12 +65,22 @@ public class FabricationHologramProjector : MonoBehaviour
       return;
     }
 
+    ApplyStationState(snapshot);
+  }
+
+  private void ApplyStationState(StationFabricationSnapshot? snapshot)
+  {
+    if (snapshot == null) return;
+
     DockOffset = new Vector3(snapshot.BuildZoneOffsetX, snapshot.BuildZoneOffsetY, snapshot.BuildZoneOffsetZ);
     DockYaw = snapshot.BuildZoneYaw;
     _isFabricating = snapshot.State == FabricationState.Fabricating;
 
     var newHash = snapshot.PinnedPlan?.BlueprintHash ?? string.Empty;
-    if (newHash != _loadedBlueprintHash)
+    if (FabricationHologramSyncCore.ShouldRebuildBlueprint(
+          _loadedBlueprintHash,
+          newHash,
+          _meshEntries.Count > 0))
     {
       RebuildMeshCache(newHash);
     }

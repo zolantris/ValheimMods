@@ -9,7 +9,6 @@ using ValheimVehicles.SharedScripts.PowerSystem.Compute;
 using Zolantris.Shared;
 namespace ValheimVehicles.BepInExConfig;
 
-  [ExcludeFromCodeCoverage]
 public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
 {
   // connectivity / range
@@ -41,6 +40,9 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
 
   // mechanism
   public static ConfigEntry<MechanismAction> Mechanism_Switch_DefaultAction = null!;
+
+  // consumers & transfers
+  public static ConfigEntry<float> PowerConsumer_MaxTransferRatePerSecond = null!;
 
   // swivels
   public static ConfigEntry<bool> Swivels_DoNotRequirePower { get; set; }
@@ -113,9 +115,13 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
   {
     PowerConsumerData.PowerConsumerBaseValues.Swivel = SwivelPowerDrain.Value;
     PowerConsumerData.PowerConsumerBaseValues.LandVehicleEngine = LandVehicle_PowerDrain.Value;
+    var maxTransferRate = PowerConsumer_MaxTransferRatePerSecond?.Value ?? PowerConsumerData.DefaultMaxTransferRatePerSecond;
+    PowerConsumerData.MaxTransferRatePerSecondDefault = maxTransferRate;
+    PowerCrossNetworkTransferSimulator.MaxTransferRatePerSecond = maxTransferRate;
 
     foreach (var powerConsumerData in PowerSystemRegistry._consumers)
     {
+      powerConsumerData.MaxTransferRatePerSecond = maxTransferRate;
       powerConsumerData.UpdateBasePowerConsumption();
     }
 
@@ -230,8 +236,15 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
         true, false,
         new AcceptableValueRange<float>(0f, 100f)));
 
+    PowerConsumer_MaxTransferRatePerSecond = config.BindUnique(SectionKey,
+      nameof(PowerConsumer_MaxTransferRatePerSecond), PowerConsumerData.DefaultMaxTransferRatePerSecond,
+      ConfigHelpers.CreateConfigDescription(
+        "Maximum Eitr energy per second that a power consumer or vehicle transfer link can draw from a power network so transfers are gradual rather than instant.",
+        true, false,
+        new AcceptableValueRange<float>(0.1f, 500f)));
+
     LandVehicle_InternalEitrCapacity = config.BindUnique(SectionKey,
-      nameof(LandVehicle_InternalEitrCapacity), 100f,
+      nameof(LandVehicle_InternalEitrCapacity), LandVehiclePowerConfig.DefaultInternalEitrCapacity,
       ConfigHelpers.CreateConfigDescription(
         "Internal Eitr buffer capacity built into every LandVehicle (onboard PowerStorage pieces add optional extra capacity).",
         true, false,
@@ -252,9 +265,9 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
         new AcceptableValueRange<float>(0f, 1f)));
 
     LandVehicle_InternalChargeRatePerSecond = config.BindUnique(SectionKey,
-      nameof(LandVehicle_InternalChargeRatePerSecond), 25f,
+      nameof(LandVehicle_InternalChargeRatePerSecond), LandVehiclePowerConfig.DefaultInternalChargeRatePerSecond,
       ConfigHelpers.CreateConfigDescription(
-        "Maximum Eitr per second transferred from onboard PowerSource generators into a LandVehicle's internal Eitr buffer.",
+        "Maximum Eitr per second transferred from onboard PowerSource generators or storage into a LandVehicle's internal Eitr buffer.",
         true, false,
         new AcceptableValueRange<float>(0f, 500f)));
 
@@ -285,6 +298,7 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
     PowerStorage_Capacity.SettingChanged += (sender, args) => UpdatePowerSources();
 
     // consumers (swivels, vehicles)
+    PowerConsumer_MaxTransferRatePerSecond.SettingChanged += (sender, args) => UpdatePowerConsumers();
     SwivelPowerDrain.SettingChanged += (sender, args) => UpdatePowerConsumers();
     LandVehicle_PowerDrain.SettingChanged += (sender, args) => UpdatePowerConsumers();
 

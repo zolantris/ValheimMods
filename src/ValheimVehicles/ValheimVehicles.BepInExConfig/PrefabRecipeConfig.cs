@@ -129,8 +129,8 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
     },
     {
       PrefabNames.RailVehicle, [
-        new RequirementConfig { Item = "BlackMetal", Amount = 24, Recover = false },
-        new RequirementConfig { Item = "Iron", Amount = 10, Recover = false }
+        new RequirementConfig { Item = "BlackMetal", Amount = 24, Recover = true },
+        new RequirementConfig { Item = "Iron", Amount = 10, Recover = true }
       ]
     },
     {
@@ -282,19 +282,23 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
       return baseRequirements;
     }
 
-    return baseRequirements.Select(r => new RequirementConfig
-    {
-      Item = r.Item,
-      Amount = GetHullMaterialAmountByItem(r.Item, materialCount),
-      Recover = r.Recover,
-      AmountPerLevel = r.AmountPerLevel
-    }).ToArray();
+    return baseRequirements
+      .Select(r => new RequirementConfig
+      {
+        Item = r.Item,
+        Amount = GetHullMaterialAmountByItem(r.Item, materialCount),
+        Recover = r.Recover,
+        AmountPerLevel = r.AmountPerLevel
+      })
+      .Where(r => r.Amount > 0)
+      .ToArray();
   }
 
   // Map: prefabName => config entry
   public static Dictionary<string, ConfigEntry<string>> RecipeRequirementConfigs { get; } = new();
   public static Dictionary<string, ConfigEntry<bool>> RecipeEnabledConfigs { get; } = new();
   public static event Action<string, bool>? OnRecipeEnabledChanged;
+  public static event Action? OnHullRecipeConfigChanged;
 
   private const string ratioDescription =
     "For configuring hull size ratio. EG materialValue 2x2=4 but ratio 1/4 would get 1 of <itemName>. (rounds to lowets 0 or nearest int). This is meant for the default recipe. Customize the base recipe if you want to override things.";
@@ -334,6 +338,12 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
       1f,
       ratioDescriptionShort
     );
+
+    HullMaterialIronRatio.SettingChanged += (_, _) => OnHullRecipeConfigChanged?.Invoke();
+    HullMaterialBronzeRatio.SettingChanged += (_, _) => OnHullRecipeConfigChanged?.Invoke();
+    HullMaterialWoodRatio.SettingChanged += (_, _) => OnHullRecipeConfigChanged?.Invoke();
+    HullMaterialYggdrasilWoodRatio.SettingChanged += (_, _) => OnHullRecipeConfigChanged?.Invoke();
+    HullMaterialNailsRatio.SettingChanged += (_, _) => OnHullRecipeConfigChanged?.Invoke();
   }
 
   public override void OnBindConfig(ConfigFile config)
@@ -377,6 +387,10 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
           OnRecipeEnabledChanged?.Invoke(prefabName, IsRecipeEnabled(prefabName));
         reqEntry.SettingChanged += (_, _) =>
           OnRecipeEnabledChanged?.Invoke(prefabName, IsRecipeEnabled(prefabName));
+      }
+      else
+      {
+        reqEntry.SettingChanged += (_, _) => OnHullRecipeConfigChanged?.Invoke();
       }
 
       isFirst = false;

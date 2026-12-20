@@ -15,7 +15,6 @@ public enum RailPylonBeamDisplayMode
   AlwaysHide
 }
 
-[ExcludeFromCodeCoverage]
 public class RailConfig : BepInExBaseConfig<RailConfig>
 {
   public const string SectionKey = "RailSystem";
@@ -104,7 +103,7 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
       RequireEitrForAutoTravel = RequireEitrForAutoTravel?.Value ?? true,
       WoodFuelPerMeter = WoodFuelPerMeter?.Value ?? 0.05f,
       EitrCostPerMeter = EitrCostPerMeter?.Value ?? 0.1f,
-      StationChargeRatePerSecond = StationChargeRatePerSecond?.Value ?? 25f,
+      StationChargeRatePerSecond = StationChargeRatePerSecond?.Value ?? RailFuelConfig.DefaultStationChargeRatePerSecond,
       BaseWoodItemFuelValue = BaseWoodItemFuelValue?.Value ?? 10f
     };
   }
@@ -394,12 +393,12 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
     OnboardEitrCapacity = config.BindUnique(
       SectionKey,
       "OnboardEitrCapacity",
-      500f,
+      RailCarState.DefaultOnboardEitrCapacity,
       ConfigHelpers.CreateConfigDescription(
-        "Maximum Eitr energy stored in a rail car's onboard capacitor.",
+        "Maximum built-in Eitr energy stored in a rail car's onboard capacitor (add onboard Eitr Storage pieces for extra capacity).",
         true,
         false,
-        new AcceptableValueRange<float>(50f, 10000f)));
+        new AcceptableValueRange<float>(0f, 10000f)));
 
     LocalWoodCapacity = config.BindUnique(
       SectionKey,
@@ -414,12 +413,12 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
     StationChargeRatePerSecond = config.BindUnique(
       SectionKey,
       "StationChargeRatePerSecond",
-      25f,
+      RailFuelConfig.DefaultStationChargeRatePerSecond,
       ConfigHelpers.CreateConfigDescription(
         "Rate (Eitr/sec) at which a powered Rail Station charges a docked rail car's onboard Eitr capacitor.",
         true,
         false,
-        new AcceptableValueRange<float>(1f, 500f)));
+        new AcceptableValueRange<float>(0.5f, 500f)));
 
     EitrCostPerMeter = config.BindUnique(
       SectionKey,

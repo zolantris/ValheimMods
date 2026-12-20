@@ -11,6 +11,9 @@
 *.sln.docstates
 *.sln.DotSettings
 
+# Local Valheim launcher configuration
+.valheim-launcher.json
+
 # intellij cannot be committed as it breaks whenever switching branchs or ide versions of rider. 
 .idea/
 
@@ -396,14 +399,17 @@ modSync*.json5
 
 mod-releases
 .pr-risks/
+.multipeer/
 
-# AI ignores
-.junie/
 
 # These must be built locally they get way too big and update too frequently. 
 # - Use archives/published versions to retrieve last stable bundle.
 AssetBundle/
 **/AssetBundles/
+
+# AI ignores
+.junie/
+
 # AI ignore hardlinks (edit .ai-ignore instead)
 .geminiignore
 .copilotignore
@@ -413,3 +419,6 @@ AssetBundle/
 .cursorignore
 .codeiumignore
 
+# testing
+
+coverage

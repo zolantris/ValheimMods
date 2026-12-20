@@ -241,6 +241,31 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     }
 
     /// <summary>
+    /// Converts a normalized [0..1] map texture UV coordinate back to Valheim world XZ coordinates.
+    /// </summary>
+    public static Vector3 MapUvToWorld(Vector2 uv, int textureSize, float pixelSize)
+    {
+      var worldSpan = textureSize * pixelSize;
+      if (worldSpan <= 0f || float.IsNaN(worldSpan) || float.IsInfinity(worldSpan))
+      {
+        return Vector3.zero;
+      }
+
+      var x = (uv.x - 0.5f) * worldSpan;
+      var z = (uv.y - 0.5f) * worldSpan;
+      return new Vector3(x, 0f, z);
+    }
+
+    /// <summary>
+    /// Computes the Valheim Minimap shader _pixelSize uniform for a given zoom factor,
+    /// matching Minimap.CenterMap (200f / zoom).
+    /// </summary>
+    public static float ComputeShaderPixelSize(float zoom)
+    {
+      return 200f / ClampZoom(zoom);
+    }
+
+    /// <summary>
     /// Computes the clamped UV rect for a custom uGUI RawImage map viewport given center UV,
     /// zoom factor (fraction of map height visible), and viewport aspect ratio.
     /// </summary>

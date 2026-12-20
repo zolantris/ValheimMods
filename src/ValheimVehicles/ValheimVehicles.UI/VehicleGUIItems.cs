@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using TMPro;
 using ValheimVehicles.Components;
 using ValheimVehicles.ConsoleCommands;
 using ValheimVehicles.Controllers;
@@ -51,6 +52,24 @@ public static class VehicleGUIItems
         VehicleStorageController.RefreshVehicleSelectionGui(dropdown);
       },
       OnDropdownChanged = VehicleGui.VehicleSelectOnDropdownChanged
+    },
+    new()
+    {
+      title = "Spawn Vehicle Type",
+      inputType = InputType.Dropdown,
+      OnCreateDropdown = (dropdown) =>
+      {
+        dropdown.ClearOptions();
+        dropdown.AddOptions(new List<TMP_Dropdown.OptionData>
+        {
+          new("Inherit"),
+          new("Water"),
+          new("Land"),
+          new("Rail")
+        });
+        dropdown.SetValueWithoutNotify((int)VehicleStorageController.SelectedSpawnVehicleType);
+      },
+      OnDropdownChanged = VehicleStorageController.SetSpawnVehicleTypeOverride
     },
     new()
     {

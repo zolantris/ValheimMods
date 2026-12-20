@@ -171,7 +171,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
       float deltaTime,
       List<PowerDemoLink> activeLinks,
       List<PowerDemoLink> blockedLinks,
-      float maxTransferRatePerSecond = 25f)
+      float maxTransferRatePerSecond = PowerCrossNetworkTransferSimulator.DefaultTransferRatePerSecond)
     {
       EvaluateLinks(nodes, activeLinks, blockedLinks);
 

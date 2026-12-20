@@ -404,6 +404,7 @@ public class LogisticsManager : MonoBehaviour
 
   private void ExecutePlannedOrder(LogisticsTransferOrder order, LogisticsGlobalDefaults defaults, double nowSeconds)
   {
+    if (HasPendingTransfer(order)) return;
     if (!_crateIdToZdoId.TryGetValue(order.SourceCrateId, out var srcZdoId)) return;
     if (!_crateIdToZdoId.TryGetValue(order.DestCrateId, out var dstZdoId)) return;
     if (ZDOMan.instance == null) return;
@@ -487,6 +488,21 @@ public class LogisticsManager : MonoBehaviour
       pending.TakenItemsBase64 = LogisticsZdoInventoryHelper.SerializeItemsToBase64(takenItems);
       LogisticsRPC.SendTryAddItems(dstOwner, transferId, dstZdoId, pending.TakenItemsBase64);
     }
+  }
+
+  private bool HasPendingTransfer(LogisticsTransferOrder order)
+  {
+    foreach (var pending in _pendingTransfers.Values)
+    {
+      if (string.Equals(pending.Order.SourceCrateId, order.SourceCrateId, StringComparison.Ordinal) &&
+          string.Equals(pending.Order.DestCrateId, order.DestCrateId, StringComparison.Ordinal) &&
+          string.Equals(pending.Order.ItemPrefabName, order.ItemPrefabName, StringComparison.Ordinal))
+      {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   private bool ExecuteLocalOrZdoTransfer(ZDO srcZdo, ZDO dstZdo, LogisticsTransferOrder order, out int movedCount)
@@ -828,6 +844,10 @@ public class LogisticsManager : MonoBehaviour
       {
         if (_pendingTransfers.TryGetValue(expired[i], out var timedOut))
         {
+          if (!string.IsNullOrEmpty(timedOut.TakenItemsBase64))
+          {
+            RefundToSource(timedOut, timedOut.TakenItemsBase64);
+          }
           RefundReservedEitr(timedOut.ReservedPowerDeductions);
         }
         _pendingTransfers.Remove(expired[i]);

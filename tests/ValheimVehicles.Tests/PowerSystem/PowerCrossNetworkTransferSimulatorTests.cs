@@ -140,10 +140,11 @@ namespace ValheimVehicles.Tests.PowerSystem
         events);
 
       Assert.That(count, Is.EqualTo(1));
-      Assert.That(vehicleStorage.Energy, Is.EqualTo(400f).Within(0.01f));
-      Assert.That(baseStorage.Energy, Is.EqualTo(200f).Within(0.01f));
+      Assert.That(vehicleStorage.Energy, Is.EqualTo(100f + PowerCrossNetworkTransferSimulator.DefaultTransferRatePerSecond).Within(0.01f));
+      Assert.That(baseStorage.Energy, Is.EqualTo(500f - PowerCrossNetworkTransferSimulator.DefaultTransferRatePerSecond).Within(0.01f));
       Assert.That(events.Count, Is.EqualTo(1));
       Assert.That(events[0].IsChargingVehicle, Is.True);
+      Assert.That(events[0].EnergyTransferred, Is.EqualTo(PowerCrossNetworkTransferSimulator.DefaultTransferRatePerSecond).Within(0.01f));
       Assert.That(events[0].FromPosition, Is.EqualTo(baseStorage.Position));
       Assert.That(events[0].ToPosition, Is.EqualTo(vehicleSource.Position));
     }
@@ -187,10 +188,75 @@ namespace ValheimVehicles.Tests.PowerSystem
         events);
 
       Assert.That(count, Is.EqualTo(1));
-      Assert.That(baseStorage.Energy, Is.EqualTo(200f).Within(0.01f));
-      Assert.That(vehicleStorage.Energy, Is.EqualTo(200f).Within(0.01f));
+      Assert.That(baseStorage.Energy, Is.EqualTo(PowerCrossNetworkTransferSimulator.DefaultTransferRatePerSecond).Within(0.01f));
+      Assert.That(vehicleStorage.Energy, Is.EqualTo(400f - PowerCrossNetworkTransferSimulator.DefaultTransferRatePerSecond).Within(0.01f));
       Assert.That(events.Count, Is.EqualTo(1));
       Assert.That(events[0].IsChargingVehicle, Is.False);
+      Assert.That(events[0].EnergyTransferred, Is.EqualTo(PowerCrossNetworkTransferSimulator.DefaultTransferRatePerSecond).Within(0.01f));
+    }
+
+    [Test]
+    public void CrossNetworkTransfer_RateLimitPreventsInstantDrainAcrossMultipleVehicleStoragesAndTicks()
+    {
+      var baseNet = new PowerSimulationData { NetworkId = "base-1" };
+      var baseStorage = MakeStorage(800f, 800f, vehicleId: 0, Vector3.zero, channel: "Home");
+      baseNet.Storages.Add(baseStorage);
+
+      var vehicleNet = new PowerSimulationData { NetworkId = "veh-1" };
+      var vehStorageA = MakeStorage(0f, 50f, vehicleId: 10, new Vector3(3f, 0f, 0f), channel: "Home");
+      var vehStorageB = MakeStorage(0f, 50f, vehicleId: 10, new Vector3(4f, 0f, 0f), channel: "Home");
+      vehicleNet.Storages.Add(vehStorageA);
+      vehicleNet.Storages.Add(vehStorageB);
+
+      var events = new List<PowerTransferVisualEvent>();
+
+      // Single 1s tick at 5 Eitr/sec transfers at most 5 Eitr total into the vehicle (not 100 instantly).
+      var firstTickCount = PowerCrossNetworkTransferSimulator.SimulateTransfers(
+        new List<PowerSimulationData> { baseNet, vehicleNet },
+        events,
+        deltaTime: 1f,
+        maxTransferRatePerSecond: 5f);
+
+      Assert.That(firstTickCount, Is.EqualTo(1));
+      Assert.That(vehStorageA.Energy + vehStorageB.Energy, Is.EqualTo(5f).Within(0.01f));
+      Assert.That(baseStorage.Energy, Is.EqualTo(795f).Within(0.01f));
+
+      // Over 19 more 1s ticks, both 50-Eitr storages reach full capacity without ever exceeding 5/s.
+      for (var tick = 0; tick < 19; tick++)
+      {
+        PowerCrossNetworkTransferSimulator.SimulateTransfers(
+          new List<PowerSimulationData> { baseNet, vehicleNet },
+          events,
+          deltaTime: 1f,
+          maxTransferRatePerSecond: 5f);
+      }
+
+      Assert.That(vehStorageA.Energy, Is.EqualTo(50f).Within(0.01f));
+      Assert.That(vehStorageB.Energy, Is.EqualTo(50f).Within(0.01f));
+      Assert.That(baseStorage.Energy, Is.EqualTo(700f).Within(0.01f));
+    }
+
+    [Test]
+    public void CrossNetworkTransfer_InvalidDeltaTimeOrRate_TransfersNothing()
+    {
+      var baseNet = new PowerSimulationData { NetworkId = "base-1" };
+      baseNet.Storages.Add(MakeStorage(500f, 800f, vehicleId: 0, Vector3.zero, channel: "Home"));
+
+      var vehicleNet = new PowerSimulationData { NetworkId = "veh-1" };
+      vehicleNet.Storages.Add(MakeStorage(0f, 50f, vehicleId: 10, new Vector3(2f, 0f, 0f), channel: "Home"));
+
+      var networks = new List<PowerSimulationData> { baseNet, vehicleNet };
+      var events = new List<PowerTransferVisualEvent>();
+
+      Assert.That(PowerCrossNetworkTransferSimulator.SimulateTransfers(networks, events, deltaTime: 0f), Is.EqualTo(0));
+      Assert.That(PowerCrossNetworkTransferSimulator.SimulateTransfers(networks, events, deltaTime: -1f), Is.EqualTo(0));
+      Assert.That(PowerCrossNetworkTransferSimulator.SimulateTransfers(networks, events, deltaTime: float.NaN), Is.EqualTo(0));
+      Assert.That(PowerCrossNetworkTransferSimulator.SimulateTransfers(networks, events, deltaTime: float.PositiveInfinity), Is.EqualTo(0));
+      Assert.That(PowerCrossNetworkTransferSimulator.SimulateTransfers(networks, events, deltaTime: 1f, maxTransferRatePerSecond: 0f), Is.EqualTo(0));
+      Assert.That(PowerCrossNetworkTransferSimulator.SimulateTransfers(networks, events, deltaTime: 1f, maxTransferRatePerSecond: -5f), Is.EqualTo(0));
+      Assert.That(PowerCrossNetworkTransferSimulator.SimulateTransfers(networks, events, deltaTime: 1f, maxTransferRatePerSecond: float.NaN), Is.EqualTo(0));
+      Assert.That(PowerCrossNetworkTransferSimulator.SimulateTransfers(networks, events, deltaTime: 0.0001f, maxTransferRatePerSecond: 5f), Is.EqualTo(0));
+      Assert.That(vehicleNet.Storages[0].Energy, Is.EqualTo(0f));
     }
 
     [Test]

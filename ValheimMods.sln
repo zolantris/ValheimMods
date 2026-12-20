@@ -31,6 +31,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ValheimSaveFixes", "src\Val
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DirectWorld", "src\DirectWorld\DirectWorld.csproj", "{7442397D-80FD-4EA8-99D1-CCB1D8F3FD05}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MultiPeer", "src\MultiPeer\MultiPeer.csproj", "{A8F2C1E4-9D3B-4B5A-8E1C-6F4D2A7B9C01}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ValheimScalability", "src\ValheimScalability\ValheimScalability.csproj", "{2A240A24-4BD2-46B9-8F3B-8AEB2ACBE043}"
 EndProject
 Global
@@ -149,6 +151,7 @@ Global
 		{312A7511-FB7C-4ACE-A46D-16E9CA56A076}.Release Run ClientServer|Any CPU.Build.0 = Release|Any CPU
 		{312A7511-FB7C-4ACE-A46D-16E9CA56A076}.Release Run Client|Any CPU.ActiveCfg = Release|Any CPU
 		{312A7511-FB7C-4ACE-A46D-16E9CA56A076}.Release Run Client|Any CPU.Build.0 = Release|Any CPU
+		{312A7511-FB7C-4ACE-A46D-16E9CA56A076}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{64841F32-084A-437C-9A15-34D8354B3ED1}.Debug Run Client|Any CPU.ActiveCfg = Debug|Any CPU
 		{64841F32-084A-437C-9A15-34D8354B3ED1}.ReleaseBETA Archive|Any CPU.ActiveCfg = Release|Any CPU
 		{64841F32-084A-437C-9A15-34D8354B3ED1}.Release Archive|Any CPU.ActiveCfg = Release|Any CPU
@@ -194,6 +197,7 @@ Global
 		{F7517F9F-2B2F-4DBD-ABDD-5FAEB8D8DF27}.Debug Run Client|Any CPU.Build.0 = Debug|Any CPU
 		{F7517F9F-2B2F-4DBD-ABDD-5FAEB8D8DF27}.ModSyncOnly|Any CPU.ActiveCfg = Debug|Any CPU
 		{F7517F9F-2B2F-4DBD-ABDD-5FAEB8D8DF27}.ModSyncOnly|Any CPU.Build.0 = Debug|Any CPU
+		{F7517F9F-2B2F-4DBD-ABDD-5FAEB8D8DF27}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{1E73028C-3D9A-4306-B46E-206D37F9E47E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{1E73028C-3D9A-4306-B46E-206D37F9E47E}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{1E73028C-3D9A-4306-B46E-206D37F9E47E}.Release|Any CPU.Build.0 = Release|Any CPU
@@ -216,6 +220,7 @@ Global
 		{1E73028C-3D9A-4306-B46E-206D37F9E47E}.Release Archive|Any CPU.Build.0 = Release Archive|Any CPU
 		{1E73028C-3D9A-4306-B46E-206D37F9E47E}.Debug Run Client|Any CPU.ActiveCfg = Debug Run Client|Any CPU
 		{1E73028C-3D9A-4306-B46E-206D37F9E47E}.Debug Run Client|Any CPU.Build.0 = Debug Run Client|Any CPU
+		{1E73028C-3D9A-4306-B46E-206D37F9E47E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{73FBE77B-3DD5-49C6-B355-CB44EDA701C3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{73FBE77B-3DD5-49C6-B355-CB44EDA701C3}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{73FBE77B-3DD5-49C6-B355-CB44EDA701C3}.Release|Any CPU.Build.0 = Release|Any CPU
@@ -308,6 +313,7 @@ Global
 		{7442397D-80FD-4EA8-99D1-CCB1D8F3FD05}.ModSyncOnly|Any CPU.Build.0 = ModSyncOnly|Any CPU
 		{7442397D-80FD-4EA8-99D1-CCB1D8F3FD05}.Release Archive|Any CPU.ActiveCfg = Release|Any CPU
 		{7442397D-80FD-4EA8-99D1-CCB1D8F3FD05}.Release Archive|Any CPU.Build.0 = Release|Any CPU
+		{7442397D-80FD-4EA8-99D1-CCB1D8F3FD05}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{2A240A24-4BD2-46B9-8F3B-8AEB2ACBE043}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{2A240A24-4BD2-46B9-8F3B-8AEB2ACBE043}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{2A240A24-4BD2-46B9-8F3B-8AEB2ACBE043}.Release|Any CPU.Build.0 = Release|Any CPU

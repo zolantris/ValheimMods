@@ -21,7 +21,9 @@
   using ValheimVehicles.Services;
   using ValheimVehicles.Shared.Constants;
   using ValheimVehicles.SharedScripts;
+  using ValheimVehicles.SharedScripts.Fabrication;
   using ValheimVehicles.Serialization;
+  using ValheimVehicles.Serialization.Snapshots;
   using ZdoWatcher;
   using Zolantris.Shared;
   // Assume you want the shared scripts style.
@@ -90,6 +92,20 @@
 
     public static string SelectedVehicle = "";
 
+    public static SpawnVehicleTypeOverride SelectedSpawnVehicleType { get; private set; } =
+      SpawnVehicleTypeOverride.Inherit;
+
+    public static void SetSpawnVehicleTypeOverride(int dropdownIndex)
+    {
+      SelectedSpawnVehicleType = dropdownIndex switch
+      {
+        1 => SpawnVehicleTypeOverride.Water,
+        2 => SpawnVehicleTypeOverride.Land,
+        3 => SpawnVehicleTypeOverride.Rail,
+        _ => SpawnVehicleTypeOverride.Inherit
+      };
+    }
+
     public static void SetSelectedVehicle(string vehicleName)
     {
       if (!File.Exists(GetVehicleFilePath(vehicleName)))
@@ -111,49 +127,162 @@
       if (!Player.m_localPlayer) return;
       var closestShip = VehicleCommands.GetNearestVehicleManager();
       if (closestShip == null || closestShip.PiecesController == null) return;
-
-      var pieces = new List<StoredPieceData>();
-
-      foreach (var piece in closestShip.PiecesController.m_pieces)
-      {
-        if (piece == null) continue;
-
-        var netView = piece.GetComponent<ZNetView>();
-        if (!netView || netView.GetZDO() == null) continue;
-
-        var pieceTransform = piece.transform;
-
-        var relativeRotation = Quaternion.Euler(netView.GetZDO().GetVec3(VehicleZdoVars.MBRotationVecHash, pieceTransform.localRotation.eulerAngles));
-
-        // must use MBPosition/rotation as swivels can nest within eachother causing local position to be different from parent or rotated or moved.
-        var storedPieceData = new StoredPieceData
-        {
-          PrefabId = piece.GetInstanceID(),
-          PrefabName = piece.GetPrefabName(),
-          Position = new SerializableVector3(netView.GetZDO().GetVec3(VehicleZdoVars.MBPositionHash, pieceTransform.localPosition)),
-          Rotation = new SerializableQuaternion(relativeRotation)
-        };
-
-        AddCustomPieceData(storedPieceData, piece.gameObject);
-
-        pieces.Add(storedPieceData);
-      }
       var vehicleType = GetVehicleType(closestShip);
       var localDate = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
       var vehicleName = string.Join("_", Player.m_localPlayer.GetPlayerName(), vehicleType.ToString(), localDate);
+      SaveVehicleSnapshot(closestShip, vehicleName, null, out _);
+    }
 
-      var data = new StoredVehicleData
+    public static bool SaveVehicleSnapshot(
+      VehicleManager vehicle,
+      string? preferredName,
+      string? subfolder,
+      out string savedPath)
+    {
+      savedPath = string.Empty;
+      if (vehicle == null || vehicle.PiecesController == null)
       {
-        VehicleName = "", // we never want this value saved. We only use filename.
-        ModVersion = ValheimRAFT_API.GetPluginVersion(),
-        Pieces = pieces,
-        Settings = new VehicleSettings
-        {
-          vehicleVariant = vehicleType
-        }
-      };
+        return false;
+      }
 
-      SaveOrUpdateVehicle(vehicleName, data);
+      try
+      {
+        var pieces = new List<StoredPieceData>();
+        foreach (var piece in vehicle.PiecesController.m_pieces)
+        {
+          if (piece == null) continue;
+
+          var netView = piece.GetComponent<ZNetView>();
+          if (!netView || netView.GetZDO() == null) continue;
+
+          var pieceTransform = piece.transform;
+          var relativeRotation = Quaternion.Euler(
+            netView.GetZDO().GetVec3(VehicleZdoVars.MBRotationVecHash, pieceTransform.localRotation.eulerAngles));
+
+          var storedPieceData = new StoredPieceData
+          {
+            PrefabId = piece.GetInstanceID(),
+            PrefabName = piece.GetPrefabName(),
+            Position = new SerializableVector3(
+              netView.GetZDO().GetVec3(VehicleZdoVars.MBPositionHash, pieceTransform.localPosition)),
+            Rotation = new SerializableQuaternion(relativeRotation)
+          };
+
+          AddCustomPieceData(storedPieceData, piece.gameObject);
+          pieces.Add(storedPieceData);
+        }
+
+        var vehicleType = GetVehicleType(vehicle);
+        var data = new StoredVehicleData
+        {
+          VehicleName = "",
+          ModVersion = ValheimRAFT_API.GetPluginVersion(),
+          Pieces = pieces,
+          Settings = new VehicleSettings
+          {
+            vehicleVariant = vehicleType
+          }
+        };
+
+        EnsureStorageFolderExists();
+        var folder = SavedVehiclesFolderPath;
+        if (!string.IsNullOrWhiteSpace(subfolder))
+        {
+          var safeSubfolder = VehicleSnapshotFileNameUtility.SanitizeName(subfolder, "Scrap");
+          folder = Path.Combine(folder, safeSubfolder);
+          if (!Directory.Exists(folder))
+          {
+            Directory.CreateDirectory(folder);
+          }
+        }
+
+        var safeName = VehicleSnapshotFileNameUtility.SanitizeName(
+          preferredName,
+          $"{vehicleType}_{DateTime.UtcNow:yyyy-MM-dd_HH-mm-ss}");
+        savedPath = Path.Combine(folder, $"{safeName}.json");
+        var json = JsonConvert.SerializeObject(data, Formatting.Indented);
+        File.WriteAllText(savedPath, json);
+        RefreshVehicleSelectionGui(VehicleGui.VehicleSelectDropdown);
+        return true;
+      }
+      catch (Exception ex)
+      {
+        LoggerProvider.LogError($"Failed to save vehicle snapshot: {ex}");
+        return false;
+      }
+    }
+
+    public static bool SaveVehicleZdoSnapshot(
+      ZDO vehicleZdo,
+      List<ZDO> pieceZdos,
+      string? preferredName,
+      out string savedPath)
+    {
+      savedPath = string.Empty;
+      if (vehicleZdo == null || pieceZdos == null)
+      {
+        return false;
+      }
+
+      try
+      {
+        var pieces = new List<StoredPieceData>();
+        foreach (var pieceZdo in pieceZdos)
+        {
+          if (pieceZdo == null || !pieceZdo.IsValid())
+          {
+            continue;
+          }
+
+          var prefab = ZNetScene.instance?.GetPrefab(pieceZdo.GetPrefab());
+          var prefabName = prefab != null ? prefab.name : string.Empty;
+          if (string.IsNullOrWhiteSpace(prefabName))
+          {
+            continue;
+          }
+
+          pieces.Add(new StoredPieceData
+          {
+            PrefabId = pieceZdo.GetPrefab(),
+            PrefabName = prefabName,
+            Position = new SerializableVector3(
+              pieceZdo.GetVec3(VehicleZdoVars.MBPositionHash, Vector3.zero)),
+            Rotation = new SerializableQuaternion(
+              Quaternion.Euler(pieceZdo.GetVec3(VehicleZdoVars.MBRotationVecHash, Vector3.zero)))
+          });
+        }
+
+        var timestampName = VehicleSnapshotFileNameUtility.BuildTimestampedName(
+          preferredName,
+          DateTime.UtcNow);
+        var data = new StoredVehicleData
+        {
+          VehicleName = "",
+          ModVersion = ValheimRAFT_API.GetPluginVersion(),
+          Pieces = pieces,
+          Settings = new VehicleSettings
+          {
+            vehicleVariant = VehicleVariant.All
+          }
+        };
+
+        EnsureStorageFolderExists();
+        var folder = Path.Combine(SavedVehiclesFolderPath, "Scrap");
+        if (!Directory.Exists(folder))
+        {
+          Directory.CreateDirectory(folder);
+        }
+
+        var safeName = VehicleSnapshotFileNameUtility.SanitizeName(timestampName);
+        savedPath = Path.Combine(folder, $"{safeName}.json");
+        File.WriteAllText(savedPath, JsonConvert.SerializeObject(data, Formatting.Indented));
+        return true;
+      }
+      catch (Exception ex)
+      {
+        LoggerProvider.LogError($"Failed to save ZDO vehicle scrap backup: {ex}");
+        return false;
+      }
     }
 
     public static void LogAllVehicles(List<StoredVehicleData> allVehicles)
@@ -375,6 +504,7 @@
     public static void SpawnVehicleFromData(StoredVehicleData vehicleData)
     {
       if (!Player.m_localPlayer || PrefabManager.Instance == null) return;
+      vehicleData = ApplySpawnVehicleTypeOverride(vehicleData, SelectedSpawnVehicleType);
       var playerTransform = Player.m_localPlayer.transform;
       var position = playerTransform.position + playerTransform.forward * 3f;
       if (!TryResolveSafeSpawnPosition(position, out position))
@@ -661,18 +791,40 @@
 
     public static GameObject GetVehicleTypeFromVehicleData(StoredVehicleData vehicleData)
     {
-      switch (vehicleData.Settings.vehicleVariant)
+      var prefabName = GetVehiclePrefabName(vehicleData.Settings.vehicleVariant);
+      return PrefabManager.Instance.GetPrefab(prefabName);
+    }
+
+    public static string GetVehiclePrefabName(VehicleVariant vehicleVariant)
+    {
+      return VehicleSpawnPositionCore.ResolveVehiclePrefabName(vehicleVariant);
+    }
+
+    public static StoredVehicleData ApplySpawnVehicleTypeOverride(
+      StoredVehicleData vehicleData,
+      SpawnVehicleTypeOverride spawnVehicleType)
+    {
+      if (vehicleData == null || spawnVehicleType == SpawnVehicleTypeOverride.Inherit)
       {
-        case VehicleVariant.Land:
-          return PrefabManager.Instance.GetPrefab(PrefabNames.LandVehicle);
-        case VehicleVariant.Air:
-          return PrefabManager.Instance.GetPrefab(PrefabNames.AirVehicle);
-        case VehicleVariant.Water:
-        case VehicleVariant.Sub:
-        case VehicleVariant.All:
-        default:
-          return PrefabManager.Instance.GetPrefab(PrefabNames.WaterVehicleShip);
+        return vehicleData;
       }
+
+      var inheritedVariant = vehicleData.Settings.vehicleVariant;
+      var effectiveVariant = VehicleSpawnPositionCore.ResolveVehicleVariant(
+        inheritedVariant,
+        spawnVehicleType);
+
+      return new StoredVehicleData
+      {
+        SchemaVersion = vehicleData.SchemaVersion,
+        ModVersion = vehicleData.ModVersion,
+        VehicleName = vehicleData.VehicleName,
+        Pieces = vehicleData.Pieces,
+        Settings = new VehicleSettings
+        {
+          vehicleVariant = effectiveVariant
+        }
+      };
     }
 
     /// <summary>

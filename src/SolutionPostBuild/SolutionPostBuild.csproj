@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
     <!--  TODO figure out why SDK messes this up Sdk="Microsoft.NET.Sdk"  -->
     <Import Project="$(SolutionDir)build\base.props"/>
     <Import Project="$(SolutionDir)build\build_ready.props"/>
@@ -11,6 +11,8 @@
         <ProjectReference Include="..\ZdoWatcher\ZdoWatcher.csproj"/>
         <ProjectReference Include="..\DynamicLocations\DynamicLocations.csproj"/>
         <ProjectReference Include="..\ValheimVehicles\ValheimVehicles.csproj"/>
+        <ProjectReference Include="..\DirectWorld\DirectWorld.csproj"/>
+        <ProjectReference Include="..\MultiPeer\MultiPeer.csproj"/>
         <ProjectReference Include="..\Eldritch.Core\EldritchCore.csproj"/>
         <ProjectReference Include="..\Eldritch.Valheim\EldritchValheim.csproj"/>
         <ProjectReference Include="..\ModSync\ModSync.csproj">
@@ -30,10 +32,11 @@
     </PropertyGroup>
 
     <PropertyGroup Label="For target args generation">
-        <SyncTargets Condition="'$(IsRunnableServer)' == 'true'">server</SyncTargets>
+        <SyncTargets Condition="'$(Configuration)' == 'Debug'">localClient,localClientDirectWorld,server,serverDirectWorld</SyncTargets>
+        <SyncTargets Condition="'$(IsRunnableServer)' == 'true'">server,serverDirectWorld</SyncTargets>
         <SyncTargets Condition="'$(IsRunnableClient)' == 'true'">localClient,localClientDirectWorld,localClientValheimScalability</SyncTargets>
         <!--  This overrides server or client config -->
-        <SyncTargets Condition="'$(IsRunnableClientServer)' == 'true'">localClient,localClientDirectWorld,vmClient,server</SyncTargets>
+        <SyncTargets Condition="'$(IsRunnableClientServer)' == 'true'">localClient,localClientDirectWorld,vmClient,server,serverDirectWorld</SyncTargets>
         <SyncEnvFlags>--env-debug=true</SyncEnvFlags>
         <SyncEnvFlags Condition="'$(IsRelease)' == 'true'">--env-release</SyncEnvFlags>
     </PropertyGroup>
@@ -78,6 +81,12 @@
             KeepDuplicateOutputs="false"
             AfterTargets="Build"
             Condition=" '$(PostInstallerEnabled)' == 'true' AND '$(SyncTargets)' != '' ">
+        <Exec
+                Condition="'$(SyncTargets)' != ''"
+                Command="node &quot;$(SolutionDir)scripts\valheim-launcher.ts&quot; stop"
+                WorkingDirectory="$(SolutionDir)"
+                IgnoreExitCode="false"
+        />
         <Message Text="SyncTargets is: $(SyncTargets)" Importance="high"/>
         <Exec
                 Command="dotnet &quot;$(ModSyncDll)&quot; sync --targets=&quot;$(SyncTargets)&quot; $(SyncEnvFlags)"

@@ -39,6 +39,8 @@ public static class VehicleFabricationController
   private static readonly int BuildZoneOffsetZdoHash = FabricationZdoVars.BuildZoneOffset.GetStableHashCode();
   private static readonly int BuildZoneYawZdoHash = FabricationZdoVars.BuildZoneYaw.GetStableHashCode();
   private static readonly int BuildZoneConfiguredZdoHash = FabricationZdoVars.BuildZoneSet.GetStableHashCode();
+  private static readonly int PinnedBlueprintZdoHash = FabricationZdoVars.PinnedBlueprint.GetStableHashCode();
+  private static readonly int SpawnVehicleTypeZdoHash = FabricationZdoVars.SpawnVehicleType.GetStableHashCode();
 
   private static readonly Dictionary<string, StoredVehicleData> _stationPinnedBlueprints = new(StringComparer.Ordinal);
   private static readonly Dictionary<string, byte[]> _stationCompressedPayloads = new(StringComparer.Ordinal);
@@ -197,7 +199,9 @@ public static class VehicleFabricationController
       }
 
       _stationPinnedBlueprints[stationId] = vehicleData;
-      _stationCompressedPayloads[stationId] = FabricationPayloadCodec.CompressJson(rawBlueprintJson);
+      var compressed = FabricationPayloadCodec.CompressJson(rawBlueprintJson);
+      _stationCompressedPayloads[stationId] = compressed;
+      SavePinnedBlueprintToStationZdo(stationId, compressed);
       Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
     }
     catch (Exception ex)
@@ -228,6 +232,18 @@ public static class VehicleFabricationController
     Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
   }
 
+  public static void Server_SetSpawnVehicleType(string stationId, SpawnVehicleTypeOverride vehicleType)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer() || string.IsNullOrWhiteSpace(stationId))
+    {
+      return;
+    }
+
+    StateMachine.SetSpawnVehicleType(stationId, vehicleType);
+    SaveSpawnVehicleTypeToStationZdo(stationId, vehicleType);
+    Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+  }
+
   private static void EnsureStationHydratedFromZdo(string stationId)
   {
     if (string.IsNullOrWhiteSpace(stationId) || _hydratedStations.Contains(stationId))
@@ -243,17 +259,42 @@ public static class VehicleFabricationController
 
     _hydratedStations.Add(stationId);
     LegacyZdoKeyMapper.MigrateFabricationKeys(RailZdoMigration.CreateAdapter(zdo));
-    if (!zdo.GetBool(BuildZoneConfiguredZdoHash, false))
+
+    if (zdo.GetBool(BuildZoneConfiguredZdoHash, false))
     {
-      return;
+      var offset = zdo.GetVec3(BuildZoneOffsetZdoHash, new Vector3(0f, 2f, 12f));
+      var yaw = zdo.GetFloat(BuildZoneYawZdoHash, 0f);
+      var maxDist = FabricationConfig.MaxBuildZoneDistance != null
+        ? FabricationConfig.MaxBuildZoneDistance.Value
+        : 60f;
+      StateMachine.SetBuildZone(stationId, offset.x, offset.y, offset.z, yaw, maxDist);
     }
 
-    var offset = zdo.GetVec3(BuildZoneOffsetZdoHash, new Vector3(0f, 2f, 12f));
-    var yaw = zdo.GetFloat(BuildZoneYawZdoHash, 0f);
-    var maxDist = FabricationConfig.MaxBuildZoneDistance != null
-      ? FabricationConfig.MaxBuildZoneDistance.Value
-      : 60f;
-    StateMachine.SetBuildZone(stationId, offset.x, offset.y, offset.z, yaw, maxDist);
+    StateMachine.SetSpawnVehicleType(
+      stationId,
+      (SpawnVehicleTypeOverride)zdo.GetInt(SpawnVehicleTypeZdoHash, (int)SpawnVehicleTypeOverride.Inherit));
+
+    var compressed = zdo.GetByteArray(PinnedBlueprintZdoHash);
+    if (compressed == null || compressed.Length == 0) return;
+    try
+    {
+      var json = FabricationPayloadCodec.DecompressJson(compressed);
+      var vehicleData = JsonConvert.DeserializeObject<StoredVehicleData>(json);
+      if (vehicleData == null) return;
+      var summary = ComputeOrGetCachedPlan(json, vehicleData);
+      if (!StateMachine.TryPinBlueprint(stationId, summary, out var error))
+      {
+        LoggerProvider.LogWarning($"[VehicleFabrication] Could not restore pinned blueprint for station {stationId}: {error}");
+        return;
+      }
+
+      _stationPinnedBlueprints[stationId] = vehicleData;
+      _stationCompressedPayloads[stationId] = compressed;
+    }
+    catch (Exception ex)
+    {
+      LoggerProvider.LogWarning($"[VehicleFabrication] Failed to restore pinned blueprint for station {stationId}: {ex.Message}");
+    }
   }
 
   private static void SaveBuildZoneToStationZdo(string stationId, Vector3 offset, float yaw)
@@ -270,6 +311,22 @@ public static class VehicleFabricationController
     zdo.Set(BuildZoneYawZdoHash, yaw);
   }
 
+  private static void SavePinnedBlueprintToStationZdo(string stationId, byte[]? compressed)
+  {
+    var zdo = TryGetStationZdo(stationId);
+    if (zdo == null || !zdo.IsValid()) return;
+    zdo.SetOwner(ZDOMan.GetSessionID());
+    zdo.Set(PinnedBlueprintZdoHash, compressed ?? Array.Empty<byte>());
+  }
+
+  private static void SaveSpawnVehicleTypeToStationZdo(string stationId, SpawnVehicleTypeOverride vehicleType)
+  {
+    var zdo = TryGetStationZdo(stationId);
+    if (zdo == null || !zdo.IsValid()) return;
+    zdo.SetOwner(ZDOMan.GetSessionID());
+    zdo.Set(SpawnVehicleTypeZdoHash, (int)vehicleType);
+  }
+
   private static ZDO? TryGetStationZdo(string stationId)
   {
     if (VehicleStationComponent.ActiveById.TryGetValue(stationId, out var station) && station != null)
@@ -279,6 +336,18 @@ public static class VehicleFabricationController
       {
         return nv.GetZDO();
       }
+    }
+
+    if (ZDOMan.instance == null || ZDOMan.instance.m_objectsByID == null) return null;
+    var stationPrefabHash = PrefabNames.VehicleStation.GetStableHashCode();
+    foreach (var zdo in ZDOMan.instance.m_objectsByID.Values)
+    {
+      if (zdo == null || !zdo.IsValid() || zdo.GetPrefab() != stationPrefabHash) continue;
+      if (string.Equals(
+            zdo.GetString(RailZdoVars.RailStationId, string.Empty),
+            stationId,
+            StringComparison.Ordinal))
+        return zdo;
     }
 
     return null;
@@ -299,6 +368,7 @@ public static class VehicleFabricationController
 
     _stationPinnedBlueprints.Remove(stationId);
     _stationCompressedPayloads.Remove(stationId);
+    SavePinnedBlueprintToStationZdo(stationId, null);
     Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
   }
 
@@ -551,7 +621,10 @@ public static class VehicleFabricationController
 
     try
     {
-      var hullPrefab = VehicleStorageController.GetVehicleTypeFromVehicleData(vehicleData);
+      var effectiveVehicleData = VehicleStorageController.ApplySpawnVehicleTypeOverride(
+        vehicleData,
+        snap.SpawnVehicleType);
+      var hullPrefab = VehicleStorageController.GetVehicleTypeFromVehicleData(effectiveVehicleData);
       if (hullPrefab == null)
       {
         StateMachine.AbortFabrication(stationId, "Vehicle hull prefab not found.");

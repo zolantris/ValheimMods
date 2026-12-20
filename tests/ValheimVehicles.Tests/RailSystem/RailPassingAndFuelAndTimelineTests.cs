@@ -102,9 +102,11 @@ public class RailPassingAndFuelAndTimelineTests
     Assert.That(RailPowerAndFuelModel.CanStartTrip(car, 100f, isAutoDispatch: true, in config, out var failMsg), Is.False);
     Assert.That(failMsg, Does.Contain("Eitr"));
 
-    // Charge onboard Eitr capacitor from powered station
-    var drawn = RailPowerAndFuelModel.ChargeFromStation(car, availableStationEnergy: 100f, deltaSeconds: 2f, in config);
-    Assert.That(drawn, Is.EqualTo(50f)); // 25/s * 2s
+    // Charge onboard Eitr capacitor from powered station (default 5/s * 10s = 50)
+    Assert.That(new RailCarState().OnboardEitrCapacity, Is.EqualTo(50f));
+    Assert.That(config.StationChargeRatePerSecond, Is.EqualTo(5f));
+    var drawn = RailPowerAndFuelModel.ChargeFromStation(car, availableStationEnergy: 100f, deltaSeconds: 10f, in config);
+    Assert.That(drawn, Is.EqualTo(50f)); // 5/s * 10s
     Assert.That(car.OnboardEitr, Is.EqualTo(50f));
 
     // Now automated dispatch succeeds and consumes Eitr
@@ -134,6 +136,13 @@ public class RailPassingAndFuelAndTimelineTests
     Assert.That(RailPowerAndFuelModel.CanStartTrip(null!, 100f, false, in config, out _), Is.False);
     Assert.That(RailPowerAndFuelModel.ConsumeForDistance(null!, 10f, false, in config), Is.False);
     Assert.That(RailPowerAndFuelModel.ChargeFromStation(car, 0f, 1f, in config), Is.EqualTo(0f));
+    Assert.That(RailPowerAndFuelModel.ChargeFromStation(car, 100f, 0f, in config), Is.EqualTo(0f));
+    Assert.That(RailPowerAndFuelModel.ChargeFromStation(car, 100f, float.NaN, in config), Is.EqualTo(0f));
+    var zeroRateConfig = config;
+    zeroRateConfig.StationChargeRatePerSecond = 0f;
+    Assert.That(RailPowerAndFuelModel.ChargeFromStation(car, 100f, 1f, in zeroRateConfig), Is.EqualTo(0f));
+    var budget = 5f;
+    Assert.That(RailPowerAndFuelModel.ChargeFromStationWithBudget(null!, 100f, ref budget), Is.EqualTo(0f));
     car.OnboardEitr = car.OnboardEitrCapacity;
     Assert.That(RailPowerAndFuelModel.ChargeFromStation(car, 100f, 1f, in config), Is.EqualTo(0f));
     car.LocalWoodFuel = car.LocalWoodCapacity;
