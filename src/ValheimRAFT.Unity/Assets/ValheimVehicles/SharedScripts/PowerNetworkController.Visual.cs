@@ -22,6 +22,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
     [SerializeField] private bool enableVisualWires = true;
     private readonly List<LineRenderer> _activeLines = new();
 
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour visual animation hook.")]
     public void Client_SimulateNetworkPowerAnimations()
     {
 
@@ -51,23 +52,42 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
       // }
     }
 
-    public static string GetDrainMechanismActivationStatus(bool isActive, bool hasPlayersWithEitr)
+    public static bool IsNetworkStorageFull(string? networkId)
+    {
+      if (string.IsNullOrEmpty(networkId) || !TryNetworkPowerData(networkId, out var networkData))
+      {
+        return false;
+      }
+
+      return networkData.NetworkPowerCapacity > 0f &&
+             networkData.NetworkPowerSupply >= networkData.NetworkPowerCapacity &&
+             networkData.NetworkPowerDemand <= 0f;
+    }
+
+    public static string GetDrainMechanismActivationStatus(bool isActive, bool hasPlayersWithEitr, bool isNetworkStorageFull = false)
     {
       var text = "";
+      var color = "red";
       if (!isActive)
       {
         text = ModTranslations.PowerState_Inactive;
       }
-      else if (isActive && !hasPlayersWithEitr)
+      else if (isNetworkStorageFull)
+      {
+        text = ModTranslations.PowerState_StorageFull;
+        color = "yellow";
+      }
+      else if (!hasPlayersWithEitr)
       {
         text = ModTranslations.PowerState_Inactive_NoEitrOnPlayers;
       }
       else
       {
         text = ModTranslations.PowerState_Active;
+        color = "yellow";
       }
 
-      return ModTranslations.WithBoldText(text, isActive && hasPlayersWithEitr ? "yellow" : "red");
+      return ModTranslations.WithBoldText(text, color);
     }
 
     /// <summary>
@@ -177,6 +197,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
       return GenerateNetworkDataString(networkId, networkData);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer/GameObject cleanup wrapper.")]
     protected void ClearVisualWires()
     {
       if (!enableVisualWires) return;
@@ -190,6 +211,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
       _activeLines.Clear();
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer/GameObject creation wrapper.")]
     protected void AddChainLine(Vector3[] points)
     {
       if (!enableVisualWires) return;

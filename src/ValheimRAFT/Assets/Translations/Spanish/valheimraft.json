@@ -217,6 +217,7 @@
   "valheim_vehicles_mechanism_power_state_no_power": "Requiere Poder",
   "valheim_vehicles_mechanism_power_state_active": "Activo",
   "valheim_vehicles_mechanism_power_state_no_eitr_detected": "No se detectó Eitr en los jugadores",
+  "valheim_vehicles_mechanism_power_state_storage_full": "Almacenamiento de energía lleno",
   "valheim_vehicles_mechanism_power_state_inactive": "Inactivo",
   "valheim_vehicles_mechanism_network_data": "Datos de Red de Poder",
   "valheim_vehicles_mechanism_network_status": "Estado",

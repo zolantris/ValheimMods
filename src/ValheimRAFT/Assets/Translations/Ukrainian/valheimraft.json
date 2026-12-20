@@ -217,6 +217,7 @@
   "valheim_vehicles_mechanism_power_state_no_power": "Потрібна енергія",
   "valheim_vehicles_mechanism_power_state_active": "Активний",
   "valheim_vehicles_mechanism_power_state_no_eitr_detected": "У гравця(ів) немає ейтру",
+  "valheim_vehicles_mechanism_power_state_storage_full": "Сховище енергії заповнене",
   "valheim_vehicles_mechanism_power_state_inactive": "Неактивний",
   "valheim_vehicles_mechanism_network_data": "Дані енергомережі",
   "valheim_vehicles_mechanism_network_status": "Статус",

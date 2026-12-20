@@ -1,9 +1,11 @@
 using System.Diagnostics.CodeAnalysis;
 using BepInEx.Configuration;
+using UnityEngine;
 using ValheimVehicles.Helpers;
 using ValheimVehicles.Integrations;
 using ValheimVehicles.Integrations.PowerSystem;
 using ValheimVehicles.SharedScripts;
+using ValheimVehicles.SharedScripts.Logistics;
 using ValheimVehicles.SharedScripts.PowerSystem;
 using ValheimVehicles.SharedScripts.PowerSystem.Compute;
 using Zolantris.Shared;
@@ -25,6 +27,13 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
   public static ConfigEntry<float> PowerPlate_TransferRate = null!;
   public static ConfigEntry<float> PowerPlate_EitrDrainCostPerSecond = null!;
   public static ConfigEntry<float> PowerPlate_EnergyGainPerSecond = null!;
+
+  // power transfer visual effects (charge / drain plates & network transfer arcs)
+  public static ConfigEntry<bool> PowerTransferBeam_Enabled = null!;
+  public static ConfigEntry<Color> PowerTransferBeam_ChargeColor = null!;
+  public static ConfigEntry<Color> PowerTransferBeam_DrainColor = null!;
+  public static ConfigEntry<float> PowerTransferBeam_WidthScale = null!;
+  public static ConfigEntry<float> PowerTransferBeam_Opacity = null!;
 
   // sources
   public static ConfigEntry<bool> PowerSource_AllowNearbyFuelingWithEitr = null!;
@@ -75,6 +84,14 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
     PowerConduitData.RechargeRate = PowerPlate_TransferRate.Value;
     PowerConduitData.EitrRegenCostPerInterval = PowerPlate_EitrDrainCostPerSecond.Value;
     PowerConduitData.EnergyChargePerInterval = PowerPlate_EnergyGainPerSecond.Value;
+  }
+
+  public static void UpdatePowerTransferVisuals()
+  {
+    if (PowerTransferVisualPool.Instance != null)
+    {
+      PowerTransferVisualPool.Instance.RefreshPresetsFromConfig();
+    }
   }
 
   public static void UpdatePowerRanges()
@@ -286,6 +303,38 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
       "PowerPlate_IgnoreGodModeForEitrDrain", false,
       ConfigHelpers.CreateConfigDescription("If enabled, Eitr Drain Plates will still drain Eitr from players even while God Mode is active."));
 
+    PowerTransferBeam_Enabled = config.BindUnique(SectionKey,
+      "PowerTransferBeam_Enabled", true,
+      ConfigHelpers.CreateConfigDescription(
+        "Enable or disable power transfer beam VFX for charge/drain plates and cross-network power transfers.",
+        false, false));
+
+    PowerTransferBeam_ChargeColor = config.BindUnique(SectionKey,
+      "PowerTransferBeam_ChargeColor", EitrTransferBeamConfig.DefaultPowerTransferColor,
+      ConfigHelpers.CreateConfigDescription(
+        "Customizable tint color for Power Charge Plate and vehicle-charging power transfer beams.",
+        false, false));
+
+    PowerTransferBeam_DrainColor = config.BindUnique(SectionKey,
+      "PowerTransferBeam_DrainColor", EitrTransferBeamConfig.DefaultPowerTransferColor,
+      ConfigHelpers.CreateConfigDescription(
+        "Customizable tint color for Eitr Drain Plate and vehicle-draining power transfer beams. Defaults to match the Charge Plate color.",
+        false, false));
+
+    PowerTransferBeam_WidthScale = config.BindUnique(SectionKey,
+      "PowerTransferBeam_WidthScale", 1.0f,
+      ConfigHelpers.CreateConfigDescription(
+        "Width multiplier for power transfer beams (charge/drain plates and cross-network power transfers).",
+        false, false,
+        new AcceptableValueRange<float>(0.1f, 3.0f)));
+
+    PowerTransferBeam_Opacity = config.BindUnique(SectionKey,
+      "PowerTransferBeam_Opacity", 1.0f,
+      ConfigHelpers.CreateConfigDescription(
+        "Opacity multiplier for power transfer beams (lower = more translucent).",
+        false, false,
+        new AcceptableValueRange<float>(0.05f, 1.0f)));
+
     PowerMechanismRange.SettingChanged += (sender, args) => UpdatePowerRanges();
     PowerPylonRange.SettingChanged += (sender, args) => UpdatePowerRanges();
 
@@ -318,6 +367,12 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
     PowerPlate_EnergyGainPerSecond.SettingChanged += (sender, args) => UpdatePowerConduits();
     PowerPlate_EitrDrainCostPerSecond.SettingChanged += (sender, args) => UpdatePowerConduits();
     PowerPlate_TransferRate.SettingChanged += (sender, args) => UpdatePowerConduits();
+
+    // power transfer beam visuals
+    PowerTransferBeam_ChargeColor.SettingChanged += (_, _) => UpdatePowerTransferVisuals();
+    PowerTransferBeam_DrainColor.SettingChanged += (_, _) => UpdatePowerTransferVisuals();
+    PowerTransferBeam_WidthScale.SettingChanged += (_, _) => UpdatePowerTransferVisuals();
+    PowerTransferBeam_Opacity.SettingChanged += (_, _) => UpdatePowerTransferVisuals();
 
     SwivelComponent.SwivelEnergyDrain = SwivelPowerDrain.Value;
 

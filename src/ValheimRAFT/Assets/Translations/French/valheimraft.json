@@ -217,6 +217,7 @@
   "valheim_vehicles_mechanism_power_state_no_power": "Énergie requise",
   "valheim_vehicles_mechanism_power_state_active": "Actif",
   "valheim_vehicles_mechanism_power_state_no_eitr_detected": "Aucun Eitr sur les joueurs",
+  "valheim_vehicles_mechanism_power_state_storage_full": "Stockage d'énergie plein",
   "valheim_vehicles_mechanism_power_state_inactive": "Inactif",
   "valheim_vehicles_mechanism_network_data": "Données du réseau d'énergie",
   "valheim_vehicles_mechanism_network_status": "Statut",

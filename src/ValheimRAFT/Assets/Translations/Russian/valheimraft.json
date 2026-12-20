@@ -217,6 +217,7 @@
   "valheim_vehicles_mechanism_power_state_no_power": "Требуется питание",
   "valheim_vehicles_mechanism_power_state_active": "Активен",
   "valheim_vehicles_mechanism_power_state_no_eitr_detected": "Эитр не обнаружен у игроков",
+  "valheim_vehicles_mechanism_power_state_storage_full": "Хранилище энергии заполнено",
   "valheim_vehicles_mechanism_power_state_inactive": "Неактивен",
   "valheim_vehicles_mechanism_network_data": "Данные сети энергии",
   "valheim_vehicles_mechanism_network_status": "Статус",

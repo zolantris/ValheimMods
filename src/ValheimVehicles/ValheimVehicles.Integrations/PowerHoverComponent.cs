@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.ModSupport;
@@ -16,6 +17,9 @@ namespace ValheimVehicles.Integrations;
 
 public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
 {
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour constructor cannot run outside Unity Player/Editor.")]
+  public PowerHoverComponent() {}
+
   private PowerSourceBridge _powerSourceComponent;
   private PowerStorageBridge _powerStorageComponent;
   private bool HasPowerStorage = false;
@@ -23,6 +27,7 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
   public static int AddManyCount = 10;
   public static int AddOneCount = 1;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour Start lifecycle adapter.")]
   public void Start()
   {
     _powerSourceComponent = GetComponent<PowerSourceBridge>();
@@ -40,6 +45,7 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
   private static float _NearbyChestSearchDebounce = 10f;
   private float _lastSearchTime;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity Physics.OverlapSphere and Valheim Container search adapter.")]
   public void UpdateNearbyChests()
   {
     _NearByContainers.Clear();
@@ -73,12 +79,14 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
   public static readonly Dictionary<string, bool> PendingFuelPromisesResolutions = new();
 
 
+  [ExcludeFromCodeCoverage(Justification = "Unity Coroutine fuel-commit promise cleanup adapter.")]
   public void ClearPendingFuelPromises(string pendingPromiseId)
   {
     PendingFuelPromisesResolutions.Remove(pendingPromiseId);
     PendingFuelPromisesResolutions.Remove(pendingPromiseId);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity Coroutine and Valheim Container/Player fuel-commit adapter.")]
   public IEnumerator WaitForFuelToCommit(List<FuelToCommit> fuelPromise, string pendingPromiseId, string addedMessage, PowerSourceData sourceData)
   {
     var timer = DebugSafeTimer.StartNew();
@@ -114,6 +122,7 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
     sourceData?.Load();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Container inventory adapter.")]
   public bool GetFuelFromContainers(int playerFuelItems, ref int amountToAdd, out List<FuelToCommit> fuelCommits)
   {
     fuelCommits = new List<FuelToCommit>();
@@ -148,6 +157,7 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
     return true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim fuel-addition HUD message formatter.")]
   public string GetMessageAboutFuel(int addedFromPlayer, int addedFromContainer)
   {
     var message = "";
@@ -171,6 +181,7 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
   /// <param name="amountToAdd"></param>
   /// <param name="canRemove"></param>
   /// <returns></returns>
+  [ExcludeFromCodeCoverage(Justification = "Valheim Humanoid/Player/Container fuel-addition adapter.")]
   public bool TryAddFuel(Humanoid user, int amountToAdd, bool canRemove = false)
   {
     if (PowerSystemConfig.PowerSource_AllowNearbyFuelingWithEitr.Value && Time.fixedTime > _lastSearchTime + _NearbyChestSearchDebounce)
@@ -220,6 +231,7 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
     return true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Humanoid interaction adapter.")]
   public bool PowerSourceInteract(Humanoid user, bool hold, bool alt)
   {
     if (!HasPowerSource) return false;
@@ -241,6 +253,7 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
   private bool _showPowerFlowDebug;
   private float _lastDebugToggleTime;
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Interactable adapter.")]
   public bool Interact(Humanoid user, bool hold, bool alt)
   {
     // hold toggles the power flow debugger (debounced since hold repeats).
@@ -260,11 +273,13 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
     return false;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Interactable UseItem adapter.")]
   public bool UseItem(Humanoid user, ItemDrop.ItemData item)
   {
     return false;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Hoverable hold text stub.")]
   public void GetHoldText()
   {
 
@@ -279,7 +294,12 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
   {
     var baseString = PowerConduit.Mode == PowerConduitMode.Charge ? ModTranslations.PowerConduit_ChargePlate_Name : ModTranslations.PowerConduit_DrainPlate_Name;
 
-    var stateText = PowerNetworkController.GetDrainMechanismActivationStatus(PowerConduit.IsActive, PowerConduit.HasPlayersWithEitr);
+    var isNetworkStorageFull = PowerConduit.Mode == PowerConduitMode.Drain &&
+                               PowerNetworkController.IsNetworkStorageFull(PowerConduit.NetworkId);
+    var stateText = PowerNetworkController.GetDrainMechanismActivationStatus(
+      PowerConduit.IsActive,
+      PowerConduit.HasPlayersWithEitr,
+      isNetworkStorageFull);
     baseString += "\n";
     baseString += $"[{stateText}]";
 
@@ -287,6 +307,7 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
   }
 
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Hoverable GetHoverText MonoBehaviour adapter.")]
   public string GetHoverText()
   {
     var outString = "";
@@ -335,11 +356,13 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
   /// Ignore this only for item hovering which cannot be done...yet.
   /// </summary>
   /// <returns></returns>
+  [ExcludeFromCodeCoverage(Justification = "Valheim Hoverable GetHoverName MonoBehaviour adapter.")]
   public string GetHoverName()
   {
     return "Power Source";
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Hoverable GetHoverOffset MonoBehaviour adapter.")]
   public float GetHoverOffset()
   {
     return 0f;
