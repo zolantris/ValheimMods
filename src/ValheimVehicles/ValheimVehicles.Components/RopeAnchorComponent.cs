@@ -660,6 +660,35 @@ public class RopeAnchorComponent : MonoBehaviour, Interactable, Hoverable
     return targets;
   }
 
+  /// <summary>
+  /// Returns current rope targets, including ZDO data before runtime ropes are hydrated.
+  /// </summary>
+  public List<RopeAttachmentTarget> GetSerializedRopeTargets()
+  {
+    return GetRopeTargets();
+  }
+
+  /// <summary>
+  /// Replaces current ropes with remapped serialized targets, persists to ZDO,
+  /// and resolves target transforms/springs.
+  /// </summary>
+  public void ApplySerializedRopes(IReadOnlyList<RopeAttachmentTarget>? targets)
+  {
+    RemoveAllRopes();
+    m_updatingRopes.Clear();
+
+    if (targets != null)
+    {
+      for (var i = 0; i < targets.Count; i++)
+      {
+        CreateNewRope(targets[i]);
+      }
+    }
+
+    SaveToZDO();
+    CheckRopes();
+  }
+
   public void ApplyLoadedRopes(IReadOnlyList<RopeAttachmentTarget>? targets)
   {
     if (targets == null || targets.Count == 0)

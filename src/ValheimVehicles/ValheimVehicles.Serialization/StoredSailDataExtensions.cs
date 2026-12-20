@@ -55,11 +55,12 @@ public static class StoredSailDataExtensions
 
   public static void ApplySerializableData(this StoredSailData data, ZDO zdo, SailComponent component)
   {
-    var cornerCount = data.SailCorners.Count;
+    var corners = data.SailCorners ?? new List<SerializableVector3>();
+    var cornerCount = corners.Count;
     zdo.Set(SailComponent.m_sailCornersCountHash, cornerCount);
     for (var i = 0; i < cornerCount && i < 4; i++)
     {
-      var corner = data.SailCorners[i].ToVector3();
+      var corner = corners[i].ToVector3();
       zdo.Set(i switch
       {
         0 => SailComponent.m_sailCorner1Hash,
