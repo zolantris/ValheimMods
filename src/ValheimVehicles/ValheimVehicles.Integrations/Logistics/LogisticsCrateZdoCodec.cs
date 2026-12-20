@@ -10,7 +10,6 @@ namespace ValheimVehicles.Integrations.Logistics;
 /// Shared ZDO key and serialization codec used by both loaded LogisticsCrateComponent
 /// instances and the server-side unloaded ZDO logistics manager.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public static class LogisticsCrateZdoCodec
 {
   public const string ZdoKeyCrateId = LogisticsZdoVars.CrateId;
@@ -24,12 +23,14 @@ public static class LogisticsCrateZdoCodec
   /// <summary>
   /// Auto-migrates any legacy "VV_Logistics*" ZDO keys to their canonical "ValheimVehicles_Logistics*" keys.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO key migration adapter; key mappings are tested in LogisticsZdoVarsTests.")]
   public static int MigrateIfNeeded(ZDO? zdo)
   {
     if (zdo == null || !zdo.IsValid()) return 0;
     return LegacyZdoKeyMapper.MigrateLogisticsKeys(RailZdoMigration.CreateAdapter(zdo));
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO crate-ID read/write adapter.")]
   public static string GetOrCreateCrateId(ZDO zdo, bool writeIfMissing)
   {
     if (zdo == null) return string.Empty;
@@ -45,27 +46,31 @@ public static class LogisticsCrateZdoCodec
     return generated;
   }
 
-  public static LogisticsCrateSettings ReadSettings(ZDO zdo, LogisticsCrateRole fallbackRole)
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO crate-settings reader adapter.")]
+  public static LogisticsCrateSettings ReadSettings(ZDO zdo, LogisticsCrateRole authoritativeRole)
   {
-    if (zdo == null) return new LogisticsCrateSettings { Role = fallbackRole };
+    if (zdo == null) return new LogisticsCrateSettings { Role = authoritativeRole };
     MigrateIfNeeded(zdo);
 
     var json = zdo.GetString(ZdoKeySettingsJson, string.Empty);
     var parsed = LogisticsJsonSerializer.Deserialize<LogisticsCrateSettings>(json);
     if (parsed != null)
     {
-      parsed.Role = (LogisticsCrateRole)zdo.GetInt(ZdoKeyRole, (int)fallbackRole);
+      // The crate's prefab hash (Supply / Demand / Buffer / Collector) is immutable and authoritative,
+      // especially on dedicated servers where no MonoBehaviour components are mounted.
+      parsed.Role = authoritativeRole;
       parsed.ItemRules ??= new();
       return parsed;
     }
 
     return new LogisticsCrateSettings
     {
-      Role = (LogisticsCrateRole)zdo.GetInt(ZdoKeyRole, (int)fallbackRole),
+      Role = authoritativeRole,
       Enabled = true
     };
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO crate-settings writer adapter.")]
   public static void WriteSettings(ZDO zdo, LogisticsCrateSettings settings)
   {
     if (zdo == null || settings == null) return;
@@ -74,6 +79,7 @@ public static class LogisticsCrateZdoCodec
     zdo.Set(ZdoKeySettingsJson, LogisticsJsonSerializer.Serialize(settings));
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO loop-status writer adapter.")]
   public static void WriteLoopStatus(ZDO zdo, LogisticsLoopStatus status)
   {
     if (zdo == null) return;
@@ -82,6 +88,7 @@ public static class LogisticsCrateZdoCodec
     zdo.Set(ZdoKeyLoopItem, status.FlaggedItemPrefabName ?? string.Empty);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO loop-status reader adapter.")]
   public static LogisticsLoopStatus ReadLoopStatus(ZDO zdo)
   {
     if (zdo == null) return default;
@@ -95,12 +102,14 @@ public static class LogisticsCrateZdoCodec
       0);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO insufficient-power writer adapter.")]
   public static void WriteInsufficientPower(ZDO zdo, bool insufficient)
   {
     if (zdo == null) return;
     zdo.Set(ZdoKeyInsufficientPower, insufficient);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO insufficient-power reader adapter.")]
   public static bool ReadInsufficientPower(ZDO zdo)
   {
     if (zdo == null) return false;

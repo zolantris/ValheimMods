@@ -122,4 +122,46 @@ public class LogisticsCrateComponentAndManagerTests
       LogisticsUIEvents.OpenCrateRequested -= Handler;
     }
   }
+
+  [Test]
+  public void TryResolveInventoryPackageBytes_PrefersNativeByteArrayAndFallsBackToLegacyBase64()
+  {
+    var nativeBytes = new byte[] { 1, 2, 3, 4 };
+    var legacyBase64 = System.Convert.ToBase64String(new byte[] { 9, 8, 7 });
+
+    // Native byte[] preferred over legacy Base64
+    Assert.That(
+      LogisticsZdoInventoryHelper.TryResolveInventoryPackageBytes(nativeBytes, legacyBase64, out var resolved),
+      Is.True);
+    Assert.That(resolved, Is.EqualTo(nativeBytes));
+
+    // Falls back to legacy Base64 when byte[] is null or empty
+    Assert.That(
+      LogisticsZdoInventoryHelper.TryResolveInventoryPackageBytes(null, legacyBase64, out var fromNull),
+      Is.True);
+    Assert.That(fromNull, Is.EqualTo(new byte[] { 9, 8, 7 }));
+
+    Assert.That(
+      LogisticsZdoInventoryHelper.TryResolveInventoryPackageBytes(System.Array.Empty<byte>(), $"  {legacyBase64}  ", out var fromEmpty),
+      Is.True);
+    Assert.That(fromEmpty, Is.EqualTo(new byte[] { 9, 8, 7 }));
+
+    // Invalid Base64 returns false
+    Assert.That(
+      LogisticsZdoInventoryHelper.TryResolveInventoryPackageBytes(null, "!!!not-valid-base64!!!", out var invalid),
+      Is.False);
+    Assert.That(invalid, Is.Empty);
+
+    // Empty / whitespace returns false
+    Assert.That(
+      LogisticsZdoInventoryHelper.TryResolveInventoryPackageBytes(null, "   ", out var empty),
+      Is.False);
+    Assert.That(empty, Is.Empty);
+
+    // Empty decoded Base64 returns false
+    Assert.That(
+      LogisticsZdoInventoryHelper.TryResolveInventoryPackageBytes(null, System.Convert.ToBase64String(System.Array.Empty<byte>()), out var emptyDecoded),
+      Is.False);
+    Assert.That(emptyDecoded, Is.Empty);
+  }
 }

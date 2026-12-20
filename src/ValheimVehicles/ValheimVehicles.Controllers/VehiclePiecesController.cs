@@ -663,6 +663,7 @@
       List<ZDOID>? foreignZdoIds = null;
       var needsPosition = true;
       var vehiclePosition = Vector3.zero;
+      var isVehicleOwnedByServer = false;
       foreach (var zdoId in zdoPieceIds)
       {
         // ensure we never run for too long in one frame to avoid holding FPS. This can happen if there are a lot of pieces to update and the position updates are heavy.
@@ -690,6 +691,7 @@
             livePosition = vehicleNetView.m_body.position;
           }
           vehiclePosition = ServerPieceSyncHelper.ResolveVehiclePosition(livePosition, vehicleZdo.GetPosition());
+          isVehicleOwnedByServer = vehicleZdo.IsOwner();
           needsPosition = false;
         }
 
@@ -702,9 +704,36 @@
           (foreignZdoIds ??= new List<ZDOID>()).Add(zdoId);
           continue;
         }
-        // Orphaned piece ZDOs (previous owner left) never replicate position changes; server must own them.
-        if (!zdo.HasOwner() && !zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
-        SetPrefabWorldPosition(zdo, vehiclePosition);
+
+        var currentPiecePos = zdo.GetPosition();
+        var mbLocalPos = CanUseActualPiecePosition
+          ? zdo.GetVec3(VehicleZdoVars.MBPositionHash, Vector3.zero)
+          : Vector3.zero;
+        var targetPos = ServerPieceSyncHelper.ResolvePieceTargetPosition(vehiclePosition, mbLocalPos, CanUseActualPiecePosition);
+        var sectorChanged = ZoneSystem.GetZone(currentPiecePos) != ZoneSystem.GetZone(targetPos);
+
+        var decision = ServerPieceSyncHelper.EvaluatePieceSync(
+          currentPiecePos,
+          targetPos,
+          sectorChanged,
+          zdo.IsOwner(),
+          zdo.HasOwner(),
+          isVehicleOwnedByServer,
+          ZNet.IsSinglePlayer);
+
+        if (!decision.ShouldUpdatePosition) continue;
+
+        if (decision.ShouldClaimOwner)
+        {
+          zdo.SetOwner(ZDOMan.GetSessionID());
+        }
+
+        zdo.SetPosition(targetPos);
+
+        if (decision.ShouldForceSend)
+        {
+          ZDOMan.instance.ForceSendZDO(zdo.m_uid);
+        }
       }
 
       if (foreignZdoIds != null && m_allPieces.TryGetValue(vehiclePersistentId, out var currentPieces))
@@ -1668,14 +1697,15 @@
     }
 
     /// <summary>
-    /// Whenever server start this will be started. Eg user client opens local server or dedicate server starts.
+    /// Whenever server start this will be started. Eg singleplayer, user client opens local server, or dedicated server starts.
     /// </summary>
     public static void StartServerUpdaters()
     {
-      if (!ZNet.instance) return;
+      if (ZNet.instance == null || ZNetScene.instance == null) return;
       if (!IsServerInstance()) return;
 
-      _serverUpdatePiecesCoroutine ??= new CoroutineHandle(ZNetScene.instance);
+      _serverUpdatePiecesCoroutine?.Stop();
+      _serverUpdatePiecesCoroutine = new CoroutineHandle(ZNetScene.instance);
       _serverUpdatePiecesCoroutine.Start(UpdatePiecesInEachSectorWorker());
     }
 
@@ -2463,9 +2493,7 @@
 
     public static bool IsServerInstance()
     {
-      // single player servers should not count as their ZDOs do not need to sync across all clients (For performance reasons).
-      if (ZNet.IsSinglePlayer) return false;
-      return ZNet.instance != null && ZNet.instance.IsServer();
+      return ServerPieceSyncHelper.ShouldRunServerPieceSync(ZNet.instance != null, ZNet.instance != null && ZNet.instance.IsServer());
     }
 
     public static bool IsDedicatedServerInstance()

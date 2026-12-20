@@ -2,12 +2,48 @@ using UnityEngine;
 
 namespace ValheimVehicles.Helpers;
 
+public readonly struct PieceSyncDecision
+{
+  public static readonly PieceSyncDecision None = new(false, false, false);
+
+  public readonly bool ShouldUpdatePosition;
+  public readonly bool ShouldClaimOwner;
+  public readonly bool ShouldForceSend;
+
+  public PieceSyncDecision(bool shouldUpdatePosition, bool shouldClaimOwner, bool shouldForceSend)
+  {
+    ShouldUpdatePosition = shouldUpdatePosition;
+    ShouldClaimOwner = shouldClaimOwner;
+    ShouldForceSend = shouldForceSend;
+  }
+}
+
 /// <summary>
 /// Pure helpers for the server-side vehicle piece sync sweep (testable offline).
 /// </summary>
 public static class ServerPieceSyncHelper
 {
   public const float MinSweepDelaySeconds = 0.1f;
+
+  /// <summary>
+  /// Minimum squared distance (2m^2) before a piece ZDO in the same sector is considered stale.
+  /// </summary>
+  public const float PositionSyncThresholdSqr = 4f;
+
+  /// <summary>
+  /// Squared distance (16m^2) at which the server takes ownership of a client-owned piece ZDO
+  /// even when the vehicle itself is client-owned and in the same sector.
+  /// </summary>
+  public const float OwnershipTakeoverDistanceSqr = 256f;
+
+  /// <summary>
+  /// Server piece sync must run whenever this process is authoritative for the world,
+  /// including singleplayer (e.g. autonomous RailVehicles moving while unloaded).
+  /// </summary>
+  public static bool ShouldRunServerPieceSync(bool hasZNet, bool isServer)
+  {
+    return hasZNet && isServer;
+  }
 
   /// <summary>
   /// Vehicle prefab may be unloaded on the server (no ZNetView/rigidbody). Fall back to the vehicle ZDO position
@@ -18,6 +54,54 @@ public static class ServerPieceSyncHelper
     if (livePhysicsPosition.HasValue && IsFinite(livePhysicsPosition.Value))
       return livePhysicsPosition.Value;
     return zdoPosition;
+  }
+
+  /// <summary>
+  /// Computes the target world position for a vehicle piece ZDO.
+  /// </summary>
+  public static Vector3 ResolvePieceTargetPosition(Vector3 vehiclePosition, Vector3 mbLocalPosition, bool useActualPiecePosition)
+  {
+    if (useActualPiecePosition && IsFinite(mbLocalPosition))
+      return vehiclePosition + mbLocalPosition;
+    return vehiclePosition;
+  }
+
+  /// <summary>
+  /// Decides whether the server should claim ownership, update position, and ForceSendZDO for a vehicle piece ZDO.
+  /// </summary>
+  public static PieceSyncDecision EvaluatePieceSync(
+    Vector3 currentPiecePosition,
+    Vector3 targetPosition,
+    bool sectorChanged,
+    bool isPieceOwnedByServer,
+    bool hasPieceOwner,
+    bool isVehicleOwnedByServer,
+    bool isSinglePlayer)
+  {
+    if (!IsFinite(targetPosition))
+      return PieceSyncDecision.None;
+
+    var distanceSqr = (currentPiecePosition - targetPosition).sqrMagnitude;
+    var isDisplaced = sectorChanged || distanceSqr > PositionSyncThresholdSqr;
+    if (!isDisplaced)
+      return PieceSyncDecision.None;
+
+    var shouldForceSend = !isSinglePlayer;
+
+    if (isPieceOwnedByServer)
+      return new PieceSyncDecision(true, false, shouldForceSend);
+
+    if (!hasPieceOwner)
+      return new PieceSyncDecision(true, true, shouldForceSend);
+
+    // Piece is currently owned by a remote client.
+    // Claim ownership whenever the server owns the vehicle (e.g. RailVehicles), the piece is in a different sector,
+    // or it has drifted far enough that the owning client is clearly not syncing it.
+    if (isVehicleOwnedByServer || sectorChanged || distanceSqr > OwnershipTakeoverDistanceSqr)
+      return new PieceSyncDecision(true, true, shouldForceSend);
+
+    // Client owns both the vehicle and the piece in the same sector within normal movement range; avoid ownership thrash.
+    return PieceSyncDecision.None;
   }
 
   /// <summary>

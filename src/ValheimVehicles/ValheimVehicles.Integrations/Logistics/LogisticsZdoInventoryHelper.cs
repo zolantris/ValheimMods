@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using ValheimVehicles.SharedScripts.Logistics;
 using Zolantris.Shared;
@@ -13,6 +14,40 @@ namespace ValheimVehicles.Integrations.Logistics;
 /// </summary>
 public static class LogisticsZdoInventoryHelper
 {
+  /// <summary>
+  /// Resolves the raw ZPackage payload for a container inventory, preferring Valheim's native
+  /// <c>byte[]</c> encoding on <see cref="ZDOVars.s_items"/> and falling back to legacy Base64 strings.
+  /// </summary>
+  public static bool TryResolveInventoryPackageBytes(byte[]? bytePayload, string? legacyBase64Payload, out byte[] resolvedBytes)
+  {
+    if (bytePayload != null && bytePayload.Length > 0)
+    {
+      resolvedBytes = bytePayload;
+      return true;
+    }
+
+    if (!string.IsNullOrWhiteSpace(legacyBase64Payload))
+    {
+      try
+      {
+        var decoded = Convert.FromBase64String(legacyBase64Payload!.Trim());
+        if (decoded.Length > 0)
+        {
+          resolvedBytes = decoded;
+          return true;
+        }
+      }
+      catch
+      {
+        // Invalid legacy base64 -> treat as empty
+      }
+    }
+
+    resolvedBytes = Array.Empty<byte>();
+    return false;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO/Inventory runtime decoder; payload selection is tested via TryResolveInventoryPackageBytes.")]
   public static Inventory DecodeFromZdo(ZDO zdo, int width, int height)
   {
     var safeW = Mathf.Clamp(width, 1, 8);
@@ -20,12 +55,16 @@ public static class LogisticsZdoInventoryHelper
     var inv = new Inventory("LogisticsZdo", null, safeW, safeH);
     if (zdo == null) return inv;
 
-    var base64 = zdo.GetString(ZDOVars.s_items, string.Empty);
-    if (!string.IsNullOrEmpty(base64))
+    var bytes = zdo.GetByteArray(ZDOVars.s_items);
+    var legacyBase64 = bytes == null || bytes.Length == 0
+      ? zdo.GetString(ZDOVars.s_items, string.Empty)
+      : string.Empty;
+
+    if (TryResolveInventoryPackageBytes(bytes, legacyBase64, out var payload))
     {
       try
       {
-        var pkg = new ZPackage(base64);
+        var pkg = new ZPackage(payload);
         inv.Load(pkg);
       }
       catch (Exception e)
@@ -37,14 +76,16 @@ public static class LogisticsZdoInventoryHelper
     return inv;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO/Inventory runtime saver matching Container.Save byte-array encoding on ZDOVars.s_items.")]
   public static void SaveToZdo(ZDO zdo, Inventory inv)
   {
     if (zdo == null || inv == null) return;
     var pkg = new ZPackage();
     inv.Save(pkg);
-    zdo.Set(ZDOVars.s_items, pkg.GetBase64());
+    zdo.Set(ZDOVars.s_items, pkg.GetArray());
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Inventory/ItemDrop.ItemData runtime adapter.")]
   public static void PopulateSlotSnapshots(Inventory? inv, List<LogisticsSlotSnapshot> target)
   {
     target.Clear();
@@ -73,6 +114,7 @@ public static class LogisticsZdoInventoryHelper
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity GameObject/ItemDrop.ItemData runtime lookup.")]
   public static string GetItemPrefabName(ItemDrop.ItemData? item)
   {
     if (item == null) return string.Empty;
@@ -87,6 +129,7 @@ public static class LogisticsZdoInventoryHelper
   /// Removes up to <paramref name="count"/> matching items from <paramref name="inv"/>,
   /// returning full cloned ItemData stacks (preserving quality, durability, variant, crafter, customData).
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Valheim Inventory/ItemDrop.ItemData runtime item removal.")]
   public static int TryTakeMatchingItems(
     Inventory inv,
     string itemPrefabName,
@@ -137,6 +180,7 @@ public static class LogisticsZdoInventoryHelper
   /// Attempts to add all <paramref name="items"/> to <paramref name="inv"/>.
   /// Any items that could not fit are returned in <paramref name="remainder"/> for rollback.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Valheim Inventory/ItemDrop.ItemData runtime item insertion.")]
   public static int TryAddItems(
     Inventory inv,
     List<ItemDrop.ItemData> items,
@@ -184,6 +228,7 @@ public static class LogisticsZdoInventoryHelper
     return addedTotal;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Inventory/ZPackage runtime serializer.")]
   public static string SerializeItemsToBase64(List<ItemDrop.ItemData>? items)
   {
     if (items == null || items.Count == 0) return string.Empty;
@@ -200,6 +245,7 @@ public static class LogisticsZdoInventoryHelper
     return pkg.GetBase64();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Inventory/ZPackage runtime deserializer.")]
   public static List<ItemDrop.ItemData> DeserializeItemsFromBase64(string? base64)
   {
     var result = new List<ItemDrop.ItemData>();

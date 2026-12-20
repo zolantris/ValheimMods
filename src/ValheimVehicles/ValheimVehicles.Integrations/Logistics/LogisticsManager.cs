@@ -1133,6 +1133,11 @@ public class LogisticsManager : MonoBehaviour
     var zdo = ZDOMan.instance.GetZDO(zdoId);
     if (zdo == null) return;
 
+    if (TryGetRoleFromHash(zdo.GetPrefab(), out var prefabRole))
+    {
+      settings.Role = prefabRole;
+    }
+
     LogisticsCrateZdoCodec.WriteSettings(zdo, settings);
     Server_SyncCrateMetadata(zdo);
     if (_loadedCrates.TryGetValue(zdoId, out var loaded) && loaded != null)
@@ -1183,7 +1188,9 @@ public class LogisticsManager : MonoBehaviour
 
     if (action == LogisticsCrateMetadataSyncAction.SendToOwnerPeer)
     {
-      var role = (LogisticsCrateRole)zdo.GetInt(LogisticsCrateZdoCodec.ZdoKeyRole, (int)LogisticsCrateRole.Supply);
+      var role = TryGetRoleFromHash(zdo.GetPrefab(), out var prefabRole)
+        ? prefabRole
+        : (LogisticsCrateRole)zdo.GetInt(LogisticsCrateZdoCodec.ZdoKeyRole, (int)LogisticsCrateRole.Supply);
       var settingsJson = zdo.GetString(LogisticsCrateZdoCodec.ZdoKeySettingsJson, string.Empty);
       var loopFlagged = zdo.GetBool(LogisticsCrateZdoCodec.ZdoKeyLoopFlagged, false);
       var loopReason = zdo.GetString(LogisticsCrateZdoCodec.ZdoKeyLoopReason, string.Empty);
@@ -1466,7 +1473,7 @@ public class LogisticsManager : MonoBehaviour
   private void LogServerTickDiagnostics()
   {
     var mySessionId = ZDOMan.GetSessionID();
-    LoggerProvider.LogInfo(
+    LoggerProvider.LogDebug(
       $"[LogisticsManager] ServerTick: cachedCrates={_crateZdoCache.Count}, snapshots={_snapshotScratch.Count}, plannedOrders={_orderScratch.Count}, pendingTx={_pendingTransfers.Count}, sessionId={mySessionId}");
 
     var logged = 0;
@@ -1484,7 +1491,7 @@ public class LogisticsManager : MonoBehaviour
         ? "empty"
         : string.Join(",", s.Slots.ConvertAll(sl => $"{sl.ItemPrefabName}x{sl.Stack}"));
 
-      LoggerProvider.LogInfo(
+      LoggerProvider.LogDebug(
         $"[LogisticsManager]   Crate {s.CrateId} role={s.Settings.Role} enabled={s.Settings.Enabled} ch={s.Settings.NormalizedChannelId} inUse={s.IsInUse} pos={s.Position} parentVeh={s.ParentVehicleId} docked={s.IsVehicleDocked} owner={owner}(conn={IsPeerConnected(owner)}) rules=[{rulesSummary}] slots=[{slotsSummary}]");
       logged++;
     }
