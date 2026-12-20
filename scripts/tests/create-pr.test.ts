@@ -30,6 +30,7 @@ vi.mock("../ai-ollama-tier.ts", () => ({
 }));
 
 import {
+  buildSquashBackupBranchName,
   formatBulletLines,
   formatPrDescriptionMarkdown,
   formatRiskLevelBadge,
@@ -641,8 +642,9 @@ describe("create-pr.ts main() workflow", () => {
       .mockReturnValueOnce("2 files changed\n") // diff --stat
       .mockReturnValueOnce("small diff\n") // git diff (small)
       .mockReturnValueOnce("abc1234\n") // merge-base
+      .mockReturnValueOnce("") // git branch backup/pre-squash-... HEAD
       .mockReturnValueOnce("") // reset --soft
-      .mockReturnValueOnce("") // commit -F
+      .mockReturnValueOnce("") // commit --no-verify -F
       .mockReturnValueOnce("") // push --force-with-lease
       .mockReturnValueOnce(
         JSON.stringify({
@@ -653,7 +655,8 @@ describe("create-pr.ts main() workflow", () => {
         }),
       ) // gh pr view
       .mockReturnValueOnce("") // gh pr edit
-      .mockReturnValueOnce(""); // gh pr merge --auto --rebase
+      .mockReturnValueOnce("") // gh pr merge --auto --rebase
+      .mockReturnValueOnce(""); // git branch -D backup/pre-squash-...
 
     invokeTieredChatMock
       .mockResolvedValueOnce({
@@ -690,6 +693,102 @@ describe("create-pr.ts main() workflow", () => {
       (c) => c[0] === "gh" && Array.isArray(c[1]) && c[1][1] === "merge",
     );
     assert.ok(mergeCall, "expected gh pr merge --auto --rebase to be called");
+
+    const commitCall = execFileSyncMock.mock.calls.find(
+      (c) => c[0] === "git" && Array.isArray(c[1]) && c[1][0] === "commit",
+    );
+    assert.ok(commitCall, "expected git commit to be called");
+    assert.ok(commitCall[1].includes("--no-verify"));
+    assert.equal(commitCall[2]?.env?.AI_COMMIT_SKIP, "1");
+
+    const createBackupCall = execFileSyncMock.mock.calls.find(
+      (c) =>
+        c[0] === "git" &&
+        Array.isArray(c[1]) &&
+        c[1][0] === "branch" &&
+        String(c[1][1]).startsWith("backup/pre-squash-feat-squash-me-") &&
+        c[1][2] === "HEAD",
+    );
+    assert.ok(createBackupCall, "expected backup branch creation before reset");
+
+    const deleteBackupCall = execFileSyncMock.mock.calls.find(
+      (c) =>
+        c[0] === "git" &&
+        Array.isArray(c[1]) &&
+        c[1][0] === "branch" &&
+        c[1][1] === "-D" &&
+        c[1][2] === createBackupCall[1][1],
+    );
+    assert.ok(deleteBackupCall, "expected backup branch cleanup after PR update");
+  });
+
+  it("formats sanitized backup branch names and preserves backup on failure", async () => {
+    const fixedDate = new Date(2026, 11, 20, 2, 15, 30);
+    assert.equal(
+      buildSquashBackupBranchName("feat/v6/my branch!", fixedDate),
+      "backup/pre-squash-feat-v6-my-branch-20261220-021530",
+    );
+
+    const parsed = parsePrCliArgs(["--squash", "--keep-backup"]);
+    assert.equal(parsed.keepBackup, true);
+
+    setArgs(["--squash"]);
+    execFileSyncMock
+      .mockReturnValueOnce("feat/fail-push\n") // rev-parse
+      .mockReturnValueOnce("") // status --porcelain
+      .mockReturnValueOnce("") // fetch
+      .mockReturnValueOnce("feat: a\n") // log subjects
+      .mockReturnValueOnce("1 file changed\n") // diff --stat
+      .mockReturnValueOnce("small diff\n") // git diff
+      .mockReturnValueOnce("abc1234\n") // merge-base
+      .mockReturnValueOnce("") // git branch backup/... HEAD
+      .mockReturnValueOnce("") // reset --soft
+      .mockReturnValueOnce("") // commit --no-verify -F
+      .mockImplementationOnce(() => {
+        throw Object.assign(new Error("push rejected"), {
+          status: 1,
+          stderr: "stale info",
+        });
+      });
+
+    invokeTieredChatMock
+      .mockResolvedValueOnce({
+        Content: JSON.stringify({
+          breaking: false,
+          breaking_changes: [],
+          feature_groups: [{ area: "Core", changes: ["Fix thing"] }],
+          new_prefabs: [],
+          scope: "core",
+          subject: "fix thing",
+          technical_changes: [],
+          type: "fix",
+        }),
+        Success: true,
+      })
+      .mockResolvedValueOnce({
+        Content: JSON.stringify({
+          breaking_changes: [],
+          feature_groups: [{ area: "Core", changes: ["Fix thing"] }],
+          new_prefabs: [],
+          risks: [],
+          technical_changes: [],
+        }),
+        Success: true,
+      });
+
+    await assert.rejects(() => main(), /push --force-with-lease/);
+    const deleteBackupCall = execFileSyncMock.mock.calls.find(
+      (c) =>
+        c[0] === "git" &&
+        Array.isArray(c[1]) &&
+        c[1][0] === "branch" &&
+        c[1][1] === "-D",
+    );
+    assert.equal(deleteBackupCall, undefined);
+    assert.match(
+      stderrChunks.join(""),
+      /Restore with: git reset --hard backup\/pre-squash-feat-fail-push-/,
+    );
   });
 
   it("pushes and creates a new draft PR with --skip-summary and explicit --title", async () => {

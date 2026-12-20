@@ -35,6 +35,7 @@ export interface PrCliOptions {
   draft: boolean;
   autoMerge: boolean;
   squash: boolean;
+  keepBackup: boolean;
   skipSummary: boolean;
   dryRun: boolean;
   verbose: boolean;
@@ -83,6 +84,7 @@ Options:
   --draft              Create PR as a draft (create mode only)
   --auto-merge         Enable rebase auto-merge on the PR after creating/updating it
   --squash             Squash branch commits into one AI-summarized commit and force-push with lease
+  --keep-backup        Keep the auto-created pre-squash backup branch after a successful squash + PR update
   --skip-summary       Skip Ollama AI summarization; just push and create PR from template
   --dry-run            Print generated output (including squash message) without squashing, pushing, or updating PR
   -v, --verbose        Print detailed per-file line counts, token counts, tok/s, and timing diagnostics
@@ -104,6 +106,7 @@ export function parsePrCliArgs(argv: string[]): PrCliOptions {
     draft: false,
     dryRun: false,
     help: false,
+    keepBackup: false,
     mapFile: null,
     model: process.env.PR_AI_MODEL || "",
     saveMap: null,
@@ -141,6 +144,10 @@ export function parsePrCliArgs(argv: string[]): PrCliOptions {
       case "--squash":
       case "-Squash":
         opts.squash = true;
+        break;
+      case "--keep-backup":
+      case "-KeepBackup":
+        opts.keepBackup = true;
         break;
       case "--skip-summary":
       case "-SkipSummary":
@@ -216,18 +223,53 @@ export function parsePrCliArgs(argv: string[]): PrCliOptions {
   return opts;
 }
 
+export function buildSquashBackupBranchName(
+  branch: string,
+  now: Date = new Date(),
+): string {
+  const sanitized = branch
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "") || "head";
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  const stamp = [
+    now.getFullYear(),
+    pad(now.getMonth() + 1),
+    pad(now.getDate()),
+    "-",
+    pad(now.getHours()),
+    pad(now.getMinutes()),
+    pad(now.getSeconds()),
+  ].join("");
+  return `backup/pre-squash-${sanitized}-${stamp}`;
+}
+
 function runCommand(
   cmd: string,
   args: string[],
-  options: { allowFailure?: boolean; cwd?: string } = {},
+  options: {
+    allowFailure?: boolean;
+    cwd?: string;
+    env?: NodeJS.ProcessEnv;
+  } = {},
 ): { exitCode: number; stdout: string; stderr: string } {
   try {
-    const stdout = execFileSync(cmd, args, {
+    const execOptions: {
+      cwd: string;
+      encoding: "utf8";
+      env?: NodeJS.ProcessEnv;
+      maxBuffer: number;
+      stdio: ["ignore", "pipe", "pipe"];
+    } = {
       cwd: options.cwd ?? REPO_ROOT,
       encoding: "utf8",
       maxBuffer: 50 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
-    });
+    };
+    if (options.env) {
+      execOptions.env = { ...process.env, ...options.env };
+    }
+    const stdout = execFileSync(cmd, args, execOptions);
     return { exitCode: 0, stderr: "", stdout };
   } catch (err: unknown) {
     const e = err as {
@@ -931,34 +973,66 @@ export async function main(): Promise<void> {
     return;
   }
 
+  let backupBranch: string | null = null;
+
   if (opts.squash) {
+    if (!squashCommitMessage.trim()) {
+      throw new Error(
+        "Refusing to squash: generated squash commit message is empty.",
+      );
+    }
+    if (!opts.skipSummary && !description.trim()) {
+      throw new Error("Refusing to squash: generated PR description is empty.");
+    }
+
     const mergeBase = runCommand("git", [
       "merge-base",
       baseRef,
       "HEAD",
     ]).stdout.trim();
-    process.stderr.write(
-      `Squashing ${commitLines.length} commit(s) onto merge-base ${mergeBase}...\n`,
-    );
-    runCommand("git", ["reset", "--soft", mergeBase]);
-    const msgFile = path.join(
-      os.tmpdir(),
-      `valheimmods-squash-${Date.now()}.txt`,
-    );
-    try {
-      fs.writeFileSync(msgFile, squashCommitMessage, "utf8");
-      runCommand("git", ["commit", "-F", msgFile]);
-    } finally {
-      if (fs.existsSync(msgFile)) fs.unlinkSync(msgFile);
+    if (!mergeBase) {
+      throw new Error(
+        `Refusing to squash: failed to resolve merge-base between ${baseRef} and HEAD.`,
+      );
     }
-    process.stderr.write(`Force-pushing '${targetBranch}' with lease...\n`);
-    runCommand("git", [
-      "push",
-      "--force-with-lease",
-      "-u",
-      "origin",
-      targetBranch,
-    ]);
+
+    backupBranch = buildSquashBackupBranchName(targetBranch);
+    runCommand("git", ["branch", backupBranch, "HEAD"]);
+    process.stderr.write(
+      `[pr] Created backup branch '${backupBranch}'. To restore: git reset --hard ${backupBranch}\n`,
+    );
+
+    try {
+      process.stderr.write(
+        `Squashing ${commitLines.length} commit(s) onto merge-base ${mergeBase}...\n`,
+      );
+      runCommand("git", ["reset", "--soft", mergeBase]);
+      const msgFile = path.join(
+        os.tmpdir(),
+        `valheimmods-squash-${Date.now()}.txt`,
+      );
+      try {
+        fs.writeFileSync(msgFile, squashCommitMessage, "utf8");
+        runCommand("git", ["commit", "--no-verify", "-F", msgFile], {
+          env: { AI_COMMIT_SKIP: "1" },
+        });
+      } finally {
+        if (fs.existsSync(msgFile)) fs.unlinkSync(msgFile);
+      }
+      process.stderr.write(`Force-pushing '${targetBranch}' with lease...\n`);
+      runCommand("git", [
+        "push",
+        "--force-with-lease",
+        "-u",
+        "origin",
+        targetBranch,
+      ]);
+    } catch (err) {
+      process.stderr.write(
+        `[pr] Squash/push failed. Pre-squash commits are preserved on '${backupBranch}'.\n[pr] Restore with: git reset --hard ${backupBranch}\n`,
+      );
+      throw err;
+    }
   }
 
   // Check for an existing OPEN PR on targetBranch (stdout only, ignoring gh stderr hints)
@@ -1055,8 +1129,28 @@ export async function main(): Promise<void> {
     if (opts.autoMerge && prRef) {
       runCommand("gh", ["pr", "merge", prRef, "--auto", "--rebase"]);
     }
+  } catch (err) {
+    if (backupBranch) {
+      process.stderr.write(
+        `[pr] PR update/creation failed. Pre-squash commits are preserved on '${backupBranch}'.\n[pr] Restore with: git reset --hard ${backupBranch}\n`,
+      );
+    }
+    throw err;
   } finally {
     if (fs.existsSync(tempBodyFile)) fs.unlinkSync(tempBodyFile);
+  }
+
+  if (backupBranch) {
+    if (opts.keepBackup) {
+      process.stderr.write(
+        `[pr] Keeping backup branch '${backupBranch}' (--keep-backup).\n`,
+      );
+    } else {
+      runCommand("git", ["branch", "-D", backupBranch], { allowFailure: true });
+      process.stderr.write(
+        `[pr] Deleted temporary backup branch '${backupBranch}'.\n`,
+      );
+    }
   }
 
   const totalSec = ((Date.now() - startMs) / 1000).toFixed(2);
