@@ -1,0 +1,9 @@
+{
+  "name": "MultiPeer",
+  "version_number": "1.0.0",
+  "website_url": "https://github.com/zolantris/ValheimMods/tree/main/src/MultiPeer",
+  "description": "Valheim dev mod for local multi-peer identity, admin simulation, and debugger-safe networking. Useful for dedicated and Lan testing.",
+  "dependencies": [
+    "denikson-BepInExPack_Valheim-5.4.2202"
+  ]
+}
