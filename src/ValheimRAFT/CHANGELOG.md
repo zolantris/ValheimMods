@@ -33,6 +33,12 @@ For the full player-facing release guide — including why each major feature wa
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -114,6 +120,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -154,6 +166,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -196,6 +214,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -237,6 +261,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -278,6 +308,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -319,6 +355,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -360,6 +402,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -400,6 +448,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -451,6 +505,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -492,6 +552,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -532,6 +598,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -572,6 +644,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -612,6 +690,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -656,6 +740,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -704,6 +794,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -744,6 +840,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -785,6 +887,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -831,6 +939,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -873,6 +987,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -915,6 +1035,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -959,6 +1085,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -999,6 +1131,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1049,6 +1187,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1090,6 +1234,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1134,6 +1284,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1178,6 +1334,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1222,6 +1384,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1266,6 +1434,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1308,6 +1482,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1349,6 +1529,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1390,6 +1576,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1435,6 +1627,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1477,6 +1675,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1520,6 +1724,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1568,6 +1778,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1610,6 +1826,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1666,6 +1888,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1706,6 +1934,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1746,6 +1980,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1786,6 +2026,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1832,6 +2078,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1873,6 +2125,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1918,6 +2176,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -1959,6 +2223,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -2000,6 +2270,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
@@ -2040,6 +2316,12 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
+
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+
 ### v6.0.2-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.2-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.1-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.1-beta)_
 
