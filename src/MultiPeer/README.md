@@ -150,3 +150,11 @@ If you are developing inside the `ValheimMods` repository, `.\mod.ps1` automates
 ## License
 
 GNU General Public License v3.0
+
+## Changelog
+
+<!-- CHANGELOG:START -->
+### v1.0.0 ([Docs](https://github.com/zolantris/ValheimMods/blob/MultiPeer-v1.0.0/src/MultiPeer/README.md))
+
+- **2026-12-20** - Release v1.0.0
+<!-- CHANGELOG:END -->
