@@ -22,7 +22,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
     [SerializeField] private bool enableVisualWires = true;
     private readonly List<LineRenderer> _activeLines = new();
 
-    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour visual animation hook.")]
+    [ExcludeFromCodeCoverage( /* Justification = "Unity MonoBehaviour visual animation hook." */)]
     public void Client_SimulateNetworkPowerAnimations()
     {
 
@@ -197,7 +197,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
       return GenerateNetworkDataString(networkId, networkData);
     }
 
-    [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer/GameObject cleanup wrapper.")]
+    [ExcludeFromCodeCoverage( /* Justification = "Unity LineRenderer/GameObject cleanup wrapper." */)]
     protected void ClearVisualWires()
     {
       if (!enableVisualWires) return;
@@ -211,7 +211,7 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
       _activeLines.Clear();
     }
 
-    [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer/GameObject creation wrapper.")]
+    [ExcludeFromCodeCoverage( /* Justification = "Unity LineRenderer/GameObject creation wrapper." */)]
     protected void AddChainLine(Vector3[] points)
     {
       if (!enableVisualWires) return;

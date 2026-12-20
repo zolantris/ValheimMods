@@ -22,7 +22,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     Moving = 1,
     Stopped = 2,
     OutOfFuel = 3,
-    WaitingForPower = 4
+    WaitingForPower = 4,
+    Docking = 5
   }
 
   [Serializable]
@@ -252,6 +253,16 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public float LineLength;
     public float StopProgressDistance;
     public float ConsumedDistance;
+
+    public long DockingStartTicks;
+    public float DockingDurationSeconds;
+    public Vector3 DockingStartPosition;
+    public float DockingStartYawDegrees;
+    public float DockingStartPitchDegrees;
+
+    public bool HasDepartureYaw;
+    public float DepartureYawDegrees;
+    public float TravelYawOffsetDegrees;
 
     public List<string> ItineraryStationIds = new();
     public int CurrentLegIndex;

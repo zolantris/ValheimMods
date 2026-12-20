@@ -19,7 +19,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (car.Status != RailCarStatus.Moving)
       {
         var stopped = Mathf.Clamp(car.StopProgressDistance, 0f, lineLength);
-        hasArrived = car.Status == RailCarStatus.Docked;
+        hasArrived = car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.Docking;
         return stopped;
       }
 
@@ -98,7 +98,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public static bool IsMidLine(RailCarState? car, long currentTicks, out float progressDistance)
     {
       progressDistance = 0f;
-      if (car == null || car.Status == RailCarStatus.Docked) return false;
+      if (car == null || car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.Docking) return false;
       if (string.IsNullOrEmpty(car.ActiveLineId)) return false;
 
       var lineLength = Mathf.Max(0f, car.LineLength);
@@ -119,9 +119,100 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public static bool CanSummonCarToStation(RailCarState? car, string? stationId)
     {
       if (car == null || string.IsNullOrEmpty(stationId)) return false;
-      if (car.Status == RailCarStatus.Moving) return false;
+      if (car.Status == RailCarStatus.Moving || car.Status == RailCarStatus.Docking) return false;
       if (string.IsNullOrEmpty(car.CurrentStationId)) return false;
       return !string.Equals(car.CurrentStationId, stationId, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Computes the deterministic normalized progress [0..1] of a car's Docking alignment sequence.
+    /// Returns 1 and <paramref name="isComplete"/> = true when docking has finished or is not active.
+    /// </summary>
+    public static float ComputeDockingNormalizedProgress(RailCarState? car, long currentTicks, out bool isComplete)
+    {
+      if (car == null || car.Status != RailCarStatus.Docking)
+      {
+        isComplete = true;
+        return 1f;
+      }
+
+      var duration = car.DockingDurationSeconds;
+      if (float.IsNaN(duration) || float.IsInfinity(duration) || duration <= 0.0001f)
+      {
+        isComplete = true;
+        return 1f;
+      }
+
+      var elapsedTicks = Math.Max(0L, currentTicks - car.DockingStartTicks);
+      var elapsedSeconds = (float)(elapsedTicks / (double)TimeSpan.TicksPerSecond);
+      if (elapsedSeconds >= duration)
+      {
+        isComplete = true;
+        return 1f;
+      }
+
+      isComplete = false;
+      return Mathf.Clamp01(elapsedSeconds / duration);
+    }
+
+    /// <summary>
+    /// Returns remaining seconds in the current Docking sequence, or 0 if not docking or complete.
+    /// </summary>
+    public static float ComputeDockingRemainingSeconds(RailCarState? car, long currentTicks)
+    {
+      if (car == null || car.Status != RailCarStatus.Docking) return 0f;
+      var duration = car.DockingDurationSeconds;
+      if (float.IsNaN(duration) || float.IsInfinity(duration) || duration <= 0.0001f) return 0f;
+
+      var elapsedTicks = Math.Max(0L, currentTicks - car.DockingStartTicks);
+      var elapsedSeconds = (float)(elapsedTicks / (double)TimeSpan.TicksPerSecond);
+      return Mathf.Max(0f, duration - elapsedSeconds);
+    }
+
+    /// <summary>
+    /// Computes a gentle, smoothstep-safe duration (seconds) for rotating and settling a vehicle
+    /// from its arrival pose into the station dock pose without smashing colliders.
+    /// Returns 0 when the vehicle is already aligned with the dock.
+    /// </summary>
+    public static float ComputeDockingDurationSeconds(
+      Vector3 startPosition,
+      float startYawDegrees,
+      float startPitchDegrees,
+      Vector3 targetPosition,
+      float targetYawDegrees,
+      float dockingLinearSpeed,
+      float dockingYawTurnSpeed)
+    {
+      var safeStartYaw = float.IsNaN(startYawDegrees) || float.IsInfinity(startYawDegrees) ? 0f : startYawDegrees;
+      var safeTargetYaw = float.IsNaN(targetYawDegrees) || float.IsInfinity(targetYawDegrees) ? 0f : targetYawDegrees;
+      var safeStartPitch = float.IsNaN(startPitchDegrees) || float.IsInfinity(startPitchDegrees) ? 0f : startPitchDegrees;
+
+      var yawDelta = Mathf.Abs(Mathf.DeltaAngle(safeStartYaw, safeTargetYaw));
+      var pitchDelta = Mathf.Abs(Mathf.DeltaAngle(safeStartPitch, 0f));
+      var posDelta = RailSplineEvaluator.IsFinite(startPosition) && RailSplineEvaluator.IsFinite(targetPosition)
+        ? Vector3.Distance(startPosition, targetPosition)
+        : 0f;
+
+      if (yawDelta <= 0.5f && pitchDelta <= 0.5f && posDelta <= 0.05f)
+      {
+        return 0f;
+      }
+
+      var safeLinear = float.IsNaN(dockingLinearSpeed) || float.IsInfinity(dockingLinearSpeed) || dockingLinearSpeed <= 0.01f
+        ? RailCarMovementDriverCore.DefaultDockingLinearSpeed
+        : dockingLinearSpeed;
+      var safeTurn = float.IsNaN(dockingYawTurnSpeed) || float.IsInfinity(dockingYawTurnSpeed) || dockingYawTurnSpeed <= 0.01f
+        ? RailCarMovementDriverCore.DefaultDockingYawTurnSpeed
+        : dockingYawTurnSpeed;
+
+      // Smoothstep peak derivative is 1.5x the average rate, so scaling by 1.5 guarantees
+      // peak linear and angular velocities never exceed the gentle docking caps.
+      const float smoothstepPeakFactor = 1.5f;
+      var yawTime = (yawDelta * smoothstepPeakFactor) / safeTurn;
+      var pitchTime = (pitchDelta * smoothstepPeakFactor) / safeTurn;
+      var posTime = (posDelta * smoothstepPeakFactor) / safeLinear;
+
+      return Mathf.Max(0.5f, Mathf.Max(yawTime, Mathf.Max(pitchTime, posTime)));
     }
 
     /// <summary>
@@ -225,6 +316,26 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         }
 
         return remainingToDest;
+      }
+
+      if (car.Status == RailCarStatus.Docking)
+      {
+        if (string.Equals(car.CurrentStationId, targetStationId, StringComparison.Ordinal))
+        {
+          return 0f;
+        }
+
+        var dockingRemaining = ComputeDockingRemainingSeconds(car, currentTicks);
+        if (graph != null && !string.IsNullOrEmpty(car.CurrentStationId))
+        {
+          var afterDockItinerary = graph.FindShortestTimeItinerary(car.CurrentStationId, targetStationId, effectiveSpeed, clampedDwell);
+          if (afterDockItinerary.IsValid)
+          {
+            return dockingRemaining + afterDockItinerary.TotalEstimatedSeconds;
+          }
+        }
+
+        return dockingRemaining;
       }
 
       if (string.Equals(car.CurrentStationId, targetStationId, StringComparison.Ordinal))
