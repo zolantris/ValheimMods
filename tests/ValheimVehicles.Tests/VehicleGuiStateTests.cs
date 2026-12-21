@@ -294,4 +294,37 @@ public class VehicleGuiStateTests
     Assert.That(ambiguous.IsAmbiguous, Is.True);
     Assert.That(ambiguous.ErrorMessage, Does.Contain("Multiple vehicles detected"));
   }
+
+  [Test]
+  public void WorldVehiclesListState_AndExpandedKeys_ResetOnOpenAndClose()
+  {
+    var state = new VehicleGuiState();
+    var key = new global::ValheimVehicles.Services.VehicleZdoKey(12L, 34U);
+
+    Assert.That(state.WorldVehiclesListState.SortAscending, Is.True);
+    Assert.That(state.IsWorldVehicleExpanded(global::ValheimVehicles.Services.VehicleZdoKey.None), Is.False);
+    Assert.That(state.ToggleWorldVehicleExpanded(global::ValheimVehicles.Services.VehicleZdoKey.None), Is.False);
+
+    Assert.That(state.ToggleWorldVehicleExpanded(key), Is.True);
+    Assert.That(state.IsWorldVehicleExpanded(key), Is.True);
+    Assert.That(state.ToggleWorldVehicleExpanded(key), Is.False);
+    Assert.That(state.IsWorldVehicleExpanded(key), Is.False);
+
+    Assert.That(state.ToggleWorldVehicleExpanded(key), Is.True);
+    state.WorldVehiclesListState.SetSearchQuery("galleon");
+    state.WorldVehiclesListState.ToggleSortDirection();
+    Assert.That(state.WorldVehiclesListState.SortAscending, Is.False);
+
+    state.Open(VehicleGuiTab.Debugger);
+    Assert.That(state.WorldVehiclesListState.SearchQuery, Is.Empty);
+    Assert.That(state.WorldVehiclesListState.SortAscending, Is.True);
+    Assert.That(state.IsWorldVehicleExpanded(key), Is.False);
+
+    Assert.That(state.ToggleWorldVehicleExpanded(key), Is.True);
+    state.WorldVehiclesListState.SetSearchQuery("raft");
+    state.Close();
+    Assert.That(state.WorldVehiclesListState.SearchQuery, Is.Empty);
+    Assert.That(state.WorldVehiclesListState.SortAscending, Is.True);
+    Assert.That(state.IsWorldVehicleExpanded(key), Is.False);
+  }
 }

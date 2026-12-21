@@ -211,11 +211,18 @@
       package.Write(hullRevision);
       package.Write(payload);
 
-      // sends the update only to peers nearby. Other peers will not need the update unless in the area.
-      RPCUtils.RunIfNearby(m_zdo, 250f, (peerId) =>
+      // sends the update only to peers nearby on server, or broadcasts to zone peers via Everybody on clients.
+      if (ZNet.instance != null && ZNet.instance.IsServer())
       {
-        rpcHandler?.InvokeRPC(peerId, nameof(RPC_SyncBounds), package);
-      });
+        RPCUtils.RunIfNearby(m_zdo, 250f, (peerId) =>
+        {
+          rpcHandler?.InvokeRPC(peerId, nameof(RPC_SyncBounds), package);
+        });
+      }
+      else
+      {
+        rpcHandler?.InvokeRPC(ZNetView.Everybody, nameof(RPC_SyncBounds), package);
+      }
 
       // Recalculate once on this machine.
       SyncVehicleBounds();

@@ -454,4 +454,73 @@ public class VehicleDeletionCoreTests
     Assert.That(VehicleDeletionCore.ShouldAutoCleanupZeroPieceVehicle(true, true, 0, 0, false, true, false, 10f, 20f, -1f), Is.False);
     Assert.That(VehicleDeletionCore.ShouldAutoCleanupZeroPieceVehicle(true, true, 0, 0, false, false, true, 10f, 20f, -1f), Is.False);
   }
+
+  [Test]
+  public void DeleteAllItemsOnly_RequiresAdminOrServer_AndDestroysChildrenWithoutRoot()
+  {
+    Assert.That(
+      VehicleDeletionCore.IsAuthorized(
+        VehicleDeletionMode.DeleteAllItemsOnly,
+        isServerOrHost: false,
+        isAdmin: false,
+        allowDebugForNonAdmins: true,
+        isRailVehicle: false,
+        childPieceCount: 5,
+        maxSelfDestructPiecesForPlayers: 10),
+      Is.False);
+
+    Assert.That(
+      VehicleDeletionCore.IsAuthorized(
+        VehicleDeletionMode.DeleteAllItemsOnly,
+        isServerOrHost: false,
+        isAdmin: true,
+        allowDebugForNonAdmins: false,
+        isRailVehicle: false,
+        childPieceCount: 5,
+        maxSelfDestructPiecesForPlayers: 10),
+      Is.True);
+
+    Assert.That(
+      VehicleDeletionCore.IsAuthorized(
+        VehicleDeletionMode.DeleteAllItemsOnly,
+        isServerOrHost: true,
+        isAdmin: false,
+        allowDebugForNonAdmins: false,
+        isRailVehicle: false,
+        childPieceCount: 5,
+        maxSelfDestructPiecesForPlayers: 10),
+      Is.True);
+
+    var vehicleKey = new VehicleZdoKey(1L, 100U);
+    var pieceKey = new VehicleZdoKey(2L, 200U);
+    var swivelKey = new VehicleZdoKey(2L, 201U);
+    var swivelChildKey = new VehicleZdoKey(2L, 202U);
+
+    var target = new WorldZdoRecord(vehicleKey, WaterHash, 500, 0);
+    var world = new List<WorldZdoRecord>
+    {
+      target,
+      new(pieceKey, PieceHash, 0, 500),
+      new(swivelKey, SwivelHash, 600, 500),
+      new(swivelChildKey, PieceHash, 0, 0, swivelParentId: 600)
+    };
+
+    var plan = VehicleDeletionCore.BuildDeletionPlan(VehicleDeletionMode.DeleteAllItemsOnly, target, world);
+
+    Assert.That(plan.CanProceed, Is.True);
+    Assert.That(plan.DestroyRootVehicle, Is.False);
+    Assert.That(plan.ChildPieceKeysToDestroy, Is.EquivalentTo(new[] { pieceKey, swivelKey, swivelChildKey }));
+
+    var host = Substitute.For<IVehicleZdoDeletionHost>();
+    host.ClaimAndDestroyZdo(Arg.Any<VehicleZdoKey>()).Returns(true);
+
+    var destroyed = VehicleDeletionCore.ExecutePlan(plan, persistentVehicleId: 500, host);
+
+    Assert.That(destroyed, Is.EqualTo(3));
+    host.Received(1).ClaimAndDestroyZdo(pieceKey);
+    host.Received(1).ClaimAndDestroyZdo(swivelKey);
+    host.Received(1).ClaimAndDestroyZdo(swivelChildKey);
+    host.DidNotReceive().ClaimAndDestroyZdo(vehicleKey);
+    host.Received(1).CleanupVehicleRegistries(500);
+  }
 }

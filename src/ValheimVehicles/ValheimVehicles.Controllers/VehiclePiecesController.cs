@@ -603,8 +603,16 @@
     ///
     /// This does not update vehicle position. This should be handled by the owner of the vehicle.
     /// 
+    private static float _nextAutoPortalDedupeTime = 0f;
+
     public static IEnumerator Server_SyncAllVehiclePiecesToVehiclePosition()
     {
+      if (Time.realtimeSinceStartup >= _nextAutoPortalDedupeTime)
+      {
+        _nextAutoPortalDedupeTime = Time.realtimeSinceStartup + 30f;
+        DeduplicateAllPortalZdos();
+      }
+
       var stopWatchRuntime = Stopwatch.StartNew();
       var totalTime = Stopwatch.StartNew();
 
@@ -2530,6 +2538,46 @@
             removedCount++;
           }
         }
+
+        // Also deduplicate any orphaned/overlapping duplicate portal ZDOs in ZDOMan.m_portalObjects
+        if (ZDOMan.instance.m_portalObjects != null)
+        {
+          var sectorCandidates = new List<VehiclePortalCandidate<ZDO>>();
+          foreach (var kvp in ZDOMan.instance.m_portalObjects)
+          {
+            var list = kvp.Value;
+            if (list == null || list.Count <= 1) continue;
+            sectorCandidates.Clear();
+
+            for (var i = 0; i < list.Count; i++)
+            {
+              var zdo = list[i];
+              if (zdo == null || !zdo.IsValid()) continue;
+              var tag = zdo.GetString(ZDOVars.s_tag);
+              var stableId = ((long)zdo.m_uid.UserID << 32) | zdo.m_uid.ID;
+              sectorCandidates.Add(new VehiclePortalCandidate<ZDO>(
+                zdo,
+                zdo.GetPrefab(),
+                zdo.GetPosition(),
+                tag,
+                stableId));
+            }
+
+            if (sectorCandidates.Count <= 1) continue;
+            var sectorDuplicates = PortalDeduplicationCore.SelectDuplicateVehiclePortals(sectorCandidates);
+            for (var i = 0; i < sectorDuplicates.Count; i++)
+            {
+              var dupZdo = sectorDuplicates[i];
+              if (dupZdo == null || !dupZdo.IsValid()) continue;
+              list.Remove(dupZdo);
+              if (canDestroyAny || dupZdo.IsOwner())
+              {
+                ZDOMan.instance.DestroyZDO(dupZdo);
+              }
+              removedCount++;
+            }
+          }
+        }
       }
 
       var cleanedMap = DeduplicatePortalObjectsInZdoMan();
@@ -2553,14 +2601,15 @@
 
         var portalWorldPos = portalNv.transform.position;
         var portalWorldRot = portalNv.transform.rotation;
+        var moved = (zdo.GetPosition() - portalWorldPos).sqrMagnitude >= 0.01f;
 
         // Migrate sector BEFORE or via MigratePortalSectorInZdoMan so oldSector != newSector
         // is detected and ZDOMan.m_portalObjects stays deduplicated across sectors.
         MigratePortalSectorInZdoMan(zdo, portalWorldPos);
         zdo.SetRotation(portalWorldRot);
 
-        // Actively push portal and vehicle root to all peers if server
-        if (ZNet.instance != null && ZNet.instance.IsServer())
+        // Actively push portal and vehicle root to all peers if server when moved
+        if (moved && ZNet.instance != null && ZNet.instance.IsServer())
         {
           ZDOMan.instance.ForceSendZDO(zdo.m_uid);
           if (rootZdo != null)
