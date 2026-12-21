@@ -155,6 +155,53 @@ public class RailPassingAndFuelAndTimelineTests
   }
 
   [Test]
+  public void ConsumeForDistance_DoesNotStallOnFinalTicksWhenTripPassedStartTolerance()
+  {
+    var config = RailFuelConfig.Default;
+    var distance = 100f;
+    var exactEitr = RailPowerAndFuelModel.CalculateRequiredEitr(distance, in config);
+
+    var car = new RailCarState
+    {
+      OnboardEitrCapacity = 50f,
+      OnboardEitr = exactEitr - 0.00005f
+    };
+
+    Assert.That(RailPowerAndFuelModel.CanStartTrip(car, distance, isAutoDispatch: true, in config, out _), Is.True);
+
+    // Simulate 1000 incremental ticks across the full leg; float rounding must not trigger OutOfFuel on arrival.
+    const int steps = 1000;
+    var stepDistance = distance / steps;
+    for (var i = 0; i < steps; i++)
+    {
+      Assert.That(
+        RailPowerAndFuelModel.ConsumeForDistance(car, stepDistance, isAutoDispatch: true, in config),
+        Is.True,
+        $"Expected trip to have enough fuel at step {i}/{steps}.");
+    }
+
+    Assert.That(car.OnboardEitr, Is.EqualTo(0f));
+    // Once empty, further travel must fail.
+    Assert.That(RailPowerAndFuelModel.ConsumeForDistance(car, 0.001f, isAutoDispatch: true, in config), Is.False);
+
+    // Same guarantee for manual wood fuel mode.
+    var exactWood = RailPowerAndFuelModel.CalculateRequiredWood(distance, in config);
+    car.LocalWoodFuel = exactWood - 0.00005f;
+    car.OnboardEitr = 0f;
+    Assert.That(RailPowerAndFuelModel.CanStartTrip(car, distance, isAutoDispatch: false, in config, out _), Is.True);
+    for (var i = 0; i < steps; i++)
+    {
+      Assert.That(
+        RailPowerAndFuelModel.ConsumeForDistance(car, stepDistance, isAutoDispatch: false, in config),
+        Is.True,
+        $"Expected manual wood trip to have enough fuel at step {i}/{steps}.");
+    }
+
+    Assert.That(car.LocalWoodFuel, Is.EqualTo(0f));
+    Assert.That(RailPowerAndFuelModel.ConsumeForDistance(car, 0.001f, isAutoDispatch: false, in config), Is.False);
+  }
+
+  [Test]
   public void MotionTimeline_ComputesProgressPauseResumeAndArrivalDeterministically()
   {
     var car = new RailCarState();
