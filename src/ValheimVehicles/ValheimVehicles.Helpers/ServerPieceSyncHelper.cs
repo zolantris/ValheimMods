@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ValheimVehicles.Helpers;
@@ -145,6 +146,92 @@ public static class ServerPieceSyncHelper
     var interval = float.IsNaN(configuredIntervalSeconds) ? MinSweepDelaySeconds : Mathf.Max(MinSweepDelaySeconds, configuredIntervalSeconds);
     var remaining = interval - elapsedMs / 1000f;
     return Mathf.Max(0f, remaining);
+  }
+
+  /// <summary>
+  /// Removes <paramref name="portal"/> from all stale sector lists (pruning empty buckets),
+  /// deduplicates within <paramref name="newSector"/>, and ensures it is registered once in
+  /// <paramref name="newSector"/>. Returns true if the portal index changed.
+  /// </summary>
+  public static bool MigratePortalSectorEntry<TSector, TPortal>(
+    IDictionary<TSector, List<TPortal>> portalObjects,
+    TPortal portal,
+    TSector newSector)
+    where TSector : notnull
+  {
+    if (portalObjects == null || portal == null) return false;
+
+    var changed = false;
+    List<TSector>? emptyKeys = null;
+    var sectorComparer = EqualityComparer<TSector>.Default;
+    var portalComparer = EqualityComparer<TPortal>.Default;
+
+    foreach (var kvp in portalObjects)
+    {
+      var list = kvp.Value;
+      if (list == null) continue;
+
+      if (sectorComparer.Equals(kvp.Key, newSector))
+      {
+        var foundFirst = false;
+        for (var i = list.Count - 1; i >= 0; i--)
+        {
+          if (!portalComparer.Equals(list[i], portal)) continue;
+          if (!foundFirst)
+          {
+            foundFirst = true;
+          }
+          else
+          {
+            list.RemoveAt(i);
+            changed = true;
+          }
+        }
+        continue;
+      }
+
+      var removed = false;
+      for (var i = list.Count - 1; i >= 0; i--)
+      {
+        if (portalComparer.Equals(list[i], portal))
+        {
+          list.RemoveAt(i);
+          removed = true;
+        }
+      }
+
+      if (removed)
+      {
+        changed = true;
+        if (list.Count == 0)
+        {
+          (emptyKeys ??= new List<TSector>()).Add(kvp.Key);
+        }
+      }
+    }
+
+    if (emptyKeys != null)
+    {
+      foreach (var key in emptyKeys)
+      {
+        portalObjects.Remove(key);
+      }
+    }
+
+    if (!portalObjects.TryGetValue(newSector, out var targetList))
+    {
+      targetList = new List<TPortal>();
+      portalObjects[newSector] = targetList;
+      changed = true;
+    }
+
+    if (!targetList.Contains(portal))
+    {
+      targetList.Add(portal);
+      changed = true;
+    }
+
+    return changed;
   }
 
   private static bool IsFinite(Vector3 v)

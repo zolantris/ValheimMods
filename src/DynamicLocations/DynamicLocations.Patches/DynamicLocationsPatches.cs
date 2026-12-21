@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using DynamicLocations.Config;
 using DynamicLocations.Constants;
@@ -103,6 +104,7 @@ public class DynamicLocationsPatches
     {
 
       LocationController.ResetCachedValues();
+      ReferencePositionRetentionCore.ClearRetention();
     }
     catch (Exception e)
     {
@@ -157,6 +159,56 @@ public class DynamicLocationsPatches
   /// </summary>
   /// <param name="__instance"></param>
   /// <param name="__result"></param>
+  /// <summary>
+  /// Prevents ZNetScene.RemoveObjects from destroying the local player or the
+  /// target dynamic ZDO while ReferencePositionRetentionCore is active during
+  /// a cross-zone or moving-vehicle teleport.
+  /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Harmony patch adapter for Valheim ZNetScene.RemoveObjects; retention state is tested via ReferencePositionRetentionCore.")]
+  [HarmonyPatch(typeof(ZNetScene), nameof(ZNetScene.RemoveObjects))]
+  [HarmonyPrefix]
+  private static void ProtectPlayerAndTargetDuringRemoveObjects(
+    List<ZDO> currentNearObjects)
+  {
+    if (!ReferencePositionRetentionCore.IsRetentionActive(Time.time)) return;
+
+    var localPlayer = Player.m_localPlayer;
+    if (localPlayer != null && localPlayer.m_nview != null)
+    {
+      var playerZdo = localPlayer.m_nview.GetZDO();
+      if (playerZdo != null && !currentNearObjects.Contains(playerZdo))
+      {
+        currentNearObjects.Add(playerZdo);
+      }
+    }
+
+    var targetId = ReferencePositionRetentionCore.TargetZdoId;
+    if (targetId != ZDOID.None && ZDOMan.instance != null)
+    {
+      var targetZdo = ZDOMan.instance.GetZDO(targetId);
+      if (targetZdo != null && !currentNearObjects.Contains(targetZdo))
+      {
+        currentNearObjects.Add(targetZdo);
+      }
+    }
+  }
+
+  /// <summary>
+  /// Keeps the origin area marked active while ReferencePositionRetentionCore
+  /// is retaining the previous reference point.
+  /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Harmony patch adapter for Valheim ZNetScene.OutsideActiveArea; retention math is tested via ReferencePositionRetentionCore.")]
+  [HarmonyPatch(typeof(ZNetScene), nameof(ZNetScene.OutsideActiveArea), typeof(Vector3), typeof(Vector2s))]
+  [HarmonyPostfix]
+  private static void PreserveRetainedOriginArea(Vector3 point, ref bool __result)
+  {
+    if (!__result) return;
+    if (ReferencePositionRetentionCore.ShouldPreservePosition(point, Time.time))
+    {
+      __result = false;
+    }
+  }
+
   [ExcludeFromCodeCoverage(Justification = "Harmony patch adapter for Valheim Game.SpawnPlayer; guard logic is tested via ShouldRunSpawnRedirect.")]
   [HarmonyPatch(typeof(Game), nameof(Game.SpawnPlayer))]
   [HarmonyPostfix]

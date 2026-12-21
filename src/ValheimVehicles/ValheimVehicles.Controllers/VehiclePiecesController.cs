@@ -730,7 +730,14 @@
           zdo.SetOwner(ZDOMan.GetSessionID());
         }
 
-        zdo.SetPosition(targetPos);
+        if (Game.instance != null && Game.instance.PortalPrefabHash.Contains(zdo.GetPrefab()))
+        {
+          MigratePortalSectorInZdoMan(zdo, targetPos);
+        }
+        else
+        {
+          zdo.SetPosition(targetPos);
+        }
 
         if (decision.ShouldForceSend)
         {
@@ -2291,6 +2298,7 @@
             {
               var portalPos = nv.transform.position;
               MigratePortalSectorInZdoMan(zdo, portalPos);
+              if (!m_portals.Contains(nv))
               {
                 m_portals.Add(nv);
               }
@@ -2385,43 +2393,11 @@
 
         var portalWorldPos = portalNv.transform.position;
         var portalWorldRot = portalNv.transform.rotation;
-        var newSector = ZoneSystem.GetSectorIndex(portalWorldPos);
 
-        // Keep ZDO position and rotation fresh in ZDOMan for external mods (TargetPortal, map pins) and vanilla
-        zdo.SetPosition(portalWorldPos);
-        zdo.SetRotation(portalWorldRot);
-
-        // Ensure portal is correctly indexed in ZDOMan's portalObjects by current sector
-        if (!portalObjects.TryGetValue(newSector, out var currentSectorList) || !currentSectorList.Contains(zdo))
-        {
-          // Find and remove from any old/stale sector
-          foreach (var kvp in portalObjects)
-          {
-            if (kvp.Value.Contains(zdo))
-            {
-              kvp.Value.Remove(zdo);
-              if (kvp.Value.Count == 0)
-              {
-                portalObjects.Remove(kvp.Key);
-              }
-              break;
-            }
-          }
-
-          // Register under the new active sector
-          if (!portalObjects.TryGetValue(newSector, out var newList))
-          {
-            newList = new List<ZDO>();
-            portalObjects[newSector] = newList;
-          }
-          if (!newList.Contains(zdo))
-          {
-            newList.Add(zdo);
-          }
-          ZDOMan.instance.SetDirtyPortals();
-        }
-
+        // Migrate sector BEFORE or via MigratePortalSectorInZdoMan so oldSector != newSector
+        // is detected and ZDOMan.m_portalObjects stays deduplicated across sectors.
         MigratePortalSectorInZdoMan(zdo, portalWorldPos);
+        zdo.SetRotation(portalWorldRot);
 
         // Actively push portal and vehicle root to all peers if server
         if (ZNet.instance != null && ZNet.instance.IsServer())
@@ -2449,20 +2425,10 @@
         var isPortal = Game.instance != null && Game.instance.PortalPrefabHash.Contains(zdo.GetPrefab());
         if (isPortal && ZDOMan.instance.m_portalObjects != null)
         {
-          if (ZDOMan.instance.m_portalObjects.TryGetValue(oldSector, out var oldList))
+          if (ServerPieceSyncHelper.MigratePortalSectorEntry(ZDOMan.instance.m_portalObjects, zdo, newSector))
           {
-            oldList.Remove(zdo);
+            ZDOMan.instance.SetDirtyPortals();
           }
-          if (!ZDOMan.instance.m_portalObjects.TryGetValue(newSector, out var newList))
-          {
-            newList = new List<ZDO>();
-            ZDOMan.instance.m_portalObjects[newSector] = newList;
-          }
-          if (!newList.Contains(zdo))
-          {
-            newList.Add(zdo);
-          }
-          ZDOMan.instance.SetDirtyPortals();
         }
 
         if (ZNet.instance != null && ZNet.instance.IsServer())

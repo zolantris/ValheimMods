@@ -925,7 +925,10 @@
       var mode = WaterConfig.UnderwaterAccessMode != null
         ? WaterConfig.UnderwaterAccessMode.Value
         : WaterConfig.UnderwaterAccessModeType.Disabled;
-      var isInWaterFreeZone = WaterZoneController.IsPointInWaterFreeZone(piece.transform.position);
+      var isInWaterFreeZone =
+        WaterZoneController.IsPointInWaterFreeZone(piece.transform.position) ||
+        (Player.m_localPlayer != null &&
+         WaterZoneController.IsPointInWaterFreeZone(Player.m_localPlayer.transform.position));
       return WaterZoneAccessCore.ShouldEnforceNoInWater(piece.m_noInWater, mode, isInWaterFreeZone);
     }
 

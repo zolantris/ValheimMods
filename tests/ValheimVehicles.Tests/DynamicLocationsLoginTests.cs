@@ -18,6 +18,11 @@ namespace ValheimVehicles.Tests;
 [TestFixture]
 public class DynamicLocationsLoginTests
 {
+  [TearDown]
+  public void TearDown()
+  {
+    ReferencePositionRetentionCore.ClearRetention();
+  }
   private sealed class TestLoginIntegration : DynamicLoginIntegration
   {
     public TestLoginIntegration(IntegrationConfig config) : base(config)
@@ -320,5 +325,49 @@ public class DynamicLocationsLoginTests
     PlayerSpawnPositionCore.RecoverFromFailedTeleport(nanHost);
     nanHost.Received(1).ClearPlayerTeleporting();
     nanHost.DidNotReceive().SetReferencePosition(Arg.Any<Vector3>());
+  }
+
+  [Test]
+  public void ReferencePositionRetentionCore_PreservesOriginDuringWindow_AndExpiresCleanly()
+  {
+    ReferencePositionRetentionCore.ClearRetention();
+    Assert.That(ReferencePositionRetentionCore.IsRetentionActive(0f), Is.False);
+    Assert.That(ReferencePositionRetentionCore.ShouldPreservePosition(Vector3.zero, 0f), Is.False);
+
+    var origin = new Vector3(100f, 30f, -200f);
+    var targetId = new ZDOID(1234L, 56u);
+
+    ReferencePositionRetentionCore.BeginRetention(origin, targetId, 10f, 15f);
+
+    Assert.That(ReferencePositionRetentionCore.IsRetaining, Is.True);
+    Assert.That(ReferencePositionRetentionCore.TargetZdoId, Is.EqualTo(targetId));
+    Assert.That(ReferencePositionRetentionCore.IsRetentionActive(15f), Is.True);
+
+    // Point within default 128m radius is preserved
+    Assert.That(ReferencePositionRetentionCore.ShouldPreservePosition(origin + new Vector3(50f, 0f, 50f), 15f), Is.True);
+    // Point outside radius is not preserved
+    Assert.That(ReferencePositionRetentionCore.ShouldPreservePosition(origin + new Vector3(200f, 0f, 0f), 15f), Is.False);
+    // Non-finite point is not preserved
+    Assert.That(ReferencePositionRetentionCore.ShouldPreservePosition(new Vector3(float.NaN, 0f, 0f), 15f), Is.False);
+
+    // Invalid radius falls back to default 128m
+    Assert.That(ReferencePositionRetentionCore.ShouldPreservePosition(origin + new Vector3(10f, 0f, 0f), 15f, float.NaN), Is.True);
+    Assert.That(ReferencePositionRetentionCore.ShouldPreservePosition(origin + new Vector3(10f, 0f, 0f), 15f, -5f), Is.True);
+
+    // Past expiry (10 + 15 = 25) auto-clears retention
+    Assert.That(ReferencePositionRetentionCore.IsRetentionActive(25.1f), Is.False);
+    Assert.That(ReferencePositionRetentionCore.IsRetaining, Is.False);
+    Assert.That(ReferencePositionRetentionCore.TargetZdoId, Is.EqualTo(ZDOID.None));
+  }
+
+  [Test]
+  public void ReferencePositionRetentionCore_SanitizesNonFiniteOriginAndInvalidDuration()
+  {
+    var targetId = new ZDOID(99L, 1u);
+    ReferencePositionRetentionCore.BeginRetention(new Vector3(float.PositiveInfinity, 0f, 0f), targetId, 5f, -1f);
+
+    Assert.That(ReferencePositionRetentionCore.RetainedOriginPosition, Is.EqualTo(Vector3.zero));
+    Assert.That(ReferencePositionRetentionCore.RetentionExpiresAt, Is.EqualTo(5f + ReferencePositionRetentionCore.DefaultRetentionDurationSeconds));
+    Assert.That(ReferencePositionRetentionCore.IsRetentionActive(19f), Is.True);
   }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using ValheimVehicles.Helpers;
@@ -284,5 +285,39 @@ public class ServerPieceSyncHelperTests
   {
     Assert.That(ServerPieceSyncHelper.GetSweepDelaySeconds(0, float.NaN), Is.EqualTo(0.1f).Within(1e-4f));
     Assert.That(ServerPieceSyncHelper.GetSweepDelaySeconds(0, 0f), Is.EqualTo(0.1f).Within(1e-4f));
+  }
+
+  [Test]
+  public void MigratePortalSectorEntry_RemovesAllStaleSectorsAndDeduplicatesTarget()
+  {
+    var portal = "vehicle1";
+    var otherPortal = "basePortal";
+    var map = new Dictionary<int, List<string>>
+    {
+      [1] = new() { portal },
+      [2] = new() { portal, otherPortal },
+      [3] = new() { portal, portal }
+    };
+
+    var changed = ServerPieceSyncHelper.MigratePortalSectorEntry(map, portal, 3);
+
+    Assert.That(changed, Is.True);
+    Assert.That(map.ContainsKey(1), Is.False, "Empty stale sector bucket should be pruned");
+    Assert.That(map[2], Is.EqualTo(new[] { otherPortal }));
+    Assert.That(map[3], Is.EqualTo(new[] { portal }), "Duplicates in target sector should be removed");
+
+    // Calling again when already clean is a no-op.
+    Assert.That(ServerPieceSyncHelper.MigratePortalSectorEntry(map, portal, 3), Is.False);
+  }
+
+  [Test]
+  public void MigratePortalSectorEntry_CreatesNewSectorBucketAndGuardsNulls()
+  {
+    Assert.That(ServerPieceSyncHelper.MigratePortalSectorEntry<int, string>(null!, "p", 1), Is.False);
+    var map = new Dictionary<int, List<string>> { [1] = null! };
+    Assert.That(ServerPieceSyncHelper.MigratePortalSectorEntry<int, string>(map, null!, 1), Is.False);
+
+    Assert.That(ServerPieceSyncHelper.MigratePortalSectorEntry(map, "p", 5), Is.True);
+    Assert.That(map[5], Is.EqualTo(new[] { "p" }));
   }
 }
