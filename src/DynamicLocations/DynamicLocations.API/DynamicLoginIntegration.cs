@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using BepInEx;
 using DynamicLocations.Config;
 using DynamicLocations.Controllers;
@@ -53,11 +54,22 @@ public class DynamicLoginIntegration
 
   private int GetMovementTimeout()
   {
-    return Config.MovementTimeout is >= 2000 and <= 20000
-      ? Config.MovementTimeout
+    return ClampMovementTimeoutMs(Config.MovementTimeout);
+  }
+
+  public static int ClampMovementTimeoutMs(int configuredTimeoutMs)
+  {
+    return configuredTimeoutMs is >= 2000 and <= 20000
+      ? configuredTimeoutMs
       : DefaultMovementTimeoutMs;
   }
 
+  public static bool IsPrefabHashMatch(int zdoPrefabHash, int expectedPrefabHash)
+  {
+    return expectedPrefabHash != 0 && zdoPrefabHash == expectedPrefabHash;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "BepInEx BaseUnityPlugin (MonoBehaviour) cannot be instantiated outside Unity.")]
   public static IntegrationConfig CreateConfig(BaseUnityPlugin plugin,
     string zdoTargetPrefabName)
   {
@@ -69,6 +81,7 @@ public class DynamicLoginIntegration
   /// <summary>
   /// To be called when starting the OnLoginMoveToZDO.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Calls PlayerSpawnController.ResetRoutine (Unity MonoBehaviour coroutine management).")]
   private void OnStart()
   {
     _timerInstance.Restart();
@@ -77,6 +90,7 @@ public class DynamicLoginIntegration
     _isRunningOnLoginMoveToZdo = true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Calls PlayerSpawnController.ResetRoutine (Unity MonoBehaviour coroutine management).")]
   private void OnComplete()
   {
     _timerInstance.Reset();
@@ -92,6 +106,7 @@ public class DynamicLoginIntegration
   /// <param name="offset"></param>
   /// <param name="playerSpawnController"></param>
   /// <returns></returns>
+
   protected internal IEnumerator API_OnLoginMoveToZDO(
     ZDO zdo,
     Vector3? offset,
@@ -103,9 +118,7 @@ public class DynamicLoginIntegration
         OnLoginMoveToZDO(zdo, offset,
           playerSpawnController));
     yield return _onLoginMoveToZdoCoroutine;
-    yield return new WaitUntil(() =>
-      _onLoginMoveToZdoCoroutine is null ||
-      _timerInstance.ElapsedMilliseconds >= GetMovementTimeout());
+    _onLoginMoveToZdoCoroutine = null;
     OnComplete();
 
     yield return true;
@@ -118,6 +131,7 @@ public class DynamicLoginIntegration
   /// <param name="offset"></param>
   /// <param name="playerSpawnController"></param>
   /// <returns></returns>
+
   protected virtual IEnumerator OnLoginMoveToZDO(
     ZDO zdo,
     Vector3? offset,
@@ -146,6 +160,7 @@ public class DynamicLoginIntegration
   [UsedImplicitly]
   public virtual bool OnLoginMatchZdoPrefab(ZDO zdo)
   {
+    if (zdo == null) return false;
     if (LoginPrefabHashCode == 0)
     {
       Logger.LogError(
@@ -153,6 +168,13 @@ public class DynamicLoginIntegration
       return false;
     }
 
-    return zdo.GetPrefab() == LoginPrefabHashCode;
+    return IsPrefabHashMatch(zdo.GetPrefab(), LoginPrefabHashCode);
   }
+
+  /// <summary>
+  /// Optional hook allowing an integration to resolve the current logout target ZDO
+  /// for the local player when they are not parented directly to a ZNetView.
+  /// </summary>
+  [UsedImplicitly]
+  public virtual ZDO? GetCurrentLogoutTargetZdo() => null;
 }

@@ -357,15 +357,13 @@ namespace ValheimVehicles.Tests.PowerSystem
     }
 
     [Test]
-    public void EitrTransferBeamConfig_PowerPresets_HaveBlueAndGreenTints()
+    public void EitrTransferBeamConfig_PowerPresets_ShareDefaultChargeColor()
     {
       var charge = EitrTransferBeamConfig.CreatePowerChargePreset();
       var drain = EitrTransferBeamConfig.CreatePowerDrainPreset();
 
-      Assert.That(charge.Color.b, Is.GreaterThan(charge.Color.g));
-      Assert.That(charge.Color.b, Is.GreaterThan(charge.Color.r));
-      Assert.That(drain.Color.g, Is.GreaterThan(drain.Color.b));
-      Assert.That(drain.Color.g, Is.GreaterThan(drain.Color.r));
+      Assert.That(charge.Color, Is.EqualTo(EitrTransferBeamConfig.DefaultPowerTransferColor));
+      Assert.That(drain.Color, Is.EqualTo(charge.Color));
     }
   }
 }

@@ -26,7 +26,13 @@ public enum VehicleDeletionMode
   /// Rail vehicle self-destruct triggered via the GUI self-destruct flow.
   /// Verified against <see cref="RailSelfDestructPolicy"/> on the server.
   /// </summary>
-  SelfDestruct = 2
+  SelfDestruct = 2,
+
+  /// <summary>
+  /// Admin-only debug action that destroys all child pieces (<c>MBParentId</c> and swivel
+  /// children) on a vehicle without destroying the vehicle root ZDO itself.
+  /// </summary>
+  DeleteAllItemsOnly = 3
 }
 
 /// <summary>
@@ -121,6 +127,7 @@ public sealed class VehicleDeletionPlan
   public IReadOnlyList<VehicleZdoKey> ChildPieceKeysToDestroy { get; }
   public IReadOnlyList<VehicleZdoKey> DockedChildVehicleKeysToUnparent { get; }
   public int TotalChildPieceCount { get; }
+  public bool DestroyRootVehicle { get; }
 
   public VehicleDeletionPlan(
     bool canProceed,
@@ -128,7 +135,8 @@ public sealed class VehicleDeletionPlan
     VehicleZdoKey rootVehicleKey,
     IReadOnlyList<VehicleZdoKey> childPieceKeysToDestroy,
     IReadOnlyList<VehicleZdoKey> dockedChildVehicleKeysToUnparent,
-    int totalChildPieceCount)
+    int totalChildPieceCount,
+    bool destroyRootVehicle = true)
   {
     CanProceed = canProceed;
     EmptyStatus = emptyStatus;
@@ -136,6 +144,7 @@ public sealed class VehicleDeletionPlan
     ChildPieceKeysToDestroy = childPieceKeysToDestroy;
     DockedChildVehicleKeysToUnparent = dockedChildVehicleKeysToUnparent;
     TotalChildPieceCount = totalChildPieceCount;
+    DestroyRootVehicle = destroyRootVehicle;
   }
 }
 
@@ -229,6 +238,7 @@ public static class VehicleDeletionCore
         childPieceCount,
         isServerOrHost || isAdmin,
         maxSelfDestructPiecesForPlayers) == RailSelfDestructCheckResult.Allowed,
+      VehicleDeletionMode.DeleteAllItemsOnly => isServerOrHost || isAdmin,
       _ => false
     };
   }
@@ -377,13 +387,15 @@ public static class VehicleDeletionCore
         0);
     }
 
+    var destroyRootVehicle = mode != VehicleDeletionMode.DeleteAllItemsOnly;
     return new VehicleDeletionPlan(
       true,
       EmptyVehicleCheckStatus.ReadyToDestroy,
       target.Key,
       childPieces,
       dockedVehicles,
-      childPieces.Count);
+      childPieces.Count,
+      destroyRootVehicle);
   }
 
   /// <summary>
@@ -423,7 +435,7 @@ public static class VehicleDeletionCore
       }
     }
 
-    if (host.ClaimAndDestroyZdo(plan.RootVehicleKey))
+    if (plan.DestroyRootVehicle && host.ClaimAndDestroyZdo(plan.RootVehicleKey))
     {
       destroyedCount++;
     }

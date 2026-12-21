@@ -1,7 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk">
+    <!--  for thunderstore version sync-->
+    <PropertyGroup>
+        <SyncTargets>directworld-release-thunderstore</SyncTargets>
+    </PropertyGroup>
+
     <Import Project="$(SolutionDir)build\base.props"/>
     <Import Project="$(SolutionDir)build\valheim.props"/>
+    <Import Project="$(SolutionDir)build\directworld_version.props"/>
+    <Import Project="$(SolutionDir)build\thunderstore_manifest_update.targets"/>
+
+    <!--  This lets SolutionPostBuild.csproj know if this project has built  -->
+    <Import Project="$(SolutionDir)build\build_ready.targets"/>
 
     <PropertyGroup>
         <Nullable>enable</Nullable>
@@ -14,5 +24,11 @@
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
         </PackageReference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Include="README.md"/>
+        <Content Include="Thunderstore\icon.png"/>
+        <Content Include="Thunderstore\manifest.json"/>
     </ItemGroup>
 </Project>

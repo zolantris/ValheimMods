@@ -808,9 +808,15 @@ public class ShipHullPrefabRegistry : RegisterPrefab<ShipHullPrefabRegistry>
     wnt.m_roof = wnt.gameObject;
     wnt.m_noRoofWear = false;
     wnt.m_hitEffect = LoadValheimAssets.woodFloorPieceWearNTear.m_hitEffect;
-    wnt.m_switchEffect =
-      LoadValheimAssets.woodFloorPieceWearNTear.m_switchEffect;
-    wnt.m_hitNoise = LoadValheimAssets.woodFloorPieceWearNTear.m_hitNoise;
+    wnt.m_hitEffect = hullMaterial == "wood"
+      ? LoadValheimAssets.woodFloorPieceWearNTear.m_hitEffect
+      : LoadValheimAssets.ironWallWearNTear.m_hitEffect;
+    wnt.m_switchEffect = hullMaterial == "wood"
+      ? LoadValheimAssets.woodFloorPieceWearNTear.m_switchEffect
+      : LoadValheimAssets.ironWallWearNTear.m_switchEffect;
+    wnt.m_hitNoise = hullMaterial == "wood"
+      ? LoadValheimAssets.woodFloorPieceWearNTear.m_hitNoise
+      : LoadValheimAssets.ironWallWearNTear.m_hitNoise;
     wnt.m_burnable = hullMaterial != HullMaterial.Iron;
     wnt.m_ashDamageImmune = hullMaterial == HullMaterial.Iron;
   }

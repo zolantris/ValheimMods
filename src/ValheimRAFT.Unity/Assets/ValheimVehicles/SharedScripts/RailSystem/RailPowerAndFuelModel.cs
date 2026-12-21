@@ -32,6 +32,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
   /// </summary>
   public static class RailPowerAndFuelModel
   {
+    public const float StartTripTolerance = 0.0001f;
+    public const float ConsumeFuelTolerance = 0.001f;
+
     public static float GetWoodItemFuelMultiplier(string itemPrefabName)
     {
       if (string.IsNullOrWhiteSpace(itemPrefabName)) return 0f;
@@ -98,7 +101,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       if (isAutoDispatch && config.RequireEitrForAutoTravel)
       {
-        if (car.OnboardEitr + 0.0001f >= neededEitr)
+        if (car.OnboardEitr + StartTripTolerance >= neededEitr)
         {
           failureReason = string.Empty;
           return true;
@@ -108,7 +111,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
-      if (car.LocalWoodFuel + 0.0001f >= neededWood || car.OnboardEitr + 0.0001f >= neededEitr)
+      if (car.LocalWoodFuel + StartTripTolerance >= neededWood || car.OnboardEitr + StartTripTolerance >= neededEitr)
       {
         failureReason = string.Empty;
         return true;
@@ -136,7 +139,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       if (isAutoDispatch && config.RequireEitrForAutoTravel)
       {
-        if (car.OnboardEitr >= eitrCost)
+        if (car.OnboardEitr > 0f && car.OnboardEitr + ConsumeFuelTolerance >= eitrCost)
         {
           car.OnboardEitr = Mathf.Max(0f, car.OnboardEitr - eitrCost);
           return true;
@@ -147,13 +150,13 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       // Local / manual mode: burn local wood first, then fall back to onboard Eitr.
-      if (car.LocalWoodFuel >= woodCost)
+      if (car.LocalWoodFuel > 0f && car.LocalWoodFuel + ConsumeFuelTolerance >= woodCost)
       {
         car.LocalWoodFuel = Mathf.Max(0f, car.LocalWoodFuel - woodCost);
         return true;
       }
 
-      if (car.OnboardEitr >= eitrCost)
+      if (car.OnboardEitr > 0f && car.OnboardEitr + ConsumeFuelTolerance >= eitrCost)
       {
         car.OnboardEitr = Mathf.Max(0f, car.OnboardEitr - eitrCost);
         return true;

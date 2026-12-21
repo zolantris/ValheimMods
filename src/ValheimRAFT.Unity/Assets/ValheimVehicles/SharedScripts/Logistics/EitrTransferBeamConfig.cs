@@ -133,8 +133,10 @@ namespace ValheimVehicles.SharedScripts.Logistics
       };
     }
 
+    public static readonly Color DefaultPowerTransferColor = new(0.443137258f, 0.308078617f, 0.8066038f, 0.545098066f);
+
     /// <summary>
-    /// Blue-tinted EitrTransferBeam preset for power sent from a storage bank into a vehicle.
+    /// Eitr-tinted EitrTransferBeam preset for power sent from a storage bank into a vehicle or charge plate.
     /// </summary>
     public static EitrTransferBeamConfig CreatePowerChargePreset()
     {
@@ -152,7 +154,7 @@ namespace ValheimVehicles.SharedScripts.Logistics
         FadeOutFraction = 0.25f,
         JitterAmplitude = 0.1f,
         JitterRefreshInterval = 0.055f,
-        Color = new Color(0.443137258f, 0.308078617f, 0.8066038f, 0.545098066f),
+        Color = DefaultPowerTransferColor,
         ScrollSpeed = new Vector2(-2.2f, 0.0f),
         Intensity = 2.8f,
         Contrast = 1.15f,
@@ -166,7 +168,8 @@ namespace ValheimVehicles.SharedScripts.Logistics
     }
 
     /// <summary>
-    /// Green-tinted EitrTransferBeam preset for power drained or exported from a vehicle.
+    /// EitrTransferBeam preset for power drained or exported from a vehicle or drain plate.
+    /// Defaults to the same color as <see cref="CreatePowerChargePreset"/> and can be customized via BepInEx config.
     /// </summary>
     public static EitrTransferBeamConfig CreatePowerDrainPreset()
     {
@@ -184,7 +187,7 @@ namespace ValheimVehicles.SharedScripts.Logistics
         FadeOutFraction = 0.25f,
         JitterAmplitude = 0.14f,
         JitterRefreshInterval = 0.05f,
-        Color = new Color(0.20f, 1.45f, 0.55f, 0.90f),
+        Color = DefaultPowerTransferColor,
         ScrollSpeed = new Vector2(-3.0f, 0.15f),
         Intensity = 1.65f,
         Contrast = 1.50f,

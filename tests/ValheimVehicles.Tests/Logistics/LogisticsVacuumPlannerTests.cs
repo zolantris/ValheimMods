@@ -180,7 +180,8 @@ namespace ValheimVehicles.Tests.Logistics
       // Default: ActAsSupplyCrate=true & empty ItemRules => supplies all pulled items
       Assert.That(orders.Count, Is.EqualTo(2));
 
-      // With explicit Supply ItemRules => only supplies matching rule
+      // With SupplyAllItems=false & explicit Supply ItemRules => only supplies matching rule
+      collector.Settings.SupplyAllItems = false;
       collector.Settings.ItemRules.Add(new LogisticsItemRule("Iron", 0, minReserve: 2));
       planner.PlanTransfers(crates, grid, LogisticsGlobalDefaults.CreateDefault(), 200.0, 10, orders);
       Assert.That(orders.Count, Is.EqualTo(1));

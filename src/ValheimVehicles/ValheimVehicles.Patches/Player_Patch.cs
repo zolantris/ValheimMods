@@ -760,7 +760,7 @@
 
         var vpc = __instance.m_attachPoint.GetComponentInParent<VehiclePiecesController>();
 
-        if (vpc != null)
+        if (vpc != null && vpc.OnboardController != null)
         {
           vpc.OnboardController.SetControlling(__instance.GetPlayerID(), false);
         }
@@ -919,13 +919,50 @@
       return list;
     }
 
+    [HarmonyPatch(typeof(Player), "TestGhostClipping")]
+    [HarmonyTranspiler]
+    public static IEnumerable<CodeInstruction> TestGhostClipping_IgnoreTriggers(
+      IEnumerable<CodeInstruction> instructions)
+    {
+      var list = instructions.ToList();
+      var overlapSphere3 = AccessTools.Method(
+        typeof(Physics),
+        nameof(Physics.OverlapSphere),
+        new[] { typeof(Vector3), typeof(float), typeof(int) });
+      var overlapSphere4 = AccessTools.Method(
+        typeof(Physics),
+        nameof(Physics.OverlapSphere),
+        new[] { typeof(Vector3), typeof(float), typeof(int), typeof(QueryTriggerInteraction) });
+
+      if (overlapSphere3 == null || overlapSphere4 == null) return list;
+
+      for (var i = 0; i < list.Count; i++)
+      {
+        if (!list[i].Calls(overlapSphere3)) continue;
+        list[i] = new CodeInstruction(OpCodes.Call, overlapSphere4);
+        list.Insert(i, new CodeInstruction(OpCodes.Ldc_I4_1)); // QueryTriggerInteraction.Ignore
+        break;
+      }
+
+      return list;
+    }
+
     public static bool ShouldBlockPlacementInWater(Piece? piece)
     {
       if (piece == null) return false;
       var mode = WaterConfig.UnderwaterAccessMode != null
         ? WaterConfig.UnderwaterAccessMode.Value
         : WaterConfig.UnderwaterAccessModeType.Disabled;
-      var isInWaterFreeZone = WaterZoneController.IsPointInWaterFreeZone(piece.transform.position);
+      var isOnboardMode =
+        mode == WaterConfig.UnderwaterAccessModeType.OnboardOnly ||
+        mode == WaterConfig.UnderwaterAccessModeType.OnboardOrWaterMask;
+      var isInWaterFreeZone =
+        WaterZoneController.IsPointInWaterFreeZone(piece.transform.position) ||
+        (Player.m_localPlayer != null &&
+         WaterZoneController.IsPointInWaterFreeZone(Player.m_localPlayer.transform.position)) ||
+        (isOnboardMode &&
+         (VehiclePiecesController.IsWithin(piece.transform, out _) ||
+          (Player.m_localPlayer != null && WaterZoneUtils.IsOnboard(Player.m_localPlayer))));
       return WaterZoneAccessCore.ShouldEnforceNoInWater(piece.m_noInWater, mode, isInWaterFreeZone);
     }
 
@@ -972,5 +1009,88 @@
           : null;
 
       return vvShipResult;
+    }
+
+    [HarmonyPatch(typeof(Game), nameof(Game.ContinueLogout))]
+    [HarmonyPrefix]
+    [HarmonyPriority(Priority.Low)]
+    private static void Game_ContinueLogout_ReleaseVehicleControl()
+    {
+      var localPlayer = Player.m_localPlayer;
+      if (localPlayer == null) return;
+      ReleasePlayerVehicleControl(localPlayer, unparentFromVehicle: true, callAttachStop: true);
+    }
+
+    /// <summary>
+    /// Releases vehicle steering/attachment state for a player who is logging out or being torn down,
+    /// clearing <c>playerControllingVehicle</c>, <c>m_doodadController</c>, and optionally detaching from
+    /// the steering wheel and unparenting from the vehicle hierarchy.
+    /// </summary>
+    public static void ReleasePlayerVehicleControl(Player? player, bool unparentFromVehicle, bool callAttachStop)
+    {
+      if (player == null) return;
+
+      var playerId = player.GetPlayerID();
+      SteeringWheelComponent? wheel = player.m_doodadController as SteeringWheelComponent;
+      VehiclePiecesController? vpc = null;
+
+      if (player.m_attachPoint != null)
+      {
+        vpc = player.m_attachPoint.GetComponentInParent<VehiclePiecesController>();
+        if (wheel == null && player.m_attachPoint.parent != null)
+        {
+          wheel = player.m_attachPoint.parent.GetComponent<SteeringWheelComponent>();
+        }
+      }
+
+      if (vpc == null && wheel != null && wheel.ControllersInstance != null)
+      {
+        vpc = wheel.ControllersInstance.PiecesController;
+      }
+
+      if (vpc == null && player.transform.parent != null)
+      {
+        vpc = player.transform.GetComponentInParent<VehiclePiecesController>();
+      }
+
+      var movementController = wheel != null && wheel.ControllersInstance != null
+        ? wheel.ControllersInstance.MovementController
+        : vpc != null
+          ? vpc.MovementController
+          : null;
+
+      if (vpc != null && vpc.OnboardController != null)
+      {
+        vpc.OnboardController.SetControlling(playerId, false);
+      }
+
+      var isCurrentZdoUser = movementController != null &&
+                             movementController.m_nview != null &&
+                             movementController.m_nview.IsValid() &&
+                             movementController.m_nview.GetZDO()?.GetLong(ZDOVars.s_user) == playerId;
+      if (movementController != null && (wheel != null || isCurrentZdoUser))
+      {
+        movementController.SendReleaseControl(player);
+      }
+
+      if (callAttachStop && player.IsAttached())
+      {
+        player.AttachStop();
+      }
+
+      if (player.m_doodadController != null)
+      {
+        player.m_doodadController = null;
+      }
+
+      if (unparentFromVehicle && player.transform.parent != null)
+      {
+        var hasVehicleParent = player.transform.GetComponentInParent<VehiclePiecesController>() != null ||
+                               player.transform.GetComponentInParent<VehicleManager>() != null;
+        if (hasVehicleParent)
+        {
+          player.transform.SetParent(null);
+        }
+      }
     }
   }

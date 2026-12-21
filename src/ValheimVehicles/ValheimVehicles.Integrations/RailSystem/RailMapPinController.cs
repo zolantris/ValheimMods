@@ -8,11 +8,11 @@ using ValheimVehicles.SharedScripts.RailSystem;
 namespace ValheimVehicles.Integrations.RailSystem;
 
 /// <summary>
-/// Renders Rail Stations (with station names), color-coded ordered route pylon towers
-/// (with route title + pole order), unlinked poles, and live Rail Car icons on
-/// Valheim's Minimap/World Map.
+/// Renders static Rail Stations (with station names), color-coded ordered route pylon towers
+/// (with route title + pole order), and unlinked poles on Valheim's Minimap/World Map.
+/// Live Rail Vehicle pins are synced through <see cref="ValheimVehicles.Components.MapPinSync"/>
+/// using the unified vehicle map-pin pipeline.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public class RailMapPinController : MonoBehaviour
 {
   private readonly List<Minimap.PinData> _managedPins = new();
@@ -21,27 +21,33 @@ public class RailMapPinController : MonoBehaviour
   private Sprite? _pylonSprite;
   private Sprite? _stationSprite;
   private float _nextRefresh;
-  private const float RefreshInterval = 2f;
+  private const float RefreshInterval = 15f;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
+  public RailMapPinController()
+  {
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
   private void OnEnable()
   {
     var controller = RailNetworkController.Instance;
     if (controller != null) controller.OnNetworkChanged += MarkDirty;
     if (RailConfig.ShowStationsOnMap != null) RailConfig.ShowStationsOnMap.SettingChanged += HandleMapConfigChanged;
     if (RailConfig.ShowRoutesOnMap != null) RailConfig.ShowRoutesOnMap.SettingChanged += HandleMapConfigChanged;
-    if (RailConfig.ShowRailCarsOnMap != null) RailConfig.ShowRailCarsOnMap.SettingChanged += HandleMapConfigChanged;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
   private void OnDisable()
   {
     var controller = RailNetworkController.Instance;
     if (controller != null) controller.OnNetworkChanged -= MarkDirty;
     if (RailConfig.ShowStationsOnMap != null) RailConfig.ShowStationsOnMap.SettingChanged -= HandleMapConfigChanged;
     if (RailConfig.ShowRoutesOnMap != null) RailConfig.ShowRoutesOnMap.SettingChanged -= HandleMapConfigChanged;
-    if (RailConfig.ShowRailCarsOnMap != null) RailConfig.ShowRailCarsOnMap.SettingChanged -= HandleMapConfigChanged;
     ClearPins();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
   private void HandleMapConfigChanged(object sender, System.EventArgs e)
   {
     MarkDirty();
@@ -52,11 +58,13 @@ public class RailMapPinController : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
   private void MarkDirty()
   {
     _nextRefresh = 0f;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
   private void Update()
   {
     if (Minimap.instance == null || RailNetworkController.Instance == null) return;
@@ -65,6 +73,7 @@ public class RailMapPinController : MonoBehaviour
     RebuildPins();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
   private void LateUpdate()
   {
     if (_rotatedPins.Count == 0 || Minimap.instance == null) return;
@@ -76,6 +85,7 @@ public class RailMapPinController : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
   public void RebuildPins()
   {
     ClearPins();
@@ -120,21 +130,9 @@ public class RailMapPinController : MonoBehaviour
         }
       }
     }
-
-    // 3. Live Rail Car pins
-    if ((RailConfig.ShowRailCarsOnMap?.Value ?? true) && ZNet.instance != null)
-    {
-      var ticks = ZNet.instance.GetTime().Ticks;
-      var evaluator = new RailCarMovementDriverCore();
-      foreach (var car in controller.Simulation.Cars.Values)
-        if (evaluator.TryStep(car, graph, ticks, 0f, null, 0f, 0f, 0f, out var pose) && pose.HasValidPose)
-        {
-          var pin = Minimap.instance.AddPin(pose.Position, Minimap.PinType.Icon4, $"Rail: {car.Name}", false, false);
-          if (pin != null) _managedPins.Add(pin);
-        }
-    }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
   private void ClearPins()
   {
     if (Minimap.instance != null && Minimap.instance.m_pins != null)
@@ -146,6 +144,7 @@ public class RailMapPinController : MonoBehaviour
     _rotatedPins.Clear();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
   private Sprite? GetPylonMapSprite()
   {
     if (_pylonSprite != null) return _pylonSprite;
@@ -154,6 +153,7 @@ public class RailMapPinController : MonoBehaviour
     return _pylonSprite;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
   private Sprite? GetStationMapSprite()
   {
     if (_stationSprite != null) return _stationSprite;
@@ -163,6 +163,7 @@ public class RailMapPinController : MonoBehaviour
     return _stationSprite;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
   private Sprite? GetOrCreateColorDotSprite(string colorHex)
   {
     var key = string.IsNullOrEmpty(colorHex) ? RailMapPinCore.DefaultRouteColorHex : colorHex;

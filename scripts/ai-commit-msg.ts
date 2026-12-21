@@ -12,9 +12,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  analyzeCrossFileConnections,
   formatChangeScopeSummary,
   getSummaryIgnorePathspecs,
-  invokePerFileDiffSummary,
+  invokeBatchedDiffSummary,
   invokeTieredChat,
   sortDiffByPriority,
 } from "./ai-ollama-tier.ts";
@@ -100,7 +101,7 @@ export async function main(
   ]);
   const fullDiffBody = sortDiffByPriority(rawDiffBody);
 
-  const perFileSummaries = await invokePerFileDiffSummary({
+  const batchedSummaries = await invokeBatchedDiffSummary({
     diffText: fullDiffBody,
     logPrefix: "ai-commit",
     maxSinglePassChars: maxDiffChars,
@@ -112,8 +113,28 @@ export async function main(
   });
 
   let diffSection: string;
-  if (perFileSummaries?.trim()) {
-    diffSection = `Per-file change summaries (derived from full staged diff):\n${perFileSummaries}`;
+  if (batchedSummaries?.FormattedSummaries?.trim()) {
+    diffSection = `Per-file change summaries (derived from full staged diff):\n${batchedSummaries.FormattedSummaries}`;
+    if (stagedFiles.length >= 2) {
+      const crossFileRes = await analyzeCrossFileConnections({
+        batchCount: batchedSummaries.BatchCount,
+        changesContext: batchedSummaries.FormattedSummaries,
+        diffStat,
+        fileEntries: batchedSummaries.FileEntries,
+        filePaths: stagedFiles,
+        intraConnections: batchedSummaries.IntraConnections,
+        logPrefix: "ai-commit-connections",
+        modelOverride,
+        profile: "Commit",
+        skipIfSingleBatch: true,
+        tiersFile,
+        timeoutSec,
+        verboseLog: verbose,
+      });
+      if (crossFileRes.FormattedContext.trim()) {
+        diffSection += `\n\n${crossFileRes.FormattedContext}`;
+      }
+    }
   } else {
     let diffBody = fullDiffBody;
     if (diffBody.length > maxDiffChars) {

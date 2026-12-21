@@ -352,21 +352,36 @@ public class LocationController : MonoBehaviour
 
     if (zdoIdIntOutput == null)
     {
+      Logger.LogInfo(
+        $"[DynamicLocations] GetZdoFromStoreAsync({locationVariationType}): no stored persistent id for key '{GetZdoStorageKey(locationVariationType)}'.");
       onComplete(null);
       yield break;
     }
+
+    if (ZdoWatchController.Instance == null)
+    {
+      Logger.LogWarning(
+        "ZdoWatchController.Instance is null; cannot request dynamic location ZDO from server.");
+      onComplete(null);
+      yield break;
+    }
+
+    var timeoutInMs = DynamicLocationsConfig.LocationControlsTimeoutInMs != null
+      ? DynamicLocationsConfig.LocationControlsTimeoutInMs.Value
+      : ZdoWatcher.ZdoWatcher.Services.PersistentIdService.DefaultTimeoutMs;
 
     // each game will create a new set of IDs, but the persistent data will allow for looking up the current game's ID.
     ZDO? zdoOutput = null;
     yield return ZdoWatchController.Instance.GetZdoFromServerAsync(
       zdoIdIntOutput.Value,
-      (output) => { zdoOutput = output; });
+      (output) => { zdoOutput = output; },
+      timeoutInMs);
 
     if (zdoOutput == null)
     {
-      Logger.LogDebug(
-        $"Removing targetKey as it's ZDO no longer exists");
-      RemoveTargetKey(locationVariationType, player);
+      Logger.LogWarning(
+        $"Failed to resolve target ZDO for persistent id {zdoIdIntOutput.Value} within {timeoutInMs}ms; keeping stored targetKey to avoid losing logout/spawn target.");
+      onComplete(null);
       yield break;
     }
 
@@ -376,6 +391,9 @@ public class LocationController : MonoBehaviour
     // these zdos must be setup corretly, if they do not have this key it should be considered invalid / unstable
     if (dynamicLocationsObject == 0)
     {
+      Logger.LogWarning(
+        $"[DynamicLocations] GetZdoFromStoreAsync({locationVariationType}): ZDO {zdoOutput.m_uid} (persistentId={zdoIdIntOutput.Value}, pos={zdoOutput.GetPosition()}) is missing DynamicLocationsPoint flag.");
+      onComplete(null);
       yield break;
     }
 

@@ -148,7 +148,41 @@ public class RailZdoTruthSyncCoreTests
     Assert.That(RailZdoVars.HasCanonicalPrefix(RailZdoVars.RailCarSchedule), Is.True);
     Assert.That(RailZdoVars.HasCanonicalPrefix(RailZdoVars.RailCarScheduleEnabled), Is.True);
     Assert.That(RailZdoVars.HasCanonicalPrefix(RailZdoVars.RailCarSubscribedNetworkId), Is.True);
+    Assert.That(RailZdoVars.HasCanonicalPrefix(RailZdoVars.RailCarTripState), Is.True);
     Assert.That(RailZdoVars.HasCanonicalPrefix("VV_Legacy"), Is.False);
     Assert.That(RailZdoVars.HasCanonicalPrefix(""), Is.False);
+  }
+
+  [Test]
+  public void SerializeAndRestoreStationOwnedLines_BiDirectionalReversedOrder_PersistsOnCanonicalOwner()
+  {
+    _sim.Graph.AddOrUpdateStation(new VehicleStationData("st_a", "Alpha", new Vector3(0f, 0f, 0f)), out _);
+    _sim.Graph.AddOrUpdateStation(new VehicleStationData("st_b", "Beta", new Vector3(60f, 0f, 0f)), out _);
+
+    var poles = new List<Vector3> { new(40f, 0f, 0f), new(20f, 0f, 0f) };
+    // Connecting from st_b -> st_a as Bi-Directional canonicalizes StationAId to st_a.
+    Assert.That(_sim.Graph.AddOrUpdateLine("line_ba", "st_b", "st_a", poles, out var createdLine, out _), Is.True);
+    Assert.That(createdLine, Is.Not.Null);
+    Assert.That(createdLine!.StationAId, Is.EqualTo("st_a"));
+
+    // Persisting the canonical owner (st_a) saves the line; st_b owns nothing.
+    var payloadA = RailZdoTruthSyncCore.SerializeStationOwnedLines(
+      _sim, createdLine.StationAId, lines => RailJsonSerializer.Serialize(lines, false));
+    var payloadB = RailZdoTruthSyncCore.SerializeStationOwnedLines(
+      _sim, "st_b", lines => RailJsonSerializer.Serialize(lines, false));
+    Assert.That(payloadA, Is.Not.Empty);
+    Assert.That(payloadB, Is.EqualTo(string.Empty));
+
+    // Reload on a fresh server instance and confirm the route survives.
+    var restarted = new RailNetworkSimulationCore();
+    restarted.Graph.MinPylonTowersPerLine = 2;
+    restarted.Graph.MaxPoleSpacing = 120f;
+    restarted.Graph.AddOrUpdateStation(new VehicleStationData("st_a", "Alpha", new Vector3(0f, 0f, 0f)), out _);
+    restarted.Graph.AddOrUpdateStation(new VehicleStationData("st_b", "Beta", new Vector3(60f, 0f, 0f)), out _);
+
+    var restored = RailZdoTruthSyncCore.RestoreStationOwnedLines(
+      restarted, "st_a", payloadA, RailJsonSerializer.Deserialize<List<RailLineData>>);
+    Assert.That(restored, Is.EqualTo(1));
+    Assert.That(restarted.Graph.Lines.ContainsKey("line_ba"), Is.True);
   }
 }

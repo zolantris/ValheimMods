@@ -102,8 +102,9 @@ public class RailPassingAndFuelAndTimelineTests
     Assert.That(RailPowerAndFuelModel.CanStartTrip(car, 100f, isAutoDispatch: true, in config, out var failMsg), Is.False);
     Assert.That(failMsg, Does.Contain("Eitr"));
 
-    // Charge onboard Eitr capacitor from powered station (default 5/s * 10s = 50)
-    Assert.That(new RailCarState().OnboardEitrCapacity, Is.EqualTo(50f));
+    // Rail cars default to 0 built-in Eitr capacity (station-powered); explicit capacity still supports ChargeFromStation
+    Assert.That(new RailCarState().OnboardEitrCapacity, Is.EqualTo(0f));
+    car.OnboardEitrCapacity = 50f;
     Assert.That(config.StationChargeRatePerSecond, Is.EqualTo(5f));
     var drawn = RailPowerAndFuelModel.ChargeFromStation(car, availableStationEnergy: 100f, deltaSeconds: 10f, in config);
     Assert.That(drawn, Is.EqualTo(50f)); // 5/s * 10s
@@ -151,6 +152,53 @@ public class RailPassingAndFuelAndTimelineTests
     car.OnboardEitr = 0f;
     Assert.That(RailPowerAndFuelModel.CanStartTrip(car, 100f, false, in config, out var lowFuelMsg), Is.False);
     Assert.That(lowFuelMsg, Does.Contain("Insufficient fuel"));
+  }
+
+  [Test]
+  public void ConsumeForDistance_DoesNotStallOnFinalTicksWhenTripPassedStartTolerance()
+  {
+    var config = RailFuelConfig.Default;
+    var distance = 100f;
+    var exactEitr = RailPowerAndFuelModel.CalculateRequiredEitr(distance, in config);
+
+    var car = new RailCarState
+    {
+      OnboardEitrCapacity = 50f,
+      OnboardEitr = exactEitr - 0.00005f
+    };
+
+    Assert.That(RailPowerAndFuelModel.CanStartTrip(car, distance, isAutoDispatch: true, in config, out _), Is.True);
+
+    // Simulate 1000 incremental ticks across the full leg; float rounding must not trigger OutOfFuel on arrival.
+    const int steps = 1000;
+    var stepDistance = distance / steps;
+    for (var i = 0; i < steps; i++)
+    {
+      Assert.That(
+        RailPowerAndFuelModel.ConsumeForDistance(car, stepDistance, isAutoDispatch: true, in config),
+        Is.True,
+        $"Expected trip to have enough fuel at step {i}/{steps}.");
+    }
+
+    Assert.That(car.OnboardEitr, Is.EqualTo(0f));
+    // Once empty, further travel must fail.
+    Assert.That(RailPowerAndFuelModel.ConsumeForDistance(car, 0.001f, isAutoDispatch: true, in config), Is.False);
+
+    // Same guarantee for manual wood fuel mode.
+    var exactWood = RailPowerAndFuelModel.CalculateRequiredWood(distance, in config);
+    car.LocalWoodFuel = exactWood - 0.00005f;
+    car.OnboardEitr = 0f;
+    Assert.That(RailPowerAndFuelModel.CanStartTrip(car, distance, isAutoDispatch: false, in config, out _), Is.True);
+    for (var i = 0; i < steps; i++)
+    {
+      Assert.That(
+        RailPowerAndFuelModel.ConsumeForDistance(car, stepDistance, isAutoDispatch: false, in config),
+        Is.True,
+        $"Expected manual wood trip to have enough fuel at step {i}/{steps}.");
+    }
+
+    Assert.That(car.LocalWoodFuel, Is.EqualTo(0f));
+    Assert.That(RailPowerAndFuelModel.ConsumeForDistance(car, 0.001f, isAutoDispatch: false, in config), Is.False);
   }
 
   [Test]

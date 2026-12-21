@@ -59,6 +59,10 @@ public class Character_Patch
   public static void Character_OnDisable(Character __instance)
   {
     SaveLastKnownPlaceOnVehicle(__instance);
+    if (__instance is Player player)
+    {
+      Player_Patch.ReleasePlayerVehicleControl(player, unparentFromVehicle: false, callAttachStop: false);
+    }
   }
 
   /// <summary>
@@ -70,6 +74,10 @@ public class Character_Patch
   public static void Character_OnDestroy(Character __instance)
   {
     SaveLastKnownPlaceOnVehicle(__instance);
+    if (__instance is Player player)
+    {
+      Player_Patch.ReleasePlayerVehicleControl(player, unparentFromVehicle: false, callAttachStop: false);
+    }
   }
 
   public static void SaveLastKnownPlaceOnVehicle(Character character)

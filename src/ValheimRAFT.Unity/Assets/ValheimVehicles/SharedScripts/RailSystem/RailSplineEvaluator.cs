@@ -186,7 +186,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       var profile = new List<Vector3>(fractions.Count);
       var distances = new List<float>(fractions.Count);
-      var hasWater = !float.IsNaN(waterLevel) && !float.IsInfinity(waterLevel);
+      var enforceWaterSurface = !float.IsNaN(waterLevel) && !float.IsInfinity(waterLevel) &&
+                                stationA.y >= waterLevel && stationB.y >= waterLevel;
       var waterClearance = float.IsNaN(oceanClearance) || float.IsInfinity(oceanClearance)
         ? 0f
         : Mathf.Max(0f, oceanClearance);
@@ -200,7 +201,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           var groundY = sampleGroundHeight != null ? sampleGroundHeight(point.x, point.z) : float.NaN;
           if (!float.IsNaN(groundY) && !float.IsInfinity(groundY))
           {
-            point.y = hasWater ? Mathf.Max(groundY, waterLevel + waterClearance) : groundY;
+            point.y = enforceWaterSurface ? Mathf.Max(groundY, waterLevel + waterClearance) : groundY;
           }
           for (var c = 0; c < corridors.Count; c++)
           {
@@ -421,12 +422,18 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var endSlope = nextRun > 0.0001f
         ? (slope * nextRun + (p3.y - p2.y) / nextRun * run) / (run + nextRun)
         : slope;
+      var startTangentY = startSlope * run;
+      var endTangentY = endSlope * run;
+      var maxStartTangentY = 2f * Mathf.Max(Mathf.Abs(p1.y - p0.y), Mathf.Abs(p2.y - p1.y));
+      var maxEndTangentY = 2f * Mathf.Max(Mathf.Abs(p2.y - p1.y), Mathf.Abs(p3.y - p2.y));
+      startTangentY = Mathf.Clamp(startTangentY, -maxStartTangentY, maxStartTangentY);
+      endTangentY = Mathf.Clamp(endTangentY, -maxEndTangentY, maxEndTangentY);
       var t2 = t * t;
       var t3 = t2 * t;
       var height = (2f * t3 - 3f * t2 + 1f) * p1.y +
-                   (t3 - 2f * t2 + t) * startSlope * run +
+                   (t3 - 2f * t2 + t) * startTangentY +
                    (-2f * t3 + 3f * t2) * p2.y +
-                   (t3 - t2) * endSlope * run;
+                   (t3 - t2) * endTangentY;
       var linear = Vector3.Lerp(p1, p2, t);
       var point = EvaluateCatmullRom(p0, p1, p2, p3, t);
       var direction = new Vector2(p2.x - p1.x, p2.z - p1.z) / run;

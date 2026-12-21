@@ -205,6 +205,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public bool ManualOverridePaused;
     public long LastDispatchTicks;
     public long DockedSinceTicks;
+    public float RestoredDockedElapsedSeconds;
+    public float RestoredDispatchCooldownElapsedSeconds;
     public string LastStatusReason = string.Empty;
 
     public RailPlatformSchedule Clone()
@@ -218,6 +220,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         ManualOverridePaused = ManualOverridePaused,
         LastDispatchTicks = LastDispatchTicks,
         DockedSinceTicks = DockedSinceTicks,
+        RestoredDockedElapsedSeconds = RestoredDockedElapsedSeconds,
+        RestoredDispatchCooldownElapsedSeconds = RestoredDispatchCooldownElapsedSeconds,
         LastStatusReason = LastStatusReason ?? string.Empty,
         Stops = new List<RailScheduleStop>(Stops?.Count ?? 0)
       };

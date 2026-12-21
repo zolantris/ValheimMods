@@ -191,7 +191,10 @@ public class LogisticsTypesAndConfigTests
     Assert.That(settings.RemoveRule(""), Is.False);
 
     // Clone preserves fields independently
+    Assert.That(settings.SupplyAllItems, Is.True);
+    settings.SupplyAllItems = false;
     var cloned = settings.Clone();
+    Assert.That(cloned.SupplyAllItems, Is.False);
     Assert.That(cloned.PresetId, Is.EqualTo("iron-run"));
     Assert.That(cloned.IsPresetForked, Is.True);
     Assert.That(cloned.ItemRules.Count, Is.EqualTo(1));

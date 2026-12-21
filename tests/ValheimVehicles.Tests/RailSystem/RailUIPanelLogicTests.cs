@@ -536,6 +536,96 @@ public class RailUIPanelLogicTests
   }
 
   [Test]
+  public void FormatVehicleDestinationStatus_IncludesDestinationStationForActiveAndBlockedStates()
+  {
+    var graph = new RailNetworkGraph();
+    graph.AddOrUpdateStation(new VehicleStationData("st-a", "Alpha Dock", Vector3.zero, 0f), out _);
+    graph.AddOrUpdateStation(new VehicleStationData("st-b", "Beta Dock", new Vector3(100f, 0f, 0f), 0f), out _);
+    graph.AddOrUpdateLine("line-ab", "st-a", "st-b", new[] { Vector3.zero, new Vector3(100f, 0f, 0f) }, out _, out _);
+
+    Assert.That(RailUIPanelLogic.FormatVehicleDestinationStatus(null, "st-a", graph), Is.EqualTo("Unknown"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleDestinationStatus(
+        new RailCarState { Status = RailCarStatus.Moving, ItineraryStationIds = new List<string> { "st-a", "st-b" } },
+        "st-a",
+        graph),
+      Is.EqualTo("Moving To (Beta Dock)"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleDestinationStatus(
+        new RailCarState { Status = RailCarStatus.EnteringDock, ItineraryStationIds = new List<string> { "st-a", "st-b" } },
+        "st-a",
+        graph),
+      Is.EqualTo("Entering Dock (Beta Dock)"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleDestinationStatus(
+        new RailCarState { Status = RailCarStatus.ExitingDock, ItineraryStationIds = new List<string> { "st-a", "st-b" } },
+        "st-a",
+        graph),
+      Is.EqualTo("Exiting Dock (Beta Dock)"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleDestinationStatus(
+        new RailCarState { Status = RailCarStatus.Stopped, ItineraryStationIds = new List<string> { "st-a", "st-b" } },
+        "st-a",
+        graph),
+      Is.EqualTo("Stopped (Beta Dock)"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleDestinationStatus(
+        new RailCarState { Status = RailCarStatus.OutOfFuel, ActiveLineId = "line-ab", CurrentStationId = "st-a" },
+        "st-a",
+        graph),
+      Is.EqualTo("Out of Fuel (Beta Dock)"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleDestinationStatus(
+        new RailCarState { Status = RailCarStatus.WaitingForPower, CurrentStationId = "st-a" },
+        "st-a",
+        graph),
+      Is.EqualTo("Waiting Power"));
+  }
+
+  [Test]
+  public void FormatVehicleScheduleSummary_And_TableStatus_RenderTwoLines()
+  {
+    var graph = new RailNetworkGraph();
+    graph.AddOrUpdateStation(new VehicleStationData("st-a", "Alpha Dock", Vector3.zero, 0f), out _);
+    graph.AddOrUpdateStation(new VehicleStationData("st-b", "Base", new Vector3(100f, 0f, 0f), 0f), out _);
+
+    Assert.That(RailUIPanelLogic.FormatVehicleScheduleSummary(null), Is.EqualTo("Sched: Off"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleScheduleSummary(new RailCarState { Schedule = new RailPlatformSchedule { Enabled = false } }),
+      Is.EqualTo("Sched: Off"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleScheduleSummary(new RailCarState
+      {
+        Schedule = new RailPlatformSchedule { Enabled = true, ManualOverridePaused = true }
+      }),
+      Is.EqualTo("Sched: Paused"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleScheduleSummary(new RailCarState
+      {
+        Schedule = new RailPlatformSchedule { Enabled = true }
+      }),
+      Is.EqualTo("Sched: No Stops"));
+
+    var activeScheduledCar = new RailCarState
+    {
+      Status = RailCarStatus.Moving,
+      ItineraryStationIds = new List<string> { "st-a", "st-b" },
+      Schedule = new RailPlatformSchedule
+      {
+        Enabled = true,
+        Stops = new List<RailScheduleStop> { new() { StationId = "st-b" } }
+      }
+    };
+
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleTableStatus(activeScheduledCar, "st-a", graph),
+      Is.EqualTo("Moving To (Base)\nSched: Active"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleTableStatus(activeScheduledCar, "st-a", graph, richText: true),
+      Is.EqualTo("Moving To (Base)\n<color=#8CE08C>Sched: Active</color>"));
+  }
+
+  [Test]
   public void CanConnectVehicleToStation_ValidatesRangeAndState()
   {
     var station = new VehicleStationData("st-a", "Alpha", Vector3.zero, 0f);
@@ -945,5 +1035,125 @@ public class RailUIPanelLogicTests
     tracker.Clear();
     tracker.RecordBroadcast(null);
     Assert.That(tracker.HasSignificantChange(new[] { car }), Is.True);
+  }
+
+  [Test]
+  public void BuildStationSendDestinationOptions_WhenStoppedMidLine_IncludesReturnToDepartureStationWithDistanceAndEta()
+  {
+    var sim = new RailNetworkSimulationCore();
+    Assert.That(sim.Graph.AddOrUpdateStation(new VehicleStationData("A", "Skywatch", Vector3.zero, 0f), out _), Is.True);
+    Assert.That(sim.Graph.AddOrUpdateStation(new VehicleStationData("B", "Station 2", new Vector3(100f, 0f, 0f), 0f), out _), Is.True);
+    Assert.That(sim.Graph.AddOrUpdateStation(new VehicleStationData("C", "Station 1", new Vector3(200f, 0f, 0f), 0f), out _), Is.True);
+    Assert.That(sim.Graph.AddOrUpdateLine("L_AB", "A", "B", new List<Vector3> { new(33f, 0f, 0f), new(66f, 0f, 0f) }, out _, out _), Is.True);
+    Assert.That(sim.Graph.AddOrUpdateLine("L_BC", "B", "C", new List<Vector3> { new(133f, 0f, 0f), new(166f, 0f, 0f) }, out _, out _), Is.True);
+
+    var car = new RailCarState { CarId = "car1", Name = "Singing Lox-Pie", CurrentStationId = "A", Status = RailCarStatus.Docked };
+    sim.RegisterOrUpdateCar(car);
+
+    var fuel = new RailFuelConfig { RequireFuel = false };
+    var t0 = 1_000_000_000L;
+
+    // Docked at A: A is excluded from station send options
+    var dockedOptions = RailUIPanelLogic.BuildStationSendDestinationOptions(sim, car, t0, 10f, 2f);
+    Assert.That(dockedOptions.Select(o => o.StationId), Is.EquivalentTo(new[] { "B", "C" }));
+    Assert.That(dockedOptions.All(o => o.CanDispatch && !o.IsReturnMidLine), Is.True);
+
+    // Dispatch A -> C and stop mid-line on L_AB at 40m (after ExitingDock clearance + 2.8s at 10 m/s)
+    Assert.That(sim.DispatchCarToStation("car1", "C", t0, false, 10f, 2f, in fuel, out _, out var dispatchErr), Is.True, dispatchErr);
+    var tStop = t0 + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 2.8f).Ticks;
+    Assert.That(sim.StopCar("car1", tStop), Is.True);
+
+    var stoppedOptions = RailUIPanelLogic.BuildStationSendDestinationOptions(sim, car, tStop, 10f, 2f);
+    var returnOpt = stoppedOptions.Single(o => o.StationId == "A");
+    Assert.That(returnOpt.IsReturnMidLine, Is.True);
+    Assert.That(returnOpt.CanDispatch, Is.True);
+    Assert.That(returnOpt.DistanceMeters, Is.EqualTo(40f).Within(1f));
+    Assert.That(returnOpt.EstimatedSeconds, Is.EqualTo(4f).Within(0.2f));
+
+    var forwardOpt = stoppedOptions.Single(o => o.StationId == "B");
+    Assert.That(forwardOpt.IsReturnMidLine, Is.False);
+    Assert.That(forwardOpt.DistanceMeters, Is.EqualTo(60f).Within(1f));
+    Assert.That(forwardOpt.EstimatedSeconds, Is.EqualTo(6f).Within(0.2f));
+
+    // One-way line without loop cannot reverse back to departure station
+    var oneWaySim = new RailNetworkSimulationCore();
+    oneWaySim.Graph.AddOrUpdateStation(new VehicleStationData("A", "Skywatch", Vector3.zero, 0f), out _);
+    oneWaySim.Graph.AddOrUpdateStation(new VehicleStationData("B", "Station 2", new Vector3(100f, 0f, 0f), 0f), out _);
+    oneWaySim.Graph.AddOrUpdateLine("L_ONE", "A", "B", new List<Vector3> { new(33f, 0f, 0f), new(66f, 0f, 0f) }, out _, out _, directionMode: RailLineDirectionMode.OneWay);
+    var oneWayCar = new RailCarState { CarId = "ow1", CurrentStationId = "A", Status = RailCarStatus.Docked };
+    oneWaySim.RegisterOrUpdateCar(oneWayCar);
+    Assert.That(oneWaySim.DispatchCarToStation("ow1", "B", t0, false, 10f, 2f, in fuel, out _, out _), Is.True);
+    Assert.That(oneWaySim.StopCar("ow1", tStop), Is.True);
+
+    var oneWayOptions = RailUIPanelLogic.BuildStationSendDestinationOptions(oneWaySim, oneWayCar, tStop, 10f, 2f);
+    Assert.That(oneWayOptions.Select(o => o.StationId), Is.EquivalentTo(new[] { "B" }));
+
+    // Null guards
+    Assert.That(RailUIPanelLogic.BuildStationSendDestinationOptions(null, car, tStop, 10f, 2f), Is.Empty);
+    Assert.That(RailUIPanelLogic.BuildStationSendDestinationOptions(sim, null, tStop, 10f, 2f), Is.Empty);
+  }
+
+  [Test]
+  public void BuildSendMapPickerAllowedStationIds_AllowsPickingCurrentStationWhenVehicleCanReturnToIt()
+  {
+    var returnOption = new RailVehicleDestinationOption("A", "Skywatch", false, true, true, 1, 40f, 4f, "Skywatch (Return)");
+    var otherOption = new RailVehicleDestinationOption("B", "Station 2", false, false, true, 1, 60f, 6f, "Station 2");
+    var dockedOption = new RailVehicleDestinationOption("A", "Skywatch", true, false, false, 0, 0f, 0f, "Skywatch (Current)");
+    var emptyIdOption = new RailVehicleDestinationOption("", "Bad", false, false, true, 1, 10f, 1f, "Bad");
+
+    // Mid-line stopped vehicle: current station A is dispatchable, so map picker allows clicking A
+    var midLineAllowed = RailUIPanelLogic.BuildSendMapPickerAllowedStationIds(
+      new[] { returnOption, otherOption, emptyIdOption }, "A", out var allowSourceMidLine);
+    Assert.That(allowSourceMidLine, Is.True);
+    Assert.That(midLineAllowed, Is.EquivalentTo(new[] { "A", "B" }));
+    Assert.That(
+      RailUIPanelLogic.CanClickInteractiveMapStation(true, isSource: true, allowSourceMidLine, "A", midLineAllowed),
+      Is.True);
+    Assert.That(
+      RailUIPanelLogic.CanClickInteractiveMapStation(true, isSource: false, allowSourceMidLine, "DISCONNECTED", midLineAllowed),
+      Is.False);
+
+    // Docked vehicle at A: A is NOT dispatchable, so map picker blocks clicking A
+    var dockedAllowed = RailUIPanelLogic.BuildSendMapPickerAllowedStationIds(
+      new[] { dockedOption, otherOption }, "A", out var allowSourceDocked);
+    Assert.That(allowSourceDocked, Is.False);
+    Assert.That(dockedAllowed, Is.EquivalentTo(new[] { "B" }));
+    Assert.That(
+      RailUIPanelLogic.CanClickInteractiveMapStation(true, isSource: true, allowSourceDocked, "A", dockedAllowed),
+      Is.False);
+
+    // Null / empty guards
+    var emptyAllowed = RailUIPanelLogic.BuildSendMapPickerAllowedStationIds(null, "A", out var allowNull);
+    Assert.That(emptyAllowed, Is.Empty);
+    Assert.That(allowNull, Is.False);
+  }
+
+  [Test]
+  public void BuildReachableSendDestinations_IncludesCurrentStationWhenVehicleIsStoppedMidLine()
+  {
+    var graph = new RailNetworkGraph();
+    graph.AddOrUpdateStation(new VehicleStationData("A", "Skywatch", Vector3.zero, 0f), out _);
+    graph.AddOrUpdateStation(new VehicleStationData("B", "Station 2", new Vector3(100f, 0f, 0f), 0f), out _);
+    graph.AddOrUpdateLine("L1", "A", "B", new List<Vector3> { new(33f, 0f, 0f), new(66f, 0f, 0f) }, out _, out _);
+
+    var stoppedCar = new RailCarState { CarId = "c1", CurrentStationId = "A", Status = RailCarStatus.Stopped };
+    var destinations = RailUIPanelLogic.BuildReachableSendDestinations(graph, stoppedCar, "A", new Vector3(40f, 0f, 0f));
+    Assert.That(destinations.Select(d => d.Id), Is.EquivalentTo(new[] { "A", "B" }));
+  }
+
+  [Test]
+  public void FormatStationPowerOverview_HandlesConnectedDisconnectedAndEdgeValues()
+  {
+    var connected = RailUIPanelLogic.FormatStationPowerOverview("net_1", 800f, 1000f, 2, 1250f, 2000f);
+    Assert.That(connected, Does.Contain("Dedicated Station Power (net_1): 800/1000 Eitr"));
+    Assert.That(connected, Does.Contain("Rail Network Storage (2 net(s)): 1250/2000 Eitr"));
+
+    var noCap = RailUIPanelLogic.FormatStationPowerOverview("net_1", 320f, 0f, 1, 320f, 0f);
+    Assert.That(noCap, Does.Contain("Dedicated Station Power (net_1): 320 Eitr"));
+    Assert.That(noCap, Does.Contain("Rail Network Storage (1 net(s)): 320 Eitr"));
+
+    var disconnected = RailUIPanelLogic.FormatStationPowerOverview(null, float.NaN, -5f, 0, float.PositiveInfinity, 0f);
+    Assert.That(disconnected, Does.Contain("Dedicated Station Power: Not Connected (0 Eitr)"));
+    Assert.That(disconnected, Does.Contain("Rail Network Storage: Not Connected (0 Eitr)"));
   }
 }

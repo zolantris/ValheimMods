@@ -85,6 +85,12 @@ public sealed class VehicleUIPanel : MonoBehaviour
   private string? _renamingSnapshotPath;
   private string? _colliderAuditSummary;
   private readonly Dictionary<string, byte[]> _pendingImageBytes;
+  private List<WorldVehicleEntry> _worldVehicles;
+  private bool _worldVehiclesLoaded;
+  private bool _isLoadingWorldVehicles;
+  private Transform? _worldVehiclesListContainer;
+  private Text? _worldVehiclesHeaderText;
+  private Text? _worldVehiclesSortArrowText;
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour constructor; panel state and math are covered by VehicleGuiState and PanelResizeMath.")]
   public VehicleUIPanel()
@@ -100,6 +106,8 @@ public sealed class VehicleUIPanel : MonoBehaviour
     _publicLoadError = string.Empty;
     _remoteSources = new RemotePackSourceRegistry();
     _pendingImageBytes = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+    _worldVehicles = new List<WorldVehicleEntry>();
+    VehicleDeletionRPC.OnWorldVehiclesReceived += HandleWorldVehiclesReceived;
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel theme color.")]
@@ -120,6 +128,12 @@ public sealed class VehicleUIPanel : MonoBehaviour
     if (_panelRoot == null) return;
 
     _colliderAuditSummary = null;
+    _worldVehiclesLoaded = false;
+    _isLoadingWorldVehicles = false;
+    _worldVehicles.Clear();
+    _worldVehiclesListContainer = null;
+    _worldVehiclesHeaderText = null;
+    _worldVehiclesSortArrowText = null;
     State.Open(targetTab, vehicleNetId);
     _openedRealtime = Time.unscaledTime;
 
@@ -140,6 +154,12 @@ public sealed class VehicleUIPanel : MonoBehaviour
   public void ClosePanel()
   {
     _colliderAuditSummary = null;
+    _worldVehiclesLoaded = false;
+    _isLoadingWorldVehicles = false;
+    _worldVehicles.Clear();
+    _worldVehiclesListContainer = null;
+    _worldVehiclesHeaderText = null;
+    _worldVehiclesSortArrowText = null;
     State.Close();
     if (_panelRoot != null)
     {
@@ -226,6 +246,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void OnDestroy()
   {
+    VehicleDeletionRPC.OnWorldVehiclesReceived -= HandleWorldVehiclesReceived;
     SetInputBlockState(false);
 
     if (_canvasRoot != null)
@@ -1606,7 +1627,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
       RunVehicleColliderAudit(false);
     }, true);
 
-    CreateButton(leftCol, "Auto-Ignore Collider Conflicts", 280f, () =>
+    CreateButton(leftCol, ModTranslations.GuiAutoIgnoreColliderConflicts, 280f, () =>
     {
       RunVehicleColliderAudit(true);
     }, true);
@@ -1616,27 +1637,27 @@ public sealed class VehicleUIPanel : MonoBehaviour
       CreateWrappedText(leftCol, _colliderAuditSummary!, 14, new Color(0.95f, 0.88f, 0.65f, 1f));
     }
 
-    CreateAdminActionRow(leftCol, "Flip Ship", adminBadge, () =>
+    CreateAdminActionRow(leftCol, ModTranslations.GuiFlipShip, adminBadge, () =>
     {
       var helper = VehicleDebugHelpers.GetOnboardVehicleDebugHelper();
       if (helper == null)
       {
-        State.SetErrorStatus("Must be onboard a vehicle to flip it.");
+        State.SetErrorStatus(ModTranslations.GuiFlipShipNotOnboardError);
       }
       else
       {
         helper.FlipShip();
-        State.SetSavedStatus("flipped ship");
+        State.SetSavedStatus(ModTranslations.GuiFlipShipSuccess);
       }
       RefreshStatusBar();
     });
 
-    CreateText(rightCol, "Destructive Actions", 20, AdminRedColor);
+    CreateText(rightCol, ModTranslations.GuiDestructiveActions, 20, AdminRedColor);
     CreateWrappedText(rightCol, VehicleSailRemovalService.SailDeletionCubeWarning, 15, AdminRedColor);
 
     var confirmSails = State.PendingConfirmationAction == "delete_sails";
     CreateDestructiveConfirmRow(rightCol,
-      confirmSails ? "Confirm: Delete All Sails?" : "Delete All Sails on Vehicle",
+      confirmSails ? ModTranslations.GuiConfirmDeleteAllSails : ModTranslations.GuiDeleteAllSails,
       confirmSails,
       adminBadge,
       () =>
@@ -1652,7 +1673,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
         var resolution = ResolveTargetVehicle();
         if (!resolution.Success || resolution.Target == null || resolution.Target.PiecesController == null)
         {
-          State.SetErrorStatus(resolution.Success ? "Target vehicle has no PiecesController." : resolution.ErrorMessage);
+          State.SetErrorStatus(resolution.Success ? ModTranslations.GuiTargetNoPiecesControllerError : resolution.ErrorMessage);
           RebuildContent();
           return;
         }
@@ -1665,7 +1686,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
 
     var confirmVehicle = State.PendingConfirmationAction == "delete_vehicle";
     CreateDestructiveConfirmRow(rightCol,
-      confirmVehicle ? "Confirm: Delete Vehicle?" : "Delete Vehicle",
+      confirmVehicle ? ModTranslations.GuiConfirmDeleteVehicle : ModTranslations.GuiDeleteVehicle,
       confirmVehicle,
       adminBadge,
       () =>
@@ -1682,14 +1703,256 @@ public sealed class VehicleUIPanel : MonoBehaviour
         var target = resolution.Success ? resolution.Target : null;
         if (VehicleCommands.DestroyVehicle(target))
         {
-          State.SetSavedStatus("deleted vehicle");
+          State.SetSavedStatus(ModTranslations.GuiDeleteVehicleSuccess);
         }
         else
         {
-          State.SetErrorStatus(resolution.Success ? "Unable to delete target vehicle." : resolution.ErrorMessage);
+          State.SetErrorStatus(resolution.Success ? ModTranslations.GuiDeleteVehicleError : resolution.ErrorMessage);
         }
         RebuildContent();
       });
+
+    RenderWorldVehiclesDebugSection(_contentRoot, adminBadge);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; world vehicle filtering, sorting, and prefab aggregation are tested in WorldVehicleDebugCore.")]
+  private void HandleWorldVehiclesReceived(List<WorldVehicleEntry> entries)
+  {
+    _worldVehicles = entries ?? new List<WorldVehicleEntry>();
+    _isLoadingWorldVehicles = false;
+    _worldVehiclesLoaded = true;
+    if (State.IsOpen && State.ActiveTab == VehicleGuiTab.Debugger)
+    {
+      _needsRebuildFromAsync = true;
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; world vehicle filtering, sorting, and prefab aggregation are tested in WorldVehicleDebugCore.")]
+  private void RequestWorldVehiclesRefresh()
+  {
+    _isLoadingWorldVehicles = true;
+    var refPos = Player.m_localPlayer != null ? Player.m_localPlayer.transform.position : Vector3.zero;
+    if (!VehicleDeletionRPC.RequestWorldVehicles(refPos))
+    {
+      _isLoadingWorldVehicles = false;
+      State.SetErrorStatus(ModTranslations.GuiWorldVehiclesQueryError);
+      RefreshStatusBar();
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; world vehicle filtering, sorting, and prefab aggregation are tested in WorldVehicleDebugCore.")]
+  private void RenderWorldVehiclesDebugSection(Transform parent, AdminGateBadge adminBadge)
+  {
+    var worldCard = CreateColumnCard(parent, "WorldVehiclesCard");
+    var headerRow = VehicleGuiListComponent.CreateHorizontalRow(worldCard, 44f);
+    _worldVehiclesHeaderText = CreateText(headerRow, string.Format(ModTranslations.GuiWorldVehiclesHeader, _worldVehicles.Count), 20, Color.white);
+    VehicleGuiListComponent.AddActionSpacer(headerRow);
+
+    if (!adminBadge.IsAdmin)
+    {
+      var badgeTxt = CreateText(headerRow, adminBadge.BadgeText, 16, AdminRedColor);
+      var badgeLe = badgeTxt.gameObject.AddComponent<LayoutElement>();
+      badgeLe.minWidth = 110f;
+      badgeLe.preferredWidth = 120f;
+      badgeLe.flexibleWidth = 0f;
+    }
+
+    CreateButton(headerRow, ModTranslations.GuiRefresh, 130f, () =>
+    {
+      RequestWorldVehiclesRefresh();
+      RebuildWorldVehiclesListOnly();
+    }, true, centerText: true);
+
+    var searchInput = VehicleGuiListComponent.CreateListControls(
+      worldCard,
+      State.WorldVehiclesListState,
+      ModTranslations.GuiSortDistance,
+      ModTranslations.GuiSearchWorldVehicles,
+      RebuildWorldVehiclesListOnly);
+
+    var controlsRow = searchInput != null ? searchInput.transform.parent : null;
+    if (controlsRow != null)
+    {
+      var sortButton = controlsRow.GetComponentInChildren<Button>(true);
+      _worldVehiclesSortArrowText = sortButton != null ? sortButton.GetComponentInChildren<Text>(true) : null;
+    }
+
+    var listGo = new GameObject("WorldVehiclesListContainer", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+    listGo.transform.SetParent(worldCard, false);
+    var vl = listGo.GetComponent<VerticalLayoutGroup>();
+    vl.spacing = 8f;
+    vl.childControlWidth = true;
+    vl.childControlHeight = true;
+    vl.childForceExpandWidth = true;
+    vl.childForceExpandHeight = false;
+    _worldVehiclesListContainer = listGo.transform;
+
+    if (!_worldVehiclesLoaded && !_isLoadingWorldVehicles)
+    {
+      RequestWorldVehiclesRefresh();
+    }
+
+    RebuildWorldVehiclesListOnly();
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; world vehicle filtering, sorting, and prefab aggregation are tested in WorldVehicleDebugCore.")]
+  private void RebuildWorldVehiclesListOnly()
+  {
+    if (_worldVehiclesSortArrowText != null)
+    {
+      _worldVehiclesSortArrowText.text = GuiListFilterCore.GetSortDirectionArrow(State.WorldVehiclesListState.SortAscending);
+    }
+
+    if (_worldVehiclesListContainer == null) return;
+    ClearChildren(_worldVehiclesListContainer);
+
+    if (_isLoadingWorldVehicles && !_worldVehiclesLoaded)
+    {
+      CreateWrappedText(_worldVehiclesListContainer, ModTranslations.GuiLoadingWorldVehicles, 16, Color.gray);
+      return;
+    }
+
+    var filtered = WorldVehicleDebugCore.FilterAndSort(
+      _worldVehicles,
+      State.WorldVehiclesListState.SearchQuery,
+      State.WorldVehiclesListState.SortAscending);
+
+    if (_worldVehiclesHeaderText != null)
+    {
+      _worldVehiclesHeaderText.text = string.Format(ModTranslations.GuiWorldVehiclesHeaderFiltered, filtered.Count, _worldVehicles.Count);
+    }
+
+    if (filtered.Count == 0)
+    {
+      CreateWrappedText(_worldVehiclesListContainer, ModTranslations.GuiNoWorldVehiclesFound, 16, Color.gray);
+      return;
+    }
+
+    var adminBadge = VehicleAdminGate.Evaluate(_adminProvider);
+
+    for (var i = 0; i < filtered.Count; i++)
+    {
+      var entry = filtered[i];
+      var itemCard = CreateColumnCard(_worldVehiclesListContainer, $"WorldVehicle_{entry.VehicleKey}");
+      var row = VehicleGuiListComponent.CreateHorizontalRow(itemCard, 44f);
+      var isExpanded = State.IsWorldVehicleExpanded(entry.VehicleKey);
+
+      CreateButton(row, isExpanded ? "[-]" : "[+]", 48f, () =>
+      {
+        State.ToggleWorldVehicleExpanded(entry.VehicleKey);
+        RebuildWorldVehiclesListOnly();
+      }, true, centerText: true);
+
+      var summary = string.Format(
+        ModTranslations.GuiWorldVehicleSummaryFormat,
+        entry.VehicleName,
+        entry.VehicleType,
+        entry.Distance,
+        entry.RegisteredPrefabCount,
+        entry.PersistentId,
+        entry.Position.x,
+        entry.Position.y,
+        entry.Position.z);
+      var summaryTxt = CreateText(row, summary, 15, Color.white);
+      var summaryLe = summaryTxt.gameObject.AddComponent<LayoutElement>();
+      summaryLe.flexibleWidth = 1f;
+      summaryLe.minWidth = 240f;
+
+      VehicleGuiListComponent.AddActionSpacer(row);
+
+      var itemsActionId = $"delete_world_items_{entry.VehicleKey}";
+      var confirmItems = State.PendingConfirmationAction == itemsActionId;
+      var itemsBtn = CreateButton(
+        row,
+        confirmItems ? ModTranslations.GuiConfirmDeleteItems : ModTranslations.GuiDeleteItems,
+        confirmItems ? 210f : 140f,
+        () =>
+        {
+          if (!confirmItems)
+          {
+            State.RequestConfirmation(itemsActionId);
+            RebuildWorldVehiclesListOnly();
+            return;
+          }
+
+          State.ClearConfirmation();
+          if (VehicleDeletionRPC.RequestDeleteVehicleByZdoId(entry.VehicleKey, deleteWholeVehicle: false))
+          {
+            State.SetSavedStatus(string.Format(ModTranslations.GuiDeleteItemsSuccess, entry.RegisteredPrefabCount, entry.VehicleName));
+            RequestWorldVehiclesRefresh();
+          }
+          else
+          {
+            State.SetErrorStatus(string.Format(ModTranslations.GuiDeleteItemsError, entry.VehicleName));
+          }
+
+          RefreshStatusBar();
+          RebuildWorldVehiclesListOnly();
+        },
+        adminBadge.IsInteractable,
+        centerText: true);
+
+      if (confirmItems && adminBadge.IsInteractable)
+      {
+        var img = itemsBtn.GetComponent<Image>();
+        if (img != null) img.color = new Color(0.55f, 0.16f, 0.16f, 1f);
+      }
+
+      var vehicleActionId = $"delete_world_vehicle_{entry.VehicleKey}";
+      var confirmVehicle = State.PendingConfirmationAction == vehicleActionId;
+      var vehicleBtn = CreateButton(
+        row,
+        confirmVehicle ? ModTranslations.GuiConfirmDeleteVehicle : ModTranslations.GuiDeleteVehicle,
+        confirmVehicle ? 225f : 155f,
+        () =>
+        {
+          if (!confirmVehicle)
+          {
+            State.RequestConfirmation(vehicleActionId);
+            RebuildWorldVehiclesListOnly();
+            return;
+          }
+
+          State.ClearConfirmation();
+          if (VehicleDeletionRPC.RequestDeleteVehicleByZdoId(entry.VehicleKey, deleteWholeVehicle: true))
+          {
+            State.SetSavedStatus(string.Format(ModTranslations.GuiDeleteVehicleNamedSuccess, entry.VehicleName));
+            _worldVehicles.RemoveAll(v => v.VehicleKey == entry.VehicleKey);
+            RequestWorldVehiclesRefresh();
+          }
+          else
+          {
+            State.SetErrorStatus(string.Format(ModTranslations.GuiDeleteVehicleNamedError, entry.VehicleName));
+          }
+
+          RefreshStatusBar();
+          RebuildWorldVehiclesListOnly();
+        },
+        adminBadge.IsInteractable,
+        centerText: true);
+
+      if (confirmVehicle && adminBadge.IsInteractable)
+      {
+        var img = vehicleBtn.GetComponent<Image>();
+        if (img != null) img.color = new Color(0.55f, 0.16f, 0.16f, 1f);
+      }
+
+      if (isExpanded)
+      {
+        if (entry.PrefabBreakdown.Count == 0)
+        {
+          CreateWrappedText(itemCard, ModTranslations.GuiWorldVehicleNoPrefabs, 14, Color.gray);
+        }
+        else
+        {
+          for (var p = 0; p < entry.PrefabBreakdown.Count; p++)
+          {
+            var prefab = entry.PrefabBreakdown[p];
+            CreateText(itemCard, $"    • {prefab.PrefabName} x{prefab.Count}", 14, new Color(0.88f, 0.90f, 0.94f, 1f));
+          }
+        }
+      }
+    }
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]

@@ -4,10 +4,12 @@ using System.IO;
 using System.Reflection;
 using BepInEx.Configuration;
 using NUnit.Framework;
+using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Integrations;
 using ValheimVehicles.Integrations.PowerSystem;
 using ValheimVehicles.SharedScripts;
+using ValheimVehicles.SharedScripts.Logistics;
 using ValheimVehicles.SharedScripts.PowerSystem;
 using ValheimVehicles.SharedScripts.PowerSystem.Compute;
 
@@ -44,11 +46,52 @@ public class PowerSystemConfigTests
     Assert.That(PowerSystemConfig.LandVehicle_InternalChargeRatePerSecond.Value, Is.EqualTo(5f));
     Assert.That(PowerSystemConfig.PowerConsumer_MaxTransferRatePerSecond.Value, Is.EqualTo(5f));
 
-    var landCfg = PowerSystemConfig.GetLandVehiclePowerConfig();
-    Assert.That(landCfg.InternalEitrCapacity, Is.EqualTo(50f));
-    Assert.That(landCfg.InternalChargeRatePerSecond, Is.EqualTo(5f));
-    Assert.That(landCfg.RequirePower, Is.True);
-  }
+      var landCfg = PowerSystemConfig.GetLandVehiclePowerConfig();
+      Assert.That(landCfg.InternalEitrCapacity, Is.EqualTo(50f));
+      Assert.That(landCfg.InternalChargeRatePerSecond, Is.EqualTo(5f));
+      Assert.That(landCfg.RequirePower, Is.True);
+    }
+
+    [Test]
+    public void OnBindConfig_DefaultsPowerTransferBeamColorsToMatchChargePlate_AndAppliesOverrides()
+    {
+      Assert.That(PowerSystemConfig.PowerTransferBeam_Enabled.Value, Is.True);
+      Assert.That(PowerSystemConfig.PowerTransferBeam_ChargeColor.Value,
+        Is.EqualTo(EitrTransferBeamConfig.DefaultPowerTransferColor));
+      Assert.That(PowerSystemConfig.PowerTransferBeam_DrainColor.Value,
+        Is.EqualTo(PowerSystemConfig.PowerTransferBeam_ChargeColor.Value));
+      Assert.That(PowerSystemConfig.PowerTransferBeam_WidthScale.Value, Is.EqualTo(1.0f));
+      Assert.That(PowerSystemConfig.PowerTransferBeam_Opacity.Value, Is.EqualTo(1.0f));
+
+      var defaultCharge = PowerTransferVisualPool.BuildConfiguredPreset(isChargingVehicle: true);
+      var defaultDrain = PowerTransferVisualPool.BuildConfiguredPreset(isChargingVehicle: false);
+      Assert.That(defaultDrain.Color, Is.EqualTo(defaultCharge.Color));
+
+      var customChargeColor = new Color(0.1f, 0.2f, 0.9f, 0.8f);
+      var customDrainColor = new Color(0.9f, 0.3f, 0.1f, 0.75f);
+      try
+      {
+        PowerSystemConfig.PowerTransferBeam_ChargeColor.Value = customChargeColor;
+        PowerSystemConfig.PowerTransferBeam_DrainColor.Value = customDrainColor;
+        PowerSystemConfig.PowerTransferBeam_WidthScale.Value = 1.5f;
+        PowerSystemConfig.PowerTransferBeam_Opacity.Value = 0.5f;
+
+        var customCharge = PowerTransferVisualPool.BuildConfiguredPreset(isChargingVehicle: true);
+        var customDrain = PowerTransferVisualPool.BuildConfiguredPreset(isChargingVehicle: false);
+
+        Assert.That(customCharge.Color, Is.EqualTo(customChargeColor));
+        Assert.That(customDrain.Color, Is.EqualTo(customDrainColor));
+        Assert.That(customCharge.StartWidth, Is.EqualTo(EitrTransferBeamConfig.CreatePowerChargePreset().StartWidth * 1.5f).Within(0.001f));
+        Assert.That(customDrain.CoreOpacity, Is.EqualTo(EitrTransferBeamConfig.CreatePowerDrainPreset().CoreOpacity * 0.5f).Within(0.001f));
+      }
+      finally
+      {
+        PowerSystemConfig.PowerTransferBeam_ChargeColor.Value = EitrTransferBeamConfig.DefaultPowerTransferColor;
+        PowerSystemConfig.PowerTransferBeam_DrainColor.Value = EitrTransferBeamConfig.DefaultPowerTransferColor;
+        PowerSystemConfig.PowerTransferBeam_WidthScale.Value = 1.0f;
+        PowerSystemConfig.PowerTransferBeam_Opacity.Value = 1.0f;
+      }
+    }
 
   [Test]
   public void UpdateHelpers_PropagateTransferRateAndConfigSettings()

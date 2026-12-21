@@ -152,6 +152,24 @@ public static class HarnessCore
     return beltActive && tetheredPlayerId > 0 && tetheredPlayerId == requestingPlayerId;
   }
 
+  public const float StaleOccupantGraceSeconds = 3f;
+
+  /// <summary>
+  /// An occupant is stale when the harness claims a player but that player has been
+  /// absent (teleported, disconnected, unloaded) longer than the grace period.
+  /// </summary>
+  public static bool IsOccupantStale(
+    bool beltActive,
+    long occupantPlayerId,
+    bool occupantPresent,
+    float missingSeconds,
+    float graceSeconds = StaleOccupantGraceSeconds)
+  {
+    if (!beltActive || occupantPlayerId <= 0 || occupantPresent) return false;
+    if (float.IsNaN(missingSeconds)) return false;
+    return missingSeconds >= Math.Max(0f, graceSeconds);
+  }
+
   public static bool CanAttachPlayerToHarness(
     bool playerAlreadyAttachedToOtherHarness,
     bool harnessOccupiedByOtherPlayer)

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using DynamicLocations.Config;
 using DynamicLocations.Constants;
 using JetBrains.Annotations;
@@ -24,32 +25,111 @@ namespace DynamicLocations.Controllers;
 public class PlayerSpawnController : MonoBehaviour
 {
   // mostly for debugging, this should not be kept other it will retain the logout point even when it's possible the point could be inaccurate.
-  internal bool CanUpdateLogoutPoint = true;
-  internal bool CanRemoveLogoutAfterSync = true;
-  internal bool IsTeleportingToDynamicLocation = false;
-  private bool IsRunningFindDynamicZdo = false;
+  internal bool CanUpdateLogoutPoint;
+  internal bool CanRemoveLogoutAfterSync;
+  internal bool IsTeleportingToDynamicLocation;
+  private bool IsRunningFindDynamicZdo;
 
   public static Dictionary<long, PlayerSpawnController> Instances = new();
 
   public static PlayerSpawnController? Instance;
 
   // internal Stopwatch UpdateLocationTimer = new();
+  [ExcludeFromCodeCoverage(Justification = "Reads Valheim Player.m_localPlayer singleton.")]
   private static Player? player => Player.m_localPlayer;
   public static Coroutine? MoveToLogoutRoutine;
   public static Coroutine? MoveToSpawnRoutine;
 
+  public sealed class UnityPlayerSpawnHost : IPlayerSpawnHost
+  {
+   
+    public bool HasPlayer => Player.m_localPlayer != null;
+   
+    public Vector3 PlayerPosition => Player.m_localPlayer != null ? Player.m_localPlayer.transform.position : Vector3.zero;
+   
+    public Quaternion PlayerRotation => Player.m_localPlayer != null ? Player.m_localPlayer.transform.rotation : Quaternion.identity;
+
+   
+    public void SetReferencePosition(Vector3 position)
+    {
+      if (ZNet.instance != null)
+      {
+        ZNet.instance.SetReferencePosition(position);
+      }
+    }
+
+   
+    public void UnparentPlayer()
+    {
+      if (Player.m_localPlayer != null && Player.m_localPlayer.transform.parent != null)
+      {
+        Player.m_localPlayer.transform.SetParent(null);
+      }
+    }
+
+   
+    public void SetPlayerPhysicsPosition(Vector3 position, Quaternion rotation)
+    {
+      var localPlayer = Player.m_localPlayer;
+      if (localPlayer == null) return;
+
+      if (localPlayer.m_body != null)
+      {
+        if (localPlayer.m_body.isKinematic)
+        {
+          localPlayer.m_body.isKinematic = false;
+        }
+
+        localPlayer.m_body.position = position;
+        localPlayer.m_body.linearVelocity = Vector3.zero;
+        localPlayer.m_body.angularVelocity = Vector3.zero;
+      }
+
+      localPlayer.transform.position = position;
+      localPlayer.transform.rotation = rotation;
+    }
+
+   
+    public void SetPlayerZdoPosition(Vector3 position)
+    {
+      var localPlayer = Player.m_localPlayer;
+      if (localPlayer == null || localPlayer.m_nview == null) return;
+      var playerZdo = localPlayer.m_nview.GetZDO();
+      playerZdo?.SetPosition(position);
+    }
+
+   
+    public void ClearPlayerTeleporting()
+    {
+      if (Player.m_localPlayer != null)
+      {
+        Player.m_localPlayer.m_teleporting = false;
+      }
+    }
+  }
+
+  private IPlayerSpawnHost? _spawnHost;
+
+  [ExcludeFromCodeCoverage(Justification = "Lazy Unity/Valheim host adapter accessor.")]
+  public IPlayerSpawnHost SpawnHost => _spawnHost ??= new UnityPlayerSpawnHost();
+
   internal static List<DebugSafeTimer> Timers = [];
 
+ 
   private void Awake()
   {
+    CanUpdateLogoutPoint = true;
+    CanRemoveLogoutAfterSync = true;
+    IsTeleportingToDynamicLocation = false;
+    IsRunningFindDynamicZdo = false;
+    MovePlayerToZdoComplete = false;
     Setup();
   }
 
-  private void Update()
-  {
-    DebugSafeTimer.UpdateTimersFromList(Timers);
-  }
+ 
+  private void Update() => DebugSafeTimer.UpdateTimersFromList(Timers);
 
+ 
   public void DEBUG_MoveTo(LocationVariation locationVariationType)
   {
     CanUpdateLogoutPoint = true;
@@ -68,6 +148,7 @@ public class PlayerSpawnController : MonoBehaviour
     }
   }
 
+ 
   internal void Reset()
   {
     IsRunningFindDynamicZdo = false;
@@ -80,9 +161,10 @@ public class PlayerSpawnController : MonoBehaviour
     ResetRoutine(ref MoveToSpawnRoutine);
   }
 
-  private bool MovePlayerToZdoComplete = false;
+  private bool MovePlayerToZdoComplete;
 
   // Events
+ 
   internal void OnMovePlayerToZdoComplete(bool success = false,
     string errorMessage = "OnMovePlayerToZdo exited but failed")
   {
@@ -93,10 +175,12 @@ public class PlayerSpawnController : MonoBehaviour
 
     if (!success)
     {
+      PlayerSpawnPositionCore.RecoverFromFailedTeleport(SpawnHost);
       Logger.LogError(errorMessage);
     }
   }
 
+ 
   internal static void ResetRoutine(ref Coroutine? routine)
   {
     if (routine == null) return;
@@ -104,18 +188,21 @@ public class PlayerSpawnController : MonoBehaviour
     routine = null;
   }
 
+ 
   private void OnDestroy()
   {
     Reset();
     Logger.LogDebug("Called onDestroy");
   }
 
+ 
   private void OnDisable()
   {
     Reset();
     StopAllCoroutines();
   }
 
+ 
   private void Setup()
   {
     Instance = this;
@@ -136,6 +223,7 @@ public class PlayerSpawnController : MonoBehaviour
   /// <param name="zdo"></param>
   /// <param name="locationVariationType"></param>
   /// <returns></returns>
+ 
   public bool PersistDynamicPoint(ZDO zdo,
     LocationVariation locationVariationType, out int id)
   {
@@ -162,11 +250,13 @@ public class PlayerSpawnController : MonoBehaviour
   }
 
   // required for setting a persistent bed. Without this value set it will persist the ID but the actual item will not be known so if the bed is deleted during session it would not match
+ 
   public void AddDynamicPoint(ZDO zdo, LocationVariation locationVariationType)
   {
     zdo.Set(ZdoVarKeys.DynamicLocationsPoint, 1);
   }
 
+ 
   public void RemoveDynamicPoint(ZDO? zdo,
     LocationVariation locationVariationType)
   {
@@ -190,6 +280,7 @@ public class PlayerSpawnController : MonoBehaviour
   /// <param name="zdo"></param>
   /// <param name="bed"></param>
   /// <returns>bool</returns>
+ 
   public bool SyncBedSpawnPoint(ZDO zdo, Bed bed)
   {
     // should sync the zdo just in case it doesn't match player
@@ -214,6 +305,7 @@ public class PlayerSpawnController : MonoBehaviour
   /// Must be called on logout, and should be fired optimistically to avoid desync if crashes happen.
   /// </summary>
   /// <returns>bool</returns>
+ 
   public bool SyncLogoutPoint(ZDO? zdo, bool shouldRemove = false)
   {
     if (ZNet.instance == null) return false;
@@ -263,10 +355,17 @@ public class PlayerSpawnController : MonoBehaviour
     return true;
   }
 
+ 
   [UsedImplicitly]
   public bool DynamicTeleport(Vector3 position, Quaternion rotation)
   {
     if (player == null) return false;
+
+    // Detach from any vehicle/parent before teleporting so unloading the source zone cannot destroy the player.
+    if (player.transform.parent != null)
+    {
+      player.transform.SetParent(null);
+    }
 
     player.m_teleportCooldown = 15;
     player.m_teleporting = false;
@@ -278,6 +377,7 @@ public class PlayerSpawnController : MonoBehaviour
         .DebugDisableDistancePortal.Value);
   }
 
+ 
   public void MovePlayerToLogoutPoint()
   {
     MoveToLogoutRoutine =
@@ -291,6 +391,32 @@ public class PlayerSpawnController : MonoBehaviour
   /// <param name="onComplete"></param>
   /// <param name="shouldAdjustReferencePoint"></param>
   /// <returns></returns>
+ 
+  internal static float GetRetentionDurationSeconds()
+  {
+    var timeoutMs = DynamicLocationsConfig.LocationControlsTimeoutInMs != null
+      ? DynamicLocationsConfig.LocationControlsTimeoutInMs.Value
+      : (int)(ReferencePositionRetentionCore.DefaultRetentionDurationSeconds * 1000f);
+    var timeoutSeconds = timeoutMs / 1000f;
+    return Mathf.Max(
+      ReferencePositionRetentionCore.DefaultRetentionDurationSeconds,
+      timeoutSeconds + 5f);
+  }
+
+  internal void SyncTargetReferenceAndRetention(
+    Vector3 originPosition,
+    ZDOID targetZdoId,
+    Vector3 targetPosition)
+  {
+    ReferencePositionRetentionCore.BeginRetention(
+      originPosition,
+      targetZdoId,
+      Time.time,
+      GetRetentionDurationSeconds());
+    SpawnHost.SetReferencePosition(targetPosition);
+    SpawnHost.SetPlayerZdoPosition(targetPosition);
+  }
+
   public IEnumerator FindDynamicZdo(
     LocationVariation locationVariationType, Action<ZDO?> onComplete,
     bool shouldAdjustReferencePoint = false)
@@ -307,12 +433,14 @@ public class PlayerSpawnController : MonoBehaviour
     if (shouldAdjustReferencePoint && ZNet.instance != null &&
         zdoOutput != null)
     {
-      ZNet.instance.SetReferencePosition(zdoOutput.GetPosition());
+      var originPosition = player != null ? player.transform.position : zdoOutput.GetPosition();
+      SyncTargetReferenceAndRetention(originPosition, zdoOutput.m_uid, zdoOutput.GetPosition());
     }
 
     IsRunningFindDynamicZdo = false;
   }
 
+ 
   private IEnumerator UpdateLocation(
     LocationVariation locationVariationType)
   {
@@ -323,13 +451,19 @@ public class PlayerSpawnController : MonoBehaviour
     var offset = LocationController.GetOffset(locationVariationType, player);
     ZDO? zdoOutput = null;
     yield return FindDynamicZdo(locationVariationType,
-      output => { zdoOutput = output; });
+      output => { zdoOutput = output; },
+      shouldAdjustReferencePoint: true);
 
     if (
       zdoOutput == null)
     {
+      Logger.LogInfo(
+        $"[DynamicLocations] UpdateLocation({locationVariationType}): zdoOutput is null, aborting.");
       yield break;
     }
+
+    Logger.LogInfo(
+      $"[DynamicLocations] UpdateLocation({locationVariationType}): moving player to ZDO {zdoOutput.m_uid} prefab={zdoOutput.GetPrefab()} pos={zdoOutput.GetPosition()} offset={offset}");
 
     switch (locationVariationType)
     {
@@ -356,7 +490,7 @@ public class PlayerSpawnController : MonoBehaviour
       case LocationVariation.Logout when player != null:
       {
         if (CanRemoveLogoutAfterSync &&
-            DynamicLocationsConfig.DEBUG_ShouldNotRemoveTargetKey.Value)
+            !DynamicLocationsConfig.DEBUG_ShouldNotRemoveTargetKey.Value)
         {
           LocationController.RemoveZdoTarget(
             LocationVariation.Logout,
@@ -376,6 +510,7 @@ public class PlayerSpawnController : MonoBehaviour
     yield return true;
   }
 
+ 
   public Coroutine MovePlayerToSpawnPoint()
   {
     ResetRoutine(ref MoveToSpawnRoutine);
@@ -386,6 +521,7 @@ public class PlayerSpawnController : MonoBehaviour
     return MoveToSpawnRoutine;
   }
 
+ 
   private void SyncPlayerPosition(Vector3 newPosition)
   {
     Logger.LogDebug("Running PlayerPosition Sync");
@@ -431,6 +567,7 @@ public class PlayerSpawnController : MonoBehaviour
   //   yield return output;
   // }
 
+ 
   public static bool HasExpiredTimer(Stopwatch timer, int timeInMs = 1000)
   {
     var time = timeInMs > 1000
@@ -442,6 +579,7 @@ public class PlayerSpawnController : MonoBehaviour
     return hasExpiredTimer;
   }
 
+ 
   public static bool HasExpiredTimer(DebugSafeTimer timer, int timeInMs = 1000)
   {
     var time = timeInMs > 1000
@@ -453,6 +591,7 @@ public class PlayerSpawnController : MonoBehaviour
     return hasExpiredTimer;
   }
 
+ 
   [UsedImplicitly]
   public bool CanFreezePlayer(bool val)
   {
@@ -469,6 +608,80 @@ public class PlayerSpawnController : MonoBehaviour
   /// <param name="freezePlayerOnTeleport"></param>
   /// <param name="shouldKeepPlayerFrozen"></param>
   /// <returns></returns>
+ 
+  internal static Action<Player, Vector3> SetTeleportTargetPosAction =
+    (p, pos) => p.m_teleportTargetPos = pos;
+
+  internal static Action<Player, Vector3, Quaternion> SetPlayerTransformAndBodyAction =
+    (p, pos, rot) =>
+    {
+      if (p.m_body != null)
+      {
+        p.m_body.position = pos;
+        p.m_body.linearVelocity = Vector3.zero;
+        p.m_body.angularVelocity = Vector3.zero;
+      }
+
+      p.transform.position = pos;
+      p.transform.rotation = rot;
+    };
+
+  public void ForceSyncPlayerToLiveTarget(
+    Vector3 originPosition,
+    ZDOID targetZdoId,
+    Vector3 liveTargetPosition,
+    Quaternion liveTargetRotation,
+    bool syncTransform = true)
+  {
+    if (!PlayerSpawnPositionCore.IsFinite(liveTargetPosition)) return;
+
+    SyncTargetReferenceAndRetention(originPosition, targetZdoId, liveTargetPosition);
+
+    var localPlayer = player;
+    if (localPlayer != null)
+    {
+      if (localPlayer.IsTeleporting())
+      {
+        SetTeleportTargetPosAction(localPlayer, liveTargetPosition);
+      }
+
+      if (syncTransform)
+      {
+        SetPlayerTransformAndBodyAction(localPlayer, liveTargetPosition, liveTargetRotation);
+      }
+    }
+
+    if (ZoneSystem.instance != null)
+    {
+      ZoneSystem.instance.PokeLocalZone(ZoneSystem.GetZone(liveTargetPosition));
+    }
+  }
+
+  private Vector3 ResolveLiveTargetPose(
+    ZDO liveZdo,
+    Vector3? offset,
+    out Quaternion liveRotation,
+    out ZNetView? netViewInstance)
+  {
+    netViewInstance = ZNetScene.instance != null ? ZNetScene.instance.FindInstance(liveZdo) : null;
+    if (netViewInstance != null)
+    {
+      liveRotation = netViewInstance.transform.rotation;
+      return PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
+        netViewInstance.transform.position,
+        liveRotation,
+        offset,
+        DynamicLocationsConfig.RespawnHeightOffset.Value);
+    }
+
+    liveRotation = liveZdo.GetRotation();
+    return PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
+      liveZdo.GetPosition(),
+      liveRotation,
+      offset,
+      DynamicLocationsConfig.RespawnHeightOffset.Value);
+  }
+
   public IEnumerator MovePlayerToZdo(ZDO? zdo, Vector3? offset,
     bool freezePlayerOnTeleport = false, bool shouldKeepPlayerFrozen = false)
   {
@@ -486,9 +699,24 @@ public class PlayerSpawnController : MonoBehaviour
       Logger.LogDebug("Running MovePlayerToZdo");
     }
 
-    var teleportHeightOffset = Vector3.up * DynamicLocationsConfig
-      .RespawnHeightOffset.Value;
-    var teleportPosition = zdo.GetPosition() + teleportHeightOffset;
+    var teleportPosition = PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
+      zdo.GetPosition(),
+      zdo.GetRotation(),
+      offset,
+      DynamicLocationsConfig.RespawnHeightOffset.Value);
+
+    var originPosition = player.transform.position;
+    if (hasKinematicPlayerFreeze && player.m_body != null)
+    {
+      player.m_body.isKinematic = true;
+    }
+
+    ForceSyncPlayerToLiveTarget(
+      originPosition,
+      zdo.m_uid,
+      teleportPosition,
+      zdo.GetRotation(),
+      syncTransform: true);
 
     // yield return new WaitUntil(() => ZoneSystem.instance.IsZoneLoaded(zoneId));
     // var item = new WaitUntil(() => ZNetScene.instance.FindInstance(zdo));
@@ -498,12 +726,9 @@ public class PlayerSpawnController : MonoBehaviour
     IsTeleportingToDynamicLocation =
       DynamicTeleport(teleportPosition, zdo.GetRotation());
 
-    // probably not necessary, but helps with loading some heavier things.
-    var zoneId = ZoneSystem.GetZone(zdo.GetPosition());
-    ZoneSystem.instance.PokeLocalZone(zoneId);
-
     // ZDOs are pooled. Resolve by ZDOID every iteration so a recycled ZDO (position reset to 0,0,0) cannot keep this loop waiting on an unrelated zone forever.
     var targetZdoId = zdo.m_uid;
+    var zoneId = ZoneSystem.GetZone(teleportPosition);
     var hasZoneLoaded = false;
     while (!hasZoneLoaded)
     {
@@ -524,7 +749,14 @@ public class PlayerSpawnController : MonoBehaviour
       }
 
       zdo = liveZdo;
-      zoneId = ZoneSystem.GetZone(zdo.GetPosition());
+      var liveTeleportPos = ResolveLiveTargetPose(zdo, offset, out var liveRot, out _);
+      zoneId = ZoneSystem.GetZone(liveTeleportPos);
+      ForceSyncPlayerToLiveTarget(
+        originPosition,
+        targetZdoId,
+        liveTeleportPos,
+        liveRot,
+        syncTransform: true);
       hasZoneLoaded = ZoneSystem.instance.IsZoneLoaded(zoneId);
       yield return new WaitForFixedUpdate();
     }
@@ -547,24 +779,54 @@ public class PlayerSpawnController : MonoBehaviour
     }
 
     ZNetView? zdoNetViewInstance = null;
-    var isZoneLoaded = false;
 
-    zoneId = ZoneSystem.GetZone(zdo.GetPosition());
-    ZoneSystem.instance.PokeLocalZone(zoneId);
+    while (Player.m_localPlayer != null &&
+           Player.m_localPlayer.IsTeleporting() &&
+           !HasExpiredTimer(timer,
+             DynamicLocationsConfig.LocationControlsTimeoutInMs.Value))
+    {
+      var liveZdo = ZDOMan.instance?.GetZDO(targetZdoId);
+      if (liveZdo != null)
+      {
+        zdo = liveZdo;
+        var livePos = ResolveLiveTargetPose(zdo, offset, out var liveRot, out _);
+        ForceSyncPlayerToLiveTarget(
+          originPosition,
+          targetZdoId,
+          livePos,
+          liveRot,
+          syncTransform: true);
+      }
 
-    yield return new WaitUntil(() =>
-      Player.m_localPlayer == null ||
-      Player.m_localPlayer.IsTeleporting() == false || HasExpiredTimer(timer,
-        DynamicLocationsConfig.LocationControlsTimeoutInMs.Value));
+      yield return new WaitForFixedUpdate();
+    }
 
     zdoNetViewInstance = ZNetScene.instance.FindInstance(zdo);
 
-    yield return new WaitUntil(() =>
+    while (zdoNetViewInstance == null &&
+           !HasExpiredTimer(timer,
+             DynamicLocationsConfig.LocationControlsTimeoutInMs.Value))
     {
-      zdoNetViewInstance = ZNetScene.instance.FindInstance(zdo);
-      return zdoNetViewInstance != null || HasExpiredTimer(timer,
-        DynamicLocationsConfig.LocationControlsTimeoutInMs.Value);
-    });
+      var liveZdo = ZDOMan.instance?.GetZDO(targetZdoId);
+      if (liveZdo != null)
+      {
+        zdo = liveZdo;
+        var livePos = ResolveLiveTargetPose(zdo, offset, out var liveRot, out zdoNetViewInstance);
+        ForceSyncPlayerToLiveTarget(
+          originPosition,
+          targetZdoId,
+          livePos,
+          liveRot,
+          syncTransform: true);
+      }
+      else
+      {
+        zdoNetViewInstance = ZNetScene.instance.FindInstance(zdo);
+      }
+
+      if (zdoNetViewInstance != null) break;
+      yield return new WaitForFixedUpdate();
+    }
 
     if (HasExpiredTimer(timer,
           DynamicLocationsConfig.LocationControlsTimeoutInMs.Value))
@@ -589,18 +851,48 @@ public class PlayerSpawnController : MonoBehaviour
         .DebugForceUpdatePositionDelay.Value);
     }
 
-    if (player != null && DynamicLocationsConfig
-          .DebugForceUpdatePositionAfterTeleport.Value)
+    if (player != null)
     {
-      var positionWithOffset =
-        zdoNetViewInstance?.transform.position + offset;
-      teleportPosition = (positionWithOffset ?? zdo.GetPosition()) +
-                         Vector3.up *
-                         DynamicLocationsConfig.RespawnHeightOffset.Value;
-      player.transform.position = teleportPosition;
+      var finalPos = zdoNetViewInstance != null
+        ? PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
+            zdoNetViewInstance.transform.position,
+            zdoNetViewInstance.transform.rotation,
+            offset,
+            DynamicLocationsConfig.RespawnHeightOffset.Value)
+        : player.transform.position;
+
+      if (DynamicLocationsConfig.DebugForceUpdatePositionAfterTeleport.Value ||
+          offset.HasValue && offset.Value != Vector3.zero)
+      {
+        if (hasKeepPlayerFrozen)
+        {
+          ForceSyncPlayerToLiveTarget(
+            originPosition,
+            targetZdoId,
+            finalPos,
+            player.transform.rotation,
+            syncTransform: true);
+          SpawnHost.ClearPlayerTeleporting();
+        }
+        else
+        {
+          PlayerSpawnPositionCore.SyncPlayerPositionAndReference(
+            SpawnHost,
+            finalPos,
+            player.transform.rotation,
+            clearTeleporting: true);
+        }
+      }
+      else
+      {
+        SpawnHost.SetReferencePosition(player.transform.position);
+        SpawnHost.SetPlayerZdoPosition(player.transform.position);
+        SpawnHost.ClearPlayerTeleporting();
+      }
     }
 
     timer.Clear();
+    OnMovePlayerToZdoComplete(true);
     yield return null;
   }
 }

@@ -15,15 +15,21 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="0Harmony">
-      <HintPath>$(SolutionDir)libs\0Harmony.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-
-  <ItemGroup>
+    <Reference Remove="0Harmony" />
     <ProjectReference Include="..\ValheimMods.TestKit\ValheimMods.TestKit.csproj" />
+    <ProjectReference Include="..\..\src\NUnity\NUnity.csproj" SetTargetFramework="TargetFramework=net8.0" />
     <ProjectReference Include="..\..\src\DirectWorld\DirectWorld.csproj" />
     <ProjectReference Include="..\..\src\MultiPeer\MultiPeer.csproj" />
     <ProjectReference Include="..\..\src\ValheimVehicles\ValheimVehicles.csproj" />
   </ItemGroup>
+
+  <Target Name="GenerateStubbedUnityAssemblies" AfterTargets="Build">
+    <PropertyGroup>
+      <_StubGenExe>$(MSBuildThisFileDirectory)..\..\src\NUnity.StubGen\bin\$(Configuration)\net8.0\NUnity.StubGen.dll</_StubGenExe>
+    </PropertyGroup>
+    <Exec Condition="!Exists('$(_StubGenExe)')" Command="dotnet build &quot;$(MSBuildThisFileDirectory)..\..\src\NUnity.StubGen\NUnity.StubGen.csproj&quot; -c $(Configuration)" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.CoreModule.dll&quot; &quot;$(TargetDir)UnityEngine.CoreModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.PhysicsModule.dll&quot; &quot;$(TargetDir)UnityEngine.PhysicsModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.AnimationModule.dll&quot; &quot;$(TargetDir)UnityEngine.AnimationModule.dll&quot;" />
+  </Target>
 </Project>

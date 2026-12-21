@@ -394,7 +394,7 @@ switch ($cmd) {
             $scope -ieq "server" -or $scope -ieq "all"
         }
         if ($deploysServer -and -not $parsed.Named.ContainsKey("DryRun") -and -not $parsed.Named.ContainsKey("WhatIf")) {
-            & node (Join-Path $scriptsDir "valheim-launcher.ts") "stop"
+            & node (Join-Path $scriptsDir "launcher\valheim-launcher.ts") "stop"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
         foreach ($modFolder in $targets) {
@@ -441,7 +441,7 @@ switch ($cmd) {
         $mustStopServer = $launchMode -or $deploysServer
         if ($mustStopServer -and -not $all.ContainsKey("DryRun") -and -not $all.ContainsKey("WhatIf")) {
             $stopArgs = @("stop")
-            & node (Join-Path $scriptsDir "valheim-launcher.ts") @stopArgs
+            & node (Join-Path $scriptsDir "launcher\valheim-launcher.ts") @stopArgs
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
 
@@ -522,7 +522,7 @@ switch ($cmd) {
                     $launcherArgs += @("-$($matchedLaunch[0])", [string]$all[$k])
                 }
             }
-            & node (Join-Path $scriptsDir "valheim-launcher.ts") @launcherArgs
+            & node (Join-Path $scriptsDir "launcher\valheim-launcher.ts") @launcherArgs
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
         return
@@ -545,7 +545,7 @@ switch ($cmd) {
         } elseif ($launcherArgs[0] -notin @("launch", "stop", "status", "logs", "verify")) {
             $launcherArgs = @("launch") + $launcherArgs
         }
-        & node (Join-Path $scriptsDir "valheim-launcher.ts") @launcherArgs
+        & node (Join-Path $scriptsDir "launcher\valheim-launcher.ts") @launcherArgs
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         return
     }

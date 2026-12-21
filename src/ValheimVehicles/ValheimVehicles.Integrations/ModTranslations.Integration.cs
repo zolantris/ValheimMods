@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using ValheimVehicles.Prefabs.Registry;
 using ValheimVehicles.SharedScripts.Validation;
 using Zolantris.Shared;
@@ -9,11 +10,13 @@ namespace ValheimVehicles.SharedScripts;
 /// </summary>
 public partial class ModTranslations
 {
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance / ZInput.instance runtime check.")]
   public static bool CanRunLocalization()
   {
     if (Localization.instance == null || ZInput.instance == null || string.IsNullOrEmpty(Localization.instance.GetSelectedLanguage())) return false;
     return true;
   }
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance runtime check.")]
   public static bool HasRunLocalizationOnCurrentLanguage()
   {
     // must call this otherwise other translation APIs could throw errors.
@@ -29,6 +32,7 @@ public partial class ModTranslations
   /// Looks for null values. If any string is null, it will return that it's not healthy.
   /// </summary>
   /// <returns></returns>
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance runtime health check.")]
   public static bool IsHealthy()
   {
     try
@@ -48,6 +52,7 @@ public partial class ModTranslations
   /// </summary>
   /// <param name="key"></param>
   /// <returns></returns>
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance lookup wrapper.")]
   private static string SafeLocalize(string key)
   {
     try
@@ -64,6 +69,7 @@ public partial class ModTranslations
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance harness translations loader.")]
   private static void UpdateHarnessTranslations()
   {
     Harness_Name = SafeLocalize("$valheim_vehicles_harness");
@@ -73,6 +79,7 @@ public partial class ModTranslations
       "[<color=yellow><b>$KEY_Use</b></color>] Pull back to harness\n[<color=yellow><b>$KEY_Run + $KEY_Use</b></color>] $valheim_vehicles_harness_hover_release");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance anchor translations loader.")]
   private static void UpdateAnchorTranslations()
   {
     AnchorPrefab_breakingText = SafeLocalize("$valheim_vehicles_land_state_breaking");
@@ -100,6 +107,7 @@ public partial class ModTranslations
     Anchor_WheelUse_UseText = SafeLocalize("$valheim_vehicles_wheel_use");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance mechanism switch translations loader.")]
   private static void UpdateMechanismSwitchTranslations()
   {
     MechanismSwitch_MaskColliderEditMode = SafeLocalize(
@@ -126,6 +134,7 @@ public partial class ModTranslations
     MechanismMode_VehicleConfig = SafeLocalize($"Vehicle Config");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance GUI edit menu translations loader.")]
   private static void UpdateGuiEditMenuTranslations()
   {
     EditMenu = SafeLocalize("$valheim_vehicles_commands_edit_menu");
@@ -134,6 +143,34 @@ public partial class ModTranslations
     GuiShow = SafeLocalize("$valheim_vehicles_gui_show");
     GuiHide = SafeLocalize("$valheim_vehicles_gui_hide");
     GuiCommandsMenuTitle = SafeLocalize("$valheim_vehicles_gui_commands_menu_title");
+    GuiDeleteItems = SafeLocalize("$valheim_vehicles_gui_delete_items");
+    GuiConfirmDeleteItems = SafeLocalize("$valheim_vehicles_gui_confirm_delete_items");
+    GuiDeleteItemsSuccess = SafeLocalize("$valheim_vehicles_gui_delete_items_success");
+    GuiDeleteItemsError = SafeLocalize("$valheim_vehicles_gui_delete_items_error");
+    GuiAutoIgnoreColliderConflicts = SafeLocalize("$valheim_vehicles_gui_auto_ignore_collider_conflicts");
+    GuiFlipShip = SafeLocalize("$valheim_vehicles_gui_flip_ship");
+    GuiFlipShipNotOnboardError = SafeLocalize("$valheim_vehicles_gui_flip_ship_not_onboard_error");
+    GuiFlipShipSuccess = SafeLocalize("$valheim_vehicles_gui_flip_ship_success");
+    GuiDestructiveActions = SafeLocalize("$valheim_vehicles_gui_destructive_actions");
+    GuiDeleteAllSails = SafeLocalize("$valheim_vehicles_gui_delete_all_sails");
+    GuiConfirmDeleteAllSails = SafeLocalize("$valheim_vehicles_gui_confirm_delete_all_sails");
+    GuiTargetNoPiecesControllerError = SafeLocalize("$valheim_vehicles_gui_target_no_pieces_controller_error");
+    GuiDeleteVehicle = SafeLocalize("$valheim_vehicles_gui_delete_vehicle");
+    GuiConfirmDeleteVehicle = SafeLocalize("$valheim_vehicles_gui_confirm_delete_vehicle");
+    GuiDeleteVehicleSuccess = SafeLocalize("$valheim_vehicles_gui_delete_vehicle_success");
+    GuiDeleteVehicleNamedSuccess = SafeLocalize("$valheim_vehicles_gui_delete_vehicle_named_success");
+    GuiDeleteVehicleError = SafeLocalize("$valheim_vehicles_gui_delete_vehicle_error");
+    GuiDeleteVehicleNamedError = SafeLocalize("$valheim_vehicles_gui_delete_vehicle_named_error");
+    GuiWorldVehiclesQueryError = SafeLocalize("$valheim_vehicles_gui_world_vehicles_query_error");
+    GuiWorldVehiclesHeader = SafeLocalize("$valheim_vehicles_gui_world_vehicles_header");
+    GuiWorldVehiclesHeaderFiltered = SafeLocalize("$valheim_vehicles_gui_world_vehicles_header_filtered");
+    GuiRefresh = SafeLocalize("$valheim_vehicles_gui_refresh");
+    GuiSortDistance = SafeLocalize("$valheim_vehicles_gui_sort_distance");
+    GuiSearchWorldVehicles = SafeLocalize("$valheim_vehicles_gui_search_world_vehicles");
+    GuiLoadingWorldVehicles = SafeLocalize("$valheim_vehicles_gui_loading_world_vehicles");
+    GuiNoWorldVehiclesFound = SafeLocalize("$valheim_vehicles_gui_no_world_vehicles_found");
+    GuiWorldVehicleSummaryFormat = SafeLocalize("$valheim_vehicles_gui_world_vehicle_summary_format");
+    GuiWorldVehicleNoPrefabs = SafeLocalize("$valheim_vehicles_gui_world_vehicle_no_prefabs");
     // basic states used to combine with other states.
     DisabledText = SafeLocalize("$valheim_vehicles_gui_disabled");
     EnabledText = SafeLocalize("$valheim_vehicles_gui_enabled");
@@ -154,6 +191,7 @@ public partial class ModTranslations
     DrakkalSail = SafeLocalize("$valheim_vehicles_sail_drakkal");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance cannon translations loader.")]
   private static void UpdateVehicleCannonTranslations()
   {
     VehicleCannon_FireCannons = SafeLocalize("$valheim_vehicles_cannons_fire");
@@ -176,6 +214,7 @@ public partial class ModTranslations
     Cannon_TutorialShort = SafeLocalize(WithBoldText("$valheim_vehicles_cannon_controls_tutorial_short"));
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance config translations loader.")]
   private static void UpdateVehicleConfigTranslations()
   {
     VehicleConfig_CustomFloatationHeight = SafeLocalize("$valheim_vehicles_custom_floatation_height");
@@ -197,6 +236,7 @@ public partial class ModTranslations
     VehicleConfig_WaterVehicle_Section = SafeLocalize("$valheim_vehicles_water_vehicle");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance wheel translations loader.")]
   private static void UpdateVehicleWheelTranslations()
   {
     WheelControls_Name = SafeLocalize("$valheim_vehicles_wheel");
@@ -206,6 +246,7 @@ public partial class ModTranslations
     WheelControls_TutorialFlight = SafeLocalize("$valheim_vehicles_wheel_tutorial_flight");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance shared translations loader.")]
   public static void UpdateSharedTranslations()
   {
     SharedKeys_Owner = SafeLocalize("$valheim_vehicles_shared_keys_owner");
@@ -218,11 +259,13 @@ public partial class ModTranslations
     SharedKeys_Tutorial = SafeLocalize("$valheim_vehicles_shared_keys_tutorial");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance language setter.")]
   private static void SetCurrentLocalizedLanguage()
   {
     CurrentLocalizeLanguage = Localization.instance.GetSelectedLanguage();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance language gate.")]
   public static bool CanLocalizeCurrentLanguage(bool forceUpdate = false)
   {
     if (!CanRunLocalization()) return false;
@@ -243,12 +286,14 @@ public partial class ModTranslations
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance input translations loader.")]
   public static void UpdateValheimInputTranslations()
   {
     ValheimInput_KeyUse = SafeLocalize("$KEY_Use");
     ValheimInput_KeyAltPlace = SafeLocalize("$KEY_AltPlace");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance swivel translations loader.")]
   public static void UpdateSwivelTranslations()
   {
     MechanismMode_Swivel_Edit = SafeLocalize("$valheim_vehicles_mechanism_swivel_edit");
@@ -275,6 +320,7 @@ public partial class ModTranslations
     PowerState_Active = SafeLocalize("$valheim_vehicles_mechanism_power_state_active");
     PowerState_Inactive = SafeLocalize("$valheim_vehicles_mechanism_power_state_inactive");
     PowerState_Inactive_NoEitrOnPlayers = SafeLocalize("$valheim_vehicles_mechanism_power_state_no_eitr_detected");
+    PowerState_StorageFull = SafeLocalize("$valheim_vehicles_mechanism_power_state_storage_full");
 
     Power_NetworkInfo_NetworkData = SafeLocalize("$valheim_vehicles_mechanism_network_data");
     Power_NetworkInfo_NetworkPower = SafeLocalize("$valheim_vehicles_mechanism_network_power");
@@ -307,6 +353,7 @@ public partial class ModTranslations
     Power_NetworkInfo_NetworkStatus = SafeLocalize("$valheim_vehicles_mechanism_network_status");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance swivel UI translations loader.")]
   public static void UpdateSwivelUITranslations()
   {
     Swivel_Saved = SafeLocalize("$valheim_vehicles_swivel_saved");
@@ -362,6 +409,7 @@ public partial class ModTranslations
     SharedKey_Mode = SafeLocalize("$valheim_vehicles_shared_keys_mode");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance command translations loader.")]
   private static void UpdateVehicleCommandsTranslations()
   {
     VehicleCommand_RaftCreative = SafeLocalize("$valheim_vehicles_commands_toggle_creative");
@@ -381,6 +429,7 @@ public partial class ModTranslations
     VehicleCommand_Message_VehicleNotFound = SafeLocalize("$valheim_vehicles_commands_message_vehicle_not_found");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance force-update wrapper.")]
   public static void ForceUpdateTranslations()
   {
     UpdateTranslations(true);
@@ -389,6 +438,7 @@ public partial class ModTranslations
   /// <summary>
   /// Possibly move to a localization generator to generate these on the fly based on the current english translations.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance bulk update wrapper.")]
   public static void UpdateTranslations(bool forceUpdate = false)
   {
     if (!CanLocalizeCurrentLanguage(forceUpdate)) return;

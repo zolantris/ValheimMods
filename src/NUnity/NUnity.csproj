@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;netstandard2.1</TargetFrameworks>
+    <LangVersion>12</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>NUnity</RootNamespace>
+    <AssemblyName>NUnity</AssemblyName>
+
+    <!-- NuGet Package Metadata -->
+    <IsPackable>true</IsPackable>
+    <PackageId>NUnity</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Zolantris</Authors>
+    <Description>Headless, Harmony-backed UnityEngine mock harness for NUnit/xUnit/MSTest. Simulates GameObject, Transform hierarchy, Component lookup, fake-null Object lifetime, MonoBehaviour lifecycles (Awake/OnEnable/Start/FixedUpdate/Update/LateUpdate/OnDisable/OnDestroy), Time, and coroutines without the Unity Editor.</Description>
+    <PackageTags>unity;testing;nunit;xunit;mstest;harmony;mock;headless;bepinex;valheim</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+
+    <!-- Compile-time reference resolution (never bundled into the .nupkg) -->
+    <RepoRoot Condition="'$(RepoRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))</RepoRoot>
+    <ManagedDataPath Condition="'$(ManagedDataPath)' == ''">$(RepoRoot)\libs</ManagedDataPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NUnity.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Lib.Harmony" Version="2.3.3" />
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- UnityEngine assemblies are compile-time only; consumers supply their own UnityEngine DLLs -->
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

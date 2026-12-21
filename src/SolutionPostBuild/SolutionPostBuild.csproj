@@ -83,7 +83,7 @@
             Condition=" '$(PostInstallerEnabled)' == 'true' AND '$(SyncTargets)' != '' ">
         <Exec
                 Condition="'$(SyncTargets)' != ''"
-                Command="node &quot;$(SolutionDir)scripts\valheim-launcher.ts&quot; stop"
+                Command="node &quot;$(SolutionDir)scripts\launcher\valheim-launcher.ts&quot; stop"
                 WorkingDirectory="$(SolutionDir)"
                 IgnoreExitCode="false"
         />

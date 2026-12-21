@@ -22,7 +22,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     Moving = 1,
     Stopped = 2,
     OutOfFuel = 3,
-    WaitingForPower = 4
+    WaitingForPower = 4,
+    EnteringDock = 5,
+    ExitingDock = 6
   }
 
   [Serializable]
@@ -253,10 +255,27 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public float StopProgressDistance;
     public float ConsumedDistance;
 
+    public long DockingStartTicks;
+    public float DockingDurationSeconds;
+    public Vector3 DockingStartPosition;
+    public float DockingStartYawDegrees;
+    public float DockingStartPitchDegrees;
+
+    public long ExitingStartTicks;
+    public float ExitingDurationSeconds;
+    public float ExitingTargetProgressDistance;
+    public Vector3 ExitingStartPosition;
+    public float ExitingStartYawDegrees;
+    public float ExitingStartPitchDegrees;
+
+    public bool HasDepartureYaw;
+    public float DepartureYawDegrees;
+    public float TravelYawOffsetDegrees;
+
     public List<string> ItineraryStationIds = new();
     public int CurrentLegIndex;
 
-    public const float DefaultOnboardEitrCapacity = 50f;
+    public const float DefaultOnboardEitrCapacity = 0f;
 
     public float LocalWoodFuel;
     public float LocalWoodCapacity = 200f;

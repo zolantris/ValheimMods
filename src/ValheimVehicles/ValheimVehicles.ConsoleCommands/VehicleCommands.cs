@@ -59,6 +59,7 @@ public class VehicleCommands : ConsoleCommand
     public const string recenter = "recenter";
     public const string fixAllVehiclePositions = "fixAllVehiclePositions";
     public const string fixNearbyVehiclePositions = "fixNearbyVehiclePositions";
+    public const string deduplicatePortals = "deduplicatePortals";
   }
 
   private struct CommandInfo
@@ -164,6 +165,10 @@ public class VehicleCommands : ConsoleCommand
       new CommandInfo(
         VehicleCommandArgs.fixNearbyVehiclePositions,
         "Fixes the position of vehicle and all prefabs that are part of the vehicle. Applies only to vehicles in a radius around the player.\nOptional args: radiusX radiusZ minHeight maxHeight. Defaults to 250 250 for the radius. Example: vehicle fixNearbyVehiclePositions 250 250 -100 500"),
+
+      new CommandInfo(
+        VehicleCommandArgs.deduplicatePortals,
+        "Deduplicates overlapping portal ZDOs on vehicles and cleans stale/duplicate entries in ZDOMan.m_portalObjects."),
 
       new CommandInfo(
         VehicleCommandArgs.help,
@@ -279,6 +284,10 @@ public class VehicleCommands : ConsoleCommand
         break;
       case VehicleCommandArgs.fixNearbyVehiclePositions:
         FixNearbyVehiclePositions(nextArgs);
+        break;
+      case VehicleCommandArgs.deduplicatePortals:
+        var (removedPortals, cleanedPortalMap) = VehiclePiecesController.DeduplicateAllPortalZdos();
+        Logger.LogMessage($"Deduplicated {removedPortals} duplicate vehicle portal(s); ZDOMan portal map cleaned: {cleanedPortalMap}.");
         break;
     }
   }
