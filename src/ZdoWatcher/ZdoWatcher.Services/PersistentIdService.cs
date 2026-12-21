@@ -132,6 +132,19 @@ public class PersistentIdService
     return ServerRequestDecision.Request;
   }
 
+  /// <summary>Returns true when a pending ZDO request should be retried once partway through a wait window.</summary>
+  public static bool ShouldRetryRequest(long elapsedMs, int timeoutMs, bool hasRetried)
+  {
+    if (hasRetried || timeoutMs <= 0) return false;
+    return elapsedMs >= timeoutMs / 2;
+  }
+
+  /// <summary>Returns true when a pending query entry has passed its expiry timestamp.</summary>
+  public static bool IsPendingQueryExpired(long expiresAtUtcTicks, long nowUtcTicks)
+  {
+    return expiresAtUtcTicks <= 0 || nowUtcTicks >= expiresAtUtcTicks;
+  }
+
   /// <summary>One poll iteration of the wait loop.</summary>
   public WaitStepResult WaitStep(int persistentId, long elapsedMs,
     int timeoutMs = DefaultTimeoutMs)

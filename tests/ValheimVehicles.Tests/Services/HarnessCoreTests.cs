@@ -424,6 +424,18 @@ public class HarnessCoreTests
       Is.EqualTo(expected));
   }
 
+  [TestCase(true, 5L, false, 3f, true)]
+  [TestCase(true, 5L, false, 2.9f, false)]
+  [TestCase(true, 5L, true, 100f, false)]
+  [TestCase(false, 5L, false, 100f, false)]
+  [TestCase(true, 0L, false, 100f, false)]
+  [TestCase(true, 5L, false, float.NaN, false)]
+  public void IsOccupantStale_OnlyWhenClaimedOccupantMissingPastGrace(
+    bool beltActive, long id, bool present, float missing, bool expected)
+  {
+    Assert.That(HarnessCore.IsOccupantStale(beltActive, id, present, missing), Is.EqualTo(expected));
+  }
+
   [TestCase(false, false, true)]
   [TestCase(true, false, false)]
   [TestCase(false, true, false)]

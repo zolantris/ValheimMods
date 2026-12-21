@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
+using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Prefabs;
 using ValheimVehicles.SharedScripts.Logistics;
 using ValheimVehicles.SharedScripts.PowerSystem;
@@ -22,6 +23,33 @@ namespace ValheimVehicles.Integrations.PowerSystem
     public static bool ShouldUseChargePreset(bool isChargingVehicle)
     {
       return isChargingVehicle;
+    }
+
+    public static EitrTransferBeamConfig BuildConfiguredPreset(bool isChargingVehicle)
+    {
+      var preset = ShouldUseChargePreset(isChargingVehicle)
+        ? EitrTransferBeamConfig.CreatePowerChargePreset()
+        : EitrTransferBeamConfig.CreatePowerDrainPreset();
+
+      var configuredColor = ShouldUseChargePreset(isChargingVehicle)
+        ? PowerSystemConfig.PowerTransferBeam_ChargeColor?.Value ?? preset.Color
+        : PowerSystemConfig.PowerTransferBeam_DrainColor?.Value ?? preset.Color;
+      var widthScale = PowerSystemConfig.PowerTransferBeam_WidthScale?.Value ?? 1f;
+      var opacityScale = PowerSystemConfig.PowerTransferBeam_Opacity?.Value ?? 1f;
+
+      preset.Color = configuredColor;
+      preset.StartWidth *= widthScale;
+      preset.EndWidth *= widthScale;
+      preset.CoreOpacity *= opacityScale;
+      preset.Sanitize();
+      return preset;
+    }
+
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour preset cache refresh; preset building is covered by BuildConfiguredPreset.")]
+    public void RefreshPresetsFromConfig()
+    {
+      _chargePreset = BuildConfiguredPreset(isChargingVehicle: true);
+      _drainPreset = BuildConfiguredPreset(isChargingVehicle: false);
     }
     private const int DefaultMaxConcurrentBeams = 48;
     private static PowerTransferVisualPool? _instance;
@@ -64,8 +92,7 @@ namespace ValheimVehicles.Integrations.PowerSystem
       }
 
       _instance = this;
-      _chargePreset = EitrTransferBeamConfig.CreatePowerChargePreset();
-      _drainPreset = EitrTransferBeamConfig.CreatePowerDrainPreset();
+      RefreshPresetsFromConfig();
       _sharedMaterial = LoadValheimVehicleAssets.EitrTransferBeamMaterial;
       if (_sharedMaterial == null)
       {
@@ -104,6 +131,7 @@ namespace ValheimVehicles.Integrations.PowerSystem
     [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer/Physics visual beam pool enqueue.")]
     public void EnqueueTransferEvents(IReadOnlyList<PowerTransferVisualEvent> events)
     {
+      if (PowerSystemConfig.PowerTransferBeam_Enabled?.Value == false) return;
       if (events == null || events.Count == 0) return;
 
       for (var i = 0; i < events.Count; i++)

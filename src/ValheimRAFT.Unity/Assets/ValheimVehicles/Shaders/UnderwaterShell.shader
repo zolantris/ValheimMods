@@ -160,16 +160,32 @@ Shader "ValheimVehicles/UnderwaterShell"
                 float t = _Time.y * rippleSpeed;
                 float3 wp = i.worldPos * _RippleScale;
 
-                // Layered flowing ocean currents + caustic interference.
-                float swell = sin(wp.x * 0.7 + wp.z * 0.55 + t * 0.85) * cos(wp.y * 0.9 - t * 0.6) * motionMask;
-                float crossWave = sin(wp.z * 1.45 - wp.x * 1.15 + t * 1.35) * cos(wp.x * 1.2 + wp.y * 1.3 + t * 1.05) * motionMask;
-                float causticWave = sin(wp.x * 2.7 - wp.z * 2.3 + wp.y * 1.8 + t * 2.1) *
-                                    cos(wp.z * 2.4 + wp.x * 1.9 - t * 1.75) * motionMask;
-                float caustics = pow(saturate(abs(causticWave)), 2.5);
-                float ripple = (swell * 0.45 + crossWave * 0.35 + caustics * 0.65) * rippleStrength;
+                // Domain-warped swirling ocean currents (avoids regular sin*cos polka-dot/circle grids).
+                float3 warp;
+                warp.x = sin(wp.z * 0.53 + wp.y * 0.37 + t * 0.55) * 0.85 +
+                         cos(wp.y * 0.71 - wp.x * 0.29 - t * 0.41) * 0.45;
+                warp.y = sin(wp.x * 0.49 - wp.z * 0.31 + t * 0.47) * 0.75 +
+                         cos(wp.z * 0.67 + wp.y * 0.23 - t * 0.36) * 0.40;
+                warp.z = sin(wp.y * 0.59 + wp.x * 0.43 - t * 0.52) * 0.85 +
+                         cos(wp.x * 0.63 - wp.z * 0.39 + t * 0.44) * 0.45;
+
+                float3 q = wp + warp * motionMask;
+
+                // Non-orthogonal layered current bands (sums, not sin*cos lattice products).
+                float bandA = sin(dot(q, float3(0.68, 0.29, 0.67)) + t * 0.75) * motionMask;
+                float bandB = sin(dot(q, float3(-0.61, 0.53, 0.59)) * 1.43 - t * 1.05) * motionMask;
+                float bandC = sin(dot(q, float3(0.31, -0.77, 0.56)) * 2.11 + t * 1.45) * motionMask;
+
+                // Subtle continuous water-movement shimmer (no isolated bright circular dots).
+                float currentFlow = bandA * 0.45 + bandB * 0.35 + bandC * 0.20;
+                float surfaceBias = saturate(rayDir.y * 0.65 + 0.35);
+                float ripple = currentFlow * rippleStrength * 0.22 * surfaceBias;
 
                 // Depth-safe screen-space refraction (unconditional sample avoids D3D11 gradient-in-branch errors).
-                float2 flowOffset = float2(swell + crossWave * 0.6, crossWave - causticWave * 0.4);
+                float2 flowOffset = float2(
+                    bandA * 0.65 + bandB * 0.45 + bandC * 0.25,
+                    bandB * 0.65 - bandA * 0.40 + bandC * 0.30
+                );
                 float2 distortOffset = flowOffset * distortion * saturate(waterThickness * 0.5);
                 float2 candidateUV = saturate(screenUV + distortOffset);
                 float distortedSceneDepth = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, candidateUV));
@@ -209,7 +225,7 @@ Shader "ValheimVehicles/UnderwaterShell"
                 float4 fresnelColor = UNITY_ACCESS_INSTANCED_PROP(Props, _FresnelColor);
 
                 fixed3 baseColor = lerp(shallowColor.rgb, deepColor.rgb, saturate(absorption));
-                baseColor += fresnelColor.rgb * (fresnel * fresnelColor.a + ripple + caustics * rippleStrength * 0.6);
+                baseColor += fresnelColor.rgb * max(0.0, fresnel * fresnelColor.a + ripple);
 
                 // Day/night lighting response + abyssal depth darkening below the water surface.
                 float sunFactor = lerp(0.28, 1.0, saturate(dot(float3(0.0, 1.0, 0.0), _WorldSpaceLightPos0.xyz) * 0.85 + 0.35));
@@ -218,7 +234,7 @@ Shader "ValheimVehicles/UnderwaterShell"
                 baseColor *= sunFactor * depthDim;
 
                 float alpha = lerp(shallowColor.a, deepColor.a, saturate(absorption + fresnel * 0.2));
-                alpha = saturate(alpha + ripple * 0.5);
+                alpha = saturate(alpha + ripple * 0.25);
 
                 fixed3 finalColor = lerp(refractedScene, baseColor, alpha);
                 return fixed4(finalColor, 1.0);

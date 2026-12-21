@@ -1069,20 +1069,17 @@ public class WaterZoneController : CreativeModeColliderComponent, Interactable, 
     UpdateUnderwaterShellVisuals(decision);
   }
 
-  private static bool IsLocalPlayerPlacingWaterMaskPiece()
+  private static bool IsLocalPlayerInPlaceMode()
   {
     var player = Player.m_localPlayer;
-    if (player == null || !player.InPlaceMode()) return false;
-    var selectedPiece = player.GetSelectedPiece();
-    return selectedPiece != null && CustomMeshCreatorCore.IsWaterMeshRelatedPiece(selectedPiece.name);
+    return player != null && player.InPlaceMode();
   }
 
   private void SyncEditOverlayColliderForPlacement()
   {
     if (_editOverlayCollider == null) return;
 
-    var isPlacingWaterMask = IsLocalPlayerPlacingWaterMaskPiece();
-    var shouldEnableCollider = IsEditMode && !isPlacingWaterMask;
+    var shouldEnableCollider = IsEditMode && !IsLocalPlayerInPlaceMode();
     if (_editOverlayCollider.enabled != shouldEnableCollider)
       _editOverlayCollider.enabled = shouldEnableCollider;
   }
@@ -1300,6 +1297,7 @@ public class WaterZoneController : CreativeModeColliderComponent, Interactable, 
     if (meshFilter != null) meshFilter.sharedMesh = _generatedHullMesh;
 
     transform.localScale = Vector3.one;
+    gameObject.layer = LayerHelpers.IgnoreRaycastLayer;
 
     var legacyBox = GetComponent<BoxCollider>();
     if (legacyBox != null) legacyBox.enabled = false;

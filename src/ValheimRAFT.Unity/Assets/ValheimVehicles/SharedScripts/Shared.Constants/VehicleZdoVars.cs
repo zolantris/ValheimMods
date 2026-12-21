@@ -99,6 +99,12 @@ namespace ValheimVehicles.Shared.Constants
 
     public const string VehicleChunkBounds = "VehicleChunkBounds";
 
+    /// <summary>
+    /// Binary manifest of actual vehicle piece ZDOIDs (excludes temp pieces and characters):
+    /// [int32 count][int64 userId, uint32 id] * count.
+    /// </summary>
+    public const string VehiclePieceZdoIds = "ValheimVehicles_VehiclePieceZdoIds";
+
     // The hull data points in binary array format
     public static readonly int VehicleConvexHullData = "VehicleConvexHullData".GetStableHashCode();
     public static readonly int VehicleConvexHullDataVersionHash = "VehicleConvexHullDataVersionHash".GetStableHashCode();

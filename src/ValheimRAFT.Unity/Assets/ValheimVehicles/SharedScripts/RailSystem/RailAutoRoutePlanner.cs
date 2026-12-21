@@ -47,7 +47,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         var y = Mathf.Lerp(start.y, end.y, t);
         var ground = sampleGroundHeight != null ? sampleGroundHeight(x, z) : float.NaN;
         if (!float.IsNaN(ground) && !float.IsInfinity(ground)) y = Mathf.Max(y, ground);
-        if (!float.IsNaN(waterLevel) && !float.IsInfinity(waterLevel))
+        if (!float.IsNaN(waterLevel) && !float.IsInfinity(waterLevel) &&
+            start.y >= waterLevel && end.y >= waterLevel)
         {
           y = Mathf.Max(y, waterLevel + (float.IsNaN(oceanClearance) || float.IsInfinity(oceanClearance)
             ? 0f : Mathf.Max(0f, oceanClearance)));

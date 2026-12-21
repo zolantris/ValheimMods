@@ -17,9 +17,13 @@ namespace ValheimVehicles.UI;
 /// JSON presets, and overriding per-crate settings (Radius, Docked-Only, Dwell, Stack Rate).
 /// Mirrors RailUIPanel.cs layout and Jötunn GUIManager conventions.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public class LogisticsUIPanel : MonoBehaviour
 {
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour constructor; field initializers only create transient uGUI panel state.")]
+  public LogisticsUIPanel()
+  {
+  }
+
   private enum ActiveTab
   {
     Rules = 0,
@@ -53,6 +57,7 @@ public class LogisticsUIPanel : MonoBehaviour
   private Text? _titleText;
   private Text? _statusText;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity lifecycle adapter; logistics rules live in shared Logistics cores.")]
   private void OnEnable()
   {
     LogisticsUIEvents.OpenCrateRequested += OpenForCrate;
@@ -62,6 +67,7 @@ public class LogisticsUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity lifecycle adapter; logistics rules live in shared Logistics cores.")]
   private void OnDisable()
   {
     LogisticsUIEvents.OpenCrateRequested -= OpenForCrate;
@@ -72,6 +78,7 @@ public class LogisticsUIPanel : MonoBehaviour
     Close();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; preset state lives in LogisticsManager.")]
   private void HandlePresetsChanged()
   {
     if (_isOpen && (_tab == ActiveTab.Presets ||
@@ -81,6 +88,7 @@ public class LogisticsUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; crate settings are covered by shared Logistics cores.")]
   public void OpenForCrate(LogisticsCrateComponent crate)
   {
     if (crate == null) return;
@@ -101,6 +109,7 @@ public class LogisticsUIPanel : MonoBehaviour
     RebuildContent();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter.")]
   public void Close()
   {
     if (!_isOpen) return;
@@ -112,6 +121,7 @@ public class LogisticsUIPanel : MonoBehaviour
     GUIManager.BlockInput(false);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity lifecycle adapter reading Unity/Valheim input.")]
   private void Update()
   {
     if (!_isOpen) return;
@@ -127,6 +137,7 @@ public class LogisticsUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity lifecycle adapter; triggers uGUI rebuild.")]
   private void LateUpdate()
   {
     if (!_isOpen || !_needsRebuild) return;
@@ -134,6 +145,7 @@ public class LogisticsUIPanel : MonoBehaviour
     RebuildContent();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager panel construction.")]
   private void EnsurePanelCreated()
   {
     if (_panelRoot != null || GUIManager.Instance == null) return;
@@ -230,6 +242,7 @@ public class LogisticsUIPanel : MonoBehaviour
     _panelRoot.SetActive(false);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI content construction.")]
   private void RebuildContent()
   {
     if (_contentRoot == null || _activeCrate == null) return;
@@ -283,6 +296,7 @@ public class LogisticsUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI content construction.")]
   private void BuildRulesTab()
   {
     if (_contentRoot == null) return;
@@ -323,6 +337,47 @@ public class LogisticsUIPanel : MonoBehaviour
     }
 
     var isSupplyLike = _workingSettings.Role == LogisticsCrateRole.Supply || _workingSettings.Role == LogisticsCrateRole.Collector;
+    if (isSupplyLike)
+    {
+      var supplyAllRow = CreateHorizontalRow(_contentRoot, 32f);
+      CreateCheckbox(supplyAllRow, _workingSettings.SupplyAllItems, isChecked =>
+      {
+        _workingSettings.SupplyAllItems = isChecked;
+        CommitWorkingSettings(isChecked
+          ? "Supply All Items: ON (supplying all items in storage grid)."
+          : "Supply All Items: OFF (applying item filters below).");
+      });
+      CreateLabel(
+        supplyAllRow,
+        "Supply All Items in Storage Grid (uncheck to apply filters)",
+        14,
+        TextAnchor.MiddleLeft,
+        Color.white,
+        bold: true);
+
+      if (_workingSettings.SupplyAllItems)
+      {
+        CreateLabel(
+          _contentRoot,
+          "All items inside this crate's storage grid are supplied by default to nearby Demand/Buffer crates.",
+          14,
+          TextAnchor.MiddleLeft,
+          Color.gray,
+          bold: false);
+        if (_workingSettings.ItemRules.Count > 0)
+        {
+          CreateLabel(
+            _contentRoot,
+            $"({_workingSettings.ItemRules.Count} saved filter rule(s) paused while Supply All Items is checked.)",
+            13,
+            TextAnchor.MiddleLeft,
+            new Color(0.95f, 0.78f, 0.35f),
+            bold: false);
+        }
+        return;
+      }
+    }
+
     LogisticsItemPickerWidget.Build(
       _contentRoot,
       _pickerState,
@@ -362,7 +417,10 @@ public class LogisticsUIPanel : MonoBehaviour
     CreateLabel(_contentRoot, rulesHeader, 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);
     if (_workingSettings.ItemRules.Count == 0)
     {
-      CreateLabel(_contentRoot, "No item rules configured yet.", 14, TextAnchor.MiddleLeft, Color.gray, bold: false);
+      var emptyMsg = isSupplyLike
+        ? "No filter rules configured. Add rules above or check 'Supply All Items' to export everything."
+        : "No item rules configured yet.";
+      CreateLabel(_contentRoot, emptyMsg, 14, TextAnchor.MiddleLeft, Color.gray, bold: false);
       return;
     }
 
@@ -398,6 +456,7 @@ public class LogisticsUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI content construction.")]
   private void BuildCollectorSupplyHeader()
   {
     if (_contentRoot == null) return;
@@ -413,6 +472,7 @@ public class LogisticsUIPanel : MonoBehaviour
     });
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI content construction.")]
   private void BuildCollectorPullFilterSection()
   {
     if (_contentRoot == null) return;
@@ -531,6 +591,7 @@ public class LogisticsUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Inventory integration boundary.")]
   private int AddInventoryItemsToPullFilter(Inventory? inventory)
   {
     if (inventory == null) return 0;
@@ -550,6 +611,7 @@ public class LogisticsUIPanel : MonoBehaviour
     return added;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI content construction.")]
   private void BuildPresetsTab()
   {
     if (_contentRoot == null) return;
@@ -631,6 +693,7 @@ public class LogisticsUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI content construction.")]
   private void BuildSettingsTab()
   {
     if (_contentRoot == null || _activeCrate == null) return;
@@ -763,6 +826,7 @@ public class LogisticsUIPanel : MonoBehaviour
     });
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI adapter forwarding to LogisticsManager.")]
   private void SaveCurrentAsPreset(string? existingId)
   {
     var manager = LogisticsManager.EnsureInstance();
@@ -796,6 +860,7 @@ public class LogisticsUIPanel : MonoBehaviour
     CommitWorkingSettings($"Saved preset '{saved.Name}' ({saved.Scope}).");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI adapter forwarding to the crate component.")]
   private void CommitWorkingSettings(string status)
   {
     _statusMessage = status;
@@ -803,6 +868,7 @@ public class LogisticsUIPanel : MonoBehaviour
     _needsRebuild = true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI widget factory.")]
   private static Transform CreateHorizontalRow(Transform parent, float height)
   {
     var row = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
@@ -819,6 +885,7 @@ public class LogisticsUIPanel : MonoBehaviour
     return row.transform;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI widget factory.")]
   private static Text CreateLabel(Transform parent, string text, int fontSize, TextAnchor align, Color color, bool bold)
   {
     var go = new GameObject("Label", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
@@ -837,6 +904,26 @@ public class LogisticsUIPanel : MonoBehaviour
     return t;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI widget factory.")]
+  private static void CreateCheckbox(Transform parent, bool initialValue, Action<bool> onChanged)
+  {
+    if (GUIManager.Instance == null) return;
+    var toggleGo = GUIManager.Instance.CreateToggle(parent, 28f, 28f);
+    var le = toggleGo.GetComponent<LayoutElement>() ?? toggleGo.AddComponent<LayoutElement>();
+    le.minWidth = 28f;
+    le.preferredWidth = 28f;
+    le.minHeight = 28f;
+    le.preferredHeight = 28f;
+
+    var toggle = toggleGo.GetComponent<Toggle>();
+    if (toggle != null)
+    {
+      toggle.SetIsOnWithoutNotify(initialValue);
+      toggle.onValueChanged.AddListener(val => onChanged(val));
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI widget factory.")]
   private static void CreateButton(Transform parent, string label, Action onClick)
   {
     if (GUIManager.Instance == null) return;
@@ -860,6 +947,7 @@ public class LogisticsUIPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI widget factory.")]
   private static void CreateInputField(Transform parent, string initialValue, string placeholder, Action<string> onEndEdit)
   {
     if (GUIManager.Instance == null) return;

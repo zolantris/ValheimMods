@@ -5,6 +5,41 @@ using UnityEngine;
 
 namespace ValheimVehicles.SharedScripts.RailSystem
 {
+  public readonly struct RailVehicleDestinationOption
+  {
+    public readonly string StationId;
+    public readonly string StationName;
+    public readonly bool IsCurrentDockedStation;
+    public readonly bool IsReturnMidLine;
+    public readonly bool CanDispatch;
+    public readonly int HopCount;
+    public readonly float DistanceMeters;
+    public readonly float EstimatedSeconds;
+    public readonly string SummaryLabel;
+
+    public RailVehicleDestinationOption(
+      string stationId,
+      string stationName,
+      bool isCurrentDockedStation,
+      bool isReturnMidLine,
+      bool canDispatch,
+      int hopCount,
+      float distanceMeters,
+      float estimatedSeconds,
+      string summaryLabel)
+    {
+      StationId = stationId;
+      StationName = stationName;
+      IsCurrentDockedStation = isCurrentDockedStation;
+      IsReturnMidLine = isReturnMidLine;
+      CanDispatch = canDispatch;
+      HopCount = hopCount;
+      DistanceMeters = distanceMeters;
+      EstimatedSeconds = estimatedSeconds;
+      SummaryLabel = summaryLabel;
+    }
+  }
+
   public enum RailUIRefreshAction
   {
     None,
@@ -517,7 +552,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       position = Vector3.zero;
       if (car == null) return false;
 
-      if (car.Status == RailCarStatus.Moving && graph != null)
+      if ((car.Status == RailCarStatus.Moving ||
+           car.Status == RailCarStatus.EnteringDock ||
+           car.Status == RailCarStatus.ExitingDock) && graph != null)
       {
         var evaluator = poseEvaluator ?? new RailCarMovementDriverCore();
         if (evaluator.TryStep(car, graph, currentTicks, 0f, null, 0f, 0f, 0f, out var movingPose) &&
@@ -704,10 +741,19 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (string.IsNullOrEmpty(anchorStationId)) return result;
 
       var reachable = graph.GetReachableStations(anchorStationId);
+      if (car != null &&
+          car.Status != RailCarStatus.Docked &&
+          car.Status != RailCarStatus.EnteringDock &&
+          !string.IsNullOrEmpty(car.CurrentStationId) &&
+          graph.TryGetStation(car.CurrentStationId, out _))
+      {
+        reachable.Add(car.CurrentStationId);
+      }
+
       foreach (var stationId in reachable)
       {
         if (car != null &&
-            car.Status == RailCarStatus.Docked &&
+            (car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.EnteringDock) &&
             string.Equals(stationId, car.CurrentStationId, StringComparison.Ordinal))
         {
           continue;
@@ -747,6 +793,28 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       };
     }
 
+    private static string? ResolveDestinationStationName(
+      RailCarState car,
+      RailNetworkGraph? graph)
+    {
+      if (graph == null) return null;
+
+      var destId = RailMotionTimeline.GetDestinationStationId(car);
+      if (string.IsNullOrEmpty(destId) &&
+          !string.IsNullOrEmpty(car.ActiveLineId) &&
+          !string.IsNullOrEmpty(car.CurrentStationId) &&
+          graph.TryGetLine(car.ActiveLineId, out var line) &&
+          line != null)
+      {
+        destId = line.GetOtherStationId(car.CurrentStationId);
+      }
+
+      if (string.IsNullOrEmpty(destId)) return null;
+      return graph.TryGetStation(destId, out var station) && station != null && !string.IsNullOrWhiteSpace(station.Name)
+        ? station.Name
+        : null;
+    }
+
     public static string FormatVehicleStationLinkStatus(
       RailCarState? car,
       string? currentStationId,
@@ -754,7 +822,11 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     {
       if (car == null) return "Unknown";
       if (car.Status == RailCarStatus.Moving) return "Moving";
+      if (car.Status == RailCarStatus.EnteringDock) return "Entering Dock";
+      if (car.Status == RailCarStatus.ExitingDock) return "Exiting Dock";
       if (car.Status == RailCarStatus.Stopped) return "Stopped";
+      if (car.Status == RailCarStatus.OutOfFuel) return "Out of Fuel";
+      if (car.Status == RailCarStatus.WaitingForPower) return "Waiting Power";
 
       if (string.IsNullOrEmpty(car.CurrentStationId))
       {
@@ -775,6 +847,69 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return "Docked (Unknown Station)";
     }
 
+    public static string FormatVehicleDestinationStatus(
+      RailCarState? car,
+      string? currentStationId,
+      RailNetworkGraph? graph)
+    {
+      if (car == null) return "Unknown";
+
+      var destName = ResolveDestinationStationName(car, graph);
+      if (car.Status == RailCarStatus.Moving)
+        return destName != null ? $"Moving To ({destName})" : "Moving";
+      if (car.Status == RailCarStatus.EnteringDock)
+        return destName != null ? $"Entering Dock ({destName})" : "Entering Dock";
+      if (car.Status == RailCarStatus.ExitingDock)
+        return destName != null ? $"Exiting Dock ({destName})" : "Exiting Dock";
+      if (car.Status == RailCarStatus.Stopped)
+        return destName != null ? $"Stopped ({destName})" : "Stopped";
+      if (car.Status == RailCarStatus.OutOfFuel)
+        return destName != null ? $"Out of Fuel ({destName})" : "Out of Fuel";
+      if (car.Status == RailCarStatus.WaitingForPower)
+        return destName != null ? $"Waiting Power ({destName})" : "Waiting Power";
+
+      return FormatVehicleStationLinkStatus(car, currentStationId, graph);
+    }
+
+    public static string FormatVehicleScheduleSummary(RailCarState? car, bool richText = false)
+    {
+      string label;
+      string colorHex;
+      if (car?.Schedule == null || !car.Schedule.Enabled)
+      {
+        label = "Sched: Off";
+        colorHex = "#9AA3B2";
+      }
+      else if (car.Schedule.ManualOverridePaused)
+      {
+        label = "Sched: Paused";
+        colorHex = "#F0B860";
+      }
+      else if (car.Schedule.Stops == null || car.Schedule.Stops.Count == 0)
+      {
+        label = "Sched: No Stops";
+        colorHex = "#D8B36A";
+      }
+      else
+      {
+        label = "Sched: Active";
+        colorHex = "#8CE08C";
+      }
+
+      return richText ? $"<color={colorHex}>{label}</color>" : label;
+    }
+
+    public static string FormatVehicleTableStatus(
+      RailCarState? car,
+      string? currentStationId,
+      RailNetworkGraph? graph,
+      bool richText = false)
+    {
+      var primary = FormatVehicleDestinationStatus(car, currentStationId, graph);
+      var schedule = FormatVehicleScheduleSummary(car, richText);
+      return $"{primary}\n{schedule}";
+    }
+
     public static bool CanConnectVehicleToStation(
       RailCarState? car,
       VehicleStationData? station,
@@ -792,6 +927,18 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (car.Status == RailCarStatus.Moving)
       {
         reason = "Vehicle is currently moving.";
+        return false;
+      }
+
+      if (car.Status == RailCarStatus.EnteringDock)
+      {
+        reason = "Vehicle is currently entering dock.";
+        return false;
+      }
+
+      if (car.Status == RailCarStatus.ExitingDock)
+      {
+        reason = "Vehicle is currently exiting dock.";
         return false;
       }
 
@@ -816,6 +963,222 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       reason = string.Empty;
       return true;
+    }
+
+    public static bool CanResumeStoppedRoute(RailCarState? car)
+    {
+      if (car == null) return false;
+      if (car.Status != RailCarStatus.Stopped && car.Status != RailCarStatus.OutOfFuel) return false;
+      return !string.IsNullOrEmpty(car.ActiveLineId);
+    }
+
+    public static string FormatResumeRouteLabel(RailCarState? car, RailNetworkGraph? graph)
+    {
+      if (car == null) return "Resume Route";
+      var destId = RailMotionTimeline.GetDestinationStationId(car);
+      if (!string.IsNullOrEmpty(destId) && graph != null && graph.TryGetStation(destId, out var dest) && dest != null)
+      {
+        return $"Resume Route ({dest.Name})";
+      }
+
+      return "Resume Route";
+    }
+
+    public static string FormatStationPowerOverview(
+      string? dedicatedPowerNetworkId,
+      float dedicatedAvailableEitr,
+      float dedicatedCapacityEitr,
+      int connectedNetworkCount,
+      float networkAvailableEitr,
+      float networkCapacityEitr)
+    {
+      static float SafeNonNeg(float v) => float.IsNaN(v) || float.IsInfinity(v) ? 0f : Mathf.Max(0f, v);
+
+      var dedAvail = SafeNonNeg(dedicatedAvailableEitr);
+      var dedCap = SafeNonNeg(dedicatedCapacityEitr);
+      var netAvail = SafeNonNeg(networkAvailableEitr);
+      var netCap = SafeNonNeg(networkCapacityEitr);
+
+      var dedicatedLine = !string.IsNullOrEmpty(dedicatedPowerNetworkId)
+        ? (dedCap > 0f
+          ? $"Dedicated Station Power ({dedicatedPowerNetworkId}): {dedAvail:F0}/{dedCap:F0} Eitr"
+          : $"Dedicated Station Power ({dedicatedPowerNetworkId}): {dedAvail:F0} Eitr")
+        : "Dedicated Station Power: Not Connected (0 Eitr)";
+
+      var networkLine = connectedNetworkCount > 0
+        ? (netCap > 0f
+          ? $"Rail Network Storage ({connectedNetworkCount} net(s)): {netAvail:F0}/{netCap:F0} Eitr"
+          : $"Rail Network Storage ({connectedNetworkCount} net(s)): {netAvail:F0} Eitr")
+        : "Rail Network Storage: Not Connected (0 Eitr)";
+
+      return $"{dedicatedLine}\n{networkLine}";
+    }
+
+    /// <summary>
+    /// Builds all accessible destination station options for a rail vehicle, including its current station
+    /// (which acts as a return option when mid-line, or a status row when docked there).
+    /// </summary>
+    public static List<RailVehicleDestinationOption> BuildVehicleDestinationOptions(
+      RailNetworkSimulationCore? simulation,
+      RailCarState? car,
+      long currentTicks,
+      float speed,
+      float dwellSeconds)
+    {
+      var options = new List<RailVehicleDestinationOption>();
+      if (simulation == null || car == null || string.IsNullOrEmpty(car.CurrentStationId))
+        return options;
+
+      var graph = simulation.Graph;
+      var isMidLine = RailMotionTimeline.IsMidLine(car, currentTicks, out _);
+      var candidateIds = new List<string>();
+      var seen = new HashSet<string>(StringComparer.Ordinal);
+
+      if (seen.Add(car.CurrentStationId))
+      {
+        candidateIds.Add(car.CurrentStationId);
+      }
+
+      var reachable = graph.GetReachableStations(car.CurrentStationId);
+      foreach (var id in reachable)
+      {
+        if (seen.Add(id))
+        {
+          candidateIds.Add(id);
+        }
+      }
+
+      // If mid-line on a one-way or multi-branch line, also include stations reachable from the leg's destination endpoint.
+      if (isMidLine && graph.TryGetLine(car.ActiveLineId, out var activeLine) && activeLine != null)
+      {
+        var legToId = car.Direction == RailTravelDirection.Forward ? activeLine.StationBId : activeLine.StationAId;
+        if (!string.IsNullOrEmpty(legToId) && seen.Add(legToId))
+        {
+          candidateIds.Add(legToId);
+        }
+
+        foreach (var id in graph.GetReachableStations(legToId))
+        {
+          if (seen.Add(id))
+          {
+            candidateIds.Add(id);
+          }
+        }
+      }
+
+      for (var i = 0; i < candidateIds.Count; i++)
+      {
+        var targetId = candidateIds[i];
+        if (!simulation.CanCarAccessStation(car, targetId)) continue;
+        if (!graph.TryGetStation(targetId, out var target) || target == null) continue;
+
+        var isCurrentStation = string.Equals(car.CurrentStationId, targetId, StringComparison.Ordinal);
+
+        if (isMidLine)
+        {
+          if (!simulation.TryBuildMidLineItinerary(car, targetId, currentTicks, speed, dwellSeconds, out var midItin, out _))
+            continue;
+
+          var isReturn = isCurrentStation;
+          var label = isReturn
+            ? $"{target.Name} (Return, {midItin.TotalDistance:F0}m, ~{midItin.TotalEstimatedSeconds:F0}s)"
+            : $"{target.Name} ({midItin.Legs.Count} hop, {midItin.TotalDistance:F0}m, ~{midItin.TotalEstimatedSeconds:F0}s)";
+
+          options.Add(new RailVehicleDestinationOption(
+            targetId,
+            target.Name,
+            isCurrentDockedStation: false,
+            isReturnMidLine: isReturn,
+            canDispatch: true,
+            hopCount: midItin.Legs.Count,
+            distanceMeters: midItin.TotalDistance,
+            estimatedSeconds: midItin.TotalEstimatedSeconds,
+            summaryLabel: label));
+          continue;
+        }
+
+        if (isCurrentStation)
+        {
+          options.Add(new RailVehicleDestinationOption(
+            targetId,
+            target.Name,
+            isCurrentDockedStation: true,
+            isReturnMidLine: false,
+            canDispatch: false,
+            hopCount: 0,
+            distanceMeters: 0f,
+            estimatedSeconds: 0f,
+            summaryLabel: $"{target.Name} (Current Station)"));
+          continue;
+        }
+
+        var itinerary = graph.FindShortestTimeItinerary(car.CurrentStationId, targetId, speed, dwellSeconds);
+        if (!itinerary.IsValid) continue;
+
+        options.Add(new RailVehicleDestinationOption(
+          targetId,
+          target.Name,
+          isCurrentDockedStation: false,
+          isReturnMidLine: false,
+          canDispatch: true,
+          hopCount: itinerary.Legs.Count,
+          distanceMeters: itinerary.TotalDistance,
+          estimatedSeconds: itinerary.TotalEstimatedSeconds,
+          summaryLabel: $"{target.Name} ({itinerary.Legs.Count} hop, {itinerary.TotalDistance:F0}m, ~{itinerary.TotalEstimatedSeconds:F0}s)"));
+      }
+
+      return options;
+    }
+
+    /// <summary>
+    /// Builds the dispatchable destination options for the Station UI "Send vehicle to station" panel.
+    /// Uses <see cref="BuildVehicleDestinationOptions"/> so mid-line stopped/moving vehicles include
+    /// a return-to-departure-station option with live route distance and ETA from the vehicle's current position.
+    /// </summary>
+    public static List<RailVehicleDestinationOption> BuildStationSendDestinationOptions(
+      RailNetworkSimulationCore? simulation,
+      RailCarState? car,
+      long currentTicks,
+      float speed,
+      float dwellSeconds)
+    {
+      var allOptions = BuildVehicleDestinationOptions(simulation, car, currentTicks, speed, dwellSeconds);
+      var dispatchable = new List<RailVehicleDestinationOption>(allOptions.Count);
+      for (var i = 0; i < allOptions.Count; i++)
+      {
+        if (allOptions[i].CanDispatch)
+        {
+          dispatchable.Add(allOptions[i]);
+        }
+      }
+
+      return dispatchable;
+    }
+
+    /// <summary>
+    /// Computes the set of clickable station IDs and whether the active station itself is selectable
+    /// for the "Pick on Map" overlay in the Station UI send-vehicle flow.
+    /// </summary>
+    public static HashSet<string> BuildSendMapPickerAllowedStationIds(
+      IReadOnlyList<RailVehicleDestinationOption>? options,
+      string? sourceStationId,
+      out bool allowPickingSourceStation)
+    {
+      var allowed = new HashSet<string>(StringComparer.Ordinal);
+      if (options != null)
+      {
+        for (var i = 0; i < options.Count; i++)
+        {
+          var opt = options[i];
+          if (opt.CanDispatch && !string.IsNullOrEmpty(opt.StationId))
+          {
+            allowed.Add(opt.StationId);
+          }
+        }
+      }
+
+      allowPickingSourceStation = !string.IsNullOrEmpty(sourceStationId) && allowed.Contains(sourceStationId!);
+      return allowed;
     }
   }
 

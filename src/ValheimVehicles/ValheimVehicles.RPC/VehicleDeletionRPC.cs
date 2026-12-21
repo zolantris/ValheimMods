@@ -23,6 +23,10 @@ public static class VehicleDeletionRPC
 {
   private static RPCEntity? _requestDestroyRpc;
   private static RPCEntity? _emptyDestroyedFeedbackRpc;
+  private static RPCEntity? _queryWorldVehiclesRpc;
+  private static RPCEntity? _worldVehiclesResponseRpc;
+
+  public static event Action<List<WorldVehicleEntry>>? OnWorldVehiclesReceived;
 
   private static ValheimVehicleZdoDeletionHost? _hostInstance;
 
@@ -72,6 +76,12 @@ public static class VehicleDeletionRPC
     _emptyDestroyedFeedbackRpc = RPCManager.RegisterRPC(
       nameof(RPC_Vehicle_EmptyDestroyedFeedback),
       RPC_Vehicle_EmptyDestroyedFeedback);
+    _queryWorldVehiclesRpc = RPCManager.RegisterRPC(
+      nameof(RPC_Vehicle_QueryWorldVehicles),
+      RPC_Vehicle_QueryWorldVehicles);
+    _worldVehiclesResponseRpc = RPCManager.RegisterRPC(
+      nameof(RPC_Vehicle_WorldVehiclesResponse),
+      RPC_Vehicle_WorldVehiclesResponse);
   }
 
   /// <summary>
@@ -134,6 +144,12 @@ public static class VehicleDeletionRPC
     var instance = ZNetScene.instance != null ? ZNetScene.instance.FindInstance(zdo) : null;
     if (instance != null && ZNetScene.instance != null)
     {
+      var netView = instance.GetComponent<ZNetView>();
+      if (netView != null)
+      {
+        netView.ClaimOwnership();
+      }
+
       ZNetScene.instance.Destroy(instance.gameObject);
       return true;
     }
@@ -347,6 +363,194 @@ public static class VehicleDeletionRPC
     }
 
     return true;
+  }
+
+  /// <summary>
+  /// Requests authoritative deletion of either all child items (<c>MBParentId</c> / swivel
+  /// children) on a vehicle or the entire vehicle + its items by <see cref="VehicleZdoKey"/>.
+  /// Works for both loaded and unloaded vehicles across singleplayer, host, and remote admin clients.
+  /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim ZDOID deletion dispatch adapter; planning and authorization are tested in VehicleDeletionCore.")]
+  public static bool RequestDeleteVehicleByZdoId(VehicleZdoKey vehicleKey, bool deleteWholeVehicle)
+  {
+    if (vehicleKey.IsNone) return false;
+
+    var mode = deleteWholeVehicle
+      ? VehicleDeletionMode.ForceDestroy
+      : VehicleDeletionMode.DeleteAllItemsOnly;
+
+    var hasZNet = ZNet.instance != null;
+    var isServer = hasZNet && ZNet.instance.IsServer();
+    var hasRoutedRpc = ZRoutedRpc.instance != null && _requestDestroyRpc != null;
+    var transport = VehicleDeletionCore.ResolveTransport(hasZNet, isServer, hasRoutedRpc);
+
+    if (transport == VehicleDeletionTransport.Unavailable)
+    {
+      LoggerProvider.LogWarning("[VehicleDeletion] Unable to route ZDOID deletion request: ZRoutedRpc is unavailable.");
+      return false;
+    }
+
+    var zdoid = new ZDOID(vehicleKey.UserId, vehicleKey.Id);
+
+    if (transport == VehicleDeletionTransport.RemoteServerRpc)
+    {
+      var localZdo = ZDOMan.instance != null ? ZDOMan.instance.GetZDO(zdoid) : null;
+      var localPersistentId = localZdo != null && localZdo.IsValid() ? ResolvePersistentId(localZdo, 0) : 0;
+      SendRequestToServer(mode, zdoid, localPersistentId, ZDOID.None);
+      return true;
+    }
+
+    if (ZDOMan.instance == null) return false;
+    var zdo = ZDOMan.instance.GetZDO(zdoid);
+    if (zdo == null || !zdo.IsValid()) return false;
+
+    var persistentId = ResolvePersistentId(zdo, 0);
+
+    var instance = ZNetScene.instance != null ? ZNetScene.instance.FindInstance(zdo) : null;
+    var manager = instance != null ? instance.GetComponent<VehicleManager>() : null;
+    if (manager != null && manager.PiecesController != null)
+    {
+      manager.PiecesController.RemovePlayersFromBoat();
+      var localPieces = new List<ZNetView>(manager.PiecesController.m_pieces);
+      for (var i = 0; i < localPieces.Count; i++)
+      {
+        ClaimAndDestroyNetView(localPieces[i]);
+      }
+
+      if (!deleteWholeVehicle)
+      {
+        manager.PiecesController.m_pieces.Clear();
+      }
+    }
+
+    var destroyed = ExecuteServerForceOrSelfDestruct(
+      mode,
+      zdo,
+      persistentId,
+      senderPeerId: 0L,
+      isServerOrHost: true);
+
+    if (deleteWholeVehicle && destroyed == 0)
+    {
+      ClaimAndDestroyZdoInternal(zdo);
+      GetHost().CleanupVehicleRegistries(persistentId);
+    }
+
+    return true;
+  }
+
+  /// <summary>
+  /// Queries all vehicles in the world (and their <c>MBParentId</c> prefab counts/breakdowns).
+  /// Runs locally on singleplayer/listen-host or via server RPC on remote clients.
+  /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim ZDOMan world vehicle query adapter; aggregation is tested in WorldVehicleDebugCore.")]
+  public static bool RequestWorldVehicles(Vector3 referencePosition)
+  {
+    var hasZNet = ZNet.instance != null;
+    var isServer = hasZNet && ZNet.instance.IsServer();
+    if (!hasZNet || isServer)
+    {
+      var entries = BuildWorldVehicleEntriesFromZdoMan(referencePosition);
+      OnWorldVehiclesReceived?.Invoke(entries);
+      return true;
+    }
+
+    if (ZRoutedRpc.instance == null || _queryWorldVehiclesRpc == null)
+    {
+      return false;
+    }
+
+    var pkg = new ZPackage();
+    pkg.Write(referencePosition.x);
+    pkg.Write(referencePosition.y);
+    pkg.Write(referencePosition.z);
+    _queryWorldVehiclesRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+    return true;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan.m_objectsByID world vehicle snapshot builder.")]
+  private static List<WorldVehicleEntry> BuildWorldVehicleEntriesFromZdoMan(Vector3 referencePosition)
+  {
+    if (ZDOMan.instance == null || ZDOMan.instance.m_objectsByID == null)
+    {
+      return new List<WorldVehicleEntry>();
+    }
+
+    var snapshots = new List<WorldVehicleZdoSnapshot>(ZDOMan.instance.m_objectsByID.Count);
+    foreach (var zdo in ZDOMan.instance.m_objectsByID.Values)
+    {
+      if (zdo == null || !zdo.IsValid()) continue;
+
+      var prefabHash = zdo.GetPrefab();
+      var isVehicle = VehicleDeletionCore.IsVehiclePrefabHash(prefabHash);
+      var parentVehicleId = zdo.GetInt(VehicleZdoVars.MBParentId, 0);
+      var swivelParentId = zdo.GetInt(VehicleZdoVars.SwivelParentId, 0);
+      if (!isVehicle && parentVehicleId == 0 && swivelParentId == 0)
+      {
+        continue;
+      }
+
+      ZdoWatchController.GetPersistentID(zdo, out var persistentId);
+      var vehicleName = isVehicle
+        ? zdo.GetString(VehicleCustomConfig.Key_VehicleName, "Unnamed")
+        : string.Empty;
+
+      snapshots.Add(new WorldVehicleZdoSnapshot(
+        new VehicleZdoKey(zdo.m_uid.UserID, zdo.m_uid.ID),
+        prefabHash,
+        persistentId,
+        parentVehicleId,
+        swivelParentId,
+        vehicleName,
+        zdo.GetPosition()));
+    }
+
+    return WorldVehicleDebugCore.BuildWorldVehicleList(
+      snapshots,
+      referencePosition,
+      hash =>
+      {
+        if (ZNetScene.instance == null) return null;
+        var prefab = ZNetScene.instance.GetPrefab(hash);
+        return prefab != null ? prefab.name : null;
+      });
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim server RPC for querying all world vehicles.")]
+  private static IEnumerator RPC_Vehicle_QueryWorldVehicles(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer() || ZDOMan.instance == null || _worldVehiclesResponseRpc == null)
+    {
+      yield break;
+    }
+
+    var isServerOrHost = ZRoutedRpc.instance != null && sender == ZRoutedRpc.instance.GetServerPeerID();
+    var isAdmin = isServerOrHost || IsPeerAdmin(sender);
+    var allowDebugForNonAdmins = VehicleGuiMenuConfig.AllowDebugCommandsForNonAdmins?.Value ?? false;
+    if (!isAdmin && !allowDebugForNonAdmins)
+    {
+      yield break;
+    }
+
+    pkg.SetPos(0);
+    var refPos = new Vector3(pkg.ReadSingle(), pkg.ReadSingle(), pkg.ReadSingle());
+    var entries = BuildWorldVehicleEntriesFromZdoMan(refPos);
+    var payload = WorldVehicleDebugCore.SerializeEntries(entries);
+
+    var responsePkg = new ZPackage();
+    responsePkg.Write(payload);
+    _worldVehiclesResponseRpc.Send(sender, responsePkg, canRunOnClient: false);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim client RPC receiving serialized world vehicle entries.")]
+  private static IEnumerator RPC_Vehicle_WorldVehiclesResponse(long sender, ZPackage pkg)
+  {
+    pkg.SetPos(0);
+    var payload = pkg.ReadByteArray();
+    var refPos = Player.m_localPlayer != null ? Player.m_localPlayer.transform.position : Vector3.zero;
+    var entries = WorldVehicleDebugCore.DeserializeEntries(payload, refPos);
+    OnWorldVehiclesReceived?.Invoke(entries);
+    yield break;
   }
 
   [ExcludeFromCodeCoverage(Justification = "Valheim WearNTear/ZNetScene local destruction adapter.")]

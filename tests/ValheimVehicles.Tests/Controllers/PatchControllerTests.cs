@@ -1,0 +1,59 @@
+using System;
+using System.Collections.Generic;
+using HarmonyLib;
+using NUnit.Framework;
+using ValheimVehicles.Controllers;
+using ValheimVehicles.Patches;
+using Zolantris.Shared;
+
+namespace ValheimVehicles.Tests.Controllers;
+
+[TestFixture]
+public class PatchControllerTests
+{
+  private List<Type> _patchedTypes = null!;
+
+  [SetUp]
+  public void SetUp()
+  {
+    _patchedTypes = new List<Type>();
+    HarmonyHelper.PatchAllOverride = (_, type) => _patchedTypes.Add(type);
+  }
+
+  [TearDown]
+  public void TearDown()
+  {
+    HarmonyHelper.PatchAllOverride = null;
+    PatchController.UnpatchSelf();
+  }
+
+  [Test]
+  public void CorePatchTypes_IncludesLogisticsPatchesAndNoDuplicates()
+  {
+    Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(Logistics_Patches)),
+      "Logistics_Patches must be registered so ZNet.Start initializes LogisticsManager on dedicated servers and clients.");
+    Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(RPCManager_Patches)));
+    Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(ZNet_WorldSession_Patches)));
+
+    var seen = new HashSet<Type>();
+    foreach (var patchType in PatchController.CorePatchTypes)
+    {
+      Assert.That(seen.Add(patchType), Is.True, $"Duplicate patch type detected in CorePatchTypes: {patchType.Name}");
+    }
+  }
+
+  [Test]
+  public void ApplyCorePatches_InvokesHarmonyHelperForEveryCorePatchType()
+  {
+    PatchController.ApplyCorePatches(null!);
+
+    Assert.That(_patchedTypes, Is.EqualTo(PatchController.CorePatchTypes));
+    Assert.That(_patchedTypes, Does.Contain(typeof(Logistics_Patches)));
+  }
+
+  [Test]
+  public void UnpatchSelf_WhenNotApplied_DoesNotThrow()
+  {
+    Assert.DoesNotThrow(PatchController.UnpatchSelf);
+  }
+}

@@ -85,6 +85,18 @@ public static class MultiPeerPatches
     }
   }
 
+  private static int _sessionGeneration;
+  private static long _activeSessionId;
+
+  public static long ActiveSessionId =>
+    _activeSessionId != 0 ? _activeSessionId : MultiPeerConfig.FakePeerId;
+
+  internal static void ResetSessionState()
+  {
+    _sessionGeneration = 0;
+    _activeSessionId = 0;
+  }
+
   [HarmonyPatch(typeof(ZDOMan), MethodType.Constructor, typeof(int))]
   private static class PatchZdoSessionIdentity
   {
@@ -100,9 +112,14 @@ public static class MultiPeerPatches
         MultiPeerPlugin.Log.LogError("Valheim ZDOMan.m_sessionID was not found.");
         return;
       }
-      sessionIdField.SetValue(__instance, MultiPeerConfig.FakePeerId);
+      _sessionGeneration++;
+      _activeSessionId = MultiPeerRuntimeRules.ComputeSessionId(
+        MultiPeerConfig.FakePeerId,
+        _sessionGeneration);
+      sessionIdField.SetValue(__instance, _activeSessionId);
       MultiPeerPlugin.Log.LogInfo(
-        $"Applied MultiPeer ZDO session ID {MultiPeerConfig.FakePeerId}.");
+        $"Applied MultiPeer ZDO session ID {_activeSessionId} " +
+        $"(basePeerId={MultiPeerConfig.FakePeerId}, generation={_sessionGeneration}).");
     }
   }
 
@@ -115,7 +132,7 @@ public static class MultiPeerPatches
       if (!MultiPeerRuntimeRules.UsesFakePeer(
             MultiPeerConfig.Enabled,
             MultiPeerConfig.FakePeer)) return true;
-      __result = MultiPeerConfig.FakePeerId;
+      __result = ActiveSessionId;
       return false;
     }
   }

@@ -155,7 +155,7 @@ public class RailUIPanel : MonoBehaviour
   private bool _vehicleTableAscending = true;
   private string _stationSendPanelCarId = string.Empty;
   private string _stationSendSearch = string.Empty;
-  private RailStationTableSort _stationSendSort = RailStationTableSort.Name;
+  private RailStationTableSort _stationSendSort = RailStationTableSort.Distance;
   private bool _stationSendAscending = true;
   private string _stationSendDestinationId = string.Empty;
   private string _stopPickerCarId = string.Empty;
@@ -212,14 +212,24 @@ public class RailUIPanel : MonoBehaviour
     public readonly string CarId;
     public readonly Vector3 ReferencePosition;
     public readonly string UnitSuffix;
+    public readonly Text? StatusLabel;
+    public readonly string StationId;
 
     [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
-    public LivePositionBinding(Text label, string carId, Vector3 referencePosition, string unitSuffix)
+    public LivePositionBinding(
+      Text label,
+      string carId,
+      Vector3 referencePosition,
+      string unitSuffix,
+      Text? statusLabel = null,
+      string stationId = "")
     {
       Label = label;
       CarId = carId;
       ReferencePosition = referencePosition;
       UnitSuffix = unitSuffix;
+      StatusLabel = statusLabel;
+      StationId = stationId;
     }
   }
 
@@ -229,6 +239,7 @@ public class RailUIPanel : MonoBehaviour
     RailUIEvents.OpenStationRequested += OpenForStation;
     RailUIEvents.OpenCarRequested += OpenForCar;
     RailUIEvents.OpenPoleRequested += OpenForPole;
+    RailSystemRPC.OnActionError += HandleServerActionError;
     Controllers.VehicleFabricationController.OnStationStateChanged += HandleFabricationStateChanged;
     var controller = RailNetworkController.Instance;
     if (controller != null) controller.OnNetworkChanged += HandleNetworkChanged;
@@ -240,10 +251,24 @@ public class RailUIPanel : MonoBehaviour
     RailUIEvents.OpenStationRequested -= OpenForStation;
     RailUIEvents.OpenCarRequested -= OpenForCar;
     RailUIEvents.OpenPoleRequested -= OpenForPole;
+    RailSystemRPC.OnActionError -= HandleServerActionError;
     Controllers.VehicleFabricationController.OnStationStateChanged -= HandleFabricationStateChanged;
     var controller = RailNetworkController.Instance;
     if (controller != null) controller.OnNetworkChanged -= HandleNetworkChanged;
     Close();
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
+  private void HandleServerActionError(string carId, string error)
+  {
+    if (!_isOpen || string.IsNullOrEmpty(error)) return;
+    if (!string.IsNullOrEmpty(_activeCarId) && !string.IsNullOrEmpty(carId) &&
+        !string.Equals(_activeCarId, carId, StringComparison.Ordinal))
+    {
+      return;
+    }
+
+    SetError(error);
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
@@ -459,7 +484,7 @@ public class RailUIPanel : MonoBehaviour
       if (binding.Label == null) continue;
       if (!controller.Simulation.TryGetCar(binding.CarId, out var car) || car == null) continue;
 
-      if (car.Status != RailCarStatus.Moving)
+      if (car.Status != RailCarStatus.Moving && car.Status != RailCarStatus.ExitingDock)
       {
         _needsRebuild = true;
         continue;
@@ -518,6 +543,16 @@ public class RailUIPanel : MonoBehaviour
       if (RailUIPanelLogic.TryComputeUpdatedText(binding.Label.text, formatted, out var updated))
       {
         binding.Label.text = updated;
+      }
+
+      if (binding.StatusLabel != null)
+      {
+        var formattedStatus = RailUIPanelLogic.FormatVehicleTableStatus(
+          car, binding.StationId, graph, richText: true);
+        if (RailUIPanelLogic.TryComputeUpdatedText(binding.StatusLabel.text, formattedStatus, out var updatedStatus))
+        {
+          binding.StatusLabel.text = updatedStatus;
+        }
       }
     }
   }
@@ -633,11 +668,13 @@ public class RailUIPanel : MonoBehaviour
         if (!string.IsNullOrEmpty(_stationSendPanelCarId))
         {
           controller.Simulation.TryGetCar(_stationSendPanelCarId, out var sendCar);
-          TryGetVehicleWorldPosition(sendCar, graph, out var sendCarPos);
-          var reachable = RailUIPanelLogic.BuildReachableSendDestinations(
-            graph, sendCar, station.StationId, sendCarPos);
-          var reachableIds = new List<string>(reachable.Count);
-          for (var i = 0; i < reachable.Count; i++) reachableIds.Add(reachable[i].Id);
+          var sendNowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+          var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
+          var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
+          var sendOptions = RailUIPanelLogic.BuildStationSendDestinationOptions(
+            controller.Simulation, sendCar, sendNowTicks, speed, dwell);
+          var reachableIds = new List<string>(sendOptions.Count);
+          for (var i = 0; i < sendOptions.Count; i++) reachableIds.Add(sendOptions[i].StationId);
           return RailUIPanelLogic.ComputeStationSendPanelFingerprint(
             station.StationId,
             sendCar,
@@ -1062,13 +1099,22 @@ public class RailUIPanel : MonoBehaviour
     {
       CreateLabel(_contentRoot, $"Station: {station.Name} ({station.StationId})", 15, TextAnchor.MiddleLeft,
         Color.white);
-      var connectedPowerNets = controller.GetStationConnectedPowerNetworkIds(station.StationId);
-      var powerNetLabel = !string.IsNullOrEmpty(station.PowerNetworkId)
-        ? $"Eitr Power Network: {station.PowerNetworkId}"
-        : connectedPowerNets.Count > 0
-          ? $"Eitr Power Network: {connectedPowerNets[0]} (via Rail Network)"
-          : "Eitr Power Network: Not Connected";
-      CreateLabel(_contentRoot, powerNetLabel, 14, TextAnchor.MiddleLeft, Color.cyan);
+      float dedicatedAvail = 0f;
+      float dedicatedCap = 0f;
+      if (!string.IsNullOrEmpty(station.PowerNetworkId))
+      {
+        controller.GetPowerNetworkEnergySummary(station.PowerNetworkId, out dedicatedAvail, out dedicatedCap);
+      }
+
+      controller.GetStationNetworkEnergySummary(station.StationId, out var netAvail, out var netCap, out var netCount);
+      var powerSummaryText = RailUIPanelLogic.FormatStationPowerOverview(
+        station.PowerNetworkId,
+        dedicatedAvail,
+        dedicatedCap,
+        netCount,
+        netAvail,
+        netCap);
+      CreateLabel(_contentRoot, powerSummaryText, 14, TextAnchor.MiddleLeft, Color.cyan);
 
       var nameRow = CreateRow(_contentRoot);
       var nameInput = CreateInputField(nameRow, _stationNameInput, "Station Name", val => _stationNameInput = val);
@@ -2251,7 +2297,7 @@ public class RailUIPanel : MonoBehaviour
 
     CreateLabel(_contentRoot, $"{car.Name}  |  Status: {car.Status}", 15, TextAnchor.MiddleLeft, Color.white);
     CreateLabel(_contentRoot, $"Station: {currentStationName}", 14, TextAnchor.MiddleLeft, Color.cyan);
-    if (car.Status == RailCarStatus.Moving)
+    if (car.Status == RailCarStatus.Moving || car.Status == RailCarStatus.ExitingDock)
     {
       var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : DateTime.UtcNow.Ticks;
       var dwellSec = RailConfig.StationDwellSeconds?.Value ?? 5f;
@@ -2263,10 +2309,16 @@ public class RailUIPanel : MonoBehaviour
           : destId;
       var remaining = RailMotionTimeline.ComputeRemainingTripSeconds(car, graph, nowTicks, dwellSec);
       var etaText = RailMotionTimeline.FormatEta(remaining);
-      var prefix = $"En Route -> {destName}  |  ETA: ";
+      var phaseLabel = car.Status == RailCarStatus.ExitingDock ? "Exiting Dock" : "En Route";
+      var prefix = $"{phaseLabel} -> {destName}  |  ETA: ";
       var etaLbl = CreateLabel(_contentRoot, $"{prefix}{etaText}", 15, TextAnchor.MiddleLeft,
         new Color(0.55f, 1f, 0.65f, 1f), true);
       _liveEtaBindings.Add(new LiveEtaBinding(etaLbl, car.CarId, null, prefix, string.Empty));
+    }
+    else if (car.Status == RailCarStatus.EnteringDock)
+    {
+      CreateLabel(_contentRoot, $"Entering Dock at {currentStationName}...", 15, TextAnchor.MiddleLeft,
+        new Color(0.95f, 0.85f, 0.45f, 1f), true);
     }
 
     var fuelEitrLabel = CreateLabel(_contentRoot, RailUIPanelLogic.FormatCarControllerFuelAndEitr(car), 14,
@@ -2447,6 +2499,15 @@ public class RailUIPanel : MonoBehaviour
       RailSystemRPC.RequestControl(car.CarId, RailControlAction.Stop);
       SetStatus("Stop requested.");
     }));
+    if (RailUIPanelLogic.CanResumeStoppedRoute(car))
+    {
+      var resumeLabel = RailUIPanelLogic.FormatResumeRouteLabel(car, graph);
+      RegisterFocusable(CreateButton(ctrlRow, resumeLabel, () =>
+      {
+        RailSystemRPC.RequestControl(car.CarId, RailControlAction.Resume);
+        SetStatus("Resume route requested.");
+      }));
+    }
     RegisterFocusable(CreateButton(ctrlRow, "Continue / Next Station", () =>
     {
       RailSystemRPC.RequestControl(car.CarId, RailControlAction.ContinueNext);
@@ -2475,23 +2536,29 @@ public class RailUIPanel : MonoBehaviour
       GUIManager.Instance.ValheimOrange);
     var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
     var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
-    var reachable = graph.GetReachableStations(car.CurrentStationId);
+    var currentTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+    var destinationOptions = RailUIPanelLogic.BuildVehicleDestinationOptions(
+      controller.Simulation,
+      car,
+      currentTicks,
+      speed,
+      dwell);
 
     var anyRoute = false;
-    foreach (var targetId in reachable)
+    for (var i = 0; i < destinationOptions.Count; i++)
     {
-      if (!controller.Simulation.CanCarAccessStation(car, targetId)) continue;
-      if (!graph.TryGetStation(targetId, out var target) || target == null) continue;
-      var itinerary = graph.FindShortestTimeItinerary(car.CurrentStationId, targetId, speed, dwell);
-      if (!itinerary.IsValid) continue;
-
+      var opt = destinationOptions[i];
       anyRoute = true;
       var row = CreateRow(_contentRoot);
-      CreateLabel(row,
-        $"{target.Name} ({itinerary.Legs.Count} hop, {itinerary.TotalDistance:F0}m, ~{itinerary.TotalEstimatedSeconds:F0}s)",
-        13);
-      var destId = targetId;
-      var destName = target.Name;
+      CreateLabel(row, opt.SummaryLabel, 13);
+      if (!opt.CanDispatch)
+      {
+        CreateLabel(row, "Docked", 13, TextAnchor.MiddleRight, new Color(0.65f, 0.9f, 0.7f, 1f));
+        continue;
+      }
+
+      var destId = opt.StationId;
+      var destName = opt.StationName;
       RegisterFocusable(CreateButton(row, "Local", () =>
       {
         if (ZNet.instance != null && ZNet.instance.IsServer())
@@ -3695,8 +3762,7 @@ public class RailUIPanel : MonoBehaviour
         var hasPos = TryGetVehicleWorldPosition(car, graph, out var carPos);
         var rel = RailUIPanelLogic.FormatRelativePosition(hasPos, refPos, carPos, "away");
         var status = RailUIPanelLogic.FormatVehicleStationLinkStatus(car, _activeStationId, graph);
-        var eitr = RailUIPanelLogic.FormatVehicleEitrStatus(car);
-        CreateLabel(_contentRoot, $"• {car.Name} | {rel} | {status} | {eitr}", 13);
+        CreateLabel(_contentRoot, $"• {car.Name} | {rel} | {status}", 13);
       }
     }
   }
@@ -3735,7 +3801,7 @@ public class RailUIPanel : MonoBehaviour
             ? Vector3.Distance(station.Position, pos)
             : (float?)null;
         },
-        car => RailUIPanelLogic.FormatVehicleStationLinkStatus(car, station.StationId, graph),
+        car => RailUIPanelLogic.FormatVehicleTableStatus(car, station.StationId, graph),
         _vehicleTableSort,
         _vehicleTableAscending,
         car => !_vehicleTableNetworkOnly || connectedIds.Contains(car.CarId));
@@ -3744,7 +3810,6 @@ public class RailUIPanel : MonoBehaviour
       CreateLabel(header, "Vehicle", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
       CreateLabel(header, "Relative Position", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
       CreateLabel(header, "Status", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
-      CreateLabel(header, "Eitr", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
       CreateLabel(header, "Actions", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
 
       if (rows.Count == 0)
@@ -3760,22 +3825,23 @@ public class RailUIPanel : MonoBehaviour
       {
         var hasPosition = TryGetVehicleWorldPosition(car, graph, out var carPos);
         var relative = RailUIPanelLogic.FormatRelativePosition(hasPosition, station.Position, carPos, "from station");
-        var linkStatus = RailUIPanelLogic.FormatVehicleStationLinkStatus(car, station.StationId, graph);
-        var eitrStatus = RailUIPanelLogic.FormatVehicleEitrStatus(car);
+        var tableStatus = RailUIPanelLogic.FormatVehicleTableStatus(car, station.StationId, graph, richText: true);
 
         var row = CreateRow(listRoot);
+        var rowLe = row.GetComponent<LayoutElement>();
+        if (rowLe != null) rowLe.preferredHeight = RailUIPanelLogic.ButtonHeight + 12f;
         CreateLabel(row, car.Name, 13);
         var positionLabel = CreateLabel(row, relative, 13);
-        CreateLabel(row, linkStatus, 13);
-        var eitrLabel = CreateLabel(row, eitrStatus, 13);
+        var statusLabel = CreateLabel(row, tableStatus, 13);
+        statusLabel.supportRichText = true;
+        statusLabel.fontSize = 13;
+        statusLabel.lineSpacing = 0.9f;
+        var statusLabelLe = statusLabel.GetComponent<LayoutElement>();
+        if (statusLabelLe != null) statusLabelLe.preferredHeight = 36f;
         var carId = car.CarId;
         var carName = car.Name;
-        _livePositionBindings.Add(new LivePositionBinding(positionLabel, carId, station.Position, "from station"));
-        _liveEitrBindings.Add(new LiveEitrBinding(
-          eitrLabel,
-          carId,
-          string.Empty,
-          LiveEitrFormatMode.StationTableStatus));
+        _livePositionBindings.Add(new LivePositionBinding(
+          positionLabel, carId, station.Position, "from station", statusLabel, station.StationId));
 
         if (RailUIPanelLogic.CanConnectVehicleToStation(car, station, hasPosition, carPos, maxDockDist, out _))
         {
@@ -3893,13 +3959,11 @@ public class RailUIPanel : MonoBehaviour
       }, 150f));
     }
 
-    TryGetVehicleWorldPosition(car, controller.Simulation.Graph, out var vehiclePosition);
-    var reachableTuples = RailUIPanelLogic.BuildReachableSendDestinations(
-      controller.Simulation.Graph, car, station.StationId, vehiclePosition);
-    var destinations = new List<RailStationTableDestination>(reachableTuples.Count);
-    for (var i = 0; i < reachableTuples.Count; i++)
-      destinations.Add(new RailStationTableDestination(
-        reachableTuples[i].Id, reachableTuples[i].Name, reachableTuples[i].DistanceToVehicle));
+    var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+    var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
+    var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
+    var sendOptions = RailUIPanelLogic.BuildStationSendDestinationOptions(
+      controller.Simulation, car, nowTicks, speed, dwell);
 
     Transform? listRoot = null;
     void RenderDestinationRows()
@@ -3907,14 +3971,20 @@ public class RailUIPanel : MonoBehaviour
       if (listRoot == null) return;
       ClearChildren(listRoot);
 
-      if (destinations.Count == 0)
+      if (sendOptions.Count == 0)
       {
         CreateLabel(listRoot, "No reachable stations connected to this vehicle's current route chain.", 14);
         return;
       }
 
-      var sorted = RailStationTableCore.FilterAndSortDestinations(
-        destinations, _stationSendSearch, _stationSendSort, _stationSendAscending);
+      var sorted = RailStationTableCore.FilterAndSort(
+        sendOptions,
+        _stationSendSearch,
+        opt => opt.StationName,
+        opt => opt.DistanceMeters,
+        null,
+        _stationSendSort,
+        _stationSendAscending);
       if (sorted.Count == 0)
       {
         CreateLabel(listRoot, "No reachable stations match the current search.", 14);
@@ -3924,11 +3994,18 @@ public class RailUIPanel : MonoBehaviour
       foreach (var destination in sorted)
       {
         var row = CreateRow(listRoot);
-        CreateLabel(row, destination.Name, 13);
-        CreateLabel(row, $"{destination.DistanceToVehicle:F0}m from vehicle", 13);
-        var destinationId = destination.Id;
-        var destinationName = destination.Name;
-        RegisterFocusable(CreateButton(row, "Send", () =>
+        var isReturn = destination.IsReturnMidLine;
+        var rowColor = isReturn ? new Color(0.55f, 0.9f, 1f, 1f) : Color.white;
+        var nameLabel = isReturn ? $"{destination.StationName} (Return)" : destination.StationName;
+        var routeDetail = isReturn
+          ? $"Return route, {destination.DistanceMeters:F0}m (~{destination.EstimatedSeconds:F0}s)"
+          : $"{destination.HopCount} hop, {destination.DistanceMeters:F0}m (~{destination.EstimatedSeconds:F0}s)";
+        CreateLabel(row, nameLabel, 13, TextAnchor.MiddleLeft, rowColor);
+        CreateLabel(row, routeDetail, 13, TextAnchor.MiddleLeft, rowColor);
+        var destinationId = destination.StationId;
+        var destinationName = destination.StationName;
+        var actionLabel = isReturn ? "Return" : "Send";
+        RegisterFocusable(CreateButton(row, actionLabel, () =>
         {
           if (RailUIPanelLogic.HasActiveScheduleForOverride(car))
           {
@@ -3958,15 +4035,14 @@ public class RailUIPanel : MonoBehaviour
     RegisterFocusable(search);
     RegisterFocusable(CreateButton(controls, $"Sort: {_stationSendSort} {(_stationSendAscending ? "▲" : "▼")}", () =>
     {
-      _stationSendSort = _stationSendSort == RailStationTableSort.Name
-        ? RailStationTableSort.Distance
-        : RailStationTableSort.Name;
-      _stationSendAscending = !_stationSendAscending;
+      var (nextSort, nextAsc) = RailStationTableCore.CycleDistanceOrNameSort(_stationSendSort, _stationSendAscending);
+      _stationSendSort = nextSort;
+      _stationSendAscending = nextAsc;
       _needsRebuild = true;
     }, 180f));
     RegisterFocusable(CreateButton(controls, "Pick on Map", () =>
     {
-      OpenSendStationMapPicker(controller, station);
+      OpenSendStationMapPicker(controller, car, station, sendOptions);
     }, 140f));
 
     listRoot = CreateVerticalContainer(_contentRoot, "SendStationResults");
@@ -3974,12 +4050,29 @@ public class RailUIPanel : MonoBehaviour
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
-  private void OpenSendStationMapPicker(RailNetworkController controller, VehicleStationData station)
+  private void OpenSendStationMapPicker(
+    RailNetworkController controller,
+    RailCarState car,
+    VehicleStationData station,
+    IReadOnlyList<RailVehicleDestinationOption> sendOptions)
   {
+    var allowedStationIds = RailUIPanelLogic.BuildSendMapPickerAllowedStationIds(
+      sendOptions,
+      station.StationId,
+      out var allowPickingSourceStation);
+    if (allowedStationIds.Count == 0)
+    {
+      SetError("No reachable destination stations available for this vehicle.");
+      return;
+    }
+
     var overlay = GetOrCreateMapOverlay();
     var stationIdCopy = station.StationId;
+    var carIdCopy = car.CarId;
+    var headerTitle = $"Rail Map — Select Destination for {car.Name}";
+    var hintText = "Click any reachable Station icon to send vehicle. Drag to pan, scroll to zoom. (ESC to cancel)";
     SuspendPanelForMap();
-    overlay.Open(
+    var started = overlay.Open(
       RailInteractiveMapMode.PickStation,
       stationIdCopy,
       station.Position,
@@ -3988,10 +4081,40 @@ public class RailUIPanel : MonoBehaviour
         _activeStationId = stationIdCopy;
         _activeStationTab = StationTab.Vehicles;
         _mode = PanelMode.Station;
-        _stationSendDestinationId = pickedStationId;
+        _stationSendPanelCarId = carIdCopy;
         ShowPanel();
-        _needsRebuild = true;
-        SetStatus("Selected destination station from map.");
+        if (!controller.Simulation.TryGetCar(carIdCopy, out var pickedCar) || pickedCar == null)
+        {
+          _stationSendPanelCarId = string.Empty;
+          _stationSendDestinationId = string.Empty;
+          SetError("Vehicle no longer exists.");
+          RebuildContent(true);
+          return;
+        }
+
+        if (!controller.Simulation.Graph.TryGetStation(pickedStationId, out var pickedDest) || pickedDest == null)
+        {
+          SetError("Selected station no longer exists.");
+          RebuildContent(true);
+          return;
+        }
+
+        if (RailUIPanelLogic.HasActiveScheduleForOverride(pickedCar))
+        {
+          _stationSendDestinationId = pickedStationId;
+          SetStatus($"Confirm schedule override to send {pickedCar.Name} to {pickedDest.Name}.");
+          RebuildContent(true);
+          return;
+        }
+
+        if (DispatchVehicleFromStationUI(controller, pickedCar.CarId, pickedCar.Name,
+              pickedDest.StationId, pickedDest.Name, false))
+        {
+          _stationSendPanelCarId = string.Empty;
+          _stationSendDestinationId = string.Empty;
+        }
+
+        RebuildContent(true);
       },
       null,
       () =>
@@ -3999,8 +4122,24 @@ public class RailUIPanel : MonoBehaviour
         _activeStationId = stationIdCopy;
         _activeStationTab = StationTab.Vehicles;
         _mode = PanelMode.Station;
+        _stationSendPanelCarId = carIdCopy;
         ShowPanel();
-      });
+        SetStatus("Map station selection cancelled.");
+      },
+      allowedStationIds,
+      allowPickingSourceStation,
+      headerTitle,
+      hintText);
+
+    if (!started)
+    {
+      _activeStationId = stationIdCopy;
+      _activeStationTab = StationTab.Vehicles;
+      _mode = PanelMode.Station;
+      _stationSendPanelCarId = carIdCopy;
+      ShowPanel();
+      SetError("Minimap is not ready yet.");
+    }
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]

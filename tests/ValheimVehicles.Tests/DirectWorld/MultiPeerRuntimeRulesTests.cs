@@ -163,4 +163,29 @@ public class MultiPeerRuntimeRulesTests
     Assert.That(MultiPeerRuntimeRules.ParseInt(raw, fallback), Is.EqualTo(expected));
   }
 
+  [Test]
+  public void ComputeSessionId_RejectsZeroBasePeerId()
+  {
+    Assert.Throws<ArgumentException>(() => MultiPeerRuntimeRules.ComputeSessionId(0, 1));
+  }
+
+  [Test]
+  public void ComputeSessionId_ReturnsBaseOnFirstConnect_AndDistinctNonZeroIdsOnReconnect()
+  {
+    const long basePeerId = 3829158803248055657L;
+    var gen1 = MultiPeerRuntimeRules.ComputeSessionId(basePeerId, 1);
+    var gen2 = MultiPeerRuntimeRules.ComputeSessionId(basePeerId, 2);
+    var gen3 = MultiPeerRuntimeRules.ComputeSessionId(basePeerId, 3);
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(gen1, Is.EqualTo(basePeerId));
+      Assert.That(gen2, Is.Not.Zero);
+      Assert.That(gen3, Is.Not.Zero);
+      Assert.That(gen2, Is.Not.EqualTo(gen1));
+      Assert.That(gen3, Is.Not.EqualTo(gen1));
+      Assert.That(gen3, Is.Not.EqualTo(gen2));
+      Assert.That(MultiPeerRuntimeRules.ComputeSessionId(basePeerId, 2), Is.EqualTo(gen2));
+    });
+  }
 }

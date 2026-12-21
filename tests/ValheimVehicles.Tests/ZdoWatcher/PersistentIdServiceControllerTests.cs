@@ -192,4 +192,25 @@ public class PersistentIdServiceControllerTests
     Assert.That(_service.WaitStep(9, 0), Is.EqualTo(WaitStepResult.FoundInvalid));
     Assert.That(_service.WaitStep(9, 10, 10), Is.EqualTo(WaitStepResult.TimedOut));
   }
+
+  [TestCase(0, 2000, false, false)]
+  [TestCase(999, 2000, false, false)]
+  [TestCase(1000, 2000, false, true)]
+  [TestCase(1500, 2000, true, false)]
+  [TestCase(500, 0, false, false)]
+  [TestCase(500, -100, false, false)]
+  public void ShouldRetryRequest_RetriesOnceAtHalfTimeout(long elapsedMs, int timeoutMs, bool hasRetried, bool expected)
+  {
+    Assert.That(PersistentIdService.ShouldRetryRequest(elapsedMs, timeoutMs, hasRetried), Is.EqualTo(expected));
+  }
+
+  [TestCase(0, 100, true)]
+  [TestCase(-5, 100, true)]
+  [TestCase(100, 100, true)]
+  [TestCase(99, 100, true)]
+  [TestCase(200, 100, false)]
+  public void IsPendingQueryExpired_ChecksExpiryTimestamp(long expiresAtTicks, long nowTicks, bool expected)
+  {
+    Assert.That(PersistentIdService.IsPendingQueryExpired(expiresAtTicks, nowTicks), Is.EqualTo(expected));
+  }
 }

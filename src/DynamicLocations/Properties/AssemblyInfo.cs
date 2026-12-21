@@ -1,6 +1,9 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using DynamicLocations;
+
+[assembly: InternalsVisibleTo("ValheimVehicles.Tests")]
 
 [assembly: AssemblyTitle(DynamicLocationsPlugin.ModName)]
 [assembly: AssemblyDescription(DynamicLocationsPlugin.ModDescription)]

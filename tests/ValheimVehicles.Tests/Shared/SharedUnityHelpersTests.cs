@@ -89,6 +89,7 @@ public class SharedUnityHelpersTests
       // First instance sets Instance; RuntimeDebugLineDrawer.OnAwake calls Shader.Find (Unity ICall)
       // so we verify Instance + PersistAction were set before OnAwake runs.
       try { first.Awake(); } catch (System.Security.SecurityException) { }
+      catch (ArgumentNullException) { } // stubbed Shader.Find returns null headlessly
       Assert.That(SingletonBehaviour<RuntimeDebugLineDrawer>.Instance, Is.SameAs(first));
       Assert.That(persistCalls, Is.EqualTo(1));
 

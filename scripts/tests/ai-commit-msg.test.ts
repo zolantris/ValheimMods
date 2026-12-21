@@ -3,12 +3,28 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { execFileSyncMock, invokeTieredChatMock, invokePerFileDiffSummaryMock } =
-  vi.hoisted(() => ({
-    execFileSyncMock: vi.fn(),
-    invokePerFileDiffSummaryMock: vi.fn(),
-    invokeTieredChatMock: vi.fn(),
-  }));
+const {
+  analyzeCrossFileConnectionsMock,
+  execFileSyncMock,
+  invokeBatchedDiffSummaryMock,
+  invokeTieredChatMock,
+  invokePerFileDiffSummaryMock,
+} = vi.hoisted(() => ({
+  analyzeCrossFileConnectionsMock: vi.fn(async () => ({
+    Connections: [],
+    Error: "",
+    FormattedContext: "",
+    Model: "",
+    Success: true,
+    SystemImplications: [],
+    Target: "",
+    Tier: "",
+  })),
+  execFileSyncMock: vi.fn(),
+  invokeBatchedDiffSummaryMock: vi.fn(),
+  invokePerFileDiffSummaryMock: vi.fn(),
+  invokeTieredChatMock: vi.fn(),
+}));
 
 vi.mock("node:child_process", () => ({
   execFileSync: execFileSyncMock,
@@ -20,6 +36,8 @@ vi.mock("../ai-ollama-tier.ts", async () => {
   );
   return {
     ...actual,
+    analyzeCrossFileConnections: analyzeCrossFileConnectionsMock,
+    invokeBatchedDiffSummary: invokeBatchedDiffSummaryMock,
     invokePerFileDiffSummary: invokePerFileDiffSummaryMock,
     invokeTieredChat: invokeTieredChatMock,
   };
@@ -127,7 +145,7 @@ describe("ai-commit-msg.ts", () => {
         .mockReturnValueOnce(" src/a.ts | 2 +-\n")
         .mockReturnValueOnce("src/a.ts\n")
         .mockReturnValueOnce("diff --git a/src/a.ts b/src/a.ts\n+hello\n");
-      invokePerFileDiffSummaryMock.mockResolvedValueOnce("");
+      invokeBatchedDiffSummaryMock.mockResolvedValueOnce(null);
     };
 
     // AI failure
@@ -227,7 +245,13 @@ describe("ai-commit-msg.ts", () => {
       .mockReturnValueOnce(" src/a.ts | 2 +-\n")
       .mockReturnValueOnce("src/a.ts\n")
       .mockReturnValueOnce("diff --git a/src/a.ts b/src/a.ts\n+hello\n");
-    invokePerFileDiffSummaryMock.mockResolvedValueOnce("src/a.ts: added hello");
+    invokeBatchedDiffSummaryMock.mockResolvedValueOnce({
+      ActionableRisks: [],
+      BatchCount: 1,
+      FileEntries: [],
+      FormattedSummaries: "src/a.ts: added hello",
+      IntraConnections: [],
+    });
     invokeTieredChatMock.mockResolvedValueOnce({
       Content: JSON.stringify({
         body: "- add hello\n- add tests",
@@ -289,7 +313,7 @@ describe("ai-commit-msg.ts", () => {
         .mockReturnValueOnce("src/a.ts\n")
         .mockReturnValueOnce("diff --git a/src/a.ts b/src/a.ts\n+hello\n")
         .mockReturnValueOnce(`${tmpDir}\n`);
-      invokePerFileDiffSummaryMock.mockResolvedValueOnce("");
+      invokeBatchedDiffSummaryMock.mockResolvedValueOnce(null);
       invokeTieredChatMock.mockResolvedValueOnce({
         Content: JSON.stringify({
           body: "",
@@ -337,7 +361,7 @@ describe("ai-commit-msg.ts", () => {
         .mockReturnValueOnce(
           "diff --git a/src/a.ts b/src/a.ts\n+0123456789abcdef\n",
         );
-      invokePerFileDiffSummaryMock.mockResolvedValueOnce("");
+      invokeBatchedDiffSummaryMock.mockResolvedValueOnce(null);
       invokeTieredChatMock.mockResolvedValueOnce({
         Content: JSON.stringify({
           body: "",
@@ -346,20 +370,88 @@ describe("ai-commit-msg.ts", () => {
           subject: "handle large diff",
           type: "chore",
         }),
-        Error: "",
-        Model: "qwen",
         Success: true,
       });
-
       await main([]);
-      expect(stdoutSpy).toHaveBeenCalledWith("chore: handle large diff\n");
+      const userPrompt = (
+        invokeTieredChatMock.mock.calls[0]?.[0] as { userPrompt: string }
+      ).userPrompt;
+      expect(userPrompt).toContain("[diff truncated at 10 chars]");
     } finally {
-      if (prevMax === undefined) {
-        delete process.env.AI_COMMIT_MAX_DIFF_CHARS;
-      } else {
-        process.env.AI_COMMIT_MAX_DIFF_CHARS = prevMax;
-      }
+      if (prevMax === undefined) delete process.env.AI_COMMIT_MAX_DIFF_CHARS;
+      else process.env.AI_COMMIT_MAX_DIFF_CHARS = prevMax;
       fs.rmSync(tmpDir, { force: true, recursive: true });
     }
+  });
+
+  it("includes cross-file connections in commit prompt for multi-file batched diffs", async () => {
+    execFileSyncMock
+      .mockReturnValueOnce(" src/A.ts | 10 +\n src/B.ts | 5 +\n")
+      .mockReturnValueOnce("src/A.ts\nsrc/B.ts\n")
+      .mockReturnValueOnce("diff --git a/src/A.ts b/src/A.ts\n+a\ndiff --git a/src/B.ts b/src/B.ts\n+b\n");
+
+    invokeBatchedDiffSummaryMock.mockResolvedValueOnce({
+      ActionableRisks: [],
+      BatchCount: 1,
+      FileEntries: [
+        {
+          ChangeType: "fix",
+          Line: "- `src/A.ts` [fix]: fixed bug",
+          Path: "src/A.ts",
+          RiskArea: "",
+          RiskLevel: "None",
+          RiskText: "",
+          Summary: "fixed bug",
+          UserImpact: "",
+        },
+        {
+          ChangeType: "test",
+          Line: "- `src/B.ts` [test]: added test",
+          Path: "src/B.ts",
+          RiskArea: "",
+          RiskLevel: "None",
+          RiskText: "",
+          Summary: "added test",
+          UserImpact: "",
+        },
+      ],
+      FormattedSummaries: "- `src/A.ts` [fix]: fixed bug\n- `src/B.ts` [test]: added test",
+      IntraConnections: [],
+    });
+    analyzeCrossFileConnectionsMock.mockResolvedValueOnce({
+      Connections: [
+        {
+          ConnectionType: "test_coverage",
+          Files: ["src/A.ts", "src/B.ts"],
+          Implication: "B verifies A fix",
+          RiskLevel: "None",
+          Summary: "Test pair",
+        },
+      ],
+      Error: "",
+      FormattedContext: "Cross-file connections & implications:\n- [test_coverage] `src/A.ts` <-> `src/B.ts`: Test pair | Implication: B verifies A fix",
+      Model: "intra-batch",
+      Success: true,
+      SystemImplications: [],
+      Target: "local",
+      Tier: "Batch",
+    });
+    invokeTieredChatMock.mockResolvedValueOnce({
+      Content: JSON.stringify({
+        body: "",
+        breaking: false,
+        scope: "scripts",
+        subject: "fix bug in A with regression test",
+        type: "fix",
+      }),
+      Success: true,
+    });
+
+    await main([]);
+    const userPrompt = (
+      invokeTieredChatMock.mock.calls[0]?.[0] as { userPrompt: string }
+    ).userPrompt;
+    expect(userPrompt).toContain("Cross-file connections & implications:");
+    expect(userPrompt).toContain("B verifies A fix");
   });
 });

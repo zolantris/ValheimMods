@@ -13,10 +13,13 @@ vi.mock("node:child_process", () => ({
 }));
 
 import {
+  analyzeCrossFileConnections,
+  buildStaticCrossFileHints,
   computeVramSafeConcurrency,
   estimateKvCachePerSlotGb,
   estimateModelVramGb,
   formatChangeScopeSummary,
+  formatCrossFileConnectionsContext,
   getChangedFileBreakdown,
   getDefaultRoutingTiers,
   getEffectiveFreeVramGb,
@@ -27,12 +30,14 @@ import {
   getRoutingTiers,
   getSecondaryOllamaHost,
   getSummaryIgnorePathspecs,
+  invokeBatchedDiffSummary,
   invokePerFileDiffSummary,
   invokeTieredChat,
   isSimpleFileForSecondary,
   listOllamaModels,
   loadSummaryIgnorePatterns,
   normalizeOllamaHost,
+  packFileDiffsIntoBatches,
   parseSummaryIgnoreContent,
   resolveSummaryIgnoreFile,
   runCliBridge,
@@ -703,6 +708,7 @@ describe("Secondary queue (AMD iGPU) simple-file routing & map-reduce", () => {
         OLLAMA_HOST: "http://127.0.0.1:11434",
       },
       fetchImpl: mockFetch,
+      maxFilesPerBatch: 1,
       maxSinglePassChars: 100,
       primaryGpuOverride: {
         FreeGb: 14.5,
@@ -1193,5 +1199,261 @@ describe("runCliBridge", () => {
       /EXIT_1/,
     );
     assert.equal(exitSpy.mock.calls[0]?.[0], 1);
+  });
+});
+
+describe("Multi-file batching and cross-file connections API", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    execFileSyncMock.mockReset();
+  });
+
+  it("packs small files into batches within char and file-count budgets", () => {
+    const items = [
+      { Patch: "a".repeat(300), Path: "src/A.cs" },
+      { Patch: "b".repeat(300), Path: "src/B.cs" },
+      { Patch: "c".repeat(300), Path: "src/C.cs" },
+      { Patch: "d".repeat(1200), Path: "src/Large.cs" },
+      { Patch: "e".repeat(200), Path: "src/D.cs" },
+    ];
+    const batches = packFileDiffsIntoBatches(items, 900, 2);
+    assert.equal(batches.length, 4);
+    assert.deepEqual(
+      batches[0].map((b) => b.Path),
+      ["src/A.cs", "src/B.cs"],
+    );
+    assert.deepEqual(
+      batches[1].map((b) => b.Path),
+      ["src/C.cs"],
+    );
+    assert.deepEqual(
+      batches[2].map((b) => b.Path),
+      ["src/Large.cs"],
+    );
+    assert.deepEqual(
+      batches[3].map((b) => b.Path),
+      ["src/D.cs"],
+    );
+    assert.deepEqual(packFileDiffsIntoBatches([], 900, 2), []);
+  });
+
+  it("summarizes multiple small files in a single batch call and falls back on omitted files", async () => {
+    const diff = [
+      `diff --git a/src/HullMaterial.cs b/src/HullMaterial.cs\n+${"a".repeat(120)}`,
+      `diff --git a/src/ShipHullPrefabRegistry.cs b/src/ShipHullPrefabRegistry.cs\n+${"b".repeat(120)}`,
+      `diff --git a/tests/HullTests.cs b/tests/HullTests.cs\n+${"c".repeat(120)}`,
+    ].join("\n");
+
+    let chatCallCount = 0;
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/ps")) {
+        return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      }
+      if (url.endsWith("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "qwen2.5-coder:14b", size: 9 * 1024 ** 3 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/chat")) {
+        chatCallCount += 1;
+        const body = JSON.parse(String(init?.body || "{}")) as {
+          messages: Array<{ content: string }>;
+        };
+        const userMsg = body.messages[1]?.content || "";
+        if (userMsg.startsWith("Files in batch")) {
+          // Deliberately omit tests/HullTests.cs to test partial fallback
+          return new Response(
+            JSON.stringify({
+              eval_count: 60,
+              eval_duration: 1_000_000_000,
+              message: {
+                content: JSON.stringify({
+                  files: [
+                    {
+                      analysis: "added enum value",
+                      change_type: "feat",
+                      path: "src/HullMaterial.cs",
+                      risk: "",
+                      risk_area: "",
+                      risk_level: "None",
+                      summary: "Added Ironwood hull material enum.",
+                      user_impact: "New hull material option",
+                    },
+                    {
+                      analysis: "registered prefab",
+                      change_type: "feat",
+                      path: "src/ShipHullPrefabRegistry.cs",
+                      risk: "Missing prefab key if enum mismatches",
+                      risk_area: "RegisterHulls",
+                      risk_level: "Medium",
+                      summary: "Registered Ironwood hull prefab.",
+                      user_impact: "",
+                    },
+                  ],
+                  intra_batch_connections: [
+                    {
+                      connection_type: "prefab_registry",
+                      files: [
+                        "src/HullMaterial.cs",
+                        "src/ShipHullPrefabRegistry.cs",
+                      ],
+                      implication:
+                        "New HullMaterial enum must have matching prefab registration.",
+                      risk_level: "Medium",
+                      summary: "Registry consumes HullMaterial enum",
+                    },
+                  ],
+                }),
+              },
+              prompt_eval_count: 150,
+            }),
+            { status: 200 },
+          );
+        }
+        // Single-file fallback for omitted tests/HullTests.cs
+        return new Response(
+          JSON.stringify({
+            message: {
+              content: JSON.stringify({
+                analysis: "added unit test",
+                change_type: "test",
+                risk: "",
+                risk_area: "",
+                risk_level: "None",
+                summary: "Added HullMaterial coverage.",
+                user_impact: "",
+              }),
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const res = await invokeBatchedDiffSummary({
+      diffText: diff,
+      fetchImpl: mockFetch,
+      maxCharsPerBatch: 10000,
+      maxSinglePassChars: 50,
+      primaryGpuOverride: {
+        FreeGb: 14.5,
+        Index: 0,
+        Name: "Mock GPU",
+        TotalGb: 16.0,
+        Vendor: "NVIDIA",
+      },
+    });
+
+    assert.ok(res);
+    assert.equal(res.BatchCount, 1);
+    assert.equal(chatCallCount, 2); // 1 batch call + 1 fallback for omitted file
+    assert.equal(res.FileEntries.length, 3);
+    assert.equal(res.IntraConnections.length, 1);
+    assert.equal(res.IntraConnections[0].ConnectionType, "prefab_registry");
+    assert.match(res.FormattedSummaries, /HullMaterial\.cs/);
+    assert.match(res.FormattedSummaries, /HullTests\.cs/);
+  });
+
+  it("builds static cross-file hints, formats context, and analyzes cross-file connections", async () => {
+    const hints = buildStaticCrossFileHints([
+      "src/ValheimVehicles/ServerPieceSyncHelper.cs",
+      "tests/ValheimVehicles.Tests/ServerPieceSyncHelperTests.cs",
+      "src/ValheimVehicles/OtherHelper.cs",
+    ]);
+    assert.ok(hints.some((h) => h.includes("serverpiecesynchelper")));
+    assert.ok(hints.some((h) => h.includes("src/ValheimVehicles")));
+
+    // Single-batch shortcut reuses intraConnections without extra network call
+    const reused = await analyzeCrossFileConnections({
+      batchCount: 1,
+      changesContext: "- `src/A.cs`: changed",
+      intraConnections: [
+        {
+          ConnectionType: "api_contract",
+          Files: ["src/A.cs", "src/B.cs"],
+          Implication: "Caller must pass new parameter",
+          RiskLevel: "Medium",
+          Summary: "Signature updated",
+        },
+      ],
+      skipIfSingleBatch: true,
+    });
+    assert.equal(reused.Success, true);
+    assert.equal(reused.Model, "intra-batch");
+    assert.match(reused.FormattedContext, /\[api_contract \| Medium\]/);
+
+    // Full follow-up API call
+    execFileSyncMock.mockReturnValueOnce("").mockReturnValueOnce("");
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "qwen2.5-coder:14b", size: 8e9 }],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          message: {
+            content: JSON.stringify({
+              connections: [
+                {
+                  connection_type: "data_zdo",
+                  files: ["src/A.cs", "src/B.cs"],
+                  implication: "Old worlds need migration.",
+                  risk_level: "High",
+                  summary: "ZDO key renamed",
+                },
+              ],
+              system_implications: ["Multiplayer clients must update together."],
+            }),
+          },
+        }),
+        { status: 200 },
+      );
+    };
+
+    const full = await analyzeCrossFileConnections({
+      changesContext: "- `src/A.cs`: renamed ZDO\n- `src/B.cs`: reads ZDO",
+      diffStat: "2 files changed",
+      fetchImpl: mockFetch,
+      filePaths: ["src/A.cs", "src/B.cs"],
+      primaryGpuOverride: null,
+    });
+    assert.equal(full.Success, true);
+    assert.equal(full.Connections.length, 1);
+    assert.equal(full.Connections[0].ConnectionType, "data_zdo");
+    assert.equal(full.SystemImplications.length, 1);
+    assert.match(full.FormattedContext, /System-wide implications:/);
+
+    const formatted = formatCrossFileConnectionsContext(
+      full.Connections,
+      full.SystemImplications,
+    );
+    assert.match(formatted, /Old worlds need migration/);
+
+    // CLI bridge cross-file-connections
+    const stdoutSpy = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation(() => true);
+    vi.spyOn(globalThis, "fetch").mockImplementation(mockFetch);
+    execFileSyncMock.mockReturnValueOnce("").mockReturnValueOnce("");
+    await runCliBridge(
+      ["node", "ai-ollama-tier.ts", "cross-file-connections"],
+      JSON.stringify({
+        ChangesContext: "- `src/A.cs`: changed",
+        FilePaths: ["src/A.cs", "src/B.cs"],
+      }),
+    );
+    const cliOut = JSON.parse(String(stdoutSpy.mock.calls.at(-1)?.[0]));
+    assert.equal(cliOut.Success, true);
+    assert.equal(cliOut.Connections.length, 1);
   });
 });

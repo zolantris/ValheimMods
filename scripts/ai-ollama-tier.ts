@@ -67,6 +67,58 @@ export interface ChangedFileBreakdown {
   HasMixedProdAndTests: boolean;
 }
 
+export type CrossFileConnectionType =
+  | "api_contract"
+  | "data_zdo"
+  | "prefab_registry"
+  | "config_sync"
+  | "test_coverage"
+  | "build_tooling"
+  | "other";
+
+export interface FileSummaryEntry {
+  Path: string;
+  ChangeType: string;
+  Summary: string;
+  UserImpact: string;
+  RiskLevel: string;
+  RiskArea: string;
+  RiskText: string;
+  Line: string;
+}
+
+export interface CrossFileConnection {
+  Files: string[];
+  ConnectionType: CrossFileConnectionType;
+  Summary: string;
+  Implication: string;
+  RiskLevel: "None" | "Low" | "Medium" | "High";
+}
+
+export interface BatchedDiffSummaryResult {
+  FormattedSummaries: string;
+  FileEntries: FileSummaryEntry[];
+  IntraConnections: CrossFileConnection[];
+  ActionableRisks: Array<{
+    File: string;
+    Level: string;
+    Area: string;
+    Risk: string;
+  }>;
+  BatchCount: number;
+}
+
+export interface CrossFileAnalysisResult {
+  Success: boolean;
+  Error: string;
+  Connections: CrossFileConnection[];
+  SystemImplications: string[];
+  FormattedContext: string;
+  Model: string;
+  Tier: string;
+  Target: string;
+}
+
 const ANSI_COLORS: Record<AnsiColor, string> = {
   Cyan: "\x1b[36m",
   DarkGray: "\x1b[90m",
@@ -949,6 +1001,7 @@ const FILE_SCHEMA = {
 };
 
 interface SingleFileSummaryResult {
+  Entry: FileSummaryEntry;
   Line: string;
   RiskLevel: string;
   RiskArea: string;
@@ -957,6 +1010,200 @@ interface SingleFileSummaryResult {
   PromptTokens: number;
   EvalTokens: number;
   TokensPerSec: string;
+}
+
+const ALLOWED_CONNECTION_TYPES = new Set<CrossFileConnectionType>([
+  "api_contract",
+  "data_zdo",
+  "prefab_registry",
+  "config_sync",
+  "test_coverage",
+  "build_tooling",
+  "other",
+]);
+
+function normalizeConnectionType(raw: unknown): CrossFileConnectionType {
+  const val = String(raw || "other").trim().toLowerCase() as CrossFileConnectionType;
+  return ALLOWED_CONNECTION_TYPES.has(val) ? val : "other";
+}
+
+function normalizeRiskLevel(
+  raw: unknown,
+): "None" | "Low" | "Medium" | "High" {
+  const val = String(raw || "None").trim();
+  if (val === "High" || val === "Medium" || val === "Low" || val === "None") {
+    return val;
+  }
+  return "None";
+}
+
+function formatSingleFileSummaryEntry(
+  filePath: string,
+  parsed: Record<string, unknown>,
+): FileSummaryEntry {
+  const ctype = parsed.change_type
+    ? String(parsed.change_type).trim().toLowerCase()
+    : "chore";
+  const fsum = parsed.summary
+    ? String(parsed.summary).replace(/\r?\n/g, " ").trim()
+    : "";
+  const uimp = parsed.user_impact
+    ? String(parsed.user_impact).replace(/\r?\n/g, " ").trim()
+    : "";
+  const friskLevel = normalizeRiskLevel(parsed.risk_level);
+  const friskArea = parsed.risk_area
+    ? String(parsed.risk_area).replace(/\r?\n/g, " ").trim()
+    : "";
+  const frisk = parsed.risk
+    ? String(parsed.risk).replace(/\r?\n/g, " ").trim()
+    : "";
+
+  let line = `- \`${filePath}\` [${ctype}]: ${fsum}`;
+  if (uimp) line += ` | User impact: ${uimp}`;
+  if ((friskLevel === "Medium" || friskLevel === "High") && frisk) {
+    const areaTag = friskArea ? ` [${friskArea}]` : "";
+    line += ` | Risk (${friskLevel})${areaTag}: ${frisk}`;
+  }
+
+  return {
+    ChangeType: ctype,
+    Line: line,
+    Path: filePath,
+    RiskArea: friskArea,
+    RiskLevel: friskLevel,
+    RiskText: frisk,
+    Summary: fsum,
+    UserImpact: uimp,
+  };
+}
+
+function parseCleanJsonObject(raw: string): Record<string, unknown> {
+  let clean = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const fence = clean.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
+  if (fence) clean = fence[1].trim();
+  return JSON.parse(clean) as Record<string, unknown>;
+}
+
+const BATCH_FILE_SYSTEM_PROMPT = `You are a senior software engineer summarizing multiple file diffs in a single batch AND identifying cross-file connections between them.
+Return ONLY valid JSON matching the schema.
+
+Rules for files:
+- Emit ONE entry in "files" for EVERY file in the batch, using its exact path.
+- analysis: brief 1-2 sentence reasoning identifying what specific behavior, bug, or feature the file diff changes.
+- change_type: one of feat, fix, refactor, test, docs, config, chore.
+- user_impact: plain-language user/player impact, or "" if internal/test/refactor only.
+- summary: 1-2 concise, concrete sentences explaining what actually changed in that file. NEVER use vague filler.
+- risk_level: one of "None", "Low", "Medium", "High". Reserve "Medium" and "High" ONLY for concrete, actionable risks.
+- risk_area: if risk_level is Medium or High, name the specific function/block/line range; otherwise "".
+- risk: if risk_level is Medium or High, concise description of the concrete risk; otherwise "".
+
+Rules for intra_batch_connections:
+- List concrete cross-file connections between files IN THIS BATCH (e.g. shared API/enum contract, ZDO/serialization key, prefab registry, config sync, or production code <-> test coverage).
+- implication: explain WHY the connection matters (e.g. breaking contract if one side changes, missing test coverage, multiplayer sync dependency).
+- Return [] if the files in this batch are unrelated.`;
+
+const BATCH_FILE_SCHEMA = {
+  properties: {
+    files: {
+      items: {
+        properties: {
+          analysis: { type: "string" },
+          change_type: {
+            enum: ["feat", "fix", "refactor", "test", "docs", "config", "chore"],
+            type: "string",
+          },
+          path: { type: "string" },
+          risk: { type: "string" },
+          risk_area: { type: "string" },
+          risk_level: {
+            enum: ["None", "Low", "Medium", "High"],
+            type: "string",
+          },
+          summary: { type: "string" },
+          user_impact: { type: "string" },
+        },
+        required: [
+          "path",
+          "analysis",
+          "change_type",
+          "user_impact",
+          "summary",
+          "risk_level",
+          "risk_area",
+          "risk",
+        ],
+        type: "object",
+      },
+      type: "array",
+    },
+    intra_batch_connections: {
+      items: {
+        properties: {
+          connection_type: {
+            enum: [
+              "api_contract",
+              "data_zdo",
+              "prefab_registry",
+              "config_sync",
+              "test_coverage",
+              "build_tooling",
+              "other",
+            ],
+            type: "string",
+          },
+          files: { items: { type: "string" }, minItems: 2, type: "array" },
+          implication: { type: "string" },
+          risk_level: {
+            enum: ["None", "Low", "Medium", "High"],
+            type: "string",
+          },
+          summary: { type: "string" },
+        },
+        required: [
+          "files",
+          "connection_type",
+          "summary",
+          "implication",
+          "risk_level",
+        ],
+        type: "object",
+      },
+      type: "array",
+    },
+  },
+  required: ["files", "intra_batch_connections"],
+  type: "object",
+};
+
+export function packFileDiffsIntoBatches<
+  T extends { Path: string; Patch: string },
+>(items: T[], maxBatchChars = 16000, maxFilesPerBatch = 12): T[][] {
+  if (items.length === 0) return [];
+  const effectiveBudget = Math.max(256, maxBatchChars);
+  const effectiveMaxFiles = Math.max(1, maxFilesPerBatch);
+  const batches: T[][] = [];
+  let currentBatch: T[] = [];
+  let currentChars = 0;
+
+  for (const item of items) {
+    const itemCost = item.Patch.length + item.Path.length + 64;
+    if (
+      currentBatch.length > 0 &&
+      (currentBatch.length >= effectiveMaxFiles ||
+        currentChars + itemCost > effectiveBudget)
+    ) {
+      batches.push(currentBatch);
+      currentBatch = [];
+      currentChars = 0;
+    }
+    currentBatch.push(item);
+    currentChars += itemCost;
+  }
+
+  if (currentBatch.length > 0) {
+    batches.push(currentBatch);
+  }
+  return batches;
 }
 
 async function summarizeSingleFile(options: {
@@ -1014,36 +1261,8 @@ async function summarizeSingleFile(options: {
 
     const messageObj = resp?.message as { content?: string } | undefined;
     const raw = messageObj?.content ? String(messageObj.content) : "";
-    let clean = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-    const fence = clean.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
-    if (fence) clean = fence[1].trim();
-
-    const parsed = JSON.parse(clean) as Record<string, unknown>;
-    const ctype = parsed.change_type
-      ? String(parsed.change_type).trim().toLowerCase()
-      : "chore";
-    const fsum = parsed.summary
-      ? String(parsed.summary).replace(/\r?\n/g, " ").trim()
-      : "";
-    const uimp = parsed.user_impact
-      ? String(parsed.user_impact).replace(/\r?\n/g, " ").trim()
-      : "";
-    const friskLevel = parsed.risk_level
-      ? String(parsed.risk_level).trim()
-      : "None";
-    const friskArea = parsed.risk_area
-      ? String(parsed.risk_area).replace(/\r?\n/g, " ").trim()
-      : "";
-    const frisk = parsed.risk
-      ? String(parsed.risk).replace(/\r?\n/g, " ").trim()
-      : "";
-
-    let line = `- \`${filePath}\` [${ctype}]: ${fsum}`;
-    if (uimp) line += ` | User impact: ${uimp}`;
-    if ((friskLevel === "Medium" || friskLevel === "High") && frisk) {
-      const areaTag = friskArea ? ` [${friskArea}]` : "";
-      line += ` | Risk (${friskLevel})${areaTag}: ${frisk}`;
-    }
+    const parsed = parseCleanJsonObject(raw);
+    const entry = formatSingleFileSummaryEntry(filePath, parsed);
 
     const eTok = Number(resp?.eval_count || 0);
     const pTok = Number(resp?.prompt_eval_count || 0);
@@ -1052,19 +1271,31 @@ async function summarizeSingleFile(options: {
 
     return {
       ElapsedSec: elapsedSec,
+      Entry: entry,
       EvalTokens: eTok,
-      Line: line,
+      Line: entry.Line,
       PromptTokens: pTok,
-      RiskArea: friskArea,
-      RiskLevel: friskLevel,
-      RiskText: frisk,
+      RiskArea: entry.RiskArea,
+      RiskLevel: entry.RiskLevel,
+      RiskText: entry.RiskText,
       TokensPerSec: tps,
     };
   } catch {
+    const fallbackLine = `- \`${filePath}\`: [summary unavailable; see diff stat]`;
     return {
       ElapsedSec: (Date.now() - startMs) / 1000,
+      Entry: {
+        ChangeType: "chore",
+        Line: fallbackLine,
+        Path: filePath,
+        RiskArea: "",
+        RiskLevel: "None",
+        RiskText: "",
+        Summary: "[summary unavailable; see diff stat]",
+        UserImpact: "",
+      },
       EvalTokens: 0,
-      Line: `- \`${filePath}\`: [summary unavailable; see diff stat]`,
+      Line: fallbackLine,
       PromptTokens: 0,
       RiskArea: "",
       RiskLevel: "None",
@@ -1074,7 +1305,211 @@ async function summarizeSingleFile(options: {
   }
 }
 
-export async function invokePerFileDiffSummary(options: {
+function normalizeBatchFilePath(p: string): string {
+  return p.trim().replace(/\\/g, "/").replace(/^[ab]\//, "");
+}
+
+function parseCrossFileConnectionsArray(
+  rawList: unknown,
+): CrossFileConnection[] {
+  if (!Array.isArray(rawList)) return [];
+  const results: CrossFileConnection[] = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const files = Array.isArray(rec.files)
+      ? rec.files.map((f) => String(f || "").trim()).filter(Boolean)
+      : [];
+    const summary = String(rec.summary || "").replace(/\r?\n/g, " ").trim();
+    const implication = String(rec.implication || "")
+      .replace(/\r?\n/g, " ")
+      .trim();
+    if (files.length < 2 || (!summary && !implication)) continue;
+    results.push({
+      ConnectionType: normalizeConnectionType(rec.connection_type),
+      Files: files,
+      Implication: implication,
+      RiskLevel: normalizeRiskLevel(rec.risk_level),
+      Summary: summary,
+    });
+  }
+  return results;
+}
+
+async function summarizeFileBatch<
+  T extends { Path: string; Patch: string },
+>(options: {
+  batch: T[];
+  ollamaHost: string;
+  model: string;
+  numCtx: number;
+  useCpuOffload: boolean;
+  timeoutSec: number;
+  signal: AbortSignal;
+  fetchImpl?: typeof fetch;
+}): Promise<{
+  resultsByPath: Map<string, SingleFileSummaryResult>;
+  intraConnections: CrossFileConnection[];
+}> {
+  const {
+    batch,
+    ollamaHost,
+    model,
+    numCtx,
+    useCpuOffload,
+    timeoutSec,
+    signal,
+    fetchImpl = fetch,
+  } = options;
+
+  const resultsByPath = new Map<string, SingleFileSummaryResult>();
+  if (batch.length === 0) {
+    return { intraConnections: [], resultsByPath };
+  }
+
+  if (batch.length === 1) {
+    const item = batch[0];
+    const single = await summarizeSingleFile({
+      fetchImpl,
+      filePath: item.Path,
+      model,
+      numCtx,
+      ollamaHost,
+      patch: item.Patch,
+      signal,
+      timeoutSec,
+      useCpuOffload,
+    });
+    resultsByPath.set(item.Path, single);
+    return { intraConnections: [], resultsByPath };
+  }
+
+  const fileListBlock = batch.map((item) => `- ${item.Path}`).join("\n");
+  const diffsBlock = batch
+    .map(
+      (item, idx) =>
+        `=== FILE ${idx + 1}: ${item.Path} ===\n${item.Patch}`,
+    )
+    .join("\n\n");
+  const userContent = `Files in batch (${batch.length}):\n${fileListBlock}\n\n${diffsBlock}`;
+
+  const payload = {
+    format: BATCH_FILE_SCHEMA,
+    keep_alive: "2m",
+    messages: [
+      { content: BATCH_FILE_SYSTEM_PROMPT, role: "system" },
+      { content: userContent, role: "user" },
+    ],
+    model,
+    options: {
+      num_ctx: numCtx,
+      num_gpu: useCpuOffload ? 0 : 999,
+      temperature: 0.2,
+    },
+    stream: false,
+  };
+
+  const startMs = Date.now();
+  try {
+    const resp = await fetchJson(
+      `${ollamaHost}/api/chat`,
+      {
+        body: JSON.stringify(payload),
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        method: "POST",
+        signal,
+      },
+      timeoutSec * 1000,
+      fetchImpl,
+    );
+    const elapsedSec = (Date.now() - startMs) / 1000;
+    const messageObj = resp?.message as { content?: string } | undefined;
+    const raw = messageObj?.content ? String(messageObj.content) : "";
+    const parsed = parseCleanJsonObject(raw);
+
+    const eTok = Number(resp?.eval_count || 0);
+    const pTok = Number(resp?.prompt_eval_count || 0);
+    const eDurSec = Number(resp?.eval_duration || 0) / 1e9;
+    const tps = eDurSec > 0 ? (eTok / eDurSec).toFixed(1) : "n/a";
+
+    const parsedFiles = Array.isArray(parsed.files)
+      ? (parsed.files as Array<Record<string, unknown>>)
+      : [];
+    const byNormalizedPath = new Map<string, Record<string, unknown>>();
+    for (const f of parsedFiles) {
+      if (!f || typeof f !== "object") continue;
+      const p = normalizeBatchFilePath(String(f.path || ""));
+      if (p) byNormalizedPath.set(p, f);
+    }
+
+    const missingItems: T[] = [];
+    for (const item of batch) {
+      const norm = normalizeBatchFilePath(item.Path);
+      const match =
+        byNormalizedPath.get(norm) ??
+        parsedFiles.find((f) => {
+          const fp = normalizeBatchFilePath(String(f?.path || ""));
+          return Boolean(fp) && (norm.endsWith(`/${fp}`) || fp.endsWith(`/${norm}`));
+        });
+      if (!match) {
+        missingItems.push(item);
+        continue;
+      }
+      const entry = formatSingleFileSummaryEntry(item.Path, match);
+      resultsByPath.set(item.Path, {
+        ElapsedSec: elapsedSec / batch.length,
+        Entry: entry,
+        EvalTokens: Math.round(eTok / batch.length),
+        Line: entry.Line,
+        PromptTokens: Math.round(pTok / batch.length),
+        RiskArea: entry.RiskArea,
+        RiskLevel: entry.RiskLevel,
+        RiskText: entry.RiskText,
+        TokensPerSec: tps,
+      });
+    }
+
+    for (const missing of missingItems) {
+      if (signal.aborted) break;
+      const single = await summarizeSingleFile({
+        fetchImpl,
+        filePath: missing.Path,
+        model,
+        numCtx,
+        ollamaHost,
+        patch: missing.Patch,
+        signal,
+        timeoutSec,
+        useCpuOffload,
+      });
+      resultsByPath.set(missing.Path, single);
+    }
+
+    const intraConnections = parseCrossFileConnectionsArray(
+      parsed.intra_batch_connections,
+    );
+    return { intraConnections, resultsByPath };
+  } catch {
+    for (const item of batch) {
+      if (signal.aborted) break;
+      const single = await summarizeSingleFile({
+        fetchImpl,
+        filePath: item.Path,
+        model,
+        numCtx,
+        ollamaHost,
+        patch: item.Patch,
+        signal,
+        timeoutSec,
+        useCpuOffload,
+      });
+      resultsByPath.set(item.Path, single);
+    }
+    return { intraConnections: [], resultsByPath };
+  }
+}
+
+export async function invokeBatchedDiffSummary(options: {
   diffText: string;
   modelOverride?: string;
   tiersFile?: string;
@@ -1083,13 +1518,15 @@ export async function invokePerFileDiffSummary(options: {
   timeoutSec?: number;
   maxSinglePassChars?: number;
   maxCharsPerFile?: number;
+  maxCharsPerBatch?: number;
+  maxFilesPerBatch?: number;
   maxConcurrency?: number;
   riskLogPath?: string;
   verboseLog?: boolean;
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
   primaryGpuOverride?: GpuVramInfo | null;
-}): Promise<string | null> {
+}): Promise<BatchedDiffSummaryResult | null> {
   const {
     diffText,
     modelOverride = "",
@@ -1099,6 +1536,8 @@ export async function invokePerFileDiffSummary(options: {
     timeoutSec = 120,
     maxSinglePassChars = 24000,
     maxCharsPerFile = 12000,
+    maxCharsPerBatch = 0,
+    maxFilesPerBatch = 12,
     maxConcurrency = 0,
     riskLogPath = "",
     verboseLog = false,
@@ -1267,17 +1706,37 @@ export async function invokePerFileDiffSummary(options: {
     };
   });
 
-  const primaryQueue: WorkItem[] = [];
-  const secondaryQueue: WorkItem[] = [];
+  const effectiveBatchChars =
+    maxCharsPerBatch > 0
+      ? maxCharsPerBatch
+      : Number.parseInt(env.AI_MAP_BATCH_CHARS || "16000", 10) || 16000;
+
+  const primaryQueueItems: WorkItem[] = [];
+  const secondaryQueueItems: WorkItem[] = [];
   for (const item of items) {
     if (secondaryConcurrency > 0 && item.Simple) {
-      secondaryQueue.push(item);
+      secondaryQueueItems.push(item);
     } else {
-      primaryQueue.push(item);
+      primaryQueueItems.push(item);
     }
   }
 
-  const summaryByIndex: Array<string | undefined> = new Array(items.length);
+  const primaryQueue = packFileDiffsIntoBatches(
+    primaryQueueItems,
+    effectiveBatchChars,
+    maxFilesPerBatch,
+  );
+  const secondaryQueue = packFileDiffsIntoBatches(
+    secondaryQueueItems,
+    effectiveBatchChars,
+    maxFilesPerBatch,
+  );
+  const totalBatches = primaryQueue.length + secondaryQueue.length;
+
+  const summaryByIndex: Array<FileSummaryEntry | undefined> = new Array(
+    items.length,
+  );
+  const intraConnections: CrossFileConnection[] = [];
   const actionableRisks: Array<{
     File: string;
     Level: string;
@@ -1291,60 +1750,70 @@ export async function invokePerFileDiffSummary(options: {
   process.once("SIGINT", onSigInt);
 
   const runWorker = async (
-    queue: WorkItem[],
-    fallbackQueue: WorkItem[] | null,
+    queue: WorkItem[][],
+    fallbackQueue: WorkItem[][] | null,
     workerHost: string,
     workerModel: string,
     workerUseCpuOffload: boolean,
     queueLabel: string,
   ) => {
     while (!abortController.signal.aborted) {
-      const item =
+      const batch =
         queue.shift() ?? (fallbackQueue ? fallbackQueue.shift() : undefined);
-      if (!item) break;
+      if (!batch || batch.length === 0) break;
 
-      const resObj = await summarizeSingleFile({
+      const batchOut = await summarizeFileBatch({
+        batch,
         fetchImpl,
-        filePath: item.Path,
         model: workerModel,
         numCtx: perFileNumCtx,
         ollamaHost: workerHost,
-        patch: item.Patch,
         signal: abortController.signal,
         timeoutSec,
         useCpuOffload: workerUseCpuOffload,
       });
 
-      doneCount += 1;
-      summaryByIndex[item.Index] = resObj.Line;
-
-      if (
-        (resObj.RiskLevel === "Medium" || resObj.RiskLevel === "High") &&
-        resObj.RiskText
-      ) {
-        actionableRisks.push({
-          Area: resObj.RiskArea,
-          File: item.Path,
-          Level: resObj.RiskLevel,
-          Risk: resObj.RiskText,
-        });
+      if (batchOut.intraConnections.length > 0) {
+        intraConnections.push(...batchOut.intraConnections);
       }
 
       const labelTag = secondaryConcurrency > 0 ? ` [${queueLabel}]` : "";
-      if (verboseLog) {
-        const truncTag = item.Truncated
-          ? ` [TRUNCATED from ${item.RawChars} chars]`
-          : "";
-        const lineColor: AnsiColor = item.Truncated ? "Yellow" : "Green";
-        writeAiStderr(
-          `[${logPrefix}][verbose] (${doneCount}/${items.length})${labelTag} ${item.Path}: +${item.AddedLines}/-${item.RemovedLines} (${item.TotalLines} diff lines, ${item.RawChars} chars)${truncTag} | ${resObj.ElapsedSec.toFixed(2)}s | in=${resObj.PromptTokens} out=${resObj.EvalTokens} tok (${resObj.TokensPerSec} tok/s)`,
-          lineColor,
-        );
-      } else {
-        writeAiStderr(
-          `[${logPrefix}] Summarized (${doneCount}/${items.length})${labelTag}: ${item.Path} (${resObj.ElapsedSec.toFixed(1)}s)`,
-          "Green",
-        );
+      const batchTag = batch.length > 1 ? ` [batch:${batch.length}]` : "";
+
+      for (const item of batch) {
+        const resObj = batchOut.resultsByPath.get(item.Path);
+        if (!resObj) continue;
+
+        doneCount += 1;
+        summaryByIndex[item.Index] = resObj.Entry;
+
+        if (
+          (resObj.RiskLevel === "Medium" || resObj.RiskLevel === "High") &&
+          resObj.RiskText
+        ) {
+          actionableRisks.push({
+            Area: resObj.RiskArea,
+            File: item.Path,
+            Level: resObj.RiskLevel,
+            Risk: resObj.RiskText,
+          });
+        }
+
+        if (verboseLog) {
+          const truncTag = item.Truncated
+            ? ` [TRUNCATED from ${item.RawChars} chars]`
+            : "";
+          const lineColor: AnsiColor = item.Truncated ? "Yellow" : "Green";
+          writeAiStderr(
+            `[${logPrefix}][verbose] (${doneCount}/${items.length})${labelTag}${batchTag} ${item.Path}: +${item.AddedLines}/-${item.RemovedLines} (${item.TotalLines} diff lines, ${item.RawChars} chars)${truncTag} | ${resObj.ElapsedSec.toFixed(2)}s | in=${resObj.PromptTokens} out=${resObj.EvalTokens} tok (${resObj.TokensPerSec} tok/s)`,
+            lineColor,
+          );
+        } else {
+          writeAiStderr(
+            `[${logPrefix}] Summarized (${doneCount}/${items.length})${labelTag}${batchTag}: ${item.Path} (${resObj.ElapsedSec.toFixed(1)}s)`,
+            "Green",
+          );
+        }
       }
     }
   };
@@ -1352,7 +1821,7 @@ export async function invokePerFileDiffSummary(options: {
   try {
     const workers: Array<Promise<void>> = [];
     for (let i = 0; i < primaryConcurrency; i++) {
-      // Primary GPU workers can also steal remaining simple files once primaryQueue is empty
+      // Primary GPU workers can also steal remaining simple batches once primaryQueue is empty
       workers.push(
         runWorker(
           primaryQueue,
@@ -1382,7 +1851,7 @@ export async function invokePerFileDiffSummary(options: {
     process.removeListener("SIGINT", onSigInt);
     const totalSec = (Date.now() - mapStartMs) / 1000;
     writeAiStderr(
-      `[${logPrefix}] Map-reduce finished ${fileDiffs.length} files in ${totalSec.toFixed(2)}s (end ${timeStr()})`,
+      `[${logPrefix}] Map-reduce finished ${fileDiffs.length} files in ${totalBatches} batch(es) in ${totalSec.toFixed(2)}s (end ${timeStr()})`,
       "Cyan",
     );
   }
@@ -1429,8 +1898,324 @@ export async function invokePerFileDiffSummary(options: {
     }
   }
 
-  const summaryLines = summaryByIndex.filter((l): l is string => Boolean(l));
-  return summaryLines.length > 0 ? summaryLines.join("\n") : null;
+  const fileEntries = summaryByIndex.filter((e): e is FileSummaryEntry =>
+    Boolean(e),
+  );
+  if (fileEntries.length === 0) return null;
+
+  return {
+    ActionableRisks: actionableRisks,
+    BatchCount: totalBatches,
+    FileEntries: fileEntries,
+    FormattedSummaries: fileEntries.map((e) => e.Line).join("\n"),
+    IntraConnections: intraConnections,
+  };
+}
+
+export async function invokePerFileDiffSummary(options: {
+  diffText: string;
+  modelOverride?: string;
+  tiersFile?: string;
+  profile?: RoutingProfile;
+  logPrefix?: string;
+  timeoutSec?: number;
+  maxSinglePassChars?: number;
+  maxCharsPerFile?: number;
+  maxCharsPerBatch?: number;
+  maxFilesPerBatch?: number;
+  maxConcurrency?: number;
+  riskLogPath?: string;
+  verboseLog?: boolean;
+  env?: NodeJS.ProcessEnv;
+  fetchImpl?: typeof fetch;
+  primaryGpuOverride?: GpuVramInfo | null;
+}): Promise<string | null> {
+  const res = await invokeBatchedDiffSummary(options);
+  return res ? res.FormattedSummaries : null;
+}
+
+export function buildStaticCrossFileHints(filePaths: string[]): string[] {
+  const normalized = filePaths
+    .map((p) => p.trim().replace(/\\/g, "/"))
+    .filter(Boolean);
+  if (normalized.length < 2) return [];
+
+  const hints: string[] = [];
+  const baseMap = new Map<string, string[]>();
+  for (const p of normalized) {
+    const fileName = path.posix.basename(p);
+    const stem = fileName
+      .replace(/(Tests?|Spec)\.(cs|ts|js|py)$/i, "")
+      .replace(/\.(cs|ts|js|py|ps1|md|json)$/i, "")
+      .toLowerCase();
+    if (!stem) continue;
+    const list = baseMap.get(stem) ?? [];
+    list.push(p);
+    baseMap.set(stem, list);
+  }
+
+  for (const [stem, group] of baseMap.entries()) {
+    if (group.length >= 2) {
+      hints.push(
+        `Shared symbol/test pair (${stem}): ${group.join(" <-> ")}`,
+      );
+    }
+  }
+
+  const dirMap = new Map<string, string[]>();
+  for (const p of normalized) {
+    const dir = path.posix.dirname(p);
+    if (dir === "." || !dir) continue;
+    const list = dirMap.get(dir) ?? [];
+    list.push(p);
+    dirMap.set(dir, list);
+  }
+  for (const [dir, group] of dirMap.entries()) {
+    if (group.length >= 2) {
+      hints.push(`Co-changed directory (${dir}): ${group.join(", ")}`);
+    }
+  }
+
+  return hints.slice(0, 16);
+}
+
+export function formatCrossFileConnectionsContext(
+  connections: CrossFileConnection[],
+  systemImplications: string[],
+): string {
+  const lines: string[] = [];
+  if (connections.length > 0) {
+    lines.push("Cross-file connections & implications:");
+    for (const conn of connections) {
+      const filePair = conn.Files.map((f) => `\`${f}\``).join(" <-> ");
+      const riskTag =
+        conn.RiskLevel && conn.RiskLevel !== "None"
+          ? ` | ${conn.RiskLevel}`
+          : "";
+      const summaryPart = conn.Summary ? `: ${conn.Summary}` : "";
+      const impPart = conn.Implication
+        ? ` | Implication: ${conn.Implication}`
+        : "";
+      lines.push(
+        `- [${conn.ConnectionType}${riskTag}] ${filePair}${summaryPart}${impPart}`,
+      );
+    }
+  }
+  if (systemImplications.length > 0) {
+    if (lines.length > 0) lines.push("");
+    lines.push("System-wide implications:");
+    for (const imp of systemImplications) {
+      lines.push(`- ${imp}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+const CROSS_FILE_SYSTEM_PROMPT = `You are a senior software architect analyzing cross-file connections and system-wide implications across a changeset.
+Return ONLY valid JSON matching the schema.
+
+Rules:
+- connections: identify 0-10 concrete cross-file relationships where changes in one file affect or depend on another file (shared API/enum/interface contracts, ZDO/serialization keys, prefab registration, config/build wiring, or production code <-> tests).
+  - files: 2+ exact file paths involved.
+  - connection_type: one of api_contract, data_zdo, prefab_registry, config_sync, test_coverage, build_tooling, other.
+  - summary: concise description of how these files connect.
+  - implication: concrete consequence or risk if they fall out of sync, break assumptions, or affect runtime behavior.
+  - risk_level: None, Low, Medium, or High.
+- system_implications: 0-5 high-level architectural or behavioral implications across the whole changeset (never generic filler).`;
+
+const CROSS_FILE_SCHEMA = {
+  properties: {
+    connections: {
+      items: {
+        properties: {
+          connection_type: {
+            enum: [
+              "api_contract",
+              "data_zdo",
+              "prefab_registry",
+              "config_sync",
+              "test_coverage",
+              "build_tooling",
+              "other",
+            ],
+            type: "string",
+          },
+          files: { items: { type: "string" }, minItems: 2, type: "array" },
+          implication: { type: "string" },
+          risk_level: {
+            enum: ["None", "Low", "Medium", "High"],
+            type: "string",
+          },
+          summary: { type: "string" },
+        },
+        required: [
+          "files",
+          "connection_type",
+          "summary",
+          "implication",
+          "risk_level",
+        ],
+        type: "object",
+      },
+      maxItems: 10,
+      type: "array",
+    },
+    system_implications: {
+      items: { type: "string" },
+      maxItems: 5,
+      type: "array",
+    },
+  },
+  required: ["connections", "system_implications"],
+  type: "object",
+};
+
+export async function analyzeCrossFileConnections(options: {
+  changesContext: string;
+  fileEntries?: FileSummaryEntry[];
+  intraConnections?: CrossFileConnection[];
+  diffStat?: string;
+  filePaths?: string[];
+  modelOverride?: string;
+  tiersFile?: string;
+  profile?: RoutingProfile;
+  logPrefix?: string;
+  timeoutSec?: number;
+  verboseLog?: boolean;
+  skipIfSingleBatch?: boolean;
+  batchCount?: number;
+  env?: NodeJS.ProcessEnv;
+  fetchImpl?: typeof fetch;
+  primaryGpuOverride?: GpuVramInfo | null;
+}): Promise<CrossFileAnalysisResult> {
+  const {
+    changesContext,
+    fileEntries = [],
+    intraConnections = [],
+    diffStat = "",
+    filePaths = [],
+    modelOverride = "",
+    tiersFile = "",
+    profile = "Analysis",
+    logPrefix = "ai",
+    timeoutSec = 180,
+    verboseLog = false,
+    skipIfSingleBatch = false,
+    batchCount = 0,
+    env = process.env,
+    fetchImpl = fetch,
+    primaryGpuOverride = undefined,
+  } = options;
+
+  if (skipIfSingleBatch && batchCount === 1 && intraConnections.length > 0) {
+    return {
+      Connections: intraConnections,
+      Error: "",
+      FormattedContext: formatCrossFileConnectionsContext(intraConnections, []),
+      Model: "intra-batch",
+      Success: true,
+      Target: "local",
+      Tier: "Batch",
+      SystemImplications: [],
+    };
+  }
+
+  const allPaths =
+    filePaths.length > 0
+      ? filePaths
+      : fileEntries.map((e) => e.Path).filter(Boolean);
+  const staticHints = buildStaticCrossFileHints(allPaths);
+
+  const sections: string[] = [];
+  if (diffStat.trim()) {
+    sections.push(`Diff stat:\n${diffStat.trim()}`);
+  }
+  if (staticHints.length > 0) {
+    sections.push(`Static cross-file hints:\n- ${staticHints.join("\n- ")}`);
+  }
+  if (intraConnections.length > 0) {
+    sections.push(
+      `Intra-batch connections already observed:\n${formatCrossFileConnectionsContext(intraConnections, [])}`,
+    );
+  }
+  const summaryBody =
+    fileEntries.length > 0
+      ? fileEntries.map((e) => e.Line).join("\n")
+      : changesContext;
+  sections.push(`Per-file summaries / changes:\n${summaryBody}`);
+
+  const chatRes = await invokeTieredChat({
+    env,
+    fetchImpl,
+    jsonSchema: CROSS_FILE_SCHEMA,
+    logPrefix,
+    modelOverride,
+    primaryGpuOverride,
+    profile,
+    systemPrompt: CROSS_FILE_SYSTEM_PROMPT,
+    taskDescription: "Analyzing cross-file connections & implications",
+    temperature: 0.2,
+    tiersFile,
+    timeoutSec,
+    userPrompt: sections.join("\n\n"),
+    verboseLog,
+  });
+
+  if (!chatRes.Success || !chatRes.Content) {
+    const fallbackFormatted = formatCrossFileConnectionsContext(
+      intraConnections,
+      [],
+    );
+    return {
+      Connections: intraConnections,
+      Error: chatRes.Error || "Empty cross-file analysis response",
+      FormattedContext: fallbackFormatted,
+      Model: chatRes.Model,
+      Success: intraConnections.length > 0,
+      SystemImplications: [],
+      Target: chatRes.Target,
+      Tier: chatRes.Tier,
+    };
+  }
+
+  try {
+    const parsed = parseCleanJsonObject(chatRes.Content);
+    const connections = parseCrossFileConnectionsArray(parsed.connections);
+    const systemImplications = Array.isArray(parsed.system_implications)
+      ? parsed.system_implications
+          .map((s) => String(s || "").replace(/\r?\n/g, " ").trim())
+          .filter(Boolean)
+      : [];
+
+    const mergedConnections =
+      connections.length > 0 ? connections : intraConnections;
+
+    return {
+      Connections: mergedConnections,
+      Error: "",
+      FormattedContext: formatCrossFileConnectionsContext(
+        mergedConnections,
+        systemImplications,
+      ),
+      Model: chatRes.Model,
+      Success: true,
+      SystemImplications: systemImplications,
+      Target: chatRes.Target,
+      Tier: chatRes.Tier,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      Connections: intraConnections,
+      Error: `Failed to parse cross-file analysis JSON: ${msg}`,
+      FormattedContext: formatCrossFileConnectionsContext(intraConnections, []),
+      Model: chatRes.Model,
+      Success: intraConnections.length > 0,
+      SystemImplications: [],
+      Target: chatRes.Target,
+      Tier: chatRes.Tier,
+    };
+  }
 }
 
 export const DEFAULT_SUMMARY_IGNORE_PATTERNS: readonly string[] = [
@@ -1725,10 +2510,14 @@ export async function runCliBridge(
     const result = await invokePerFileDiffSummary({
       diffText: String(input.DiffText || ""),
       logPrefix: String(input.LogPrefix || "ai"),
+      maxCharsPerBatch:
+        input.MaxCharsPerBatch != null ? Number(input.MaxCharsPerBatch) : 0,
       maxCharsPerFile:
         input.MaxCharsPerFile != null ? Number(input.MaxCharsPerFile) : 12000,
       maxConcurrency:
         input.MaxConcurrency != null ? Number(input.MaxConcurrency) : 0,
+      maxFilesPerBatch:
+        input.MaxFilesPerBatch != null ? Number(input.MaxFilesPerBatch) : 12,
       maxSinglePassChars:
         input.MaxSinglePassChars != null
           ? Number(input.MaxSinglePassChars)
@@ -1741,6 +2530,53 @@ export async function runCliBridge(
       verboseLog: Boolean(input.VerboseLog),
     });
     process.stdout.write(JSON.stringify({ Result: result }));
+  } else if (cmd === "batched-map-reduce") {
+    const result = await invokeBatchedDiffSummary({
+      diffText: String(input.DiffText || ""),
+      logPrefix: String(input.LogPrefix || "ai"),
+      maxCharsPerBatch:
+        input.MaxCharsPerBatch != null ? Number(input.MaxCharsPerBatch) : 0,
+      maxCharsPerFile:
+        input.MaxCharsPerFile != null ? Number(input.MaxCharsPerFile) : 12000,
+      maxConcurrency:
+        input.MaxConcurrency != null ? Number(input.MaxConcurrency) : 0,
+      maxFilesPerBatch:
+        input.MaxFilesPerBatch != null ? Number(input.MaxFilesPerBatch) : 12,
+      maxSinglePassChars:
+        input.MaxSinglePassChars != null
+          ? Number(input.MaxSinglePassChars)
+          : 24000,
+      modelOverride: String(input.ModelOverride || ""),
+      profile: (input.Profile as RoutingProfile) || "Commit",
+      riskLogPath: String(input.RiskLogPath || ""),
+      tiersFile: String(input.TiersFile || ""),
+      timeoutSec: input.TimeoutSec != null ? Number(input.TimeoutSec) : 120,
+      verboseLog: Boolean(input.VerboseLog),
+    });
+    process.stdout.write(JSON.stringify({ Result: result }));
+  } else if (cmd === "cross-file-connections") {
+    const result = await analyzeCrossFileConnections({
+      batchCount: input.BatchCount != null ? Number(input.BatchCount) : 0,
+      changesContext: String(input.ChangesContext || ""),
+      diffStat: String(input.DiffStat || ""),
+      fileEntries: Array.isArray(input.FileEntries)
+        ? (input.FileEntries as FileSummaryEntry[])
+        : [],
+      filePaths: Array.isArray(input.FilePaths)
+        ? input.FilePaths.map(String)
+        : [],
+      intraConnections: Array.isArray(input.IntraConnections)
+        ? (input.IntraConnections as CrossFileConnection[])
+        : [],
+      logPrefix: String(input.LogPrefix || "ai"),
+      modelOverride: String(input.ModelOverride || ""),
+      profile: (input.Profile as RoutingProfile) || "Analysis",
+      skipIfSingleBatch: Boolean(input.SkipIfSingleBatch),
+      tiersFile: String(input.TiersFile || ""),
+      timeoutSec: input.TimeoutSec != null ? Number(input.TimeoutSec) : 180,
+      verboseLog: Boolean(input.VerboseLog),
+    });
+    process.stdout.write(JSON.stringify(result));
   } else if (cmd === "file-category") {
     process.stdout.write(
       JSON.stringify({ Result: getFileCategory(String(input.FilePath || "")) }),

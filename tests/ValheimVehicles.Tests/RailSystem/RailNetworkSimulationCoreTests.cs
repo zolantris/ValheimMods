@@ -66,7 +66,7 @@ public class RailNetworkSimulationCoreTests
     Assert.That(baseEnergy, Is.LessThan(100f));
     _sim.RemoveCar("remote_car");
 
-    // Charge docked car from Base 1's Eitr power network (rate-limited at 5 Eitr/sec -> 10s = 50 Eitr)
+    // Docked rail cars do NOT drain station Eitr while idle; Eitr stays in the station for building/trips
     var networkEnergy = 100f;
     _sim.ServerStep(
       t0,
@@ -77,39 +77,51 @@ public class RailNetworkSimulationCoreTests
       getAvailableStationEnergy: netId => netId == "net_1" ? networkEnergy : 0f,
       consumeStationEnergy: (_, drawn) => networkEnergy -= drawn);
 
-    Assert.That(car.OnboardEitr, Is.EqualTo(50f).Within(0.01f));
-    Assert.That(networkEnergy, Is.EqualTo(50f).Within(0.01f));
+    Assert.That(car.OnboardEitr, Is.EqualTo(0f).Within(0.01f));
+    Assert.That(networkEnergy, Is.EqualTo(100f).Within(0.01f));
 
-    // Now auto-dispatch Base 1 -> Base 3 (200m needs 20 Eitr)
-    Assert.That(_sim.DispatchCarToStation("car1", "s3", t0, isAutoDispatch: true, 10f, 5f, in fuelCfg, out var itinerary, out _), Is.True);
+    // Auto-dispatch Base 1 -> Base 3 (200m needs 20 Eitr) draws directly from Base 1's station storage
+    Assert.That(_sim.DispatchCarToStation(
+      "car1", "s3", t0, isAutoDispatch: true, 10f, 5f, in fuelCfg, out var itinerary, out _,
+      getAvailableStationEnergy: netId => netId == "net_1" ? networkEnergy : 0f,
+      consumeStationEnergy: (_, drawn) => networkEnergy -= drawn), Is.True);
+    Assert.That(networkEnergy, Is.EqualTo(80f).Within(0.01f));
     Assert.That(itinerary.Legs.Count, Is.EqualTo(2));
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
 
-    // Passing snapshot includes active car
-    var snapshots = _sim.BuildActivePassingSnapshots(t0 + TimeSpan.FromSeconds(5).Ticks);
+    // Passing snapshot includes active car (50m along leg after ExitingDock + 3.8s moving)
+    var tMid = t0 + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 3.8f).Ticks;
+    var snapshots = _sim.BuildActivePassingSnapshots(tMid);
     Assert.That(snapshots.Count, Is.EqualTo(1));
-    Assert.That(snapshots[0].ProgressDistance, Is.EqualTo(50f).Within(0.1f));
+    Assert.That(snapshots[0].ProgressDistance, Is.EqualTo(50f).Within(0.2f));
 
-    // Arrive at Base 2 at t0 + 10s -> enters Docked dwell
-    var t10 = t0 + TimeSpan.FromSeconds(10).Ticks;
+    // Arrive at Base 2 -> enters EnteringDock (ETA = 0s on time), then Docked dwell (10 Eitr left for second leg)
+    var t10 = t0 + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 10f).Ticks;
     Assert.That(_sim.ServerStep(t10, 1f, 10f, 5f, in fuelCfg), Is.True);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
     Assert.That(car.CurrentStationId, Is.EqualTo("s2"));
-    Assert.That(car.OnboardEitr, Is.EqualTo(40f).Within(0.1f));
+    Assert.That(car.OnboardEitr, Is.EqualTo(10f).Within(0.1f));
+    var tDocked2 = t10 + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks;
+    Assert.That(_sim.ServerStep(tDocked2, 1f, 10f, 5f, in fuelCfg), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
 
-    // After 5s dwell (t15) -> automatically departs Base 2 -> Base 3
-    var t15 = t0 + TimeSpan.FromSeconds(15).Ticks;
-    Assert.That(_sim.ServerStep(t15, 1f, 10f, 5f, in fuelCfg), Is.True);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+    // After 5s dwell -> automatically departs Base 2 -> Base 3 (starts in ExitingDock)
+    var tDepart2 = tDocked2 + TimeSpan.FromSeconds(5).Ticks;
+    Assert.That(_sim.ServerStep(tDepart2, 1f, 10f, 5f, in fuelCfg), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
     Assert.That(car.ActiveLineId, Is.EqualTo("l23"));
 
-    // Arrive at Base 3 at t25 -> docked and itinerary cleared
-    var t25 = t0 + TimeSpan.FromSeconds(25).Ticks;
-    Assert.That(_sim.ServerStep(t25, 1f, 10f, 5f, in fuelCfg), Is.True);
+    // Arrive at Base 3 -> EnteringDock -> Docked and itinerary cleared
+    var tArrive3 = tDepart2 + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 10f).Ticks;
+    Assert.That(_sim.ServerStep(tArrive3, 1f, 10f, 5f, in fuelCfg), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
+    Assert.That(car.CurrentStationId, Is.EqualTo("s3"));
+    var tDocked3 = tArrive3 + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks;
+    Assert.That(_sim.ServerStep(tDocked3, 1f, 10f, 5f, in fuelCfg), Is.True);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
     Assert.That(car.CurrentStationId, Is.EqualTo("s3"));
     Assert.That(car.ItineraryStationIds, Is.Empty);
-    Assert.That(car.OnboardEitr, Is.EqualTo(30f).Within(0.1f));
+    Assert.That(car.OnboardEitr, Is.EqualTo(0f).Within(0.1f));
   }
 
   [Test]
@@ -128,10 +140,10 @@ public class RailNetworkSimulationCoreTests
 
     var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
 
-    // Continue from docked starts local trip to next connected station
+    // Continue from docked starts local trip to next connected station (starts in ExitingDock)
     Assert.That(_sim.ContinueToNextStation("car_local", t0, 10f, 5f, in fuelCfg, out _), Is.True);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
-    Assert.That(_sim.ContinueToNextStation("car_local", t0, 10f, 5f, in fuelCfg, out _), Is.False); // already moving
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
+    Assert.That(_sim.ContinueToNextStation("car_local", t0, 10f, 5f, in fuelCfg, out _), Is.False); // already exiting/moving
 
     // Stop mid-line at t4
     var t4 = t0 + TimeSpan.FromSeconds(4).Ticks;
@@ -553,7 +565,7 @@ public class RailNetworkSimulationCoreTests
     var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
     var hubEnergy = 100f;
 
-    // Docked at unpowered s2, car charges from s1's net_hub across the One-Way line at default 5/s
+    // Docked at unpowered s2, car does NOT drain s1's net_hub while idle
     sim.ServerStep(
       t0,
       deltaSeconds: 1f,
@@ -563,21 +575,19 @@ public class RailNetworkSimulationCoreTests
       getAvailableStationEnergy: netId => netId == "net_hub" ? hubEnergy : 0f,
       consumeStationEnergy: (_, drawn) => hubEnergy -= drawn);
 
-    Assert.That(car.OnboardEitr, Is.EqualTo(5f).Within(0.01f));
-    Assert.That(hubEnergy, Is.EqualTo(95f).Within(0.01f));
+    Assert.That(car.OnboardEitr, Is.EqualTo(0f).Within(0.01f));
+    Assert.That(hubEnergy, Is.EqualTo(100f).Within(0.01f));
 
-    // Reset onboard Eitr to 0 and auto-dispatch from unpowered s2 -> unpowered s3;
-    // TryDrawNetworkEitrForTrip should draw from s1's net_hub despite l12 being One-Way s1 -> s2.
-    car.OnboardEitr = 0f;
+    // Auto-dispatch from unpowered s2 -> unpowered s3 draws trip Eitr from s1's net_hub despite l12 being One-Way s1 -> s2.
     Assert.That(sim.DispatchCarToStation(
       "car_unpowered", "s3", t0, isAutoDispatch: true, 10f, 5f, in fuelCfg, out _, out var err,
       getAvailableStationEnergy: netId => netId == "net_hub" ? hubEnergy : 0f,
       consumeStationEnergy: (_, drawn) => hubEnergy -= drawn), Is.True, err);
-    Assert.That(hubEnergy, Is.LessThan(95f));
+    Assert.That(hubEnergy, Is.LessThan(100f));
   }
 
   [Test]
-  public void DockedCharging_AcrossMultiplePowerNetworks_EnforcesCombinedTransferRateBudget()
+  public void DockedRailCar_DoesNotDrainStationPowerNetworksWhileIdle()
   {
     var sim = new RailNetworkSimulationCore();
     sim.Graph.AddOrUpdateStation(new VehicleStationData("st_a", "Station A", Vector3.zero, 0f, "net_a"), out _);
@@ -591,15 +601,14 @@ public class RailNetworkSimulationCoreTests
       OnboardEitr = 0f,
       Status = RailCarStatus.Docked
     };
-    Assert.That(car.OnboardEitrCapacity, Is.EqualTo(50f));
+    Assert.That(car.OnboardEitrCapacity, Is.EqualTo(0f));
     sim.RegisterOrUpdateCar(car);
 
     var netAEnergy = 2f;
     var netBEnergy = 100f;
-    var fuelCfg = RailFuelConfig.Default; // 5 Eitr/sec
+    var fuelCfg = RailFuelConfig.Default;
     var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
 
-    // Combined draw across both connected networks must stay capped at 5 Eitr for 1s (2 from net_a + 3 from net_b)
     sim.ServerStep(
       t0,
       deltaSeconds: 1f,
@@ -613,13 +622,13 @@ public class RailNetworkSimulationCoreTests
         else if (netId == "net_b") netBEnergy -= drawn;
       });
 
-    Assert.That(car.OnboardEitr, Is.EqualTo(5f).Within(0.01f));
-    Assert.That(netAEnergy, Is.EqualTo(0f).Within(0.01f));
-    Assert.That(netBEnergy, Is.EqualTo(97f).Within(0.01f));
+    Assert.That(car.OnboardEitr, Is.EqualTo(0f).Within(0.01f));
+    Assert.That(netAEnergy, Is.EqualTo(2f).Within(0.01f));
+    Assert.That(netBEnergy, Is.EqualTo(100f).Within(0.01f));
   }
 
   [Test]
-  public void DispatchCarToStation_DoesNotOverDrainStationNetworkBeyondBuiltinCapacity()
+  public void DispatchCarToStation_DrawsExactTripEitrFromStationNetworkWithoutBuiltinCapacityLimit()
   {
     var sim = new RailNetworkSimulationCore();
     sim.Graph.AddOrUpdateStation(new VehicleStationData("st_0", "Origin", Vector3.zero, 0f, "net_origin"), out _);
@@ -628,7 +637,7 @@ public class RailNetworkSimulationCoreTests
     for (var x = 80f; x < 800f; x += 80f) poles.Add(new Vector3(x, 0f, 0f));
     Assert.That(sim.Graph.AddOrUpdateLine("l_long", "st_0", "st_far", poles, out _, out var lineErr), Is.True, lineErr);
 
-    // 800m trip requires 80 Eitr, which exceeds the car's 50 Eitr built-in capacity
+    // 800m trip requires 80 Eitr, drawn directly from the station power network
     var car = new RailCarState
     {
       CarId = "car_small_cap",
@@ -655,13 +664,15 @@ public class RailNetworkSimulationCoreTests
       getAvailableStationEnergy: _ => stationEnergy,
       consumeStationEnergy: (_, drawn) => stationEnergy -= drawn);
 
-    Assert.That(dispatched, Is.False);
-    Assert.That(error, Does.Contain("Eitr"));
-    Assert.That(stationEnergy, Is.EqualTo(500f).Within(0.01f));
+    Assert.That(dispatched, Is.True, error);
+    Assert.That(stationEnergy, Is.EqualTo(420f).Within(0.5f));
 
-    // Adding an onboard PowerStorage allows the long trip without over-draining the station network
-    var onboardStorage = 120f;
-    var dispatchedWithStorage = sim.DispatchCarToStation(
+    // When station network has insufficient Eitr, dispatch fails cleanly without draining station
+    car.Status = RailCarStatus.Docked;
+    car.CurrentStationId = "st_0";
+    car.OnboardEitr = 0f;
+    var lowStationEnergy = 10f;
+    var dispatchedLow = sim.DispatchCarToStation(
       "car_small_cap",
       "st_far",
       t0,
@@ -670,15 +681,13 @@ public class RailNetworkSimulationCoreTests
       dwellSeconds: 5f,
       in fuelCfg,
       out _,
-      out var storageErr,
-      getAvailableStationEnergy: _ => stationEnergy,
-      consumeStationEnergy: (_, drawn) => stationEnergy -= drawn,
-      getOnboardCarEnergy: _ => onboardStorage,
-      consumeOnboardCarEnergy: (_, drawn) => onboardStorage -= drawn);
+      out var lowErr,
+      getAvailableStationEnergy: _ => lowStationEnergy,
+      consumeStationEnergy: (_, drawn) => lowStationEnergy -= drawn);
 
-    Assert.That(dispatchedWithStorage, Is.True, storageErr);
-    Assert.That(stationEnergy, Is.EqualTo(500f).Within(0.01f));
-    Assert.That(onboardStorage, Is.LessThan(120f));
+    Assert.That(dispatchedLow, Is.False);
+    Assert.That(lowErr, Does.Contain("Eitr"));
+    Assert.That(lowStationEnergy, Is.EqualTo(10f).Within(0.01f));
   }
 
   [Test]
@@ -791,5 +800,45 @@ public class RailNetworkSimulationCoreTests
     Assert.That(connectedAtS2.Exists(c => c.CarId == "c_s2"), Is.True);
     Assert.That(connectedAtS2.Exists(c => c.CarId == "c_unlinked"), Is.False);
     Assert.That(connectedAtS2.Exists(c => c.CarId == "c_other"), Is.False);
+  }
+
+  [Test]
+  public void ApplyCarCapacities_UpdatesExistingCarsClampsStoredValuesAndMarksDirty()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.RegisterOrUpdateCar(new RailCarState
+    {
+      CarId = "car_1",
+      OnboardEitr = 500f,
+      OnboardEitrCapacity = 500f,
+      LocalWoodFuel = 200f,
+      LocalWoodCapacity = 200f
+    });
+    sim.IsDirty = false;
+
+    // Lowering capacity updates car and clamps stored Eitr & Wood
+    Assert.That(sim.ApplyCarCapacities(50f, 100f), Is.True);
+    Assert.That(sim.IsDirty, Is.True);
+    Assert.That(sim.Cars["car_1"].OnboardEitrCapacity, Is.EqualTo(50f));
+    Assert.That(sim.Cars["car_1"].OnboardEitr, Is.EqualTo(50f));
+    Assert.That(sim.Cars["car_1"].LocalWoodCapacity, Is.EqualTo(100f));
+    Assert.That(sim.Cars["car_1"].LocalWoodFuel, Is.EqualTo(100f));
+
+    // Calling again with identical values is a no-op
+    sim.IsDirty = false;
+    Assert.That(sim.ApplyCarCapacities(50f, 100f), Is.False);
+    Assert.That(sim.IsDirty, Is.False);
+
+    // Zero capacity is allowed and clamps to 0
+    Assert.That(sim.ApplyCarCapacities(0f, 0f), Is.True);
+    Assert.That(sim.Cars["car_1"].OnboardEitrCapacity, Is.EqualTo(0f));
+    Assert.That(sim.Cars["car_1"].OnboardEitr, Is.EqualTo(0f));
+    Assert.That(sim.Cars["car_1"].LocalWoodCapacity, Is.EqualTo(0f));
+    Assert.That(sim.Cars["car_1"].LocalWoodFuel, Is.EqualTo(0f));
+
+    // NaN / Infinity fall back to defaults safely
+    Assert.That(sim.ApplyCarCapacities(float.NaN, float.PositiveInfinity), Is.True);
+    Assert.That(sim.Cars["car_1"].OnboardEitrCapacity, Is.EqualTo(RailCarState.DefaultOnboardEitrCapacity));
+    Assert.That(sim.Cars["car_1"].LocalWoodCapacity, Is.EqualTo(200f));
   }
 }

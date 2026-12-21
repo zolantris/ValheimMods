@@ -115,3 +115,11 @@ This mod extends the concept introduced by [CookieMilkX's DirectPlay mod](https:
 ## License
 
 GNU General Public License v3.0
+
+## Changelog
+
+<!-- CHANGELOG:START -->
+### v1.0.0 ([Docs](https://github.com/zolantris/ValheimMods/blob/DirectWorld-v1.0.0/src/DirectWorld/README.md))
+
+- **2026-12-20** - Release v1.0.0
+<!-- CHANGELOG:END -->

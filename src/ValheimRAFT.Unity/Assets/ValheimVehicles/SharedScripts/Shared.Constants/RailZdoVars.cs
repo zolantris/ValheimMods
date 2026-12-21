@@ -47,6 +47,7 @@ namespace ValheimVehicles.Shared.Constants
     public const string RailCarSubscribedNetworkId = "ValheimVehicles_RailCarSubscribedNetworkId";
     public const string RailCarSchedule = "ValheimVehicles_RailCarSchedule";
     public const string RailCarScheduleEnabled = "ValheimVehicles_RailCarScheduleEnabled";
+    public const string RailCarTripState = "ValheimVehicles_RailCarTripState";
 
     // Rail Station
     public const string RailStationId = "ValheimVehicles_RailStationId";

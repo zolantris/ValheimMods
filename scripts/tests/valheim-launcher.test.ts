@@ -19,30 +19,40 @@ vi.mock("node:child_process", () => ({
 import type {
   LauncherOptions,
   ProcessLedgerEntry,
-} from "../valheim-launcher.ts";
+} from "../launcher/valheim-launcher.ts";
 import {
   assertCharactersExist,
   assertPluginDllHashesMatch,
   assertWorldExists,
+  captureManagedWindowLayouts,
   clearLogFile,
+  configureClientWindow,
   createLaunchPlan,
   createTopologyTerminalArgs,
   disableQuickConnect,
+  formatClientWindowTitle,
   generateFakePeerId,
+  getWindowLayoutKey,
   isPeerConnected,
   isServerReady,
   launch,
   listCharacterNames,
+  loadWindowLayouts,
   main,
   parseLauncherArgs,
+  parseWindowRect,
   printLauncherHelp,
   refreshCloneRuntime,
   removeQuickConnect,
+  restoreWindowLayouts,
+  saveWindowLayouts,
+  snapshotWindowLayouts,
   stopManagedProcesses,
   streamLogs,
   updateIni,
   verifyTopology,
-} from "../valheim-launcher.ts";
+  windowLayoutsPath,
+} from "../launcher/valheim-launcher.ts";
 
 function baseOptions(
   overrides: Partial<LauncherOptions> = {},
@@ -71,6 +81,7 @@ function baseOptions(
     profileRoot: "C:\\profiles",
     readyTimeoutSeconds: 60,
     recreate: false,
+    saveIntervalSeconds: 30,
     saveSource: "C:\\saves",
     serverName: "TestServer",
     serverPath: "C:\\server",
@@ -280,6 +291,65 @@ describe("launcher argument validation", () => {
       fs.rmSync(temp, { force: true, recursive: true });
     }
   });
+  it("defaults dedicated save interval to 30 seconds and allows overrides", () => {
+    const defaultOptions = parseLauncherArgs([
+      "launch",
+      "dedicated",
+      "-World",
+      "TestWorld",
+    ]);
+    assert.equal(defaultOptions.saveIntervalSeconds, 30);
+
+    const shortFlag = parseLauncherArgs([
+      "launch",
+      "dedicated",
+      "-World",
+      "TestWorld",
+      "-SaveInterval",
+      "60",
+    ]);
+    assert.equal(shortFlag.saveIntervalSeconds, 60);
+
+    const modernFlag = parseLauncherArgs([
+      "launch",
+      "dedicated",
+      "--world",
+      "TestWorld",
+      "--save-interval",
+      "120",
+    ]);
+    assert.equal(modernFlag.saveIntervalSeconds, 120);
+
+    const secondsAlias = parseLauncherArgs([
+      "launch",
+      "dedicated",
+      "-World",
+      "TestWorld",
+      "-SaveIntervalSeconds",
+      "45",
+    ]);
+    assert.equal(secondsAlias.saveIntervalSeconds, 45);
+
+    const customPlan = createLaunchPlan(
+      baseOptions({ mode: "dedicated", saveIntervalSeconds: 60 }),
+    );
+    const saveIntervalIndex = customPlan[0].args.indexOf("-saveinterval");
+    assert.notEqual(saveIntervalIndex, -1);
+    assert.equal(customPlan[0].args[saveIntervalIndex + 1], "60");
+
+    assert.throws(
+      () =>
+        parseLauncherArgs([
+          "launch",
+          "dedicated",
+          "-World",
+          "TestWorld",
+          "-SaveInterval",
+          "0",
+        ]),
+      /SaveIntervalSeconds must be at least 1/,
+    );
+  });
 });
 
 describe("launch plan", () => {
@@ -295,6 +365,7 @@ describe("launch plan", () => {
     assert.equal(args.includes("-w"), true);
     assert.equal(args.includes("new"), true);
     assert.equal(args.includes("Valheim Dedicated Server"), true);
+    assert.equal(args.includes("--suppressApplicationTitle"), true);
     assert.equal(
       args.includes("pwsh.exe") || args.includes("powershell.exe"),
       true,
@@ -358,6 +429,7 @@ describe("launch plan", () => {
     );
     assert.equal(plan[0].args[plan[0].args.indexOf("-name") + 1], "zoltest");
     assert.equal(plan[0].args[plan[0].args.indexOf("-world") + 1], "zoltest");
+    assert.equal(plan[0].args[plan[0].args.indexOf("-saveinterval") + 1], "30");
     assert.equal(plan[1].env.VALHEIM_MULTI_PEER_FAKE_PEER, "0");
   });
 
@@ -602,6 +674,7 @@ describe("profile config", () => {
       assert.equal(moved.length, 1);
       assert.equal(fs.existsSync(quick), false);
       assert.equal(fs.existsSync(`${quick}.multipeer-disabled`), true);
+      assert.deepEqual(disableQuickConnect(temp), []);
     } finally {
       fs.rmSync(temp, { force: true, recursive: true });
     }
@@ -1142,6 +1215,18 @@ describe("process management, log streaming, launch, and main", () => {
       (call) => call[0] === "taskkill",
     );
     assert.equal(taskkills.length, 4);
+    const wtCloseCalls = childProcessMocks.execFileSync.mock.calls.filter(
+      (call) =>
+        Array.isArray(call[1]) &&
+        call[1].some(
+          (arg) =>
+            typeof arg === "string" &&
+            arg.includes("Add-Type -Path") &&
+            arg.includes("LauncherWtWindowCloser.cs") &&
+            arg.includes("LauncherWtWindowCloser]::CloseLauncherWindows()"),
+        ),
+    );
+    assert.equal(wtCloseCalls.length, 1);
   });
 
   it("clears log files with retry on EBUSY and rethrows non-retryable errors", () => {
@@ -1440,6 +1525,22 @@ describe("process management, log streaming, launch, and main", () => {
         recreate: false,
       });
 
+      // Stale OnApplicationQuit in source LogOutput.log must be cleared before launching recreated peers
+      fs.mkdirSync(path.join(sourceProfile, "BepInEx"), { recursive: true });
+      fs.writeFileSync(
+        path.join(sourceProfile, "BepInEx", "LogOutput.log"),
+        "Game - OnApplicationQuit\n",
+      );
+      nextPid = 6000;
+      await launch({
+        ...mpOptions,
+        includeOriginal: false,
+        noLaunch: false,
+        peerLaunchDelaySeconds: 0,
+        readyTimeoutSeconds: 5,
+        recreate: true,
+      });
+
       // Full clientServer launch without wt.exe (fallback direct spawn)
       childProcessMocks.spawnSync.mockReturnValue({ status: 1 });
       childProcessMocks.spawn.mockImplementation(
@@ -1663,8 +1764,8 @@ describe("process management, log streaming, launch, and main", () => {
       fs.writeFileSync(path.join(serverPlugins, "ValheimVehicles.dll"), "v2");
       const mpOpts = baseOptions({
         mode: "multipeer",
-        peers: 1,
         peerCharacters: ["Peer1_Tester"],
+        peers: 1,
         profileRoot,
         serverPath,
       });
@@ -1685,6 +1786,352 @@ describe("process management, log streaming, launch, and main", () => {
       assert.throws(
         () => assertPluginDllHashesMatch(mpOpts, mpPlan, true),
         /Plugin DLL hash mismatch[\s\S]*peer-1/,
+      );
+    } finally {
+      fs.rmSync(temp, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("multipeer window title and layout persistence", () => {
+  afterEach(() => {
+    childProcessMocks.execFileSync.mockReset();
+    childProcessMocks.spawn.mockReset();
+    vi.restoreAllMocks();
+  });
+
+  it("assigns peer number and name titles to multipeer clients only", () => {
+    assert.equal(formatClientWindowTitle(1, "MP-A"), "Valheim - Peer 1 (MP-A)");
+    assert.equal(formatClientWindowTitle(2, ""), "Valheim - Peer 2");
+
+    const mpPlan = createLaunchPlan(
+      baseOptions({
+        includeOriginal: true,
+        mode: "multipeer",
+        originalCharacter: "HostHero",
+        peerCharacters: ["MP-A", "MP-B"],
+        peers: 2,
+      }),
+    );
+    const dedicated = mpPlan.find((item) => item.role === "dedicated");
+    const peer1 = mpPlan.find((item) => item.role === "peer-1");
+    const peer2 = mpPlan.find((item) => item.role === "peer-2");
+    const original = mpPlan.find((item) => item.role === "client");
+
+    assert.equal(dedicated?.windowTitle, undefined);
+    assert.equal(dedicated?.windowKey, undefined);
+    assert.equal(peer1?.windowTitle, "Valheim - Peer 1 (MP-A)");
+    assert.equal(peer1?.windowKey, "peer-1");
+    assert.equal(peer2?.windowTitle, "Valheim - Peer 2 (MP-B)");
+    assert.equal(peer2?.windowKey, "peer-2");
+    assert.equal(original?.windowTitle, "Valheim - Peer 0 (HostHero)");
+    assert.equal(original?.windowKey, "original");
+
+    const lanPlan = createLaunchPlan(
+      baseOptions({
+        hostMode: "lan",
+        includeOriginal: true,
+        mode: "multipeer",
+        originalCharacter: "LanHost",
+        peerCharacters: ["MP-A"],
+        peers: 1,
+      }),
+    );
+    const lanHost = lanPlan.find((item) => item.role === "host");
+    assert.equal(lanHost?.windowTitle, "Valheim - Peer 0 (LanHost)");
+    assert.equal(lanHost?.windowKey, "host");
+
+    const spPlan = createLaunchPlan(baseOptions({ mode: "singleplayer" }));
+    assert.equal(spPlan[0]?.windowTitle, undefined);
+  });
+
+  it("parses, loads, and saves valid window layouts including negative multi-monitor coordinates", () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "launcher-layouts-"));
+    try {
+      const filePath = path.join(temp, "window-layouts.json");
+      assert.deepEqual(loadWindowLayouts(filePath), {});
+
+      assert.deepEqual(parseWindowRect("-1920,100,1280,720"), {
+        height: 720,
+        width: 1280,
+        x: -1920,
+        y: 100,
+      });
+      assert.equal(parseWindowRect("0,0,0,720"), undefined);
+      assert.equal(parseWindowRect("bad"), undefined);
+
+      saveWindowLayouts(
+        {
+          "peer-1": { height: 720, width: 1280, x: 50, y: 60 },
+          "peer-2": { height: 720, width: 1280, x: -1200, y: 60 },
+        },
+        filePath,
+      );
+      assert.deepEqual(loadWindowLayouts(filePath), {
+        "peer-1": { height: 720, width: 1280, x: 50, y: 60 },
+        "peer-2": { height: 720, width: 1280, x: -1200, y: 60 },
+      });
+
+      fs.writeFileSync(
+        filePath,
+        JSON.stringify({
+          bad: { height: -10, width: 100, x: 0, y: 0 },
+          "peer-1": { height: 800, width: 1000, x: 10, y: 20 },
+        }),
+        "utf8",
+      );
+      assert.deepEqual(loadWindowLayouts(filePath), {
+        "peer-1": { height: 800, width: 1000, x: 10, y: 20 },
+      });
+
+      assert.equal(getWindowLayoutKey({ role: "dedicated" }), undefined);
+      assert.equal(getWindowLayoutKey({ role: "peer-3" }), "peer-3");
+      assert.equal(getWindowLayoutKey({ role: "host" }), "host");
+      assert.equal(getWindowLayoutKey({ role: "client" }), "original");
+    } finally {
+      fs.rmSync(temp, { force: true, recursive: true });
+    }
+  });
+
+  it("captures managed client window rects and merges them without losing inactive peers", () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "launcher-capture-"));
+    try {
+      const filePath = path.join(temp, "window-layouts.json");
+      saveWindowLayouts(
+        {
+          "peer-3": { height: 600, width: 800, x: 300, y: 300 },
+        },
+        filePath,
+      );
+
+      childProcessMocks.execFileSync.mockReturnValue(
+        "peer-1|100,120,1024,768\npeer-2|1150,120,1024,768\n",
+      );
+
+      const entries: ProcessLedgerEntry[] = [
+        {
+          executable: "C:\\server\\valheim_server.exe",
+          pid: 1000,
+          role: "dedicated",
+          startedAt: new Date().toISOString(),
+        },
+        {
+          character: "MP-A",
+          executable: "C:\\game\\valheim.exe",
+          pid: 2001,
+          role: "peer-1",
+          startedAt: new Date().toISOString(),
+          windowKey: "peer-1",
+        },
+        {
+          character: "MP-B",
+          executable: "C:\\game\\valheim.exe",
+          pid: 2002,
+          role: "peer-2",
+          startedAt: new Date().toISOString(),
+          windowKey: "peer-2",
+        },
+      ];
+
+      const merged = captureManagedWindowLayouts(entries, filePath);
+      assert.deepEqual(merged, {
+        "peer-1": { height: 768, width: 1024, x: 100, y: 120 },
+        "peer-2": { height: 768, width: 1024, x: 1150, y: 120 },
+        "peer-3": { height: 600, width: 800, x: 300, y: 300 },
+      });
+      assert.deepEqual(loadWindowLayouts(filePath), merged);
+    } finally {
+      fs.rmSync(temp, { force: true, recursive: true });
+    }
+  });
+
+  it("configures spawned client window title and saved layout", () => {
+    childProcessMocks.execFileSync.mockReturnValue("True\n");
+    const applied = configureClientWindow(
+      4321,
+      "Valheim - Peer 1 (O'Brien)",
+      { height: 720, width: 1280, x: 40, y: 50 },
+      5000,
+    );
+    assert.equal(applied, true);
+    const command = String(
+      childProcessMocks.execFileSync.mock.calls[0]?.[1]?.[2],
+    );
+    assert.match(
+      command,
+      /ConfigureProcessWindow\(4321, 'Valheim - Peer 1 \(O''Brien\)', 40, 50, 1280, 720, \$true, 5000\)/,
+    );
+  });
+
+  it("applies saved window layout on multipeer launch", async () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "launcher-mp-win-"));
+    const layoutsFile = windowLayoutsPath();
+    const hadExistingLayouts = fs.existsSync(layoutsFile);
+    const previousLayoutsContent = hadExistingLayouts
+      ? fs.readFileSync(layoutsFile, "utf8")
+      : undefined;
+    const ledgerFile = path.join(process.cwd(), ".multipeer", "processes.json");
+    const hadExistingLedger = fs.existsSync(ledgerFile);
+    const previousLedgerContent = hadExistingLedger
+      ? fs.readFileSync(ledgerFile, "utf8")
+      : undefined;
+    try {
+      saveWindowLayouts({
+        "peer-1": { height: 700, width: 1100, x: 15, y: 25 },
+      });
+
+      const gameDir = path.join(temp, "game");
+      const serverDir = path.join(temp, "server");
+      const profilesDir = path.join(temp, "profiles");
+      const savesDir = path.join(temp, "saves");
+      fs.mkdirSync(gameDir, { recursive: true });
+      fs.mkdirSync(serverDir, { recursive: true });
+      fs.mkdirSync(path.join(profilesDir, "source", "BepInEx", "plugins"), {
+        recursive: true,
+      });
+      fs.mkdirSync(path.join(savesDir, "characters_local"), {
+        recursive: true,
+      });
+      fs.mkdirSync(path.join(savesDir, "worlds_local", "TestWorld"), {
+        recursive: true,
+      });
+      fs.writeFileSync(path.join(gameDir, "valheim.exe"), "");
+      fs.writeFileSync(path.join(serverDir, "valheim_server.exe"), "");
+      fs.writeFileSync(path.join(savesDir, "characters_local", "MP-A.fch"), "");
+      fs.writeFileSync(
+        path.join(savesDir, "worlds_local", "TestWorld", "TestWorld.db"),
+        "",
+      );
+
+      let nextPid = 8100;
+      childProcessMocks.spawn.mockImplementation((exe: string) => {
+        const pid = nextPid++;
+        if (String(exe).endsWith("valheim.exe")) {
+          const logPath = path.join(
+            process.cwd(),
+            ".multipeer",
+            "logs",
+            "peer-1",
+            "Player.log",
+          );
+          fs.mkdirSync(path.dirname(logPath), { recursive: true });
+          fs.writeFileSync(
+            logPath,
+            "[MultiPeerVerify] connected=true character=MP-A world=TestWorld worldUid=99\n",
+          );
+        }
+        return { pid, unref: vi.fn() };
+      });
+
+      const windowCommands: string[] = [];
+      childProcessMocks.execFileSync.mockImplementation(
+        (_exe: string, args: string[]) => {
+          const cmd = args.join(" ");
+          if (cmd.includes("ConfigureProcessWindow")) {
+            windowCommands.push(cmd);
+            return "True\n";
+          }
+          return "";
+        },
+      );
+
+      await launch(
+        baseOptions({
+          gamePath: gameDir,
+          hostMode: "external",
+          mode: "multipeer",
+          peerCharacters: ["MP-A"],
+          peerLaunchDelaySeconds: 0,
+          peers: 1,
+          profileRoot: profilesDir,
+          readyTimeoutSeconds: 5,
+          saveSource: savesDir,
+          serverPath: serverDir,
+          serverSaveDir: savesDir,
+        }),
+      );
+
+      assert.equal(windowCommands.length, 2);
+      assert.match(
+        windowCommands[0],
+        /ConfigureProcessWindow\(\d+, 'Valheim - Peer 1 \(MP-A\)', 15, 25, 1100, 700, \$true, 15000\)/,
+      );
+      assert.match(
+        windowCommands[1],
+        /ConfigureProcessWindow\(\d+, 'Valheim - Peer 1 \(MP-A\)', 15, 25, 1100, 700, \$true, 2000\)/,
+      );
+    } finally {
+      if (hadExistingLayouts && previousLayoutsContent !== undefined) {
+        fs.writeFileSync(layoutsFile, previousLayoutsContent, "utf8");
+      } else if (fs.existsSync(layoutsFile)) {
+        fs.rmSync(layoutsFile, { force: true });
+      }
+      if (hadExistingLedger && previousLedgerContent !== undefined) {
+        fs.writeFileSync(ledgerFile, previousLedgerContent, "utf8");
+      } else if (fs.existsSync(ledgerFile)) {
+        fs.rmSync(ledgerFile, { force: true });
+      }
+      fs.rmSync(temp, { force: true, recursive: true });
+    }
+  });
+
+  it("supports snapshot and restoreSnapshot commands for active managed windows", () => {
+    assert.equal(parseLauncherArgs(["launch", "snapshot"]).command, "snapshot");
+    assert.equal(
+      parseLauncherArgs(["restoreSnapshot"]).command,
+      "restoreSnapshot",
+    );
+    assert.equal(
+      parseLauncherArgs(["launch", "restore-snapshot"]).command,
+      "restoreSnapshot",
+    );
+
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "launcher-snap-"));
+    try {
+      const filePath = path.join(temp, "window-layouts.json");
+      assert.throws(
+        () => snapshotWindowLayouts([], filePath),
+        /No active MultiPeer process ledger/,
+      );
+      assert.throws(
+        () => restoreWindowLayouts([], filePath),
+        /No active MultiPeer process ledger/,
+      );
+
+      const entries: ProcessLedgerEntry[] = [
+        {
+          executable: "C:\\server\\valheim_server.exe",
+          pid: 1000,
+          role: "dedicated",
+          startedAt: new Date().toISOString(),
+        },
+        {
+          character: "MP-A",
+          executable: "C:\\game\\valheim.exe",
+          pid: 3001,
+          role: "peer-1",
+          startedAt: new Date().toISOString(),
+          windowKey: "peer-1",
+        },
+      ];
+
+      childProcessMocks.execFileSync.mockReturnValue(
+        "peer-1|250,300,1200,800\n",
+      );
+      const snapped = snapshotWindowLayouts(entries, filePath);
+      assert.deepEqual(snapped, {
+        "peer-1": { height: 800, width: 1200, x: 250, y: 300 },
+      });
+
+      childProcessMocks.execFileSync.mockReturnValue("True\n");
+      const restored = restoreWindowLayouts(entries, filePath);
+      assert.deepEqual(restored, ["peer-1"]);
+      const cmd = String(
+        childProcessMocks.execFileSync.mock.calls[1]?.[1]?.[2] ?? "",
+      );
+      assert.match(
+        cmd,
+        /ConfigureProcessWindow\(3001, 'Valheim - Peer 1 \(MP-A\)', 250, 300, 1200, 800, \$true, 2000\)/,
       );
     } finally {
       fs.rmSync(temp, { force: true, recursive: true });

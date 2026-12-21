@@ -26,11 +26,13 @@ namespace ValheimVehicles.Integrations.Logistics;
 ///   a 2-step atomic RPC commit (with automatic rollback) when a remote peer owns a loaded Container.
 /// - Manages Local (BepInEx config folder) and ServerSynced (world-scoped) JSON presets.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public class LogisticsManager : MonoBehaviour
 {
   private sealed class PendingRemoteTransfer
   {
+    [ExcludeFromCodeCoverage(Justification = "Internal pending RPC transfer state record.")]
+    public PendingRemoteTransfer() { }
+
     public string TransferId = string.Empty;
     public LogisticsTransferOrder Order;
     public ZDOID SourceZdoId;
@@ -43,9 +45,13 @@ public class LogisticsManager : MonoBehaviour
     public List<(PowerStorageData Storage, float Amount)>? ReservedPowerDeductions;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour constructor and runtime scratch-buffer initialization.")]
+  protected LogisticsManager() { }
+
   public static LogisticsManager? Instance { get; private set; }
 
   public LogisticsPresetRepository Presets { get; } = new();
+  [ExcludeFromCodeCoverage(Justification = "Runtime MonoBehaviour snapshot scratch dictionary accessor.")]
   public IReadOnlyDictionary<string, LogisticsContainerSnapshot> LatestSnapshots => _snapshotScratch;
   public event Action? OnPresetsChanged;
 
@@ -66,17 +72,21 @@ public class LogisticsManager : MonoBehaviour
   private readonly List<float> _dstEnergyScratch = new(8);
   private readonly List<LogisticsStorageDeduction> _deductionScratch = new(8);
 
-  private static readonly int SupplyHash = LogisticsPrefabNames.SupplyCrate.GetStableHashCode();
-  private static readonly int DemandHash = LogisticsPrefabNames.DemandCrate.GetStableHashCode();
-  private static readonly int BufferHash = LogisticsPrefabNames.BufferCrate.GetStableHashCode();
+  public static readonly int SupplyHash = LogisticsPrefabNames.SupplyCrate.GetStableHashCode();
+  public static readonly int DemandHash = LogisticsPrefabNames.DemandCrate.GetStableHashCode();
+  public static readonly int BufferHash = LogisticsPrefabNames.BufferCrate.GetStableHashCode();
+  public static readonly int CollectorHash = LogisticsPrefabNames.CollectorCrate.GetStableHashCode();
 
   private float _nextServerTick;
   private float _nextZdoScanTime;
+  private float _nextDiagnosticLogTime;
   private string _loadedWorldKey = string.Empty;
   private const float ServerTickInterval = 0.5f;
   private const float ZdoScanInterval = 2.0f;
+  private const float DiagnosticLogInterval = 10.0f;
   private const double PendingTransferTimeoutSeconds = 8.0;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity GameObject/MonoBehaviour singleton factory.")]
   public static LogisticsManager? EnsureInstance()
   {
     if (Instance != null) return Instance;
@@ -88,6 +98,7 @@ public class LogisticsManager : MonoBehaviour
     return Instance;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle.")]
   private void Awake()
   {
     if (Instance != null && Instance != this)
@@ -99,6 +110,7 @@ public class LogisticsManager : MonoBehaviour
     LoadLocalPresetsFromDisk();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle.")]
   private void OnDestroy()
   {
     if (Instance == this)
@@ -107,22 +119,31 @@ public class LogisticsManager : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNet world-start lifecycle adapter.")]
   public void OnWorldStarted()
   {
     _loadedWorldKey = string.Empty;
     _syncedPresetPeers.Clear();
     _pendingTransfers.Clear();
     _lastTransferTimes.Clear();
+    _crateZdoCache.Clear();
+    _snapshotScratch.Clear();
+    _crateIdToZdoId.Clear();
+    _nextServerTick = 0f;
+    _nextZdoScanTime = 0f;
+    _nextDiagnosticLogTime = 0f;
     _planner.LoopDetector.ClearAll();
     LoadLocalPresetsFromDisk();
 
     if (ZNet.instance != null && ZNet.instance.IsServer())
     {
       Server_LoadPresetsFromDisk();
+      LoggerProvider.LogInfo("[LogisticsManager] Initialized on server.");
     }
     else
     {
       LogisticsRPC.RequestFullPresetSync();
+      LoggerProvider.LogInfo("[LogisticsManager] Initialized on client.");
     }
   }
 
@@ -130,6 +151,7 @@ public class LogisticsManager : MonoBehaviour
   /// Resolves the nearest loaded LogisticsCrateComponent within <paramref name="maxDistance"/>
   /// and returns its <c>eitr-pylon-connection-point</c> world position and root transform.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity Transform lookup over loaded LogisticsCrateComponent instances.")]
   public bool TryResolveConnectionPoint(
     Vector3 approxWorldPos,
     out Vector3 connectionPointPos,
@@ -167,6 +189,7 @@ public class LogisticsManager : MonoBehaviour
   /// Lightweight client/host query of nearby loaded logistics crates on the same channel
   /// within effective transfer range, used for live hover status indicators.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity Transform proximity query over loaded LogisticsCrateComponent instances.")]
   public void QueryNearbyLinks(
     LogisticsCrateComponent self,
     LogisticsCrateSettings selfSettings,
@@ -197,7 +220,9 @@ public class LogisticsManager : MonoBehaviour
       switch (self.DefaultRole)
       {
         case LogisticsCrateRole.Demand:
-          if (other.DefaultRole == LogisticsCrateRole.Supply || other.DefaultRole == LogisticsCrateRole.Buffer)
+          if (other.DefaultRole == LogisticsCrateRole.Supply ||
+              other.DefaultRole == LogisticsCrateRole.Buffer ||
+              (other.DefaultRole == LogisticsCrateRole.Collector && otherSettings.ActAsSupplyCrate))
           {
             hasSupplyInRange = true;
           }
@@ -208,9 +233,23 @@ public class LogisticsManager : MonoBehaviour
             hasDemandInRange = true;
           }
           break;
+        case LogisticsCrateRole.Collector:
+          if (selfSettings.ActAsSupplyCrate &&
+              (other.DefaultRole == LogisticsCrateRole.Demand || other.DefaultRole == LogisticsCrateRole.Buffer))
+          {
+            hasDemandInRange = true;
+          }
+          break;
         case LogisticsCrateRole.Buffer:
-          if (other.DefaultRole == LogisticsCrateRole.Supply) hasSupplyInRange = true;
-          else if (other.DefaultRole == LogisticsCrateRole.Demand) hasDemandInRange = true;
+          if (other.DefaultRole == LogisticsCrateRole.Supply ||
+              (other.DefaultRole == LogisticsCrateRole.Collector && otherSettings.ActAsSupplyCrate))
+          {
+            hasSupplyInRange = true;
+          }
+          else if (other.DefaultRole == LogisticsCrateRole.Demand)
+          {
+            hasDemandInRange = true;
+          }
           break;
       }
 
@@ -218,6 +257,7 @@ public class LogisticsManager : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Loaded MonoBehaviour crate registry mutator.")]
   public void RegisterLoadedCrate(LogisticsCrateComponent crate)
   {
     if (crate == null) return;
@@ -228,6 +268,7 @@ public class LogisticsManager : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Loaded MonoBehaviour crate registry mutator.")]
   public void UnregisterLoadedCrate(LogisticsCrateComponent crate)
   {
     if (crate == null) return;
@@ -242,12 +283,14 @@ public class LogisticsManager : MonoBehaviour
   /// Vehicle/station callback hook for non-rail vehicles or custom docking pads.
   /// Rail cars are also automatically queried via RailNetworkController.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "MonoBehaviour runtime vehicle-docked state cache.")]
   public void SetVehicleDockedState(int persistentVehicleId, bool isDocked)
   {
     if (persistentVehicleId == 0) return;
     _vehicleDockedStates[persistentVehicleId] = isDocked;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour Update tick wrapper.")]
   private void Update()
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
@@ -276,6 +319,7 @@ public class LogisticsManager : MonoBehaviour
     Server_StepLogistics(now);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan.m_objectsByID scan adapter.")]
   private void Server_RefreshCrateZdoCache()
   {
     _crateZdoCache.Clear();
@@ -285,13 +329,14 @@ public class LogisticsManager : MonoBehaviour
     {
       if (zdo == null || !zdo.IsValid()) continue;
       var hash = zdo.GetPrefab();
-      if (hash == SupplyHash || hash == DemandHash || hash == BufferHash)
+      if (hash == SupplyHash || hash == DemandHash || hash == BufferHash || hash == CollectorHash)
       {
         _crateZdoCache.Add(zdo);
       }
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan/ZDO server logistics tick wrapper; planning is tested in LogisticsTransferPlanner.")]
   private void Server_StepLogistics(double nowSeconds)
   {
     if (_crateZdoCache.Count < 2) return;
@@ -358,6 +403,12 @@ public class LogisticsManager : MonoBehaviour
     _orderScratch.Clear();
     _planner.PlanTransfers(_snapshotScratch, _spatialGrid, defaults, nowSeconds, maxTransfers, _orderScratch);
 
+    if (nowSeconds >= _nextDiagnosticLogTime)
+    {
+      _nextDiagnosticLogTime = (float)nowSeconds + DiagnosticLogInterval;
+      LogServerTickDiagnostics();
+    }
+
     // Sync loop warnings back to crate ZDOs (and clear stale persisted flags when no longer flagged)
     foreach (var kvp in _crateIdToZdoId)
     {
@@ -369,6 +420,7 @@ public class LogisticsManager : MonoBehaviour
         if (!zdo.GetBool(LogisticsCrateZdoCodec.ZdoKeyLoopFlagged, false))
         {
           LogisticsCrateZdoCodec.WriteLoopStatus(zdo, loopStatus);
+          Server_SyncCrateMetadata(zdo);
           if (_loadedCrates.TryGetValue(kvp.Value, out var comp) && comp != null)
           {
             comp.RefreshStatusIndicator();
@@ -378,6 +430,7 @@ public class LogisticsManager : MonoBehaviour
       else if (zdo.GetBool(LogisticsCrateZdoCodec.ZdoKeyLoopFlagged, false))
       {
         LogisticsCrateZdoCodec.WriteLoopStatus(zdo, default);
+        Server_SyncCrateMetadata(zdo);
         if (_loadedCrates.TryGetValue(kvp.Value, out var comp) && comp != null)
         {
           comp.RefreshStatusIndicator();
@@ -402,6 +455,7 @@ public class LogisticsManager : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan/LogisticsRPC transfer dispatch adapter; routing rules are tested in LogisticsMultiplayerSyncHelper.")]
   private void ExecutePlannedOrder(LogisticsTransferOrder order, LogisticsGlobalDefaults defaults, double nowSeconds)
   {
     if (HasPendingTransfer(order)) return;
@@ -420,6 +474,7 @@ public class LogisticsManager : MonoBehaviour
     {
       SetCrateInsufficientPower(srcZdo, true);
       SetCrateInsufficientPower(dstZdo, true);
+      LoggerProvider.LogInfo($"[LogisticsManager] Insufficient Eitr power for {order.ItemPrefabName} x{order.Count} ({order.SourceCrateId} -> {order.DestCrateId}).");
       return;
     }
 
@@ -430,18 +485,24 @@ public class LogisticsManager : MonoBehaviour
     var srcOwner = srcZdo.GetOwner();
     var dstOwner = dstZdo.GetOwner();
 
-    var srcIsRemotePeerOwned = srcOwner != 0 && srcOwner != mySessionId;
-    var dstIsRemotePeerOwned = dstOwner != 0 && dstOwner != mySessionId;
+    var executionMode = LogisticsMultiplayerSyncHelper.ResolveTransferExecutionMode(
+      srcOwner,
+      IsPeerConnected(srcOwner),
+      dstOwner,
+      IsPeerConnected(dstOwner),
+      mySessionId);
 
-    // Fast path: neither side is owned by a remote peer -> execute atomically on server right now
-    if (!srcIsRemotePeerOwned && !dstIsRemotePeerOwned)
+    // Fast path: neither side is owned by a connected remote peer -> execute atomically on server right now
+    if (executionMode == LogisticsTransferExecutionMode.DirectZdo)
     {
       if (ExecuteLocalOrZdoTransfer(srcZdo, dstZdo, order, out var movedCount) && movedCount > 0)
       {
+        LoggerProvider.LogInfo($"[LogisticsManager] DirectZdo transfer: {order.ItemPrefabName} x{movedCount} ({order.SourceCrateId} -> {order.DestCrateId}).");
         RecordCompletedTransfer(order, srcPos, dstPos, movedCount, defaults, nowSeconds, emitVisualDirectly: false);
       }
       else
       {
+        LoggerProvider.LogInfo($"[LogisticsManager] DirectZdo transfer failed/0-moved: {order.ItemPrefabName} x{order.Count} ({order.SourceCrateId} -> {order.DestCrateId}), srcInUse={srcZdo.GetBool(ZDOVars.s_inUse, false)}, dstInUse={dstZdo.GetBool(ZDOVars.s_inUse, false)}.");
         RefundReservedEitr(reservedDeductions);
       }
       return;
@@ -462,8 +523,9 @@ public class LogisticsManager : MonoBehaviour
     };
     _pendingTransfers[transferId] = pending;
 
-    if (srcIsRemotePeerOwned)
+    if (executionMode == LogisticsTransferExecutionMode.RemoteSourceFirst)
     {
+      LoggerProvider.LogInfo($"[LogisticsManager] RemoteSourceFirst tx={transferId}: SendTryTakeItems to peer={srcOwner} for {order.ItemPrefabName} x{order.Count} ({order.SourceCrateId} -> {order.DestCrateId}).");
       LogisticsRPC.SendTryTakeItems(
         srcOwner,
         transferId,
@@ -479,6 +541,7 @@ public class LogisticsManager : MonoBehaviour
       if (!TryTakeFromLocalOrZdo(srcZdo, order.SourceRole, order.ItemPrefabName, order.Count, order.MatchExactQuality, order.Quality, out var takenItems) ||
           takenItems.Count == 0)
       {
+        LoggerProvider.LogInfo($"[LogisticsManager] LocalSourceRemoteDest tx={transferId}: local take failed for {order.ItemPrefabName} x{order.Count} from {order.SourceCrateId}.");
         RefundReservedEitr(pending.ReservedPowerDeductions);
         _pendingTransfers.Remove(transferId);
         return;
@@ -486,10 +549,12 @@ public class LogisticsManager : MonoBehaviour
 
       pending.TakenCount = CountTotalStack(takenItems);
       pending.TakenItemsBase64 = LogisticsZdoInventoryHelper.SerializeItemsToBase64(takenItems);
+      LoggerProvider.LogInfo($"[LogisticsManager] LocalSourceRemoteDest tx={transferId}: SendTryAddItems to peer={dstOwner} for {order.ItemPrefabName} x{pending.TakenCount} ({order.SourceCrateId} -> {order.DestCrateId}).");
       LogisticsRPC.SendTryAddItems(dstOwner, transferId, dstZdoId, pending.TakenItemsBase64);
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Pending remote-transfer dictionary lookup.")]
   private bool HasPendingTransfer(LogisticsTransferOrder order)
   {
     foreach (var pending in _pendingTransfers.Values)
@@ -505,6 +570,7 @@ public class LogisticsManager : MonoBehaviour
     return false;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO inventory transfer adapter.")]
   private bool ExecuteLocalOrZdoTransfer(ZDO srcZdo, ZDO dstZdo, LogisticsTransferOrder order, out int movedCount)
   {
     movedCount = 0;
@@ -527,6 +593,7 @@ public class LogisticsManager : MonoBehaviour
     return added > 0;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Container/ZDO item-take adapter.")]
   private bool TryTakeFromLocalOrZdo(
     ZDO zdo,
     LogisticsCrateRole role,
@@ -562,10 +629,12 @@ public class LogisticsManager : MonoBehaviour
     if (took > 0)
     {
       LogisticsZdoInventoryHelper.SaveToZdo(zdo, inv);
+      ZDOMan.instance?.ForceSendZDO(zdo.m_uid);
     }
     return took > 0;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Container/ZDO item-add adapter.")]
   private int TryAddToLocalOrZdo(
     ZDO zdo,
     LogisticsCrateRole role,
@@ -596,12 +665,14 @@ public class LogisticsManager : MonoBehaviour
     if (added > 0)
     {
       LogisticsZdoInventoryHelper.SaveToZdo(zdo, inv);
+      ZDOMan.instance?.ForceSendZDO(zdo.m_uid);
     }
     return added;
   }
 
   // --- Remote Peer 2-Step Atomic Commit Handlers ---
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim peer Container/LogisticsRPC take handler.")]
   public void Peer_HandleTryTakeItems(
     string transferId,
     ZDOID sourceZdoId,
@@ -612,9 +683,13 @@ public class LogisticsManager : MonoBehaviour
   {
     if (!_loadedCrates.TryGetValue(sourceZdoId, out var crate) ||
         crate == null ||
+        crate.NetView == null ||
+        !crate.NetView.IsValid() ||
+        !crate.NetView.IsOwner() ||
         crate.NativeContainer == null ||
         crate.NativeContainer.IsInUse())
     {
+      LoggerProvider.LogDebug($"[LogisticsManager] Peer_HandleTryTakeItems rejected for {sourceZdoId} ({itemPrefabName} x{count}).");
       LogisticsRPC.SendTakeItemsAck(transferId, false, 0, string.Empty);
       return;
     }
@@ -639,11 +714,13 @@ public class LogisticsManager : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim server LogisticsRPC take-ack handler; routing rules are tested in LogisticsMultiplayerSyncHelper.")]
   public void Server_HandleTakeItemsAck(string transferId, bool success, int takenCount, string serializedItemsBase64)
   {
     if (!_pendingTransfers.TryGetValue(transferId, out var pending)) return;
     if (!success || takenCount <= 0 || string.IsNullOrEmpty(serializedItemsBase64))
     {
+      LoggerProvider.LogInfo($"[LogisticsManager] TakeItemsAck failed tx={transferId}: success={success}, takenCount={takenCount}.");
       RefundReservedEitr(pending.ReservedPowerDeductions);
       _pendingTransfers.Remove(transferId);
       return;
@@ -663,7 +740,7 @@ public class LogisticsManager : MonoBehaviour
 
     var mySessionId = ZDOMan.GetSessionID();
     var dstOwner = dstZdo.GetOwner();
-    if (dstOwner != 0 && dstOwner != mySessionId)
+    if (LogisticsMultiplayerSyncHelper.IsConnectedRemotePeerOwner(dstOwner, mySessionId, IsPeerConnected(dstOwner)))
     {
       LogisticsRPC.SendTryAddItems(dstOwner, transferId, pending.DestZdoId, serializedItemsBase64);
       return;
@@ -696,6 +773,7 @@ public class LogisticsManager : MonoBehaviour
     _pendingTransfers.Remove(transferId);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim peer Container/LogisticsRPC add handler.")]
   public void Peer_HandleTryAddItems(string transferId, ZDOID destZdoId, string serializedItemsBase64)
   {
     if (string.IsNullOrEmpty(serializedItemsBase64))
@@ -706,6 +784,9 @@ public class LogisticsManager : MonoBehaviour
 
     if (!_loadedCrates.TryGetValue(destZdoId, out var crate) ||
         crate == null ||
+        crate.NetView == null ||
+        !crate.NetView.IsValid() ||
+        !crate.NetView.IsOwner() ||
         crate.NativeContainer == null ||
         crate.NativeContainer.IsInUse())
     {
@@ -724,6 +805,7 @@ public class LogisticsManager : MonoBehaviour
     LogisticsRPC.SendAddItemsAck(transferId, added, remBase64);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim server LogisticsRPC add-ack handler.")]
   public void Server_HandleAddItemsAck(string transferId, int addedCount, string remainderItemsBase64)
   {
     if (!_pendingTransfers.TryGetValue(transferId, out var pending)) return;
@@ -736,6 +818,7 @@ public class LogisticsManager : MonoBehaviour
 
     if (addedCount > 0)
     {
+      LoggerProvider.LogInfo($"[LogisticsManager] AddItemsAck completed tx={transferId}: added={addedCount} ({pending.Order.ItemPrefabName}, {pending.Order.SourceCrateId} -> {pending.Order.DestCrateId}).");
       RecordCompletedTransfer(
         pending.Order,
         pending.SourcePos,
@@ -751,6 +834,7 @@ public class LogisticsManager : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO/LogisticsRPC rollback refund adapter.")]
   private void RefundToSource(PendingRemoteTransfer pending, string remainderBase64)
   {
     if (string.IsNullOrEmpty(remainderBase64) || ZDOMan.instance == null) return;
@@ -759,7 +843,7 @@ public class LogisticsManager : MonoBehaviour
 
     var mySessionId = ZDOMan.GetSessionID();
     var srcOwner = srcZdo.GetOwner();
-    if (srcOwner != 0 && srcOwner != mySessionId)
+    if (LogisticsMultiplayerSyncHelper.IsConnectedRemotePeerOwner(srcOwner, mySessionId, IsPeerConnected(srcOwner)))
     {
       LogisticsRPC.SendTryAddItems(srcOwner, $"refund_{pending.TransferId}", pending.SourceZdoId, remainderBase64);
       return;
@@ -769,6 +853,7 @@ public class LogisticsManager : MonoBehaviour
     TryAddToLocalOrZdo(srcZdo, pending.Order.SourceRole, items, out _);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim transfer recording and LogisticsRPC visual broadcast adapter.")]
   private void RecordCompletedTransfer(
     LogisticsTransferOrder order,
     Vector3 srcPos,
@@ -825,6 +910,7 @@ public class LogisticsManager : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Pending transfer timeout cleanup adapter.")]
   private void CleanupTimedOutTransfers(double nowSeconds)
   {
     if (_pendingTransfers.Count == 0) return;
@@ -844,6 +930,7 @@ public class LogisticsManager : MonoBehaviour
       {
         if (_pendingTransfers.TryGetValue(expired[i], out var timedOut))
         {
+          LoggerProvider.LogInfo($"[LogisticsManager] Pending transfer timed out tx={expired[i]}: {timedOut.Order.ItemPrefabName} x{timedOut.Order.Count} ({timedOut.Order.SourceCrateId} -> {timedOut.Order.DestCrateId}), takenCount={timedOut.TakenCount}.");
           if (!string.IsNullOrEmpty(timedOut.TakenItemsBase64))
           {
             RefundToSource(timedOut, timedOut.TakenItemsBase64);
@@ -855,12 +942,14 @@ public class LogisticsManager : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO insufficient-power flag writer.")]
   private void SetCrateInsufficientPower(ZDO zdo, bool insufficient)
   {
     if (zdo == null) return;
     if (LogisticsCrateZdoCodec.ReadInsufficientPower(zdo) == insufficient) return;
 
     LogisticsCrateZdoCodec.WriteInsufficientPower(zdo, insufficient);
+    Server_SyncCrateMetadata(zdo);
     if (_loadedCrates.TryGetValue(zdo.m_uid, out var comp) && comp != null)
     {
       comp.RefreshStatusIndicator();
@@ -871,6 +960,7 @@ public class LogisticsManager : MonoBehaviour
   /// Attempts to consume a discrete amount of Eitr energy from the power network connected
   /// to a single logistics crate ZDO (used by Logistics Collector Crate per-stack vacuum pulls).
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Valheim PowerSystemRegistry Eitr drain adapter; drain math is tested in LogisticsPowerCostHelper.")]
   public static bool TryConsumeEitrFromCrateNetwork(ZDO? crateZdo, float requiredCost)
   {
     if (float.IsNaN(requiredCost) || float.IsInfinity(requiredCost) || requiredCost <= 0f)
@@ -911,6 +1001,7 @@ public class LogisticsManager : MonoBehaviour
     return true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim PowerSystemRegistry Eitr reservation adapter; drain math is tested in LogisticsPowerCostHelper.")]
   private bool TryReserveEitrForTransfer(
     ZDO srcZdo,
     ZDO dstZdo,
@@ -962,6 +1053,7 @@ public class LogisticsManager : MonoBehaviour
     return true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim PowerSystemRegistry/PowerSystemClusterManager ZDO lookup adapter.")]
   private static List<PowerStorageData>? TryGetNetworkStorages(ZDO zdo, List<float> energyScratch, out bool isConnected)
   {
     energyScratch.Clear();
@@ -1015,6 +1107,7 @@ public class LogisticsManager : MonoBehaviour
     return storages;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim PowerStorageData Eitr refund adapter; refund math is tested in LogisticsPowerCostHelper.")]
   private static void RefundReservedEitr(List<(PowerStorageData Storage, float Amount)>? reservedDeductions)
   {
     if (reservedDeductions == null || reservedDeductions.Count == 0) return;
@@ -1033,13 +1126,20 @@ public class LogisticsManager : MonoBehaviour
 
   // --- Crate Config & Loop Flag Server Handlers ---
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim server ZDO crate-settings writer and sync dispatcher.")]
   public void Server_ApplyCrateSettings(ZDOID zdoId, LogisticsCrateSettings settings)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer() || ZDOMan.instance == null) return;
     var zdo = ZDOMan.instance.GetZDO(zdoId);
     if (zdo == null) return;
 
+    if (TryGetRoleFromHash(zdo.GetPrefab(), out var prefabRole))
+    {
+      settings.Role = prefabRole;
+    }
+
     LogisticsCrateZdoCodec.WriteSettings(zdo, settings);
+    Server_SyncCrateMetadata(zdo);
     if (_loadedCrates.TryGetValue(zdoId, out var loaded) && loaded != null)
     {
       loaded.RefreshStatusIndicator();
@@ -1047,6 +1147,7 @@ public class LogisticsManager : MonoBehaviour
     _nextZdoScanTime = 0f; // Ensure newly configured crate is indexed immediately
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim server ZDO loop-flag clearer and sync dispatcher.")]
   public void Server_ClearLoopFlag(ZDOID zdoId)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer() || ZDOMan.instance == null) return;
@@ -1059,6 +1160,81 @@ public class LogisticsManager : MonoBehaviour
       _planner.LoopDetector.ClearFlag(crateId);
     }
     LogisticsCrateZdoCodec.WriteLoopStatus(zdo, default);
+    Server_SyncCrateMetadata(zdo);
+
+    if (_loadedCrates.TryGetValue(zdoId, out var loaded) && loaded != null)
+    {
+      loaded.RefreshStatusIndicator();
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNet peer connectivity lookup.")]
+  private static bool IsPeerConnected(long peerId)
+  {
+    return peerId != 0L && ZNet.instance != null && ZNet.instance.GetPeer(peerId) != null;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO/LogisticsRPC crate metadata sync dispatcher; routing is tested in LogisticsMultiplayerSyncHelper.")]
+  private void Server_SyncCrateMetadata(ZDO zdo)
+  {
+    if (zdo == null || !zdo.IsValid() || ZNet.instance == null || !ZNet.instance.IsServer()) return;
+
+    var owner = zdo.GetOwner();
+    var mySessionId = ZDOMan.GetSessionID();
+    var action = LogisticsMultiplayerSyncHelper.ResolveCrateMetadataSyncAction(
+      owner,
+      IsPeerConnected(owner),
+      mySessionId);
+
+    if (action == LogisticsCrateMetadataSyncAction.SendToOwnerPeer)
+    {
+      var role = TryGetRoleFromHash(zdo.GetPrefab(), out var prefabRole)
+        ? prefabRole
+        : (LogisticsCrateRole)zdo.GetInt(LogisticsCrateZdoCodec.ZdoKeyRole, (int)LogisticsCrateRole.Supply);
+      var settingsJson = zdo.GetString(LogisticsCrateZdoCodec.ZdoKeySettingsJson, string.Empty);
+      var loopFlagged = zdo.GetBool(LogisticsCrateZdoCodec.ZdoKeyLoopFlagged, false);
+      var loopReason = zdo.GetString(LogisticsCrateZdoCodec.ZdoKeyLoopReason, string.Empty);
+      var loopItem = zdo.GetString(LogisticsCrateZdoCodec.ZdoKeyLoopItem, string.Empty);
+      var insufficientPower = zdo.GetBool(LogisticsCrateZdoCodec.ZdoKeyInsufficientPower, false);
+
+      LogisticsRPC.SendSyncCrateState(
+        owner,
+        zdo.m_uid,
+        role,
+        settingsJson,
+        loopFlagged,
+        loopReason,
+        loopItem,
+        insufficientPower);
+    }
+    else
+    {
+      ZDOMan.instance?.ForceSendZDO(zdo.m_uid);
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim owner-peer ZDO metadata apply handler.")]
+  public void Peer_HandleSyncCrateState(
+    ZDOID zdoId,
+    LogisticsCrateRole role,
+    string settingsJson,
+    bool loopFlagged,
+    string loopReason,
+    string loopItem,
+    bool insufficientPower)
+  {
+    if (zdoId.IsNone() || ZDOMan.instance == null) return;
+    var zdo = ZDOMan.instance.GetZDO(zdoId);
+    if (zdo != null && zdo.IsValid() && zdo.IsOwner())
+    {
+      LogisticsCrateZdoCodec.GetOrCreateCrateId(zdo, writeIfMissing: true);
+      zdo.Set(LogisticsCrateZdoCodec.ZdoKeyRole, (int)role);
+      zdo.Set(LogisticsCrateZdoCodec.ZdoKeySettingsJson, settingsJson ?? string.Empty);
+      zdo.Set(LogisticsCrateZdoCodec.ZdoKeyLoopFlagged, loopFlagged);
+      zdo.Set(LogisticsCrateZdoCodec.ZdoKeyLoopReason, loopReason ?? string.Empty);
+      zdo.Set(LogisticsCrateZdoCodec.ZdoKeyLoopItem, loopItem ?? string.Empty);
+      zdo.Set(LogisticsCrateZdoCodec.ZdoKeyInsufficientPower, insufficientPower);
+    }
 
     if (_loadedCrates.TryGetValue(zdoId, out var loaded) && loaded != null)
     {
@@ -1068,11 +1244,13 @@ public class LogisticsManager : MonoBehaviour
 
   // --- Preset Persistence (Local JSON + Server-Synced World JSON) ---
 
+  [ExcludeFromCodeCoverage(Justification = "BepInEx Paths.ConfigPath local preset path helper.")]
   private static string GetLocalPresetsDirectory()
   {
     return Path.Combine(Paths.ConfigPath, "ValheimVehicles", "LogisticsPresets");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "BepInEx Paths.ConfigPath and ZNet world-name preset path helper.")]
   private static string GetWorldPresetsFilePath()
   {
     var worldName = ZNet.instance != null ? ZNet.instance.GetWorldName() : "default";
@@ -1084,6 +1262,7 @@ public class LogisticsManager : MonoBehaviour
     return Path.Combine(Paths.ConfigPath, "ValheimVehicles", "WorldLogisticsPresets", $"{worldName}_presets.json");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Local filesystem JSON preset loader.")]
   public void LoadLocalPresetsFromDisk()
   {
     try
@@ -1112,6 +1291,7 @@ public class LogisticsManager : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Local filesystem JSON preset writer.")]
   public void SaveLocalPresetToDisk(LogisticsPreset preset)
   {
     if (preset == null) return;
@@ -1131,6 +1311,7 @@ public class LogisticsManager : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Local filesystem JSON preset deleter.")]
   public void DeleteLocalPreset(string presetId)
   {
     if (string.IsNullOrWhiteSpace(presetId)) return;
@@ -1147,6 +1328,7 @@ public class LogisticsManager : MonoBehaviour
     OnPresetsChanged?.Invoke();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Server filesystem world-preset loader.")]
   public void Server_LoadPresetsFromDisk()
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
@@ -1169,6 +1351,7 @@ public class LogisticsManager : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Server filesystem world-preset writer.")]
   public void Server_SavePresetsToDisk()
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
@@ -1186,6 +1369,7 @@ public class LogisticsManager : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Server preset upsert and LogisticsRPC broadcast wrapper.")]
   public void Server_UpsertPreset(LogisticsPreset preset)
   {
     if (preset == null || ZNet.instance == null || !ZNet.instance.IsServer()) return;
@@ -1196,6 +1380,7 @@ public class LogisticsManager : MonoBehaviour
     OnPresetsChanged?.Invoke();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Server preset delete and LogisticsRPC broadcast wrapper.")]
   public void Server_DeletePreset(string presetId)
   {
     if (string.IsNullOrWhiteSpace(presetId) || ZNet.instance == null || !ZNet.instance.IsServer()) return;
@@ -1207,18 +1392,21 @@ public class LogisticsManager : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Server preset sync LogisticsRPC wrapper.")]
   public void Server_SyncPresetsToPeer(long peerId)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
     LogisticsRPC.BroadcastServerPresets(Presets.GetAll(LogisticsPresetScope.ServerSynced), peerId);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Client preset repository replacement callback.")]
   public void Client_ApplyServerPresets(List<LogisticsPreset> presets)
   {
     Presets.ReplaceScope(LogisticsPresetScope.ServerSynced, presets);
     OnPresetsChanged?.Invoke();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNet connected-peers preset sync scanner.")]
   private void Server_SyncPresetsToNewPeers()
   {
     if (ZNet.instance == null) return;
@@ -1237,6 +1425,7 @@ public class LogisticsManager : MonoBehaviour
 
   // --- Helpers ---
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZdoWatchController parent-vehicle ZDO pose resolver.")]
   private Vector3 ResolveCrateWorldPosition(ZDO crateZdo, int parentVehicleId)
   {
     if (parentVehicleId != 0 && ZdoWatchController.Instance != null)
@@ -1251,6 +1440,7 @@ public class LogisticsManager : MonoBehaviour
     return crateZdo.GetPosition();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim RailNetworkController/ZdoWatchController docked-state resolver.")]
   private bool IsVehicleDocked(int persistentVehicleId)
   {
     if (_vehicleDockedStates.TryGetValue(persistentVehicleId, out var manualDocked) && manualDocked)
@@ -1279,7 +1469,35 @@ public class LogisticsManager : MonoBehaviour
     return false;
   }
 
-  private static bool TryGetRoleFromHash(int prefabHash, out LogisticsCrateRole role)
+  [ExcludeFromCodeCoverage(Justification = "Throttled server-side diagnostic logger for inspecting ZDO crate snapshots and planner output.")]
+  private void LogServerTickDiagnostics()
+  {
+    var mySessionId = ZDOMan.GetSessionID();
+    LoggerProvider.LogDebug(
+      $"[LogisticsManager] ServerTick: cachedCrates={_crateZdoCache.Count}, snapshots={_snapshotScratch.Count}, plannedOrders={_orderScratch.Count}, pendingTx={_pendingTransfers.Count}, sessionId={mySessionId}");
+
+    var logged = 0;
+    foreach (var kvp in _snapshotScratch)
+    {
+      if (logged >= 12) break;
+      var s = kvp.Value;
+      var zdoId = _crateIdToZdoId.TryGetValue(s.CrateId, out var id) ? id : ZDOID.None;
+      var zdo = !zdoId.IsNone() ? ZDOMan.instance?.GetZDO(zdoId) : null;
+      var owner = zdo != null ? zdo.GetOwner() : 0L;
+      var rulesSummary = s.Settings.ItemRules.Count == 0
+        ? "none"
+        : string.Join(",", s.Settings.ItemRules.ConvertAll(r => $"{r.ItemPrefabName}:{r.TargetQuantity}(res={r.MinReserve})"));
+      var slotsSummary = s.Slots.Count == 0
+        ? "empty"
+        : string.Join(",", s.Slots.ConvertAll(sl => $"{sl.ItemPrefabName}x{sl.Stack}"));
+
+      LoggerProvider.LogDebug(
+        $"[LogisticsManager]   Crate {s.CrateId} role={s.Settings.Role} enabled={s.Settings.Enabled} ch={s.Settings.NormalizedChannelId} inUse={s.IsInUse} pos={s.Position} parentVeh={s.ParentVehicleId} docked={s.IsVehicleDocked} owner={owner}(conn={IsPeerConnected(owner)}) rules=[{rulesSummary}] slots=[{slotsSummary}]");
+      logged++;
+    }
+  }
+
+  public static bool TryGetRoleFromHash(int prefabHash, out LogisticsCrateRole role)
   {
     if (prefabHash == SupplyHash)
     {
@@ -1296,10 +1514,16 @@ public class LogisticsManager : MonoBehaviour
       role = LogisticsCrateRole.Buffer;
       return true;
     }
+    if (prefabHash == CollectorHash)
+    {
+      role = LogisticsCrateRole.Collector;
+      return true;
+    }
     role = LogisticsCrateRole.Supply;
     return false;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ItemDrop.ItemData stack accumulator.")]
   private static int CountTotalStack(List<ItemDrop.ItemData> items)
   {
     var sum = 0;

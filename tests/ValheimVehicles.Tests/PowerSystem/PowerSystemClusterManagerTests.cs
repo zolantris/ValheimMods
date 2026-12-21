@@ -67,13 +67,11 @@ public class PowerSystemClusterManagerTests
     if (ZdoManInstanceField != null)
     {
       _previousZdoMan = ZdoManInstanceField.GetValue(null);
-      if (_previousZdoMan == null)
-      {
-        var zdoMan = RuntimeHelpers.GetUninitializedObject(typeof(ZDOMan));
-        _zdoObjectsById = new Dictionary<ZDOID, ZDO>();
-        ZdoManObjectsByIdField?.SetValue(zdoMan, _zdoObjectsById);
-        ZdoManInstanceField.SetValue(null, zdoMan);
-      }
+      // Always install an isolated ZDOMan so leaked instances from other fixtures cannot hide test ZDOs.
+      var zdoMan = RuntimeHelpers.GetUninitializedObject(typeof(ZDOMan));
+      _zdoObjectsById = new Dictionary<ZDOID, ZDO>();
+      ZdoManObjectsByIdField?.SetValue(zdoMan, _zdoObjectsById);
+      ZdoManInstanceField.SetValue(null, zdoMan);
     }
     ResetState();
   }

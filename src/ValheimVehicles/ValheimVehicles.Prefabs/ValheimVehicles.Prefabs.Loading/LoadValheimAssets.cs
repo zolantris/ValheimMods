@@ -15,6 +15,7 @@ public class LoadValheimAssets
 
   public static Piece woodFloorPiece;
   public static WearNTear woodFloorPieceWearNTear;
+  public static WearNTear ironWallWearNTear;
 
   public static Piece stoneFloorPiece;
   public static WearNTear stoneFloorPieceWearNTear;
@@ -47,5 +48,10 @@ public class LoadValheimAssets
 
     woodFloorPiece = woodFloorPrefab.GetComponent<Piece>();
     woodFloorPieceWearNTear = woodFloorPiece.GetComponent<WearNTear>();
+
+    // add iron effects
+    var ironWallPrefab = prefabManager.GetPrefab("iron_wall_2x2");
+    var ironPiece = ironWallPrefab.GetComponent<Piece>();
+    ironWallWearNTear = ironPiece.GetComponent<WearNTear>();
   }
 }

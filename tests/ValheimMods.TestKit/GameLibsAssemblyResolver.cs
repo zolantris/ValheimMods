@@ -56,17 +56,47 @@ public static class GameLibsAssemblyResolver
     return dirs.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
   }
 
+  public static Func<string, Assembly?>? CustomAssemblyLoader { get; set; }
+
   private static Assembly? ResolveFromLoadContext(AssemblyLoadContext context, AssemblyName assemblyName)
   {
     var path = FindAssemblyPath(assemblyName.Name);
-    return path != null ? context.LoadFromAssemblyPath(path) : null;
+    if (path == null)
+    {
+      return null;
+    }
+
+    if (CustomAssemblyLoader != null)
+    {
+      var custom = CustomAssemblyLoader(path);
+      if (custom != null)
+      {
+        return custom;
+      }
+    }
+
+    return context.LoadFromAssemblyPath(path);
   }
 
   private static Assembly? ResolveFromAppDomain(object? sender, ResolveEventArgs args)
   {
     var name = new AssemblyName(args.Name).Name;
     var path = FindAssemblyPath(name);
-    return path != null ? AssemblyLoadContext.Default.LoadFromAssemblyPath(path) : null;
+    if (path == null)
+    {
+      return null;
+    }
+
+    if (CustomAssemblyLoader != null)
+    {
+      var custom = CustomAssemblyLoader(path);
+      if (custom != null)
+      {
+        return custom;
+      }
+    }
+
+    return AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
   }
 
   private static string? FindAssemblyPath(string? simpleName)

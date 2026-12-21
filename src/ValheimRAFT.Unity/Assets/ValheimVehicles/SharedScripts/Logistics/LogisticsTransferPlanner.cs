@@ -16,6 +16,7 @@ namespace ValheimVehicles.SharedScripts.Logistics
     private readonly List<LogisticsContainerSnapshot> _eligibleReceivers = new(16);
     private readonly List<int> _receiverCaps = new(16);
     private readonly HashSet<string> _activePairKeys = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _implicitProcessedItems = new(StringComparer.Ordinal);
 
     public LogisticsLoopDetector LoopDetector { get; }
 
@@ -252,35 +253,42 @@ namespace ValheimVehicles.SharedScripts.Logistics
         if (_neighborScratch.Count == 0) continue;
 
         var rules = source.Settings.ItemRules;
-        for (var r = 0; r < rules.Count && outOrders.Count < maxTransfersPerTick; r++)
+        var isSupplyAll = source.Settings.SupplyAllItems &&
+                          (source.Settings.Role == LogisticsCrateRole.Supply ||
+                           (source.Settings.Role == LogisticsCrateRole.Collector && source.Settings.ActAsSupplyCrate));
+
+        if (!isSupplyAll)
         {
-          var sourceRule = rules[r];
-          if (sourceRule == null || string.IsNullOrEmpty(sourceRule.ItemPrefabName)) continue;
-          PlanOrdersForSourceRule(
-            source,
-            sourceRule,
-            crates,
-            cfg,
-            nowSeconds,
-            maxTransfersPerTick,
-            sourceBudgetRemaining,
-            destBudgetRemaining,
-            outOrders);
+          for (var r = 0; r < rules.Count && outOrders.Count < maxTransfersPerTick; r++)
+          {
+            var sourceRule = rules[r];
+            if (sourceRule == null || string.IsNullOrEmpty(sourceRule.ItemPrefabName)) continue;
+            PlanOrdersForSourceRule(
+              source,
+              sourceRule,
+              crates,
+              cfg,
+              nowSeconds,
+              maxTransfersPerTick,
+              sourceBudgetRemaining,
+              destBudgetRemaining,
+              outOrders);
+          }
         }
 
-        // Buffer crates (and Collector crates with no explicit supply ItemRules) can supply
-        // held items to nearby Demand/Buffer crates that explicitly request them.
-        var allowImplicitSupply = source.Settings.Role == LogisticsCrateRole.Buffer ||
-                                  (source.Settings.Role == LogisticsCrateRole.Collector &&
-                                   source.Settings.ActAsSupplyCrate &&
-                                   rules.Count == 0);
+        // Supply crates (and Supply-enabled Collectors) with SupplyAllItems checked (default)
+        // and Buffer crates supply held items to nearby Demand/Buffer crates that explicitly request them.
+        // When SupplyAllItems is unchecked on a Supply/Collector crate, only explicit ItemRules are exported.
+        var allowImplicitSupply = source.Settings.Role == LogisticsCrateRole.Buffer || isSupplyAll;
         if (allowImplicitSupply && outOrders.Count < maxTransfersPerTick)
         {
+          _implicitProcessedItems.Clear();
           for (var s = 0; s < source.Slots.Count && outOrders.Count < maxTransfersPerTick; s++)
           {
             var slot = source.Slots[s];
             if (slot.Stack <= 0 || string.IsNullOrEmpty(slot.ItemPrefabName)) continue;
-            if (HasRuleForItem(rules, slot.ItemPrefabName)) continue;
+            if (!isSupplyAll && HasRuleForItem(rules, slot.ItemPrefabName)) continue;
+            if (!_implicitProcessedItems.Add(slot.ItemPrefabName)) continue;
 
             var implicitRule = new LogisticsItemRule(slot.ItemPrefabName, 0);
             PlanOrdersForSourceRule(

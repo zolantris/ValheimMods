@@ -8,7 +8,7 @@ description: >-
 
 # C# Behavioral Test Coverage Audit
 
-This skill guides you through raising line coverage to **100% ideally** (with a **95%+ bailout** when remaining lines are unreachable Unity native ICalls, and a **90% hard physical guard**) using `.\mod.ps1 test -CoverageDetails` **without** writing shallow coverage-padding tests or asserting buggy behavior as "expected".
+This skill guides you through raising line coverage to **100% ideally** (with a **95%+ bailout** only for genuinely unreachable defensive guards, and a **90% hard physical guard**) using `.\mod.ps1 test -CoverageDetails` **without** writing shallow coverage-padding tests or asserting buggy behavior as "expected". **Do not skip or exclude Unity Components or `MonoBehaviour` lifecycle methods—test them with `NUnity` (`src/NUnity/`), and improve `NUnity` if a required Unity API is not yet supported.**
 
 > **Core Principle:** Coverage is a signal of *unverified behavior*, not a quota to game. A test that asserts a bug is worse than an uncovered line because it locks the bug into CI.
 

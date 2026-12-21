@@ -85,6 +85,7 @@ public class ZdoWatchController : MonoBehaviour
   private IEnumerator RequestPersistentIdRPCServerReceive(long sender,
     ZPackage package)
   {
+    if (ZDOMan.instance == null || package == null) yield break;
     var persistentId = package.ReadInt();
     var zdoPeer = ZDOMan.instance.GetPeer(sender);
     Logger.LogDebug($"Sending first id across to peer {persistentId}");
@@ -107,6 +108,7 @@ public class ZdoWatchController : MonoBehaviour
   }
 
   public Dictionary<int, ZDO?> PendingPersistentIdQueries = new();
+  private readonly Dictionary<int, long> _pendingQueryExpiryUtcTicks = new();
 
   // sends all the persisted zdoid to the client
   // likely better approach then individual sending which is more likely to desync.
@@ -132,6 +134,11 @@ public class ZdoWatchController : MonoBehaviour
   public bool RequestZdoFromServer(int persistentId)
   {
     // bail on dedicated only.
+    if (ZNet.instance == null || ZRoutedRpc.instance == null || RPC_RequestPersistentIdInstance == null)
+    {
+      return false;
+    }
+
     if (ZNet.instance.IsServer() && ZNet.instance.IsDedicated())
     {
       return false;
@@ -167,10 +174,17 @@ public class ZdoWatchController : MonoBehaviour
   /// </summary>
   /// <param name="persistentId"></param>
   /// <param name="onComplete"></param>
+  /// <param name="timeoutInMs"></param>
   /// <returns></returns>
   public IEnumerator GetZdoFromServerAsync(int persistentId,
-    Action<ZDO?> onComplete)
+    Action<ZDO?> onComplete, int timeoutInMs = PersistentIdService.DefaultTimeoutMs)
   {
+    if (ZNet.instance == null)
+    {
+      onComplete(GetZdo(persistentId));
+      yield break;
+    }
+
     if (ZNet.instance.IsServer() && ZNet.instance.IsDedicated())
     {
       var zdo = GetZdo(persistentId);
@@ -187,53 +201,98 @@ public class ZdoWatchController : MonoBehaviour
       yield break;
     }
 
-    if (Service.DecideServerRequest(false, false, false, PendingPersistentIdQueries.ContainsKey(persistentId)) == ServerRequestDecision.AlreadyPending)
+    var effectiveTimeoutMs = timeoutInMs > 0 ? timeoutInMs : PersistentIdService.DefaultTimeoutMs;
+    var nowTicks = DateTime.UtcNow.Ticks;
+    var hasActivePending = false;
+    if (PendingPersistentIdQueries.ContainsKey(persistentId))
     {
-      Logger.LogWarning(
-        $"RequestPersistentID called for ongoing operation on id: {persistentId}, requests cannot be called during a specific timelimit");
+      if (_pendingQueryExpiryUtcTicks.TryGetValue(persistentId, out var expiresAtTicks) &&
+          !PersistentIdService.IsPendingQueryExpired(expiresAtTicks, nowTicks))
+      {
+        hasActivePending = true;
+      }
+      else
+      {
+        // Clear stale entry left behind by a cancelled/interrupted coroutine.
+        PendingPersistentIdQueries.Remove(persistentId);
+        _pendingQueryExpiryUtcTicks.Remove(persistentId);
+      }
+    }
+
+    if (Service.DecideServerRequest(false, false, false, hasActivePending) == ServerRequestDecision.AlreadyPending)
+    {
+      // Another caller (e.g. MapPinSync vs PlayerSpawnController) is already waiting on this id.
+      // Wait for the local ZDO to arrive instead of immediately failing with null.
+      yield return WaitForZdo(persistentId, onComplete, effectiveTimeoutMs, sendRetries: false, ownsPendingEntry: false);
+      yield break;
+    }
+
+    PendingPersistentIdQueries[persistentId] = null;
+    _pendingQueryExpiryUtcTicks[persistentId] =
+      nowTicks + TimeSpan.FromMilliseconds(effectiveTimeoutMs).Ticks;
+    if (!RequestZdoFromServer(persistentId))
+    {
+      PendingPersistentIdQueries.Remove(persistentId);
+      _pendingQueryExpiryUtcTicks.Remove(persistentId);
       onComplete(null);
       yield break;
     }
 
-    RequestZdoFromServer(persistentId);
-    yield return WaitForZdo(persistentId, onComplete);
+    yield return WaitForZdo(persistentId, onComplete, effectiveTimeoutMs, sendRetries: true, ownsPendingEntry: true);
   }
 
   private IEnumerator WaitForZdo(int persistentId, Action<ZDO?> onComplete,
-    int timeoutInMs = 2000)
+    int timeoutInMs = PersistentIdService.DefaultTimeoutMs,
+    bool sendRetries = true,
+    bool ownsPendingEntry = true)
   {
+    var effectiveTimeoutMs = timeoutInMs > 0 ? timeoutInMs : PersistentIdService.DefaultTimeoutMs;
     var timer = DebugSafeTimer.StartNew(_timers);
     ZDO? targetZdo = null;
+    var hasRetried = false;
 
-    // A bit more efficient than the WaitUntil predicate
-    while (targetZdo == null)
+    try
     {
-      var step = Service.WaitStep(persistentId, (long)timer.ElapsedMilliseconds, timeoutInMs);
-      if (step == WaitStepResult.TimedOut || step == WaitStepResult.FoundInvalid) break;
-      if (step == WaitStepResult.Found)
+      // A bit more efficient than the WaitUntil predicate
+      while (targetZdo == null)
       {
-        targetZdo = GetZdo(persistentId);
-        break;
-      }
+        var elapsedMs = (long)timer.ElapsedMilliseconds;
+        var step = Service.WaitStep(persistentId, elapsedMs, effectiveTimeoutMs);
+        if (step == WaitStepResult.TimedOut || step == WaitStepResult.FoundInvalid) break;
+        if (step == WaitStepResult.Found)
+        {
+          targetZdo = GetZdo(persistentId);
+          break;
+        }
 
-      yield return new WaitForFixedUpdate();
+        if (sendRetries && PersistentIdService.ShouldRetryRequest(elapsedMs, effectiveTimeoutMs, hasRetried))
+        {
+          hasRetried = true;
+          RequestZdoFromServer(persistentId);
+        }
+
+        yield return new WaitForFixedUpdate();
+      }
+    }
+    finally
+    {
+      timer.Clear();
+      if (ownsPendingEntry)
+      {
+        PendingPersistentIdQueries.Remove(persistentId);
+        _pendingQueryExpiryUtcTicks.Remove(persistentId);
+      }
     }
 
-    if (timer.ElapsedMilliseconds >= timeoutInMs)
+    if (targetZdo == null)
     {
       Logger.LogWarning(
-        "Timeout for WaitForZdo reached, exiting the WaitForZdo call with a failure.");
+        $"Timeout for WaitForZdo reached for persistent id {persistentId}, exiting with a failure.");
     }
     else
     {
       Logger.LogDebug(
         $"Completed timer in: {timer.ElapsedMilliseconds} milliseconds");
-    }
-
-
-    if (PendingPersistentIdQueries.ContainsKey(persistentId))
-    {
-      PendingPersistentIdQueries.Remove(persistentId);
     }
 
     onComplete(targetZdo);
@@ -243,6 +302,8 @@ public class ZdoWatchController : MonoBehaviour
   public void Reset()
   {
     _registry.Clear();
+    PendingPersistentIdQueries.Clear();
+    _pendingQueryExpiryUtcTicks.Clear();
   }
 
   public static bool GetPersistentID(ZDO zdo, out int id)

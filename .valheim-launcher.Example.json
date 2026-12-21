@@ -7,6 +7,7 @@
   "serverPath": "C:\\steam\\steamapps\\common\\Valheim dedicated server",
   "saveSource": "C:\\Users\\zol\\AppData\\LocalLow\\IronGate\\Valheim",
   "serverSaveDir": "C:\\Users\\zol\\AppData\\LocalLow\\IronGate\\Valheim",
+  "saveIntervalSeconds": 30,
   "host": "127.0.0.1",
   "port": 2456,
   "peers": 1,

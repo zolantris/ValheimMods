@@ -458,6 +458,98 @@ public class RailSplineEvaluatorTests
       $"Auto-built poles failed validation: {reason}; poles={string.Join(" | ", poles)}");
   }
 
+  [Test]
+  public void GenerateAutoPylonTowers_UnderwaterStations_AllowPolesUnderwater()
+  {
+    const float waterLevel = 30f;
+    var stationA = new Vector3(0f, 10f, 0f);
+    var stationB = new Vector3(240f, 12f, 0f);
+    float SeabedSampler(float x, float z) => 5f;
+
+    var poles = RailSplineEvaluator.GenerateAutoPylonTowers(
+      stationA,
+      stationB,
+      minPoles: 2,
+      maxPoleSpacing: 100f,
+      SeabedSampler,
+      waterLevel,
+      oceanClearance: 0.5f);
+
+    Assert.That(poles.Count, Is.GreaterThanOrEqualTo(2));
+    Assert.That(poles.All(p => p.y < waterLevel), Is.True,
+      "Underwater stations must allow intermediate poles to remain underwater instead of snapping to waterLevel.");
+    Assert.That(poles.All(p => p.y >= 9.99f && p.y <= 12.01f), Is.True);
+    Assert.That(RailSplineEvaluator.ValidatePylonTowers(stationA, stationB, poles, 2, 100f, out var reason), Is.True, reason);
+  }
+
+  [Test]
+  public void GenerateAutoPylonTowers_UnderwaterToSurfaceStation_RampsSmoothlyWithoutSnappingAboveWater()
+  {
+    const float waterLevel = 30f;
+    var stationA = new Vector3(0f, 10f, 0f);
+    var stationB = new Vector3(250f, 35f, 0f);
+    float TerrainSampler(float x, float z) => x < 200f ? 5f : 35f;
+
+    var poles = RailSplineEvaluator.GenerateAutoPylonTowers(
+      stationA,
+      stationB,
+      minPoles: 2,
+      maxPoleSpacing: 100f,
+      TerrainSampler,
+      waterLevel,
+      oceanClearance: 0.5f);
+
+    Assert.That(poles.Count, Is.GreaterThanOrEqualTo(2));
+    Assert.That(poles[0].y, Is.LessThan(waterLevel),
+      "First pole leaving an underwater station should ramp smoothly underwater rather than jumping above waterLevel.");
+    Assert.That(RailSplineEvaluator.ValidatePylonTowers(stationA, stationB, poles, 2, 100f, out var reason), Is.True, reason);
+  }
+
+  [Test]
+  public void GenerateAutoPylonTowers_UnderwaterStationsWithObstacle_DetourPolesRemainUnderwater()
+  {
+    const float waterLevel = 30f;
+    var stationA = new Vector3(0f, 10f, 0f);
+    var stationB = new Vector3(120f, 10f, 0f);
+    var obstacle = new Bounds(new Vector3(60f, 20f, 0f), new Vector3(10f, 40f, 10f));
+
+    var poles = RailSplineEvaluator.GenerateAutoPylonTowers(
+      stationA,
+      stationB,
+      minPoles: 4,
+      maxPoleSpacing: 150f,
+      (_, _) => 5f,
+      waterLevel,
+      oceanClearance: 0.5f,
+      new[] { new RailObstacleSnapshot { Bounds = obstacle } },
+      obstacleClearance: 4f);
+
+    Assert.That(poles.Count, Is.GreaterThanOrEqualTo(4));
+    Assert.That(poles.Any(p => Mathf.Abs(p.z) > 5f), Is.True);
+    Assert.That(poles.All(p => p.y < waterLevel), Is.True,
+      "Lateral detour poles between underwater stations must also remain underwater.");
+    Assert.That(RailSplineEvaluator.ValidatePylonTowers(stationA, stationB, poles, 4, 150f, out var reason), Is.True, reason);
+  }
+
+  [Test]
+  public void Build_ShortSteepApproachBeforeLongSegment_DoesNotOvershootIntoSky()
+  {
+    var controlPoints = new[]
+    {
+      new Vector3(0f, 10f, 0f),
+      new Vector3(0.5f, 30.5f, 0f),
+      new Vector3(100.5f, 30.5f, 0f),
+      new Vector3(200f, 30.5f, 0f)
+    };
+
+    var evaluator = new RailSplineEvaluator();
+    evaluator.Build(controlPoints, subdivisionsPerSegment: 16);
+
+    var maxSampleY = evaluator.Samples.Max(s => s.y);
+    Assert.That(maxSampleY, Is.LessThan(40f),
+      $"Spline overshot into the sky (maxY={maxSampleY}) due to unguarded Hermite slope scaling.");
+  }
+
   private static void AssertRouteClears(
     Vector3 a, Vector3 b, IReadOnlyList<Vector3> poles, Bounds obstacle, Vector3 vehicleSize)
   {

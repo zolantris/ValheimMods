@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using ValheimVehicles.Services;
 
 namespace ValheimVehicles.UI.State;
 
@@ -54,6 +56,8 @@ public sealed class VehicleGuiState
   public string? PendingConfirmationAction { get; private set; }
   public string StatusMessage { get; private set; } = string.Empty;
   public bool StatusIsError { get; private set; }
+  public GuiListState WorldVehiclesListState { get; } = new(sortAscending: true);
+  private readonly HashSet<VehicleZdoKey> _expandedWorldVehicleKeys = new();
 
   public event Action? StateChanged;
 
@@ -117,6 +121,24 @@ public sealed class VehicleGuiState
     StateChanged?.Invoke();
   }
 
+  public bool IsWorldVehicleExpanded(VehicleZdoKey key)
+  {
+    return !key.IsNone && _expandedWorldVehicleKeys.Contains(key);
+  }
+
+  public bool ToggleWorldVehicleExpanded(VehicleZdoKey key)
+  {
+    if (key.IsNone) return false;
+    var added = _expandedWorldVehicleKeys.Add(key);
+    if (!added)
+    {
+      _expandedWorldVehicleKeys.Remove(key);
+    }
+
+    StateChanged?.Invoke();
+    return added;
+  }
+
   public void SetSavedStatus(string? debugDetails = null)
   {
     StatusIsError = false;
@@ -164,5 +186,7 @@ public sealed class VehicleGuiState
     PendingConfirmationAction = null;
     StatusMessage = string.Empty;
     StatusIsError = false;
+    WorldVehiclesListState.Reset(sortAscending: true);
+    _expandedWorldVehicleKeys.Clear();
   }
 }

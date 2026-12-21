@@ -353,6 +353,7 @@ public class CustomMeshPrefabs : RegisterPrefab<CustomMeshPrefabs>
   {
     var prefab =
       PrefabManager.Instance.CreateEmptyPrefab(PrefabNames.CustomWaterMask);
+    prefab.layer = LayerHelpers.IgnoreRaycastLayer;
 
     var meshRenderer = prefab.GetComponent<MeshRenderer>();
 
