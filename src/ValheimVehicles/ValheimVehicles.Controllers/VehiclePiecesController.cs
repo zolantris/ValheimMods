@@ -674,6 +674,7 @@
       List<ZDOID>? foreignZdoIds = null;
       var needsPosition = true;
       var vehiclePosition = Vector3.zero;
+      var vehicleRotation = Quaternion.identity;
       var isVehicleOwnedByServer = false;
       foreach (var zdoId in zdoPieceIds)
       {
@@ -700,6 +701,11 @@
           if (vehicleNetView != null && vehicleNetView.IsValid() && vehicleNetView.m_body != null)
           {
             livePosition = vehicleNetView.m_body.position;
+            vehicleRotation = vehicleNetView.m_body.rotation;
+          }
+          else
+          {
+            vehicleRotation = vehicleZdo.GetRotation();
           }
           vehiclePosition = ServerPieceSyncHelper.ResolveVehiclePosition(livePosition, vehicleZdo.GetPosition());
           isVehicleOwnedByServer = vehicleZdo.IsOwner();
@@ -720,7 +726,7 @@
         var mbLocalPos = CanUseActualPiecePosition
           ? zdo.GetVec3(VehicleZdoVars.MBPositionHash, Vector3.zero)
           : Vector3.zero;
-        var targetPos = ServerPieceSyncHelper.ResolvePieceTargetPosition(vehiclePosition, mbLocalPos, CanUseActualPiecePosition);
+        var targetPos = ServerPieceSyncHelper.ResolvePieceTargetPosition(vehiclePosition, vehicleRotation, mbLocalPos, CanUseActualPiecePosition);
         var sectorChanged = ZoneSystem.GetZone(currentPiecePos) != ZoneSystem.GetZone(targetPos);
 
         var decision = ServerPieceSyncHelper.EvaluatePieceSync(
@@ -742,6 +748,8 @@
         if (Game.instance != null && Game.instance.PortalPrefabHash.Contains(zdo.GetPrefab()))
         {
           MigratePortalSectorInZdoMan(zdo, targetPos);
+          var localRot = zdo.GetQuaternion(VehicleZdoVars.MBRotationHash, Quaternion.identity);
+          zdo.SetRotation(vehicleRotation * localRot);
         }
         else
         {
@@ -2543,16 +2551,24 @@
         if (ZDOMan.instance.m_portalObjects != null)
         {
           var sectorCandidates = new List<VehiclePortalCandidate<ZDO>>();
+          var seenInSector = new HashSet<ZDOID>();
           foreach (var kvp in ZDOMan.instance.m_portalObjects)
           {
             var list = kvp.Value;
             if (list == null || list.Count <= 1) continue;
             sectorCandidates.Clear();
+            seenInSector.Clear();
 
-            for (var i = 0; i < list.Count; i++)
+            for (var i = list.Count - 1; i >= 0; i--)
             {
               var zdo = list[i];
               if (zdo == null || !zdo.IsValid()) continue;
+              // Remove duplicate list entries for the exact same ZDO without destroying it.
+              if (!seenInSector.Add(zdo.m_uid))
+              {
+                list.RemoveAt(i);
+                continue;
+              }
               var tag = zdo.GetString(ZDOVars.s_tag);
               var stableId = ((long)zdo.m_uid.UserID << 32) | zdo.m_uid.ID;
               sectorCandidates.Add(new VehiclePortalCandidate<ZDO>(
@@ -2591,6 +2607,7 @@
       if (portalObjects == null) return;
 
       var rootZdo = m_nview != null && m_nview.IsValid() ? m_nview.GetZDO() : null;
+      var isServer = ZNet.instance != null && ZNet.instance.IsServer();
 
       for (var i = m_portals.Count - 1; i >= 0; i--)
       {
@@ -2598,18 +2615,19 @@
         if (portalNv == null || !portalNv.IsValid()) continue;
         var zdo = portalNv.GetZDO();
         if (zdo == null || !zdo.IsValid()) continue;
+        if (!zdo.IsOwner() && !isServer) continue;
 
         var portalWorldPos = portalNv.transform.position;
         var portalWorldRot = portalNv.transform.rotation;
         var moved = (zdo.GetPosition() - portalWorldPos).sqrMagnitude >= 0.01f;
 
-        // Migrate sector BEFORE or via MigratePortalSectorInZdoMan so oldSector != newSector
+        // Migrate sector via MigratePortalSectorInZdoMan so oldSector != newSector
         // is detected and ZDOMan.m_portalObjects stays deduplicated across sectors.
         MigratePortalSectorInZdoMan(zdo, portalWorldPos);
         zdo.SetRotation(portalWorldRot);
 
         // Actively push portal and vehicle root to all peers if server when moved
-        if (moved && ZNet.instance != null && ZNet.instance.IsServer())
+        if (moved && isServer)
         {
           ZDOMan.instance.ForceSendZDO(zdo.m_uid);
           if (rootZdo != null)
@@ -2625,12 +2643,11 @@
       if (zdo == null || !zdo.IsValid() || ZDOMan.instance == null) return;
       var oldSector = zdo.GetSectorIndex();
       var newSector = ZoneSystem.GetSectorIndex(targetPos);
+      // Valheim 1.0 updates sector membership inside ZDO.SetPosition; do not call
+      // RemoveFromSector/AddToSector again afterwards or the ZDO can be double-inserted.
       zdo.SetPosition(targetPos);
       if (oldSector != newSector)
       {
-        ZDOMan.instance.RemoveFromSector(zdo, oldSector);
-        ZDOMan.instance.AddToSector(zdo, newSector);
-
         var isPortal = Game.instance != null && Game.instance.PortalPrefabHash.Contains(zdo.GetPrefab());
         if (isPortal && ZDOMan.instance.m_portalObjects != null)
         {

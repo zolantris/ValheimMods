@@ -84,11 +84,15 @@ public static class PortalDeduplicationCore
       : positionEpsilon;
 
     var buckets = new Dictionary<PortalBucketKey, VehiclePortalCandidate<T>>();
+    var seenStableIds = new HashSet<long>();
 
     for (var i = 0; i < candidates.Count; i++)
     {
       var candidate = candidates[i];
       if (!IsFinite(candidate.LocalPosition)) continue;
+      // Ignore duplicate references to the exact same underlying entity so callers
+      // never destroy the canonical portal ZDO due to duplicate list entries.
+      if (!seenStableIds.Add(candidate.StableId)) continue;
 
       var key = new PortalBucketKey(
         candidate.PrefabHash,

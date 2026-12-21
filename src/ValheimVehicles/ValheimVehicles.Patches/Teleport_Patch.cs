@@ -176,8 +176,16 @@ public class Teleport_Patch
     ZoneSystem.instance.PokeLocalZone(zoneId);
     yield return new WaitUntil(() => ZoneSystem.instance.IsZoneLoaded(zoneId));
 
-    var teleportPosition = GetTeleportPosition(go.gameObject);
-    __instance.transform.position = teleportPosition;
+    if (go == null)
+    {
+      go = ZNetScene.instance.FindInstance(zdo);
+    }
+
+    if (go != null)
+    {
+      var teleportPosition = GetTeleportPosition(go.gameObject);
+      __instance.transform.position = teleportPosition;
+    }
 
     m_teleportTarget.Remove(__instance);
   }

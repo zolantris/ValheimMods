@@ -64,12 +64,25 @@ public static class ServerPieceSyncHelper
   }
 
   /// <summary>
-  /// Computes the target world position for a vehicle piece ZDO.
+  /// Computes the target world position for a vehicle piece ZDO without rotation.
   /// </summary>
   public static Vector3 ResolvePieceTargetPosition(Vector3 vehiclePosition, Vector3 mbLocalPosition, bool useActualPiecePosition)
   {
+    return ResolvePieceTargetPosition(vehiclePosition, Quaternion.identity, mbLocalPosition, useActualPiecePosition);
+  }
+
+  /// <summary>
+  /// Computes the target world position for a vehicle piece ZDO, rotating <paramref name="mbLocalPosition"/>
+  /// by <paramref name="vehicleRotation"/> when finite.
+  /// </summary>
+  public static Vector3 ResolvePieceTargetPosition(
+    Vector3 vehiclePosition,
+    Quaternion vehicleRotation,
+    Vector3 mbLocalPosition,
+    bool useActualPiecePosition)
+  {
     if (useActualPiecePosition && IsFinite(mbLocalPosition))
-      return vehiclePosition + mbLocalPosition;
+      return vehiclePosition + vehicleRotation * mbLocalPosition;
     return vehiclePosition;
   }
 

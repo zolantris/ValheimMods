@@ -64,6 +64,26 @@ public class ServerPieceSyncHelperTests
   }
 
   [Test]
+  public void ResolvePieceTargetPosition_RotatesLocalOffsetByVehicleRotation()
+  {
+    var vehiclePos = new Vector3(10f, 5f, 20f);
+    var offset = new Vector3(0f, 0f, 4f);
+    // +90 deg around Y constructed without Quaternion.Euler native ECall.
+    var halfAngle = 45f * Mathf.Deg2Rad;
+    var rotation = new Quaternion(0f, Mathf.Sin(halfAngle), 0f, Mathf.Cos(halfAngle));
+
+    var rotated = ServerPieceSyncHelper.ResolvePieceTargetPosition(
+      vehiclePos,
+      rotation,
+      offset,
+      useActualPiecePosition: true);
+
+    Assert.That(rotated.x, Is.EqualTo(14f).Within(1e-4f));
+    Assert.That(rotated.y, Is.EqualTo(5f).Within(1e-4f));
+    Assert.That(rotated.z, Is.EqualTo(20f).Within(1e-4f));
+  }
+
+  [Test]
   public void EvaluatePieceSync_SkipsWhenTargetIsNonFinite()
   {
     var d = ServerPieceSyncHelper.EvaluatePieceSync(

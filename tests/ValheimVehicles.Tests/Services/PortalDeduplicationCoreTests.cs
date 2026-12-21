@@ -39,6 +39,21 @@ public class PortalDeduplicationCoreTests
   }
 
   [Test]
+  public void SelectDuplicateVehiclePortals_SameStableIdRepeatedEntries_DoesNotMarkCanonicalPortalAsDuplicate_Regression()
+  {
+    var candidates = new List<VehiclePortalCandidate<int>>
+    {
+      new(42, 100, new Vector3(1f, 2f, 3f), "Home", 999),
+      new(42, 100, new Vector3(1f, 2f, 3f), "Home", 999),
+      new(43, 100, new Vector3(1f, 2f, 3f), "", 1000)
+    };
+
+    var duplicates = PortalDeduplicationCore.SelectDuplicateVehiclePortals(candidates);
+
+    Assert.That(duplicates, Is.EqualTo(new[] { 43 }));
+  }
+
+  [Test]
   public void SelectDuplicateVehiclePortals_UntaggedDuplicates_KeepsLowestStableId()
   {
     var candidates = new List<VehiclePortalCandidate<int>>
