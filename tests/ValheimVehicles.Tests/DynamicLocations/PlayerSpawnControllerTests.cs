@@ -207,6 +207,12 @@ public class PlayerSpawnControllerTests
     field.SetValue(player, value);
   }
 
+  private static Vector3 GetTeleportTargetPos(Player player)
+  {
+    var field = typeof(Player).GetField("m_teleportTargetPos", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+    return (Vector3)field.GetValue(player)!;
+  }
+
   private Player CreateTestPlayer(string name = "Player_Test")
   {
     var go = new GameObject(name);
@@ -553,5 +559,73 @@ public class PlayerSpawnControllerTests
       ReferencePositionRetentionCore.IsRetentionActive(Time.time + 20f),
       Is.True,
       "Retention must remain active for at least the full LocationControlsTimeoutInMs window.");
+  }
+
+  [Test]
+  public void ForceSyncPlayerToLiveTarget_TracksMovingVehicleAndUpdatesTransformAndTeleportTarget()
+  {
+    _timeoutMs.Value = 20000;
+    var mockHost = Substitute.For<IPlayerSpawnHost>();
+    SetSpawnHost(_controller, mockHost);
+
+    var player = CreateTestPlayer();
+    player.transform.position = new Vector3(0f, 10f, 0f);
+    SetTeleporting(player, true);
+
+    var origin = player.transform.position;
+    var targetId = new ZDOID(77L, 12u);
+    var pos1 = new Vector3(500f, 30f, 200f);
+    var rot1 = YawQuaternion(45f);
+    var pos2 = new Vector3(540f, 30f, 260f);
+    var rot2 = YawQuaternion(60f);
+
+    var prevSetter = PlayerSpawnController.SetTeleportTargetPosAction;
+    var prevTransformSetter = PlayerSpawnController.SetPlayerTransformAndBodyAction;
+    var targetPosField = typeof(Player).GetField("m_teleportTargetPos", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+    PlayerSpawnController.SetTeleportTargetPosAction = (p, pos) => targetPosField.SetValue(p, pos);
+    PlayerSpawnController.SetPlayerTransformAndBodyAction = (p, pos, rot) =>
+    {
+      p.transform.position = pos;
+      p.transform.rotation = rot;
+    };
+    try
+    {
+      _controller.ForceSyncPlayerToLiveTarget(origin, targetId, pos1, rot1, syncTransform: true);
+
+      Assert.That(player.transform.position, Is.EqualTo(pos1));
+      Assert.That(player.transform.rotation, Is.EqualTo(rot1));
+      Assert.That(GetTeleportTargetPos(player), Is.EqualTo(pos1));
+      mockHost.Received(1).SetReferencePosition(pos1);
+      mockHost.Received(1).SetPlayerZdoPosition(pos1);
+
+      // Simulate boat moving at high speed to a new position before zone/vehicle finishes loading
+      _controller.ForceSyncPlayerToLiveTarget(origin, targetId, pos2, rot2, syncTransform: true);
+
+      Assert.That(player.transform.position, Is.EqualTo(pos2));
+      Assert.That(player.transform.rotation, Is.EqualTo(rot2));
+      Assert.That(GetTeleportTargetPos(player), Is.EqualTo(pos2));
+      mockHost.Received(1).SetReferencePosition(pos2);
+      mockHost.Received(1).SetPlayerZdoPosition(pos2);
+      Assert.That(ReferencePositionRetentionCore.IsRetaining, Is.True);
+      Assert.That(ReferencePositionRetentionCore.TargetZdoId, Is.EqualTo(targetId));
+
+      // Non-finite positions are ignored and do not corrupt state
+      mockHost.ClearReceivedCalls();
+      _controller.ForceSyncPlayerToLiveTarget(
+        origin,
+        targetId,
+        new Vector3(float.NaN, 0f, 0f),
+        Quaternion.identity,
+        syncTransform: true);
+
+      Assert.That(player.transform.position, Is.EqualTo(pos2));
+      mockHost.DidNotReceive().SetReferencePosition(Arg.Any<Vector3>());
+      mockHost.DidNotReceive().SetPlayerZdoPosition(Arg.Any<Vector3>());
+    }
+    finally
+    {
+      PlayerSpawnController.SetTeleportTargetPosAction = prevSetter;
+      PlayerSpawnController.SetPlayerTransformAndBodyAction = prevTransformSetter;
+    }
   }
 }

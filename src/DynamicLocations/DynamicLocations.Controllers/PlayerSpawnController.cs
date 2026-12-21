@@ -609,6 +609,79 @@ public class PlayerSpawnController : MonoBehaviour
   /// <param name="shouldKeepPlayerFrozen"></param>
   /// <returns></returns>
  
+  internal static Action<Player, Vector3> SetTeleportTargetPosAction =
+    (p, pos) => p.m_teleportTargetPos = pos;
+
+  internal static Action<Player, Vector3, Quaternion> SetPlayerTransformAndBodyAction =
+    (p, pos, rot) =>
+    {
+      if (p.m_body != null)
+      {
+        p.m_body.position = pos;
+        p.m_body.linearVelocity = Vector3.zero;
+        p.m_body.angularVelocity = Vector3.zero;
+      }
+
+      p.transform.position = pos;
+      p.transform.rotation = rot;
+    };
+
+  public void ForceSyncPlayerToLiveTarget(
+    Vector3 originPosition,
+    ZDOID targetZdoId,
+    Vector3 liveTargetPosition,
+    Quaternion liveTargetRotation,
+    bool syncTransform = true)
+  {
+    if (!PlayerSpawnPositionCore.IsFinite(liveTargetPosition)) return;
+
+    SyncTargetReferenceAndRetention(originPosition, targetZdoId, liveTargetPosition);
+
+    var localPlayer = player;
+    if (localPlayer != null)
+    {
+      if (localPlayer.IsTeleporting())
+      {
+        SetTeleportTargetPosAction(localPlayer, liveTargetPosition);
+      }
+
+      if (syncTransform)
+      {
+        SetPlayerTransformAndBodyAction(localPlayer, liveTargetPosition, liveTargetRotation);
+      }
+    }
+
+    if (ZoneSystem.instance != null)
+    {
+      ZoneSystem.instance.PokeLocalZone(ZoneSystem.GetZone(liveTargetPosition));
+    }
+  }
+
+  private Vector3 ResolveLiveTargetPose(
+    ZDO liveZdo,
+    Vector3? offset,
+    out Quaternion liveRotation,
+    out ZNetView? netViewInstance)
+  {
+    netViewInstance = ZNetScene.instance != null ? ZNetScene.instance.FindInstance(liveZdo) : null;
+    if (netViewInstance != null)
+    {
+      liveRotation = netViewInstance.transform.rotation;
+      return PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
+        netViewInstance.transform.position,
+        liveRotation,
+        offset,
+        DynamicLocationsConfig.RespawnHeightOffset.Value);
+    }
+
+    liveRotation = liveZdo.GetRotation();
+    return PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
+      liveZdo.GetPosition(),
+      liveRotation,
+      offset,
+      DynamicLocationsConfig.RespawnHeightOffset.Value);
+  }
+
   public IEnumerator MovePlayerToZdo(ZDO? zdo, Vector3? offset,
     bool freezePlayerOnTeleport = false, bool shouldKeepPlayerFrozen = false)
   {
@@ -633,12 +706,17 @@ public class PlayerSpawnController : MonoBehaviour
       DynamicLocationsConfig.RespawnHeightOffset.Value);
 
     var originPosition = player.transform.position;
-    SyncTargetReferenceAndRetention(originPosition, zdo.m_uid, teleportPosition);
-
     if (hasKinematicPlayerFreeze && player.m_body != null)
     {
       player.m_body.isKinematic = true;
     }
+
+    ForceSyncPlayerToLiveTarget(
+      originPosition,
+      zdo.m_uid,
+      teleportPosition,
+      zdo.GetRotation(),
+      syncTransform: true);
 
     // yield return new WaitUntil(() => ZoneSystem.instance.IsZoneLoaded(zoneId));
     // var item = new WaitUntil(() => ZNetScene.instance.FindInstance(zdo));
@@ -648,12 +726,9 @@ public class PlayerSpawnController : MonoBehaviour
     IsTeleportingToDynamicLocation =
       DynamicTeleport(teleportPosition, zdo.GetRotation());
 
-    // probably not necessary, but helps with loading some heavier things.
-    var zoneId = ZoneSystem.GetZone(zdo.GetPosition());
-    ZoneSystem.instance.PokeLocalZone(zoneId);
-
     // ZDOs are pooled. Resolve by ZDOID every iteration so a recycled ZDO (position reset to 0,0,0) cannot keep this loop waiting on an unrelated zone forever.
     var targetZdoId = zdo.m_uid;
+    var zoneId = ZoneSystem.GetZone(teleportPosition);
     var hasZoneLoaded = false;
     while (!hasZoneLoaded)
     {
@@ -674,17 +749,14 @@ public class PlayerSpawnController : MonoBehaviour
       }
 
       zdo = liveZdo;
-      var liveTeleportPos = PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
-        zdo.GetPosition(),
-        zdo.GetRotation(),
-        offset,
-        DynamicLocationsConfig.RespawnHeightOffset.Value);
-      zoneId = ZoneSystem.GetZone(zdo.GetPosition());
-      SyncTargetReferenceAndRetention(originPosition, targetZdoId, liveTeleportPos);
-      if (player != null && player.IsTeleporting())
-      {
-        player.m_teleportTargetPos = liveTeleportPos;
-      }
+      var liveTeleportPos = ResolveLiveTargetPose(zdo, offset, out var liveRot, out _);
+      zoneId = ZoneSystem.GetZone(liveTeleportPos);
+      ForceSyncPlayerToLiveTarget(
+        originPosition,
+        targetZdoId,
+        liveTeleportPos,
+        liveRot,
+        syncTransform: true);
       hasZoneLoaded = ZoneSystem.instance.IsZoneLoaded(zoneId);
       yield return new WaitForFixedUpdate();
     }
@@ -707,54 +779,54 @@ public class PlayerSpawnController : MonoBehaviour
     }
 
     ZNetView? zdoNetViewInstance = null;
-    var isZoneLoaded = false;
 
-    zoneId = ZoneSystem.GetZone(zdo.GetPosition());
-    ZoneSystem.instance.PokeLocalZone(zoneId);
-
-    yield return new WaitUntil(() =>
+    while (Player.m_localPlayer != null &&
+           Player.m_localPlayer.IsTeleporting() &&
+           !HasExpiredTimer(timer,
+             DynamicLocationsConfig.LocationControlsTimeoutInMs.Value))
     {
       var liveZdo = ZDOMan.instance?.GetZDO(targetZdoId);
       if (liveZdo != null)
       {
         zdo = liveZdo;
-        var livePos = PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
-          zdo.GetPosition(),
-          zdo.GetRotation(),
-          offset,
-          DynamicLocationsConfig.RespawnHeightOffset.Value);
-        SyncTargetReferenceAndRetention(originPosition, targetZdoId, livePos);
-        if (Player.m_localPlayer != null && Player.m_localPlayer.IsTeleporting())
-        {
-          Player.m_localPlayer.m_teleportTargetPos = livePos;
-        }
+        var livePos = ResolveLiveTargetPose(zdo, offset, out var liveRot, out _);
+        ForceSyncPlayerToLiveTarget(
+          originPosition,
+          targetZdoId,
+          livePos,
+          liveRot,
+          syncTransform: true);
       }
 
-      return Player.m_localPlayer == null ||
-        Player.m_localPlayer.IsTeleporting() == false || HasExpiredTimer(timer,
-          DynamicLocationsConfig.LocationControlsTimeoutInMs.Value);
-    });
+      yield return new WaitForFixedUpdate();
+    }
 
     zdoNetViewInstance = ZNetScene.instance.FindInstance(zdo);
 
-    yield return new WaitUntil(() =>
+    while (zdoNetViewInstance == null &&
+           !HasExpiredTimer(timer,
+             DynamicLocationsConfig.LocationControlsTimeoutInMs.Value))
     {
       var liveZdo = ZDOMan.instance?.GetZDO(targetZdoId);
       if (liveZdo != null)
       {
         zdo = liveZdo;
-        var livePos = PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
-          zdo.GetPosition(),
-          zdo.GetRotation(),
-          offset,
-          DynamicLocationsConfig.RespawnHeightOffset.Value);
-        SyncTargetReferenceAndRetention(originPosition, targetZdoId, livePos);
+        var livePos = ResolveLiveTargetPose(zdo, offset, out var liveRot, out zdoNetViewInstance);
+        ForceSyncPlayerToLiveTarget(
+          originPosition,
+          targetZdoId,
+          livePos,
+          liveRot,
+          syncTransform: true);
+      }
+      else
+      {
+        zdoNetViewInstance = ZNetScene.instance.FindInstance(zdo);
       }
 
-      zdoNetViewInstance = ZNetScene.instance.FindInstance(zdo);
-      return zdoNetViewInstance != null || HasExpiredTimer(timer,
-        DynamicLocationsConfig.LocationControlsTimeoutInMs.Value);
-    });
+      if (zdoNetViewInstance != null) break;
+      yield return new WaitForFixedUpdate();
+    }
 
     if (HasExpiredTimer(timer,
           DynamicLocationsConfig.LocationControlsTimeoutInMs.Value))
@@ -789,13 +861,27 @@ public class PlayerSpawnController : MonoBehaviour
             DynamicLocationsConfig.RespawnHeightOffset.Value)
         : player.transform.position;
 
-      if (DynamicLocationsConfig.DebugForceUpdatePositionAfterTeleport.Value || offset.HasValue && offset.Value != Vector3.zero)
+      if (DynamicLocationsConfig.DebugForceUpdatePositionAfterTeleport.Value ||
+          offset.HasValue && offset.Value != Vector3.zero)
       {
-        PlayerSpawnPositionCore.SyncPlayerPositionAndReference(
-          SpawnHost,
-          finalPos,
-          player.transform.rotation,
-          clearTeleporting: true);
+        if (hasKeepPlayerFrozen)
+        {
+          ForceSyncPlayerToLiveTarget(
+            originPosition,
+            targetZdoId,
+            finalPos,
+            player.transform.rotation,
+            syncTransform: true);
+          SpawnHost.ClearPlayerTeleporting();
+        }
+        else
+        {
+          PlayerSpawnPositionCore.SyncPlayerPositionAndReference(
+            SpawnHost,
+            finalPos,
+            player.transform.rotation,
+            clearTeleporting: true);
+        }
       }
       else
       {

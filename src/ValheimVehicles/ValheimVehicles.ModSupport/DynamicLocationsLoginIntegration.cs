@@ -36,7 +36,6 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
   protected override IEnumerator OnLoginMoveToZDO(ZDO zdo, Vector3? offset,
     PlayerSpawnController playerSpawnController)
   {
-    var localTimer = Stopwatch.StartNew();
     var onboardData =
       VehicleOnboardController.GetOnboardCharacterData(Player.m_localPlayer);
 
@@ -52,14 +51,36 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
     }
 
     var targetZdoId = zdo.m_uid;
+    var originPosition = Player.m_localPlayer != null ? Player.m_localPlayer.transform.position : zdo.GetPosition();
     Logger.LogInfo(
       $"[DynamicLocationsLoginIntegration] Moving player to vehicle ZDO {targetZdoId} pos={zdo.GetPosition()} offset={offset}");
     yield return playerSpawnController.MovePlayerToZdo(zdo, offset, true, true);
 
+    // Mirror Teleport_Patch.TrackVehiclePortalArrival: force-sync the player alongside
+    // the live vehicle ZDO/transform every FixedUpdate until the local vehicle and its
+    // initial pieces finish loading. Use a fresh post-teleport timer so slow initial
+    // zone loads do not skip waiting for the vehicle.
+    var vehicleWaitTimer = Stopwatch.StartNew();
     var vehicle = GetVehicleFromZdoId(targetZdoId);
     while (vehicle == null &&
-           localTimer.ElapsedMilliseconds < 5000)
+           vehicleWaitTimer.ElapsedMilliseconds < 10000)
     {
+      var liveZdo = ZDOMan.instance != null ? ZDOMan.instance.GetZDO(targetZdoId) : null;
+      if (liveZdo != null)
+      {
+        var livePos = PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
+          liveZdo.GetPosition(),
+          liveZdo.GetRotation(),
+          offset,
+          DynamicLocations.Config.DynamicLocationsConfig.RespawnHeightOffset.Value);
+        playerSpawnController.ForceSyncPlayerToLiveTarget(
+          originPosition,
+          targetZdoId,
+          livePos,
+          liveZdo.GetRotation(),
+          syncTransform: true);
+      }
+
       yield return new WaitForFixedUpdate();
       vehicle = GetVehicleFromZdoId(targetZdoId);
     }
@@ -83,14 +104,52 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
       yield break;
     }
 
-    yield return new WaitUntil(() => vehicle.Instance != null && vehicle.Instance.PiecesController != null && (
-                                       ((BasePiecesController)vehicle.Instance.PiecesController).IsInitialPieceActivationComplete ||
-                                       vehicle.Instance.PiecesController.IsActivationComplete) ||
-                                     localTimer.ElapsedMilliseconds > 2000);
+    var activationWaitTimer = Stopwatch.StartNew();
+    while (activationWaitTimer.ElapsedMilliseconds < 10000)
+    {
+      var piecesController = vehicle.Instance != null ? vehicle.Instance.PiecesController : null;
+      var isReady = piecesController != null &&
+        (((BasePiecesController)piecesController).IsInitialPieceActivationComplete ||
+         piecesController.IsActivationComplete);
+
+      var liveVehiclePos = PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
+        vehicle.transform.position,
+        vehicle.transform.rotation,
+        offset,
+        DynamicLocations.Config.DynamicLocationsConfig.RespawnHeightOffset.Value);
+      playerSpawnController.ForceSyncPlayerToLiveTarget(
+        originPosition,
+        targetZdoId,
+        liveVehiclePos,
+        vehicle.transform.rotation,
+        syncTransform: true);
+
+      if (isReady && ZoneSystem.instance != null &&
+          ZoneSystem.instance.IsZoneLoaded(ZoneSystem.GetZone(liveVehiclePos)))
+      {
+        break;
+      }
+
+      yield return new WaitForFixedUpdate();
+    }
 
     if (ModSupportConfig.DynamicLocationLoginMovesPlayerToBed.Value)
     {
       MovePlayerToBedOnShip(vehicle);
+    }
+    else if (Player.m_localPlayer != null)
+    {
+      var finalPos = PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
+        vehicle.transform.position,
+        vehicle.transform.rotation,
+        offset,
+        DynamicLocations.Config.DynamicLocationsConfig.RespawnHeightOffset.Value);
+      playerSpawnController.ForceSyncPlayerToLiveTarget(
+        originPosition,
+        targetZdoId,
+        finalPos,
+        Player.m_localPlayer.transform.rotation,
+        syncTransform: true);
     }
 
     if (Player.m_localPlayer != null)
@@ -104,12 +163,19 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
       var currentPos = Player.m_localPlayer.transform.position;
       ZNet.instance?.SetReferencePosition(currentPos);
       Player.m_localPlayer.m_nview?.GetZDO()?.SetPosition(currentPos);
+
+      if (vehicle.Instance != null && vehicle.Instance.OnboardController != null)
+      {
+        vehicle.Instance.OnboardController.AddPlayerToLocalShip(Player.m_localPlayer);
+      }
     }
 
-    var isActivationComplete = vehicle.Instance.PiecesController != null && vehicle.Instance.PiecesController.IsActivationComplete;
+    var isActivationComplete = vehicle.Instance != null &&
+      vehicle.Instance.PiecesController != null &&
+      vehicle.Instance.PiecesController.IsActivationComplete;
 
     Logger.LogDebug(
-      $"Waiting completed, IsActivationComplete {isActivationComplete} timer: {localTimer.ElapsedMilliseconds}");
+      $"Waiting completed, IsActivationComplete {isActivationComplete} vehicleWaitMs={vehicleWaitTimer.ElapsedMilliseconds} activationWaitMs={activationWaitTimer.ElapsedMilliseconds}");
   }
 
   public override bool OnLoginMatchZdoPrefab(ZDO zdo)
