@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using ValheimVehicles.Helpers;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.RailSystem;
 
@@ -109,17 +110,21 @@ public static class MapPinSyncCore
   /// infrequent ZDO position replication. Falls back to <paramref name="fallbackZdoPosition"/>
   /// when the car is not linked to the rail simulation or has no valid route/dock pose.
   /// </summary>
-  public static Vector3 ResolveRailVehiclePinPosition(
+  public static bool TryResolveRailVehiclePose(
     RailNetworkSimulationCore? simulation,
     string? rawCarId,
     long zdoUserId,
     uint zdoId,
     long currentTicks,
-    Vector3 fallbackZdoPosition,
+    out Vector3 position,
+    out Quaternion rotation,
     IDictionary<string, RailCarMovementDriverCore>? evaluatorCache = null)
   {
+    position = Vector3.zero;
+    rotation = Quaternion.identity;
+
     var car = FindRailCar(simulation, rawCarId, zdoUserId, zdoId);
-    if (car == null || simulation == null) return fallbackZdoPosition;
+    if (car == null || simulation == null) return false;
 
     RailCarMovementDriverCore evaluator;
     if (evaluatorCache != null)
@@ -147,12 +152,37 @@ public static class MapPinSyncCore
           0f,
           out var pose) &&
         pose.HasValidPose &&
-        RailSplineEvaluator.IsFinite(pose.Position))
+        RailSplineEvaluator.IsFinite(pose.Position) &&
+        TeleportTargetTrackingCore.IsFinite(pose.Rotation))
     {
-      return pose.Position;
+      position = pose.Position;
+      rotation = pose.Rotation;
+      return true;
     }
 
-    return fallbackZdoPosition;
+    return false;
+  }
+
+  public static Vector3 ResolveRailVehiclePinPosition(
+    RailNetworkSimulationCore? simulation,
+    string? rawCarId,
+    long zdoUserId,
+    uint zdoId,
+    long currentTicks,
+    Vector3 fallbackZdoPosition,
+    IDictionary<string, RailCarMovementDriverCore>? evaluatorCache = null)
+  {
+    return TryResolveRailVehiclePose(
+      simulation,
+      rawCarId,
+      zdoUserId,
+      zdoId,
+      currentTicks,
+      out var position,
+      out _,
+      evaluatorCache)
+      ? position
+      : fallbackZdoPosition;
   }
 
   public static float ComputeBedSyncInterval(float configuredInterval)

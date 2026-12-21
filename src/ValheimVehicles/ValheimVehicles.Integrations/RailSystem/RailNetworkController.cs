@@ -2247,14 +2247,20 @@ public class RailNetworkController : MonoBehaviour
         continue;
       }
 
+      var previousPos = zdo.GetPosition();
       if (RailCarMovementDriverCore.ShouldSyncAuthoritativeZdoPose(
-            zdo.GetPosition(),
+            previousPos,
             zdo.GetRotation(),
             pose.Position,
             pose.Rotation))
       {
+        var sectorChanged = ZoneSystem.GetZone(previousPos) != ZoneSystem.GetZone(pose.Position);
         zdo.SetPosition(pose.Position);
         zdo.SetRotation(pose.Rotation);
+        if (sectorChanged && !ZNet.IsSinglePlayer)
+        {
+          ZDOMan.instance.ForceSendZDO(zdo.m_uid);
+        }
       }
     }
   }

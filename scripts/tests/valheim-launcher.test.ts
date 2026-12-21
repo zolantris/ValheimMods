@@ -81,6 +81,7 @@ function baseOptions(
     profileRoot: "C:\\profiles",
     readyTimeoutSeconds: 60,
     recreate: false,
+    saveIntervalSeconds: 30,
     saveSource: "C:\\saves",
     serverName: "TestServer",
     serverPath: "C:\\server",
@@ -290,6 +291,65 @@ describe("launcher argument validation", () => {
       fs.rmSync(temp, { force: true, recursive: true });
     }
   });
+  it("defaults dedicated save interval to 30 seconds and allows overrides", () => {
+    const defaultOptions = parseLauncherArgs([
+      "launch",
+      "dedicated",
+      "-World",
+      "TestWorld",
+    ]);
+    assert.equal(defaultOptions.saveIntervalSeconds, 30);
+
+    const shortFlag = parseLauncherArgs([
+      "launch",
+      "dedicated",
+      "-World",
+      "TestWorld",
+      "-SaveInterval",
+      "60",
+    ]);
+    assert.equal(shortFlag.saveIntervalSeconds, 60);
+
+    const modernFlag = parseLauncherArgs([
+      "launch",
+      "dedicated",
+      "--world",
+      "TestWorld",
+      "--save-interval",
+      "120",
+    ]);
+    assert.equal(modernFlag.saveIntervalSeconds, 120);
+
+    const secondsAlias = parseLauncherArgs([
+      "launch",
+      "dedicated",
+      "-World",
+      "TestWorld",
+      "-SaveIntervalSeconds",
+      "45",
+    ]);
+    assert.equal(secondsAlias.saveIntervalSeconds, 45);
+
+    const customPlan = createLaunchPlan(
+      baseOptions({ mode: "dedicated", saveIntervalSeconds: 60 }),
+    );
+    const saveIntervalIndex = customPlan[0].args.indexOf("-saveinterval");
+    assert.notEqual(saveIntervalIndex, -1);
+    assert.equal(customPlan[0].args[saveIntervalIndex + 1], "60");
+
+    assert.throws(
+      () =>
+        parseLauncherArgs([
+          "launch",
+          "dedicated",
+          "-World",
+          "TestWorld",
+          "-SaveInterval",
+          "0",
+        ]),
+      /SaveIntervalSeconds must be at least 1/,
+    );
+  });
 });
 
 describe("launch plan", () => {
@@ -369,6 +429,7 @@ describe("launch plan", () => {
     );
     assert.equal(plan[0].args[plan[0].args.indexOf("-name") + 1], "zoltest");
     assert.equal(plan[0].args[plan[0].args.indexOf("-world") + 1], "zoltest");
+    assert.equal(plan[0].args[plan[0].args.indexOf("-saveinterval") + 1], "30");
     assert.equal(plan[1].env.VALHEIM_MULTI_PEER_FAKE_PEER, "0");
   });
 

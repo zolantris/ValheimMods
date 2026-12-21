@@ -207,6 +207,22 @@ public class MapPinAndTargetControlsTests
     Assert.That(
       MapPinSyncCore.ResolveRailVehiclePinPosition(null, "car-1", 42L, 7u, t0, fallback, cache),
       Is.EqualTo(fallback));
+
+    // TryResolveRailVehiclePose returns live position and rotation for portal exit targeting
+    Assert.That(
+      MapPinSyncCore.TryResolveRailVehiclePose(
+        sim, "car-1", 42L, 7u, tMoving + 5L * TimeSpan.TicksPerSecond,
+        out var livePos, out var liveRot, cache),
+      Is.True);
+    Assert.That(livePos.x, Is.EqualTo(posAt5s.x).Within(1e-3f));
+    Assert.That(float.IsNaN(liveRot.w), Is.False);
+
+    Assert.That(
+      MapPinSyncCore.TryResolveRailVehiclePose(
+        null, "car-1", 42L, 7u, t0, out var missingPos, out var missingRot),
+      Is.False);
+    Assert.That(missingPos, Is.EqualTo(Vector3.zero));
+    Assert.That(missingRot, Is.EqualTo(Quaternion.identity));
   }
 
   [TestCase(CannonDirectionGroup.Forward, "Fwd")]

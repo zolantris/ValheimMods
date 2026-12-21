@@ -16,6 +16,18 @@ public static class TeleportTargetTrackingCore
     return parentVehicleId != 0;
   }
 
+  /// <summary>
+  /// Returns true only when a loaded portal instance is genuinely mounted on its live parent vehicle
+  /// rather than left stranded/unparented in the scene after the vehicle unloaded.
+  /// </summary>
+  public static bool IsPortalMountedOnLoadedVehicle(
+    bool hasPortalInstance,
+    bool hasVehicleInstance,
+    bool isPortalChildOfVehicle)
+  {
+    return hasPortalInstance && hasVehicleInstance && isPortalChildOfVehicle;
+  }
+
   public static (Vector3 ExitPosition, Quaternion ExitRotation) ComputeVehiclePortalExitPose(
     Vector3 vehiclePosition,
     Quaternion vehicleRotation,

@@ -41,6 +41,7 @@ export interface LauncherOptions {
   serverPath: string;
   saveSource: string;
   serverSaveDir: string;
+  saveIntervalSeconds: number;
   host: string;
   port: number;
   peers: number;
@@ -196,6 +197,7 @@ function loadLauncherConfig(args: string[]): Partial<LauncherOptions> {
     "serverPath",
     "saveSource",
     "serverSaveDir",
+    "saveIntervalSeconds",
     "host",
     "port",
     "peers",
@@ -244,6 +246,11 @@ function createLauncherCommand(): Command {
     .option("--server-path <path>", "Valheim dedicated-server directory")
     .option("--save-source <path>", "Local character/world save root")
     .option("--server-save-dir <path>", "Dedicated-server save root")
+    .option(
+      "--save-interval <seconds>",
+      "Dedicated-server world save interval in seconds",
+      (value) => Number.parseInt(value, 10),
+    )
     .option("--host <address>", "Server address")
     .option("--port <number>", "Server port", (value) =>
       Number.parseInt(value, 10),
@@ -319,6 +326,8 @@ function normalizeLauncherArgs(args: string[]): {
     profile: "profile",
     profileroot: "profile-root",
     readytimeoutseconds: "ready-timeout-seconds",
+    saveinterval: "save-interval",
+    saveintervalseconds: "save-interval",
     savesource: "save-source",
     servername: "server-name",
     serverpath: "server-path",
@@ -429,6 +438,7 @@ function normalizeLauncherArgs(args: string[]): {
         "server-path",
         "save-source",
         "server-save-dir",
+        "save-interval",
         "host",
         "port",
         "peers",
@@ -570,6 +580,10 @@ export function parseLauncherArgs(args: string[]): LauncherOptions {
       10,
     ),
     recreate: false,
+    saveIntervalSeconds: Number.parseInt(
+      process.env.MULTIPEER_SAVE_INTERVAL || "30",
+      10,
+    ),
     saveSource:
       process.env.MULTIPEER_SAVE_SOURCE ||
       path.join(os.homedir(), "AppData", "LocalLow", "IronGate", "Valheim"),
@@ -637,6 +651,7 @@ export function parseLauncherArgs(args: string[]): LauncherOptions {
     peers: "peers",
     port: "port",
     readyTimeoutSeconds: "readyTimeoutSeconds",
+    saveInterval: "saveIntervalSeconds",
     timeoutSeconds: "timeoutSeconds",
   })) {
     if (cliOptions[cliName] !== undefined) {
@@ -734,6 +749,12 @@ function validateOptions(options: LauncherOptions): LauncherOptions {
     options.readyTimeoutSeconds < 1
   ) {
     throw new Error("ReadyTimeoutSeconds must be at least 1.");
+  }
+  if (
+    !Number.isInteger(options.saveIntervalSeconds) ||
+    options.saveIntervalSeconds < 1
+  ) {
+    throw new Error("SaveIntervalSeconds must be at least 1.");
   }
   if (
     !Number.isInteger(options.peerLaunchDelaySeconds) ||
@@ -1166,6 +1187,8 @@ function createDedicatedPlan(options: LauncherOptions): LaunchPlanItem {
       "0",
       "-savedir",
       options.serverSaveDir,
+      "-saveinterval",
+      String(options.saveIntervalSeconds),
       "-logFile",
       path.join(logRoot, "Player.log"),
     ],

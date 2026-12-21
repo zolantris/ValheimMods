@@ -1627,7 +1627,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
       RunVehicleColliderAudit(false);
     }, true);
 
-    CreateButton(leftCol, "Auto-Ignore Collider Conflicts", 280f, () =>
+    CreateButton(leftCol, ModTranslations.GuiAutoIgnoreColliderConflicts, 280f, () =>
     {
       RunVehicleColliderAudit(true);
     }, true);
@@ -1637,27 +1637,27 @@ public sealed class VehicleUIPanel : MonoBehaviour
       CreateWrappedText(leftCol, _colliderAuditSummary!, 14, new Color(0.95f, 0.88f, 0.65f, 1f));
     }
 
-    CreateAdminActionRow(leftCol, "Flip Ship", adminBadge, () =>
+    CreateAdminActionRow(leftCol, ModTranslations.GuiFlipShip, adminBadge, () =>
     {
       var helper = VehicleDebugHelpers.GetOnboardVehicleDebugHelper();
       if (helper == null)
       {
-        State.SetErrorStatus("Must be onboard a vehicle to flip it.");
+        State.SetErrorStatus(ModTranslations.GuiFlipShipNotOnboardError);
       }
       else
       {
         helper.FlipShip();
-        State.SetSavedStatus("flipped ship");
+        State.SetSavedStatus(ModTranslations.GuiFlipShipSuccess);
       }
       RefreshStatusBar();
     });
 
-    CreateText(rightCol, "Destructive Actions", 20, AdminRedColor);
+    CreateText(rightCol, ModTranslations.GuiDestructiveActions, 20, AdminRedColor);
     CreateWrappedText(rightCol, VehicleSailRemovalService.SailDeletionCubeWarning, 15, AdminRedColor);
 
     var confirmSails = State.PendingConfirmationAction == "delete_sails";
     CreateDestructiveConfirmRow(rightCol,
-      confirmSails ? "Confirm: Delete All Sails?" : "Delete All Sails on Vehicle",
+      confirmSails ? ModTranslations.GuiConfirmDeleteAllSails : ModTranslations.GuiDeleteAllSails,
       confirmSails,
       adminBadge,
       () =>
@@ -1673,7 +1673,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
         var resolution = ResolveTargetVehicle();
         if (!resolution.Success || resolution.Target == null || resolution.Target.PiecesController == null)
         {
-          State.SetErrorStatus(resolution.Success ? "Target vehicle has no PiecesController." : resolution.ErrorMessage);
+          State.SetErrorStatus(resolution.Success ? ModTranslations.GuiTargetNoPiecesControllerError : resolution.ErrorMessage);
           RebuildContent();
           return;
         }
@@ -1686,7 +1686,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
 
     var confirmVehicle = State.PendingConfirmationAction == "delete_vehicle";
     CreateDestructiveConfirmRow(rightCol,
-      confirmVehicle ? "Confirm: Delete Vehicle?" : "Delete Vehicle",
+      confirmVehicle ? ModTranslations.GuiConfirmDeleteVehicle : ModTranslations.GuiDeleteVehicle,
       confirmVehicle,
       adminBadge,
       () =>
@@ -1703,11 +1703,11 @@ public sealed class VehicleUIPanel : MonoBehaviour
         var target = resolution.Success ? resolution.Target : null;
         if (VehicleCommands.DestroyVehicle(target))
         {
-          State.SetSavedStatus("deleted vehicle");
+          State.SetSavedStatus(ModTranslations.GuiDeleteVehicleSuccess);
         }
         else
         {
-          State.SetErrorStatus(resolution.Success ? "Unable to delete target vehicle." : resolution.ErrorMessage);
+          State.SetErrorStatus(resolution.Success ? ModTranslations.GuiDeleteVehicleError : resolution.ErrorMessage);
         }
         RebuildContent();
       });
@@ -1735,7 +1735,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     if (!VehicleDeletionRPC.RequestWorldVehicles(refPos))
     {
       _isLoadingWorldVehicles = false;
-      State.SetErrorStatus("Unable to query world vehicles (ZRoutedRpc unavailable).");
+      State.SetErrorStatus(ModTranslations.GuiWorldVehiclesQueryError);
       RefreshStatusBar();
     }
   }
@@ -1745,7 +1745,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
   {
     var worldCard = CreateColumnCard(parent, "WorldVehiclesCard");
     var headerRow = VehicleGuiListComponent.CreateHorizontalRow(worldCard, 44f);
-    _worldVehiclesHeaderText = CreateText(headerRow, $"World Vehicles ({_worldVehicles.Count})", 20, Color.white);
+    _worldVehiclesHeaderText = CreateText(headerRow, string.Format(ModTranslations.GuiWorldVehiclesHeader, _worldVehicles.Count), 20, Color.white);
     VehicleGuiListComponent.AddActionSpacer(headerRow);
 
     if (!adminBadge.IsAdmin)
@@ -1757,7 +1757,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
       badgeLe.flexibleWidth = 0f;
     }
 
-    CreateButton(headerRow, "Refresh", 130f, () =>
+    CreateButton(headerRow, ModTranslations.GuiRefresh, 130f, () =>
     {
       RequestWorldVehiclesRefresh();
       RebuildWorldVehiclesListOnly();
@@ -1766,8 +1766,8 @@ public sealed class VehicleUIPanel : MonoBehaviour
     var searchInput = VehicleGuiListComponent.CreateListControls(
       worldCard,
       State.WorldVehiclesListState,
-      "Sort: Distance",
-      "Search vehicles by name, type, or ID...",
+      ModTranslations.GuiSortDistance,
+      ModTranslations.GuiSearchWorldVehicles,
       RebuildWorldVehiclesListOnly);
 
     var controlsRow = searchInput != null ? searchInput.transform.parent : null;
@@ -1808,7 +1808,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
 
     if (_isLoadingWorldVehicles && !_worldVehiclesLoaded)
     {
-      CreateWrappedText(_worldVehiclesListContainer, "Loading world vehicles...", 16, Color.gray);
+      CreateWrappedText(_worldVehiclesListContainer, ModTranslations.GuiLoadingWorldVehicles, 16, Color.gray);
       return;
     }
 
@@ -1819,12 +1819,12 @@ public sealed class VehicleUIPanel : MonoBehaviour
 
     if (_worldVehiclesHeaderText != null)
     {
-      _worldVehiclesHeaderText.text = $"World Vehicles ({filtered.Count} / {_worldVehicles.Count})";
+      _worldVehiclesHeaderText.text = string.Format(ModTranslations.GuiWorldVehiclesHeaderFiltered, filtered.Count, _worldVehicles.Count);
     }
 
     if (filtered.Count == 0)
     {
-      CreateWrappedText(_worldVehiclesListContainer, "No matching vehicles found in world.", 16, Color.gray);
+      CreateWrappedText(_worldVehiclesListContainer, ModTranslations.GuiNoWorldVehiclesFound, 16, Color.gray);
       return;
     }
 
@@ -1843,7 +1843,16 @@ public sealed class VehicleUIPanel : MonoBehaviour
         RebuildWorldVehiclesListOnly();
       }, true, centerText: true);
 
-      var summary = $"{entry.VehicleName} [{entry.VehicleType}] | {entry.Distance:0.0}m | Prefabs: {entry.RegisteredPrefabCount} | ID: {entry.PersistentId} ({entry.Position.x:0}, {entry.Position.y:0}, {entry.Position.z:0})";
+      var summary = string.Format(
+        ModTranslations.GuiWorldVehicleSummaryFormat,
+        entry.VehicleName,
+        entry.VehicleType,
+        entry.Distance,
+        entry.RegisteredPrefabCount,
+        entry.PersistentId,
+        entry.Position.x,
+        entry.Position.y,
+        entry.Position.z);
       var summaryTxt = CreateText(row, summary, 15, Color.white);
       var summaryLe = summaryTxt.gameObject.AddComponent<LayoutElement>();
       summaryLe.flexibleWidth = 1f;
@@ -1855,7 +1864,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
       var confirmItems = State.PendingConfirmationAction == itemsActionId;
       var itemsBtn = CreateButton(
         row,
-        confirmItems ? "Confirm: Delete Items?" : "Delete Items",
+        confirmItems ? ModTranslations.GuiConfirmDeleteItems : ModTranslations.GuiDeleteItems,
         confirmItems ? 210f : 140f,
         () =>
         {
@@ -1869,12 +1878,12 @@ public sealed class VehicleUIPanel : MonoBehaviour
           State.ClearConfirmation();
           if (VehicleDeletionRPC.RequestDeleteVehicleByZdoId(entry.VehicleKey, deleteWholeVehicle: false))
           {
-            State.SetSavedStatus($"deleted {entry.RegisteredPrefabCount} item(s) on {entry.VehicleName}");
+            State.SetSavedStatus(string.Format(ModTranslations.GuiDeleteItemsSuccess, entry.RegisteredPrefabCount, entry.VehicleName));
             RequestWorldVehiclesRefresh();
           }
           else
           {
-            State.SetErrorStatus($"Unable to delete items on {entry.VehicleName}.");
+            State.SetErrorStatus(string.Format(ModTranslations.GuiDeleteItemsError, entry.VehicleName));
           }
 
           RefreshStatusBar();
@@ -1893,7 +1902,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
       var confirmVehicle = State.PendingConfirmationAction == vehicleActionId;
       var vehicleBtn = CreateButton(
         row,
-        confirmVehicle ? "Confirm: Delete Vehicle?" : "Delete Vehicle",
+        confirmVehicle ? ModTranslations.GuiConfirmDeleteVehicle : ModTranslations.GuiDeleteVehicle,
         confirmVehicle ? 225f : 155f,
         () =>
         {
@@ -1907,13 +1916,13 @@ public sealed class VehicleUIPanel : MonoBehaviour
           State.ClearConfirmation();
           if (VehicleDeletionRPC.RequestDeleteVehicleByZdoId(entry.VehicleKey, deleteWholeVehicle: true))
           {
-            State.SetSavedStatus($"deleted vehicle {entry.VehicleName}");
+            State.SetSavedStatus(string.Format(ModTranslations.GuiDeleteVehicleNamedSuccess, entry.VehicleName));
             _worldVehicles.RemoveAll(v => v.VehicleKey == entry.VehicleKey);
             RequestWorldVehiclesRefresh();
           }
           else
           {
-            State.SetErrorStatus($"Unable to delete vehicle {entry.VehicleName}.");
+            State.SetErrorStatus(string.Format(ModTranslations.GuiDeleteVehicleNamedError, entry.VehicleName));
           }
 
           RefreshStatusBar();
@@ -1932,7 +1941,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
       {
         if (entry.PrefabBreakdown.Count == 0)
         {
-          CreateWrappedText(itemCard, "  (No MBParentId prefabs registered)", 14, Color.gray);
+          CreateWrappedText(itemCard, ModTranslations.GuiWorldVehicleNoPrefabs, 14, Color.gray);
         }
         else
         {

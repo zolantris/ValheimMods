@@ -9,8 +9,11 @@ using UnityEngine;
 using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Helpers;
+using ValheimVehicles.Integrations.RailSystem;
+using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
+using ValheimVehicles.SharedScripts.RailSystem;
 using ZdoWatcher;
 
 namespace ValheimVehicles.Patches;
@@ -277,7 +280,12 @@ public class Teleport_Patch
       ? ZNetScene.instance.FindInstance(portalZdo)
       : null;
 
-    if (portalNv != null)
+    var isPortalMountedOnVehicle = TeleportTargetTrackingCore.IsPortalMountedOnLoadedVehicle(
+      portalNv != null,
+      vehicleNv != null,
+      portalNv != null && vehicleNv != null && portalNv.transform.IsChildOf(vehicleNv.transform));
+
+    if (isPortalMountedOnVehicle && portalNv != null)
     {
       var tp = portalNv.GetComponent<TeleportWorld>();
       var effectiveExit = tp != null ? tp.m_exitDistance : state.ExitDistance;
@@ -306,6 +314,29 @@ public class Teleport_Patch
 
     if (vehicleZdo != null && vehicleZdo.IsValid())
     {
+      var railController = RailNetworkController.Instance;
+      if (railController != null && ZNet.instance != null)
+      {
+        var rawCarId = vehicleZdo.GetString(RailZdoVars.RailCarId, string.Empty);
+        if (MapPinSyncCore.TryResolveRailVehiclePose(
+              railController.Simulation,
+              rawCarId,
+              vehicleZdo.m_uid.UserID,
+              vehicleZdo.m_uid.ID,
+              ZNet.instance.GetTime().Ticks,
+              out var railPos,
+              out var railRot))
+        {
+          (liveExitPos, liveExitRot) = TeleportTargetTrackingCore.ComputeVehiclePortalExitPose(
+            railPos,
+            railRot,
+            state.LocalPortalPosition,
+            state.LocalPortalRotation,
+            state.ExitDistance);
+          return true;
+        }
+      }
+
       (liveExitPos, liveExitRot) = TeleportTargetTrackingCore.ComputeVehiclePortalExitPose(
         vehicleZdo.GetPosition(),
         vehicleZdo.GetRotation(),
@@ -381,10 +412,19 @@ public class Teleport_Patch
 
       timer.Stop();
 
-      if (player != null && TryResolveVehiclePortalExit(state, out _, out var finalPos, out _))
+      if (player != null && TryResolveVehiclePortalExit(state, out var finalVehicleManager, out var finalPos, out _))
       {
         player.transform.position = finalPos;
         SyncPlayerAndReference(player, finalPos);
+
+        if (finalVehicleManager != null &&
+            finalVehicleManager.Instance != null &&
+            finalVehicleManager.Instance.OnboardController != null)
+        {
+          // Reuse the standard onboard entry path so camera collision exclusion,
+          // camera zoom overrides, and vehicle parenting apply immediately on arrival.
+          finalVehicleManager.Instance.OnboardController.AddPlayerToLocalShip(player);
+        }
       }
     }
     finally

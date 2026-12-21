@@ -130,6 +130,15 @@ public class TeleportTargetTrackingCoreTests
   }
 
   [Test]
+  public void IsPortalMountedOnLoadedVehicle_RejectsOrphanedOrUnloadedVehiclePortal()
+  {
+    Assert.That(TeleportTargetTrackingCore.IsPortalMountedOnLoadedVehicle(true, true, true), Is.True);
+    Assert.That(TeleportTargetTrackingCore.IsPortalMountedOnLoadedVehicle(true, false, false), Is.False);
+    Assert.That(TeleportTargetTrackingCore.IsPortalMountedOnLoadedVehicle(true, true, false), Is.False);
+    Assert.That(TeleportTargetTrackingCore.IsPortalMountedOnLoadedVehicle(false, true, false), Is.False);
+  }
+
+  [Test]
   public void ComputeVehiclePortalExitPose_AppliesVehicleAndLocalTransform()
   {
     var (exitPos, exitRot) = TeleportTargetTrackingCore.ComputeVehiclePortalExitPose(
