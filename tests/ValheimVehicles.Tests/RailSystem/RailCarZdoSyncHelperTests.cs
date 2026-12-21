@@ -1020,4 +1020,105 @@ public class RailCarZdoSyncHelperTests
     Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Docked));
     Assert.That(reloadedCar.Schedule.ManualOverridePaused, Is.True);
   }
+
+  [Test]
+  public void RegisterOrUpdateCar_DoesNotClobberActiveTrip_WhenClientSendsBlankDockedRegistration()
+  {
+    var sim = CreateThreeStationLoopNetwork(out var stationA, out var stationB, out var stationC);
+    var fuelConfig = new RailFuelConfig { RequireFuel = false };
+    var schedConfig = new RailScheduleConfig
+    {
+      EnableRailScheduling = true,
+      ScheduleEvaluationIntervalSeconds = 0.25f,
+      DispatchCooldownSeconds = 1f
+    };
+
+    var car = new RailCarState
+    {
+      CarId = "client_clobber_test",
+      Name = "Singing Lox-Pie",
+      CurrentStationId = stationA,
+      Status = RailCarStatus.Docked,
+      Speed = 10f,
+      ZdoUserId = 42L,
+      ZdoId = 99u,
+      Schedule = CreateRepeatedHubSchedule(stationA, stationB, stationC, minDwellSeconds: 1f)
+    };
+    car.Schedule.DockedSinceTicks = 1_000_000L;
+    sim.RegisterOrUpdateCar(car);
+
+    var t = 1_000_000L + TimeSpan.FromSeconds(2f).Ticks;
+    sim.ServerStep(t, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);
+    t += TimeSpan.FromSeconds(car.ExitingDurationSeconds + 4f).Ticks;
+    sim.ServerStep(t, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+    var expectedLine = car.ActiveLineId;
+    var expectedStopIndex = car.Schedule.ActiveStopIndex;
+
+    // Simulate late-joining client sending blank Docked RailCarState via RequestRegisterCar
+    var clientBlank = new RailCarState
+    {
+      CarId = "client_clobber_test",
+      Name = "Singing Lox-Pie",
+      CurrentStationId = string.Empty,
+      Status = RailCarStatus.Docked,
+      Speed = 12f,
+      ZdoUserId = 42L,
+      ZdoId = 99u
+    };
+    sim.RegisterOrUpdateCar(clientBlank);
+
+    var updatedCar = sim.Cars["client_clobber_test"];
+    Assert.That(updatedCar.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(updatedCar.ActiveLineId, Is.EqualTo(expectedLine));
+    Assert.That(updatedCar.Schedule.ActiveStopIndex, Is.EqualTo(expectedStopIndex));
+    Assert.That(updatedCar.ItineraryStationIds, Has.Count.GreaterThanOrEqualTo(2));
+  }
+
+  [Test]
+  public void EvaluateSchedules_ResumesStoppedMidRouteCar_WhenScheduleActiveAndNotManuallyPaused()
+  {
+    var sim = CreateTwoStationNetwork(out var stationA, out var stationB);
+    var fuelConfig = new RailFuelConfig { RequireFuel = false };
+    var schedConfig = new RailScheduleConfig
+    {
+      EnableRailScheduling = true,
+      ScheduleEvaluationIntervalSeconds = 0.25f,
+      DispatchCooldownSeconds = 1f
+    };
+
+    var car = new RailCarState
+    {
+      CarId = "stopped_mid_route",
+      Name = "StoppedMidRoute",
+      CurrentStationId = stationA,
+      ActiveLineId = "line_ab",
+      Direction = RailTravelDirection.Forward,
+      Status = RailCarStatus.Stopped,
+      Speed = 10f,
+      LineLength = sim.Graph.Lines["line_ab"].CachedArcLength,
+      StopProgressDistance = 40f,
+      ConsumedDistance = 40f,
+      IsAutoDispatch = true,
+      ItineraryStationIds = new List<string> { stationA, stationB },
+      CurrentLegIndex = 0,
+      Schedule = new RailPlatformSchedule
+      {
+        Enabled = true,
+        ManualOverridePaused = false,
+        Mode = RailScheduleMode.TimetableLoop,
+        ActiveStopIndex = 1,
+        Stops = new List<RailScheduleStop>
+        {
+          new() { StationId = stationA, MinDwellSeconds = 1f, MaxDwellSeconds = 30f, RequireLogisticsIdle = false },
+          new() { StationId = stationB, MinDwellSeconds = 1f, MaxDwellSeconds = 30f, RequireLogisticsIdle = false }
+        }
+      }
+    };
+    sim.RegisterOrUpdateCar(car);
+
+    sim.ServerStep(1_000_000L, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(car.Schedule.LastStatusReason, Is.EqualTo("Resumed mid-route"));
+  }
 }

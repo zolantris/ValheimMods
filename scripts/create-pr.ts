@@ -14,8 +14,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  analyzeCrossFileConnections,
+  type CrossFileConnection,
+  type FileSummaryEntry,
   getSummaryIgnorePathspecs,
-  invokePerFileDiffSummary,
+  invokeBatchedDiffSummary,
   invokeTieredChat,
   sortDiffByPriority,
 } from "./ai-ollama-tier.ts";
@@ -41,6 +44,9 @@ export interface PrCliOptions {
   verbose: boolean;
   saveMap: string | null;
   mapFile: string | null;
+  saveConnections: string | null;
+  skipConnections: boolean;
+  connectionsOnly: boolean;
   commitsOnly: boolean;
   commitsFrom: string | null;
   help: boolean;
@@ -88,10 +94,13 @@ Options:
   --skip-summary       Skip Ollama AI summarization; just push and create PR from template
   --dry-run            Print generated output (including squash message) without squashing, pushing, or updating PR
   -v, --verbose        Print detailed per-file line counts, token counts, tok/s, and timing diagnostics
-  --save-map <path>    Override path to save per-file map-reduce summaries (default: .pr-risks/latest-map.txt)
-  --use-map            Reuse .pr-risks/latest-map.txt (skips per-file AI map phase)
-  --map-file <path>    Load pre-computed per-file summaries from a specific file (skips per-file AI map phase)
-  --commits-only       Skip per-file diff map phase and summarize from existing semantic commits + diff stat
+  --save-map <path>          Override path to save per-file map-reduce summaries (default: .pr-risks/latest-map.txt)
+  --use-map                  Reuse .pr-risks/latest-map.txt (skips per-file AI map phase)
+  --map-file <path>          Load pre-computed per-file summaries from a specific file (skips per-file AI map phase)
+  --save-connections <path>  Override path to save cross-file connections JSON (default: .pr-risks/latest-connections.json)
+  --skip-connections         Skip follow-up cross-file connections & implications analysis
+  --connections-only         Run map + cross-file connections analysis and print JSON to stdout without creating/updating PR
+  --commits-only             Skip per-file diff map phase and summarize from existing semantic commits + diff stat
   --commits-from <ref> Pull semantic commits from another branch/ref (implies --commits-only; e.g. pre-squash branch)
   -h, --help           Show this help message
 `);
@@ -103,13 +112,16 @@ export function parsePrCliArgs(argv: string[]): PrCliOptions {
     base: DEFAULT_BASE,
     commitsFrom: null,
     commitsOnly: false,
+    connectionsOnly: false,
     draft: false,
     dryRun: false,
     help: false,
     keepBackup: false,
     mapFile: null,
     model: process.env.PR_AI_MODEL || "",
+    saveConnections: null,
     saveMap: null,
+    skipConnections: false,
     skipSummary: false,
     squash: false,
     target: null,
@@ -169,6 +181,20 @@ export function parsePrCliArgs(argv: string[]): PrCliOptions {
       case "--commits-only":
       case "-CommitsOnly":
         opts.commitsOnly = true;
+        break;
+      case "--skip-connections":
+      case "-SkipConnections":
+        opts.skipConnections = true;
+        break;
+      case "--connections-only":
+      case "-ConnectionsOnly":
+        opts.connectionsOnly = true;
+        break;
+      case "--save-connections":
+      case "-SaveConnections":
+        if (i + 1 >= argv.length)
+          throw new Error(`Missing value for '${arg}'.`);
+        opts.saveConnections = argv[++i];
         break;
       case "--save-map":
       case "-SaveMap":
@@ -591,6 +617,7 @@ async function generateSquashCommitMessage(params: {
   targetBranch: string;
   diffStat: string;
   changesContext: string;
+  crossFileConnections?: string;
   verbose: boolean;
 }): Promise<string> {
   const systemPrompt = `You are a senior software engineer writing a single Conventional Commit squash message summarizing the final end result of an entire Pull Request.
@@ -608,6 +635,9 @@ Rules:
 - breaking_changes: list any breaking changes (removed/renamed prefabs, incompatible config/ZDO changes, major version migrations). Return [] if none.
 - technical_changes: 2-6 concise bullets (<= 160 chars each) covering tooling, build, architecture/refactors, and test suites. NEVER repeat feature_groups.`;
 
+  const connectionsBlock = params.crossFileConnections?.trim()
+    ? `\n\nCross-file connections & implications:\n${params.crossFileConnections.trim()}`
+    : "";
   const userPrompt = `Base branch: origin/${params.baseBranch}
 Target branch: ${params.targetBranch}
 
@@ -615,7 +645,7 @@ Full PR diff stat (all files):
 ${params.diffStat}
 
 Changes:
-${params.changesContext}`;
+${params.changesContext}${connectionsBlock}`;
 
   const jsonSchema = {
     properties: {
@@ -689,6 +719,7 @@ async function generatePrSummary(params: {
   targetBranch: string;
   diffStat: string;
   changesContext: string;
+  crossFileConnections?: string;
   verbose: boolean;
 }): Promise<{ description: string; risks: PrRisk[] }> {
   const systemPrompt = `You are a senior software engineer writing a concise, accurate GitHub Pull Request summary and risk assessment based strictly on the provided git commits and diff.
@@ -716,6 +747,9 @@ Rules for risks:
 - NEVER write generic filler like "may cause issues if not thoroughly tested" or "may introduce bugs".
 - Level must be strictly one of: High, Medium, Low.`;
 
+  const connectionsBlock = params.crossFileConnections?.trim()
+    ? `\n\nCross-file connections & implications:\n${params.crossFileConnections.trim()}`
+    : "";
   const userPrompt = `Base branch: origin/${params.baseBranch}
 Target branch: origin/${params.targetBranch}
 
@@ -723,7 +757,7 @@ Diff stat:
 ${params.diffStat}
 
 Changes:
-${params.changesContext}`;
+${params.changesContext}${connectionsBlock}`;
 
   const jsonSchema = {
     properties: {
@@ -891,6 +925,9 @@ export async function main(): Promise<void> {
     `${baseRef}...${targetRef}`,
   ]).stdout.trim();
   let changesContext = "";
+  let mapFileEntries: FileSummaryEntry[] = [];
+  let mapIntraConnections: CrossFileConnection[] = [];
+  let mapBatchCount = 0;
 
   if (opts.commitsOnly) {
     process.stderr.write(
@@ -912,7 +949,7 @@ export async function main(): Promise<void> {
   } else {
     const fullDiff = getFilteredRemoteDiff(baseRef, targetRef);
     if (fullDiff.length > MAX_DIFF_CHARS) {
-      const mapOut = await invokePerFileDiffSummary({
+      const mapOut = await invokeBatchedDiffSummary({
         diffText: fullDiff,
         logPrefix: "pr",
         maxSinglePassChars: MAX_DIFF_CHARS,
@@ -921,7 +958,14 @@ export async function main(): Promise<void> {
         timeoutSec: 180,
         verboseLog: opts.verbose,
       });
-      changesContext = mapOut || fullDiff.slice(0, MAX_DIFF_CHARS);
+      if (mapOut) {
+        changesContext = mapOut.FormattedSummaries;
+        mapFileEntries = mapOut.FileEntries;
+        mapIntraConnections = mapOut.IntraConnections;
+        mapBatchCount = mapOut.BatchCount;
+      } else {
+        changesContext = fullDiff.slice(0, MAX_DIFF_CHARS);
+      }
       const savePath =
         opts.saveMap || path.join(REPO_ROOT, ".pr-risks", "latest-map.txt");
       fs.mkdirSync(path.dirname(savePath), { recursive: true });
@@ -929,6 +973,89 @@ export async function main(): Promise<void> {
     } else {
       changesContext = fullDiff;
     }
+  }
+
+  let crossFileConnectionsContext = "";
+  if (
+    !opts.skipSummary &&
+    (!opts.skipConnections || opts.connectionsOnly) &&
+    changesContext.trim()
+  ) {
+    const changedFilePaths =
+      mapFileEntries.length > 0
+        ? mapFileEntries.map((e) => e.Path)
+        : diffStat
+            .split(/\r?\n/)
+            .map((line) => {
+              const m = line.match(/^\s*(.+?)\s+\|\s+/);
+              return m ? m[1].trim() : "";
+            })
+            .filter(Boolean);
+
+    if (changedFilePaths.length >= 2 || mapFileEntries.length >= 2) {
+      const connRes = await analyzeCrossFileConnections({
+        batchCount: mapBatchCount,
+        changesContext,
+        diffStat,
+        fileEntries: mapFileEntries,
+        filePaths: changedFilePaths,
+        intraConnections: mapIntraConnections,
+        logPrefix: "pr-connections",
+        modelOverride: opts.model,
+        profile: "Analysis",
+        skipIfSingleBatch: false,
+        timeoutSec: 180,
+        verboseLog: opts.verbose,
+      });
+      crossFileConnectionsContext = connRes.FormattedContext;
+
+      const saveConnPath =
+        opts.saveConnections ||
+        path.join(REPO_ROOT, ".pr-risks", "latest-connections.json");
+      fs.mkdirSync(path.dirname(saveConnPath), { recursive: true });
+      fs.writeFileSync(saveConnPath, JSON.stringify(connRes, null, 2), "utf8");
+
+      if (opts.connectionsOnly) {
+        process.stdout.write(`${JSON.stringify(connRes, null, 2)}\n`);
+        return;
+      }
+    } else if (opts.connectionsOnly) {
+      process.stdout.write(
+        `${JSON.stringify(
+          {
+            Connections: [],
+            Error: "",
+            FormattedContext: "",
+            Model: "",
+            Success: true,
+            SystemImplications: [],
+            Target: "",
+            Tier: "",
+          },
+          null,
+          2,
+        )}\n`,
+      );
+      return;
+    }
+  } else if (opts.connectionsOnly) {
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          Connections: [],
+          Error: "",
+          FormattedContext: "",
+          Model: "",
+          Success: true,
+          SystemImplications: [],
+          Target: "",
+          Tier: "",
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    return;
   }
 
   let squashCommitMessage = "";
@@ -940,6 +1067,7 @@ export async function main(): Promise<void> {
       squashCommitMessage = await generateSquashCommitMessage({
         baseBranch: opts.base,
         changesContext,
+        crossFileConnections: crossFileConnectionsContext,
         diffStat,
         model: opts.model,
         targetBranch,
@@ -950,6 +1078,7 @@ export async function main(): Promise<void> {
     const prSummary = await generatePrSummary({
       baseBranch: opts.base,
       changesContext,
+      crossFileConnections: crossFileConnectionsContext,
       diffStat,
       model: opts.model,
       targetBranch,

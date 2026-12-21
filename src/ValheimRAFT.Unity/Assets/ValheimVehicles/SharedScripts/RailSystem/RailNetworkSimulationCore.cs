@@ -657,6 +657,45 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         {
           car.Schedule = prior.Schedule.Clone();
         }
+
+        var priorHasTripOrNonDocked =
+          prior.Status != RailCarStatus.Docked ||
+          !string.IsNullOrEmpty(prior.ActiveLineId) ||
+          (prior.ItineraryStationIds != null && prior.ItineraryStationIds.Count > 0);
+        var incomingIsBlankDocked =
+          car.Status == RailCarStatus.Docked &&
+          string.IsNullOrEmpty(car.ActiveLineId) &&
+          (car.ItineraryStationIds == null || car.ItineraryStationIds.Count == 0);
+
+        if (priorHasTripOrNonDocked && incomingIsBlankDocked)
+        {
+          car.Status = prior.Status;
+          car.CurrentStationId = prior.CurrentStationId;
+          car.ActiveLineId = prior.ActiveLineId;
+          car.Direction = prior.Direction;
+          car.DepartureTicks = prior.DepartureTicks;
+          car.Speed = prior.Speed;
+          car.LineLength = prior.LineLength;
+          car.StopProgressDistance = prior.StopProgressDistance;
+          car.ConsumedDistance = prior.ConsumedDistance;
+          car.DockingStartTicks = prior.DockingStartTicks;
+          car.DockingDurationSeconds = prior.DockingDurationSeconds;
+          car.DockingStartPosition = prior.DockingStartPosition;
+          car.DockingStartYawDegrees = prior.DockingStartYawDegrees;
+          car.DockingStartPitchDegrees = prior.DockingStartPitchDegrees;
+          car.ExitingStartTicks = prior.ExitingStartTicks;
+          car.ExitingDurationSeconds = prior.ExitingDurationSeconds;
+          car.ExitingTargetProgressDistance = prior.ExitingTargetProgressDistance;
+          car.ExitingStartPosition = prior.ExitingStartPosition;
+          car.ExitingStartYawDegrees = prior.ExitingStartYawDegrees;
+          car.ExitingStartPitchDegrees = prior.ExitingStartPitchDegrees;
+          car.HasDepartureYaw = prior.HasDepartureYaw;
+          car.DepartureYawDegrees = prior.DepartureYawDegrees;
+          car.TravelYawOffsetDegrees = prior.TravelYawOffsetDegrees;
+          car.ItineraryStationIds = new List<string>(prior.ItineraryStationIds ?? new List<string>());
+          car.CurrentLegIndex = prior.CurrentLegIndex;
+          car.IsAutoDispatch = prior.IsAutoDispatch;
+        }
       }
 
       _cars[car.CarId] = car;
@@ -1682,9 +1721,23 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var anyChanged = false;
       foreach (var car in _cars.Values)
       {
+        if (car.Schedule == null || !car.Schedule.Enabled) continue;
+
+        if (car.Status == RailCarStatus.Stopped &&
+            !car.Schedule.ManualOverridePaused &&
+            !string.IsNullOrEmpty(car.ActiveLineId) &&
+            Graph.TryGetLine(car.ActiveLineId, out _))
+        {
+          if (ResumeCar(car.CarId, currentTicks, in fuelConfig, out _, getOnboardCarEnergy, consumeOnboardCarEnergy))
+          {
+            car.Schedule.LastStatusReason = "Resumed mid-route";
+            anyChanged = true;
+          }
+          continue;
+        }
+
         if (car.Status != RailCarStatus.Docked) continue;
         if (_dwellUntilTicks.ContainsKey(car.CarId)) continue;
-        if (car.Schedule == null || !car.Schedule.Enabled) continue;
 
         var prevReason = car.Schedule.LastStatusReason;
         var result = RailScheduleEvaluator.EvaluateCar(

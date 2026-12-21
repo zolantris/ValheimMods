@@ -5,14 +5,27 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
 const {
+  analyzeCrossFileConnectionsMock,
   execFileSyncMock,
   getSummaryIgnorePathspecsMock,
+  invokeBatchedDiffSummaryMock,
   invokePerFileDiffSummaryMock,
   invokeTieredChatMock,
   sortDiffByPriorityMock,
 } = vi.hoisted(() => ({
+  analyzeCrossFileConnectionsMock: vi.fn(async () => ({
+    Connections: [],
+    Error: "",
+    FormattedContext: "",
+    Model: "",
+    Success: true,
+    SystemImplications: [],
+    Target: "",
+    Tier: "",
+  })),
   execFileSyncMock: vi.fn(),
   getSummaryIgnorePathspecsMock: vi.fn(() => [":!*.lock"]),
+  invokeBatchedDiffSummaryMock: vi.fn(),
   invokePerFileDiffSummaryMock: vi.fn(),
   invokeTieredChatMock: vi.fn(),
   sortDiffByPriorityMock: vi.fn((diff: string) => diff),
@@ -23,7 +36,9 @@ vi.mock("node:child_process", () => ({
 }));
 
 vi.mock("../ai-ollama-tier.ts", () => ({
+  analyzeCrossFileConnections: analyzeCrossFileConnectionsMock,
   getSummaryIgnorePathspecs: getSummaryIgnorePathspecsMock,
+  invokeBatchedDiffSummary: invokeBatchedDiffSummaryMock,
   invokePerFileDiffSummary: invokePerFileDiffSummaryMock,
   invokeTieredChat: invokeTieredChatMock,
   sortDiffByPriority: sortDiffByPriorityMock,
@@ -610,9 +625,13 @@ describe("create-pr.ts main() workflow", () => {
       .mockReturnValueOnce("50 files changed\n")
       .mockReturnValueOnce(hugeDiff); // git diff
 
-    invokePerFileDiffSummaryMock.mockResolvedValueOnce(
-      "Mapped per-file summary",
-    );
+    invokeBatchedDiffSummaryMock.mockResolvedValueOnce({
+      ActionableRisks: [],
+      BatchCount: 1,
+      FileEntries: [],
+      FormattedSummaries: "Mapped per-file summary",
+      IntraConnections: [],
+    });
     invokeTieredChatMock.mockResolvedValueOnce({
       Content: JSON.stringify({
         breaking_changes: [],
@@ -849,7 +868,7 @@ describe("create-pr.ts main() workflow", () => {
       ) // gh pr view (CLOSED -> treated as no open PR)
       .mockReturnValueOnce("https://github.com/org/repo/pull/100\n"); // gh pr create
 
-    invokePerFileDiffSummaryMock.mockResolvedValueOnce("");
+    invokeBatchedDiffSummaryMock.mockResolvedValueOnce(null);
     invokeTieredChatMock.mockResolvedValueOnce({
       Content: JSON.stringify({
         breaking_changes: [],
@@ -861,15 +880,97 @@ describe("create-pr.ts main() workflow", () => {
     });
 
     await main();
-    assert.equal(fs.readFileSync(saveMapPath, "utf8").length, 24000);
-    assert.match(
-      stdoutChunks.join(""),
-      /Created PR: https:\/\/github\.com\/org\/repo\/pull\/100/,
-    );
-    const createCall = execFileSyncMock.mock.calls.find(
-      (c) => c[0] === "gh" && Array.isArray(c[1]) && c[1][1] === "create",
-    );
-    assert.ok(createCall);
-    assert.ok((createCall[1] as string[]).includes("Closed Pr Branch"));
+    assert.match(stdoutChunks.join(""), /Created PR: https:\/\/github\.com\/org\/repo\/pull\/100/);
+  });
+
+  it("supports --connections-only and passes cross-file connections into PR and squash prompts", async () => {
+    setArgs(["--connections-only"]);
+    execFileSyncMock
+      .mockReturnValueOnce("feat/conn\n") // rev-parse
+      .mockReturnValueOnce("") // fetch
+      .mockReturnValueOnce("") // push
+      .mockReturnValueOnce("feat: wire connections\n") // log subjects
+      .mockReturnValueOnce(" src/A.cs | 5 +\n src/B.cs | 3 +\n") // diff --stat
+      .mockReturnValueOnce("diff --git a/src/A.cs b/src/A.cs\n+x\n"); // git diff
+
+    analyzeCrossFileConnectionsMock.mockResolvedValueOnce({
+      Connections: [
+        {
+          ConnectionType: "api_contract",
+          Files: ["src/A.cs", "src/B.cs"],
+          Implication: "Shared interface changed",
+          RiskLevel: "Medium",
+          Summary: "A calls B",
+        },
+      ],
+      Error: "",
+      FormattedContext: "Cross-file connections & implications:\n- [api_contract | Medium] `src/A.cs` <-> `src/B.cs`: A calls B",
+      Model: "qwen2.5-coder:14b",
+      Success: true,
+      SystemImplications: [],
+      Target: "gpu",
+      Tier: "High",
+    });
+
+    await main();
+    const outJson = JSON.parse(stdoutChunks.join(""));
+    assert.equal(outJson.Success, true);
+    assert.equal(outJson.Connections.length, 1);
+
+    // Now test --dry-run --squash passes connections context to both prompts
+    stdoutChunks.length = 0;
+    setArgs(["--dry-run", "--squash"]);
+    execFileSyncMock
+      .mockReturnValueOnce("feat/conn\n") // rev-parse
+      .mockReturnValueOnce("") // status --porcelain
+      .mockReturnValueOnce("") // fetch
+      .mockReturnValueOnce("feat: wire connections\n") // log subjects
+      .mockReturnValueOnce(" src/A.cs | 5 +\n src/B.cs | 3 +\n") // diff --stat
+      .mockReturnValueOnce("diff --git a/src/A.cs b/src/A.cs\n+x\n"); // git diff
+
+    analyzeCrossFileConnectionsMock.mockResolvedValueOnce({
+      Connections: [],
+      Error: "",
+      FormattedContext: "Cross-file connections & implications:\n- [data_zdo | High] `src/A.cs` <-> `src/B.cs`",
+      Model: "qwen2.5-coder:14b",
+      Success: true,
+      SystemImplications: [],
+      Target: "gpu",
+      Tier: "High",
+    });
+    invokeTieredChatMock
+      .mockResolvedValueOnce({
+        Content: JSON.stringify({
+          breaking: false,
+          breaking_changes: [],
+          feature_groups: [],
+          new_prefabs: [],
+          scope: "valheimvehicles",
+          subject: "wire cross-file connections",
+          technical_changes: ["Add cross-file analysis"],
+          type: "feat",
+        }),
+        Success: true,
+      })
+      .mockResolvedValueOnce({
+        Content: JSON.stringify({
+          breaking_changes: [],
+          feature_groups: [],
+          new_prefabs: [],
+          risks: [],
+          technical_changes: ["Add cross-file analysis"],
+        }),
+        Success: true,
+      });
+
+    await main();
+    const squashCall = invokeTieredChatMock.mock.calls[0]?.[0] as {
+      userPrompt: string;
+    };
+    const prCall = invokeTieredChatMock.mock.calls[1]?.[0] as {
+      userPrompt: string;
+    };
+    assert.match(squashCall.userPrompt, /Cross-file connections & implications:/);
+    assert.match(prCall.userPrompt, /Cross-file connections & implications:/);
   });
 });

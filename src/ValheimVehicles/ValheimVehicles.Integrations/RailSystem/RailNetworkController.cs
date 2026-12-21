@@ -1107,6 +1107,16 @@ public class RailNetworkController : MonoBehaviour
   {
     if (car == null) return;
     if (car.ZdoUserId != 0 || car.ZdoId != 0) _carZdoIds[car.CarId] = new ZDOID(car.ZdoUserId, car.ZdoId);
+
+    var alreadyExists =
+      (Simulation.TryGetCar(car.CarId, out var existing) && existing != null) ||
+      ((car.ZdoUserId != 0L || car.ZdoId != 0u) && Simulation.TryFindCarByZdo(car.ZdoUserId, car.ZdoId, out existing) && existing != null);
+    if (alreadyExists && existing != null)
+    {
+      BroadcastAndNotify();
+      return;
+    }
+
     if (Simulation.RegisterOrUpdateCar(car))
     {
       if (Simulation.TryGetCar(car.CarId, out var registered) && registered != null)
