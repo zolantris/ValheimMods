@@ -29,7 +29,7 @@ namespace Zolantris.Shared
         }
         else
         {
-          harmonyInstance.PatchAll(type);
+          harmonyInstance.CreateClassProcessor(type).Patch();
         }
         if (IsDebug)
         {

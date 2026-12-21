@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Linq;
 using BepInEx;
 using BepInEx.Bootstrap;
 using HarmonyLib;
@@ -136,6 +137,10 @@ public static class PatchController
 
   public static void UnpatchSelf()
   {
-    _harmonyInstance?.UnpatchSelf();
+    if (_harmonyInstance == null) return;
+    foreach (var method in _harmonyInstance.GetPatchedMethods().ToArray())
+    {
+      _harmonyInstance.Unpatch(method, HarmonyPatchType.All, _harmonyInstance.Id);
+    }
   }
 }

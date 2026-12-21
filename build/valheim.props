@@ -28,6 +28,8 @@
         </PackageReference>
     </ItemGroup>
     <PropertyGroup>
+        <!-- Unsafe covers Mono (game); IgnoresAccessChecksTo lets CoreCLR (dotnet test) access publicized private members -->
+        <PublicizerRuntimeStrategies>Unsafe;IgnoresAccessChecksTo</PublicizerRuntimeStrategies>
         <PublicizerClearCacheOnClean>true</PublicizerClearCacheOnClean>
         <PublicizerLogFilePath>.\Logs\publicizer.txt</PublicizerLogFilePath>
     </PropertyGroup>

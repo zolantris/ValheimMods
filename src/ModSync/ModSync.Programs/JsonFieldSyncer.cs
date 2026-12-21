@@ -40,24 +40,28 @@ namespace ModSync.Programs
       var keyEsc = Regex.Escape(key);
       var pattern = $"(\"{keyEsc}\"\\s*:\\s*\")([^\"]*)(\")"; // top-level string field
 
+      var failures = 0;
       foreach (var targetName in targets)
       {
         if (!map.TryGetValue(targetName, out var t) || t == null)
         {
-          Logger.Warn($"[syncJson] No target named '{targetName}'");
+          Logger.Error($"[syncJson] No target named '{targetName}' in config");
+          failures++;
           continue;
         }
 
         var path = t.inputFilePath;
         if (string.IsNullOrWhiteSpace(path))
         {
-          Logger.Warn($"[syncJson] inputFilePath missing for '{targetName}'");
+          Logger.Error($"[syncJson] inputFilePath missing for '{targetName}'");
+          failures++;
           continue;
         }
 
         if (!File.Exists(path))
         {
-          Logger.Warn($"[syncJson] File not found: {path}");
+          Logger.Error($"[syncJson] File not found: {path} (target '{targetName}'). Check modRepoPath / --override-modRepoPath in modSync.json5.");
+          failures++;
           continue;
         }
 
@@ -69,6 +73,7 @@ namespace ModSync.Programs
         catch (Exception ex)
         {
           Logger.Error($"[syncJson] Read failed: {path} -> {ex.Message}");
+          failures++;
           continue;
         }
 
@@ -98,10 +103,11 @@ namespace ModSync.Programs
         catch (Exception ex)
         {
           Logger.Error($"[syncJson] Write failed: {path} -> {ex.Message}");
+          failures++;
         }
       }
 
-      return 0;
+      return failures == 0 ? 0 : 1;
     }
   }
 }
