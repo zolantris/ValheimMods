@@ -793,16 +793,48 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       };
     }
 
+    private static string? ResolveDestinationStationName(
+      RailCarState car,
+      RailNetworkGraph? graph)
+    {
+      if (graph == null) return null;
+
+      var destId = RailMotionTimeline.GetDestinationStationId(car);
+      if (string.IsNullOrEmpty(destId) &&
+          !string.IsNullOrEmpty(car.ActiveLineId) &&
+          !string.IsNullOrEmpty(car.CurrentStationId) &&
+          graph.TryGetLine(car.ActiveLineId, out var line) &&
+          line != null)
+      {
+        destId = line.GetOtherStationId(car.CurrentStationId);
+      }
+
+      if (string.IsNullOrEmpty(destId)) return null;
+      return graph.TryGetStation(destId, out var station) && station != null && !string.IsNullOrWhiteSpace(station.Name)
+        ? station.Name
+        : null;
+    }
+
     public static string FormatVehicleStationLinkStatus(
       RailCarState? car,
       string? currentStationId,
       RailNetworkGraph? graph)
     {
       if (car == null) return "Unknown";
-      if (car.Status == RailCarStatus.Moving) return "Moving";
-      if (car.Status == RailCarStatus.EnteringDock) return "Entering Dock";
-      if (car.Status == RailCarStatus.ExitingDock) return "Exiting Dock";
-      if (car.Status == RailCarStatus.Stopped) return "Stopped";
+
+      var destName = ResolveDestinationStationName(car, graph);
+      if (car.Status == RailCarStatus.Moving)
+        return destName != null ? $"Moving To ({destName})" : "Moving";
+      if (car.Status == RailCarStatus.EnteringDock)
+        return destName != null ? $"Entering Dock ({destName})" : "Entering Dock";
+      if (car.Status == RailCarStatus.ExitingDock)
+        return destName != null ? $"Exiting Dock ({destName})" : "Exiting Dock";
+      if (car.Status == RailCarStatus.Stopped)
+        return destName != null ? $"Stopped ({destName})" : "Stopped";
+      if (car.Status == RailCarStatus.OutOfFuel)
+        return destName != null ? $"Out of Fuel ({destName})" : "Out of Fuel";
+      if (car.Status == RailCarStatus.WaitingForPower)
+        return destName != null ? $"Waiting Power ({destName})" : "Waiting Power";
 
       if (string.IsNullOrEmpty(car.CurrentStationId))
       {
@@ -821,6 +853,45 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       return "Docked (Unknown Station)";
+    }
+
+    public static string FormatVehicleScheduleSummary(RailCarState? car, bool richText = false)
+    {
+      string label;
+      string colorHex;
+      if (car?.Schedule == null || !car.Schedule.Enabled)
+      {
+        label = "Sched: Off";
+        colorHex = "#9AA3B2";
+      }
+      else if (car.Schedule.ManualOverridePaused)
+      {
+        label = "Sched: Paused";
+        colorHex = "#F0B860";
+      }
+      else if (car.Schedule.Stops == null || car.Schedule.Stops.Count == 0)
+      {
+        label = "Sched: No Stops";
+        colorHex = "#D8B36A";
+      }
+      else
+      {
+        label = "Sched: Active";
+        colorHex = "#8CE08C";
+      }
+
+      return richText ? $"<color={colorHex}>{label}</color>" : label;
+    }
+
+    public static string FormatVehicleTableStatus(
+      RailCarState? car,
+      string? currentStationId,
+      RailNetworkGraph? graph,
+      bool richText = false)
+    {
+      var primary = FormatVehicleStationLinkStatus(car, currentStationId, graph);
+      var schedule = FormatVehicleScheduleSummary(car, richText);
+      return $"{primary}\n{schedule}";
     }
 
     public static bool CanConnectVehicleToStation(
