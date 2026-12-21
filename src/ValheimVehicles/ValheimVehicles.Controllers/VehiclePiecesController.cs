@@ -24,6 +24,7 @@
   using ValheimVehicles.Prefabs.Registry;
   using ValheimVehicles.Propulsion.Rudder;
   using ValheimVehicles.RPC;
+  using ValheimVehicles.Services;
   using ValheimVehicles.Shared.Constants;
   using ValheimVehicles.SharedScripts;
   using ValheimVehicles.SharedScripts.Enums;
@@ -1170,7 +1171,8 @@
             wheel.InitializeControls(netView, Manager);
             break;
           case TeleportWorld portal:
-            m_portals.Add(netView);
+            if (!m_portals.Contains(netView))
+              m_portals.Add(netView);
             break;
           case RopeLadderComponent ladder:
             m_ladders.Add(ladder);
@@ -2376,6 +2378,164 @@
       }
     }
 
+    public int DeduplicateVehiclePortals()
+    {
+      if (m_portals == null || m_portals.Count <= 1) return 0;
+
+      var candidates = new List<VehiclePortalCandidate<ZNetView>>(m_portals.Count);
+      for (var i = m_portals.Count - 1; i >= 0; i--)
+      {
+        var portalNv = m_portals[i];
+        if (portalNv == null || !portalNv.IsValid())
+        {
+          m_portals.RemoveAt(i);
+          continue;
+        }
+
+        var zdo = portalNv.GetZDO();
+        if (zdo == null || !zdo.IsValid())
+        {
+          m_portals.RemoveAt(i);
+          continue;
+        }
+
+        var localPos = zdo.GetVec3(VehicleZdoVars.MBPositionHash, portalNv.transform.localPosition);
+        var tag = zdo.GetString(ZDOVars.s_tag);
+        var stableId = ((long)zdo.m_uid.UserID << 32) | zdo.m_uid.ID;
+        candidates.Add(new VehiclePortalCandidate<ZNetView>(
+          portalNv,
+          zdo.GetPrefab(),
+          localPos,
+          tag,
+          stableId));
+      }
+
+      var duplicates = PortalDeduplicationCore.SelectDuplicateVehiclePortals(candidates);
+      if (duplicates.Count == 0) return 0;
+
+      var canDestroyZdo = ZNet.instance == null || ZNet.instance.IsServer();
+      foreach (var dup in duplicates)
+      {
+        if (dup == null) continue;
+        var zdo = dup.IsValid() ? dup.GetZDO() : null;
+        m_portals.Remove(dup);
+        m_pieces.Remove(dup);
+        m_prefabPieceDataItems.Remove(dup.gameObject);
+
+        if (zdo != null && zdo.IsValid())
+        {
+          if (ZDOMan.instance != null && ZDOMan.instance.m_portalObjects != null)
+          {
+            var sector = zdo.GetSectorIndex();
+            if (ZDOMan.instance.m_portalObjects.TryGetValue(sector, out var list) && list != null)
+            {
+              list.Remove(zdo);
+              if (list.Count == 0) ZDOMan.instance.m_portalObjects.Remove(sector);
+            }
+          }
+
+          if (canDestroyZdo || zdo.IsOwner())
+          {
+            ZDOMan.instance?.DestroyZDO(zdo);
+          }
+        }
+
+        if (ZNetScene.instance != null)
+          ZNetScene.instance.Destroy(dup.gameObject);
+        else
+          Destroy(dup.gameObject);
+      }
+
+      if (ZDOMan.instance != null && ZDOMan.instance.m_portalObjects != null)
+      {
+        DeduplicatePortalObjectsInZdoMan();
+      }
+
+      LoggerProvider.LogWarning($"[VehiclePiecesController] Deduplicated {duplicates.Count} duplicate portal(s) on vehicle {PersistentZdoId}.");
+      return duplicates.Count;
+    }
+
+    public static bool DeduplicatePortalObjectsInZdoMan()
+    {
+      if (ZDOMan.instance == null || ZDOMan.instance.m_portalObjects == null) return false;
+      var changed = PortalDeduplicationCore.DeduplicatePortalObjectsMap(
+        ZDOMan.instance.m_portalObjects,
+        zdo => zdo != null && zdo.IsValid(),
+        zdo => zdo.GetSectorIndex());
+      if (changed)
+      {
+        ZDOMan.instance.SetDirtyPortals();
+      }
+      return changed;
+    }
+
+    public static (int removedPortals, bool cleanedPortalMap) DeduplicateAllPortalZdos()
+    {
+      var removedCount = 0;
+      if (ZDOMan.instance != null && Game.instance != null)
+      {
+        var canDestroyAny = ZNet.instance == null || ZNet.instance.IsServer();
+        var portalHashes = Game.instance.PortalPrefabHash;
+
+        foreach (var kvp in m_allPieces)
+        {
+          if (kvp.Value == null || kvp.Value.Count <= 1) continue;
+
+          var candidates = new List<VehiclePortalCandidate<ZDO>>();
+          foreach (var zdoid in kvp.Value)
+          {
+            var zdo = ZDOMan.instance.GetZDO(zdoid);
+            if (zdo == null || !zdo.IsValid()) continue;
+            if (!portalHashes.Contains(zdo.GetPrefab())) continue;
+
+            var localPos = zdo.GetVec3(VehicleZdoVars.MBPositionHash, Vector3.zero);
+            var tag = zdo.GetString(ZDOVars.s_tag);
+            var stableId = ((long)zdo.m_uid.UserID << 32) | zdo.m_uid.ID;
+            candidates.Add(new VehiclePortalCandidate<ZDO>(
+              zdo,
+              zdo.GetPrefab(),
+              localPos,
+              tag,
+              stableId));
+          }
+
+          if (candidates.Count <= 1) continue;
+
+          var duplicates = PortalDeduplicationCore.SelectDuplicateVehiclePortals(candidates);
+          foreach (var dupZdo in duplicates)
+          {
+            if (dupZdo == null || !dupZdo.IsValid()) continue;
+
+            var nv = ZNetScene.instance != null ? ZNetScene.instance.FindInstance(dupZdo) : null;
+            if (nv != null)
+            {
+              if (ActiveInstances.TryGetValue(kvp.Key, out var controller) && controller != null)
+              {
+                controller.m_portals.Remove(nv);
+                controller.m_pieces.Remove(nv);
+                controller.m_prefabPieceDataItems.Remove(nv.gameObject);
+              }
+              if (ZNetScene.instance != null)
+                ZNetScene.instance.Destroy(nv.gameObject);
+              else
+                Destroy(nv.gameObject);
+            }
+
+            if (canDestroyAny || dupZdo.IsOwner())
+            {
+              ZDOMan.instance.DestroyZDO(dupZdo);
+            }
+
+            kvp.Value.Remove(dupZdo.m_uid);
+            removedCount++;
+          }
+        }
+      }
+
+      var cleanedMap = DeduplicatePortalObjectsInZdoMan();
+      return (removedCount, cleanedMap);
+    }
+
     public void SyncVehiclePortals(Vector3 vehiclePosition)
     {
       if (m_portals == null || m_portals.Count == 0 || ZDOMan.instance == null) return;
@@ -3066,6 +3226,7 @@
         (_pendingPiecesDirty); // Loop if new items were added during this run
 
       ActivateTempPieces();
+      DeduplicateVehiclePortals();
 
       OnActivatePendingPiecesComplete(PendingPieceStateEnum.Complete);
     }

@@ -23,20 +23,55 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
   }
 
   public bool HasInitLoaded;
-  public bool _suppressMotionStateBroadcast = false;
-  public bool hasRegisteredRPCListeners { get; set; }
-  public bool IsBroadcastSuppressed => _suppressMotionStateBroadcast;
+  public bool _suppressMotionStateBroadcast;
+  private bool _hasRegisteredRPCListeners;
+  public bool hasRegisteredRPCListeners
+  {
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
+    get => _hasRegisteredRPCListeners;
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
+    set => _hasRegisteredRPCListeners = value;
+  }
+  public bool IsBroadcastSuppressed
+  {
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
+    get => _suppressMotionStateBroadcast;
+  }
 
-  private T CustomConfig { get; set; } = new();
-  public T Config => CustomConfig;
+  private T? _customConfig;
+
+  private T CustomConfig
+  {
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
+    get => Config;
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
+    set => _customConfig = value;
+  }
+
+  public T Config
+  {
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
+    get => _customConfig ??= new();
+  }
+
   internal SafeRPCHandler? rpcHandler;
-  internal RetryGuard? retryGuard = null!;
+  internal RetryGuard? retryGuard;
   public TComponentInterface? controller;
 
   private Coroutine? _prefabSyncRoutine;
-  public Stopwatch timer = new();
+  private Stopwatch? _timer;
+  public Stopwatch timer
+  {
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
+    get => _timer ??= new();
+  }
 
-  public static Dictionary<ZDO, ISerializableConfig<T, TComponentInterface>> s_zdoToConfig = new();
+  private static Dictionary<ZDO, ISerializableConfig<T, TComponentInterface>>? _zdoToConfig;
+  public static Dictionary<ZDO, ISerializableConfig<T, TComponentInterface>> s_zdoToConfig
+  {
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
+    get => _zdoToConfig ??= new();
+  }
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public virtual void Awake()

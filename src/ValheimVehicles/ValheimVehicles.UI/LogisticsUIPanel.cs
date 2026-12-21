@@ -323,6 +323,47 @@ public class LogisticsUIPanel : MonoBehaviour
     }
 
     var isSupplyLike = _workingSettings.Role == LogisticsCrateRole.Supply || _workingSettings.Role == LogisticsCrateRole.Collector;
+    if (isSupplyLike)
+    {
+      var supplyAllRow = CreateHorizontalRow(_contentRoot, 32f);
+      CreateCheckbox(supplyAllRow, _workingSettings.SupplyAllItems, isChecked =>
+      {
+        _workingSettings.SupplyAllItems = isChecked;
+        CommitWorkingSettings(isChecked
+          ? "Supply All Items: ON (supplying all items in storage grid)."
+          : "Supply All Items: OFF (applying item filters below).");
+      });
+      CreateLabel(
+        supplyAllRow,
+        "Supply All Items in Storage Grid (uncheck to apply filters)",
+        14,
+        TextAnchor.MiddleLeft,
+        Color.white,
+        bold: true);
+
+      if (_workingSettings.SupplyAllItems)
+      {
+        CreateLabel(
+          _contentRoot,
+          "All items inside this crate's storage grid are supplied by default to nearby Demand/Buffer crates.",
+          14,
+          TextAnchor.MiddleLeft,
+          Color.gray,
+          bold: false);
+        if (_workingSettings.ItemRules.Count > 0)
+        {
+          CreateLabel(
+            _contentRoot,
+            $"({_workingSettings.ItemRules.Count} saved filter rule(s) paused while Supply All Items is checked.)",
+            13,
+            TextAnchor.MiddleLeft,
+            new Color(0.95f, 0.78f, 0.35f),
+            bold: false);
+        }
+        return;
+      }
+    }
+
     LogisticsItemPickerWidget.Build(
       _contentRoot,
       _pickerState,
@@ -362,7 +403,10 @@ public class LogisticsUIPanel : MonoBehaviour
     CreateLabel(_contentRoot, rulesHeader, 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);
     if (_workingSettings.ItemRules.Count == 0)
     {
-      CreateLabel(_contentRoot, "No item rules configured yet.", 14, TextAnchor.MiddleLeft, Color.gray, bold: false);
+      var emptyMsg = isSupplyLike
+        ? "No filter rules configured. Add rules above or check 'Supply All Items' to export everything."
+        : "No item rules configured yet.";
+      CreateLabel(_contentRoot, emptyMsg, 14, TextAnchor.MiddleLeft, Color.gray, bold: false);
       return;
     }
 
@@ -835,6 +879,24 @@ public class LogisticsUIPanel : MonoBehaviour
     le.flexibleWidth = 1f;
     le.minHeight = fontSize + 8f;
     return t;
+  }
+
+  private static void CreateCheckbox(Transform parent, bool initialValue, Action<bool> onChanged)
+  {
+    if (GUIManager.Instance == null) return;
+    var toggleGo = GUIManager.Instance.CreateToggle(parent, 28f, 28f);
+    var le = toggleGo.GetComponent<LayoutElement>() ?? toggleGo.AddComponent<LayoutElement>();
+    le.minWidth = 28f;
+    le.preferredWidth = 28f;
+    le.minHeight = 28f;
+    le.preferredHeight = 28f;
+
+    var toggle = toggleGo.GetComponent<Toggle>();
+    if (toggle != null)
+    {
+      toggle.SetIsOnWithoutNotify(initialValue);
+      toggle.onValueChanged.AddListener(val => onChanged(val));
+    }
   }
 
   private static void CreateButton(Transform parent, string label, Action onClick)

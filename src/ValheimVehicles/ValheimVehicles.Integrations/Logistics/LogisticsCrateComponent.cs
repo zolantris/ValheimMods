@@ -367,7 +367,11 @@ public class LogisticsCrateComponent : MonoBehaviour, Interactable, Hoverable
 
     var radius = settings.ResolveTransferRadius(defaults);
     var header = $"Logistics {roleLabel} Crate [{settings.NormalizedChannelId}]";
-    var summary = $"{stateLabel} | Rules: {settings.ItemRules.Count} | Radius: {radius:0.#}m";
+    var isImplicitSupplyAll = settings.SupplyAllItems &&
+                              (DefaultRole == LogisticsCrateRole.Supply ||
+                               (DefaultRole == LogisticsCrateRole.Collector && settings.ActAsSupplyCrate));
+    var rulesDisplay = isImplicitSupplyAll ? "All (Default)" : settings.ItemRules.Count.ToString();
+    var summary = $"{stateLabel} | Rules: {rulesDisplay} | Radius: {radius:0.#}m";
 
     var extraLine = string.Empty;
     if (loop.IsLoopFlagged && !string.IsNullOrEmpty(loop.Reason))

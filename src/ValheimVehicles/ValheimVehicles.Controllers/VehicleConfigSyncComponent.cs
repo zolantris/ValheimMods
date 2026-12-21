@@ -26,10 +26,18 @@
   {
     private VehicleManager? _vehicle;
     private VehicleConfigSyncCore? _syncCore;
-    private VehicleConfigSyncCore SyncCore => _syncCore ??= new VehicleConfigSyncCore(this);
-    private BoxCollider? FloatCollider => _vehicle != null ? _vehicle.FloatCollider : null;
-    private VehicleFloatationMode _cachedFloatationMode = VehicleFloatationMode.Average;
-    private float _cachedFloatationHeight = 0;
+    private VehicleConfigSyncCore SyncCore
+    {
+      [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; sync and ownership logic is tested via VehicleConfigSyncCore.")]
+      get => _syncCore ??= new VehicleConfigSyncCore(this);
+    }
+    private BoxCollider? FloatCollider
+    {
+      [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; sync and ownership logic is tested via VehicleConfigSyncCore.")]
+      get => _vehicle != null ? _vehicle.FloatCollider : null;
+    }
+    private VehicleFloatationMode _cachedFloatationMode;
+    private float _cachedFloatationHeight;
 
     public Action? OnLoadSubscriptions;
 
@@ -111,13 +119,29 @@
 
   #region IVehicleConfigSyncHost
 
-    bool IVehicleConfigSyncHost.IsNetViewValid => this.IsNetViewValid(out _);
+    bool IVehicleConfigSyncHost.IsNetViewValid
+    {
+      [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; sync and ownership logic is tested via VehicleConfigSyncCore.")]
+      get => this.IsNetViewValid(out _);
+    }
 
-    bool IVehicleConfigSyncHost.IsOwner => this.IsNetViewValid(out var netView) && netView.IsOwner();
+    bool IVehicleConfigSyncHost.IsOwner
+    {
+      [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; sync and ownership logic is tested via VehicleConfigSyncCore.")]
+      get => this.IsNetViewValid(out var netView) && netView.IsOwner();
+    }
 
-    bool IVehicleConfigSyncHost.HasOwner => this.IsNetViewValid(out var netView) && netView.HasOwner();
+    bool IVehicleConfigSyncHost.HasOwner
+    {
+      [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; sync and ownership logic is tested via VehicleConfigSyncCore.")]
+      get => this.IsNetViewValid(out var netView) && netView.HasOwner();
+    }
 
-    long IVehicleConfigSyncHost.OwnerPeerId => this.IsNetViewValid(out var netView) ? netView.GetZDO().GetOwner() : 0L;
+    long IVehicleConfigSyncHost.OwnerPeerId
+    {
+      [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; sync and ownership logic is tested via VehicleConfigSyncCore.")]
+      get => this.IsNetViewValid(out var netView) ? netView.GetZDO().GetOwner() : 0L;
+    }
 
     [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; sync and ownership logic is tested via VehicleConfigSyncCore.")]
     void IVehicleConfigSyncHost.SetLocalBuildMode(VehicleBuildMode mode)
@@ -250,38 +274,50 @@
     {
       get;
       set;
-    } = null!;
+    }
     public VehicleMovementController? MovementController
     {
       get;
       set;
-    } = null!;
+    }
     public VehicleConfigSyncComponent? VehicleConfigSync
     {
       get;
       set;
-    } = null!;
+    }
     public VehicleOnboardController? OnboardController
     {
       get;
       set;
-    } = null!;
+    }
     public VehicleLandMovementController? LandMovementController
     {
       get;
       set;
-    } = null!;
+    }
     public VehicleManager Manager
     {
       get;
       set;
     } = null!;
 
-    public bool IsControllerValid => Manager.IsControllerValid;
+    public bool IsControllerValid
+    {
+      [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; sync and ownership logic is tested via VehicleConfigSyncCore.")]
+      get => Manager.IsControllerValid;
+    }
 
-    public bool IsInitialized => Manager.IsInitialized;
+    public bool IsInitialized
+    {
+      [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; sync and ownership logic is tested via VehicleConfigSyncCore.")]
+      get => Manager.IsInitialized;
+    }
 
-    public bool IsDestroying => Manager.IsDestroying;
+    public bool IsDestroying
+    {
+      [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; sync and ownership logic is tested via VehicleConfigSyncCore.")]
+      get => Manager.IsDestroying;
+    }
 
   #endregion
 

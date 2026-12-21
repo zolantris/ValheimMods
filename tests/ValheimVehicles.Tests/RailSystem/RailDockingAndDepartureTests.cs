@@ -559,7 +559,9 @@ public class RailDockingAndDepartureTests
       CarId = "car_rot",
       CurrentStationId = "stA",
       Status = RailCarStatus.Docked,
-      HullLocalReferenceOffset = new Vector3(0f, 0f, 4f)
+      HullLocalReferenceOffset = Vector3.zero,
+      HullLocalFrontPoint = new Vector3(0f, 0f, 4f),
+      HullLocalRearPoint = new Vector3(0f, 0f, -4f)
     };
     sim.RegisterOrUpdateCar(car);
 
@@ -585,17 +587,17 @@ public class RailDockingAndDepartureTests
     // Halfway through, both position and yaw are smoothly interpolated
     var tMid = t0 + TimeSpan.FromSeconds(car.DockingDurationSeconds * 0.5f).Ticks;
     Assert.That(driver.TryEvaluateAuthoritativePose(car, sim.Graph, sim.Cars.Values, tMid, 0f, null, 40f, 6f, 90f, out var poseMid), Is.True);
-    Assert.That(poseMid.Position.x, Is.EqualTo(5.5f).Within(0.2f));
-    Assert.That(poseMid.Position.z, Is.EqualTo(5.5f).Within(0.2f));
+    Assert.That(poseMid.Position.x, Is.EqualTo(-2f).Within(0.2f));
+    Assert.That(poseMid.Position.z, Is.EqualTo(13f).Within(0.2f));
     Assert.That(Mathf.Abs(Mathf.DeltaAngle(poseMid.YawDegrees, 45f)), Is.LessThan(1f));
 
-    // Completing EnteringDock arrives at the rotated dock pose (11, 0, 0) at 90 deg
+    // Completing EnteringDock arrives at the rotated dock pose (-4, 0, 15) at 90 deg
     var tEnd = t0 + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks;
     var fuel = NoFuel;
     Assert.That(sim.ServerStep(tEnd, 0.1f, 12f, 2f, in fuel), Is.True);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
     Assert.That(driver.TryEvaluateAuthoritativePose(car, sim.Graph, sim.Cars.Values, tEnd, 0f, null, 40f, 6f, 90f, out var poseEnd), Is.True);
-    Assert.That(Vector3.Distance(poseEnd.Position, new Vector3(11f, 0f, 0f)), Is.LessThan(0.01f));
+    Assert.That(Vector3.Distance(poseEnd.Position, new Vector3(-4f, 0f, 15f)), Is.LessThan(0.01f));
     Assert.That(Mathf.Abs(Mathf.DeltaAngle(poseEnd.YawDegrees, 90f)), Is.LessThan(0.5f));
   }
 }

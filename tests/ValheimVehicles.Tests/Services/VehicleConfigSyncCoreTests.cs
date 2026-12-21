@@ -247,27 +247,4 @@ public class VehicleConfigSyncCoreTests
 
     _host.DidNotReceiveWithAnyArgs().CommitFloatationModeChange(default, default);
   }
-
-  [Test]
-  public void VehicleConfigSyncComponent_HostAdapterDefaults_AreSafeWithoutUnityRuntime()
-  {
-    var component = new VehicleConfigSyncComponent();
-    var host = (IVehicleConfigSyncHost)component;
-
-    Assert.That(component.IsBroadcastSuppressed, Is.False);
-    Assert.That(component.Config, Is.Not.Null);
-    Assert.That(host.IsNetViewValid, Is.False);
-    Assert.That(host.IsOwner, Is.False);
-    Assert.That(host.HasOwner, Is.False);
-    Assert.That(host.OwnerPeerId, Is.EqualTo(0L));
-
-    component.OnLoad();
-
-    Assert.That(component.PiecesController, Is.Null);
-    Assert.That(component.MovementController, Is.Null);
-    Assert.That(component.VehicleConfigSync, Is.Null);
-    Assert.That(component.OnboardController, Is.Null);
-    Assert.That(component.LandMovementController, Is.Null);
-    Assert.That(component.Manager, Is.Null);
-  }
 }

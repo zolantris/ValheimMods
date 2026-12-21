@@ -206,6 +206,7 @@ namespace ValheimVehicles.SharedScripts.Logistics
 
     // Collector / Vacuum settings
     public bool ActAsSupplyCrate = true;
+    public bool SupplyAllItems = true;
     public LogisticsPullFilterMode PullFilterMode = LogisticsPullFilterMode.AllowAll;
     public List<string> PullFilterItems = new();
 
@@ -458,6 +459,7 @@ namespace ValheimVehicles.SharedScripts.Logistics
         PresetId = PresetId ?? string.Empty,
         IsPresetForked = IsPresetForked,
         ActAsSupplyCrate = ActAsSupplyCrate,
+        SupplyAllItems = SupplyAllItems,
         PullFilterMode = PullFilterMode,
         PullFilterItems = new List<string>(PullFilterItems?.Count ?? 0),
         ItemRules = new List<LogisticsItemRule>(ItemRules.Count)
