@@ -16,10 +16,43 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       var lineLength = Mathf.Max(0f, car.LineLength);
 
+      if (car.Status == RailCarStatus.ExitingDock)
+      {
+        var targetProgress = float.IsNaN(car.ExitingTargetProgressDistance) || float.IsInfinity(car.ExitingTargetProgressDistance)
+          ? 0f
+          : Mathf.Clamp(car.ExitingTargetProgressDistance, 0f, lineLength);
+        var t = ComputeExitingNormalizedProgress(car, currentTicks, out var isExitComplete);
+        if (!isExitComplete)
+        {
+          var s = t * t * (3f - 2f * t);
+          return Mathf.Clamp(targetProgress * s, 0f, lineLength);
+        }
+
+        if (car.Speed <= 0f || lineLength <= 0.0001f)
+        {
+          hasArrived = lineLength <= 0.0001f;
+          return targetProgress;
+        }
+
+        var exitDur = float.IsNaN(car.ExitingDurationSeconds) || float.IsInfinity(car.ExitingDurationSeconds)
+          ? 0f
+          : Mathf.Max(0f, car.ExitingDurationSeconds);
+        var exitEndTicks = car.ExitingStartTicks + TimeSpan.FromSeconds(exitDur).Ticks;
+        var moveElapsedSec = (float)(Math.Max(0L, currentTicks - exitEndTicks) / (double)TimeSpan.TicksPerSecond);
+        var rawExitMoveDist = targetProgress + moveElapsedSec * car.Speed;
+        if (rawExitMoveDist >= lineLength)
+        {
+          hasArrived = true;
+          return lineLength;
+        }
+
+        return Mathf.Max(0f, rawExitMoveDist);
+      }
+
       if (car.Status != RailCarStatus.Moving)
       {
         var stopped = Mathf.Clamp(car.StopProgressDistance, 0f, lineLength);
-        hasArrived = car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.Docking;
+        hasArrived = car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.EnteringDock;
         return stopped;
       }
 
@@ -98,7 +131,13 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public static bool IsMidLine(RailCarState? car, long currentTicks, out float progressDistance)
     {
       progressDistance = 0f;
-      if (car == null || car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.Docking) return false;
+      if (car == null ||
+          car.Status == RailCarStatus.Docked ||
+          car.Status == RailCarStatus.EnteringDock ||
+          car.Status == RailCarStatus.ExitingDock)
+      {
+        return false;
+      }
       if (string.IsNullOrEmpty(car.ActiveLineId)) return false;
 
       var lineLength = Mathf.Max(0f, car.LineLength);
@@ -119,18 +158,23 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public static bool CanSummonCarToStation(RailCarState? car, string? stationId)
     {
       if (car == null || string.IsNullOrEmpty(stationId)) return false;
-      if (car.Status == RailCarStatus.Moving || car.Status == RailCarStatus.Docking) return false;
+      if (car.Status == RailCarStatus.Moving ||
+          car.Status == RailCarStatus.EnteringDock ||
+          car.Status == RailCarStatus.ExitingDock)
+      {
+        return false;
+      }
       if (string.IsNullOrEmpty(car.CurrentStationId)) return false;
       return !string.Equals(car.CurrentStationId, stationId, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// Computes the deterministic normalized progress [0..1] of a car's Docking alignment sequence.
-    /// Returns 1 and <paramref name="isComplete"/> = true when docking has finished or is not active.
+    /// Computes the deterministic normalized progress [0..1] of a car's EnteringDock alignment sequence.
+    /// Returns 1 and <paramref name="isComplete"/> = true when entering dock has finished or is not active.
     /// </summary>
     public static float ComputeDockingNormalizedProgress(RailCarState? car, long currentTicks, out bool isComplete)
     {
-      if (car == null || car.Status != RailCarStatus.Docking)
+      if (car == null || car.Status != RailCarStatus.EnteringDock)
       {
         isComplete = true;
         return 1f;
@@ -156,17 +200,87 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     }
 
     /// <summary>
-    /// Returns remaining seconds in the current Docking sequence, or 0 if not docking or complete.
+    /// Returns remaining seconds in the current EnteringDock sequence, or 0 if not entering dock or complete.
     /// </summary>
     public static float ComputeDockingRemainingSeconds(RailCarState? car, long currentTicks)
     {
-      if (car == null || car.Status != RailCarStatus.Docking) return 0f;
+      if (car == null || car.Status != RailCarStatus.EnteringDock) return 0f;
       var duration = car.DockingDurationSeconds;
       if (float.IsNaN(duration) || float.IsInfinity(duration) || duration <= 0.0001f) return 0f;
 
       var elapsedTicks = Math.Max(0L, currentTicks - car.DockingStartTicks);
       var elapsedSeconds = (float)(elapsedTicks / (double)TimeSpan.TicksPerSecond);
       return Mathf.Max(0f, duration - elapsedSeconds);
+    }
+
+    /// <summary>
+    /// Computes the deterministic normalized progress [0..1] of a car's ExitingDock clearance sequence.
+    /// Returns 1 and <paramref name="isComplete"/> = true when exiting dock has finished or is not active.
+    /// </summary>
+    public static float ComputeExitingNormalizedProgress(RailCarState? car, long currentTicks, out bool isComplete)
+    {
+      if (car == null || car.Status != RailCarStatus.ExitingDock)
+      {
+        isComplete = true;
+        return 1f;
+      }
+
+      var duration = car.ExitingDurationSeconds;
+      if (float.IsNaN(duration) || float.IsInfinity(duration) || duration <= 0.0001f)
+      {
+        isComplete = true;
+        return 1f;
+      }
+
+      var elapsedTicks = Math.Max(0L, currentTicks - car.ExitingStartTicks);
+      var elapsedSeconds = (float)(elapsedTicks / (double)TimeSpan.TicksPerSecond);
+      if (elapsedSeconds >= duration)
+      {
+        isComplete = true;
+        return 1f;
+      }
+
+      isComplete = false;
+      return Mathf.Clamp01(elapsedSeconds / duration);
+    }
+
+    /// <summary>
+    /// Returns remaining seconds in the current ExitingDock sequence, or 0 if not exiting dock or complete.
+    /// </summary>
+    public static float ComputeExitingRemainingSeconds(RailCarState? car, long currentTicks)
+    {
+      if (car == null || car.Status != RailCarStatus.ExitingDock) return 0f;
+      var duration = car.ExitingDurationSeconds;
+      if (float.IsNaN(duration) || float.IsInfinity(duration) || duration <= 0.0001f) return 0f;
+
+      var elapsedTicks = Math.Max(0L, currentTicks - car.ExitingStartTicks);
+      var elapsedSeconds = (float)(elapsedTicks / (double)TimeSpan.TicksPerSecond);
+      return Mathf.Max(0f, duration - elapsedSeconds);
+    }
+
+    /// <summary>
+    /// Computes a gentle, smoothstep-safe duration (seconds) for gliding out of a station dock
+    /// to the departure clearance point without rotating in place.
+    /// </summary>
+    public static float ComputeExitingDurationSeconds(
+      Vector3 startPosition,
+      Vector3 targetPosition,
+      float exitingLinearSpeed)
+    {
+      var posDelta = RailSplineEvaluator.IsFinite(startPosition) && RailSplineEvaluator.IsFinite(targetPosition)
+        ? Vector3.Distance(startPosition, targetPosition)
+        : 0f;
+      if (posDelta <= 0.05f)
+      {
+        return 0f;
+      }
+
+      var safeLinear = float.IsNaN(exitingLinearSpeed) || float.IsInfinity(exitingLinearSpeed) || exitingLinearSpeed <= 0.01f
+        ? RailCarMovementDriverCore.DefaultDockingLinearSpeed
+        : exitingLinearSpeed;
+
+      const float smoothstepPeakFactor = 1.5f;
+      return Mathf.Max(0.5f, (posDelta * smoothstepPeakFactor) / safeLinear);
     }
 
     /// <summary>
@@ -234,8 +348,19 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     /// </summary>
     public static float ComputeRemainingLegSeconds(RailCarState? car, long currentTicks)
     {
-      if (car == null || car.Status != RailCarStatus.Moving) return 0f;
-      if (car.Speed <= 0f) return 0f;
+      if (car == null || car.Speed <= 0f) return 0f;
+
+      if (car.Status == RailCarStatus.ExitingDock)
+      {
+        var exitingRemaining = ComputeExitingRemainingSeconds(car, currentTicks);
+        var targetProg = float.IsNaN(car.ExitingTargetProgressDistance) || float.IsInfinity(car.ExitingTargetProgressDistance)
+          ? 0f
+          : Mathf.Clamp(car.ExitingTargetProgressDistance, 0f, Mathf.Max(0f, car.LineLength));
+        var movingRemainingDist = Mathf.Max(0f, Mathf.Max(0f, car.LineLength) - targetProg);
+        return exitingRemaining + movingRemainingDist / car.Speed;
+      }
+
+      if (car.Status != RailCarStatus.Moving) return 0f;
 
       var progress = ComputeProgressDistance(car, currentTicks, out var hasArrived);
       if (hasArrived) return 0f;
@@ -254,7 +379,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       long currentTicks,
       float dwellSeconds = 0f)
     {
-      if (car == null || car.Status != RailCarStatus.Moving) return 0f;
+      if (car == null || (car.Status != RailCarStatus.Moving && car.Status != RailCarStatus.ExitingDock)) return 0f;
 
       var remaining = ComputeRemainingLegSeconds(car, currentTicks);
       if (graph == null || car.ItineraryStationIds == null || car.Speed <= 0f)
@@ -297,7 +422,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var effectiveSpeed = speed > 0f ? speed : (car.Speed > 0f ? car.Speed : 12f);
       var clampedDwell = Mathf.Max(0f, dwellSeconds);
 
-      if (car.Status == RailCarStatus.Moving)
+      if (car.Status == RailCarStatus.Moving || car.Status == RailCarStatus.ExitingDock)
       {
         var remainingToDest = ComputeRemainingTripSeconds(car, graph, currentTicks, clampedDwell);
         var destId = GetDestinationStationId(car);
@@ -318,7 +443,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return remainingToDest;
       }
 
-      if (car.Status == RailCarStatus.Docking)
+      if (car.Status == RailCarStatus.EnteringDock)
       {
         if (string.Equals(car.CurrentStationId, targetStationId, StringComparison.Ordinal))
         {

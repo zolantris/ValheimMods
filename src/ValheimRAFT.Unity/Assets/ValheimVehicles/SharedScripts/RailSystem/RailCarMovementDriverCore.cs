@@ -80,9 +80,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
-      // Docking at a station: smoothly ease-in-out position, yaw, and pitch from the
+      // EnteringDock at a station: smoothly ease-in-out position, yaw, and pitch from the
       // arrival pose into the exact station dock pose so colliders never smash riders.
-      if (car.Status == RailCarStatus.Docking)
+      if (car.Status == RailCarStatus.EnteringDock)
       {
         if (!graph.TryGetStation(car.CurrentStationId, out var dockingStation) || dockingStation == null)
         {
@@ -177,6 +177,78 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         car.Direction,
         graph.SplineSubdivisions,
         pylonClearanceHeight);
+
+      // ExitingDock: glide smoothly out from the exact station/mid-dock pose to the
+      // departure clearance point on the spline while holding yaw steady (zero spin in place).
+      if (car.Status == RailCarStatus.ExitingDock)
+      {
+        var t = RailMotionTimeline.ComputeExitingNormalizedProgress(car, currentTicks, out var isExitComplete);
+        if (!isExitComplete)
+        {
+          var s = t * t * (3f - 2f * t);
+          var targetProg = float.IsNaN(car.ExitingTargetProgressDistance) || float.IsInfinity(car.ExitingTargetProgressDistance)
+            ? 0f
+            : Mathf.Clamp(car.ExitingTargetProgressDistance, 0f, _spline.TotalLength);
+          var currentExitProgress = targetProg * s;
+
+          var exitSubjectSnapshot = new RailCarPassingSnapshot
+          {
+            CarId = car.CarId,
+            LineId = car.ActiveLineId,
+            Direction = car.Direction,
+            ProgressDistance = currentExitProgress,
+            LineLength = _spline.TotalLength,
+            CarBoundsHeight = car.CarBoundsHeight,
+            IsActiveOnLine = true
+          };
+          var exitVerticalOffset = RailPassingResolver.ComputeVerticalOffset(
+            in exitSubjectSnapshot,
+            allActiveCars,
+            encounterDistance,
+            clearancePadding);
+
+          var exitFallbackYaw = _hasInitializedYaw ? _currentYawDegrees : stationA.GetEffectiveDockYawDegrees();
+          var exitTargetSplinePose = _spline.EvaluateAtDistance(targetProg, 0f, exitFallbackYaw);
+          var exitStartYaw = float.IsNaN(car.ExitingStartYawDegrees) || float.IsInfinity(car.ExitingStartYawDegrees)
+            ? exitTargetSplinePose.YawDegrees
+            : VehicleStationData.NormalizeYawDegrees(car.ExitingStartYawDegrees);
+          var exitStartPitch = float.IsNaN(car.ExitingStartPitchDegrees) || float.IsInfinity(car.ExitingStartPitchDegrees)
+            ? 0f
+            : car.ExitingStartPitchDegrees;
+          var exitTargetPitch = IsReverseOriented(car.TravelYawOffsetDegrees)
+            ? -exitTargetSplinePose.PitchDegrees
+            : exitTargetSplinePose.PitchDegrees;
+
+          var exitTargetPos = exitTargetSplinePose.Position;
+          exitTargetPos.y = ApplyHeightConstraints(exitTargetPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight)
+            + exitVerticalOffset
+            + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
+          var exitTargetRot = RailSplineEvaluator.CreateYawPitchQuaternion(exitStartYaw, exitTargetPitch);
+          exitTargetPos = ApplyHullReferenceOffset(exitTargetPos, exitTargetRot, car);
+
+          var exitStartPos = RailSplineEvaluator.IsFinite(car.ExitingStartPosition)
+            ? car.ExitingStartPosition
+            : exitTargetPos;
+
+          _currentYawDegrees = exitStartYaw;
+          _currentPitchDegrees = Mathf.Lerp(exitStartPitch, exitTargetPitch, s);
+          _hasInitializedYaw = true;
+
+          var exitingRot = RailSplineEvaluator.CreateYawPitchQuaternion(_currentYawDegrees, _currentPitchDegrees);
+          var exitingPos = Vector3.Lerp(exitStartPos, exitTargetPos, s);
+          output = new RailDriverStepOutput
+          {
+            HasValidPose = true,
+            Position = exitingPos,
+            Rotation = exitingRot,
+            YawDegrees = _currentYawDegrees,
+            ProgressDistance = currentExitProgress,
+            VerticalOffset = exitVerticalOffset,
+            HasArrivedAtLegEnd = false
+          };
+          return true;
+        }
+      }
 
       var progressDistance = RailMotionTimeline.ComputeProgressDistance(car, currentTicks, out var hasArrived);
 
@@ -292,7 +364,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       if (car != null &&
           allCars != null &&
-          (car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.Docking) &&
+          (car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.EnteringDock) &&
           !string.IsNullOrEmpty(car.CurrentStationId))
       {
         var dockStackOffset = RailPassingResolver.ComputeDockStackVerticalOffset(
@@ -304,7 +376,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         if (dockStackOffset > 0f)
         {
           var stackFactor = 1f;
-          if (car.Status == RailCarStatus.Docking)
+          if (car.Status == RailCarStatus.EnteringDock)
           {
             var t = RailMotionTimeline.ComputeDockingNormalizedProgress(car, currentTicks, out _);
             stackFactor = t * t * (3f - 2f * t);

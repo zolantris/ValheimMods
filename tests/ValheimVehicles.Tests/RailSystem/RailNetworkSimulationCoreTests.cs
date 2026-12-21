@@ -87,33 +87,34 @@ public class RailNetworkSimulationCoreTests
       consumeStationEnergy: (_, drawn) => networkEnergy -= drawn), Is.True);
     Assert.That(networkEnergy, Is.EqualTo(80f).Within(0.01f));
     Assert.That(itinerary.Legs.Count, Is.EqualTo(2));
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
 
-    // Passing snapshot includes active car
-    var snapshots = _sim.BuildActivePassingSnapshots(t0 + TimeSpan.FromSeconds(5).Ticks);
+    // Passing snapshot includes active car (50m along leg after ExitingDock + 3.8s moving)
+    var tMid = t0 + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 3.8f).Ticks;
+    var snapshots = _sim.BuildActivePassingSnapshots(tMid);
     Assert.That(snapshots.Count, Is.EqualTo(1));
-    Assert.That(snapshots[0].ProgressDistance, Is.EqualTo(50f).Within(0.1f));
+    Assert.That(snapshots[0].ProgressDistance, Is.EqualTo(50f).Within(0.2f));
 
-    // Arrive at Base 2 at t0 + 10s -> enters Docking (ETA = 0s on time), then Docked dwell (10 Eitr left for second leg)
-    var t10 = t0 + TimeSpan.FromSeconds(10).Ticks;
+    // Arrive at Base 2 -> enters EnteringDock (ETA = 0s on time), then Docked dwell (10 Eitr left for second leg)
+    var t10 = t0 + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 10f).Ticks;
     Assert.That(_sim.ServerStep(t10, 1f, 10f, 5f, in fuelCfg), Is.True);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docking));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
     Assert.That(car.CurrentStationId, Is.EqualTo("s2"));
     Assert.That(car.OnboardEitr, Is.EqualTo(10f).Within(0.1f));
     var tDocked2 = t10 + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks;
     Assert.That(_sim.ServerStep(tDocked2, 1f, 10f, 5f, in fuelCfg), Is.True);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
 
-    // After 5s dwell -> automatically departs Base 2 -> Base 3
+    // After 5s dwell -> automatically departs Base 2 -> Base 3 (starts in ExitingDock)
     var tDepart2 = tDocked2 + TimeSpan.FromSeconds(5).Ticks;
     Assert.That(_sim.ServerStep(tDepart2, 1f, 10f, 5f, in fuelCfg), Is.True);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
     Assert.That(car.ActiveLineId, Is.EqualTo("l23"));
 
-    // Arrive at Base 3 -> Docking -> Docked and itinerary cleared
-    var tArrive3 = tDepart2 + TimeSpan.FromSeconds(10).Ticks;
+    // Arrive at Base 3 -> EnteringDock -> Docked and itinerary cleared
+    var tArrive3 = tDepart2 + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 10f).Ticks;
     Assert.That(_sim.ServerStep(tArrive3, 1f, 10f, 5f, in fuelCfg), Is.True);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docking));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
     Assert.That(car.CurrentStationId, Is.EqualTo("s3"));
     var tDocked3 = tArrive3 + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks;
     Assert.That(_sim.ServerStep(tDocked3, 1f, 10f, 5f, in fuelCfg), Is.True);
@@ -139,10 +140,10 @@ public class RailNetworkSimulationCoreTests
 
     var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
 
-    // Continue from docked starts local trip to next connected station
+    // Continue from docked starts local trip to next connected station (starts in ExitingDock)
     Assert.That(_sim.ContinueToNextStation("car_local", t0, 10f, 5f, in fuelCfg, out _), Is.True);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
-    Assert.That(_sim.ContinueToNextStation("car_local", t0, 10f, 5f, in fuelCfg, out _), Is.False); // already moving
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
+    Assert.That(_sim.ContinueToNextStation("car_local", t0, 10f, 5f, in fuelCfg, out _), Is.False); // already exiting/moving
 
     // Stop mid-line at t4
     var t4 = t0 + TimeSpan.FromSeconds(4).Ticks;

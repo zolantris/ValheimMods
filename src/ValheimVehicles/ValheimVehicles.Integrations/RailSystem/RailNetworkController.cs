@@ -1354,6 +1354,9 @@ public class RailNetworkController : MonoBehaviour
     car.StopProgressDistance = 0f;
     car.DockingStartTicks = 0L;
     car.DockingDurationSeconds = 0f;
+    car.ExitingStartTicks = 0L;
+    car.ExitingDurationSeconds = 0f;
+    car.ExitingTargetProgressDistance = 0f;
     car.HasDepartureYaw = false;
     car.TravelYawOffsetDegrees = 0f;
     car.ItineraryStationIds.Clear();

@@ -478,7 +478,9 @@ public class RailCarMovementDriver : MonoBehaviour
     }
 
     var targetPos = output.Position;
-    if (car.Status == RailCarStatus.Moving || car.Status == RailCarStatus.Docking)
+    if (car.Status == RailCarStatus.Moving ||
+        car.Status == RailCarStatus.EnteringDock ||
+        car.Status == RailCarStatus.ExitingDock)
     {
       UpdateOnboardPlayerObstaclePassThrough(car, targetPos, output.Rotation);
     }
@@ -489,7 +491,9 @@ public class RailCarMovementDriver : MonoBehaviour
 
     var approachSpeed = RailConfig.DockingApproachSpeed?.Value ?? 6f;
     var dockingYawSpeed = RailConfig.DockingYawTurnSpeed?.Value ?? RailCarMovementDriverCore.DefaultDockingYawTurnSpeed;
-    var isStationAligning = car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.Docking;
+    var isStationAligning = car.Status == RailCarStatus.Docked ||
+                            car.Status == RailCarStatus.EnteringDock ||
+                            car.Status == RailCarStatus.ExitingDock;
     var maxKinematicSpeed = isStationAligning
       ? approachSpeed
       : Mathf.Max(car.Speed * 1.5f, approachSpeed);

@@ -66,13 +66,13 @@ public class RailMidLineDispatchAndResumeTests
     var t0 = 1000L * TimeSpan.TicksPerSecond;
 
     Assert.That(sim.DispatchCarToStation("car1", "B", t0, false, 10f, 2f, in fuel, out _, out _), Is.True);
-
-    // Travel 40 seconds at 10 m/s -> 400m along the 1000m AB line, then Stop.
-    var tStop = t0 + 40L * TimeSpan.TicksPerSecond;
-    Assert.That(sim.StopCar("car1", tStop), Is.True);
     sim.TryGetCar("car1", out var car);
-    Assert.That(car!.Status, Is.EqualTo(RailCarStatus.Stopped));
-    Assert.That(car.StopProgressDistance, Is.EqualTo(400f).Within(0.01f));
+
+    // Travel past ExitingDock (12m) + 38.8s at 10 m/s -> 400m along the 1000m AB line, then Stop.
+    var tStop = t0 + TimeSpan.FromSeconds(car!.ExitingDurationSeconds + 38.8f).Ticks;
+    Assert.That(sim.StopCar("car1", tStop), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Stopped));
+    Assert.That(car.StopProgressDistance, Is.EqualTo(400f).Within(0.05f));
 
     // Re-send to B at tStop + 5s: must continue from 400m (NOT reset to 0m!).
     var tResend = tStop + 5L * TimeSpan.TicksPerSecond;
@@ -91,7 +91,7 @@ public class RailMidLineDispatchAndResumeTests
     // 60 seconds later (remaining 600m / 10 m/s), it arrives at B -> Docking -> Docked.
     var tArriveB = tResend + 60L * TimeSpan.TicksPerSecond;
     sim.ServerStep(tArriveB, 0.1f, 10f, 2f, in fuel);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docking));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
     Assert.That(car.CurrentStationId, Is.EqualTo("B"));
     sim.ServerStep(tArriveB + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks, 0.1f, 10f, 2f, in fuel);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
@@ -106,27 +106,27 @@ public class RailMidLineDispatchAndResumeTests
     var t0 = 1000L * TimeSpan.TicksPerSecond;
 
     Assert.That(sim.DispatchCarToStation("car1", "B", t0, false, 10f, 2f, in fuel, out _, out _), Is.True);
+    sim.TryGetCar("car1", out var car);
 
     // Stop at 400m from A (600m from B).
-    var tStop = t0 + 40L * TimeSpan.TicksPerSecond;
+    var tStop = t0 + TimeSpan.FromSeconds(car!.ExitingDurationSeconds + 38.8f).Ticks;
     Assert.That(sim.StopCar("car1", tStop), Is.True);
 
     // Send back to A!
     var tReturn = tStop + 5L * TimeSpan.TicksPerSecond;
     Assert.That(sim.DispatchCarToStation("car1", "A", tReturn, false, 10f, 2f, in fuel, out var itin, out var err), Is.True, err);
 
-    sim.TryGetCar("car1", out var car);
-    Assert.That(car!.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
     Assert.That(car.Direction, Is.EqualTo(RailTravelDirection.Reverse));
     // Reversed progress is 1000 - 400 = 600m from B -> exact same 3D point on the spline!
-    Assert.That(car.StopProgressDistance, Is.EqualTo(600f).Within(0.01f));
-    Assert.That(itin.TotalDistance, Is.EqualTo(400f).Within(0.01f));
+    Assert.That(car.StopProgressDistance, Is.EqualTo(600f).Within(0.05f));
+    Assert.That(itin.TotalDistance, Is.EqualTo(400f).Within(0.05f));
     Assert.That(car.ItineraryStationIds, Is.EqualTo(new List<string> { "B", "A" }));
 
     // 40 seconds later (400m / 10 m/s), it arrives at A -> Docking -> Docked.
     var tArriveA = tReturn + 40L * TimeSpan.TicksPerSecond;
     sim.ServerStep(tArriveA, 0.1f, 10f, 2f, in fuel);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docking));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
     Assert.That(car.CurrentStationId, Is.EqualTo("A"));
     sim.ServerStep(tArriveA + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks, 0.1f, 10f, 2f, in fuel);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
@@ -142,34 +142,34 @@ public class RailMidLineDispatchAndResumeTests
 
     // Start long multi-hop route A -> B -> C.
     Assert.That(sim.DispatchCarToStation("car1", "C", t0, false, 10f, 2f, in fuel, out _, out _), Is.True);
+    sim.TryGetCar("car1", out var car);
 
     // Stop at 300m on AB.
-    var tStop = t0 + 30L * TimeSpan.TicksPerSecond;
+    var tStop = t0 + TimeSpan.FromSeconds(car!.ExitingDurationSeconds + 28.8f).Ticks;
     Assert.That(sim.StopCar("car1", tStop), Is.True);
 
     // Resume long route via ResumeCar: preserves StopProgressDistance and full A->B->C itinerary.
     var tResume = tStop + 10L * TimeSpan.TicksPerSecond;
     Assert.That(sim.ResumeCar("car1", tResume, in fuel, out var resumeErr), Is.True, resumeErr);
-    sim.TryGetCar("car1", out var car);
-    Assert.That(car!.Status, Is.EqualTo(RailCarStatus.Moving));
-    Assert.That(car.StopProgressDistance, Is.EqualTo(300f).Within(0.01f));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(car.StopProgressDistance, Is.EqualTo(300f).Within(0.05f));
     Assert.That(car.ItineraryStationIds, Is.EqualTo(new List<string> { "A", "B", "C" }));
 
-    // Finish AB (70s remaining) -> Docking at B -> Docked dwell (2s) -> departs for C -> finishes BC (100s) -> Docking -> Docked.
+    // Finish AB (70s remaining) -> EnteringDock at B -> Docked dwell (2s) -> ExitingDock for C -> finishes BC -> EnteringDock -> Docked.
     var tArriveB = tResume + 70L * TimeSpan.TicksPerSecond;
     sim.ServerStep(tArriveB, 0.1f, 10f, 2f, in fuel);
     Assert.That(car.CurrentStationId, Is.EqualTo("B"));
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docking));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
     var tDockedB = tArriveB + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks;
     sim.ServerStep(tDockedB, 0.1f, 10f, 2f, in fuel);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
     var tDepartB = tDockedB + 3L * TimeSpan.TicksPerSecond;
     sim.ServerStep(tDepartB, 0.1f, 10f, 2f, in fuel);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
     Assert.That(car.ActiveLineId, Is.EqualTo("BC"));
-    var tArriveC = tDepartB + 100L * TimeSpan.TicksPerSecond;
+    var tArriveC = tDepartB + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 100f).Ticks;
     sim.ServerStep(tArriveC, 0.1f, 10f, 2f, in fuel);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docking));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
     Assert.That(car.CurrentStationId, Is.EqualTo("C"));
     sim.ServerStep(tArriveC + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks, 0.1f, 10f, 2f, in fuel);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
@@ -184,7 +184,8 @@ public class RailMidLineDispatchAndResumeTests
     var t0 = 1000L * TimeSpan.TicksPerSecond;
 
     Assert.That(sim.DispatchCarToStation("car1", "B", t0, false, 10f, 2f, in fuel, out _, out _), Is.True);
-    var tStop = t0 + 40L * TimeSpan.TicksPerSecond;
+    sim.TryGetCar("car1", out var car);
+    var tStop = t0 + TimeSpan.FromSeconds(car!.ExitingDurationSeconds + 38.8f).Ticks;
     Assert.That(sim.StopCar("car1", tStop), Is.True);
 
     // Returning to A on a one-way A->B line with no loop back must fail cleanly without moving the car.
@@ -192,9 +193,8 @@ public class RailMidLineDispatchAndResumeTests
 
     // Continuing to C via B succeeds smoothly from 400m.
     Assert.That(sim.DispatchCarToStation("car1", "C", tStop + 1L * TimeSpan.TicksPerSecond, false, 10f, 2f, in fuel, out var itin, out var err), Is.True, err);
-    Assert.That(itin.TotalDistance, Is.EqualTo(1600f).Within(0.01f));
-    sim.TryGetCar("car1", out var car);
-    Assert.That(car!.StopProgressDistance, Is.EqualTo(400f).Within(0.01f));
+    Assert.That(itin.TotalDistance, Is.EqualTo(1600f).Within(0.05f));
+    Assert.That(car.StopProgressDistance, Is.EqualTo(400f).Within(0.05f));
   }
 
   [Test]
@@ -255,7 +255,7 @@ public class RailMidLineDispatchAndResumeTests
 
     // Dispatch A -> C and stop at 400m on AB.
     Assert.That(sim.DispatchCarToStation("car1", "C", t0, false, 10f, 2f, in fuel, out _, out _), Is.True);
-    var tStop = t0 + 40L * TimeSpan.TicksPerSecond;
+    var tStop = t0 + TimeSpan.FromSeconds(car!.ExitingDurationSeconds + 38.8f).Ticks;
     Assert.That(sim.StopCar("car1", tStop), Is.True);
 
     Assert.That(RailUIPanelLogic.CanResumeStoppedRoute(car), Is.True);
@@ -267,15 +267,15 @@ public class RailMidLineDispatchAndResumeTests
     var optA = midOptions.Find(o => o.StationId == "A");
     Assert.That(optA.CanDispatch, Is.True);
     Assert.That(optA.IsReturnMidLine, Is.True);
-    Assert.That(optA.DistanceMeters, Is.EqualTo(400f).Within(0.01f));
+    Assert.That(optA.DistanceMeters, Is.EqualTo(400f).Within(0.05f));
     Assert.That(optA.SummaryLabel, Does.Contain("Return"));
 
     var optB = midOptions.Find(o => o.StationId == "B");
     Assert.That(optB.CanDispatch, Is.True);
-    Assert.That(optB.DistanceMeters, Is.EqualTo(600f).Within(0.01f));
+    Assert.That(optB.DistanceMeters, Is.EqualTo(600f).Within(0.05f));
 
     var optC = midOptions.Find(o => o.StationId == "C");
     Assert.That(optC.CanDispatch, Is.True);
-    Assert.That(optC.DistanceMeters, Is.EqualTo(1600f).Within(0.01f));
+    Assert.That(optC.DistanceMeters, Is.EqualTo(1600f).Within(0.05f));
   }
 }

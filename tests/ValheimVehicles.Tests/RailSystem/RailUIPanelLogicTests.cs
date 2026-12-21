@@ -968,9 +968,9 @@ public class RailUIPanelLogicTests
     Assert.That(dockedOptions.Select(o => o.StationId), Is.EquivalentTo(new[] { "B", "C" }));
     Assert.That(dockedOptions.All(o => o.CanDispatch && !o.IsReturnMidLine), Is.True);
 
-    // Dispatch A -> C and stop mid-line on L_AB at 40m (4s at 10 m/s)
+    // Dispatch A -> C and stop mid-line on L_AB at 40m (after ExitingDock clearance + 2.8s at 10 m/s)
     Assert.That(sim.DispatchCarToStation("car1", "C", t0, false, 10f, 2f, in fuel, out _, out var dispatchErr), Is.True, dispatchErr);
-    var tStop = t0 + 4L * TimeSpan.TicksPerSecond;
+    var tStop = t0 + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 2.8f).Ticks;
     Assert.That(sim.StopCar("car1", tStop), Is.True);
 
     var stoppedOptions = RailUIPanelLogic.BuildStationSendDestinationOptions(sim, car, tStop, 10f, 2f);

@@ -105,7 +105,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       foreach (var other in allCars)
       {
-        if (other == null || (other.Status != RailCarStatus.Docked && other.Status != RailCarStatus.Docking)) continue;
+        if (other == null || (other.Status != RailCarStatus.Docked && other.Status != RailCarStatus.EnteringDock)) continue;
         if (!string.Equals(other.CurrentStationId, stationId, StringComparison.Ordinal)) continue;
         if (string.Equals(other.CarId, subjectCarId, StringComparison.Ordinal)) continue;
 

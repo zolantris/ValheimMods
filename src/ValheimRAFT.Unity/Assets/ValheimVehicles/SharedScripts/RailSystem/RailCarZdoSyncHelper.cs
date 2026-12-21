@@ -46,6 +46,17 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public List<string> ItineraryStationIds = new();
     public int CurrentLegIndex;
     public string CurrentStationId = string.Empty;
+
+    // Relative-time lerp state so EnteringDock and ExitingDock resume seamlessly after save/restart.
+    public float PhaseElapsedSeconds;
+    public float PhaseDurationSeconds;
+    public float ExitingTargetProgressDistance;
+    public Vector3 PhaseStartPosition;
+    public float PhaseStartYawDegrees;
+    public float PhaseStartPitchDegrees;
+    public bool HasDepartureYaw;
+    public float DepartureYawDegrees;
+    public float TravelYawOffsetDegrees;
   }
 
   /// <summary>
@@ -147,7 +158,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
         if (string.IsNullOrEmpty(existing.CurrentStationId) &&
             existing.Status != RailCarStatus.Moving &&
-            existing.Status != RailCarStatus.Docking)
+            existing.Status != RailCarStatus.EnteringDock &&
+            existing.Status != RailCarStatus.ExitingDock)
         {
           var resolvedStation = ResolveStationIdForUnloadedCar(
             simulation.Graph,
@@ -262,7 +274,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       foreach (var car in simulation.Cars.Values)
       {
         if (car == null || !string.IsNullOrEmpty(car.CurrentStationId) ||
-            car.Status == RailCarStatus.Moving || car.Status == RailCarStatus.Docking)
+            car.Status == RailCarStatus.Moving ||
+            car.Status == RailCarStatus.EnteringDock ||
+            car.Status == RailCarStatus.ExitingDock)
         {
           continue;
         }
@@ -325,6 +339,39 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         }
       }
 
+      var phaseElapsed = 0f;
+      var phaseDuration = 0f;
+      var exitingTargetProg = 0f;
+      var phaseStartPos = Vector3.zero;
+      var phaseStartYaw = 0f;
+      var phaseStartPitch = 0f;
+
+      if (car.Status == RailCarStatus.EnteringDock)
+      {
+        phaseDuration = float.IsNaN(car.DockingDurationSeconds) || float.IsInfinity(car.DockingDurationSeconds)
+          ? 0f
+          : Mathf.Max(0f, car.DockingDurationSeconds);
+        var elapsedTicks = Math.Max(0L, currentTicks - car.DockingStartTicks);
+        phaseElapsed = Mathf.Clamp((float)(elapsedTicks / (double)TimeSpan.TicksPerSecond), 0f, phaseDuration);
+        phaseStartPos = RailSplineEvaluator.IsFinite(car.DockingStartPosition) ? car.DockingStartPosition : Vector3.zero;
+        phaseStartYaw = float.IsNaN(car.DockingStartYawDegrees) || float.IsInfinity(car.DockingStartYawDegrees) ? 0f : car.DockingStartYawDegrees;
+        phaseStartPitch = float.IsNaN(car.DockingStartPitchDegrees) || float.IsInfinity(car.DockingStartPitchDegrees) ? 0f : car.DockingStartPitchDegrees;
+      }
+      else if (car.Status == RailCarStatus.ExitingDock)
+      {
+        phaseDuration = float.IsNaN(car.ExitingDurationSeconds) || float.IsInfinity(car.ExitingDurationSeconds)
+          ? 0f
+          : Mathf.Max(0f, car.ExitingDurationSeconds);
+        var elapsedTicks = Math.Max(0L, currentTicks - car.ExitingStartTicks);
+        phaseElapsed = Mathf.Clamp((float)(elapsedTicks / (double)TimeSpan.TicksPerSecond), 0f, phaseDuration);
+        exitingTargetProg = float.IsNaN(car.ExitingTargetProgressDistance) || float.IsInfinity(car.ExitingTargetProgressDistance)
+          ? 0f
+          : Mathf.Clamp(car.ExitingTargetProgressDistance, 0f, lineLength);
+        phaseStartPos = RailSplineEvaluator.IsFinite(car.ExitingStartPosition) ? car.ExitingStartPosition : Vector3.zero;
+        phaseStartYaw = float.IsNaN(car.ExitingStartYawDegrees) || float.IsInfinity(car.ExitingStartYawDegrees) ? 0f : car.ExitingStartYawDegrees;
+        phaseStartPitch = float.IsNaN(car.ExitingStartPitchDegrees) || float.IsInfinity(car.ExitingStartPitchDegrees) ? 0f : car.ExitingStartPitchDegrees;
+      }
+
       return new RailCarTripPersistenceData
       {
         Status = car.Status,
@@ -338,7 +385,16 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         IsAutoDispatch = car.IsAutoDispatch,
         ItineraryStationIds = itinerary,
         CurrentLegIndex = Math.Max(0, car.CurrentLegIndex),
-        CurrentStationId = car.CurrentStationId ?? string.Empty
+        CurrentStationId = car.CurrentStationId ?? string.Empty,
+        PhaseElapsedSeconds = phaseElapsed,
+        PhaseDurationSeconds = phaseDuration,
+        ExitingTargetProgressDistance = exitingTargetProg,
+        PhaseStartPosition = phaseStartPos,
+        PhaseStartYawDegrees = phaseStartYaw,
+        PhaseStartPitchDegrees = phaseStartPitch,
+        HasDepartureYaw = car.HasDepartureYaw,
+        DepartureYawDegrees = float.IsNaN(car.DepartureYawDegrees) || float.IsInfinity(car.DepartureYawDegrees) ? 0f : car.DepartureYawDegrees,
+        TravelYawOffsetDegrees = float.IsNaN(car.TravelYawOffsetDegrees) || float.IsInfinity(car.TravelYawOffsetDegrees) ? 0f : car.TravelYawOffsetDegrees
       };
     }
 
@@ -408,7 +464,45 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         car.ConsumedDistance = clampedConsumed;
         car.DepartureTicks = currentTicks;
         car.IsAutoDispatch = trip.IsAutoDispatch;
-        car.Status = trip.Status == RailCarStatus.Docked ? RailCarStatus.Moving : trip.Status;
+        car.HasDepartureYaw = trip.HasDepartureYaw;
+        car.DepartureYawDegrees = float.IsNaN(trip.DepartureYawDegrees) || float.IsInfinity(trip.DepartureYawDegrees)
+          ? 0f
+          : trip.DepartureYawDegrees;
+        car.TravelYawOffsetDegrees = float.IsNaN(trip.TravelYawOffsetDegrees) || float.IsInfinity(trip.TravelYawOffsetDegrees)
+          ? 0f
+          : trip.TravelYawOffsetDegrees;
+
+        var safeExitDuration = float.IsNaN(trip.PhaseDurationSeconds) || float.IsInfinity(trip.PhaseDurationSeconds)
+          ? 0f
+          : Mathf.Max(0f, trip.PhaseDurationSeconds);
+        var safeExitElapsed = float.IsNaN(trip.PhaseElapsedSeconds) || float.IsInfinity(trip.PhaseElapsedSeconds)
+          ? 0f
+          : Mathf.Clamp(trip.PhaseElapsedSeconds, 0f, safeExitDuration);
+        var safeExitTargetProg = float.IsNaN(trip.ExitingTargetProgressDistance) || float.IsInfinity(trip.ExitingTargetProgressDistance)
+          ? 0f
+          : Mathf.Clamp(trip.ExitingTargetProgressDistance, 0f, lineLength);
+
+        if (trip.Status == RailCarStatus.ExitingDock && safeExitDuration > 0.0001f && safeExitElapsed < safeExitDuration)
+        {
+          car.Status = RailCarStatus.ExitingDock;
+          car.ExitingDurationSeconds = safeExitDuration;
+          car.ExitingStartTicks = currentTicks - TimeSpan.FromSeconds(safeExitElapsed).Ticks;
+          car.ExitingTargetProgressDistance = safeExitTargetProg;
+          car.ExitingStartPosition = RailSplineEvaluator.IsFinite(trip.PhaseStartPosition) ? trip.PhaseStartPosition : Vector3.zero;
+          car.ExitingStartYawDegrees = float.IsNaN(trip.PhaseStartYawDegrees) || float.IsInfinity(trip.PhaseStartYawDegrees) ? 0f : trip.PhaseStartYawDegrees;
+          car.ExitingStartPitchDegrees = float.IsNaN(trip.PhaseStartPitchDegrees) || float.IsInfinity(trip.PhaseStartPitchDegrees) ? 0f : trip.PhaseStartPitchDegrees;
+        }
+        else
+        {
+          car.ExitingStartTicks = 0L;
+          car.ExitingDurationSeconds = 0f;
+          car.ExitingTargetProgressDistance = 0f;
+          car.Status = trip.Status == RailCarStatus.Docked ||
+                       trip.Status == RailCarStatus.ExitingDock ||
+                       trip.Status == RailCarStatus.EnteringDock
+            ? RailCarStatus.Moving
+            : trip.Status;
+        }
 
         car.ItineraryStationIds.Clear();
         if (trip.ItineraryStationIds != null)
@@ -456,7 +550,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return true;
       }
 
-      if ((trip.Status == RailCarStatus.Docked || trip.Status == RailCarStatus.Docking) &&
+      if ((trip.Status == RailCarStatus.Docked || trip.Status == RailCarStatus.EnteringDock) &&
           !string.IsNullOrEmpty(trip.CurrentStationId) &&
           simulation.Graph.TryGetStation(trip.CurrentStationId, out _))
       {
@@ -466,9 +560,31 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           return false;
         }
 
-        car.Status = RailCarStatus.Docked;
-        car.DockingStartTicks = 0L;
-        car.DockingDurationSeconds = 0f;
+        var safeDockDuration = float.IsNaN(trip.PhaseDurationSeconds) || float.IsInfinity(trip.PhaseDurationSeconds)
+          ? 0f
+          : Mathf.Max(0f, trip.PhaseDurationSeconds);
+        var safeDockElapsed = float.IsNaN(trip.PhaseElapsedSeconds) || float.IsInfinity(trip.PhaseElapsedSeconds)
+          ? 0f
+          : Mathf.Clamp(trip.PhaseElapsedSeconds, 0f, safeDockDuration);
+
+        car.ExitingStartTicks = 0L;
+        car.ExitingDurationSeconds = 0f;
+        car.ExitingTargetProgressDistance = 0f;
+        if (trip.Status == RailCarStatus.EnteringDock && safeDockDuration > 0.0001f && safeDockElapsed < safeDockDuration)
+        {
+          car.Status = RailCarStatus.EnteringDock;
+          car.DockingDurationSeconds = safeDockDuration;
+          car.DockingStartTicks = currentTicks - TimeSpan.FromSeconds(safeDockElapsed).Ticks;
+          car.DockingStartPosition = RailSplineEvaluator.IsFinite(trip.PhaseStartPosition) ? trip.PhaseStartPosition : Vector3.zero;
+          car.DockingStartYawDegrees = float.IsNaN(trip.PhaseStartYawDegrees) || float.IsInfinity(trip.PhaseStartYawDegrees) ? 0f : trip.PhaseStartYawDegrees;
+          car.DockingStartPitchDegrees = float.IsNaN(trip.PhaseStartPitchDegrees) || float.IsInfinity(trip.PhaseStartPitchDegrees) ? 0f : trip.PhaseStartPitchDegrees;
+        }
+        else
+        {
+          car.Status = RailCarStatus.Docked;
+          car.DockingStartTicks = 0L;
+          car.DockingDurationSeconds = 0f;
+        }
         car.CurrentStationId = trip.CurrentStationId;
         car.ItineraryStationIds.Clear();
         if (hasRemainingItinerary)

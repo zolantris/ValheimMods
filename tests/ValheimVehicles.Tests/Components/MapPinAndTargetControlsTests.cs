@@ -179,11 +179,12 @@ public class MapPinAndTargetControlsTests
     var staleZdoPos = Vector3.zero;
     var cache = new Dictionary<string, RailCarMovementDriverCore>(StringComparer.Ordinal);
 
-    // After 2s and 5s, interpolated pin position smoothly advances along the route even though staleZdoPos stays at (0,0,0)
+    // After ExitingDock completes, interpolated pin position smoothly advances along the route even though staleZdoPos stays at (0,0,0)
+    var tMoving = t0 + TimeSpan.FromSeconds(car.ExitingDurationSeconds).Ticks;
     var posAt2s = MapPinSyncCore.ResolveRailVehiclePinPosition(
-      sim, "car-1", 42L, 7u, t0 + 2L * TimeSpan.TicksPerSecond, staleZdoPos, cache);
+      sim, "car-1", 42L, 7u, tMoving + 2L * TimeSpan.TicksPerSecond, staleZdoPos, cache);
     var posAt5s = MapPinSyncCore.ResolveRailVehiclePinPosition(
-      sim, "car-1", 42L, 7u, t0 + 5L * TimeSpan.TicksPerSecond, staleZdoPos, cache);
+      sim, "car-1", 42L, 7u, tMoving + 5L * TimeSpan.TicksPerSecond, staleZdoPos, cache);
 
     Assert.That(posAt2s.x, Is.GreaterThan(5f));
     Assert.That(posAt5s.x, Is.GreaterThan(posAt2s.x + 20f));
@@ -191,7 +192,7 @@ public class MapPinAndTargetControlsTests
 
     // Without evaluator cache also works identically
     var posAt5sUncached = MapPinSyncCore.ResolveRailVehiclePinPosition(
-      sim, "car-1", 42L, 7u, t0 + 5L * TimeSpan.TicksPerSecond, staleZdoPos, evaluatorCache: null);
+      sim, "car-1", 42L, 7u, tMoving + 5L * TimeSpan.TicksPerSecond, staleZdoPos, evaluatorCache: null);
     Assert.That(posAt5sUncached.x, Is.EqualTo(posAt5s.x).Within(1e-3f));
 
     // Unlinked car with no valid station/line falls back to ZDO position

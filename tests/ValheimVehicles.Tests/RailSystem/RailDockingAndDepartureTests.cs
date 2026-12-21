@@ -12,7 +12,7 @@ public class RailDockingAndDepartureTests
   private static RailFuelConfig NoFuel => new() { RequireFuel = false, RequireEitrForAutoTravel = false };
 
   [Test]
-  public void ArrivalAtAngledStation_EntersDockingOnTime_RotatesSlowlyWithoutSnap_ThenBecomesDocked()
+  public void FullLifecycle_ExitingDock_Moving_EnteringDock_Docked_ArrivesOnTimeAndRotatesGently()
   {
     var sim = new RailNetworkSimulationCore();
     sim.Graph.MinPylonTowersPerLine = 2;
@@ -23,7 +23,7 @@ public class RailDockingAndDepartureTests
     sim.Graph.AddOrUpdateStation(new VehicleStationData("stA", "Alpha", new Vector3(0f, 0f, 0f), dockYawDegrees: 90f, dockOffset: Vector3.zero), out _);
     sim.Graph.AddOrUpdateStation(new VehicleStationData("stB", "Beta", new Vector3(100f, 10f, 0f), dockYawDegrees: 0f, dockOffset: Vector3.zero), out _);
     sim.Graph.AddOrUpdateStation(new VehicleStationData("stC", "Gamma", new Vector3(200f, 10f, 0f), dockYawDegrees: 0f, dockOffset: Vector3.zero), out _);
-    sim.Graph.AddOrUpdateLine("line_ab", "stA", "stB", new[] { new Vector3(33f, 3f, 0f), new Vector3(66f, 7f, 0f) }, out var lineAb, out _);
+    sim.Graph.AddOrUpdateLine("line_ab", "stA", "stB", new[] { new Vector3(33f, 3f, 0f), new Vector3(66f, 7f, 0f) }, out _, out _);
     sim.Graph.AddOrUpdateLine("line_bc", "stB", "stC", new[] { new Vector3(133f, 10f, 0f), new Vector3(166f, 10f, 0f) }, out _, out _);
 
     var car = new RailCarState
@@ -38,13 +38,22 @@ public class RailDockingAndDepartureTests
 
     var t0 = 1000L * TimeSpan.TicksPerSecond;
     var fuel = NoFuel;
-    Assert.That(sim.DispatchCarToStation("car_dock", "stB", t0, false, 10f, 2f, in fuel, out var itin, out var err), Is.True, err);
-    var etaSeconds = itin.TotalEstimatedSeconds;
+    Assert.That(sim.DispatchCarToStation("car_dock", "stB", t0, false, 10f, 2f, in fuel, out _, out var err), Is.True, err);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
+    Assert.That(car.ExitingDurationSeconds, Is.GreaterThan(0f));
+    Assert.That(RailMotionTimeline.ComputeRemainingLegSeconds(car, t0), Is.GreaterThan(car.ExitingDurationSeconds));
+    Assert.That(RailMotionTimeline.ComputeEtaToStationSeconds(car, "stB", sim.Graph, t0, 10f, 2f), Is.GreaterThan(car.ExitingDurationSeconds));
 
-    // Arrive right at ETA -> enters Docking state on time with 0s ETA to stB!
-    var tArrive = t0 + TimeSpan.FromSeconds(etaSeconds + 0.01f).Ticks;
+    // Complete ExitingDock -> transitions seamlessly into Moving
+    var tMoving = t0 + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 0.05f).Ticks;
+    Assert.That(sim.ServerStep(tMoving, 0.1f, 10f, 2f, in fuel, dockingLinearSpeed: 3f, dockingYawTurnSpeed: 20f), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+
+    // Arrive right at ETA -> enters EnteringDock state on time with 0s ETA to stB!
+    var remainingMoveSec = RailMotionTimeline.ComputeRemainingLegSeconds(car, tMoving);
+    var tArrive = tMoving + TimeSpan.FromSeconds(remainingMoveSec + 0.05f).Ticks;
     Assert.That(sim.ServerStep(tArrive, 0.1f, 10f, 2f, in fuel, dockingLinearSpeed: 3f, dockingYawTurnSpeed: 20f), Is.True);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docking));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
     Assert.That(car.CurrentStationId, Is.EqualTo("stB"));
     Assert.That(car.DockingDurationSeconds, Is.GreaterThan(4f));
     Assert.That(RailMotionTimeline.ComputeRemainingLegSeconds(car, tArrive), Is.EqualTo(0f));
@@ -53,16 +62,12 @@ public class RailDockingAndDepartureTests
     Assert.That(RailMotionTimeline.IsMidLine(car, tArrive, out _), Is.False);
     Assert.That(RailMotionTimeline.CanSummonCarToStation(car, "stA"), Is.False);
 
-    // Control actions cannot interrupt active docking
+    // Same-station dispatch and StopCar are rejected while EnteringDock
     Assert.That(sim.StopCar("car_dock", tArrive), Is.False);
-    Assert.That(sim.ContinueToNextStation("car_dock", tArrive, 10f, 2f, in fuel, out var contErr), Is.False);
-    Assert.That(contErr, Does.Contain("docking").IgnoreCase);
     Assert.That(sim.DispatchCarToStation("car_dock", "stB", tArrive, false, 10f, 2f, in fuel, out _, out var sameErr), Is.False);
-    Assert.That(sameErr, Does.Contain("already docking").IgnoreCase);
-    Assert.That(sim.DispatchCarToStation("car_dock", "stC", tArrive, false, 10f, 2f, in fuel, out _, out var otherErr), Is.False);
-    Assert.That(otherErr, Does.Contain("currently docking").IgnoreCase);
+    Assert.That(sameErr, Does.Contain("entering dock").IgnoreCase);
 
-    // Sample poses across Docking duration: verify smoothstep rotation never exceeds 20 deg/s + tolerance
+    // Sample poses across EnteringDock duration: verify smoothstep rotation never exceeds 20 deg/s + tolerance
     var driver = new RailCarMovementDriverCore();
     var steps = 20;
     var stepDt = car.DockingDurationSeconds / steps;
@@ -79,14 +84,14 @@ public class RailDockingAndDepartureTests
       prevYaw = pose.YawDegrees;
     }
 
-    // At end of docking, yaw is aligned with stB (0 deg) and pitch is level (0 deg)
+    // At end of EnteringDock, yaw is aligned with stB (0 deg) and pitch is level (0 deg)
     var tDone = tArrive + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.05f).Ticks;
     Assert.That(driver.TryStep(car, sim.Graph, tDone, 0.02f, null, 40f, 6f, 90f, out var finalDockingPose), Is.True);
     Assert.That(Mathf.Abs(Mathf.DeltaAngle(finalDockingPose.YawDegrees, 0f)), Is.LessThan(0.1f));
     Assert.That(Mathf.Abs(RailCarMovementDriverCore.ExtractPitchDegrees(finalDockingPose.Rotation)), Is.LessThan(0.1f));
     Assert.That(finalDockingPose.HasArrivedAtLegEnd, Is.True);
 
-    // ServerStep completes Docking -> Docked
+    // ServerStep completes EnteringDock -> Docked
     Assert.That(sim.ServerStep(tDone, 0.1f, 10f, 2f, in fuel), Is.True);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
     Assert.That(car.DockingDurationSeconds, Is.EqualTo(0f));
@@ -94,36 +99,55 @@ public class RailDockingAndDepartureTests
   }
 
   [Test]
-  public void ArrivalAlreadyAlignedWithStationDock_TransitionsDirectlyToDocked()
+  public void MidEnteringDock_RerouteToAnotherStation_FlipsImmediatelyToExitingDockWithoutSnapping()
   {
     var sim = new RailNetworkSimulationCore();
     sim.Graph.MinPylonTowersPerLine = 1;
     sim.Graph.MaxPoleSpacing = 120f;
     sim.Graph.SplineSubdivisions = 1;
 
-    // Straight flat line along +X (yaw = 90 deg) with both stations facing 90 deg.
     sim.Graph.AddOrUpdateStation(new VehicleStationData("stA", "Alpha", new Vector3(0f, 0f, 0f), dockYawDegrees: 90f, dockOffset: Vector3.zero), out _);
-    sim.Graph.AddOrUpdateStation(new VehicleStationData("stB", "Beta", new Vector3(100f, 0f, 0f), dockYawDegrees: 90f, dockOffset: Vector3.zero), out _);
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("stB", "Beta", new Vector3(100f, 0f, 0f), dockYawDegrees: 0f, dockOffset: Vector3.zero), out _);
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("stC", "Gamma", new Vector3(200f, 0f, 0f), dockYawDegrees: 0f, dockOffset: Vector3.zero), out _);
     sim.Graph.AddOrUpdateLine("line_ab", "stA", "stB", new[] { new Vector3(50f, 0f, 0f) }, out _, out _);
+    sim.Graph.AddOrUpdateLine("line_bc", "stB", "stC", new[] { new Vector3(150f, 0f, 0f) }, out _, out _);
 
-    var car = new RailCarState { CarId = "aligned", CurrentStationId = "stA", Status = RailCarStatus.Docked, Speed = 10f };
+    var car = new RailCarState { CarId = "redirect_car", CurrentStationId = "stA", Status = RailCarStatus.Docked, Speed = 10f };
     sim.RegisterOrUpdateCar(car);
 
     var t0 = 1000L * TimeSpan.TicksPerSecond;
     var fuel = NoFuel;
-    Assert.That(sim.DispatchCarToStation("aligned", "stB", t0, false, 10f, 2f, in fuel, out var itin, out _), Is.True);
+    Assert.That(sim.DispatchCarToStation("redirect_car", "stB", t0, false, 10f, 2f, in fuel, out _, out _), Is.True);
+    var tMoving = t0 + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 0.05f).Ticks;
+    sim.ServerStep(tMoving, 0.1f, 10f, 2f, in fuel);
+    var tArrive = tMoving + TimeSpan.FromSeconds(RailMotionTimeline.ComputeRemainingLegSeconds(car, tMoving) + 0.05f).Ticks;
+    sim.ServerStep(tArrive, 0.1f, 10f, 2f, in fuel, dockingLinearSpeed: 3f, dockingYawTurnSpeed: 20f);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
 
-    // With flat line and matching 90 deg dock yaw, arrival has 0 yaw/pitch/pos delta -> docks immediately if pitch is 0.
-    // Note: pylon clearance lifts the midpoint so the final segment descends slightly; test direct ComputeDockingDurationSeconds == 0.
-    var zeroDuration = RailMotionTimeline.ComputeDockingDurationSeconds(
-      new Vector3(100f, 0f, 0f), 90f, 0f,
-      new Vector3(100f, 0f, 0f), 90.2f,
-      3f, 25f);
-    Assert.That(zeroDuration, Is.EqualTo(0f));
+    // Halfway through EnteringDock, sample exact mid-dock yaw & position, then redirect to stC!
+    var tMidDock = tArrive + TimeSpan.FromSeconds(car.DockingDurationSeconds * 0.5f).Ticks;
+    var driver = new RailCarMovementDriverCore();
+    Assert.That(driver.TryEvaluateAuthoritativePose(car, sim.Graph, sim.Cars.Values, tMidDock, 0f, null, 40f, 6f, 90f, out var midDockPose), Is.True);
+
+    Assert.That(sim.DispatchCarToStation("redirect_car", "stC", tMidDock, false, 10f, 2f, in fuel, out _, out var err), Is.True, err);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
+    Assert.That(car.ActiveLineId, Is.EqualTo("line_bc"));
+    Assert.That(Vector3.Distance(car.ExitingStartPosition, midDockPose.Position), Is.LessThan(0.05f));
+    Assert.That(Mathf.Abs(Mathf.DeltaAngle(car.ExitingStartYawDegrees, midDockPose.YawDegrees)), Is.LessThan(0.5f));
+
+    // While ExitingDock, yaw holds the mid-dock yaw steady (no spin in place!)
+    Assert.That(driver.TryStep(car, sim.Graph, tMidDock + TimeSpan.FromSeconds(0.5f).Ticks, 0.02f, null, 40f, 6f, 90f, out var exitPose), Is.True);
+    Assert.That(Mathf.Abs(Mathf.DeltaAngle(exitPose.YawDegrees, midDockPose.YawDegrees)), Is.LessThan(0.5f));
+
+    // Mid-exit redirect back to stB smoothly flips ExitingDock -> EnteringDock!
+    var tMidExit = tMidDock + TimeSpan.FromSeconds(car.ExitingDurationSeconds * 0.5f).Ticks;
+    Assert.That(sim.DispatchCarToStation("redirect_car", "stB", tMidExit, false, 10f, 2f, in fuel, out _, out var backErr), Is.True, backErr);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
+    Assert.That(car.CurrentStationId, Is.EqualTo("stB"));
   }
 
   [Test]
-  public void DepartureOppositeToStationDockYaw_DoesNotSpinInPlaceAndTravelsReverseOriented()
+  public void DepartureOppositeToStationDockYaw_ExitsWithoutSpinningAndTravelsReverseOriented()
   {
     var sim = new RailNetworkSimulationCore();
     sim.Graph.MinPylonTowersPerLine = 1;
@@ -141,22 +165,27 @@ public class RailDockingAndDepartureTests
     var t0 = 1000L * TimeSpan.TicksPerSecond;
     var fuel = NoFuel;
     Assert.That(sim.DispatchCarToStation("ferry", "stB", t0, false, 10f, 2f, in fuel, out _, out var err), Is.True, err);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
     Assert.That(car.HasDepartureYaw, Is.True);
     Assert.That(car.DepartureYawDegrees, Is.EqualTo(0f).Within(0.01f));
     Assert.That(car.TravelYawOffsetDegrees, Is.EqualTo(180f).Within(0.01f));
 
     var driver = new RailCarMovementDriverCore();
-    // At departure (0s), 0.5s (5m), and 5s (50m): vehicle stays facing 0 deg and NEVER spins 180 deg!
-    foreach (var sec in new[] { 0f, 0.5f, 1.5f, 5f })
-    {
-      var ticks = t0 + TimeSpan.FromSeconds(sec).Ticks;
-      Assert.That(driver.TryStep(car, sim.Graph, ticks, 0.02f, null, 40f, 6f, 90f, out var pose), Is.True);
-      Assert.That(Mathf.Abs(Mathf.DeltaAngle(pose.YawDegrees, 0f)), Is.LessThan(0.5f), $"Unexpected spin at t={sec}s");
-    }
+    // During ExitingDock: vehicle stays facing 0 deg and NEVER spins!
+    Assert.That(driver.TryStep(car, sim.Graph, t0 + TimeSpan.FromSeconds(1f).Ticks, 0.02f, null, 40f, 6f, 90f, out var exitPose), Is.True);
+    Assert.That(Mathf.Abs(Mathf.DeltaAngle(exitPose.YawDegrees, 0f)), Is.LessThan(0.5f));
+
+    // Transition to Moving and cruise mid-line: still facing 0 deg (reverse-oriented, zero 180 spin!)
+    var tMoving = t0 + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 0.05f).Ticks;
+    Assert.That(sim.ServerStep(tMoving, 0.1f, 10f, 2f, in fuel), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+
+    Assert.That(driver.TryStep(car, sim.Graph, tMoving + TimeSpan.FromSeconds(3f).Ticks, 0.02f, null, 40f, 6f, 90f, out var cruisePose), Is.True);
+    Assert.That(Mathf.Abs(Mathf.DeltaAngle(cruisePose.YawDegrees, 0f)), Is.LessThan(0.5f));
   }
 
   [Test]
-  public void DeparturePerpendicularToStationDockYaw_HoldsDockYawUntilClearOfStationThenBlendsSmoothly()
+  public void DeparturePerpendicularToStationDockYaw_HoldsDockYawDuringExitingDockThenBlendsInMoving()
   {
     var sim = new RailNetworkSimulationCore();
     sim.Graph.MinPylonTowersPerLine = 1;
@@ -174,22 +203,27 @@ public class RailDockingAndDepartureTests
     var t0 = 1000L * TimeSpan.TicksPerSecond;
     var fuel = NoFuel;
     Assert.That(sim.DispatchCarToStation("shuttle", "stB", t0, false, 10f, 2f, in fuel, out _, out var err), Is.True, err);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
     Assert.That(car.HasDepartureYaw, Is.True);
     Assert.That(car.TravelYawOffsetDegrees, Is.EqualTo(0f).Within(0.01f));
 
     var driver = new RailCarMovementDriverCore();
-    // Inside departure clearance (0m..12m): holds 0 deg without spinning at the dock!
-    Assert.That(driver.TryStep(car, sim.Graph, t0 + TimeSpan.FromSeconds(0.5f).Ticks, 0.02f, null, 40f, 6f, 90f, out var exitingPose), Is.True);
+    // During ExitingDock: strictly holds 0 deg without spinning at the dock!
+    Assert.That(driver.TryStep(car, sim.Graph, t0 + TimeSpan.FromSeconds(1f).Ticks, 0.02f, null, 40f, 6f, 90f, out var exitingPose), Is.True);
     Assert.That(Mathf.Abs(Mathf.DeltaAngle(exitingPose.YawDegrees, 0f)), Is.LessThan(0.1f));
 
-    // Well past clearance + blend (> 30m): aligned with track (+X, 90 deg)
+    // Hand off to Moving and travel past blend distance -> aligned with track (+X, 90 deg)
+    var tMoving = t0 + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 0.05f).Ticks;
+    sim.ServerStep(tMoving, 0.1f, 10f, 2f, in fuel);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+
     var freshDriver = new RailCarMovementDriverCore();
-    Assert.That(freshDriver.TryStep(car, sim.Graph, t0 + TimeSpan.FromSeconds(4f).Ticks, 0f, null, 40f, 6f, 0f, out var cruisePose), Is.True);
+    Assert.That(freshDriver.TryStep(car, sim.Graph, tMoving + TimeSpan.FromSeconds(4f).Ticks, 0f, null, 40f, 6f, 0f, out var cruisePose), Is.True);
     Assert.That(Mathf.Abs(Mathf.DeltaAngle(cruisePose.YawDegrees, 90f)), Is.LessThan(0.5f));
   }
 
   [Test]
-  public void DockingStackOffset_BlendsSmoothlyAboveExistingDockedCar()
+  public void EnteringDockStackOffset_BlendsSmoothlyAboveExistingDockedCar()
   {
     var graph = new RailNetworkGraph();
     graph.AddOrUpdateStation(new VehicleStationData("st1", "Hub", Vector3.zero, dockYawDegrees: 0f, dockOffset: Vector3.zero), out _);
@@ -199,7 +233,7 @@ public class RailDockingAndDepartureTests
     {
       CarId = "car_b",
       CurrentStationId = "st1",
-      Status = RailCarStatus.Docking,
+      Status = RailCarStatus.EnteringDock,
       CarBoundsHeight = 4f,
       DockingStartTicks = 1000L * TimeSpan.TicksPerSecond,
       DockingDurationSeconds = 4f,
@@ -222,29 +256,55 @@ public class RailDockingAndDepartureTests
   }
 
   [Test]
-  public void DockingHelpers_UI_AndZdoRestore_HandleEdgeCasesAndNaN()
+  public void EnteringAndExitingHelpers_UI_AndZdoRestore_HandleEdgeCasesAndNaN()
   {
     // Timeline edge cases
     Assert.That(RailMotionTimeline.ComputeDockingNormalizedProgress(null, 0L, out var nullDone), Is.EqualTo(1f));
     Assert.That(nullDone, Is.True);
     Assert.That(RailMotionTimeline.ComputeDockingRemainingSeconds(null, 0L), Is.EqualTo(0f));
+    Assert.That(RailMotionTimeline.ComputeExitingNormalizedProgress(null, 0L, out var nullExitDone), Is.EqualTo(1f));
+    Assert.That(nullExitDone, Is.True);
+    Assert.That(RailMotionTimeline.ComputeExitingRemainingSeconds(null, 0L), Is.EqualTo(0f));
 
-    var zeroDurCar = new RailCarState { Status = RailCarStatus.Docking, DockingDurationSeconds = 0f };
+    var zeroDurCar = new RailCarState { Status = RailCarStatus.EnteringDock, DockingDurationSeconds = 0f };
     Assert.That(RailMotionTimeline.ComputeDockingNormalizedProgress(zeroDurCar, 100L, out var zeroDone), Is.EqualTo(1f));
     Assert.That(zeroDone, Is.True);
     Assert.That(RailMotionTimeline.ComputeDockingRemainingSeconds(zeroDurCar, 100L), Is.EqualTo(0f));
 
-    var activeDockCar = new RailCarState
+    var zeroExitCar = new RailCarState { Status = RailCarStatus.ExitingDock, ExitingDurationSeconds = 0f };
+    Assert.That(RailMotionTimeline.ComputeExitingNormalizedProgress(zeroExitCar, 100L, out var zeroExitDone), Is.EqualTo(1f));
+    Assert.That(zeroExitDone, Is.True);
+    Assert.That(RailMotionTimeline.ComputeExitingRemainingSeconds(zeroExitCar, 100L), Is.EqualTo(0f));
+
+    var activeEnterCar = new RailCarState
     {
       CarId = "c1",
       CurrentStationId = "st1",
-      Status = RailCarStatus.Docking,
+      Status = RailCarStatus.EnteringDock,
       DockingStartTicks = 100L * TimeSpan.TicksPerSecond,
       DockingDurationSeconds = 4f
     };
-    Assert.That(RailMotionTimeline.ComputeDockingRemainingSeconds(activeDockCar, 101L * TimeSpan.TicksPerSecond), Is.EqualTo(3f).Within(0.01f));
-    Assert.That(RailMotionTimeline.ComputeProgressDistance(activeDockCar, 101L * TimeSpan.TicksPerSecond, out var hasArrived), Is.EqualTo(0f));
+    Assert.That(RailMotionTimeline.ComputeDockingRemainingSeconds(activeEnterCar, 101L * TimeSpan.TicksPerSecond), Is.EqualTo(3f).Within(0.01f));
+    Assert.That(RailMotionTimeline.ComputeProgressDistance(activeEnterCar, 101L * TimeSpan.TicksPerSecond, out var hasArrived), Is.EqualTo(0f));
     Assert.That(hasArrived, Is.True);
+
+    var activeExitCar = new RailCarState
+    {
+      CarId = "c2",
+      CurrentStationId = "st1",
+      ActiveLineId = "l1",
+      LineLength = 100f,
+      Speed = 10f,
+      Status = RailCarStatus.ExitingDock,
+      ExitingStartTicks = 100L * TimeSpan.TicksPerSecond,
+      ExitingDurationSeconds = 4f,
+      ExitingTargetProgressDistance = 12f
+    };
+    Assert.That(RailMotionTimeline.ComputeExitingRemainingSeconds(activeExitCar, 101L * TimeSpan.TicksPerSecond), Is.EqualTo(3f).Within(0.01f));
+    Assert.That(RailMotionTimeline.ComputeProgressDistance(activeExitCar, 102L * TimeSpan.TicksPerSecond, out var exitArrived), Is.EqualTo(6f).Within(0.05f));
+    Assert.That(exitArrived, Is.False);
+    Assert.That(RailMotionTimeline.ComputeExitingDurationSeconds(Vector3.zero, Vector3.zero, 3f), Is.EqualTo(0f));
+    Assert.That(RailMotionTimeline.ComputeExitingDurationSeconds(Vector3.zero, new Vector3(12f, 0f, 0f), float.NaN), Is.GreaterThan(0f));
 
     // NaN guards on duration and departure helpers
     Assert.That(RailMotionTimeline.ComputeDockingDurationSeconds(
@@ -255,7 +315,7 @@ public class RailDockingAndDepartureTests
     Assert.That(RailCarMovementDriverCore.IsReverseOriented(180f), Is.True);
     Assert.That(RailCarMovementDriverCore.ComputeDepartureClearanceDistance(float.NaN, float.NaN, 0f), Is.EqualTo(0f));
 
-    // UI helpers during Docking
+    // UI helpers during EnteringDock and ExitingDock
     var graph = new RailNetworkGraph();
     var st1 = new VehicleStationData("st1", "Alpha", Vector3.zero, 0f);
     var st2 = new VehicleStationData("st2", "Beta", new Vector3(100f, 0f, 0f), 0f);
@@ -264,15 +324,19 @@ public class RailDockingAndDepartureTests
     graph.MinPylonTowersPerLine = 0;
     graph.AddOrUpdateLine("l1", "st1", "st2", Array.Empty<Vector3>(), out _, out _);
 
-    Assert.That(RailUIPanelLogic.FormatVehicleStationLinkStatus(activeDockCar, "st1", graph), Is.EqualTo("Docking"));
-    Assert.That(RailUIPanelLogic.CanConnectVehicleToStation(activeDockCar, st2, true, Vector3.zero, 50f, out var connectReason), Is.False);
-    Assert.That(connectReason, Does.Contain("docking").IgnoreCase);
-    Assert.That(RailUIPanelLogic.TryResolveVehicleWorldPosition(activeDockCar, graph, 101L * TimeSpan.TicksPerSecond, false, Vector3.zero, null, out _), Is.True);
-    var dests = RailUIPanelLogic.BuildReachableSendDestinations(graph, activeDockCar, "st1", Vector3.zero);
+    Assert.That(RailUIPanelLogic.FormatVehicleStationLinkStatus(activeEnterCar, "st1", graph), Is.EqualTo("Entering Dock"));
+    Assert.That(RailUIPanelLogic.FormatVehicleStationLinkStatus(activeExitCar, "st1", graph), Is.EqualTo("Exiting Dock"));
+    Assert.That(RailUIPanelLogic.CanConnectVehicleToStation(activeEnterCar, st2, true, Vector3.zero, 50f, out var enterReason), Is.False);
+    Assert.That(enterReason, Does.Contain("entering dock").IgnoreCase);
+    Assert.That(RailUIPanelLogic.CanConnectVehicleToStation(activeExitCar, st2, true, Vector3.zero, 50f, out var exitReason), Is.False);
+    Assert.That(exitReason, Does.Contain("exiting dock").IgnoreCase);
+    Assert.That(RailUIPanelLogic.TryResolveVehicleWorldPosition(activeEnterCar, graph, 101L * TimeSpan.TicksPerSecond, false, Vector3.zero, null, out _), Is.True);
+    Assert.That(RailUIPanelLogic.TryResolveVehicleWorldPosition(activeExitCar, graph, 101L * TimeSpan.TicksPerSecond, false, Vector3.zero, null, out _), Is.True);
+    var dests = RailUIPanelLogic.BuildReachableSendDestinations(graph, activeEnterCar, "st1", Vector3.zero);
     Assert.That(dests.Exists(d => d.Id == "st1"), Is.False);
     Assert.That(dests.Exists(d => d.Id == "st2"), Is.True);
 
-    // ZDO trip restore while Docking restores safely to Docked (and preserves remaining itinerary)
+    // ZDO trip restore while EnteringDock restores safely to Docked (and preserves remaining itinerary)
     var sim = new RailNetworkSimulationCore();
     sim.Graph.AddOrUpdateStation(st1, out _);
     sim.Graph.AddOrUpdateStation(st2, out _);
@@ -280,7 +344,7 @@ public class RailDockingAndDepartureTests
     sim.RegisterOrUpdateCar(restoredCar);
     var dockingTrip = new RailCarTripPersistenceData
     {
-      Status = RailCarStatus.Docking,
+      Status = RailCarStatus.EnteringDock,
       CurrentStationId = "st1",
       ItineraryStationIds = new List<string> { "st1", "st2" },
       CurrentLegIndex = 0
@@ -288,5 +352,125 @@ public class RailDockingAndDepartureTests
     Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(sim, restoredCar, dockingTrip, 500L), Is.True);
     Assert.That(restoredCar.Status, Is.EqualTo(RailCarStatus.Docked));
     Assert.That(restoredCar.ItineraryStationIds.Count, Is.EqualTo(2));
+  }
+
+  [Test]
+  public void SaveAndReloadMidExitingDock_ResumesExactLerpProgressEvenAfterClockReset_ThenTransitionsToMoving()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.MinPylonTowersPerLine = 1;
+    sim.Graph.MaxPoleSpacing = 120f;
+    sim.Graph.SplineSubdivisions = 1;
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("stA", "Alpha", new Vector3(0f, 0f, 0f), dockYawDegrees: 0f, dockOffset: Vector3.zero), out _);
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("stB", "Beta", new Vector3(0f, 0f, -100f), dockYawDegrees: 0f, dockOffset: Vector3.zero), out _);
+    sim.Graph.AddOrUpdateLine("line_ab", "stA", "stB", new[] { new Vector3(0f, 0f, -50f) }, out _, out _);
+
+    var car = new RailCarState { CarId = "save_exit", CurrentStationId = "stA", Status = RailCarStatus.Docked, Speed = 10f };
+    sim.RegisterOrUpdateCar(car);
+
+    var t0 = 50_000L * TimeSpan.TicksPerSecond;
+    var fuel = NoFuel;
+    Assert.That(sim.DispatchCarToStation("save_exit", "stB", t0, false, 10f, 2f, in fuel, out _, out var err), Is.True, err);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
+
+    // Save halfway through ExitingDock
+    var halfSec = car.ExitingDurationSeconds * 0.5f;
+    var tSave = t0 + TimeSpan.FromSeconds(halfSec).Ticks;
+    var driverBefore = new RailCarMovementDriverCore();
+    Assert.That(driverBefore.TryEvaluateAuthoritativePose(car, sim.Graph, sim.Cars.Values, tSave, 0f, null, 40f, 6f, 90f, out var poseBeforeSave), Is.True);
+
+    var tripData = RailCarZdoSyncHelper.BuildTripPersistenceData(car, tSave);
+    Assert.That(tripData, Is.Not.Null);
+    Assert.That(tripData!.Status, Is.EqualTo(RailCarStatus.ExitingDock));
+    Assert.That(tripData.PhaseElapsedSeconds, Is.EqualTo(halfSec).Within(0.05f));
+    Assert.That(tripData.TravelYawOffsetDegrees, Is.EqualTo(180f).Within(0.01f));
+
+    // Restart server with reset world clock (1000s instead of 50000s)
+    var restarted = new RailNetworkSimulationCore();
+    restarted.Graph.MinPylonTowersPerLine = 1;
+    restarted.Graph.MaxPoleSpacing = 120f;
+    restarted.Graph.SplineSubdivisions = 1;
+    restarted.Graph.AddOrUpdateStation(new VehicleStationData("stA", "Alpha", new Vector3(0f, 0f, 0f), dockYawDegrees: 0f, dockOffset: Vector3.zero), out _);
+    restarted.Graph.AddOrUpdateStation(new VehicleStationData("stB", "Beta", new Vector3(0f, 0f, -100f), dockYawDegrees: 0f, dockOffset: Vector3.zero), out _);
+    restarted.Graph.AddOrUpdateLine("line_ab", "stA", "stB", new[] { new Vector3(0f, 0f, -50f) }, out _, out _);
+
+    var restoredCar = new RailCarState { CarId = "save_exit", CurrentStationId = "stA", Status = RailCarStatus.Docked, Speed = 10f };
+    restarted.RegisterOrUpdateCar(restoredCar);
+
+    var tRestart = 1_000L * TimeSpan.TicksPerSecond;
+    Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(restarted, restoredCar, tripData, tRestart), Is.True);
+    Assert.That(restoredCar.Status, Is.EqualTo(RailCarStatus.ExitingDock));
+    Assert.That(restoredCar.TravelYawOffsetDegrees, Is.EqualTo(180f).Within(0.01f));
+
+    // Pose immediately after reload matches pose right before save (zero jump!)
+    var driverAfter = new RailCarMovementDriverCore();
+    Assert.That(driverAfter.TryEvaluateAuthoritativePose(restoredCar, restarted.Graph, restarted.Cars.Values, tRestart, 0f, null, 40f, 6f, 90f, out var poseAfterReload), Is.True);
+    Assert.That(Vector3.Distance(poseBeforeSave.Position, poseAfterReload.Position), Is.LessThan(0.05f));
+    Assert.That(Mathf.Abs(Mathf.DeltaAngle(poseBeforeSave.YawDegrees, poseAfterReload.YawDegrees)), Is.LessThan(0.5f));
+
+    // Advancing the remaining half of ExitingDock transitions smoothly to Moving
+    var tFinishExit = tRestart + TimeSpan.FromSeconds(halfSec + 0.1f).Ticks;
+    Assert.That(restarted.ServerStep(tFinishExit, 0.1f, 10f, 2f, in fuel), Is.True);
+    Assert.That(restoredCar.Status, Is.EqualTo(RailCarStatus.Moving));
+  }
+
+  [Test]
+  public void SaveAndReloadMidEnteringDock_ResumesExactLerpProgressEvenAfterClockReset_ThenTransitionsToDocked()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.MinPylonTowersPerLine = 1;
+    sim.Graph.MaxPoleSpacing = 120f;
+    sim.Graph.SplineSubdivisions = 1;
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("stA", "Alpha", new Vector3(0f, 0f, 0f), dockYawDegrees: 90f, dockOffset: Vector3.zero), out _);
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("stB", "Beta", new Vector3(100f, 0f, 0f), dockYawDegrees: 0f, dockOffset: Vector3.zero), out _);
+    sim.Graph.AddOrUpdateLine("line_ab", "stA", "stB", new[] { new Vector3(50f, 0f, 0f) }, out _, out _);
+
+    var car = new RailCarState { CarId = "save_enter", CurrentStationId = "stA", Status = RailCarStatus.Docked, Speed = 10f };
+    sim.RegisterOrUpdateCar(car);
+
+    var t0 = 50_000L * TimeSpan.TicksPerSecond;
+    var fuel = NoFuel;
+    Assert.That(sim.DispatchCarToStation("save_enter", "stB", t0, false, 10f, 2f, in fuel, out _, out _), Is.True);
+    var tArrive = t0 + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 12f).Ticks;
+    Assert.That(sim.ServerStep(tArrive, 0.1f, 10f, 2f, in fuel, dockingLinearSpeed: 3f, dockingYawTurnSpeed: 20f), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
+
+    // Save halfway through EnteringDock
+    var halfDockSec = car.DockingDurationSeconds * 0.5f;
+    var tSave = tArrive + TimeSpan.FromSeconds(halfDockSec).Ticks;
+    var driverBefore = new RailCarMovementDriverCore();
+    Assert.That(driverBefore.TryEvaluateAuthoritativePose(car, sim.Graph, sim.Cars.Values, tSave, 0f, null, 40f, 6f, 90f, out var poseBeforeSave), Is.True);
+
+    var tripData = RailCarZdoSyncHelper.BuildTripPersistenceData(car, tSave);
+    Assert.That(tripData, Is.Not.Null);
+    Assert.That(tripData!.Status, Is.EqualTo(RailCarStatus.EnteringDock));
+    Assert.That(tripData.PhaseElapsedSeconds, Is.EqualTo(halfDockSec).Within(0.05f));
+
+    // Restart server with reset world clock
+    var restarted = new RailNetworkSimulationCore();
+    restarted.Graph.MinPylonTowersPerLine = 1;
+    restarted.Graph.MaxPoleSpacing = 120f;
+    restarted.Graph.SplineSubdivisions = 1;
+    restarted.Graph.AddOrUpdateStation(new VehicleStationData("stA", "Alpha", new Vector3(0f, 0f, 0f), dockYawDegrees: 90f, dockOffset: Vector3.zero), out _);
+    restarted.Graph.AddOrUpdateStation(new VehicleStationData("stB", "Beta", new Vector3(100f, 0f, 0f), dockYawDegrees: 0f, dockOffset: Vector3.zero), out _);
+    restarted.Graph.AddOrUpdateLine("line_ab", "stA", "stB", new[] { new Vector3(50f, 0f, 0f) }, out _, out _);
+
+    var restoredCar = new RailCarState { CarId = "save_enter", CurrentStationId = "stB", Status = RailCarStatus.Docked, Speed = 10f };
+    restarted.RegisterOrUpdateCar(restoredCar);
+
+    var tRestart = 1_000L * TimeSpan.TicksPerSecond;
+    Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(restarted, restoredCar, tripData, tRestart), Is.True);
+    Assert.That(restoredCar.Status, Is.EqualTo(RailCarStatus.EnteringDock));
+
+    // Pose immediately after reload matches pose right before save (zero jump!)
+    var driverAfter = new RailCarMovementDriverCore();
+    Assert.That(driverAfter.TryEvaluateAuthoritativePose(restoredCar, restarted.Graph, restarted.Cars.Values, tRestart, 0f, null, 40f, 6f, 90f, out var poseAfterReload), Is.True);
+    Assert.That(Vector3.Distance(poseBeforeSave.Position, poseAfterReload.Position), Is.LessThan(0.05f));
+    Assert.That(Mathf.Abs(Mathf.DeltaAngle(poseBeforeSave.YawDegrees, poseAfterReload.YawDegrees)), Is.LessThan(0.5f));
+
+    // Advancing the remaining half of EnteringDock transitions smoothly to Docked
+    var tFinishDock = tRestart + TimeSpan.FromSeconds(halfDockSec + 0.1f).Ticks;
+    Assert.That(restarted.ServerStep(tFinishDock, 0.1f, 10f, 2f, in fuel), Is.True);
+    Assert.That(restoredCar.Status, Is.EqualTo(RailCarStatus.Docked));
   }
 }

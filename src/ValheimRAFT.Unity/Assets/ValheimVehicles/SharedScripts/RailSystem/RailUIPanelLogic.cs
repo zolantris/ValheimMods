@@ -552,7 +552,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       position = Vector3.zero;
       if (car == null) return false;
 
-      if ((car.Status == RailCarStatus.Moving || car.Status == RailCarStatus.Docking) && graph != null)
+      if ((car.Status == RailCarStatus.Moving ||
+           car.Status == RailCarStatus.EnteringDock ||
+           car.Status == RailCarStatus.ExitingDock) && graph != null)
       {
         var evaluator = poseEvaluator ?? new RailCarMovementDriverCore();
         if (evaluator.TryStep(car, graph, currentTicks, 0f, null, 0f, 0f, 0f, out var movingPose) &&
@@ -741,7 +743,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var reachable = graph.GetReachableStations(anchorStationId);
       if (car != null &&
           car.Status != RailCarStatus.Docked &&
-          car.Status != RailCarStatus.Docking &&
+          car.Status != RailCarStatus.EnteringDock &&
           !string.IsNullOrEmpty(car.CurrentStationId) &&
           graph.TryGetStation(car.CurrentStationId, out _))
       {
@@ -751,7 +753,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       foreach (var stationId in reachable)
       {
         if (car != null &&
-            (car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.Docking) &&
+            (car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.EnteringDock) &&
             string.Equals(stationId, car.CurrentStationId, StringComparison.Ordinal))
         {
           continue;
@@ -798,7 +800,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     {
       if (car == null) return "Unknown";
       if (car.Status == RailCarStatus.Moving) return "Moving";
-      if (car.Status == RailCarStatus.Docking) return "Docking";
+      if (car.Status == RailCarStatus.EnteringDock) return "Entering Dock";
+      if (car.Status == RailCarStatus.ExitingDock) return "Exiting Dock";
       if (car.Status == RailCarStatus.Stopped) return "Stopped";
 
       if (string.IsNullOrEmpty(car.CurrentStationId))
@@ -840,9 +843,15 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
-      if (car.Status == RailCarStatus.Docking)
+      if (car.Status == RailCarStatus.EnteringDock)
       {
-        reason = "Vehicle is currently docking.";
+        reason = "Vehicle is currently entering dock.";
+        return false;
+      }
+
+      if (car.Status == RailCarStatus.ExitingDock)
+      {
+        reason = "Vehicle is currently exiting dock.";
         return false;
       }
 

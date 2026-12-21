@@ -23,7 +23,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     Stopped = 2,
     OutOfFuel = 3,
     WaitingForPower = 4,
-    Docking = 5
+    EnteringDock = 5,
+    ExitingDock = 6
   }
 
   [Serializable]
@@ -259,6 +260,13 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public Vector3 DockingStartPosition;
     public float DockingStartYawDegrees;
     public float DockingStartPitchDegrees;
+
+    public long ExitingStartTicks;
+    public float ExitingDurationSeconds;
+    public float ExitingTargetProgressDistance;
+    public Vector3 ExitingStartPosition;
+    public float ExitingStartYawDegrees;
+    public float ExitingStartPitchDegrees;
 
     public bool HasDepartureYaw;
     public float DepartureYawDegrees;

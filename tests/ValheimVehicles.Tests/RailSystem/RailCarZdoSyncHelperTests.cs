@@ -136,7 +136,7 @@ public class RailCarZdoSyncHelperTests
       out var error);
 
     Assert.That(dispatched, Is.True, error);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
   }
 
   [Test]
@@ -313,8 +313,8 @@ public class RailCarZdoSyncHelperTests
     var startTicks = 10_000_000L;
     Assert.That(sim.DispatchCarToStation(car.CarId, stationB, startTicks, true, 10f, 5f, in fuelConfig, out _, out var err), Is.True, err);
 
-    // Advance 6 seconds (60m traveled, 60 Eitr consumed -> 45 Eitr remaining)
-    var midTicks = startTicks + System.TimeSpan.FromSeconds(6).Ticks;
+    // Advance past ExitingDock + 4.8s moving (60m total traveled, 60 Eitr consumed -> 45 Eitr remaining)
+    var midTicks = startTicks + System.TimeSpan.FromSeconds(car.ExitingDurationSeconds + 4.8f).Ticks;
     sim.ServerStep(midTicks, 0.25f, 10f, 5f, in fuelConfig);
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
     Assert.That(car.ConsumedDistance, Is.EqualTo(60f).Within(0.5f));
@@ -325,12 +325,12 @@ public class RailCarZdoSyncHelperTests
     var reloaded = new RailNetworkSimulationCore();
     reloaded.ImportSnapshot(snapshot);
 
-    // Advance past arrival (12s total -> 100m total, only 40m remaining = 40 Eitr) -> enters Docking then Docked
-    var arrivalTicks = startTicks + System.TimeSpan.FromSeconds(12).Ticks;
+    // Advance past arrival -> enters EnteringDock then Docked
+    var arrivalTicks = midTicks + System.TimeSpan.FromSeconds(6).Ticks;
     reloaded.ServerStep(arrivalTicks, 0.25f, 10f, 5f, in fuelConfig);
 
     var reloadedCar = reloaded.Cars["midtrip_car"];
-    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Docking));
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.EnteringDock));
     Assert.That(reloadedCar.CurrentStationId, Is.EqualTo(stationB));
     reloaded.ServerStep(arrivalTicks + System.TimeSpan.FromSeconds(reloadedCar.DockingDurationSeconds + 0.1f).Ticks, 0.25f, 10f, 5f, in fuelConfig);
     Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Docked));
@@ -366,10 +366,10 @@ public class RailCarZdoSyncHelperTests
     var startTicks = 10_000_000L;
     Assert.That(sim.DispatchCarToStation(car.CarId, stationC, startTicks, false, 10f, 5f, in fuelConfig, out _, out var err), Is.True, err);
 
-    // Arrive at intermediate station B -> enters Docking, then Docked dwell (with remaining leg B -> C)
-    var arriveBTicks = startTicks + System.TimeSpan.FromSeconds(11).Ticks;
+    // Arrive at intermediate station B -> enters EnteringDock, then Docked dwell (with remaining leg B -> C)
+    var arriveBTicks = startTicks + System.TimeSpan.FromSeconds(car.ExitingDurationSeconds + 11).Ticks;
     sim.ServerStep(arriveBTicks, 0.25f, 10f, 5f, in fuelConfig);
-    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docking));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
     Assert.That(car.CurrentStationId, Is.EqualTo(stationB));
     var dockedBTicks = arriveBTicks + System.TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks;
     sim.ServerStep(dockedBTicks, 0.25f, 10f, 5f, in fuelConfig);
@@ -381,10 +381,10 @@ public class RailCarZdoSyncHelperTests
     var reloaded = new RailNetworkSimulationCore();
     reloaded.ImportSnapshot(snapshot);
 
-    // First ServerStep after reload resumes the remaining leg B -> C
+    // First ServerStep after reload resumes the remaining leg B -> C (starts with ExitingDock)
     reloaded.ServerStep(dockedBTicks + 1_000_000L, 0.25f, 10f, 5f, in fuelConfig);
     var reloadedCar = reloaded.Cars["multihop_car"];
-    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.ExitingDock));
     Assert.That(reloadedCar.ActiveLineId, Is.EqualTo("line_bc"));
   }
 
@@ -449,9 +449,11 @@ public class RailCarZdoSyncHelperTests
       sim.DispatchCarToStation("express_1", stationB, tDepart, false, 10f, 5f, in fuelConfig, out _, out _),
       Is.True);
 
-    // Save 5 seconds into a ~100m trip (~50m progress, ~50% complete).
-    var tSave = tDepart + System.TimeSpan.FromSeconds(5).Ticks;
-    var tripData = RailCarZdoSyncHelper.BuildTripPersistenceData(sim.Cars["express_1"], tSave);
+    // Save halfway into a ~100m trip (~50m progress, ~50% complete).
+    var expressCar = sim.Cars["express_1"];
+    var tSave = tDepart + System.TimeSpan.FromSeconds(expressCar.ExitingDurationSeconds + 3.8f).Ticks;
+    sim.ServerStep(tSave, 0.25f, 10f, 5f, in fuelConfig);
+    var tripData = RailCarZdoSyncHelper.BuildTripPersistenceData(expressCar, tSave);
     Assert.That(tripData, Is.Not.Null);
     Assert.That(tripData!.Status, Is.EqualTo(RailCarStatus.Moving));
     Assert.That(tripData.ActiveLineId, Is.EqualTo("line_ab"));
@@ -481,7 +483,7 @@ public class RailCarZdoSyncHelperTests
     // Advancing 6 more seconds finishes the remaining ~50m and enters Docking -> Docked at Station B (not reverting to Station A!).
     var tArrive = tRestart + System.TimeSpan.FromSeconds(6).Ticks;
     restarted.ServerStep(tArrive, 0.25f, 10f, 5f, in fuelConfig);
-    Assert.That(restoredCar.Status, Is.EqualTo(RailCarStatus.Docking));
+    Assert.That(restoredCar.Status, Is.EqualTo(RailCarStatus.EnteringDock));
     Assert.That(restoredCar.CurrentStationId, Is.EqualTo(stationB));
     restarted.ServerStep(tArrive + System.TimeSpan.FromSeconds(restoredCar.DockingDurationSeconds + 0.1f).Ticks, 0.25f, 10f, 5f, in fuelConfig);
     Assert.That(restoredCar.Status, Is.EqualTo(RailCarStatus.Docked));

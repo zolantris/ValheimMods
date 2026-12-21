@@ -459,7 +459,7 @@ public class RailUIPanel : MonoBehaviour
       if (binding.Label == null) continue;
       if (!controller.Simulation.TryGetCar(binding.CarId, out var car) || car == null) continue;
 
-      if (car.Status != RailCarStatus.Moving)
+      if (car.Status != RailCarStatus.Moving && car.Status != RailCarStatus.ExitingDock)
       {
         _needsRebuild = true;
         continue;
@@ -2253,7 +2253,7 @@ public class RailUIPanel : MonoBehaviour
 
     CreateLabel(_contentRoot, $"{car.Name}  |  Status: {car.Status}", 15, TextAnchor.MiddleLeft, Color.white);
     CreateLabel(_contentRoot, $"Station: {currentStationName}", 14, TextAnchor.MiddleLeft, Color.cyan);
-    if (car.Status == RailCarStatus.Moving)
+    if (car.Status == RailCarStatus.Moving || car.Status == RailCarStatus.ExitingDock)
     {
       var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : DateTime.UtcNow.Ticks;
       var dwellSec = RailConfig.StationDwellSeconds?.Value ?? 5f;
@@ -2265,14 +2265,15 @@ public class RailUIPanel : MonoBehaviour
           : destId;
       var remaining = RailMotionTimeline.ComputeRemainingTripSeconds(car, graph, nowTicks, dwellSec);
       var etaText = RailMotionTimeline.FormatEta(remaining);
-      var prefix = $"En Route -> {destName}  |  ETA: ";
+      var phaseLabel = car.Status == RailCarStatus.ExitingDock ? "Exiting Dock" : "En Route";
+      var prefix = $"{phaseLabel} -> {destName}  |  ETA: ";
       var etaLbl = CreateLabel(_contentRoot, $"{prefix}{etaText}", 15, TextAnchor.MiddleLeft,
         new Color(0.55f, 1f, 0.65f, 1f), true);
       _liveEtaBindings.Add(new LiveEtaBinding(etaLbl, car.CarId, null, prefix, string.Empty));
     }
-    else if (car.Status == RailCarStatus.Docking)
+    else if (car.Status == RailCarStatus.EnteringDock)
     {
-      CreateLabel(_contentRoot, $"Docking at {currentStationName}...", 15, TextAnchor.MiddleLeft,
+      CreateLabel(_contentRoot, $"Entering Dock at {currentStationName}...", 15, TextAnchor.MiddleLeft,
         new Color(0.95f, 0.85f, 0.45f, 1f), true);
     }
 

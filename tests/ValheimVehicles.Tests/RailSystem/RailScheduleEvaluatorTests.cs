@@ -361,10 +361,10 @@ namespace ValheimVehicles.Tests.RailSystem
       var fuelCfg = RailFuelConfig.Default;
       var schedCfg = RailScheduleConfig.Default;
 
-      // Step at +6s -> should auto-dispatch to stB
+      // Step at +6s -> should auto-dispatch to stB (starts in ExitingDock)
       var changed = sim.ServerStep(AddSeconds(BaseTicks, 6f), 1f, 12f, 5f, in fuelCfg, scheduleConfig: schedCfg);
       Assert.That(changed, Is.True);
-      Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+      Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
       Assert.That(car.IsAutoDispatch, Is.True);
       Assert.That(car.Schedule.ActiveStopIndex, Is.EqualTo(1));
 
