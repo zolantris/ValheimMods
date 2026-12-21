@@ -96,6 +96,123 @@ class SyncTranslationsTests(unittest.TestCase):
         chosen_24gb = mod.select_ollama_model(installed, available_vram_bytes=24 * gb)
         self.assertEqual(chosen_24gb, "qwen3.8:27b")
 
+    def test_select_ollama_model_prefers_general_model_over_coder(self) -> None:
+        gb = 1024 ** 3
+        installed = [("qwen2.5-coder:14b", 9 * gb), ("qwen2.5:14b", 9 * gb)]
+        self.assertEqual(
+            mod.select_ollama_model(installed, available_vram_bytes=16 * gb),
+            "qwen2.5:14b",
+        )
+        self.assertTrue(ollama_client.is_coder_model("qwen2.5-coder:14b"))
+        self.assertFalse(ollama_client.is_coder_model("qwen2.5:14b"))
+
+    def test_verify_batch_injects_glossary_and_drops_noop_suggestions(self) -> None:
+        reply = {
+            "k1": {"reason": "Wrong", "suggestion": "Quilla de Barco"},
+            "k2": {"reason": "Fine already", "suggestion": "Vela"},
+        }
+        captured = {}
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self):
+                return json.dumps({"message": {"content": json.dumps(reply)}}).encode("utf-8")
+
+        def fake_urlopen(req, timeout=None):
+            captured["body"] = json.loads(req.data.decode("utf-8"))
+            return FakeResponse()
+
+        batch = {
+            "k1": {"source": "Ship Keel", "translation": "Timón de Barco"},
+            "k2": {"source": "Sail", "translation": "Vela"},
+        }
+        with mock.patch.object(ollama_client.urllib.request, "urlopen", side_effect=fake_urlopen):
+            issues = ollama_client.verify_batch_ollama(
+                batch, "English", "Spanish", "qwen2.5:14b", "http://localhost:11434"
+            )
+
+        self.assertEqual(list(issues), ["k1"])
+        system_prompt = captured["body"]["messages"][0]["content"]
+        self.assertIn("Keel", system_prompt)
+        self.assertIn("quilla", system_prompt)
+
+    def test_verify_splits_batch_when_prompt_exceeds_context(self) -> None:
+        import urllib.error
+
+        calls = []
+
+        def fake_verify(batch, **kwargs):
+            calls.append(sorted(batch))
+            if len(batch) > 1:
+                raise urllib.error.HTTPError("http://x", 400, "Bad Request", {}, None)
+            return {}
+
+        with mock.patch.object(ollama_client, "verify_batch_ollama", side_effect=fake_verify):
+            issues = mod.verify_translations_with_ollama(
+                source_data={"k1": "Speed", "k2": "Sail"},
+                target_data={"k1": "Velocidad", "k2": "Vela"},
+                source_lang="English",
+                target_lang="Spanish",
+                model="gemma3:12b",
+                ollama_url="http://localhost:11434",
+                batch_size=10,
+            )
+
+        self.assertEqual(issues, {})
+        self.assertEqual(calls, [["k1", "k2"], ["k1"], ["k2"]])
+
+    def test_verify_request_sets_num_ctx(self) -> None:
+        captured = {}
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self):
+                return json.dumps({"message": {"content": "{}"}}).encode("utf-8")
+
+        def fake_urlopen(req, timeout=None):
+            captured["body"] = json.loads(req.data.decode("utf-8"))
+            return FakeResponse()
+
+        with mock.patch.object(ollama_client.urllib.request, "urlopen", side_effect=fake_urlopen):
+            ollama_client.verify_batch_ollama(
+                {"k1": {"source": "Sail", "translation": "Vela"}},
+                "English", "Spanish", "gemma3:12b", "http://localhost:11434",
+            )
+        self.assertEqual(captured["body"]["options"]["num_ctx"], ollama_client.OLLAMA_NUM_CTX)
+
+    def test_request_is_interruptible_while_ollama_blocks(self) -> None:
+        import _thread
+        import threading
+
+        release = threading.Event()
+
+        def blocking_urlopen(req, timeout=None):
+            release.wait(10)
+            raise AssertionError("request should have been abandoned")
+
+        timer = threading.Timer(0.3, _thread.interrupt_main)
+        try:
+            with mock.patch.object(ollama_client.urllib.request, "urlopen", side_effect=blocking_urlopen):
+                timer.start()
+                with self.assertRaises(KeyboardInterrupt):
+                    ollama_client.verify_batch_ollama(
+                        {"k1": {"source": "Sail", "translation": "Vela"}},
+                        "English", "Spanish", "gemma3:12b", "http://localhost:11434",
+                    )
+        finally:
+            timer.cancel()
+            release.set()
+
     def test_translate_keys_with_validation_retries_token_mismatch(self) -> None:
         responses = [
             {"k1": "Broken without placeholder", "k2": "Velas"},
@@ -270,6 +387,89 @@ class SyncTranslationsTests(unittest.TestCase):
             )
 
         self.assertEqual(result, {"a": "Ancla", "b": "Mástil"})
+
+    def test_fix_verified_translations_rejects_bad_tokens_and_falls_back_to_suggestion(self) -> None:
+        entries = {
+            "a": {"source": "Speed {0}", "translation": "Comida {0}", "reason": "meaning", "suggestion": "Velocidad {0}"},
+            "b": {"source": "Mast", "translation": "Palo", "reason": "term", "suggestion": ""},
+        }
+        calls = []
+
+        def fake_fix(batch, **_kwargs):
+            calls.append(sorted(batch))
+            # "a" drops {0}; "b" returns an unchanged translation: both invalid
+            return {"a": "Velocidad", "b": "Palo"} if len(calls) == 1 else {"b": "Mástil"}
+
+        with mock.patch.object(ollama_client, "fix_batch_ollama", side_effect=fake_fix):
+            fixed, unfixed = ollama_client.fix_verified_translations(
+                entries=entries,
+                source_lang="English",
+                target_lang="Spanish",
+                model="test-model",
+                ollama_url="http://localhost:11434",
+            )
+
+        self.assertEqual(calls, [["a", "b"], ["a", "b"]])
+        self.assertEqual(fixed, {"b": "Mástil", "a": "Velocidad {0}"})
+        self.assertEqual(unfixed, [])
+
+    def test_verify_writes_report_and_fix_verify_applies_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "src" / "DemoMod" / "Assets" / "Translations"
+            en_path = base / "English" / "demo.json"
+            es_path = base / "Spanish" / "demo.json"
+            en_path.parent.mkdir(parents=True)
+            es_path.parent.mkdir(parents=True)
+            en_path.write_text(json.dumps({"a": "Anchor", "b": "Mast {0}"}), encoding="utf-8")
+            es_path.write_text(json.dumps({"a": "Ancla", "b": "Palo {0}"}), encoding="utf-8")
+            report_path = root / "verify.json"
+            rel = "src/DemoMod/Assets/Translations/Spanish/demo.json"
+            common = ["--root", str(root), "--verify-file", str(report_path)]
+
+            issues = {"b": {"reason": "wrong term", "suggestion": ""}}
+            with mock.patch.object(mod, "list_ollama_models", return_value=[("gemma3:12b", 1)]), \
+                    mock.patch.object(mod, "detect_gpu_vram_bytes", return_value=None), \
+                    mock.patch.object(ollama_client, "verify_batch_ollama", return_value=issues):
+                self.assertEqual(mod.main([*common, "--verify"]), 1)
+
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                report,
+                {rel: {"b": {"source": "Mast {0}", "translation": "Palo {0}", "reason": "wrong term", "suggestion": ""}}},
+            )
+
+            with mock.patch.object(mod, "list_ollama_models", return_value=[("gemma3:12b", 1)]), \
+                    mock.patch.object(mod, "detect_gpu_vram_bytes", return_value=None), \
+                    mock.patch.object(ollama_client, "fix_batch_ollama", return_value={"b": "Mástil {0}"}):
+                self.assertEqual(mod.main([*common, "--fix-verify"]), 0)
+
+            self.assertEqual(json.loads(es_path.read_text(encoding="utf-8"))["b"], "Mástil {0}")
+            self.assertFalse(report_path.exists())
+
+    def test_fix_verify_skips_entries_edited_since_verify(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "src" / "DemoMod" / "Assets" / "Translations"
+            (base / "English").mkdir(parents=True)
+            (base / "Spanish").mkdir(parents=True)
+            (base / "English" / "demo.json").write_text(json.dumps({"a": "Anchor"}), encoding="utf-8")
+            es_path = base / "Spanish" / "demo.json"
+            es_path.write_text(json.dumps({"a": "Áncora"}), encoding="utf-8")
+            report_path = root / "verify.json"
+            rel = "src/DemoMod/Assets/Translations/Spanish/demo.json"
+            report_path.write_text(
+                json.dumps({rel: {"a": {"source": "Anchor", "translation": "Ancle", "reason": "x", "suggestion": ""}}}),
+                encoding="utf-8",
+            )
+
+            # No Ollama call may happen: the only recorded entry is already resolved.
+            with mock.patch.object(ollama_client, "fix_batch_ollama", side_effect=AssertionError("unexpected")):
+                code = mod.main(["--root", str(root), "--verify-file", str(report_path), "--fix-verify"])
+
+            self.assertEqual(code, 0)
+            self.assertFalse(report_path.exists())
+            self.assertEqual(json.loads(es_path.read_text(encoding="utf-8")), {"a": "Áncora"})
 
 
 if __name__ == "__main__":

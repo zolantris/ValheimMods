@@ -201,8 +201,8 @@ Commands:
                        Options: --base <branch>, --target <branch>, -u / --update, --model <name>,
                                 --title <text>, --draft, --auto-merge, --squash, --skip-summary, --dry-run
   translations         Audit, prune, and sync mod translation JSON files via Ollama (aliases: i18n, l10n, sync-translations)
-                       Options: --help (or help), --verbose (-v), --context, --only <lang1,lang2>, --fix, --verify, --prune-only,
-                                --no-prune, --model <name>, --languages <l1,l2>, --export-missing <file>, --import-file <file>, --batch-size <n>
+                       Options: --help (or help), --verbose (-v), --context, --only <lang1,lang2>, --fix, --verify, --fix-verify, --verify-file <file>,
+                                --prune-only, --no-prune, --model <name>, --languages <l1,l2>, --export-missing <file>, --import-file <file>, --batch-size <n>
   hooks                Configure Git core.hooksPath to .githooks (enables AI commit hooks)
   help                 Show this help message
 

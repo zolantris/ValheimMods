@@ -6,6 +6,7 @@ import http.client
 import json
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -22,20 +23,23 @@ OLLAMA_REQUEST_ERRORS = (
 
 from .audit import extract_tokens
 from .context import KeyUsageContext
+from .glossary import format_glossary
 from .ui import ANSI_CYAN, ANSI_DIM, ANSI_GREEN, ANSI_YELLOW, BatchSpinner, colorize, use_color
+
+# Ollama's default context can be as low as 4096 tokens, which large verify batches with code_context exceed.
+OLLAMA_NUM_CTX = 8192
 
 DEFAULT_MODEL_TIERS: Tuple[str, ...] = (
     "qwen3.8:27b",
     "qwen3:32b",
     "qwen2.5:32b",
     "gemma3:27b",
-    "qwen3:14b",
     "qwen2.5:14b",
+    "qwen3:14b",
     "gemma3:12b",
     "qwen3:8b",
     "qwen2.5:7b",
     "gemma3:4b",
-    "qwen2.5-coder:14b",
     "llama3.1:8b",
     "mistral:7b",
     "qwen2.5:3b",
@@ -55,6 +59,19 @@ DEFAULT_SYSTEM_PROMPT = (
     "5. Keep UI labels concise so they fit in-game buttons and tooltips."
 )
 
+DEFAULT_FIX_PROMPT = (
+    "You are a professional game localization translator fixing translations flagged by a QA reviewer. "
+    "For each key you receive the {source_lang} `source`, the current {target_lang} `translation`, "
+    "the reviewer's `reason`, an optional reviewer `suggestion` (a hint that may be imperfect), "
+    "and optional `code_context` showing how the string is used in C# UI code.\n"
+    "Rules:\n"
+    "1. Return ONLY a valid JSON object mapping each input key to its corrected {target_lang} string.\n"
+    "2. Do NOT add, remove, or rename keys.\n"
+    "3. Preserve all formatting placeholders and tags verbatim "
+    "(e.g. {{0}}, <color=...>, </color>, \\n, \\t, %s).\n"
+    "4. Resolve the reviewer's `reason`; keep UI labels concise and keep unrelated wording unchanged."
+)
+
 DEFAULT_VERIFY_PROMPT = (
     "You are a strict game localization QA reviewer. "
     "Compare each {target_lang} translation against its {source_lang} source string, "
@@ -63,11 +80,19 @@ DEFAULT_VERIFY_PROMPT = (
     "Flag ONLY entries that have real problems: wrong meaning, awkward mid-sentence concatenation, "
     "untranslated text that should be translated, garbled/nonsensical phrasing, or broken formatting placeholders/tags "
     "({{0}}, <color=...>, </color>, \\n, %s). "
-    "Do NOT flag acceptable stylistic variations or proper nouns/game terms.\n"
+    "Do NOT flag acceptable stylistic variations, word-choice preferences, or proper nouns/game terms. "
+    "Never flag a string only because it could be phrased slightly more naturally.\n"
     "Return ONLY a JSON object mapping ONLY the problematic keys to "
     '{{"reason": "<short reason>", "suggestion": "<corrected translation>"}}. '
-    "If every entry in the batch is accurate and natural, return an empty JSON object {{}}."
+    "If every entry in the batch is accurate and natural, return an empty JSON object {{}}.\n"
+    "Only flag an entry when your `suggestion` is a genuinely different and better translation than the current one; "
+    "never flag a term that is already correctly translated in the sentence."
 )
+
+
+def is_coder_model(model: str) -> bool:
+    """Code-tuned models are poor at natural-language translation QA."""
+    return "coder" in model.lower()
 
 
 def list_ollama_models(ollama_url: str, timeout: float = 10.0) -> List[Tuple[str, int]]:
@@ -163,6 +188,32 @@ def select_ollama_model(
     return candidates[0][0]
 
 
+def _request_json_interruptible(req: urllib.request.Request, timeout: float) -> Dict:
+    """POST in a daemon thread so Ctrl+C is delivered while waiting.
+
+    On Windows a blocking socket read is not interrupted by Ctrl+C, so the main
+    thread polls with short joins instead. Exiting closes the socket, which makes
+    Ollama abort the in-flight generation.
+    """
+    outcome: Dict[str, object] = {}
+
+    def run() -> None:
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                outcome["payload"] = json.loads(resp.read().decode("utf-8"))
+        except BaseException as exc:  # re-raised on the calling thread
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    while worker.is_alive():
+        worker.join(0.2)
+
+    if "error" in outcome:
+        raise outcome["error"]  # type: ignore[misc]
+    return outcome["payload"]  # type: ignore[return-value]
+
+
 def chunk_dict(items: Dict[str, str], batch_size: int) -> Iterable[Dict[str, str]]:
     keys = list(items.keys())
     for i in range(0, len(keys), batch_size):
@@ -184,7 +235,7 @@ def translate_batch_ollama(
     system_prompt = DEFAULT_SYSTEM_PROMPT.format(
         source_lang=source_lang,
         target_lang=target_lang,
-    )
+    ) + "\n" + format_glossary(target_lang)
     context_hints = {
         k: key_contexts[k].format_hint()
         for k in batch
@@ -208,7 +259,7 @@ def translate_batch_ollama(
         "model": model,
         "stream": False,
         "format": "json",
-        "options": {"temperature": 0.1},
+        "options": {"temperature": 0.1, "num_ctx": OLLAMA_NUM_CTX},
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_payload},
@@ -221,8 +272,7 @@ def translate_batch_ollama(
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        payload = json.loads(resp.read().decode("utf-8"))
+    payload = _request_json_interruptible(req, timeout)
 
     if stats_out is not None:
         eval_count = float(payload.get("eval_count", 0) or 0)
@@ -260,12 +310,12 @@ def verify_batch_ollama(
     system_prompt = DEFAULT_VERIFY_PROMPT.format(
         source_lang=source_lang,
         target_lang=target_lang,
-    )
+    ) + "\n" + format_glossary(target_lang)
     body = {
         "model": model,
         "stream": False,
         "format": "json",
-        "options": {"temperature": 0.1},
+        "options": {"temperature": 0.1, "num_ctx": OLLAMA_NUM_CTX},
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": json.dumps(batch, ensure_ascii=False, indent=2)},
@@ -278,8 +328,7 @@ def verify_batch_ollama(
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        payload = json.loads(resp.read().decode("utf-8"))
+    payload = _request_json_interruptible(req, timeout)
 
     if stats_out is not None:
         eval_count = float(payload.get("eval_count", 0) or 0)
@@ -299,6 +348,9 @@ def verify_batch_ollama(
             continue
         reason = str(info.get("reason", "")).strip()
         suggestion = str(info.get("suggestion", "")).strip()
+        current = str(batch[k].get("translation", "")).strip()
+        if suggestion and suggestion == current:
+            continue
         if reason or suggestion:
             issues[k] = {"reason": reason, "suggestion": suggestion}
     return issues
@@ -495,13 +547,21 @@ def verify_translations_with_ollama(
                     stats_out=stats,
                 )
                 all_issues.update(issues)
-            except TimeoutError as exc:
+            except (TimeoutError, urllib.error.HTTPError) as exc:
                 if use_spinner:
                     spinner.stop()
+                # HTTP 400 means the prompt exceeded the model context window; smaller batches fix it.
+                if isinstance(exc, urllib.error.HTTPError) and exc.code != 400:
+                    print(
+                        f"\n  {colorize('[warn]', ANSI_YELLOW)} Ollama verify batch {idx} failed: {exc}",
+                        file=sys.stderr,
+                    )
+                    continue
                 if len(batch_keys) > 1:
                     mid = len(batch_keys) // 2
+                    reason = "timed out" if isinstance(exc, TimeoutError) else "exceeded the context window"
                     print(
-                        f"\n  {colorize('[warn]', ANSI_YELLOW)} Ollama verify batch {idx} timed out ({exc}); retrying as 2 halves ({mid} + {len(batch_keys) - mid} keys)...",
+                        f"\n  {colorize('[warn]', ANSI_YELLOW)} Ollama verify batch {idx} {reason} ({exc}); retrying as 2 halves ({mid} + {len(batch_keys) - mid} keys)...",
                         file=sys.stderr,
                     )
                     sub_checked = 0
@@ -571,3 +631,120 @@ def verify_translations_with_ollama(
         spinner.stop(final_line=final_msg)
 
     return all_issues
+
+
+def fix_batch_ollama(
+    batch: Dict[str, Dict[str, str]],
+    source_lang: str,
+    target_lang: str,
+    model: str,
+    ollama_url: str,
+    timeout: float = 180.0,
+) -> Dict[str, str]:
+    """Ask the model to rewrite flagged translations using the verify feedback in each entry."""
+    url = f"{ollama_url.rstrip('/')}/api/chat"
+    system_prompt = DEFAULT_FIX_PROMPT.format(
+        source_lang=source_lang,
+        target_lang=target_lang,
+    ) + "\n" + format_glossary(target_lang)
+    body = {
+        "model": model,
+        "stream": False,
+        "format": "json",
+        "options": {"temperature": 0.1, "num_ctx": OLLAMA_NUM_CTX},
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": json.dumps(batch, ensure_ascii=False, indent=2)},
+        ],
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    payload = _request_json_interruptible(req, timeout)
+    parsed = json.loads(payload.get("message", {}).get("content", ""))
+    if not isinstance(parsed, dict):
+        raise ValueError("Ollama fix response was not a JSON object")
+    return {
+        k: parsed[k]
+        for k in batch
+        if isinstance(parsed.get(k), str) and parsed[k].strip()
+    }
+
+
+def fix_verified_translations(
+    entries: Dict[str, Dict[str, str]],
+    source_lang: str,
+    target_lang: str,
+    model: str,
+    ollama_url: str,
+    batch_size: int = 20,
+    max_retries: int = 1,
+    key_contexts: Optional[Dict[str, KeyUsageContext]] = None,
+    timeout: float = 180.0,
+) -> Tuple[Dict[str, str], List[str]]:
+    """Compose fixes for verify-flagged entries; returns (accepted fixes, keys still unfixed).
+
+    A fix is accepted only when it keeps the source's formatting tokens and differs from the
+    current translation. If the model keeps failing, the reviewer's own suggestion is used when valid.
+    """
+    fixed: Dict[str, str] = {}
+    pending = dict(entries)
+
+    def is_valid(k: str, candidate: Optional[str]) -> bool:
+        entry = entries[k]
+        return (
+            bool(candidate)
+            and candidate.strip() != entry.get("translation", "").strip()
+            and extract_tokens(entry.get("source", "")) == extract_tokens(candidate)
+        )
+
+    for _ in range(max_retries + 1):
+        if not pending:
+            break
+        next_pending: Dict[str, Dict[str, str]] = {}
+        for batch in chunk_dict(pending, batch_size):
+            request = {}
+            for k, entry in batch.items():
+                item = {
+                    "source": entry.get("source", ""),
+                    "translation": entry.get("translation", ""),
+                    "reason": entry.get("reason", ""),
+                }
+                if entry.get("suggestion"):
+                    item["suggestion"] = entry["suggestion"]
+                hint = key_contexts[k].format_hint() if key_contexts and k in key_contexts else ""
+                if hint:
+                    item["code_context"] = hint
+                request[k] = item
+            try:
+                composed = fix_batch_ollama(
+                    batch=request,
+                    source_lang=source_lang,
+                    target_lang=target_lang,
+                    model=model,
+                    ollama_url=ollama_url,
+                    timeout=timeout,
+                )
+            except OLLAMA_REQUEST_ERRORS as exc:
+                print(
+                    f"  {colorize('[warn]', ANSI_YELLOW)} Ollama fix batch failed: {exc}",
+                    file=sys.stderr,
+                )
+                next_pending.update(batch)
+                continue
+            for k in batch:
+                if is_valid(k, composed.get(k)):
+                    fixed[k] = composed[k]
+                else:
+                    next_pending[k] = batch[k]
+        pending = next_pending
+
+    for k in list(pending):
+        suggestion = pending[k].get("suggestion")
+        if is_valid(k, suggestion):
+            fixed[k] = suggestion  # type: ignore[assignment]
+            del pending[k]
+    return fixed, list(pending.keys())
