@@ -28,7 +28,8 @@ If any files report `[DIFF]`, run `--fix` to prune stale keys, align key order, 
 .\mod.ps1 translations --fix
 ```
 
-- By default, the script queries `http://localhost:11434/api/tags` (or `$OLLAMA_HOST`) and automatically picks the highest-ranked installed model from its multilingual tier list (`qwen2.5:32b` -> `gemma3:27b` -> `qwen2.5:14b` -> `gemma3:12b` -> `qwen2.5:7b` -> `gemma3:4b` -> fallback).
+- By default, the script queries `http://localhost:11434/api/tags` (or `$OLLAMA_HOST`) and automatically picks the highest-ranked installed model that fits in GPU VRAM from its multilingual tier list (`qwen2.5:32b` -> `gemma3:27b` -> `qwen2.5:14b` -> `qwen3:14b` -> `gemma3:12b` -> `qwen2.5:7b` -> `gemma3:4b` -> fallback). Code-tuned `*-coder` models are not in the tier list; if one is the fallback, the script warns and `--verify --fix` will not auto-apply its suggestions. For a 16 GB GPU, run `ollama pull qwen2.5:14b` (or `gemma3:12b`).
+- Prompts include a domain glossary (`scripts/translations/glossary.py`: Vehicle, Wheel, Keel, Steer, Rail, Eitr plus preferred per-language terms). Add terms there when a model keeps mistranslating one.
 - To override the model explicitly:
   ```bash
   python3 scripts/translations/sync-translations.py --fix --model qwen2.5:14b
@@ -53,6 +54,15 @@ If Ollama is not running (exit code `2`) or specific keys fail token validation:
 4. Delete `.tmp-missing-translations.json`.
 
 ### 4. Verify & Review
+Run the Ollama QA pass, which records per-file feedback in `.tmp-translation-verify.json` (override with `--verify-file`; entries hold `source`, `translation`, `reason`, `suggestion`), then compose fixes from that feedback:
+
+```bash
+python3 scripts/translations/sync-translations.py --verify
+python3 scripts/translations/sync-translations.py --fix-verify
+```
+
+`--fix-verify` asks the model to rewrite each flagged key using the reviewer's reason/suggestion, accepts only fixes that keep the source's tokens, falls back to the reviewer's suggestion, and removes fixed entries from the report (deleting the file when empty). Entries edited since `--verify` are dropped as resolved. `--verify --fix-verify` runs both in one pass.
+
 Re-run the audit and inspect the diff before finishing:
 
 ```bash

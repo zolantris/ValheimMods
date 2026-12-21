@@ -425,3 +425,5 @@ AssetBundle/
 coverage
 
 build/build-ready/  
+# translations --verify feedback
+.tmp-translation-verify.json

@@ -45,12 +45,21 @@ from translations.ollama_client import (  # noqa: E402
     DEFAULT_MODEL_TIERS,
     chunk_dict,
     detect_gpu_vram_bytes,
+    fix_verified_translations,
+    is_coder_model,
     list_ollama_models,
     select_ollama_model,
     translate_batch_ollama,
     translate_keys_with_validation,
     verify_batch_ollama,
     verify_translations_with_ollama,
+)
+from translations.verify_report import (  # noqa: E402
+    DEFAULT_VERIFY_FILE,
+    build_file_entries,
+    load_verify_report,
+    remove_keys,
+    save_verify_report,
 )
 from translations.ui import (  # noqa: E402
     ANSI_CYAN,
@@ -100,6 +109,17 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         "--verify",
         action="store_true",
         help="Run an Ollama semantic QA pass comparing translations against English (combine with --fix to auto-apply valid suggestions).",
+    )
+    parser.add_argument(
+        "--verify-file",
+        type=Path,
+        default=None,
+        help=f"Per-file verify feedback JSON written by --verify and read by --fix-verify (default: <root>/{DEFAULT_VERIFY_FILE}).",
+    )
+    parser.add_argument(
+        "--fix-verify",
+        action="store_true",
+        help="Compose fixes via Ollama for the issues recorded in the --verify-file (run --verify first, or combine both flags).",
     )
     parser.add_argument(
         "--prune-only",
@@ -256,11 +276,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 print(f"{colorize(k, ANSI_YELLOW)} -> {colorize('[unused in C#]', ANSI_RED)}")
         return 0
 
-    if args.prune_only or args.fix or args.verify:
+    if args.prune_only or args.fix or args.verify or args.fix_verify:
         model: Optional[str] = None
         any_failed = False
+        verify_path = args.verify_file or (root / DEFAULT_VERIFY_FILE)
+        try:
+            verify_report = (
+                load_verify_report(verify_path) if (args.verify or args.fix_verify) else {}
+            )
+        except ValueError as exc:
+            print(f"[ERROR] {exc}", file=sys.stderr)
+            return 1
 
-        needs_ollama = args.verify or (args.fix and any(a.needs_translation for _, _, a in all_audits))
+        needs_ollama = (
+            args.verify
+            or (args.fix_verify and bool(verify_report))
+            or (args.fix and any(a.needs_translation for _, _, a in all_audits))
+        )
         if needs_ollama:
             try:
                 installed = list_ollama_models(args.ollama_url)
@@ -275,6 +307,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     print(f"Using Ollama model: {model} (detected GPU VRAM: {vram_gb:.1f} GB)")
                 else:
                     print(f"Using Ollama model: {model}")
+                if is_coder_model(model):
+                    print(
+                        f"[warn] '{model}' is a code-tuned model and is unreliable for translation QA; "
+                        "verify suggestions will NOT be auto-applied. Try `ollama pull qwen2.5:14b` or `ollama pull gemma3:12b`.",
+                        file=sys.stderr,
+                    )
             except Exception as exc:
                 print(
                     f"[error] Could not connect to Ollama at {args.ollama_url}: {exc}\n"
@@ -336,9 +374,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 )
                 if not issues:
                     print(f"{colorize('[QA OK]', ANSI_GREEN)} {rel}")
+                    verify_report.pop(rel, None)
                 else:
                     print(f"{colorize('[QA]  ', ANSI_YELLOW)} {rel} ({len(issues)} issue(s))")
-                    applied = 0
+                    verify_report[rel] = build_file_entries(source_data, target_data, issues)
+                    applied_keys: List[str] = []
                     for k, info in issues.items():
                         reason = info.get("reason", "")
                         suggestion = info.get("suggestion", "")
@@ -348,19 +388,77 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                             print(f"      CUR: {target_data.get(k, '')}")
                         if suggestion:
                             print(f"      ->   {suggestion}")
-                            if args.fix and extract_tokens(source_data[k]) == extract_tokens(suggestion):
+                            if (
+                                args.fix
+                                and not is_coder_model(model)
+                                and extract_tokens(source_data[k]) == extract_tokens(suggestion)
+                            ):
                                 target_data[k] = suggestion
-                                applied += 1
-                    if args.fix and applied:
-                        print(f"  Applied {applied} verified suggestion(s) to {rel}")
-                    elif not args.fix:
+                                applied_keys.append(k)
+                    remove_keys(verify_report, rel, applied_keys)
+                    if args.fix and applied_keys:
+                        print(f"  Applied {len(applied_keys)} verified suggestion(s) to {rel}")
+                    elif not (args.fix or args.fix_verify):
                         any_failed = True
 
-            if args.prune_only or args.fix:
+            if args.fix_verify and rel in verify_report:
+                recorded = verify_report[rel]
+                # Entries whose key vanished or whose translation was edited since --verify are already resolved.
+                resolved = [
+                    k
+                    for k, v in recorded.items()
+                    if k not in source_data
+                    or k not in target_data
+                    or target_data[k] != v.get("translation", target_data[k])
+                ]
+                remove_keys(verify_report, rel, resolved)
+                recorded = verify_report.get(rel, {})
+                if recorded and model and is_coder_model(model):
+                    print(
+                        f"[warn] Skipping --fix-verify for {rel}: '{model}' is a code-tuned model.",
+                        file=sys.stderr,
+                    )
+                    any_failed = True
+                elif recorded and model:
+                    print(f"Fixing {len(recorded)} verify issue(s) for {rel}...")
+                    fixed, unfixed = fix_verified_translations(
+                        entries=recorded,
+                        source_lang=args.source_lang,
+                        target_lang=audit.language,
+                        model=model,
+                        ollama_url=args.ollama_url,
+                        batch_size=args.batch_size,
+                        key_contexts=index_csharp_key_usage(root, list(recorded.keys())),
+                        timeout=args.timeout,
+                    )
+                    for k, value in fixed.items():
+                        target_data[k] = value
+                        if args.verbose:
+                            print(f"  {k}: {value}")
+                    remove_keys(verify_report, rel, fixed.keys())
+                    print(f"  Fixed {len(fixed)}/{len(recorded)} key(s) for {rel}")
+                    if unfixed:
+                        any_failed = True
+                        print(
+                            f"  [warn] {len(unfixed)} key(s) could not be fixed for {rel}: {', '.join(unfixed[:5])}",
+                            file=sys.stderr,
+                        )
+
+            if args.verify or args.fix_verify:
+                save_verify_report(verify_path, verify_report)
+
+            if args.prune_only or args.fix or args.fix_verify:
                 aligned = align_dictionary(source_data, target_data, prune=prune)
                 if aligned != target_data or not audit.target_path.exists():
                     save_json_dict(audit.target_path, aligned)
                     print(f"{colorize('[SYNC]', ANSI_CYAN)} {rel}")
+
+        if (args.verify or args.fix_verify) and verify_report:
+            remaining = sum(len(v) for v in verify_report.values())
+            print(
+                f"{remaining} verify issue(s) recorded in {verify_path}"
+                + ("" if args.fix_verify else " (run with --fix-verify to fix them)")
+            )
 
         return 1 if any_failed else 0
 
