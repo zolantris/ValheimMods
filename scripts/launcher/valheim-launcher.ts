@@ -11,7 +11,7 @@ import { Listr } from "listr2";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const repoRoot = path.resolve(__dirname, "..");
+const repoRoot = path.resolve(__dirname, "..", "..");
 
 export type LaunchCommand =
   "launch" | "stop" | "status" | "logs" | "verify" | "help";
@@ -1676,46 +1676,10 @@ function stopOrphanedLauncherTabs(): void {
 
 export function closeLauncherTerminalWindows(): void {
   try {
-    const command =
-      "Add-Type -TypeDefinition @'\n" +
-      "using System;\n" +
-      "using System.Text;\n" +
-      "using System.Text.RegularExpressions;\n" +
-      "using System.Runtime.InteropServices;\n" +
-      "public class LauncherWtWindowCloser {\n" +
-      "    public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);\n" +
-      '    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc enumProc, IntPtr lParam);\n' +
-      '    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)] public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);\n' +
-      '    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);\n' +
-      '    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);\n' +
-      "    private static bool IsLauncherTitle(string title) {\n" +
-      "        if (string.IsNullOrEmpty(title)) return false;\n" +
-      '        if (title.StartsWith("Administrator: ", StringComparison.Ordinal)) {\n' +
-      '            title = title.Substring("Administrator: ".Length);\n' +
-      "        }\n" +
-      '        return title == "Valheim Dedicated Server"\n' +
-      '            || title == "Dedicated - BepInEx"\n' +
-      '            || title == "Combined Logs"\n' +
-      '            || title == "Original - Player"\n' +
-      '            || title == "client - Player"\n' +
-      '            || Regex.IsMatch(title, @"^peer-\\d+ - Player$");\n' +
-      "    }\n" +
-      "    public static void CloseLauncherWindows() {\n" +
-      "        EnumWindows((hWnd, lParam) => {\n" +
-      "            var className = new StringBuilder(256);\n" +
-      "            GetClassName(hWnd, className, className.Capacity);\n" +
-      '            if (className.ToString() == "CASCADIA_HOSTING_WINDOW_CLASS") {\n' +
-      "                var title = new StringBuilder(512);\n" +
-      "                GetWindowText(hWnd, title, title.Capacity);\n" +
-      "                if (IsLauncherTitle(title.ToString())) {\n" +
-      "                    PostMessage(hWnd, 0x0010, IntPtr.Zero, IntPtr.Zero);\n" +
-      "                }\n" +
-      "            }\n" +
-      "            return true;\n" +
-      "        }, IntPtr.Zero);\n" +
-      "    }\n" +
-      "}\n" +
-      "'@; [LauncherWtWindowCloser]::CloseLauncherWindows()";
+    const csPath = path
+      .join(__dirname, "LauncherWtWindowCloser.cs")
+      .replace(/'/g, "''");
+    const command = `Add-Type -Path '${csPath}'; [ValheimLauncher.LauncherWtWindowCloser]::CloseLauncherWindows()`;
     execFileSync(
       resolvePowerShellExecutable(),
       ["-NoProfile", "-Command", command],

@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     coverage: {
       exclude: ["scripts/tests/**"],
-      include: ["scripts/*.{ts,mjs}"],
+      include: ["scripts/*.{ts,mjs}", "scripts/launcher/*.{ts,mjs}"],
       provider: "v8",
       reporter: ["text", "html", "lcov", "json-summary"],
       thresholds: {

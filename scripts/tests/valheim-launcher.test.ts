@@ -19,7 +19,7 @@ vi.mock("node:child_process", () => ({
 import type {
   LauncherOptions,
   ProcessLedgerEntry,
-} from "../valheim-launcher.ts";
+} from "../launcher/valheim-launcher.ts";
 import {
   assertCharactersExist,
   assertPluginDllHashesMatch,
@@ -42,7 +42,7 @@ import {
   streamLogs,
   updateIni,
   verifyTopology,
-} from "../valheim-launcher.ts";
+} from "../launcher/valheim-launcher.ts";
 
 function baseOptions(
   overrides: Partial<LauncherOptions> = {},
@@ -1150,9 +1150,9 @@ describe("process management, log streaming, launch, and main", () => {
         call[1].some(
           (arg) =>
             typeof arg === "string" &&
-            arg.includes("CASCADIA_HOSTING_WINDOW_CLASS") &&
-            arg.includes("EnumWindows") &&
-            arg.includes("0x0010"),
+            arg.includes("Add-Type -Path") &&
+            arg.includes("LauncherWtWindowCloser.cs") &&
+            arg.includes("LauncherWtWindowCloser]::CloseLauncherWindows()"),
         ),
     );
     assert.equal(wtCloseCalls.length, 1);
