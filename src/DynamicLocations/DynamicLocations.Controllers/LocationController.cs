@@ -352,6 +352,8 @@ public class LocationController : MonoBehaviour
 
     if (zdoIdIntOutput == null)
     {
+      Logger.LogInfo(
+        $"[DynamicLocations] GetZdoFromStoreAsync({locationVariationType}): no stored persistent id for key '{GetZdoStorageKey(locationVariationType)}'.");
       onComplete(null);
       yield break;
     }
@@ -389,6 +391,8 @@ public class LocationController : MonoBehaviour
     // these zdos must be setup corretly, if they do not have this key it should be considered invalid / unstable
     if (dynamicLocationsObject == 0)
     {
+      Logger.LogWarning(
+        $"[DynamicLocations] GetZdoFromStoreAsync({locationVariationType}): ZDO {zdoOutput.m_uid} (persistentId={zdoIdIntOutput.Value}, pos={zdoOutput.GetPosition()}) is missing DynamicLocationsPoint flag.");
       onComplete(null);
       yield break;
     }

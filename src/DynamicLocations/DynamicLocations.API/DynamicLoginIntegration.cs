@@ -170,4 +170,11 @@ public class DynamicLoginIntegration
 
     return IsPrefabHashMatch(zdo.GetPrefab(), LoginPrefabHashCode);
   }
+
+  /// <summary>
+  /// Optional hook allowing an integration to resolve the current logout target ZDO
+  /// for the local player when they are not parented directly to a ZNetView.
+  /// </summary>
+  [UsedImplicitly]
+  public virtual ZDO? GetCurrentLogoutTargetZdo() => null;
 }

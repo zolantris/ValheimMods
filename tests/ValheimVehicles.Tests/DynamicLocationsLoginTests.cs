@@ -104,6 +104,27 @@ public class DynamicLocationsLoginTests
   }
 
   [Test]
+  public void DynamicLocationsPatches_ShouldRedirectToLogout_RespectsVanillaFlagStoredKeyAndGuards()
+  {
+    // Disabled / interior / intro always block redirect
+    Assert.That(DynamicLocationsPatches.ShouldRedirectToLogout(true, true, false, false, false, false), Is.False);
+    Assert.That(DynamicLocationsPatches.ShouldRedirectToLogout(true, true, false, true, true, false), Is.False);
+    Assert.That(DynamicLocationsPatches.ShouldRedirectToLogout(true, true, false, true, false, true), Is.False);
+
+    // Vanilla HaveLogoutPoint triggers logout redirect regardless of respawn flag
+    Assert.That(DynamicLocationsPatches.ShouldRedirectToLogout(true, false, false, true, false, false), Is.True);
+    Assert.That(DynamicLocationsPatches.ShouldRedirectToLogout(true, false, true, true, false, false), Is.True);
+
+    // Stored DynamicLocations logout key triggers redirect on login even when vanilla HaveLogoutPoint is false
+    Assert.That(DynamicLocationsPatches.ShouldRedirectToLogout(false, true, false, true, false, false), Is.True);
+    // ...but NOT on death respawn
+    Assert.That(DynamicLocationsPatches.ShouldRedirectToLogout(false, true, true, true, false, false), Is.False);
+
+    // Neither flag set -> false
+    Assert.That(DynamicLocationsPatches.ShouldRedirectToLogout(false, false, false, true, false, false), Is.False);
+  }
+
+  [Test]
   public void DynamicLoginIntegration_ClampMovementTimeoutMs_RespectsBounds()
   {
     Assert.That(DynamicLoginIntegration.ClampMovementTimeoutMs(0), Is.EqualTo(5000));

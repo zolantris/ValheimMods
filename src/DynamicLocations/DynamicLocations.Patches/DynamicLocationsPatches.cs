@@ -151,6 +151,19 @@ public class DynamicLocationsPatches
     return enableDynamicLogoutPoint || enableDynamicSpawnPoint;
   }
 
+  internal static bool ShouldRedirectToLogout(
+    bool haveLogoutPoint,
+    bool hasStoredLogoutKey,
+    bool respawnAfterDeath,
+    bool enableDynamicLogoutPoint,
+    bool inInterior,
+    bool inIntro)
+  {
+    if (!enableDynamicLogoutPoint || inInterior || inIntro) return false;
+    if (haveLogoutPoint) return true;
+    return hasStoredLogoutKey && !respawnAfterDeath;
+  }
+
   /// <summary>
   /// Noting that I could override Game.FindSpawnPoint and PlayerProfile.HaveLogoutPoint to return the updated data. Updating this would then force the game to load in the correct location.
   ///
@@ -198,6 +211,7 @@ public class DynamicLocationsPatches
   /// is retaining the previous reference point.
   /// </summary>
   [ExcludeFromCodeCoverage(Justification = "Harmony patch adapter for Valheim ZNetScene.OutsideActiveArea; retention math is tested via ReferencePositionRetentionCore.")]
+  [HarmonyPatch(typeof(ZNetScene), nameof(ZNetScene.OutsideActiveArea), typeof(Vector3))]
   [HarmonyPatch(typeof(ZNetScene), nameof(ZNetScene.OutsideActiveArea), typeof(Vector3), typeof(Vector2s))]
   [HarmonyPostfix]
   private static void PreserveRetainedOriginArea(Vector3 point, ref bool __result)
@@ -234,20 +248,29 @@ public class DynamicLocationsPatches
       return;
     }
 
-    // Always prefer logout point if valid
-    if (profile?.HaveLogoutPoint() == true)
+    var haveLogoutPoint = profile?.HaveLogoutPoint() == true;
+    var hasStoredLogoutKey = LocationController.GetZdoFromStore(LocationVariation.Logout, character) != null;
+    var inInterior = character.InInterior();
+    var inIntro = character.InIntro();
+    LoggerProvider.LogInfo(
+      $"[DynamicLocations] OnSpawned: haveLogoutPoint={haveLogoutPoint}, hasStoredLogoutKey={hasStoredLogoutKey}, enableLogout={DynamicLocationsConfig.EnableDynamicLogoutPoint.Value}, enableSpawn={DynamicLocationsConfig.EnableDynamicSpawnPoint.Value}, inInterior={inInterior}, inIntro={inIntro}, respawnAfterDeath={__instance.m_respawnAfterDeath}");
+
+    // Always prefer logout point if valid (either vanilla logout flag or a stored DynamicLocations logout key when not respawning after death)
+    if (ShouldRedirectToLogout(
+          haveLogoutPoint,
+          hasStoredLogoutKey,
+          __instance.m_respawnAfterDeath,
+          DynamicLocationsConfig.EnableDynamicLogoutPoint.Value,
+          inInterior,
+          inIntro))
     {
-      if (DynamicLocationsConfig.EnableDynamicLogoutPoint.Value &&
-          !character.InInterior() &&
-          !character.InIntro())
-      {
-        PlayerSpawnController.Instance.MovePlayerToLogoutPoint();
-      }
+      PlayerSpawnController.Instance.MovePlayerToLogoutPoint();
     }
     // Only use spawn point if no logout point and death respawn
-    else if (__instance.m_respawnAfterDeath &&
+    else if (!haveLogoutPoint &&
+             __instance.m_respawnAfterDeath &&
              DynamicLocationsConfig.EnableDynamicSpawnPoint.Value &&
-             !character.InIntro())
+             !inIntro)
     {
       PlayerSpawnController.Instance.MovePlayerToSpawnPoint();
     }

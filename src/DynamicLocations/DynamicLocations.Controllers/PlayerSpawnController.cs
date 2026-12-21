@@ -392,6 +392,31 @@ public class PlayerSpawnController : MonoBehaviour
   /// <param name="shouldAdjustReferencePoint"></param>
   /// <returns></returns>
  
+  internal static float GetRetentionDurationSeconds()
+  {
+    var timeoutMs = DynamicLocationsConfig.LocationControlsTimeoutInMs != null
+      ? DynamicLocationsConfig.LocationControlsTimeoutInMs.Value
+      : (int)(ReferencePositionRetentionCore.DefaultRetentionDurationSeconds * 1000f);
+    var timeoutSeconds = timeoutMs / 1000f;
+    return Mathf.Max(
+      ReferencePositionRetentionCore.DefaultRetentionDurationSeconds,
+      timeoutSeconds + 5f);
+  }
+
+  internal void SyncTargetReferenceAndRetention(
+    Vector3 originPosition,
+    ZDOID targetZdoId,
+    Vector3 targetPosition)
+  {
+    ReferencePositionRetentionCore.BeginRetention(
+      originPosition,
+      targetZdoId,
+      Time.time,
+      GetRetentionDurationSeconds());
+    SpawnHost.SetReferencePosition(targetPosition);
+    SpawnHost.SetPlayerZdoPosition(targetPosition);
+  }
+
   public IEnumerator FindDynamicZdo(
     LocationVariation locationVariationType, Action<ZDO?> onComplete,
     bool shouldAdjustReferencePoint = false)
@@ -408,11 +433,8 @@ public class PlayerSpawnController : MonoBehaviour
     if (shouldAdjustReferencePoint && ZNet.instance != null &&
         zdoOutput != null)
     {
-      ReferencePositionRetentionCore.BeginRetention(
-        player != null ? player.transform.position : zdoOutput.GetPosition(),
-        zdoOutput.m_uid,
-        Time.time);
-      ZNet.instance.SetReferencePosition(zdoOutput.GetPosition());
+      var originPosition = player != null ? player.transform.position : zdoOutput.GetPosition();
+      SyncTargetReferenceAndRetention(originPosition, zdoOutput.m_uid, zdoOutput.GetPosition());
     }
 
     IsRunningFindDynamicZdo = false;
@@ -435,8 +457,13 @@ public class PlayerSpawnController : MonoBehaviour
     if (
       zdoOutput == null)
     {
+      Logger.LogInfo(
+        $"[DynamicLocations] UpdateLocation({locationVariationType}): zdoOutput is null, aborting.");
       yield break;
     }
+
+    Logger.LogInfo(
+      $"[DynamicLocations] UpdateLocation({locationVariationType}): moving player to ZDO {zdoOutput.m_uid} prefab={zdoOutput.GetPrefab()} pos={zdoOutput.GetPosition()} offset={offset}");
 
     switch (locationVariationType)
     {
@@ -463,7 +490,7 @@ public class PlayerSpawnController : MonoBehaviour
       case LocationVariation.Logout when player != null:
       {
         if (CanRemoveLogoutAfterSync &&
-            DynamicLocationsConfig.DEBUG_ShouldNotRemoveTargetKey.Value)
+            !DynamicLocationsConfig.DEBUG_ShouldNotRemoveTargetKey.Value)
         {
           LocationController.RemoveZdoTarget(
             LocationVariation.Logout,
@@ -605,18 +632,13 @@ public class PlayerSpawnController : MonoBehaviour
       offset,
       DynamicLocationsConfig.RespawnHeightOffset.Value);
 
-    ReferencePositionRetentionCore.BeginRetention(
-      player.transform.position,
-      zdo.m_uid,
-      Time.time);
+    var originPosition = player.transform.position;
+    SyncTargetReferenceAndRetention(originPosition, zdo.m_uid, teleportPosition);
 
     if (hasKinematicPlayerFreeze && player.m_body != null)
     {
       player.m_body.isKinematic = true;
     }
-
-    SpawnHost.SetReferencePosition(teleportPosition);
-    SpawnHost.SetPlayerZdoPosition(teleportPosition);
 
     // yield return new WaitUntil(() => ZoneSystem.instance.IsZoneLoaded(zoneId));
     // var item = new WaitUntil(() => ZNetScene.instance.FindInstance(zdo));
@@ -658,8 +680,7 @@ public class PlayerSpawnController : MonoBehaviour
         offset,
         DynamicLocationsConfig.RespawnHeightOffset.Value);
       zoneId = ZoneSystem.GetZone(zdo.GetPosition());
-      SpawnHost.SetReferencePosition(liveTeleportPos);
-      SpawnHost.SetPlayerZdoPosition(liveTeleportPos);
+      SyncTargetReferenceAndRetention(originPosition, targetZdoId, liveTeleportPos);
       if (player != null && player.IsTeleporting())
       {
         player.m_teleportTargetPos = liveTeleportPos;
@@ -702,8 +723,7 @@ public class PlayerSpawnController : MonoBehaviour
           zdo.GetRotation(),
           offset,
           DynamicLocationsConfig.RespawnHeightOffset.Value);
-        SpawnHost.SetReferencePosition(livePos);
-        SpawnHost.SetPlayerZdoPosition(livePos);
+        SyncTargetReferenceAndRetention(originPosition, targetZdoId, livePos);
         if (Player.m_localPlayer != null && Player.m_localPlayer.IsTeleporting())
         {
           Player.m_localPlayer.m_teleportTargetPos = livePos;
@@ -728,8 +748,7 @@ public class PlayerSpawnController : MonoBehaviour
           zdo.GetRotation(),
           offset,
           DynamicLocationsConfig.RespawnHeightOffset.Value);
-        SpawnHost.SetReferencePosition(livePos);
-        SpawnHost.SetPlayerZdoPosition(livePos);
+        SyncTargetReferenceAndRetention(originPosition, targetZdoId, livePos);
       }
 
       zdoNetViewInstance = ZNetScene.instance.FindInstance(zdo);
@@ -782,6 +801,7 @@ public class PlayerSpawnController : MonoBehaviour
       {
         SpawnHost.SetReferencePosition(player.transform.position);
         SpawnHost.SetPlayerZdoPosition(player.transform.position);
+        SpawnHost.ClearPlayerTeleporting();
       }
     }
 

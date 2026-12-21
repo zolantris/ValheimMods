@@ -44,26 +44,42 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
     if (onboardData != null)
     {
       if (onboardData.OnboardController)
+      {
+        Logger.LogInfo(
+          $"[DynamicLocationsLoginIntegration] Skipping login move to ZDO {zdo.m_uid}; player is already onboard {onboardData.OnboardController.name}.");
         yield break;
+      }
     }
 
+    var targetZdoId = zdo.m_uid;
+    Logger.LogInfo(
+      $"[DynamicLocationsLoginIntegration] Moving player to vehicle ZDO {targetZdoId} pos={zdo.GetPosition()} offset={offset}");
     yield return playerSpawnController.MovePlayerToZdo(zdo, offset, true, true);
 
-    var vehicle = GetVehicleFromZdo(zdo);
+    var vehicle = GetVehicleFromZdoId(targetZdoId);
     while (vehicle == null &&
            localTimer.ElapsedMilliseconds < 5000)
     {
       yield return new WaitForFixedUpdate();
-      vehicle = GetVehicleFromZdo(zdo);
+      vehicle = GetVehicleFromZdoId(targetZdoId);
     }
 
     if (vehicle == null)
     {
-      if (Player.m_localPlayer != null && Player.m_localPlayer.IsDebugFlying())
+      if (Player.m_localPlayer != null)
       {
-        Player.m_localPlayer.ToggleDebugFly();
+        if (Player.m_localPlayer.m_body != null)
+        {
+          Player.m_localPlayer.m_body.isKinematic = false;
+        }
+
+        if (Player.m_localPlayer.IsDebugFlying())
+        {
+          Player.m_localPlayer.ToggleDebugFly();
+        }
       }
 
+      PlayerSpawnPositionCore.RecoverFromFailedTeleport(playerSpawnController.SpawnHost);
       yield break;
     }
 
@@ -100,6 +116,21 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
   {
     if (zdo == null) return false;
     return DynamicLocationsLoginCore.IsSupportedVehiclePrefabHash(zdo.GetPrefab());
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Reads Valheim Player.m_localPlayer and VehicleOnboardController runtime state.")]
+  public override ZDO? GetCurrentLogoutTargetZdo()
+  {
+    if (Player.m_localPlayer == null) return null;
+    var playerZdoid = Player.m_localPlayer.GetZDOID();
+    if (playerZdoid == ZDOID.None) return null;
+    var onboardData = VehicleOnboardController.GetOnboardCharacterData(playerZdoid);
+    if (onboardData == null || onboardData.OnboardController == null || onboardData.OnboardController.m_nview == null || !onboardData.OnboardController.m_nview.IsValid())
+    {
+      return null;
+    }
+
+    return onboardData.OnboardController.m_nview.GetZDO();
   }
 
   [ExcludeFromCodeCoverage(Justification = "Valheim VehicleManager/Bed adapter; selection and position math are tested via DynamicLocationsLoginCore.")]
@@ -141,10 +172,13 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
 
   // Internal Methods
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim ZNetScene singleton lookup.")]
-  private VehicleManager? GetVehicleFromZdo(ZDO zdo)
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan/ZNetScene singleton lookup.")]
+  private VehicleManager? GetVehicleFromZdoId(ZDOID targetZdoId)
   {
-    var vehicleShipNetView = ZNetScene.instance.FindInstance(zdo);
+    if (targetZdoId == ZDOID.None || ZDOMan.instance == null || ZNetScene.instance == null) return null;
+    var liveZdo = ZDOMan.instance.GetZDO(targetZdoId);
+    if (liveZdo == null) return null;
+    var vehicleShipNetView = ZNetScene.instance.FindInstance(liveZdo);
     if (!vehicleShipNetView) return null;
     var vehicleShip = vehicleShipNetView.GetComponent<VehicleManager>();
     return vehicleShip;
