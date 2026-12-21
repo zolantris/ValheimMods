@@ -4304,7 +4304,7 @@
 
     public bool TryBailOnSameObject(GameObject obj)
     {
-      if (obj == gameObject || obj == Manager.gameObject) return true;
+      if (obj == gameObject || (Manager != null && obj == Manager.gameObject)) return true;
       return false;
     }
 
@@ -4316,7 +4316,7 @@
       if (netView == null) return;
       if (TryBailOnSameObject(netView.gameObject)) return;
       // do not allow adding a piece to itself
-      if (netView.transform == transform || netView.transform == Manager.transform) return;
+      if (netView.transform == transform || (Manager != null && netView.transform == Manager.transform)) return;
 
       var zdo = netView.GetZDO();
       if (zdo == null) return;
