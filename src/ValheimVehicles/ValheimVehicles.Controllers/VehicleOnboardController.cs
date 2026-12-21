@@ -178,11 +178,14 @@
       if (!isControlling)
       {
         LoggerProvider.LogDebug($"Removing controlling player {Player.GetPlayer(playerId)}");
+        if (playerControllingVehicle == playerId || playerId == 0L)
+        {
+          playerControllingVehicle = 0L;
+        }
+        return;
       }
-      else
-      {
-        LoggerProvider.LogDebug($"Adding controlling player {Player.GetPlayer(playerId)}");
-      }
+
+      LoggerProvider.LogDebug($"Adding controlling player {Player.GetPlayer(playerId)}");
       playerControllingVehicle = playerId;
     }
 

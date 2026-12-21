@@ -760,7 +760,7 @@
 
         var vpc = __instance.m_attachPoint.GetComponentInParent<VehiclePiecesController>();
 
-        if (vpc != null)
+        if (vpc != null && vpc.OnboardController != null)
         {
           vpc.OnboardController.SetControlling(__instance.GetPlayerID(), false);
         }
@@ -1009,5 +1009,88 @@
           : null;
 
       return vvShipResult;
+    }
+
+    [HarmonyPatch(typeof(Game), nameof(Game.ContinueLogout))]
+    [HarmonyPrefix]
+    [HarmonyPriority(Priority.Low)]
+    private static void Game_ContinueLogout_ReleaseVehicleControl()
+    {
+      var localPlayer = Player.m_localPlayer;
+      if (localPlayer == null) return;
+      ReleasePlayerVehicleControl(localPlayer, unparentFromVehicle: true, callAttachStop: true);
+    }
+
+    /// <summary>
+    /// Releases vehicle steering/attachment state for a player who is logging out or being torn down,
+    /// clearing <c>playerControllingVehicle</c>, <c>m_doodadController</c>, and optionally detaching from
+    /// the steering wheel and unparenting from the vehicle hierarchy.
+    /// </summary>
+    public static void ReleasePlayerVehicleControl(Player? player, bool unparentFromVehicle, bool callAttachStop)
+    {
+      if (player == null) return;
+
+      var playerId = player.GetPlayerID();
+      SteeringWheelComponent? wheel = player.m_doodadController as SteeringWheelComponent;
+      VehiclePiecesController? vpc = null;
+
+      if (player.m_attachPoint != null)
+      {
+        vpc = player.m_attachPoint.GetComponentInParent<VehiclePiecesController>();
+        if (wheel == null && player.m_attachPoint.parent != null)
+        {
+          wheel = player.m_attachPoint.parent.GetComponent<SteeringWheelComponent>();
+        }
+      }
+
+      if (vpc == null && wheel != null && wheel.ControllersInstance != null)
+      {
+        vpc = wheel.ControllersInstance.PiecesController;
+      }
+
+      if (vpc == null && player.transform.parent != null)
+      {
+        vpc = player.transform.GetComponentInParent<VehiclePiecesController>();
+      }
+
+      var movementController = wheel != null && wheel.ControllersInstance != null
+        ? wheel.ControllersInstance.MovementController
+        : vpc != null
+          ? vpc.MovementController
+          : null;
+
+      if (vpc != null && vpc.OnboardController != null)
+      {
+        vpc.OnboardController.SetControlling(playerId, false);
+      }
+
+      var isCurrentZdoUser = movementController != null &&
+                             movementController.m_nview != null &&
+                             movementController.m_nview.IsValid() &&
+                             movementController.m_nview.GetZDO()?.GetLong(ZDOVars.s_user) == playerId;
+      if (movementController != null && (wheel != null || isCurrentZdoUser))
+      {
+        movementController.SendReleaseControl(player);
+      }
+
+      if (callAttachStop && player.IsAttached())
+      {
+        player.AttachStop();
+      }
+
+      if (player.m_doodadController != null)
+      {
+        player.m_doodadController = null;
+      }
+
+      if (unparentFromVehicle && player.transform.parent != null)
+      {
+        var hasVehicleParent = player.transform.GetComponentInParent<VehiclePiecesController>() != null ||
+                               player.transform.GetComponentInParent<VehicleManager>() != null;
+        if (hasVehicleParent)
+        {
+          player.transform.SetParent(null);
+        }
+      }
     }
   }

@@ -1,6 +1,7 @@
 ﻿using HarmonyLib;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
+using ValheimVehicles.Controllers;
 using ValheimVehicles.Services;
 
 namespace ValheimVehicles.Patches;
@@ -26,6 +27,23 @@ public class GameCamera_CullingPatches
     {
       VehicleCameraCullingComponent.AddOrRemoveCameraCulling();
     }
+
+    ReapplyOnboardCameraOverrides();
+  }
+
+  /// <summary>
+  /// Reapplies onboard camera collision and zoom overrides when <see cref="GameCamera"/>
+  /// initializes after the local player is already placed onboard a vehicle (e.g. login teleport).
+  /// </summary>
+  internal static void ReapplyOnboardCameraOverrides()
+  {
+    if (Player.m_localPlayer == null) return;
+
+    var onboardData = VehicleOnboardController.GetOnboardCharacterData(Player.m_localPlayer);
+    if (onboardData == null || onboardData.OnboardController == null) return;
+
+    VehicleOnboardController.RemovePlayerBlockingCameraWhileOnboard(Player.m_localPlayer);
+    onboardData.OnboardController.UpdateCameraZoom(Player.m_localPlayer, false);
   }
 
   /// <summary>

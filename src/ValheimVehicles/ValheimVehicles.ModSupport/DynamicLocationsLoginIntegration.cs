@@ -46,6 +46,7 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
       {
         Logger.LogInfo(
           $"[DynamicLocationsLoginIntegration] Skipping login move to ZDO {zdo.m_uid}; player is already onboard {onboardData.OnboardController.name}.");
+        ApplyOnboardStateAndCamera(onboardData.OnboardController, Player.m_localPlayer);
         yield break;
       }
     }
@@ -166,7 +167,7 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
 
       if (vehicle.Instance != null && vehicle.Instance.OnboardController != null)
       {
-        vehicle.Instance.OnboardController.AddPlayerToLocalShip(Player.m_localPlayer);
+        ApplyOnboardStateAndCamera(vehicle.Instance.OnboardController, Player.m_localPlayer);
       }
     }
 
@@ -237,6 +238,26 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
   }
 
   // Internal Methods
+
+  internal static void ApplyOnboardStateAndCamera(
+    VehicleOnboardController? onboardController,
+    Player? player)
+  {
+    if (onboardController == null || player == null) return;
+
+    onboardController.AddPlayerToLocalShip(player);
+    onboardController.AddCharacter(player);
+    if (onboardController.MovementController != null)
+    {
+      ValheimBaseGameShip.s_currentShips.Add(onboardController.MovementController);
+    }
+
+    if (onboardController.PiecesController != null &&
+        onboardController.PiecesController.targetController != null)
+    {
+      onboardController.PiecesController.targetController.AddPlayer(player.transform);
+    }
+  }
 
   [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan/ZNetScene singleton lookup.")]
   private VehicleManager? GetVehicleFromZdoId(ZDOID targetZdoId)
