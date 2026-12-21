@@ -410,8 +410,12 @@ public class PlayerSpawnControllerTests
 
       _shouldNotRemove.Value = true;
       _controller.RemoveDynamicPoint(zdo, LocationVariation.Logout);
-      // Debug guard keeps ZDO flag intact
+#if DEBUG
+      // Debug guard keeps ZDO flag intact; it is compiled out of Release builds.
       Assert.That(zdo.GetInt(ZdoVarKeys.DynamicLocationsPoint), Is.EqualTo(1));
+#else
+      Assert.That(zdo.GetInt(ZdoVarKeys.DynamicLocationsPoint), Is.EqualTo(0));
+#endif
 
       _shouldNotRemove.Value = false;
       _controller.RemoveDynamicPoint(zdo, LocationVariation.Logout);

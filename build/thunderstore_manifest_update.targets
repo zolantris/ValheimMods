@@ -10,7 +10,8 @@
             <ModSyncConfig>$(SolutionDir)modSync.json5</ModSyncConfig>
         </PropertyGroup>
 
-        <Exec Condition="Exists('$(ModSyncDll)')" Command="dotnet --roll-forward Major &quot;$(ModSyncDll)&quot; syncJson --verbose --config=&quot;$(ModSyncConfig)&quot; --override-modRepoPath=&quot;$(SolutionDir.TrimEnd('\/'))&quot; --targets=$(SyncTargets) --syncJsonKey=version_number --syncJsonValue=$(Version)"
+        <!-- modSync.json5 is gitignored (local-only), so CI/clean clones skip the manifest version sync. -->
+        <Exec Condition="Exists('$(ModSyncDll)') And Exists('$(ModSyncConfig)')" Command="dotnet --roll-forward Major &quot;$(ModSyncDll)&quot; syncJson --verbose --config=&quot;$(ModSyncConfig)&quot; --override-modRepoPath=&quot;$(SolutionDir.TrimEnd('\/'))&quot; --targets=$(SyncTargets) --syncJsonKey=version_number --syncJsonValue=$(Version)"
               StandardOutputImportance="High"
               StandardErrorImportance="High"/>
     </Target>
