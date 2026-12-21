@@ -536,6 +536,95 @@ public class RailUIPanelLogicTests
   }
 
   [Test]
+  public void FormatVehicleStationLinkStatus_IncludesDestinationStationForActiveAndBlockedStates()
+  {
+    var graph = new RailNetworkGraph();
+    graph.AddOrUpdateStation(new VehicleStationData("st-a", "Alpha Dock", Vector3.zero, 0f), out _);
+    graph.AddOrUpdateStation(new VehicleStationData("st-b", "Beta Dock", new Vector3(100f, 0f, 0f), 0f), out _);
+    graph.AddOrUpdateLine(new RailLineData("line-ab", "st-a", "st-b", new[] { Vector3.zero, new Vector3(100f, 0f, 0f) }), out _);
+
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+        new RailCarState { Status = RailCarStatus.Moving, ItineraryStationIds = new List<string> { "st-a", "st-b" } },
+        "st-a",
+        graph),
+      Is.EqualTo("Moving To (Beta Dock)"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+        new RailCarState { Status = RailCarStatus.EnteringDock, ItineraryStationIds = new List<string> { "st-a", "st-b" } },
+        "st-a",
+        graph),
+      Is.EqualTo("Entering Dock (Beta Dock)"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+        new RailCarState { Status = RailCarStatus.ExitingDock, ItineraryStationIds = new List<string> { "st-a", "st-b" } },
+        "st-a",
+        graph),
+      Is.EqualTo("Exiting Dock (Beta Dock)"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+        new RailCarState { Status = RailCarStatus.Stopped, ItineraryStationIds = new List<string> { "st-a", "st-b" } },
+        "st-a",
+        graph),
+      Is.EqualTo("Stopped (Beta Dock)"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+        new RailCarState { Status = RailCarStatus.OutOfFuel, ActiveLineId = "line-ab", CurrentStationId = "st-a" },
+        "st-a",
+        graph),
+      Is.EqualTo("Out of Fuel (Beta Dock)"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+        new RailCarState { Status = RailCarStatus.WaitingForPower, CurrentStationId = "st-a" },
+        "st-a",
+        graph),
+      Is.EqualTo("Waiting Power"));
+  }
+
+  [Test]
+  public void FormatVehicleScheduleSummary_And_TableStatus_RenderTwoLines()
+  {
+    var graph = new RailNetworkGraph();
+    graph.AddOrUpdateStation(new VehicleStationData("st-a", "Alpha Dock", Vector3.zero, 0f), out _);
+    graph.AddOrUpdateStation(new VehicleStationData("st-b", "Base", new Vector3(100f, 0f, 0f), 0f), out _);
+
+    Assert.That(RailUIPanelLogic.FormatVehicleScheduleSummary(null), Is.EqualTo("Sched: Off"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleScheduleSummary(new RailCarState { Schedule = new RailPlatformSchedule { Enabled = false } }),
+      Is.EqualTo("Sched: Off"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleScheduleSummary(new RailCarState
+      {
+        Schedule = new RailPlatformSchedule { Enabled = true, ManualOverridePaused = true }
+      }),
+      Is.EqualTo("Sched: Paused"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleScheduleSummary(new RailCarState
+      {
+        Schedule = new RailPlatformSchedule { Enabled = true }
+      }),
+      Is.EqualTo("Sched: No Stops"));
+
+    var activeScheduledCar = new RailCarState
+    {
+      Status = RailCarStatus.Moving,
+      ItineraryStationIds = new List<string> { "st-a", "st-b" },
+      Schedule = new RailPlatformSchedule
+      {
+        Enabled = true,
+        Stops = new List<RailScheduleStop> { new() { StationId = "st-b" } }
+      }
+    };
+
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleTableStatus(activeScheduledCar, "st-a", graph),
+      Is.EqualTo("Moving To (Base)\nSched: Active"));
+    Assert.That(
+      RailUIPanelLogic.FormatVehicleTableStatus(activeScheduledCar, "st-a", graph, richText: true),
+      Is.EqualTo("Moving To (Base)\n<color=#8CE08C>Sched: Active</color>"));
+  }
+
+  [Test]
   public void CanConnectVehicleToStation_ValidatesRangeAndState()
   {
     var station = new VehicleStationData("st-a", "Alpha", Vector3.zero, 0f);

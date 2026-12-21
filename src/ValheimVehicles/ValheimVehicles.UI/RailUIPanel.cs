@@ -212,14 +212,24 @@ public class RailUIPanel : MonoBehaviour
     public readonly string CarId;
     public readonly Vector3 ReferencePosition;
     public readonly string UnitSuffix;
+    public readonly Text? StatusLabel;
+    public readonly string StationId;
 
     [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
-    public LivePositionBinding(Text label, string carId, Vector3 referencePosition, string unitSuffix)
+    public LivePositionBinding(
+      Text label,
+      string carId,
+      Vector3 referencePosition,
+      string unitSuffix,
+      Text? statusLabel = null,
+      string stationId = "")
     {
       Label = label;
       CarId = carId;
       ReferencePosition = referencePosition;
       UnitSuffix = unitSuffix;
+      StatusLabel = statusLabel;
+      StationId = stationId;
     }
   }
 
@@ -493,6 +503,16 @@ public class RailUIPanel : MonoBehaviour
       {
         binding.Label.text = updated;
       }
+
+      if (binding.StatusLabel != null)
+      {
+        var formattedStatus = RailUIPanelLogic.FormatVehicleTableStatus(
+          car, binding.StationId, graph, richText: true);
+        if (RailUIPanelLogic.TryComputeUpdatedText(binding.StatusLabel.text, formattedStatus, out var updatedStatus))
+        {
+          binding.StatusLabel.text = updatedStatus;
+        }
+      }
     }
   }
 
@@ -518,6 +538,16 @@ public class RailUIPanel : MonoBehaviour
       if (RailUIPanelLogic.TryComputeUpdatedText(binding.Label.text, formatted, out var updated))
       {
         binding.Label.text = updated;
+      }
+
+      if (binding.StatusLabel != null)
+      {
+        var formattedStatus = RailUIPanelLogic.FormatVehicleTableStatus(
+          car, binding.StationId, graph, richText: true);
+        if (RailUIPanelLogic.TryComputeUpdatedText(binding.StatusLabel.text, formattedStatus, out var updatedStatus))
+        {
+          binding.StatusLabel.text = updatedStatus;
+        }
       }
     }
   }
@@ -3757,7 +3787,7 @@ public class RailUIPanel : MonoBehaviour
             ? Vector3.Distance(station.Position, pos)
             : (float?)null;
         },
-        car => RailUIPanelLogic.FormatVehicleStationLinkStatus(car, station.StationId, graph),
+        car => RailUIPanelLogic.FormatVehicleTableStatus(car, station.StationId, graph),
         _vehicleTableSort,
         _vehicleTableAscending,
         car => !_vehicleTableNetworkOnly || connectedIds.Contains(car.CarId));
@@ -3781,15 +3811,23 @@ public class RailUIPanel : MonoBehaviour
       {
         var hasPosition = TryGetVehicleWorldPosition(car, graph, out var carPos);
         var relative = RailUIPanelLogic.FormatRelativePosition(hasPosition, station.Position, carPos, "from station");
-        var linkStatus = RailUIPanelLogic.FormatVehicleStationLinkStatus(car, station.StationId, graph);
+        var tableStatus = RailUIPanelLogic.FormatVehicleTableStatus(car, station.StationId, graph, richText: true);
 
         var row = CreateRow(listRoot);
+        var rowLe = row.GetComponent<LayoutElement>();
+        if (rowLe != null) rowLe.preferredHeight = RailUIPanelLogic.ButtonHeight + 12f;
         CreateLabel(row, car.Name, 13);
         var positionLabel = CreateLabel(row, relative, 13);
-        CreateLabel(row, linkStatus, 13);
+        var statusLabel = CreateLabel(row, tableStatus, 13);
+        statusLabel.supportRichText = true;
+        statusLabel.fontSize = 13;
+        statusLabel.lineSpacing = 0.9f;
+        var statusLabelLe = statusLabel.GetComponent<LayoutElement>();
+        if (statusLabelLe != null) statusLabelLe.preferredHeight = 36f;
         var carId = car.CarId;
         var carName = car.Name;
-        _livePositionBindings.Add(new LivePositionBinding(positionLabel, carId, station.Position, "from station"));
+        _livePositionBindings.Add(new LivePositionBinding(
+          positionLabel, carId, station.Position, "from station", statusLabel, station.StationId));
 
         if (RailUIPanelLogic.CanConnectVehicleToStation(car, station, hasPosition, carPos, maxDockDist, out _))
         {
