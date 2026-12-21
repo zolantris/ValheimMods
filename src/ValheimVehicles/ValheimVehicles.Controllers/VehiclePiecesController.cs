@@ -215,6 +215,9 @@
 
     private Transform? _piecesContainerTransform;
     private static CoroutineHandle? _serverUpdatePiecesCoroutine;
+    private static CoroutineHandle? _serverUpdatePortalsCoroutine;
+    private static readonly List<ZDO> _portalSyncBuffer = new();
+    private const float ServerPortalSyncIntervalSeconds = 0.5f;
     private static CoroutineHandle? _pendingPieceResyncCoroutine;
     private const float PendingPieceResyncIntervalSeconds = 2f;
 
@@ -1734,6 +1737,10 @@
       _serverUpdatePiecesCoroutine?.Stop();
       _serverUpdatePiecesCoroutine = new CoroutineHandle(ZNetScene.instance);
       _serverUpdatePiecesCoroutine.Start(UpdatePiecesInEachSectorWorker());
+
+      _serverUpdatePortalsCoroutine?.Stop();
+      _serverUpdatePortalsCoroutine = new CoroutineHandle(ZNetScene.instance);
+      _serverUpdatePortalsCoroutine.Start(UpdatePortalsInEachSectorWorker());
     }
 
     /// <summary>
@@ -2881,6 +2888,124 @@
       }
 
       LoggerProvider.LogDebug("UpdatePiecesInEachSectorWorker finished");
+    }
+
+    /// <summary>
+    /// Fast, O(portals) server-side sync that keeps every vehicle-attached portal ZDO in
+    /// <see cref="ZDOMan.m_portalObjects"/> locked to its parent vehicle ZDO even when the
+    /// vehicle is unloaded on the server or missing from <see cref="m_allPieces"/>.
+    /// </summary>
+    public static int Server_SyncAllPortalObjectsToVehicles()
+    {
+      if (ZDOMan.instance == null || ZDOMan.instance.m_portalObjects == null || ZdoWatchController.Instance == null)
+        return 0;
+
+      var portalObjects = ZDOMan.instance.m_portalObjects;
+      if (portalObjects.Count == 0) return 0;
+
+      // Snapshot before migrating so MigratePortalSectorInZdoMan can mutate m_portalObjects safely.
+      _portalSyncBuffer.Clear();
+      foreach (var kvp in portalObjects)
+      {
+        var list = kvp.Value;
+        if (list == null) continue;
+        for (var i = 0; i < list.Count; i++)
+        {
+          var zdo = list[i];
+          if (zdo != null && zdo.IsValid())
+          {
+            _portalSyncBuffer.Add(zdo);
+          }
+        }
+      }
+
+      var updatedCount = 0;
+      for (var i = 0; i < _portalSyncBuffer.Count; i++)
+      {
+        var portalZdo = _portalSyncBuffer[i];
+        if (portalZdo == null || !portalZdo.IsValid()) continue;
+
+        var parentId = portalZdo.GetInt(VehicleZdoVars.MBParentId, 0);
+        if (!TeleportTargetTrackingCore.ShouldTrackVehiclePortal(parentId)) continue;
+
+        var vehicleZdo = ZdoWatchController.Instance.GetZdo(parentId);
+        if (vehicleZdo == null || !vehicleZdo.IsValid()) continue;
+
+        Vector3? liveVehiclePos = null;
+        var vehicleRotation = vehicleZdo.GetRotation();
+        if (ZNetScene.instance != null)
+        {
+          var vehicleNv = ZNetScene.instance.FindInstance(vehicleZdo);
+          if (vehicleNv != null && vehicleNv.IsValid())
+          {
+            if (vehicleNv.m_body != null)
+            {
+              liveVehiclePos = vehicleNv.m_body.position;
+              vehicleRotation = vehicleNv.m_body.rotation;
+            }
+            else
+            {
+              liveVehiclePos = vehicleNv.transform.position;
+              vehicleRotation = vehicleNv.transform.rotation;
+            }
+          }
+        }
+
+        var vehiclePos = ServerPieceSyncHelper.ResolveVehiclePosition(liveVehiclePos, vehicleZdo.GetPosition());
+        var localPos = portalZdo.GetVec3(VehicleZdoVars.MBPositionHash, Vector3.zero);
+        var localRot = portalZdo.GetQuaternion(VehicleZdoVars.MBRotationHash, Quaternion.identity);
+        var targetPos = ServerPieceSyncHelper.ResolvePieceTargetPosition(vehiclePos, vehicleRotation, localPos, useActualPiecePosition: true);
+        var targetRot = vehicleRotation * localRot;
+
+        var currentPos = portalZdo.GetPosition();
+        var sectorChanged = ZoneSystem.GetZone(currentPos) != ZoneSystem.GetZone(targetPos);
+        var decision = ServerPieceSyncHelper.EvaluatePieceSync(
+          currentPos,
+          targetPos,
+          sectorChanged,
+          portalZdo.IsOwner(),
+          portalZdo.HasOwner(),
+          vehicleZdo.IsOwner(),
+          ZNet.IsSinglePlayer);
+
+        if (!decision.ShouldUpdatePosition) continue;
+
+        if (decision.ShouldClaimOwner)
+        {
+          portalZdo.SetOwner(ZDOMan.GetSessionID());
+        }
+
+        MigratePortalSectorInZdoMan(portalZdo, targetPos);
+        portalZdo.SetRotation(targetRot);
+
+        if (decision.ShouldForceSend)
+        {
+          ZDOMan.instance.ForceSendZDO(portalZdo.m_uid);
+        }
+
+        updatedCount++;
+      }
+
+      _portalSyncBuffer.Clear();
+      return updatedCount;
+    }
+
+    public static IEnumerator UpdatePortalsInEachSectorWorker()
+    {
+      LoggerProvider.LogDebug("UpdatePortalsInEachSectorWorker started");
+      while (!IsServerInstance())
+      {
+        yield return new WaitForSeconds(1f);
+      }
+
+      var wait = new WaitForSeconds(ServerPortalSyncIntervalSeconds);
+      while (IsServerInstance())
+      {
+        Server_SyncAllPortalObjectsToVehicles();
+        yield return wait;
+      }
+
+      LoggerProvider.LogDebug("UpdatePortalsInEachSectorWorker finished");
     }
 
     /// <summary>
