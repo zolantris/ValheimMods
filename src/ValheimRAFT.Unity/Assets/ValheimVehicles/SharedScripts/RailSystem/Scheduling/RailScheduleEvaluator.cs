@@ -61,10 +61,18 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       // Enforce dispatch cooldown
-      if (schedule.LastDispatchTicks > 0 && sanitizedConfig.DispatchCooldownSeconds > 0f)
+      if ((schedule.LastDispatchTicks > 0 || schedule.RestoredDispatchCooldownElapsedSeconds > 0f) &&
+          sanitizedConfig.DispatchCooldownSeconds > 0f)
       {
-        var elapsedSinceDispatch = (float)(currentTicks - schedule.LastDispatchTicks) / TimeSpan.TicksPerSecond;
-        if (elapsedSinceDispatch >= 0f && elapsedSinceDispatch < sanitizedConfig.DispatchCooldownSeconds)
+        var liveSinceDispatch = schedule.LastDispatchTicks > 0
+          ? Mathf.Max(0f, (float)(currentTicks - schedule.LastDispatchTicks) / TimeSpan.TicksPerSecond)
+          : 0f;
+        var restoredDispatchElapsed = !float.IsNaN(schedule.RestoredDispatchCooldownElapsedSeconds) &&
+                                      !float.IsInfinity(schedule.RestoredDispatchCooldownElapsedSeconds)
+          ? Mathf.Max(0f, schedule.RestoredDispatchCooldownElapsedSeconds)
+          : 0f;
+        var elapsedSinceDispatch = restoredDispatchElapsed + liveSinceDispatch;
+        if (elapsedSinceDispatch < sanitizedConfig.DispatchCooldownSeconds)
         {
           var remaining = Mathf.CeilToInt(sanitizedConfig.DispatchCooldownSeconds - elapsedSinceDispatch);
           if (!string.IsNullOrEmpty(schedule.LastStatusReason) &&
@@ -87,7 +95,14 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         schedule.DockedSinceTicks = currentTicks;
       }
 
-      var dockedSeconds = Mathf.Max(0f, (float)(currentTicks - schedule.DockedSinceTicks) / TimeSpan.TicksPerSecond);
+      var liveDockedSeconds = schedule.DockedSinceTicks > 0
+        ? Mathf.Max(0f, (float)(currentTicks - schedule.DockedSinceTicks) / TimeSpan.TicksPerSecond)
+        : 0f;
+      var restoredDockedOffset = !float.IsNaN(schedule.RestoredDockedElapsedSeconds) &&
+                                 !float.IsInfinity(schedule.RestoredDockedElapsedSeconds)
+        ? Mathf.Max(0f, schedule.RestoredDockedElapsedSeconds)
+        : 0f;
+      var dockedSeconds = restoredDockedOffset + liveDockedSeconds;
       var logistics = logisticsProvider ?? new StubRailLogisticsQueryProvider(false);
 
       if (schedule.Mode == RailScheduleMode.TimetableLoop)

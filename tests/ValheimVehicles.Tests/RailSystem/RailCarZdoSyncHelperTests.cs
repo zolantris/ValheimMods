@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.Tests.RailSystem;
@@ -599,5 +601,423 @@ public class RailCarZdoSyncHelperTests
     Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(sim, restoredItineraryCar, itineraryData, 200L), Is.True);
     Assert.That(restoredItineraryCar.Status, Is.EqualTo(RailCarStatus.Docked));
     Assert.That(restoredItineraryCar.ItineraryStationIds, Has.Count.EqualTo(2));
+  }
+
+  private static RailNetworkSimulationCore CreateThreeStationLoopNetwork(
+    out string stationA,
+    out string stationB,
+    out string stationC)
+  {
+    var sim = CreateTwoStationNetwork(out stationA, out stationB);
+    stationC = "station_c";
+    sim.Graph.AddOrUpdateStation(new VehicleStationData(stationC, "Gamma", new Vector3(200f, 0f, 0f), 0f), out _);
+    sim.Graph.AddOrUpdateLine(
+      "line_bc",
+      stationB,
+      stationC,
+      new List<Vector3> { new(133f, 0f, 0f), new(166f, 0f, 0f) },
+      out _,
+      out _);
+    return sim;
+  }
+
+  private static RailPlatformSchedule CreateRepeatedHubSchedule(
+    string stationA,
+    string stationB,
+    string stationC,
+    float minDwellSeconds = 2f)
+  {
+    return new RailPlatformSchedule
+    {
+      Enabled = true,
+      Mode = RailScheduleMode.TimetableLoop,
+      Stops = new List<RailScheduleStop>
+      {
+        new() { StationId = stationA, MinDwellSeconds = minDwellSeconds, MaxDwellSeconds = 60f, RequireLogisticsIdle = false },
+        new() { StationId = stationB, MinDwellSeconds = minDwellSeconds, MaxDwellSeconds = 60f, RequireLogisticsIdle = false },
+        new() { StationId = stationA, MinDwellSeconds = minDwellSeconds, MaxDwellSeconds = 60f, RequireLogisticsIdle = false },
+        new() { StationId = stationC, MinDwellSeconds = minDwellSeconds, MaxDwellSeconds = 60f, RequireLogisticsIdle = false }
+      }
+    };
+  }
+
+  private static RailCarState ReloadCarViaZdoJson(
+    RailNetworkSimulationCore sourceSim,
+    RailNetworkSimulationCore targetSim,
+    RailCarState sourceCar,
+    long saveTicks,
+    long reloadTicks)
+  {
+    var scheduleJson = RailScheduleSerializer.SerializeSchedule(sourceCar.Schedule, null, false);
+    var scheduleEnabled = sourceCar.Schedule.Enabled;
+    var tripData = RailCarZdoSyncHelper.BuildTripPersistenceData(sourceSim, sourceCar, saveTicks);
+    var tripJson = tripData != null ? RailJsonSerializer.Serialize(tripData, false) : string.Empty;
+
+    var snapshot = new RailCarZdoSnapshot
+    {
+      CarId = sourceCar.CarId,
+      VehicleName = sourceCar.Name,
+      PersistedStationId = sourceCar.CurrentStationId,
+      Position = Vector3.zero,
+      ZdoUserId = 100L,
+      ZdoId = 1u,
+      PieceCount = 10,
+      HeightOffset = sourceCar.HeightOffset,
+      StationDockOffset = sourceCar.StationDockOffset,
+      YawSmoothingSeconds = sourceCar.YawSmoothingSeconds,
+      VerticalAlignMode = sourceCar.VerticalAlignMode,
+      UseMinHeight = sourceCar.UseMinHeight,
+      MinHeight = sourceCar.MinHeight,
+      DisableDamageColliders = sourceCar.DisableDamageColliders
+    };
+
+    RailCarZdoSyncHelper.TrySyncCarFromZdo(targetSim, in snapshot, 12f, 200f, 500f, 50f);
+    var reloadedCar = targetSim.Cars[sourceCar.CarId];
+
+    Assert.That(RailScheduleSerializer.TryDeserializeSchedule(scheduleJson, out var restoredSchedule, out _, out _), Is.True);
+    restoredSchedule.Enabled = scheduleEnabled;
+    reloadedCar.Schedule = restoredSchedule;
+
+    if (!string.IsNullOrEmpty(tripJson))
+    {
+      var restoredTrip = RailJsonSerializer.Deserialize<RailCarTripPersistenceData>(tripJson);
+      Assert.That(RailCarZdoSyncHelper.TryRestoreTripState(targetSim, reloadedCar, restoredTrip, reloadTicks), Is.True);
+    }
+
+    return reloadedCar;
+  }
+
+  [Test]
+  public void Schedule_SaveAndReloadMidExitingDock_PreservesPositionAndResumesSchedule()
+  {
+    var sim = CreateThreeStationLoopNetwork(out var stationA, out var stationB, out var stationC);
+    var fuelConfig = new RailFuelConfig { RequireFuel = false };
+    var schedConfig = new RailScheduleConfig
+    {
+      EnableRailScheduling = true,
+      ScheduleEvaluationIntervalSeconds = 0.25f,
+      DispatchCooldownSeconds = 1f
+    };
+
+    var car = new RailCarState
+    {
+      CarId = "sched_exit",
+      Name = "SchedExit",
+      CurrentStationId = stationA,
+      Status = RailCarStatus.Docked,
+      Speed = 10f,
+      CarBoundsWidth = 6f,
+      CarBoundsHeight = 5f,
+      CarBoundsLength = 10f,
+      CarBoundsMinY = -1f,
+      HullLocalReferenceOffset = new Vector3(1.5f, 0.5f, -2f),
+      Schedule = CreateRepeatedHubSchedule(stationA, stationB, stationC, minDwellSeconds: 1f)
+    };
+    car.Schedule.ActiveStopIndex = 2; // At second A stop -> next scheduled stop is C (index 3)
+    car.Schedule.DockedSinceTicks = 1_000_000L;
+    sim.RegisterOrUpdateCar(car);
+
+    var t0 = 1_000_000L + TimeSpan.FromSeconds(2f).Ticks;
+    sim.ServerStep(t0, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
+    Assert.That(car.Schedule.ActiveStopIndex, Is.EqualTo(3));
+
+    // Save mid-ExitingDock
+    var saveTicks = t0 + TimeSpan.FromSeconds(car.ExitingDurationSeconds * 0.5f).Ticks;
+    var poseEvaluatorBefore = new RailCarMovementDriverCore();
+    Assert.That(poseEvaluatorBefore.TryEvaluateAuthoritativePose(
+      car, sim.Graph, sim.Cars.Values, saveTicks, 0f, null, 0f, 0f, 0f, out var poseBefore), Is.True);
+
+    var reloadedSim = CreateThreeStationLoopNetwork(out _, out _, out _);
+    var reloadTicks = 500_000L; // Clock reset on server restart
+    var reloadedCar = ReloadCarViaZdoJson(sim, reloadedSim, car, saveTicks, reloadTicks);
+
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.ExitingDock));
+    Assert.That(reloadedCar.Schedule.ActiveStopIndex, Is.EqualTo(3));
+
+    var poseEvaluatorAfter = new RailCarMovementDriverCore();
+    Assert.That(poseEvaluatorAfter.TryEvaluateAuthoritativePose(
+      reloadedCar, reloadedSim.Graph, reloadedSim.Cars.Values, reloadTicks, 0f, null, 0f, 0f, 0f, out var poseAfter), Is.True);
+    Assert.That(Vector3.Distance(poseBefore.Position, poseAfter.Position), Is.LessThan(0.01f));
+    Assert.That(Quaternion.Angle(poseBefore.Rotation, poseAfter.Rotation), Is.LessThan(0.1f));
+
+    // Continue simulation through ExitingDock -> Moving -> EnteringDock -> Docked at C
+    var t = reloadTicks;
+    for (var i = 0; i < 160 && !(reloadedCar.Status == RailCarStatus.Docked && reloadedCar.CurrentStationId == stationC); i++)
+    {
+      t += TimeSpan.FromSeconds(0.25f).Ticks;
+      reloadedSim.ServerStep(t, 0.25f, 10f, 0.5f, in fuelConfig, scheduleConfig: schedConfig);
+    }
+
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Docked));
+    Assert.That(reloadedCar.CurrentStationId, Is.EqualTo(stationC));
+    Assert.That(reloadedCar.Schedule.ActiveStopIndex, Is.EqualTo(3));
+  }
+
+  [Test]
+  public void Schedule_SaveAndReloadMidRoute_PreservesPositionAndActiveStopIndex()
+  {
+    var sim = CreateThreeStationLoopNetwork(out var stationA, out var stationB, out var stationC);
+    var fuelConfig = new RailFuelConfig { RequireFuel = false };
+    var schedConfig = new RailScheduleConfig
+    {
+      EnableRailScheduling = true,
+      ScheduleEvaluationIntervalSeconds = 0.25f,
+      DispatchCooldownSeconds = 1f
+    };
+
+    var car = new RailCarState
+    {
+      CarId = "sched_move",
+      Name = "SchedMove",
+      CurrentStationId = stationB,
+      Status = RailCarStatus.Docked,
+      Speed = 10f,
+      HullLocalReferenceOffset = new Vector3(0.75f, 0f, 1.25f),
+      Schedule = CreateRepeatedHubSchedule(stationA, stationB, stationC, minDwellSeconds: 1f)
+    };
+    car.Schedule.ActiveStopIndex = 1; // At B -> next stop is index 2 (second A)
+    car.Schedule.DockedSinceTicks = 1_000_000L;
+    sim.RegisterOrUpdateCar(car);
+
+    var t = 1_000_000L + TimeSpan.FromSeconds(2f).Ticks;
+    sim.ServerStep(t, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);
+    Assert.That(car.Schedule.ActiveStopIndex, Is.EqualTo(2));
+
+    // Advance into Moving
+    t += TimeSpan.FromSeconds(car.ExitingDurationSeconds + 4f).Ticks;
+    sim.ServerStep(t, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+
+    var poseEvaluatorBefore = new RailCarMovementDriverCore();
+    Assert.That(poseEvaluatorBefore.TryEvaluateAuthoritativePose(
+      car, sim.Graph, sim.Cars.Values, t, 0f, null, 0f, 0f, 0f, out var poseBefore), Is.True);
+
+    var reloadedSim = CreateThreeStationLoopNetwork(out _, out _, out _);
+    var reloadTicks = 100L;
+    var reloadedCar = ReloadCarViaZdoJson(sim, reloadedSim, car, t, reloadTicks);
+
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(reloadedCar.Schedule.ActiveStopIndex, Is.EqualTo(2));
+
+    var poseEvaluatorAfter = new RailCarMovementDriverCore();
+    Assert.That(poseEvaluatorAfter.TryEvaluateAuthoritativePose(
+      reloadedCar, reloadedSim.Graph, reloadedSim.Cars.Values, reloadTicks, 0f, null, 0f, 0f, 0f, out var poseAfter), Is.True);
+    Assert.That(Vector3.Distance(poseBefore.Position, poseAfter.Position), Is.LessThan(0.01f));
+
+    // Arrive at A (stop index 2), dwell, and verify schedule dispatches to C (index 3), NOT back to B (index 1)
+    var rt = reloadTicks;
+    for (var i = 0; i < 120 && reloadedCar.Schedule.ActiveStopIndex == 2; i++)
+    {
+      rt += TimeSpan.FromSeconds(0.25f).Ticks;
+      reloadedSim.ServerStep(rt, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);
+    }
+
+    Assert.That(reloadedCar.Schedule.ActiveStopIndex, Is.EqualTo(3));
+    Assert.That(RailMotionTimeline.GetDestinationStationId(reloadedCar), Is.EqualTo(stationC));
+  }
+
+  [Test]
+  public void Schedule_SaveAndReloadMidEnteringDock_PreservesPositionAndResumesSchedule()
+  {
+    var sim = CreateThreeStationLoopNetwork(out var stationA, out var stationB, out var stationC);
+    var fuelConfig = new RailFuelConfig { RequireFuel = false };
+    var schedConfig = new RailScheduleConfig
+    {
+      EnableRailScheduling = true,
+      ScheduleEvaluationIntervalSeconds = 0.25f,
+      DispatchCooldownSeconds = 1f
+    };
+
+    var car = new RailCarState
+    {
+      CarId = "sched_enter",
+      Name = "SchedEnter",
+      CurrentStationId = stationB,
+      Status = RailCarStatus.Docked,
+      Speed = 10f,
+      HullLocalReferenceOffset = new Vector3(-1f, 0.2f, 0.5f),
+      Schedule = CreateRepeatedHubSchedule(stationA, stationB, stationC, minDwellSeconds: 1f)
+    };
+    car.Schedule.ActiveStopIndex = 1; // At B -> dispatches to A (index 2)
+    car.Schedule.DockedSinceTicks = 1_000_000L;
+    sim.RegisterOrUpdateCar(car);
+
+    var t = 1_000_000L + TimeSpan.FromSeconds(2f).Ticks;
+    sim.ServerStep(t, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);
+    t += TimeSpan.FromSeconds(car.ExitingDurationSeconds + 11f).Ticks;
+    sim.ServerStep(t, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
+    Assert.That(car.CurrentStationId, Is.EqualTo(stationA));
+
+    // Save mid-EnteringDock
+    var saveTicks = t + TimeSpan.FromSeconds(car.DockingDurationSeconds * 0.5f).Ticks;
+    var poseEvaluatorBefore = new RailCarMovementDriverCore();
+    Assert.That(poseEvaluatorBefore.TryEvaluateAuthoritativePose(
+      car, sim.Graph, sim.Cars.Values, saveTicks, 0f, null, 0f, 0f, 0f, out var poseBefore), Is.True);
+
+    var reloadedSim = CreateThreeStationLoopNetwork(out _, out _, out _);
+    var reloadTicks = 200L;
+    var reloadedCar = ReloadCarViaZdoJson(sim, reloadedSim, car, saveTicks, reloadTicks);
+
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.EnteringDock));
+    Assert.That(reloadedCar.Schedule.ActiveStopIndex, Is.EqualTo(2));
+
+    var poseEvaluatorAfter = new RailCarMovementDriverCore();
+    Assert.That(poseEvaluatorAfter.TryEvaluateAuthoritativePose(
+      reloadedCar, reloadedSim.Graph, reloadedSim.Cars.Values, reloadTicks, 0f, null, 0f, 0f, 0f, out var poseAfter), Is.True);
+    Assert.That(Vector3.Distance(poseBefore.Position, poseAfter.Position), Is.LessThan(0.01f));
+
+    // Finish EnteringDock, dwell at A (stop 2), and dispatch to C (stop 3)
+    var rt = reloadTicks;
+    for (var i = 0; i < 40 && reloadedCar.Schedule.ActiveStopIndex == 2; i++)
+    {
+      rt += TimeSpan.FromSeconds(0.25f).Ticks;
+      reloadedSim.ServerStep(rt, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);
+    }
+
+    Assert.That(reloadedCar.Schedule.ActiveStopIndex, Is.EqualTo(3));
+    Assert.That(RailMotionTimeline.GetDestinationStationId(reloadedCar), Is.EqualTo(stationC));
+  }
+
+  [Test]
+  public void Schedule_SaveAndReloadDockedMidDwell_PreservesElapsedDwellAndCooldownAcrossClockReset()
+  {
+    var sim = CreateThreeStationLoopNetwork(out var stationA, out var stationB, out var stationC);
+    var fuelConfig = new RailFuelConfig { RequireFuel = false };
+    var schedConfig = new RailScheduleConfig
+    {
+      EnableRailScheduling = true,
+      ScheduleEvaluationIntervalSeconds = 0.25f,
+      DispatchCooldownSeconds = 10f
+    };
+
+    var car = new RailCarState
+    {
+      CarId = "sched_dwell",
+      Name = "SchedDwell",
+      CurrentStationId = stationA,
+      Status = RailCarStatus.Docked,
+      Speed = 10f,
+      Schedule = CreateRepeatedHubSchedule(stationA, stationB, stationC, minDwellSeconds: 30f)
+    };
+    car.Schedule.ActiveStopIndex = 2; // Second A stop
+    car.Schedule.DockedSinceTicks = 10_000_000L;
+    car.Schedule.LastDispatchTicks = 10_000_000L;
+    sim.RegisterOrUpdateCar(car);
+
+    // Save at 25s elapsed of 30s dwell
+    var saveTicks = 10_000_000L + TimeSpan.FromSeconds(25f).Ticks;
+    var reloadedSim = CreateThreeStationLoopNetwork(out _, out _, out _);
+    var reloadTicks = 1_000_000L; // Clock reset to 0.1s
+    var reloadedCar = ReloadCarViaZdoJson(sim, reloadedSim, car, saveTicks, reloadTicks);
+
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Docked));
+    Assert.That(reloadedCar.Schedule.ActiveStopIndex, Is.EqualTo(2));
+
+    // At +2s (total 27s < 30s), should still be dwelling
+    reloadedSim.ServerStep(reloadTicks + TimeSpan.FromSeconds(2f).Ticks, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Docked));
+
+    // At +6s (total 31s >= 30s), should dispatch to C (index 3) without waiting another 30s
+    reloadedSim.ServerStep(reloadTicks + TimeSpan.FromSeconds(6f).Ticks, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.ExitingDock));
+    Assert.That(reloadedCar.Schedule.ActiveStopIndex, Is.EqualTo(3));
+    Assert.That(RailMotionTimeline.GetDestinationStationId(reloadedCar), Is.EqualTo(stationC));
+  }
+
+  [Test]
+  public void Schedule_SaveAndReloadDuringMultiHopDwell_ViaZdoTripState_ResumesRemainingLegs()
+  {
+    var sim = CreateThreeStationLoopNetwork(out var stationA, out var stationB, out var stationC);
+    var fuelConfig = new RailFuelConfig { RequireFuel = false };
+    var car = new RailCarState
+    {
+      CarId = "multihop_zdo",
+      Name = "MultiHopZdo",
+      CurrentStationId = stationA,
+      Status = RailCarStatus.Docked,
+      Speed = 10f,
+      Schedule = CreateRepeatedHubSchedule(stationA, stationB, stationC, minDwellSeconds: 1f)
+    };
+    car.Schedule.ActiveStopIndex = 3; // Dispatched to C via B
+    sim.RegisterOrUpdateCar(car);
+
+    var startTicks = 10_000_000L;
+    Assert.That(sim.DispatchCarToStation(car.CarId, stationC, startTicks, true, 10f, 5f, in fuelConfig, out _, out var err), Is.True, err);
+
+    var arriveBTicks = startTicks + TimeSpan.FromSeconds(car.ExitingDurationSeconds + 11f).Ticks;
+    sim.ServerStep(arriveBTicks, 0.25f, 10f, 5f, in fuelConfig);
+    var dockedBTicks = arriveBTicks + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks;
+    sim.ServerStep(dockedBTicks, 0.25f, 10f, 5f, in fuelConfig);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
+    Assert.That(car.CurrentStationId, Is.EqualTo(stationB));
+
+    // Save 2s into the 5s multi-hop dwell
+    var saveTicks = dockedBTicks + TimeSpan.FromSeconds(2f).Ticks;
+    var reloadedSim = CreateThreeStationLoopNetwork(out _, out _, out _);
+    var reloadTicks = 500_000L;
+    var reloadedCar = ReloadCarViaZdoJson(sim, reloadedSim, car, saveTicks, reloadTicks);
+
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Docked));
+    Assert.That(reloadedCar.ItineraryStationIds, Has.Count.EqualTo(3));
+    Assert.That(reloadedCar.CurrentLegIndex, Is.EqualTo(1));
+
+    // At +1s (2s remaining), still dwelling
+    reloadedSim.ServerStep(reloadTicks + TimeSpan.FromSeconds(1f).Ticks, 0.25f, 10f, 5f, in fuelConfig);
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Docked));
+
+    // At +3.5s (dwell complete), resumes leg B -> C
+    reloadedSim.ServerStep(reloadTicks + TimeSpan.FromSeconds(3.5f).Ticks, 0.25f, 10f, 5f, in fuelConfig);
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.ExitingDock));
+    Assert.That(reloadedCar.ActiveLineId, Is.EqualTo("line_bc"));
+  }
+
+  [Test]
+  public void Schedule_SaveAndReloadManualOverridePaused_PreservesPausedState()
+  {
+    var sim = CreateThreeStationLoopNetwork(out var stationA, out var stationB, out var stationC);
+    var fuelConfig = new RailFuelConfig { RequireFuel = false };
+    var schedConfig = new RailScheduleConfig
+    {
+      EnableRailScheduling = true,
+      ScheduleEvaluationIntervalSeconds = 0.25f,
+      DispatchCooldownSeconds = 1f
+    };
+
+    var car = new RailCarState
+    {
+      CarId = "sched_paused",
+      Name = "SchedPaused",
+      CurrentStationId = stationA,
+      Status = RailCarStatus.Docked,
+      Speed = 10f,
+      Schedule = CreateRepeatedHubSchedule(stationA, stationB, stationC, minDwellSeconds: 1f)
+    };
+    sim.RegisterOrUpdateCar(car);
+
+    var t = 1_000_000L;
+    Assert.That(sim.DispatchCarToStation(car.CarId, stationB, t, false, 10f, 1f, in fuelConfig, out _, out _), Is.True);
+    Assert.That(sim.StopCar(car.CarId, t + 1000L), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Stopped));
+    Assert.That(car.Schedule.ManualOverridePaused, Is.True);
+
+    var reloadedSim = CreateThreeStationLoopNetwork(out _, out _, out _);
+    var reloadedCar = ReloadCarViaZdoJson(sim, reloadedSim, car, t + 1000L, 500L);
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Stopped));
+    Assert.That(reloadedCar.Schedule.ManualOverridePaused, Is.True);
+
+    // Resume manually -> arrives at B, stays paused because ManualOverridePaused was preserved
+    Assert.That(reloadedSim.ResumeCar(reloadedCar.CarId, 500L, in fuelConfig, out _), Is.True);
+    var rt = 500L;
+    for (var i = 0; i < 80 && reloadedCar.Status != RailCarStatus.Docked; i++)
+    {
+      rt += TimeSpan.FromSeconds(0.25f).Ticks;
+      reloadedSim.ServerStep(rt, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);
+    }
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Docked));
+    reloadedSim.ServerStep(rt + TimeSpan.FromSeconds(5f).Ticks, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Docked));
+    Assert.That(reloadedCar.Schedule.ManualOverridePaused, Is.True);
   }
 }

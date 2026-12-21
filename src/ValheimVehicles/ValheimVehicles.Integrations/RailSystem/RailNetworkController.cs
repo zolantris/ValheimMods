@@ -262,7 +262,8 @@ public class RailNetworkController : MonoBehaviour
         dockOffset,
         dockYawOffset);
       var addedStation = Simulation.Graph.AddOrUpdateStation(stationData, out _);
-      var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
+      var isNewCar = !Simulation.TryGetCar(carId, out _);
+    var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
       var attachedCars = RailCarZdoSyncHelper.TryAttachUnconnectedCarsNearStation(
         Simulation,
         stationId,
@@ -323,6 +324,7 @@ public class RailNetworkController : MonoBehaviour
       DisableDamageColliders = zdo.GetBool(RailZdoVars.RailDisableDamageColliders, defaultDisableDamage)
     };
 
+    var isNewCar = !Simulation.TryGetCar(carId, out _);
     var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
     var changed = RailCarZdoSyncHelper.TrySyncCarFromZdo(
       Simulation,
@@ -347,26 +349,32 @@ public class RailNetworkController : MonoBehaviour
       if (!string.IsNullOrWhiteSpace(subscribedNetId))
         syncedCar.SubscribedNetworkId = subscribedNetId.Trim();
 
-      var scheduleJson = zdo.GetString(RailZdoVars.RailCarSchedule, string.Empty);
-      if (!string.IsNullOrWhiteSpace(scheduleJson) &&
-          RailScheduleSerializer.TryDeserializeSchedule(scheduleJson, out var restoredSchedule, out _, out _))
+      if (isNewCar || syncedCar.Schedule == null || syncedCar.Schedule.Stops == null || syncedCar.Schedule.Stops.Count == 0)
       {
-        restoredSchedule.Enabled = zdo.GetBool(RailZdoVars.RailCarScheduleEnabled, false);
-        syncedCar.Schedule = restoredSchedule;
+        var scheduleJson = zdo.GetString(RailZdoVars.RailCarSchedule, string.Empty);
+        if (!string.IsNullOrWhiteSpace(scheduleJson) &&
+            RailScheduleSerializer.TryDeserializeSchedule(scheduleJson, out var restoredSchedule, out _, out _))
+        {
+          restoredSchedule.Enabled = zdo.GetBool(RailZdoVars.RailCarScheduleEnabled, false);
+          syncedCar.Schedule = restoredSchedule;
+        }
       }
 
-      var tripJson = zdo.GetString(RailZdoVars.RailCarTripState, string.Empty);
-      if (!string.IsNullOrWhiteSpace(tripJson))
+      if (isNewCar)
       {
-        try
+        var tripJson = zdo.GetString(RailZdoVars.RailCarTripState, string.Empty);
+        if (!string.IsNullOrWhiteSpace(tripJson))
         {
-          var tripData = RailJsonSerializer.Deserialize<RailCarTripPersistenceData>(tripJson);
-          var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
-          RailCarZdoSyncHelper.TryRestoreTripState(Simulation, syncedCar, tripData, nowTicks);
-        }
-        catch (Exception ex)
-        {
-          LoggerProvider.LogWarning($"[RailNetworkController] Failed to restore trip state for car '{carId}': {ex.Message}");
+          try
+          {
+            var tripData = RailJsonSerializer.Deserialize<RailCarTripPersistenceData>(tripJson);
+            var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+            RailCarZdoSyncHelper.TryRestoreTripState(Simulation, syncedCar, tripData, nowTicks);
+          }
+          catch (Exception ex)
+          {
+            LoggerProvider.LogWarning($"[RailNetworkController] Failed to restore trip state for car '{carId}': {ex.Message}");
+          }
         }
       }
 
@@ -621,6 +629,7 @@ public class RailNetworkController : MonoBehaviour
     ApplyConfigToGraph();
     if (!Simulation.Graph.AddOrUpdateStation(station, out error)) return false;
 
+    var isNewCar = !Simulation.TryGetCar(carId, out _);
     var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
     if (RailCarZdoSyncHelper.TryAttachUnconnectedCarsNearStation(Simulation, station.StationId, TryGetCarZdoPosition,
           maxDockDist))
@@ -1341,6 +1350,7 @@ public class RailNetworkController : MonoBehaviour
     if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
 
     // Reject docking if the rail car is too far away from the station.
+    var isNewCar = !Simulation.TryGetCar(carId, out _);
     var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
     if (_carZdoIds.TryGetValue(carId, out var zdoId) && ZDOMan.instance != null)
     {
@@ -1578,7 +1588,7 @@ public class RailNetworkController : MonoBehaviour
     var zdo = ZDOMan.instance.GetZDO(zdoId);
     if (zdo == null || !zdo.IsValid()) return;
 
-    var tripData = RailCarZdoSyncHelper.BuildTripPersistenceData(car, currentTicks);
+    var tripData = RailCarZdoSyncHelper.BuildTripPersistenceData(Simulation, car, currentTicks);
     var serialized = tripData != null ? RailJsonSerializer.Serialize(tripData, false) : string.Empty;
     var existing = zdo.GetString(RailZdoVars.RailCarTripState, string.Empty);
     if (string.Equals(existing, serialized, StringComparison.Ordinal)) return;

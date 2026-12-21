@@ -57,6 +57,28 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public bool HasDepartureYaw;
     public float DepartureYawDegrees;
     public float TravelYawOffsetDegrees;
+
+    // Multi-hop itinerary dwell remaining time.
+    public bool HasItineraryDwell;
+    public float ItineraryDwellRemainingSeconds;
+
+    // Schedule runtime state so timetable/shuttle progress, dwell timers, and manual pauses survive reload.
+    public bool HasScheduleRuntimeState;
+    public int ScheduleActiveStopIndex;
+    public bool ScheduleManualOverridePaused;
+    public float ScheduleDockedElapsedSeconds = -1f;
+    public float ScheduleDispatchCooldownElapsedSeconds = -1f;
+    public string ScheduleLastStatusReason = string.Empty;
+
+    // Hull bounds / reference offset so server ZDO positioning & client pose match immediately on reload.
+    public bool HasHullBounds;
+    public float CarBoundsWidth = 4f;
+    public float CarBoundsHeight = 4f;
+    public float CarBoundsLength = 6f;
+    public float CarBoundsMinY;
+    public Vector3 HullLocalReferenceOffset;
+    public Vector3 HullLocalFrontPoint;
+    public Vector3 HullLocalRearPoint;
   }
 
   /// <summary>
@@ -303,16 +325,55 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     /// <summary>
     /// Builds a serializable snapshot of a rail car's active route and live progress at
     /// <paramref name="currentTicks"/>. Returns <c>null</c> when the car is simply docked
-    /// with no active line, pending itinerary, or dwell timer.
+    /// with no active line, pending itinerary, dwell timer, schedule runtime state, or hull bounds.
     /// </summary>
     public static RailCarTripPersistenceData? BuildTripPersistenceData(RailCarState? car, long currentTicks)
+    {
+      return BuildTripPersistenceData(null, car, currentTicks);
+    }
+
+    public static RailCarTripPersistenceData? BuildTripPersistenceData(
+      RailNetworkSimulationCore? simulation,
+      RailCarState? car,
+      long currentTicks)
     {
       if (car == null) return null;
 
       var hasActiveLine = !string.IsNullOrEmpty(car.ActiveLineId);
       var hasItinerary = car.ItineraryStationIds != null && car.ItineraryStationIds.Count > 1;
+      var hasItineraryDwell = simulation != null &&
+                              car.Status == RailCarStatus.Docked &&
+                              simulation.TryGetItineraryDwellRemainingSeconds(car.CarId, currentTicks, out var itineraryDwellRemaining);
+      if (!hasItineraryDwell)
+      {
+        itineraryDwellRemaining = 0f;
+      }
 
-      if (car.Status == RailCarStatus.Docked && !hasActiveLine && !hasItinerary)
+      var hasScheduleState = car.Schedule != null &&
+                             (car.Schedule.Enabled ||
+                              car.Schedule.ManualOverridePaused ||
+                              car.Schedule.ActiveStopIndex > 0 ||
+                              car.Schedule.DockedSinceTicks > 0 ||
+                              car.Schedule.RestoredDockedElapsedSeconds > 0f ||
+                              car.Schedule.LastDispatchTicks > 0 ||
+                              car.Schedule.RestoredDispatchCooldownElapsedSeconds > 0f ||
+                              !string.IsNullOrEmpty(car.Schedule.LastStatusReason));
+
+      var hasHullBounds =
+        (RailSplineEvaluator.IsFinite(car.HullLocalReferenceOffset) && car.HullLocalReferenceOffset != Vector3.zero) ||
+        (RailSplineEvaluator.IsFinite(car.HullLocalFrontPoint) && car.HullLocalFrontPoint != Vector3.zero) ||
+        (RailSplineEvaluator.IsFinite(car.HullLocalRearPoint) && car.HullLocalRearPoint != Vector3.zero) ||
+        Mathf.Abs(car.CarBoundsWidth - 4f) > 0.01f ||
+        Mathf.Abs(car.CarBoundsHeight - 4f) > 0.01f ||
+        Mathf.Abs(car.CarBoundsLength - 6f) > 0.01f ||
+        Mathf.Abs(car.CarBoundsMinY) > 0.01f;
+
+      if (car.Status == RailCarStatus.Docked &&
+          !hasActiveLine &&
+          !hasItinerary &&
+          !hasItineraryDwell &&
+          !hasScheduleState &&
+          !hasHullBounds)
       {
         return null;
       }
@@ -372,6 +433,35 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         phaseStartPitch = float.IsNaN(car.ExitingStartPitchDegrees) || float.IsInfinity(car.ExitingStartPitchDegrees) ? 0f : car.ExitingStartPitchDegrees;
       }
 
+      var scheduleDockedElapsed = -1f;
+      var scheduleDispatchElapsed = -1f;
+      if (hasScheduleState && car.Schedule != null)
+      {
+        if (car.Schedule.DockedSinceTicks > 0 || car.Schedule.RestoredDockedElapsedSeconds > 0f)
+        {
+          var baseDocked = !float.IsNaN(car.Schedule.RestoredDockedElapsedSeconds) &&
+                           !float.IsInfinity(car.Schedule.RestoredDockedElapsedSeconds)
+            ? Mathf.Max(0f, car.Schedule.RestoredDockedElapsedSeconds)
+            : 0f;
+          var liveDocked = car.Schedule.DockedSinceTicks > 0
+            ? Mathf.Max(0f, (float)(Math.Max(0L, currentTicks - car.Schedule.DockedSinceTicks) / (double)TimeSpan.TicksPerSecond))
+            : 0f;
+          scheduleDockedElapsed = baseDocked + liveDocked;
+        }
+
+        if (car.Schedule.LastDispatchTicks > 0 || car.Schedule.RestoredDispatchCooldownElapsedSeconds > 0f)
+        {
+          var baseDispatch = !float.IsNaN(car.Schedule.RestoredDispatchCooldownElapsedSeconds) &&
+                             !float.IsInfinity(car.Schedule.RestoredDispatchCooldownElapsedSeconds)
+            ? Mathf.Max(0f, car.Schedule.RestoredDispatchCooldownElapsedSeconds)
+            : 0f;
+          var liveDispatch = car.Schedule.LastDispatchTicks > 0
+            ? Mathf.Max(0f, (float)(Math.Max(0L, currentTicks - car.Schedule.LastDispatchTicks) / (double)TimeSpan.TicksPerSecond))
+            : 0f;
+          scheduleDispatchElapsed = baseDispatch + liveDispatch;
+        }
+      }
+
       return new RailCarTripPersistenceData
       {
         Status = car.Status,
@@ -394,7 +484,23 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         PhaseStartPitchDegrees = phaseStartPitch,
         HasDepartureYaw = car.HasDepartureYaw,
         DepartureYawDegrees = float.IsNaN(car.DepartureYawDegrees) || float.IsInfinity(car.DepartureYawDegrees) ? 0f : car.DepartureYawDegrees,
-        TravelYawOffsetDegrees = float.IsNaN(car.TravelYawOffsetDegrees) || float.IsInfinity(car.TravelYawOffsetDegrees) ? 0f : car.TravelYawOffsetDegrees
+        TravelYawOffsetDegrees = float.IsNaN(car.TravelYawOffsetDegrees) || float.IsInfinity(car.TravelYawOffsetDegrees) ? 0f : car.TravelYawOffsetDegrees,
+        HasItineraryDwell = hasItineraryDwell,
+        ItineraryDwellRemainingSeconds = itineraryDwellRemaining,
+        HasScheduleRuntimeState = hasScheduleState,
+        ScheduleActiveStopIndex = car.Schedule != null ? Math.Max(0, car.Schedule.ActiveStopIndex) : 0,
+        ScheduleManualOverridePaused = car.Schedule != null && car.Schedule.ManualOverridePaused,
+        ScheduleDockedElapsedSeconds = scheduleDockedElapsed,
+        ScheduleDispatchCooldownElapsedSeconds = scheduleDispatchElapsed,
+        ScheduleLastStatusReason = car.Schedule != null ? (car.Schedule.LastStatusReason ?? string.Empty) : string.Empty,
+        HasHullBounds = hasHullBounds,
+        CarBoundsWidth = car.CarBoundsWidth,
+        CarBoundsHeight = car.CarBoundsHeight,
+        CarBoundsLength = car.CarBoundsLength,
+        CarBoundsMinY = car.CarBoundsMinY,
+        HullLocalReferenceOffset = RailSplineEvaluator.IsFinite(car.HullLocalReferenceOffset) ? car.HullLocalReferenceOffset : Vector3.zero,
+        HullLocalFrontPoint = RailSplineEvaluator.IsFinite(car.HullLocalFrontPoint) ? car.HullLocalFrontPoint : Vector3.zero,
+        HullLocalRearPoint = RailSplineEvaluator.IsFinite(car.HullLocalRearPoint) ? car.HullLocalRearPoint : Vector3.zero
       };
     }
 
@@ -413,6 +519,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       long currentTicks)
     {
       if (simulation == null || car == null || trip == null) return false;
+
+      RestoreScheduleAndHullState(car, trip, currentTicks);
 
       var hasActiveLine = !string.IsNullOrEmpty(trip.ActiveLineId);
       if (hasActiveLine)
@@ -546,6 +654,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           car.CurrentStationId = trip.CurrentStationId;
         }
 
+        RestoreItinerary(simulation, car, trip);
+        car.IsAutoDispatch = trip.IsAutoDispatch;
+
         simulation.IsDirty = true;
         return true;
       }
@@ -557,7 +668,15 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         var hasRemainingItinerary = trip.ItineraryStationIds != null && trip.ItineraryStationIds.Count > 1;
         if (trip.Status == RailCarStatus.Docked && !hasRemainingItinerary)
         {
-          return false;
+          if (!trip.HasScheduleRuntimeState && !trip.HasHullBounds)
+          {
+            return false;
+          }
+
+          car.Status = RailCarStatus.Docked;
+          car.CurrentStationId = trip.CurrentStationId;
+          simulation.IsDirty = true;
+          return true;
         }
 
         var safeDockDuration = float.IsNaN(trip.PhaseDurationSeconds) || float.IsInfinity(trip.PhaseDurationSeconds)
@@ -586,28 +705,119 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           car.DockingDurationSeconds = 0f;
         }
         car.CurrentStationId = trip.CurrentStationId;
-        car.ItineraryStationIds.Clear();
-        if (hasRemainingItinerary)
+        RestoreItinerary(simulation, car, trip);
+        car.IsAutoDispatch = trip.IsAutoDispatch;
+        if (car.Status == RailCarStatus.Docked && car.ItineraryStationIds.Count > car.CurrentLegIndex + 1)
         {
-          for (var i = 0; i < trip.ItineraryStationIds!.Count; i++)
-          {
-            var stId = trip.ItineraryStationIds[i];
-            if (!string.IsNullOrEmpty(stId) && simulation.Graph.TryGetStation(stId, out _))
-            {
-              car.ItineraryStationIds.Add(stId);
-            }
-          }
+          var dwellRemaining = trip.HasItineraryDwell ? trip.ItineraryDwellRemainingSeconds : 0f;
+          simulation.SetItineraryDwellRemainingSeconds(car.CarId, currentTicks, dwellRemaining);
         }
 
-        car.CurrentLegIndex = car.ItineraryStationIds.Count > 0
-          ? Mathf.Clamp(trip.CurrentLegIndex, 0, car.ItineraryStationIds.Count - 1)
-          : 0;
-        car.IsAutoDispatch = trip.IsAutoDispatch;
+        simulation.IsDirty = true;
+        return true;
+      }
+
+      if (trip.HasScheduleRuntimeState || trip.HasHullBounds)
+      {
         simulation.IsDirty = true;
         return true;
       }
 
       return false;
+    }
+
+    private static void RestoreItinerary(
+      RailNetworkSimulationCore simulation,
+      RailCarState car,
+      RailCarTripPersistenceData trip)
+    {
+      car.ItineraryStationIds.Clear();
+      if (trip.ItineraryStationIds != null && trip.ItineraryStationIds.Count > 1)
+      {
+        for (var i = 0; i < trip.ItineraryStationIds.Count; i++)
+        {
+          var stId = trip.ItineraryStationIds[i];
+          if (!string.IsNullOrEmpty(stId) && simulation.Graph.TryGetStation(stId, out _))
+          {
+            car.ItineraryStationIds.Add(stId);
+          }
+        }
+      }
+
+      car.CurrentLegIndex = car.ItineraryStationIds.Count > 0
+        ? Mathf.Clamp(trip.CurrentLegIndex, 0, car.ItineraryStationIds.Count - 1)
+        : 0;
+    }
+
+    private static void RestoreScheduleAndHullState(
+      RailCarState car,
+      RailCarTripPersistenceData trip,
+      long currentTicks)
+    {
+      if (trip.HasHullBounds &&
+          RailCarMovementDriverCore.SanitizeHullBounds(
+            trip.CarBoundsWidth,
+            trip.CarBoundsHeight,
+            trip.CarBoundsLength,
+            trip.CarBoundsMinY,
+            trip.HullLocalReferenceOffset,
+            trip.HullLocalFrontPoint,
+            trip.HullLocalRearPoint,
+            out var safeWidth,
+            out var safeHeight,
+            out var safeLength,
+            out var safeMinY,
+            out var safeRef,
+            out var safeFront,
+            out var safeRear))
+      {
+        car.CarBoundsWidth = safeWidth;
+        car.CarBoundsHeight = safeHeight;
+        car.CarBoundsLength = safeLength;
+        car.CarBoundsMinY = safeMinY;
+        car.HullLocalReferenceOffset = safeRef;
+        car.HullLocalFrontPoint = safeFront;
+        car.HullLocalRearPoint = safeRear;
+      }
+
+      if (!trip.HasScheduleRuntimeState)
+      {
+        return;
+      }
+
+      car.Schedule ??= new RailPlatformSchedule();
+      var stopCount = car.Schedule.Stops?.Count ?? 0;
+      car.Schedule.ActiveStopIndex = stopCount > 0
+        ? Mathf.Clamp(trip.ScheduleActiveStopIndex, 0, stopCount - 1)
+        : Math.Max(0, trip.ScheduleActiveStopIndex);
+      car.Schedule.ManualOverridePaused = trip.ScheduleManualOverridePaused;
+      car.Schedule.LastStatusReason = trip.ScheduleLastStatusReason ?? string.Empty;
+
+      if (!float.IsNaN(trip.ScheduleDockedElapsedSeconds) &&
+          !float.IsInfinity(trip.ScheduleDockedElapsedSeconds) &&
+          trip.ScheduleDockedElapsedSeconds >= 0f)
+      {
+        car.Schedule.DockedSinceTicks = currentTicks > 0 ? currentTicks : 0L;
+        car.Schedule.RestoredDockedElapsedSeconds = trip.ScheduleDockedElapsedSeconds;
+      }
+      else
+      {
+        car.Schedule.DockedSinceTicks = 0L;
+        car.Schedule.RestoredDockedElapsedSeconds = 0f;
+      }
+
+      if (!float.IsNaN(trip.ScheduleDispatchCooldownElapsedSeconds) &&
+          !float.IsInfinity(trip.ScheduleDispatchCooldownElapsedSeconds) &&
+          trip.ScheduleDispatchCooldownElapsedSeconds >= 0f)
+      {
+        car.Schedule.LastDispatchTicks = currentTicks > 0 ? currentTicks : 0L;
+        car.Schedule.RestoredDispatchCooldownElapsedSeconds = trip.ScheduleDispatchCooldownElapsedSeconds;
+      }
+      else
+      {
+        car.Schedule.LastDispatchTicks = 0L;
+        car.Schedule.RestoredDispatchCooldownElapsedSeconds = 0f;
+      }
     }
   }
 }

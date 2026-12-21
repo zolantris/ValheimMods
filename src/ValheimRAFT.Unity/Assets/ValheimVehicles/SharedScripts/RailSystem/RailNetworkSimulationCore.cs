@@ -1423,6 +1423,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (car.Status == RailCarStatus.Docked && next.DockedSinceTicks <= 0 && currentTicks > 0)
       {
         next.DockedSinceTicks = currentTicks;
+        next.RestoredDockedElapsedSeconds = 0f;
       }
 
       car.Schedule = next;
@@ -1443,6 +1444,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         if (car.Status == RailCarStatus.Docked && currentTicks > 0)
         {
           car.Schedule.DockedSinceTicks = currentTicks;
+          car.Schedule.RestoredDockedElapsedSeconds = 0f;
         }
       }
       else
@@ -1720,12 +1722,14 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         {
           car.Schedule.ActiveStopIndex = result.NextStopIndex;
           car.Schedule.LastDispatchTicks = currentTicks;
+          car.Schedule.RestoredDispatchCooldownElapsedSeconds = 0f;
           car.Schedule.LastStatusReason = result.StatusReason;
           anyChanged = true;
         }
         else
         {
           car.Schedule.LastDispatchTicks = currentTicks;
+          car.Schedule.RestoredDispatchCooldownElapsedSeconds = 0f;
           car.Schedule.LastStatusReason = $"Dispatch failed: {dispatchError}";
           anyChanged = true;
         }
@@ -2095,6 +2099,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         if (car.Schedule != null)
         {
           car.Schedule.DockedSinceTicks = currentTicks;
+          car.Schedule.RestoredDockedElapsedSeconds = 0f;
         }
       }
 
@@ -2156,6 +2161,28 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       car.ConsumedDistance = 0f;
       _lastConsumedDistance[car.CarId] = 0f;
       return true;
+    }
+
+    public bool TryGetItineraryDwellRemainingSeconds(string carId, long currentTicks, out float remainingSeconds)
+    {
+      remainingSeconds = 0f;
+      if (string.IsNullOrEmpty(carId) || !_dwellUntilTicks.TryGetValue(carId, out var resumeTicks))
+      {
+        return false;
+      }
+
+      var remainingTicks = Math.Max(0L, resumeTicks - currentTicks);
+      remainingSeconds = Mathf.Max(0f, (float)(remainingTicks / (double)TimeSpan.TicksPerSecond));
+      return true;
+    }
+
+    public void SetItineraryDwellRemainingSeconds(string carId, long currentTicks, float remainingSeconds)
+    {
+      if (string.IsNullOrEmpty(carId)) return;
+      var clamped = float.IsNaN(remainingSeconds) || float.IsInfinity(remainingSeconds)
+        ? 0f
+        : Mathf.Max(0f, remainingSeconds);
+      _dwellUntilTicks[carId] = currentTicks + TimeSpan.FromSeconds(clamped).Ticks;
     }
 
     /// <summary>
