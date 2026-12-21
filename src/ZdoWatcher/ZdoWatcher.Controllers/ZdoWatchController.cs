@@ -85,6 +85,7 @@ public class ZdoWatchController : MonoBehaviour
   private IEnumerator RequestPersistentIdRPCServerReceive(long sender,
     ZPackage package)
   {
+    if (ZDOMan.instance == null || package == null) yield break;
     var persistentId = package.ReadInt();
     var zdoPeer = ZDOMan.instance.GetPeer(sender);
     Logger.LogDebug($"Sending first id across to peer {persistentId}");
@@ -132,6 +133,11 @@ public class ZdoWatchController : MonoBehaviour
   public bool RequestZdoFromServer(int persistentId)
   {
     // bail on dedicated only.
+    if (ZNet.instance == null || ZRoutedRpc.instance == null || RPC_RequestPersistentIdInstance == null)
+    {
+      return false;
+    }
+
     if (ZNet.instance.IsServer() && ZNet.instance.IsDedicated())
     {
       return false;
@@ -167,10 +173,17 @@ public class ZdoWatchController : MonoBehaviour
   /// </summary>
   /// <param name="persistentId"></param>
   /// <param name="onComplete"></param>
+  /// <param name="timeoutInMs"></param>
   /// <returns></returns>
   public IEnumerator GetZdoFromServerAsync(int persistentId,
-    Action<ZDO?> onComplete)
+    Action<ZDO?> onComplete, int timeoutInMs = PersistentIdService.DefaultTimeoutMs)
   {
+    if (ZNet.instance == null)
+    {
+      onComplete(GetZdo(persistentId));
+      yield break;
+    }
+
     if (ZNet.instance.IsServer() && ZNet.instance.IsDedicated())
     {
       var zdo = GetZdo(persistentId);
@@ -195,20 +208,30 @@ public class ZdoWatchController : MonoBehaviour
       yield break;
     }
 
-    RequestZdoFromServer(persistentId);
-    yield return WaitForZdo(persistentId, onComplete);
+    PendingPersistentIdQueries[persistentId] = null;
+    if (!RequestZdoFromServer(persistentId))
+    {
+      PendingPersistentIdQueries.Remove(persistentId);
+      onComplete(null);
+      yield break;
+    }
+
+    yield return WaitForZdo(persistentId, onComplete, timeoutInMs);
   }
 
   private IEnumerator WaitForZdo(int persistentId, Action<ZDO?> onComplete,
-    int timeoutInMs = 2000)
+    int timeoutInMs = PersistentIdService.DefaultTimeoutMs)
   {
+    var effectiveTimeoutMs = timeoutInMs > 0 ? timeoutInMs : PersistentIdService.DefaultTimeoutMs;
     var timer = DebugSafeTimer.StartNew(_timers);
     ZDO? targetZdo = null;
+    var hasRetried = false;
 
     // A bit more efficient than the WaitUntil predicate
     while (targetZdo == null)
     {
-      var step = Service.WaitStep(persistentId, (long)timer.ElapsedMilliseconds, timeoutInMs);
+      var elapsedMs = (long)timer.ElapsedMilliseconds;
+      var step = Service.WaitStep(persistentId, elapsedMs, effectiveTimeoutMs);
       if (step == WaitStepResult.TimedOut || step == WaitStepResult.FoundInvalid) break;
       if (step == WaitStepResult.Found)
       {
@@ -216,10 +239,16 @@ public class ZdoWatchController : MonoBehaviour
         break;
       }
 
+      if (PersistentIdService.ShouldRetryRequest(elapsedMs, effectiveTimeoutMs, hasRetried))
+      {
+        hasRetried = true;
+        RequestZdoFromServer(persistentId);
+      }
+
       yield return new WaitForFixedUpdate();
     }
 
-    if (timer.ElapsedMilliseconds >= timeoutInMs)
+    if (timer.ElapsedMilliseconds >= effectiveTimeoutMs)
     {
       Logger.LogWarning(
         "Timeout for WaitForZdo reached, exiting the WaitForZdo call with a failure.");

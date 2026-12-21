@@ -77,12 +77,16 @@ internal static class UnityHarmonyPatches
         Patch(harmony, AccessTools.PropertySetter(typeof(Behaviour), nameof(Behaviour.enabled)), nameof(Beh_SetEnabled));
         Patch(harmony, AccessTools.PropertyGetter(typeof(Behaviour), nameof(Behaviour.isActiveAndEnabled)), nameof(Beh_GetIsActiveAndEnabled));
 
-        // MonoBehaviour Coroutines
+        // MonoBehaviour Coroutines & Invoke
         Patch(harmony, AccessTools.Method(typeof(MonoBehaviour), "IsObjectMonoBehaviour", new[] { typeof(UnityEngine.Object) }), nameof(MB_IsObjectMonoBehaviour));
         Patch(harmony, AccessTools.Method(typeof(MonoBehaviour), "StartCoroutineManaged2", new[] { typeof(IEnumerator) }), nameof(MB_StartCoroutine));
         Patch(harmony, AccessTools.Method(typeof(MonoBehaviour), "StopCoroutineManaged", new[] { typeof(Coroutine) }), nameof(MB_StopCoroutineHandle));
         Patch(harmony, AccessTools.Method(typeof(MonoBehaviour), "StopCoroutineFromEnumeratorManaged", new[] { typeof(IEnumerator) }), nameof(MB_StopCoroutineEnumerator));
         Patch(harmony, AccessTools.Method(typeof(MonoBehaviour), nameof(MonoBehaviour.StopAllCoroutines)), nameof(MB_StopAllCoroutines));
+        TryPatch(harmony, AccessTools.Method(typeof(MonoBehaviour), "InvokeDelayed", new[] { typeof(MonoBehaviour), typeof(string), typeof(float), typeof(float) }), nameof(MB_NoOp));
+        TryPatch(harmony, AccessTools.Method(typeof(MonoBehaviour), "CancelInvoke", new[] { typeof(MonoBehaviour) }), nameof(MB_NoOp));
+        TryPatch(harmony, AccessTools.Method(typeof(MonoBehaviour), "CancelInvoke", new[] { typeof(MonoBehaviour), typeof(string) }), nameof(MB_NoOp));
+        TryPatch(harmony, AccessTools.Method(typeof(MonoBehaviour), "IsInvoking", new[] { typeof(MonoBehaviour), typeof(string) }), nameof(MB_ReturnFalse));
 
         // Transform
         Patch(harmony, AccessTools.Method(typeof(Transform), "GetParent"), nameof(Tr_GetParent));
@@ -806,6 +810,14 @@ internal static class UnityHarmonyPatches
     private static bool MB_StopAllCoroutines(MonoBehaviour __instance)
     {
         Lifecycle.StopAllCoroutines(__instance);
+        return false;
+    }
+
+    private static bool MB_NoOp() => false;
+
+    private static bool MB_ReturnFalse(ref bool __result)
+    {
+        __result = false;
         return false;
     }
 

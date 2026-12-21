@@ -56,7 +56,13 @@ public class Teleport_Patch
     Quaternion localPortalRot = default,
     float exitDistance = TeleportTargetTrackingCore.DefaultExitDistance)
   {
-    if (__instance.TeleportTo(pos, rot, true))
+    // very important, without this the player gets deactivated or destroyed if the source vehicle unloads
+    if (__instance != null && __instance.transform.parent != null)
+    {
+      __instance.transform.SetParent(null);
+    }
+
+    if (__instance != null && __instance.TeleportTo(pos, rot, true))
     {
       if (!TeleportTargetTrackingCore.ShouldTrackVehiclePortal(parentVehicleId))
       {
@@ -91,6 +97,9 @@ public class Teleport_Patch
 
     var player = playerGo.GetComponent<Player>();
     if (player == null) return;
+
+    // very important, without this the player gets deactivated or destroyed if the source vehicle unloads
+    if (player.transform.parent != null) player.transform.SetParent(null);
 
     var parentVehicleId = targetPortalZdo.GetInt(VehicleZdoVars.MBParentId, 0);
     if (!TeleportTargetTrackingCore.ShouldTrackVehiclePortal(parentVehicleId))

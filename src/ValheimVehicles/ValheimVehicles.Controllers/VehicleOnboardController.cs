@@ -370,6 +370,19 @@
     {
       CancelInvoke(nameof(DebounceExitVehicleBounds));
 
+      // Never allow disabling/unloading a vehicle to destroy a still-parented player GameObject.
+      var piecesTransform = PiecesController != null ? PiecesController.transform : null;
+      foreach (var player in m_localPlayers.ToList())
+      {
+        if (player == null) continue;
+        var parent = player.transform.parent;
+        if (parent != null && (parent == piecesTransform || parent == transform || parent.IsChildOf(transform)))
+        {
+          player.transform.SetParent(null);
+        }
+      }
+      m_localPlayers.Clear();
+
       // protect character so it removes this list on unmount of onboard controller
       foreach (var character in CharacterOnboardDataItems.Values.ToList())
         if (character.OnboardController == this)
@@ -667,7 +680,7 @@
 
     public void AddPlayerToLocalShip(Player player)
     {
-      if (PiecesController == null) return;
+      if (player == null || player.IsTeleporting() || PiecesController == null) return;
 
       var piecesTransform = PiecesController.transform;
 
@@ -710,7 +723,7 @@
     public void OnPlayerEnterVehicleBounds(Collider collider)
     {
       var playerInList = GetPlayerComponent(collider);
-      if (playerInList == null) return;
+      if (playerInList == null || playerInList.IsTeleporting()) return;
 
       // todo add a remove step...or maybe let it not remove but defend in a bubble further out.
       if (PiecesController != null && PiecesController.targetController != null)
