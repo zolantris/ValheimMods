@@ -295,6 +295,7 @@ describe("launch plan", () => {
     assert.equal(args.includes("-w"), true);
     assert.equal(args.includes("new"), true);
     assert.equal(args.includes("Valheim Dedicated Server"), true);
+    assert.equal(args.includes("--suppressApplicationTitle"), true);
     assert.equal(
       args.includes("pwsh.exe") || args.includes("powershell.exe"),
       true,
@@ -602,6 +603,7 @@ describe("profile config", () => {
       assert.equal(moved.length, 1);
       assert.equal(fs.existsSync(quick), false);
       assert.equal(fs.existsSync(`${quick}.multipeer-disabled`), true);
+      assert.deepEqual(disableQuickConnect(temp), []);
     } finally {
       fs.rmSync(temp, { force: true, recursive: true });
     }
@@ -1142,6 +1144,18 @@ describe("process management, log streaming, launch, and main", () => {
       (call) => call[0] === "taskkill",
     );
     assert.equal(taskkills.length, 4);
+    const wtCloseCalls = childProcessMocks.execFileSync.mock.calls.filter(
+      (call) =>
+        Array.isArray(call[1]) &&
+        call[1].some(
+          (arg) =>
+            typeof arg === "string" &&
+            arg.includes("CASCADIA_HOSTING_WINDOW_CLASS") &&
+            arg.includes("EnumWindows") &&
+            arg.includes("0x0010"),
+        ),
+    );
+    assert.equal(wtCloseCalls.length, 1);
   });
 
   it("clears log files with retry on EBUSY and rethrows non-retryable errors", () => {
@@ -1438,6 +1452,22 @@ describe("process management, log streaming, launch, and main", () => {
         peerLaunchDelaySeconds: 1,
         readyTimeoutSeconds: 5,
         recreate: false,
+      });
+
+      // Stale OnApplicationQuit in source LogOutput.log must be cleared before launching recreated peers
+      fs.mkdirSync(path.join(sourceProfile, "BepInEx"), { recursive: true });
+      fs.writeFileSync(
+        path.join(sourceProfile, "BepInEx", "LogOutput.log"),
+        "Game - OnApplicationQuit\n",
+      );
+      nextPid = 6000;
+      await launch({
+        ...mpOptions,
+        includeOriginal: false,
+        noLaunch: false,
+        peerLaunchDelaySeconds: 0,
+        readyTimeoutSeconds: 5,
+        recreate: true,
       });
 
       // Full clientServer launch without wt.exe (fallback direct spawn)
