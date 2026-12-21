@@ -15,8 +15,6 @@ public static class Fireplace_WaterPatches
         __instance != null &&
         __instance.m_nview != null &&
         __instance.m_nview.IsValid() &&
-        !__instance.m_blocked &&
-        !__instance.m_wet &&
         __instance.m_nview.GetZDO()?.GetInt(ZDOVars.s_state, 1) == 1 &&
         (__instance.m_infiniteFuel || __instance.m_nview.GetZDO()?.GetFloat(ZDOVars.s_fuel) > 0f) &&
         (IsFireInDisplacedVehicle(__instance) ||

@@ -919,16 +919,50 @@
       return list;
     }
 
+    [HarmonyPatch(typeof(Player), "TestGhostClipping")]
+    [HarmonyTranspiler]
+    public static IEnumerable<CodeInstruction> TestGhostClipping_IgnoreTriggers(
+      IEnumerable<CodeInstruction> instructions)
+    {
+      var list = instructions.ToList();
+      var overlapSphere3 = AccessTools.Method(
+        typeof(Physics),
+        nameof(Physics.OverlapSphere),
+        new[] { typeof(Vector3), typeof(float), typeof(int) });
+      var overlapSphere4 = AccessTools.Method(
+        typeof(Physics),
+        nameof(Physics.OverlapSphere),
+        new[] { typeof(Vector3), typeof(float), typeof(int), typeof(QueryTriggerInteraction) });
+
+      if (overlapSphere3 == null || overlapSphere4 == null) return list;
+
+      for (var i = 0; i < list.Count; i++)
+      {
+        if (!list[i].Calls(overlapSphere3)) continue;
+        list[i] = new CodeInstruction(OpCodes.Call, overlapSphere4);
+        list.Insert(i, new CodeInstruction(OpCodes.Ldc_I4_1)); // QueryTriggerInteraction.Ignore
+        break;
+      }
+
+      return list;
+    }
+
     public static bool ShouldBlockPlacementInWater(Piece? piece)
     {
       if (piece == null) return false;
       var mode = WaterConfig.UnderwaterAccessMode != null
         ? WaterConfig.UnderwaterAccessMode.Value
         : WaterConfig.UnderwaterAccessModeType.Disabled;
+      var isOnboardMode =
+        mode == WaterConfig.UnderwaterAccessModeType.OnboardOnly ||
+        mode == WaterConfig.UnderwaterAccessModeType.OnboardOrWaterMask;
       var isInWaterFreeZone =
         WaterZoneController.IsPointInWaterFreeZone(piece.transform.position) ||
         (Player.m_localPlayer != null &&
-         WaterZoneController.IsPointInWaterFreeZone(Player.m_localPlayer.transform.position));
+         WaterZoneController.IsPointInWaterFreeZone(Player.m_localPlayer.transform.position)) ||
+        (isOnboardMode &&
+         (VehiclePiecesController.IsWithin(piece.transform, out _) ||
+          (Player.m_localPlayer != null && WaterZoneUtils.IsOnboard(Player.m_localPlayer))));
       return WaterZoneAccessCore.ShouldEnforceNoInWater(piece.m_noInWater, mode, isInWaterFreeZone);
     }
 
