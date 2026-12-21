@@ -139,6 +139,12 @@ public class PersistentIdService
     return elapsedMs >= timeoutMs / 2;
   }
 
+  /// <summary>Returns true when a pending query entry has passed its expiry timestamp.</summary>
+  public static bool IsPendingQueryExpired(long expiresAtUtcTicks, long nowUtcTicks)
+  {
+    return expiresAtUtcTicks <= 0 || nowUtcTicks >= expiresAtUtcTicks;
+  }
+
   /// <summary>One poll iteration of the wait loop.</summary>
   public WaitStepResult WaitStep(int persistentId, long elapsedMs,
     int timeoutMs = DefaultTimeoutMs)

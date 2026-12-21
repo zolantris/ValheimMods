@@ -203,4 +203,14 @@ public class PersistentIdServiceControllerTests
   {
     Assert.That(PersistentIdService.ShouldRetryRequest(elapsedMs, timeoutMs, hasRetried), Is.EqualTo(expected));
   }
+
+  [TestCase(0, 100, true)]
+  [TestCase(-5, 100, true)]
+  [TestCase(100, 100, true)]
+  [TestCase(99, 100, true)]
+  [TestCase(200, 100, false)]
+  public void IsPendingQueryExpired_ChecksExpiryTimestamp(long expiresAtTicks, long nowTicks, bool expected)
+  {
+    Assert.That(PersistentIdService.IsPendingQueryExpired(expiresAtTicks, nowTicks), Is.EqualTo(expected));
+  }
 }
