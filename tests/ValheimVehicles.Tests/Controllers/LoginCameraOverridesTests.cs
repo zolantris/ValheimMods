@@ -41,7 +41,7 @@ public class LoginCameraOverridesTests
     _prevCameraZoomMaxDistance = CameraConfig.VehicleCameraZoomMaxDistance;
     _prevCameraOcclusionEnabled = CameraConfig.CameraOcclusionEnabled;
     _prevLocalPlayer = Player.m_localPlayer;
-    _prevGameCamera = GameCamera.m_instance;
+    _prevGameCamera = GetCameraInstance();
     _prevOriginalMaxDistance = GameCamera_CullingPatches.originalMaxDistance;
 
     PhysicsConfig.removeCameraCollisionWithObjectsOnBoat = _configFile.Bind(
@@ -64,7 +64,7 @@ public class LoginCameraOverridesTests
     ValheimBaseGameShip.s_currentShips.Clear();
 
     Player.m_localPlayer = _prevLocalPlayer;
-    GameCamera.m_instance = _prevGameCamera;
+    SetCameraInstance(_prevGameCamera);
     GameCamera_CullingPatches.originalMaxDistance = _prevOriginalMaxDistance;
 
     PhysicsConfig.removeCameraCollisionWithObjectsOnBoat = _prevRemoveCameraCollision!;
@@ -80,6 +80,20 @@ public class LoginCameraOverridesTests
     }
   }
 
+  private const BindingFlags AnyMember = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
+  private static GameCamera? GetCameraInstance() =>
+    typeof(GameCamera).GetField("m_instance", AnyMember)!.GetValue(null) as GameCamera;
+
+  private static void SetCameraInstance(GameCamera? cam) =>
+    typeof(GameCamera).GetField("m_instance", AnyMember)!.SetValue(null, cam);
+
+  private static Vector3 GetCamVec(GameCamera cam, string name) =>
+    (Vector3)typeof(GameCamera).GetField(name, AnyMember)!.GetValue(cam)!;
+
+  private static void SetCamVec(GameCamera cam, string name, Vector3 v) =>
+    typeof(GameCamera).GetField(name, AnyMember)!.SetValue(cam, v);
+
   private static Player CreateTestPlayer(GameObject go)
   {
     go.SetActive(false);
@@ -91,7 +105,7 @@ public class LoginCameraOverridesTests
       .SetValue(nview, zdo);
     typeof(Character).GetField("m_nview", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
       .SetValue(player, nview);
-    typeof(Character).GetField("m_velocity", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
+    typeof(Character).GetField("m_currentVel", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
       .SetValue(player, Vector3.zero);
     return player;
   }
@@ -103,7 +117,7 @@ public class LoginCameraOverridesTests
     cam.m_blockCameraMask = blockMask;
     cam.m_maxDistance = maxDistance;
     cam.m_smoothness = 0.2f;
-    GameCamera.m_instance = cam;
+    SetCameraInstance(cam);
     return cam;
   }
 
@@ -225,19 +239,19 @@ public class LoginCameraOverridesTests
 
     var camGo = new GameObject("GameCamera");
     var cam = CreateTestGameCamera(camGo);
-    cam.m_playerPos = Vector3.zero;
-    cam.m_playerVel = Vector3.zero;
+    SetCamVec(cam, "m_playerPos", Vector3.zero);
+    SetCamVec(cam, "m_playerVel", Vector3.zero);
 
     var playerGo = new GameObject("Player_Fast");
     var player = CreateTestPlayer(playerGo);
     player.transform.position = new Vector3(120f, 0f, 0f);
-    typeof(Character).GetField("m_velocity", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
+    typeof(Character).GetField("m_currentVel", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
       .SetValue(player, new Vector3(60f, 0f, 0f));
 
     GameCamera_CullingPatches.FollowSpeedCore.Reset();
     GameCamera_CullingPatches.UpdateBaseOffset_HighSpeedFollow(cam, player, 1f / 60f);
 
-    Assert.That(cam.m_playerPos, Is.EqualTo(new Vector3(120f, 0f, 0f)));
-    Assert.That(cam.m_playerVel.x, Is.GreaterThan(0f));
+    Assert.That(GetCamVec(cam, "m_playerPos"), Is.EqualTo(new Vector3(120f, 0f, 0f)));
+    Assert.That(GetCamVec(cam, "m_playerVel").x, Is.GreaterThan(0f));
   }
 }

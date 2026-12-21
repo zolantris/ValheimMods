@@ -106,7 +106,7 @@ public class DynamicLoginIntegration
   /// <param name="offset"></param>
   /// <param name="playerSpawnController"></param>
   /// <returns></returns>
-  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour coroutine adapter.")]
+
   protected internal IEnumerator API_OnLoginMoveToZDO(
     ZDO zdo,
     Vector3? offset,
@@ -131,7 +131,7 @@ public class DynamicLoginIntegration
   /// <param name="offset"></param>
   /// <param name="playerSpawnController"></param>
   /// <returns></returns>
-  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour coroutine adapter.")]
+
   protected virtual IEnumerator OnLoginMoveToZDO(
     ZDO zdo,
     Vector3? offset,
