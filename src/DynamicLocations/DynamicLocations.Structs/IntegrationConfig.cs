@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using BepInEx;
 using BepInEx.Bootstrap;
@@ -17,19 +18,34 @@ public struct IntegrationConfig
       "This constructor is not supported, please provide plugin and zdoTargetPrefabName");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "BepInEx BaseUnityPlugin (MonoBehaviour) cannot be instantiated outside Unity; field initialization is tested via the string-metadata constructor.")]
   public IntegrationConfig(BaseUnityPlugin plugin, string zdoTargetPrefabName)
+    : this(
+      plugin.Info.Metadata.GUID,
+      plugin.Info.Metadata.Name,
+      plugin.Info.Metadata.Version.ToString(),
+      zdoTargetPrefabName)
   {
     Plugin = plugin;
-    ZdoTargetTargetPrefabName = zdoTargetPrefabName;
-    LoginPrefabHashCode = zdoTargetPrefabName.GetHashCode();
-    // these could be getters. less performant likely.
-    Name = plugin.Info.Metadata.Name;
-    Version = plugin.Info.Metadata.Version.ToString();
-    Guid = plugin.Info.Metadata.GUID;
 
     // todo remove logs, confirm setters work
     Logger.LogDebug(
       $"PluginVersion: {plugin.Info.Metadata.Version} stringVersion {Version}, Name: {Name}");
+  }
+
+  public IntegrationConfig(string guid, string name, string version, string zdoTargetPrefabName)
+  {
+    Plugin = null!;
+    ZdoTargetTargetPrefabName = zdoTargetPrefabName;
+    LoginPrefabHashCode = ComputePrefabHash(zdoTargetPrefabName);
+    Name = name;
+    Version = version;
+    Guid = guid;
+  }
+
+  public static int ComputePrefabHash(string? prefabName)
+  {
+    return string.IsNullOrEmpty(prefabName) ? 0 : prefabName!.GetStableHashCode();
   }
 
   // todo might need to make this an array/list of prefab names to match with so mods do not need to have multiple integration calls, only first match would be needed, for now mods can just override the OnLoginMatchZdoPrefab

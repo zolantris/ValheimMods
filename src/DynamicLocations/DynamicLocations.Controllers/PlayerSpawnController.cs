@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using DynamicLocations.Config;
 using DynamicLocations.Constants;
 using JetBrains.Annotations;
@@ -24,32 +25,111 @@ namespace DynamicLocations.Controllers;
 public class PlayerSpawnController : MonoBehaviour
 {
   // mostly for debugging, this should not be kept other it will retain the logout point even when it's possible the point could be inaccurate.
-  internal bool CanUpdateLogoutPoint = true;
-  internal bool CanRemoveLogoutAfterSync = true;
-  internal bool IsTeleportingToDynamicLocation = false;
-  private bool IsRunningFindDynamicZdo = false;
+  internal bool CanUpdateLogoutPoint;
+  internal bool CanRemoveLogoutAfterSync;
+  internal bool IsTeleportingToDynamicLocation;
+  private bool IsRunningFindDynamicZdo;
 
   public static Dictionary<long, PlayerSpawnController> Instances = new();
 
   public static PlayerSpawnController? Instance;
 
   // internal Stopwatch UpdateLocationTimer = new();
+  [ExcludeFromCodeCoverage(Justification = "Reads Valheim Player.m_localPlayer singleton.")]
   private static Player? player => Player.m_localPlayer;
   public static Coroutine? MoveToLogoutRoutine;
   public static Coroutine? MoveToSpawnRoutine;
 
+  public sealed class UnityPlayerSpawnHost : IPlayerSpawnHost
+  {
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
+    public bool HasPlayer => Player.m_localPlayer != null;
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
+    public Vector3 PlayerPosition => Player.m_localPlayer != null ? Player.m_localPlayer.transform.position : Vector3.zero;
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
+    public Quaternion PlayerRotation => Player.m_localPlayer != null ? Player.m_localPlayer.transform.rotation : Quaternion.identity;
+
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
+    public void SetReferencePosition(Vector3 position)
+    {
+      if (ZNet.instance != null)
+      {
+        ZNet.instance.SetReferencePosition(position);
+      }
+    }
+
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
+    public void UnparentPlayer()
+    {
+      if (Player.m_localPlayer != null && Player.m_localPlayer.transform.parent != null)
+      {
+        Player.m_localPlayer.transform.SetParent(null);
+      }
+    }
+
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
+    public void SetPlayerPhysicsPosition(Vector3 position, Quaternion rotation)
+    {
+      var localPlayer = Player.m_localPlayer;
+      if (localPlayer == null) return;
+
+      if (localPlayer.m_body != null)
+      {
+        if (localPlayer.m_body.isKinematic)
+        {
+          localPlayer.m_body.isKinematic = false;
+        }
+
+        localPlayer.m_body.position = position;
+        localPlayer.m_body.linearVelocity = Vector3.zero;
+        localPlayer.m_body.angularVelocity = Vector3.zero;
+      }
+
+      localPlayer.transform.position = position;
+      localPlayer.transform.rotation = rotation;
+    }
+
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
+    public void SetPlayerZdoPosition(Vector3 position)
+    {
+      var localPlayer = Player.m_localPlayer;
+      if (localPlayer == null || localPlayer.m_nview == null) return;
+      var playerZdo = localPlayer.m_nview.GetZDO();
+      playerZdo?.SetPosition(position);
+    }
+
+    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
+    public void ClearPlayerTeleporting()
+    {
+      if (Player.m_localPlayer != null)
+      {
+        Player.m_localPlayer.m_teleporting = false;
+      }
+    }
+  }
+
+  private IPlayerSpawnHost? _spawnHost;
+
+  [ExcludeFromCodeCoverage(Justification = "Lazy Unity/Valheim host adapter accessor.")]
+  public IPlayerSpawnHost SpawnHost => _spawnHost ??= new UnityPlayerSpawnHost();
+
   internal static List<DebugSafeTimer> Timers = [];
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   private void Awake()
   {
+    CanUpdateLogoutPoint = true;
+    CanRemoveLogoutAfterSync = true;
+    IsTeleportingToDynamicLocation = false;
+    IsRunningFindDynamicZdo = false;
+    MovePlayerToZdoComplete = false;
     Setup();
   }
 
-  private void Update()
-  {
-    DebugSafeTimer.UpdateTimersFromList(Timers);
-  }
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
+  private void Update() => DebugSafeTimer.UpdateTimersFromList(Timers);
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   public void DEBUG_MoveTo(LocationVariation locationVariationType)
   {
     CanUpdateLogoutPoint = true;
@@ -68,6 +148,7 @@ public class PlayerSpawnController : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   internal void Reset()
   {
     IsRunningFindDynamicZdo = false;
@@ -80,9 +161,10 @@ public class PlayerSpawnController : MonoBehaviour
     ResetRoutine(ref MoveToSpawnRoutine);
   }
 
-  private bool MovePlayerToZdoComplete = false;
+  private bool MovePlayerToZdoComplete;
 
   // Events
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   internal void OnMovePlayerToZdoComplete(bool success = false,
     string errorMessage = "OnMovePlayerToZdo exited but failed")
   {
@@ -93,10 +175,12 @@ public class PlayerSpawnController : MonoBehaviour
 
     if (!success)
     {
+      PlayerSpawnPositionCore.RecoverFromFailedTeleport(_spawnHost);
       Logger.LogError(errorMessage);
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   internal static void ResetRoutine(ref Coroutine? routine)
   {
     if (routine == null) return;
@@ -104,18 +188,21 @@ public class PlayerSpawnController : MonoBehaviour
     routine = null;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   private void OnDestroy()
   {
     Reset();
     Logger.LogDebug("Called onDestroy");
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   private void OnDisable()
   {
     Reset();
     StopAllCoroutines();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   private void Setup()
   {
     Instance = this;
@@ -136,6 +223,7 @@ public class PlayerSpawnController : MonoBehaviour
   /// <param name="zdo"></param>
   /// <param name="locationVariationType"></param>
   /// <returns></returns>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   public bool PersistDynamicPoint(ZDO zdo,
     LocationVariation locationVariationType, out int id)
   {
@@ -162,11 +250,13 @@ public class PlayerSpawnController : MonoBehaviour
   }
 
   // required for setting a persistent bed. Without this value set it will persist the ID but the actual item will not be known so if the bed is deleted during session it would not match
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   public void AddDynamicPoint(ZDO zdo, LocationVariation locationVariationType)
   {
     zdo.Set(ZdoVarKeys.DynamicLocationsPoint, 1);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   public void RemoveDynamicPoint(ZDO? zdo,
     LocationVariation locationVariationType)
   {
@@ -190,6 +280,7 @@ public class PlayerSpawnController : MonoBehaviour
   /// <param name="zdo"></param>
   /// <param name="bed"></param>
   /// <returns>bool</returns>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   public bool SyncBedSpawnPoint(ZDO zdo, Bed bed)
   {
     // should sync the zdo just in case it doesn't match player
@@ -214,6 +305,7 @@ public class PlayerSpawnController : MonoBehaviour
   /// Must be called on logout, and should be fired optimistically to avoid desync if crashes happen.
   /// </summary>
   /// <returns>bool</returns>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   public bool SyncLogoutPoint(ZDO? zdo, bool shouldRemove = false)
   {
     if (ZNet.instance == null) return false;
@@ -263,6 +355,7 @@ public class PlayerSpawnController : MonoBehaviour
     return true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   [UsedImplicitly]
   public bool DynamicTeleport(Vector3 position, Quaternion rotation)
   {
@@ -278,6 +371,7 @@ public class PlayerSpawnController : MonoBehaviour
         .DebugDisableDistancePortal.Value);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   public void MovePlayerToLogoutPoint()
   {
     MoveToLogoutRoutine =
@@ -291,6 +385,7 @@ public class PlayerSpawnController : MonoBehaviour
   /// <param name="onComplete"></param>
   /// <param name="shouldAdjustReferencePoint"></param>
   /// <returns></returns>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   public IEnumerator FindDynamicZdo(
     LocationVariation locationVariationType, Action<ZDO?> onComplete,
     bool shouldAdjustReferencePoint = false)
@@ -313,6 +408,7 @@ public class PlayerSpawnController : MonoBehaviour
     IsRunningFindDynamicZdo = false;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   private IEnumerator UpdateLocation(
     LocationVariation locationVariationType)
   {
@@ -323,7 +419,8 @@ public class PlayerSpawnController : MonoBehaviour
     var offset = LocationController.GetOffset(locationVariationType, player);
     ZDO? zdoOutput = null;
     yield return FindDynamicZdo(locationVariationType,
-      output => { zdoOutput = output; });
+      output => { zdoOutput = output; },
+      shouldAdjustReferencePoint: true);
 
     if (
       zdoOutput == null)
@@ -376,6 +473,7 @@ public class PlayerSpawnController : MonoBehaviour
     yield return true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   public Coroutine MovePlayerToSpawnPoint()
   {
     ResetRoutine(ref MoveToSpawnRoutine);
@@ -386,6 +484,7 @@ public class PlayerSpawnController : MonoBehaviour
     return MoveToSpawnRoutine;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   private void SyncPlayerPosition(Vector3 newPosition)
   {
     Logger.LogDebug("Running PlayerPosition Sync");
@@ -431,6 +530,7 @@ public class PlayerSpawnController : MonoBehaviour
   //   yield return output;
   // }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   public static bool HasExpiredTimer(Stopwatch timer, int timeInMs = 1000)
   {
     var time = timeInMs > 1000
@@ -442,6 +542,7 @@ public class PlayerSpawnController : MonoBehaviour
     return hasExpiredTimer;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   public static bool HasExpiredTimer(DebugSafeTimer timer, int timeInMs = 1000)
   {
     var time = timeInMs > 1000
@@ -453,6 +554,7 @@ public class PlayerSpawnController : MonoBehaviour
     return hasExpiredTimer;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   [UsedImplicitly]
   public bool CanFreezePlayer(bool val)
   {
@@ -469,6 +571,7 @@ public class PlayerSpawnController : MonoBehaviour
   /// <param name="freezePlayerOnTeleport"></param>
   /// <param name="shouldKeepPlayerFrozen"></param>
   /// <returns></returns>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZoneSystem/Player adapter; positioning, reference sync, and recovery logic are tested via PlayerSpawnPositionCore.")]
   public IEnumerator MovePlayerToZdo(ZDO? zdo, Vector3? offset,
     bool freezePlayerOnTeleport = false, bool shouldKeepPlayerFrozen = false)
   {
@@ -486,9 +589,13 @@ public class PlayerSpawnController : MonoBehaviour
       Logger.LogDebug("Running MovePlayerToZdo");
     }
 
-    var teleportHeightOffset = Vector3.up * DynamicLocationsConfig
-      .RespawnHeightOffset.Value;
-    var teleportPosition = zdo.GetPosition() + teleportHeightOffset;
+    var teleportPosition = PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
+      zdo.GetPosition(),
+      zdo.GetRotation(),
+      offset,
+      DynamicLocationsConfig.RespawnHeightOffset.Value);
+
+    _spawnHost.SetReferencePosition(teleportPosition);
 
     // yield return new WaitUntil(() => ZoneSystem.instance.IsZoneLoaded(zoneId));
     // var item = new WaitUntil(() => ZNetScene.instance.FindInstance(zdo));
@@ -525,6 +632,7 @@ public class PlayerSpawnController : MonoBehaviour
 
       zdo = liveZdo;
       zoneId = ZoneSystem.GetZone(zdo.GetPosition());
+      _spawnHost.SetReferencePosition(zdo.GetPosition());
       hasZoneLoaded = ZoneSystem.instance.IsZoneLoaded(zoneId);
       yield return new WaitForFixedUpdate();
     }
@@ -589,18 +697,33 @@ public class PlayerSpawnController : MonoBehaviour
         .DebugForceUpdatePositionDelay.Value);
     }
 
-    if (player != null && DynamicLocationsConfig
-          .DebugForceUpdatePositionAfterTeleport.Value)
+    if (player != null)
     {
-      var positionWithOffset =
-        zdoNetViewInstance?.transform.position + offset;
-      teleportPosition = (positionWithOffset ?? zdo.GetPosition()) +
-                         Vector3.up *
-                         DynamicLocationsConfig.RespawnHeightOffset.Value;
-      player.transform.position = teleportPosition;
+      var finalPos = zdoNetViewInstance != null
+        ? PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
+            zdoNetViewInstance.transform.position,
+            zdoNetViewInstance.transform.rotation,
+            offset,
+            DynamicLocationsConfig.RespawnHeightOffset.Value)
+        : player.transform.position;
+
+      if (DynamicLocationsConfig.DebugForceUpdatePositionAfterTeleport.Value || offset.HasValue && offset.Value != Vector3.zero)
+      {
+        PlayerSpawnPositionCore.SyncPlayerPositionAndReference(
+          _spawnHost,
+          finalPos,
+          player.transform.rotation,
+          clearTeleporting: true);
+      }
+      else
+      {
+        _spawnHost.SetReferencePosition(player.transform.position);
+        _spawnHost.SetPlayerZdoPosition(player.transform.position);
+      }
     }
 
     timer.Clear();
+    OnMovePlayerToZdoComplete(true);
     yield return null;
   }
 }

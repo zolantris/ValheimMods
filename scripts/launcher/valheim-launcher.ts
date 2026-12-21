@@ -14,7 +14,14 @@ const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, "..", "..");
 
 export type LaunchCommand =
-  "launch" | "stop" | "status" | "logs" | "verify" | "help";
+  | "launch"
+  | "stop"
+  | "status"
+  | "logs"
+  | "verify"
+  | "snapshot"
+  | "restoreSnapshot"
+  | "help";
 export type LaunchMode =
   | "singleplayer"
   | "clientServer"
@@ -72,6 +79,8 @@ export interface LaunchPlanItem {
   profilePath?: string;
   character?: string;
   fakePeerId?: string;
+  windowKey?: string;
+  windowTitle?: string;
 }
 
 export interface ProcessLedgerEntry {
@@ -86,6 +95,14 @@ export interface ProcessLedgerEntry {
   logs?: Partial<LogPaths>;
   startedAt: string;
   world?: string;
+  windowKey?: string;
+}
+
+export interface WindowLayout {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export type TopologyEntry = Pick<
@@ -348,9 +365,18 @@ function normalizeLauncherArgs(args: string[]): {
       continue;
     }
     if (
-      ["launch", "stop", "status", "logs", "verify"].includes(raw.toLowerCase())
+      ["launch", "stop", "status", "logs", "verify", "snapshot"].includes(
+        raw.toLowerCase(),
+      )
     ) {
       command = raw.toLowerCase() as LaunchCommand;
+      continue;
+    }
+    if (
+      raw.toLowerCase() === "restoresnapshot" ||
+      raw.toLowerCase() === "restore-snapshot"
+    ) {
+      command = "restoreSnapshot";
       continue;
     }
 
@@ -1188,6 +1214,15 @@ function createClientPlan(
   }
   args.push("-logFile", path.join(logRoot, "Player.log"));
   const fakePeerId = fake ? generateFakePeerId() : "0";
+  const windowKey = fake
+    ? `peer-${peerId}`
+    : role === "host"
+      ? "host"
+      : "original";
+  const windowTitle =
+    options.mode === "multipeer"
+      ? formatClientWindowTitle(peerId, character, role)
+      : undefined;
   return {
     args,
     character,
@@ -1208,6 +1243,8 @@ function createClientPlan(
     },
     profilePath,
     role: fake ? `peer-${peerId}` : role,
+    windowKey,
+    windowTitle,
     world: options.world,
   };
 }
@@ -1515,6 +1552,206 @@ function seedSaves(
   }
 }
 
+export function formatClientWindowTitle(
+  peerId: number,
+  character = "",
+  _role = "client",
+): string {
+  const trimmedName = character.trim();
+  return trimmedName
+    ? `Valheim - Peer ${peerId} (${trimmedName})`
+    : `Valheim - Peer ${peerId}`;
+}
+
+export function getWindowLayoutKey(
+  entry: Pick<ProcessLedgerEntry, "role" | "windowKey">,
+): string | undefined {
+  if (entry.windowKey) {
+    return entry.windowKey;
+  }
+  if (entry.role === "dedicated") {
+    return undefined;
+  }
+  if (entry.role.startsWith("peer-")) {
+    return entry.role;
+  }
+  if (entry.role === "host") {
+    return "host";
+  }
+  if (entry.role === "client" || entry.role === "original") {
+    return "original";
+  }
+  return undefined;
+}
+
+export function windowLayoutsPath(): string {
+  return path.join(repoRoot, ".multipeer", "window-layouts.json");
+}
+
+export function parseWindowRect(text: string): WindowLayout | undefined {
+  const parts = text
+    .trim()
+    .split(",")
+    .map((part) => Number.parseInt(part.trim(), 10));
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part))) {
+    return undefined;
+  }
+  const [x, y, width, height] = parts;
+  if (width <= 0 || height <= 0) {
+    return undefined;
+  }
+  return { height, width, x, y };
+}
+
+export function loadWindowLayouts(
+  filePath: string = windowLayoutsPath(),
+): Record<string, WindowLayout> {
+  if (!fs.existsSync(filePath)) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    const result: Record<string, WindowLayout> = {};
+    for (const [key, value] of Object.entries(
+      parsed as Record<string, unknown>,
+    )) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        continue;
+      }
+      const record = value as Record<string, unknown>;
+      if (
+        typeof record.x === "number" &&
+        Number.isFinite(record.x) &&
+        typeof record.y === "number" &&
+        Number.isFinite(record.y) &&
+        typeof record.width === "number" &&
+        Number.isFinite(record.width) &&
+        record.width > 0 &&
+        typeof record.height === "number" &&
+        Number.isFinite(record.height) &&
+        record.height > 0
+      ) {
+        result[key] = {
+          height: Math.round(record.height),
+          width: Math.round(record.width),
+          x: Math.round(record.x),
+          y: Math.round(record.y),
+        };
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+export function saveWindowLayouts(
+  layouts: Record<string, WindowLayout>,
+  filePath: string = windowLayoutsPath(),
+): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(layouts, null, 2), "utf8");
+}
+
+export function captureManagedWindowLayouts(
+  entries: ProcessLedgerEntry[],
+  filePath: string = windowLayoutsPath(),
+): Record<string, WindowLayout> {
+  const existing = loadWindowLayouts(filePath);
+  const targets = entries
+    .map((entry) => ({
+      key: getWindowLayoutKey(entry),
+      pid: entry.pid,
+    }))
+    .filter(
+      (target): target is { key: string; pid: number } =>
+        Boolean(target.key) && Number.isInteger(target.pid) && target.pid > 0,
+    );
+  if (targets.length === 0) {
+    return existing;
+  }
+
+  try {
+    const csPath = path
+      .join(__dirname, "LauncherWindowManager.cs")
+      .replace(/'/g, "''");
+    const queries = targets
+      .map((target) => {
+        const safeKey = target.key.replace(/'/g, "''");
+        return `$r=[ValheimLauncher.LauncherWindowManager]::GetProcessWindowRect(${target.pid}); if($r){Write-Output ('${safeKey}|'+$r)}`;
+      })
+      .join("; ");
+    const output = execFileSync(
+      resolvePowerShellExecutable(),
+      ["-NoProfile", "-Command", `Add-Type -Path '${csPath}'; ${queries}`],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    );
+    if (!output) {
+      return existing;
+    }
+    let updated = false;
+    const merged: Record<string, WindowLayout> = { ...existing };
+    for (const line of output.split(/\r?\n/)) {
+      const separator = line.indexOf("|");
+      if (separator < 0) continue;
+      const key = line.slice(0, separator).trim();
+      const layout = parseWindowRect(line.slice(separator + 1));
+      if (key && layout) {
+        merged[key] = layout;
+        updated = true;
+      }
+    }
+    if (updated) {
+      saveWindowLayouts(merged, filePath);
+    }
+    return merged;
+  } catch {
+    return existing;
+  }
+}
+
+export function configureClientWindow(
+  pid: number,
+  title?: string,
+  layout?: WindowLayout,
+  timeoutMs = 15000,
+): boolean {
+  if (!Number.isInteger(pid) || pid <= 0 || (!title && !layout)) {
+    return false;
+  }
+  try {
+    const csPath = path
+      .join(__dirname, "LauncherWindowManager.cs")
+      .replace(/'/g, "''");
+    const safeTitle = (title ?? "").replace(/'/g, "''");
+    const x = layout ? Math.round(layout.x) : 0;
+    const y = layout ? Math.round(layout.y) : 0;
+    const width = layout ? Math.round(layout.width) : 0;
+    const height = layout ? Math.round(layout.height) : 0;
+    const applyLayout = layout ? "$true" : "$false";
+    const command =
+      `Add-Type -Path '${csPath}'; ` +
+      `[ValheimLauncher.LauncherWindowManager]::ConfigureProcessWindow(${pid}, '${safeTitle}', ${x}, ${y}, ${width}, ${height}, ${applyLayout}, ${timeoutMs})`;
+    const output = execFileSync(
+      resolvePowerShellExecutable(),
+      ["-NoProfile", "-Command", command],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    );
+    return typeof output === "string" && output.trim().toLowerCase() === "true";
+  } catch {
+    return false;
+  }
+}
+
 function ledgerPath() {
   return path.join(repoRoot, ".multipeer", "processes.json");
 }
@@ -1704,6 +1941,9 @@ export function stopManagedProcesses(
       (left.role === "dedicated" ? 1 : -1) -
       (right.role === "dedicated" ? 1 : -1),
   );
+  if (!dryRun) {
+    captureManagedWindowLayouts(sorted);
+  }
   const executablesToStop = new Set<string>(
     extraExecutables.filter((exe) => Boolean(exe)),
   );
@@ -1848,6 +2088,7 @@ function startPlan(
   const entries: ProcessLedgerEntry[] = [];
   let launchedPeerCount = 0;
   const dedicated = plan.find((item) => item.role === "dedicated");
+  const windowLayouts = options.mode === "multipeer" ? loadWindowLayouts() : {};
   const runId = crypto.randomUUID();
   const topologyTerminal = dedicated
     ? startTopologyTerminal(plan, runId)
@@ -1899,9 +2140,37 @@ function startPlan(
         item.role === "dedicated" ? topologyTerminal?.tabPids : undefined,
       terminalPid:
         item.role === "dedicated" ? topologyTerminal?.terminalPid : undefined,
+      windowKey: item.windowKey,
       world: item.world,
     });
     saveLedger(entries);
+    if (
+      item.role !== "dedicated" &&
+      (item.windowTitle ||
+        (options.mode === "multipeer" &&
+          item.windowKey &&
+          windowLayouts[item.windowKey]))
+    ) {
+      const savedLayout = item.windowKey
+        ? windowLayouts[item.windowKey]
+        : undefined;
+      const windowTimeoutMs = Math.max(
+        15000,
+        Math.min(options.readyTimeoutSeconds * 1000, 60000),
+      );
+      if (
+        !configureClientWindow(
+          processId,
+          item.windowTitle,
+          savedLayout,
+          windowTimeoutMs,
+        )
+      ) {
+        onProgress?.(
+          `Window handle not ready within ${Math.round(windowTimeoutMs / 1000)}s for ${item.role} (PID ${processId})`,
+        );
+      }
+    }
     const launchClientAlongsideServer =
       options.mode === "clientDedicated" ||
       options.mode === "clientServer" ||
@@ -1930,6 +2199,17 @@ function startPlan(
     ) {
       try {
         waitForPeerReady(item, options.readyTimeoutSeconds, onProgress);
+        if (
+          item.windowTitle ||
+          (options.mode === "multipeer" &&
+            item.windowKey &&
+            windowLayouts[item.windowKey])
+        ) {
+          const savedLayout = item.windowKey
+            ? windowLayouts[item.windowKey]
+            : undefined;
+          configureClientWindow(processId, item.windowTitle, savedLayout, 2000);
+        }
         onProgress?.(
           `${item.role}${item.character ? `:${item.character}` : ""} connected`,
         );
@@ -2479,7 +2759,58 @@ export async function main(args: string[]): Promise<void> {
     verifyTopology(loadLedger());
     return;
   }
+  if (options.command === "snapshot") {
+    console.log(JSON.stringify(snapshotWindowLayouts(loadLedger()), null, 2));
+    return;
+  }
+  if (options.command === "restoreSnapshot") {
+    const restored = restoreWindowLayouts(loadLedger());
+    console.log(JSON.stringify(restored, null, 2));
+    return;
+  }
   await launch(options);
+}
+
+export function snapshotWindowLayouts(
+  entries: ProcessLedgerEntry[],
+  filePath: string = windowLayoutsPath(),
+): Record<string, WindowLayout> {
+  if (entries.length === 0) {
+    throw new Error("No active MultiPeer process ledger was found.");
+  }
+  return captureManagedWindowLayouts(entries, filePath);
+}
+
+export function restoreWindowLayouts(
+  entries: ProcessLedgerEntry[],
+  filePath: string = windowLayoutsPath(),
+): string[] {
+  if (entries.length === 0) {
+    throw new Error("No active MultiPeer process ledger was found.");
+  }
+  const layouts = loadWindowLayouts(filePath);
+  const restored: string[] = [];
+  for (const entry of entries) {
+    if (entry.role === "dedicated" || !Number.isInteger(entry.pid) || entry.pid <= 0) {
+      continue;
+    }
+    const key = getWindowLayoutKey(entry);
+    const peerMatch = entry.role.match(/^peer-(\d+)$/);
+    const title = peerMatch
+      ? formatClientWindowTitle(
+          Number(peerMatch[1]),
+          entry.character ?? "",
+          entry.role,
+        )
+      : key === "host" || key === "original"
+        ? formatClientWindowTitle(0, entry.character ?? "", entry.role)
+        : undefined;
+    const layout = key ? layouts[key] : undefined;
+    if (configureClientWindow(entry.pid, title, layout, 2000)) {
+      restored.push(key ?? entry.role);
+    }
+  }
+  return restored;
 }
 
 export function verifyTopology(

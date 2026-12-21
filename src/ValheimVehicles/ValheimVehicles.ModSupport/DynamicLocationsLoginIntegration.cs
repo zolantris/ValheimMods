@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using BepInEx;
 using ValheimVehicles.Components;
@@ -31,6 +32,7 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
   {
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity coroutine and Valheim VehicleManager/ZNetScene adapter; vehicle matching, bed selection, position resolution, and placement are tested via DynamicLocationsLoginCore.")]
   protected override IEnumerator OnLoginMoveToZDO(ZDO zdo, Vector3? offset,
     PlayerSpawnController playerSpawnController)
   {
@@ -57,7 +59,7 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
 
     if (vehicle == null)
     {
-      if (Player.m_localPlayer.IsDebugFlying())
+      if (Player.m_localPlayer != null && Player.m_localPlayer.IsDebugFlying())
       {
         Player.m_localPlayer.ToggleDebugFly();
       }
@@ -77,7 +79,15 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
 
     if (Player.m_localPlayer != null)
     {
-      Player.m_localPlayer.m_body.isKinematic = false;
+      if (Player.m_localPlayer.m_body != null)
+      {
+        Player.m_localPlayer.m_body.isKinematic = false;
+      }
+
+      Player.m_localPlayer.m_teleporting = false;
+      var currentPos = Player.m_localPlayer.transform.position;
+      ZNet.instance?.SetReferencePosition(currentPos);
+      Player.m_localPlayer.m_nview?.GetZDO()?.SetPosition(currentPos);
     }
 
     var isActivationComplete = vehicle.Instance.PiecesController != null && vehicle.Instance.PiecesController.IsActivationComplete;
@@ -86,56 +96,52 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
       $"Waiting completed, IsActivationComplete {isActivationComplete} timer: {localTimer.ElapsedMilliseconds}");
   }
 
-  private static void PlayerMoveToTransformSafe(Transform bedTransform)
+  public override bool OnLoginMatchZdoPrefab(ZDO zdo)
   {
-    if (Player.m_localPlayer == null) return;
-    var offset = bedTransform.position + Vector3.up * 1.5f;
-
-    if (PlayerSpawnController.Instance != null)
-    {
-      PlayerSpawnController.Instance.DynamicTeleport(offset,
-        Player.m_localPlayer.transform.rotation);
-    }
+    if (zdo == null) return false;
+    return DynamicLocationsLoginCore.IsSupportedVehiclePrefabHash(zdo.GetPrefab());
   }
 
-  private static void PlayerMoveToNetViewSafe(Player player, ZNetView netView)
-  {
-    if (netView == null) return;
-    var piecePos = netView.GetZDO().GetPosition();
-    var pieceOffset = netView.GetZDO().GetVec3(VehicleZdoVars.MBPositionHash, Vector3.zero);
-    var heightOffset = Vector3.up * 1.5f;
-    var finalPos = piecePos + pieceOffset + heightOffset;
-
-    if (PlayerSpawnController.Instance != null)
-    {
-      PlayerSpawnController.Instance.DynamicTeleport(finalPos,
-        player.transform.rotation);
-    }
-  }
-
+  [ExcludeFromCodeCoverage(Justification = "Valheim VehicleManager/Bed adapter; selection and position math are tested via DynamicLocationsLoginCore.")]
   private bool MovePlayerToBedOnShip(VehicleManager vehicle)
   {
     if (vehicle.PiecesController == null || Player.m_localPlayer == null) return false;
     var bedPieces = vehicle.PiecesController.GetBedPieces();
     if (bedPieces.Count < 1) return false;
-    if (bedPieces.Count == 1)
+
+    var isMineFlags = new bool[bedPieces.Count];
+    for (var i = 0; i < bedPieces.Count; i++)
     {
-      PlayerMoveToTransformSafe(bedPieces[0].transform);
-      return true;
+      isMineFlags[i] = bedPieces[i] != null && bedPieces[i].IsMine();
     }
 
-    var bedPlacedByPlayer = bedPieces.Find((p) => p.IsMine());
-    var selectedPiece = bedPlacedByPlayer != null
-      ? bedPlacedByPlayer
-      : bedPieces.First();
+    var selectedIndex = DynamicLocationsLoginCore.SelectTargetBedIndex(isMineFlags);
+    if (selectedIndex < 0) return false;
+
+    var selectedPiece = bedPieces[selectedIndex];
     if (selectedPiece == null) return false;
 
-    PlayerMoveToNetViewSafe(Player.m_localPlayer, selectedPiece.m_nview);
-    return true;
+    Vector3? bedLocalOffset = selectedPiece.m_nview != null && selectedPiece.m_nview.GetZDO() != null
+      ? selectedPiece.m_nview.GetZDO().GetVec3(VehicleZdoVars.MBPositionHash, Vector3.zero)
+      : null;
+
+    var targetPos = DynamicLocationsLoginCore.ResolveBedWorldPosition(
+      selectedPiece.transform.position,
+      vehicle.transform.position,
+      vehicle.transform.rotation,
+      bedLocalOffset);
+
+    return DynamicLocationsLoginCore.ApplyFinalVehiclePlacement(
+      PlayerSpawnController.Instance != null
+        ? PlayerSpawnController.Instance.SpawnHost
+        : new PlayerSpawnController.UnityPlayerSpawnHost(),
+      targetPos,
+      Player.m_localPlayer.transform.rotation);
   }
 
   // Internal Methods
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNetScene singleton lookup.")]
   private VehicleManager? GetVehicleFromZdo(ZDO zdo)
   {
     var vehicleShipNetView = ZNetScene.instance.FindInstance(zdo);

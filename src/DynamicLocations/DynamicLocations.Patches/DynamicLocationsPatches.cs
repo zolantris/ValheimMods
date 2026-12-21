@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using DynamicLocations.Config;
 using DynamicLocations.Constants;
 using DynamicLocations.Controllers;
@@ -11,6 +12,7 @@ namespace DynamicLocations.Patches;
 
 public class DynamicLocationsPatches
 {
+  [ExcludeFromCodeCoverage(Justification = "Harmony patch adapter for Valheim Bed.Interact.")]
   [HarmonyPatch(typeof(Bed), "Interact")]
   [HarmonyPostfix]
   private static void OnSpawnPointUpdated(Bed __instance)
@@ -44,6 +46,7 @@ public class DynamicLocationsPatches
   // }
 
 
+  [ExcludeFromCodeCoverage(Justification = "Harmony patch adapter for Valheim Player.OnDeath.")]
   [HarmonyPatch(typeof(Player), nameof(Player.OnDeath))]
   [HarmonyPostfix]
   private static void OnDeathDestroyLogoutPoint(Player __instance)
@@ -64,6 +67,7 @@ public class DynamicLocationsPatches
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Harmony patch adapter for Valheim Player.ShowTeleportAnimation.")]
   [HarmonyPatch(typeof(Player), "ShowTeleportAnimation")]
   [HarmonyPostfix]
   private static void ShowTeleportAnimation(bool __result)
@@ -79,6 +83,7 @@ public class DynamicLocationsPatches
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Harmony patch adapter for Valheim Game.Awake.")]
   [HarmonyPatch(typeof(Game), nameof(Game.Awake))]
   [HarmonyPostfix]
   private static void AddSpawnController(Game __instance)
@@ -89,6 +94,7 @@ public class DynamicLocationsPatches
     __instance.gameObject.AddComponent<PlayerSpawnController>();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Harmony patch adapter for Valheim Game.OnDestroy.")]
   [HarmonyPatch(typeof(Game), nameof(Game.OnDestroy))]
   [HarmonyPostfix]
   private static void ResetSpawnController(Game __instance)
@@ -105,6 +111,7 @@ public class DynamicLocationsPatches
   }
 
 
+  [ExcludeFromCodeCoverage(Justification = "Harmony patch adapter for Valheim Game.RequestRespawn.")]
   [HarmonyPatch(typeof(Game), nameof(Game.RequestRespawn))]
   [HarmonyPrefix]
   public static bool RequestRespawnListener(Game __instance)
@@ -120,6 +127,7 @@ public class DynamicLocationsPatches
   }
 
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim/BepInEx debug static state setter.")]
   public static void SetupPlayerDebugValues()
   {
 #if DEBUG || BETA
@@ -131,6 +139,16 @@ public class DynamicLocationsPatches
 #endif
   }
 
+  internal static bool ShouldRunSpawnRedirect(
+    bool hasPlayer,
+    bool hasGame,
+    bool enableDynamicLogoutPoint,
+    bool enableDynamicSpawnPoint)
+  {
+    if (!hasPlayer || !hasGame) return false;
+    return enableDynamicLogoutPoint || enableDynamicSpawnPoint;
+  }
+
   /// <summary>
   /// Noting that I could override Game.FindSpawnPoint and PlayerProfile.HaveLogoutPoint to return the updated data. Updating this would then force the game to load in the correct location.
   ///
@@ -139,15 +157,19 @@ public class DynamicLocationsPatches
   /// </summary>
   /// <param name="__instance"></param>
   /// <param name="__result"></param>
+  [ExcludeFromCodeCoverage(Justification = "Harmony patch adapter for Valheim Game.SpawnPlayer; guard logic is tested via ShouldRunSpawnRedirect.")]
   [HarmonyPatch(typeof(Game), nameof(Game.SpawnPlayer))]
   [HarmonyPostfix]
   private static void OnSpawned(Game __instance, Player __result)
   {
 
     if (ZNetView.m_forceDisableInit) return;
-    if (!DynamicLocationsConfig.EnableDynamicLogoutPoint.Value && !DynamicLocationsConfig.EnableDynamicLogoutPoint.Value)
-      if (__result == null || Game.instance == null)
-        return;
+    if (!ShouldRunSpawnRedirect(
+          __result != null,
+          Game.instance != null,
+          DynamicLocationsConfig.EnableDynamicLogoutPoint.Value,
+          DynamicLocationsConfig.EnableDynamicSpawnPoint.Value))
+      return;
 
     SetupPlayerDebugValues();
 
