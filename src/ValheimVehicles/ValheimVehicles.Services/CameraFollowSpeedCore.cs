@@ -77,6 +77,14 @@ public sealed class CameraFollowSpeedCore
       ? 0f
       : reportedPlayerSpeed;
     var effectiveSpeed = Mathf.Max(displacementSpeed, safeReportedSpeed);
+    if (displacementVelocity == Vector3.zero && effectiveSpeed > 0f)
+    {
+      var direction = targetPlayerPos - cameraPlayerPos;
+      if (direction.sqrMagnitude > 0f)
+      {
+        displacementVelocity = direction.normalized * effectiveSpeed;
+      }
+    }
 
     if (effectiveSpeed <= VanillaSmoothnessMaxSpeed)
     {

@@ -11,6 +11,7 @@ using DynamicLocations.Config;
 using DynamicLocations.Constants;
 using DynamicLocations.Controllers;
 using DynamicLocations.Structs;
+using HarmonyLib;
 using NSubstitute;
 using NUnit.Framework;
 using NUnity;
@@ -253,7 +254,7 @@ public class PlayerSpawnControllerTests
 
   private static ZDO CreateZdo(ZDOID uid, Vector3 pos = default)
   {
-    var zdo = (ZDO)RuntimeHelpers.GetUninitializedObject(typeof(ZDO));
+    var zdo = new ZDO();
     zdo.m_uid = uid;
     zdo.SetPosition(pos);
     return zdo;
@@ -379,10 +380,26 @@ public class PlayerSpawnControllerTests
   [Test]
   public void AddAndRemoveDynamicPoint_MutateZdoFlagAndRespectDebugGuard()
   {
-    SetStaticField("m_instance", typeof(ZDOMan), new ZDOMan(128));
+    var zdoMan = (ZDOMan)RuntimeHelpers.GetUninitializedObject(typeof(ZDOMan));
+    SetStaticField("m_instance", typeof(ZDOMan), zdoMan);
     CreateFakeZNet();
+    CreateFakeGame();
     var player = CreateTestPlayer();
     var zdo = CreateZdo(new ZDOID(1L, 10u));
+    ZdoIntValues.Clear();
+    var harmony = new Harmony("com.valheimvehicles.tests.dynamiczdo");
+    harmony.Patch(
+      AccessTools.Method(typeof(ZDO), "Set", new[] { typeof(string), typeof(int) }),
+      prefix: new HarmonyMethod(typeof(PlayerSpawnControllerTests), nameof(SetZdoIntPrefix)));
+    harmony.Patch(
+      AccessTools.Method(typeof(ZDO), "GetInt", new[] { typeof(string), typeof(int) }),
+      prefix: new HarmonyMethod(typeof(PlayerSpawnControllerTests), nameof(GetZdoIntPrefix)));
+    harmony.Patch(
+      AccessTools.Method(typeof(ZDO), "RemoveInt", new[] { typeof(string) }),
+      prefix: new HarmonyMethod(typeof(PlayerSpawnControllerTests), nameof(RemoveZdoIntPrefix)));
+    harmony.Patch(
+      AccessTools.Method(typeof(LocationController), nameof(LocationController.RemoveZdoTarget)),
+      prefix: new HarmonyMethod(typeof(PlayerSpawnControllerTests), nameof(RemoveZdoTargetPrefix)));
     try
     {
       _controller.AddDynamicPoint(zdo, LocationVariation.Logout);
@@ -402,8 +419,48 @@ public class PlayerSpawnControllerTests
     }
     finally
     {
+      harmony.UnpatchAll("com.valheimvehicles.tests.dynamiczdo");
+      ZdoIntValues.Clear();
       ZDOExtraData.Release(zdo, zdo.m_uid);
     }
+  }
+
+  private static readonly Dictionary<ZDOID, Dictionary<string, int>> ZdoIntValues = new();
+
+  private static bool SetZdoIntPrefix(ZDO __instance, string name, int value)
+  {
+    if (!ZdoIntValues.TryGetValue(__instance.m_uid, out var values))
+    {
+      values = new Dictionary<string, int>();
+      ZdoIntValues.Add(__instance.m_uid, values);
+    }
+
+    values[name] = value;
+    return false;
+  }
+
+  private static bool GetZdoIntPrefix(ZDO __instance, string name, int defaultValue, ref int __result)
+  {
+    __result = ZdoIntValues.TryGetValue(__instance.m_uid, out var values) &&
+               values.TryGetValue(name, out var stored)
+      ? stored
+      : defaultValue;
+    return false;
+  }
+
+  private static bool RemoveZdoIntPrefix(ZDO __instance, string name)
+  {
+    if (ZdoIntValues.TryGetValue(__instance.m_uid, out var values))
+    {
+      values.Remove(name);
+    }
+
+    return false;
+  }
+
+  private static bool RemoveZdoTargetPrefix()
+  {
+    return false;
   }
 
   [Test]

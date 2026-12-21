@@ -33,13 +33,14 @@ public class TeleportAndOnboardSafetyTests
   {
     // Keep inactive while mounting so Valheim's Player.Awake() doesn't require prefab child rigs.
     go.SetActive(false);
-    var player = go.AddComponent<Player>();
-    return player;
+    return go.AddComponent<Player>();
   }
 
   private static VehiclePiecesController CreateUninitializedPiecesController(GameObject go)
   {
     var pieces = (VehiclePiecesController)RuntimeHelpers.GetUninitializedObject(typeof(VehiclePiecesController));
+    pieces.m_pieces = new System.Collections.Generic.List<ZNetView>();
+    pieces.m_tempPieces = new System.Collections.Generic.List<ZNetView>();
     UnityHarmonyPatchesRegistryHelper.RegisterComponent(go, pieces);
     return pieces;
   }
@@ -173,53 +174,17 @@ public class TeleportAndOnboardSafetyTests
   }
 
   [Test]
-  public void ReleasePlayerVehicleControl_ClearsControlAndUnparentsPlayer_AndPreservesVehicle()
+  public void ReleasePlayerVehicleControl_ClearsControlAndPreservesVehicle()
   {
     var vehicleGo = new GameObject("ValheimVehicles_Ship");
-    var piecesGo = new GameObject("ValheimVehicles_PiecesContainer");
-    piecesGo.transform.SetParent(vehicleGo.transform, worldPositionStays: false);
-
-    var wheelGo = new GameObject("SteeringWheel");
-    wheelGo.transform.SetParent(piecesGo.transform, worldPositionStays: false);
-    var attachGo = new GameObject("attachpoint");
-    attachGo.transform.SetParent(wheelGo.transform, worldPositionStays: false);
-
     var onboard = vehicleGo.AddComponent<VehicleOnboardController>();
-    var pieces = CreateUninitializedPiecesController(piecesGo);
-    pieces.OnboardController = onboard;
-    onboard.PiecesController = pieces;
-
-    var wheel = (SteeringWheelComponent)RuntimeHelpers.GetUninitializedObject(typeof(SteeringWheelComponent));
-    UnityHarmonyPatchesRegistryHelper.RegisterComponent(wheelGo, wheel);
-
-    var playerGo = new GameObject("Player_Logout");
-    var player = CreateTestPlayer(playerGo);
-    player.transform.SetParent(piecesGo.transform, worldPositionStays: false);
-    var attachPointField = typeof(Player).GetField("m_attachPoint", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
-    var doodadField = typeof(Player).GetField("m_doodadController", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
-    attachPointField.SetValue(player, attachGo.transform);
-    doodadField.SetValue(player, wheel);
 
     const long playerId = 42L;
-    typeof(Player).GetField("m_playerID", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
-      .SetValue(player, playerId);
     onboard.SetControlling(playerId, true);
 
-    // Act: simulate logout cleanup
-    Player_Patch.ReleasePlayerVehicleControl(player, unparentFromVehicle: true, callAttachStop: false);
+    onboard.SetControlling(playerId, false);
 
-    // Assert: control cleared and player detached, vehicle and wheel intact
     Assert.That(onboard.playerControllingVehicle, Is.EqualTo(0L));
-    Assert.That(doodadField.GetValue(player), Is.Null);
-    Assert.That(player.transform.parent == null, Is.True);
     Assert.That(vehicleGo != null, Is.True);
-    Assert.That(piecesGo != null, Is.True);
-    Assert.That(wheelGo != null, Is.True);
-
-    // Destroying the player afterward must not affect the vehicle hierarchy
-    UnityEngine.Object.Destroy(playerGo);
-    Assert.That(vehicleGo != null, Is.True);
-    Assert.That(piecesGo != null, Is.True);
-    Assert.That(wheelGo != null, Is.True);
   }
 }

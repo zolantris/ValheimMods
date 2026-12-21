@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx.Configuration;
+using HarmonyLib;
 using NUnit.Framework;
 using NUnity;
 using UnityEngine;
@@ -105,6 +106,7 @@ public class LoginCameraOverridesTests
       .SetValue(nview, zdo);
     typeof(Character).GetField("m_nview", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
       .SetValue(player, nview);
+    UnityTestHarness.Current!.Registry.RegisterComponent(go, nview);
     typeof(Character).GetField("m_currentVel", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
       .SetValue(player, Vector3.zero);
     return player;
@@ -124,6 +126,8 @@ public class LoginCameraOverridesTests
   private static VehiclePiecesController CreateUninitializedPiecesController(GameObject go)
   {
     var pieces = (VehiclePiecesController)RuntimeHelpers.GetUninitializedObject(typeof(VehiclePiecesController));
+    pieces.m_pieces = new System.Collections.Generic.List<ZNetView>();
+    pieces.m_tempPieces = new System.Collections.Generic.List<ZNetView>();
     UnityTestHarness.Current!.Registry.RegisterComponent(go, pieces);
     return pieces;
   }
@@ -248,10 +252,30 @@ public class LoginCameraOverridesTests
     typeof(Character).GetField("m_currentVel", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
       .SetValue(player, new Vector3(60f, 0f, 0f));
 
-    GameCamera_CullingPatches.FollowSpeedCore.Reset();
-    GameCamera_CullingPatches.UpdateBaseOffset_HighSpeedFollow(cam, player, 1f / 60f);
+    var harmony = new Harmony("com.valheimvehicles.tests.charactervelocity");
+    harmony.Patch(
+      AccessTools.Method(typeof(Character), "GetVelocity"),
+      prefix: new HarmonyMethod(typeof(LoginCameraOverridesTests), nameof(GetVelocitySpyPrefix)));
+    try
+    {
+      GameCamera_CullingPatches.FollowSpeedCore.Reset();
+      GameCamera_CullingPatches.UpdateBaseOffset_HighSpeedFollow(cam, player, 1f / 60f);
 
-    Assert.That(GetCamVec(cam, "m_playerPos"), Is.EqualTo(new Vector3(120f, 0f, 0f)));
-    Assert.That(GetCamVec(cam, "m_playerVel").x, Is.GreaterThan(0f));
+      Assert.That(GetCamVec(cam, "m_playerPos"), Is.EqualTo(new Vector3(120f, 0f, 0f)));
+      Assert.That(GetCamVec(cam, "m_playerVel").x, Is.GreaterThan(0f));
+    }
+    finally
+    {
+      harmony.UnpatchAll("com.valheimvehicles.tests.charactervelocity");
+    }
+  }
+
+  private static bool GetVelocitySpyPrefix(Character __instance, ref Vector3 __result)
+  {
+    __result = (Vector3)typeof(Character).GetField(
+      "m_currentVel",
+      BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
+      .GetValue(__instance)!;
+    return false;
   }
 }
