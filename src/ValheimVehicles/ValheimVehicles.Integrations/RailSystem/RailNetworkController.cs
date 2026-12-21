@@ -262,8 +262,7 @@ public class RailNetworkController : MonoBehaviour
         dockOffset,
         dockYawOffset);
       var addedStation = Simulation.Graph.AddOrUpdateStation(stationData, out _);
-      var isNewCar = !Simulation.TryGetCar(carId, out _);
-    var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
+      var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
       var attachedCars = RailCarZdoSyncHelper.TryAttachUnconnectedCarsNearStation(
         Simulation,
         stationId,
@@ -629,7 +628,6 @@ public class RailNetworkController : MonoBehaviour
     ApplyConfigToGraph();
     if (!Simulation.Graph.AddOrUpdateStation(station, out error)) return false;
 
-    var isNewCar = !Simulation.TryGetCar(carId, out _);
     var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
     if (RailCarZdoSyncHelper.TryAttachUnconnectedCarsNearStation(Simulation, station.StationId, TryGetCarZdoPosition,
           maxDockDist))

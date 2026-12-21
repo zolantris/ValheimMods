@@ -152,7 +152,7 @@ public class RailCarMovementDriver : MonoBehaviour
         Status = RailCarStatus.Docked,
         Speed = RailConfig.DefaultRailSpeed?.Value ?? 12f,
         LocalWoodCapacity = RailConfig.LocalWoodCapacity?.Value ?? 200f,
-        OnboardEitrCapacity = RailConfig.OnboardEitrCapacity?.Value ?? 500f,
+        OnboardEitrCapacity = RailConfig.OnboardEitrCapacity?.Value ?? RailCarState.DefaultOnboardEitrCapacity,
         HeightOffset = zdoHeightOffset,
         StationDockOffset = zdoStationDockOffset,
         YawSmoothingSeconds = zdoYawSmoothing,

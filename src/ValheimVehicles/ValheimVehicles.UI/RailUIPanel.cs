@@ -3718,8 +3718,7 @@ public class RailUIPanel : MonoBehaviour
         var hasPos = TryGetVehicleWorldPosition(car, graph, out var carPos);
         var rel = RailUIPanelLogic.FormatRelativePosition(hasPos, refPos, carPos, "away");
         var status = RailUIPanelLogic.FormatVehicleStationLinkStatus(car, _activeStationId, graph);
-        var eitr = RailUIPanelLogic.FormatVehicleEitrStatus(car);
-        CreateLabel(_contentRoot, $"• {car.Name} | {rel} | {status} | {eitr}", 13);
+        CreateLabel(_contentRoot, $"• {car.Name} | {rel} | {status}", 13);
       }
     }
   }
@@ -3767,7 +3766,6 @@ public class RailUIPanel : MonoBehaviour
       CreateLabel(header, "Vehicle", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
       CreateLabel(header, "Relative Position", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
       CreateLabel(header, "Status", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
-      CreateLabel(header, "Eitr", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
       CreateLabel(header, "Actions", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
 
       if (rows.Count == 0)
@@ -3784,21 +3782,14 @@ public class RailUIPanel : MonoBehaviour
         var hasPosition = TryGetVehicleWorldPosition(car, graph, out var carPos);
         var relative = RailUIPanelLogic.FormatRelativePosition(hasPosition, station.Position, carPos, "from station");
         var linkStatus = RailUIPanelLogic.FormatVehicleStationLinkStatus(car, station.StationId, graph);
-        var eitrStatus = RailUIPanelLogic.FormatVehicleEitrStatus(car);
 
         var row = CreateRow(listRoot);
         CreateLabel(row, car.Name, 13);
         var positionLabel = CreateLabel(row, relative, 13);
         CreateLabel(row, linkStatus, 13);
-        var eitrLabel = CreateLabel(row, eitrStatus, 13);
         var carId = car.CarId;
         var carName = car.Name;
         _livePositionBindings.Add(new LivePositionBinding(positionLabel, carId, station.Position, "from station"));
-        _liveEitrBindings.Add(new LiveEitrBinding(
-          eitrLabel,
-          carId,
-          string.Empty,
-          LiveEitrFormatMode.StationTableStatus));
 
         if (RailUIPanelLogic.CanConnectVehicleToStation(car, station, hasPosition, carPos, maxDockDist, out _))
         {

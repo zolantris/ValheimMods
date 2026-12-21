@@ -341,9 +341,10 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       var hasActiveLine = !string.IsNullOrEmpty(car.ActiveLineId);
       var hasItinerary = car.ItineraryStationIds != null && car.ItineraryStationIds.Count > 1;
+      var itineraryDwellRemaining = 0f;
       var hasItineraryDwell = simulation != null &&
                               car.Status == RailCarStatus.Docked &&
-                              simulation.TryGetItineraryDwellRemainingSeconds(car.CarId, currentTicks, out var itineraryDwellRemaining);
+                              simulation.TryGetItineraryDwellRemainingSeconds(car.CarId, currentTicks, out itineraryDwellRemaining);
       if (!hasItineraryDwell)
       {
         itineraryDwellRemaining = 0f;
