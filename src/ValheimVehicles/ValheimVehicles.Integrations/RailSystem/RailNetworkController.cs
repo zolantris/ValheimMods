@@ -628,15 +628,6 @@ public class RailNetworkController : MonoBehaviour
     ApplyConfigToGraph();
     if (!Simulation.Graph.AddOrUpdateStation(station, out error)) return false;
 
-    var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
-    if (RailCarZdoSyncHelper.TryAttachUnconnectedCarsNearStation(Simulation, station.StationId, TryGetCarZdoPosition,
-          maxDockDist))
-    {
-      foreach (var car in Simulation.Cars.Values)
-        if (car != null && string.Equals(car.CurrentStationId, station.StationId, StringComparison.Ordinal))
-          PersistCarStationIdToZdo(car.CarId, station.StationId);
-    }
-
     if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ZNet.instance.GetTime().Ticks);
     BroadcastAndNotify();
     return true;
@@ -704,6 +695,15 @@ public class RailNetworkController : MonoBehaviour
     _stationZdoIds.Remove(stationId);
     if (removed)
     {
+      foreach (var car in Simulation.Cars.Values)
+      {
+        if (car != null && string.IsNullOrEmpty(car.CurrentStationId))
+        {
+          PersistCarStationIdToZdo(car.CarId, string.Empty);
+          PersistCarTripStateToZdo(car.CarId, ticks);
+        }
+      }
+
       foreach (var ownerStationId in affectedOwnerStations)
         PersistStationLinesToZdo(ownerStationId);
       BroadcastAndNotify();
@@ -838,6 +838,9 @@ public class RailNetworkController : MonoBehaviour
     if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
     if (!RailSplineEvaluator.IsFinite(dockOffset)) return;
 
+    var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+    var dockedPoses = CaptureDockedCarPosesForStation(stationId, ticks);
+
     station.DockOffset = new Vector3(
       Mathf.Clamp(dockOffset.x, -30f, 30f),
       Mathf.Clamp(dockOffset.y, -10f, 30f),
@@ -845,6 +848,7 @@ public class RailNetworkController : MonoBehaviour
 
     // Recalculate incident line lengths with updated dock endpoint.
     Simulation.Graph.AddOrUpdateStation(station, out _);
+    RealignCapturedCarsToStation(stationId, dockedPoses, ticks);
 
     // Persist to ZDO directly (works on headless dedicated server as well as LAN host).
     if (_stationZdoIds.TryGetValue(stationId, out var stationZdoId) && !stationZdoId.IsNone() && ZDOMan.instance != null)
@@ -882,8 +886,12 @@ public class RailNetworkController : MonoBehaviour
     if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
     if (float.IsNaN(dockYawOffsetDegrees) || float.IsInfinity(dockYawOffsetDegrees)) return;
 
+    var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+    var dockedPoses = CaptureDockedCarPosesForStation(stationId, ticks);
+
     station.DockYawOffsetDegrees = VehicleStationData.NormalizeYawDegrees(dockYawOffsetDegrees);
     Simulation.Graph.AddOrUpdateStation(station, out _);
+    RealignCapturedCarsToStation(stationId, dockedPoses, ticks);
 
     if (_stationZdoIds.TryGetValue(stationId, out var stationZdoId) && !stationZdoId.IsNone() && ZDOMan.instance != null)
     {
@@ -1363,33 +1371,32 @@ public class RailNetworkController : MonoBehaviour
     if (!Simulation.CanCarAccessStation(car, stationId)) return;
     if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
 
-    // Reject docking if the rail car is too far away from the station.
-    var isNewCar = !Simulation.TryGetCar(carId, out _);
+    var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
     var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
+    ZDO? carZdo = null;
     if (_carZdoIds.TryGetValue(carId, out var zdoId) && ZDOMan.instance != null)
     {
-      var zdo = ZDOMan.instance.GetZDO(zdoId);
-      if (zdo != null &&
-          !RailCarMovementDriverCore.IsWithinDockingRange(zdo.GetPosition(), station.Position, maxDockDist)) return;
+      carZdo = ZDOMan.instance.GetZDO(zdoId);
+      if (carZdo != null &&
+          !RailCarMovementDriverCore.IsWithinDockingRange(carZdo.GetPosition(), station.Position, maxDockDist)) return;
     }
 
-    car.CurrentStationId = stationId;
-    car.ActiveLineId = string.Empty;
-    car.StopProgressDistance = 0f;
-    car.DockingStartTicks = 0L;
-    car.DockingDurationSeconds = 0f;
-    car.ExitingStartTicks = 0L;
-    car.ExitingDurationSeconds = 0f;
-    car.ExitingTargetProgressDistance = 0f;
-    car.HasDepartureYaw = false;
-    car.TravelYawOffsetDegrees = 0f;
-    car.ItineraryStationIds.Clear();
-    car.CurrentLegIndex = 0;
-    car.Status = RailCarStatus.Docked;
+    if (!TryGetCurrentCarPose(carId, car, carZdo, ticks, out var currentPos, out var currentRot))
+    {
+      currentPos = station.GetDockWorldPosition(car.StationDockOffset);
+      currentRot = Quaternion.Euler(0f, station.GetEffectiveDockYawDegrees(), 0f);
+    }
+
+    var approachSpeed = RailConfig.DockingApproachSpeed?.Value ?? RailCarMovementDriverCore.DefaultDockingLinearSpeed;
+    var yawSpeed = RailConfig.DockingYawTurnSpeed?.Value ?? RailCarMovementDriverCore.DefaultDockingYawTurnSpeed;
+    if (!Simulation.DockCarToStation(carId, stationId, currentPos, currentRot, ticks, approachSpeed, yawSpeed))
+    {
+      return;
+    }
+
     PersistCarStationIdToZdo(carId, stationId);
     if (ZNet.instance != null)
     {
-      var ticks = ZNet.instance.GetTime().Ticks;
       PersistCarTripStateToZdo(carId, ticks);
       Server_UpdateAuthoritativeCarZdoPositions(ticks);
     }
@@ -1397,10 +1404,153 @@ public class RailNetworkController : MonoBehaviour
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private bool TryGetCurrentCarPose(
+    string carId,
+    RailCarState car,
+    ZDO? carZdo,
+    long ticks,
+    out Vector3 position,
+    out Quaternion rotation)
+  {
+    for (var i = 0; i < RailCarMovementDriver.ActiveDrivers.Count; i++)
+    {
+      var driver = RailCarMovementDriver.ActiveDrivers[i];
+      if (driver != null && string.Equals(driver.CarId, carId, StringComparison.Ordinal))
+      {
+        position = driver.transform.position;
+        rotation = driver.transform.rotation;
+        return true;
+      }
+    }
+
+    if (carZdo != null && carZdo.IsValid())
+    {
+      position = carZdo.GetPosition();
+      rotation = carZdo.GetRotation();
+      return true;
+    }
+
+    var evaluator = GetOrCreateServerPoseEvaluator(carId);
+    var passingSnapshots = Simulation.BuildActivePassingSnapshots(ticks);
+    var encounterDist = RailConfig.PassingEncounterDistance?.Value ?? 40f;
+    var clearance = RailConfig.PassingVerticalClearance?.Value ?? 6f;
+    if (evaluator.TryEvaluateAuthoritativePose(
+          car,
+          Simulation.Graph,
+          Simulation.Cars.Values,
+          ticks,
+          0f,
+          passingSnapshots,
+          encounterDist,
+          clearance,
+          0f,
+          out var evalPose) && evalPose.HasValidPose)
+    {
+      position = evalPose.Position;
+      rotation = evalPose.Rotation;
+      return true;
+    }
+
+    position = Vector3.zero;
+    rotation = Quaternion.identity;
+    return false;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private List<(string CarId, Vector3 Pos, Quaternion Rot)> CaptureDockedCarPosesForStation(string stationId, long ticks)
+  {
+    var captured = new List<(string CarId, Vector3 Pos, Quaternion Rot)>();
+    foreach (var car in Simulation.Cars.Values)
+    {
+      if (car == null ||
+          !string.Equals(car.CurrentStationId, stationId, StringComparison.Ordinal) ||
+          !string.IsNullOrEmpty(car.ActiveLineId) ||
+          (car.Status != RailCarStatus.Docked && car.Status != RailCarStatus.EnteringDock))
+      {
+        continue;
+      }
+
+      ZDO? carZdo = null;
+      if (_carZdoIds.TryGetValue(car.CarId, out var zdoId) && ZDOMan.instance != null)
+        carZdo = ZDOMan.instance.GetZDO(zdoId);
+
+      if (TryGetCurrentCarPose(car.CarId, car, carZdo, ticks, out var pos, out var rot))
+      {
+        captured.Add((car.CarId, pos, rot));
+      }
+    }
+
+    return captured;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private void RealignCapturedCarsToStation(
+    string stationId,
+    List<(string CarId, Vector3 Pos, Quaternion Rot)> capturedPoses,
+    long ticks)
+  {
+    if (capturedPoses.Count == 0) return;
+
+    var approachSpeed = RailConfig.DockingApproachSpeed?.Value ?? RailCarMovementDriverCore.DefaultDockingLinearSpeed;
+    var yawSpeed = RailConfig.DockingYawTurnSpeed?.Value ?? RailCarMovementDriverCore.DefaultDockingYawTurnSpeed;
+    for (var i = 0; i < capturedPoses.Count; i++)
+    {
+      var entry = capturedPoses[i];
+      if (Simulation.DockCarToStation(entry.CarId, stationId, entry.Pos, entry.Rot, ticks, approachSpeed, yawSpeed))
+      {
+        PersistCarTripStateToZdo(entry.CarId, ticks);
+      }
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private bool TryCaptureDockedCarPose(
+    RailCarState car,
+    long ticks,
+    out string stationId,
+    out Vector3 pos,
+    out Quaternion rot)
+  {
+    if ((car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.EnteringDock) &&
+        string.IsNullOrEmpty(car.ActiveLineId) &&
+        !string.IsNullOrEmpty(car.CurrentStationId))
+    {
+      ZDO? carZdo = null;
+      if (_carZdoIds.TryGetValue(car.CarId, out var zdoId) && ZDOMan.instance != null)
+        carZdo = ZDOMan.instance.GetZDO(zdoId);
+
+      if (TryGetCurrentCarPose(car.CarId, car, carZdo, ticks, out pos, out rot))
+      {
+        stationId = car.CurrentStationId;
+        return true;
+      }
+    }
+
+    stationId = string.Empty;
+    pos = Vector3.zero;
+    rot = Quaternion.identity;
+    return false;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  private void RealignDockedCarFromPose(RailCarState car, string stationId, Vector3 pos, Quaternion rot, long ticks)
+  {
+    var approachSpeed = RailConfig.DockingApproachSpeed?.Value ?? RailCarMovementDriverCore.DefaultDockingLinearSpeed;
+    var yawSpeed = RailConfig.DockingYawTurnSpeed?.Value ?? RailCarMovementDriverCore.DefaultDockingYawTurnSpeed;
+    if (Simulation.DockCarToStation(car.CarId, stationId, pos, rot, ticks, approachSpeed, yawSpeed))
+    {
+      PersistCarTripStateToZdo(car.CarId, ticks);
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Server_UpdateCarSettings(string carId, float heightOffset, bool useMinHeight, float minHeight,
     bool disableDamageColliders)
   {
     if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
+
+    var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+    var hasCapturedPose = TryCaptureDockedCarPose(car, ticks, out var dockedStationId, out var prevPos, out var prevRot);
 
     car.HeightOffset = Mathf.Clamp(float.IsNaN(heightOffset) ? 0f : heightOffset, -50f, 200f);
     car.UseMinHeight = useMinHeight;
@@ -1421,7 +1571,8 @@ public class RailNetworkController : MonoBehaviour
       }
     }
 
-    if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ZNet.instance.GetTime().Ticks);
+    if (hasCapturedPose) RealignDockedCarFromPose(car, dockedStationId, prevPos, prevRot, ticks);
+    if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ticks);
     BroadcastAndNotify();
   }
 
@@ -1430,6 +1581,9 @@ public class RailNetworkController : MonoBehaviour
   {
     if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
     if (!RailSplineEvaluator.IsFinite(dockOffset)) return;
+
+    var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+    var hasCapturedPose = TryCaptureDockedCarPose(car, ticks, out var dockedStationId, out var prevPos, out var prevRot);
 
     car.StationDockOffset = new Vector3(
       Mathf.Clamp(dockOffset.x, -30f, 30f),
@@ -1446,7 +1600,8 @@ public class RailNetworkController : MonoBehaviour
       }
     }
 
-    if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ZNet.instance.GetTime().Ticks);
+    if (hasCapturedPose) RealignDockedCarFromPose(car, dockedStationId, prevPos, prevRot, ticks);
+    if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ticks);
     BroadcastAndNotify();
   }
 
@@ -1454,6 +1609,9 @@ public class RailNetworkController : MonoBehaviour
   public void Server_UpdateCarAlignment(string carId, float yawSmoothingSeconds, int alignMode)
   {
     if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
+
+    var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+    var hasCapturedPose = TryCaptureDockedCarPose(car, ticks, out var dockedStationId, out var prevPos, out var prevRot);
 
     car.YawSmoothingSeconds = Mathf.Clamp(float.IsNaN(yawSmoothingSeconds) ? 0f : yawSmoothingSeconds, 0f, 5f);
     car.VerticalAlignMode = Enum.IsDefined(typeof(RailVerticalAlignMode), alignMode)
@@ -1471,7 +1629,8 @@ public class RailNetworkController : MonoBehaviour
       }
     }
 
-    if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ZNet.instance.GetTime().Ticks);
+    if (hasCapturedPose) RealignDockedCarFromPose(car, dockedStationId, prevPos, prevRot, ticks);
+    if (ZNet.instance != null) Server_UpdateAuthoritativeCarZdoPositions(ticks);
     BroadcastAndNotify();
   }
 

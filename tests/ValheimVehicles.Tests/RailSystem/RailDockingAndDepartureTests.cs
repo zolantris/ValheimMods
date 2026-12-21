@@ -473,4 +473,129 @@ public class RailDockingAndDepartureTests
     Assert.That(restarted.ServerStep(tFinishDock, 0.1f, 10f, 2f, in fuel), Is.True);
     Assert.That(restoredCar.Status, Is.EqualTo(RailCarStatus.Docked));
   }
+
+  [Test]
+  public void DockCarToStation_LerpsSmoothlyFromCurrentPoseInsteadOfTeleporting()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.AddOrUpdateStation(
+      new VehicleStationData("stA", "Alpha", Vector3.zero, dockYawDegrees: 0f, dockOffset: Vector3.zero, railNetworkId: "net1"),
+      out _);
+    sim.Graph.AddOrUpdateStation(
+      new VehicleStationData("stOtherNet", "Other", Vector3.zero, dockYawDegrees: 0f, dockOffset: Vector3.zero, railNetworkId: "net2"),
+      out _);
+
+    var car = new RailCarState
+    {
+      CarId = "car1",
+      SubscribedNetworkId = "net1",
+      Status = RailCarStatus.Stopped,
+      Speed = 12f
+    };
+    sim.RegisterOrUpdateCar(car);
+
+    var t0 = 10_000L * TimeSpan.TicksPerSecond;
+    var startPos = new Vector3(20f, 0f, 0f);
+    var startRot = RailSplineEvaluator.CreateYawPitchQuaternion(90f, 0f);
+
+    // Guard cases
+    Assert.That(sim.DockCarToStation("missing", "stA", startPos, startRot, t0), Is.False);
+    Assert.That(sim.DockCarToStation("car1", "missing_st", startPos, startRot, t0), Is.False);
+    Assert.That(sim.DockCarToStation("car1", "stOtherNet", startPos, startRot, t0), Is.False);
+
+    // Connect car to station stA from 20m away
+    Assert.That(sim.DockCarToStation("car1", "stA", startPos, startRot, t0, dockingLinearSpeed: 4f, dockingYawTurnSpeed: 20f), Is.True);
+    Assert.That(car.CurrentStationId, Is.EqualTo("stA"));
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
+    Assert.That(car.DockingDurationSeconds, Is.GreaterThan(1f));
+
+    var driver = new RailCarMovementDriverCore();
+    // At t0, car stays at startPos (never teleports on connect)
+    Assert.That(driver.TryEvaluateAuthoritativePose(car, sim.Graph, sim.Cars.Values, t0, 0f, null, 40f, 6f, 90f, out var poseStart), Is.True);
+    Assert.That(Vector3.Distance(poseStart.Position, startPos), Is.LessThan(0.01f));
+    Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(startPos, poseStart.Position, 4f, 0.02f), Is.False);
+
+    // Halfway through docking, pose is halfway between startPos and station dock (0,0,0)
+    var tMid = t0 + TimeSpan.FromSeconds(car.DockingDurationSeconds * 0.5f).Ticks;
+    Assert.That(driver.TryEvaluateAuthoritativePose(car, sim.Graph, sim.Cars.Values, tMid, 0f, null, 40f, 6f, 90f, out var poseMid), Is.True);
+    Assert.That(poseMid.Position.x, Is.EqualTo(10f).Within(0.1f));
+    Assert.That(Mathf.Abs(Mathf.DeltaAngle(poseMid.YawDegrees, 45f)), Is.LessThan(1f));
+
+    // Completing EnteringDock transitions to Docked at station dock pose
+    var tEnd = t0 + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks;
+    var fuel = NoFuel;
+    Assert.That(sim.ServerStep(tEnd, 0.1f, 12f, 2f, in fuel), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
+    Assert.That(driver.TryEvaluateAuthoritativePose(car, sim.Graph, sim.Cars.Values, tEnd, 0f, null, 40f, 6f, 90f, out var poseEnd), Is.True);
+    Assert.That(Vector3.Distance(poseEnd.Position, Vector3.zero), Is.LessThan(0.01f));
+  }
+
+  [Test]
+  public void DockCarToStation_WhenAlreadyAtDockPose_CompletesImmediately()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.AddOrUpdateStation(
+      new VehicleStationData("stA", "Alpha", Vector3.zero, dockYawDegrees: 0f, dockOffset: Vector3.zero),
+      out _);
+
+    var car = new RailCarState { CarId = "car_at_dock", Status = RailCarStatus.Stopped };
+    sim.RegisterOrUpdateCar(car);
+
+    var t0 = 10_000L * TimeSpan.TicksPerSecond;
+    Assert.That(sim.DockCarToStation("car_at_dock", "stA", Vector3.zero, Quaternion.identity, t0), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
+    Assert.That(car.CurrentStationId, Is.EqualTo("stA"));
+  }
+
+  [Test]
+  public void StationDockYawChange_WithNonCentralizedOffset_LerpsPositionAndYawWithoutTeleporting()
+  {
+    var sim = new RailNetworkSimulationCore();
+    var station = new VehicleStationData("stA", "Alpha", Vector3.zero, dockYawDegrees: 0f, dockOffset: new Vector3(0f, 0f, 15f));
+    sim.Graph.AddOrUpdateStation(station, out _);
+
+    var car = new RailCarState
+    {
+      CarId = "car_rot",
+      CurrentStationId = "stA",
+      Status = RailCarStatus.Docked,
+      HullLocalReferenceOffset = new Vector3(0f, 0f, 4f)
+    };
+    sim.RegisterOrUpdateCar(car);
+
+    var t0 = 10_000L * TimeSpan.TicksPerSecond;
+    var driver = new RailCarMovementDriverCore();
+    Assert.That(driver.TryEvaluateAuthoritativePose(car, sim.Graph, sim.Cars.Values, t0, 0f, null, 40f, 6f, 90f, out var poseBefore), Is.True);
+    Assert.That(Vector3.Distance(poseBefore.Position, new Vector3(0f, 0f, 11f)), Is.LessThan(0.01f));
+
+    // Rotating station dock yaw by 90 deg swings the non-centralized dock position by ~15.5m
+    station.DockYawOffsetDegrees = 90f;
+    sim.Graph.AddOrUpdateStation(station, out _);
+    Assert.That(
+      sim.DockCarToStation("car_rot", "stA", poseBefore.Position, poseBefore.Rotation, t0, dockingLinearSpeed: 4f, dockingYawTurnSpeed: 20f),
+      Is.True);
+
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.EnteringDock));
+    Assert.That(car.DockingDurationSeconds, Is.GreaterThan(4f));
+
+    // At t0, vehicle remains at its pre-rotation pose (never teleports)
+    Assert.That(driver.TryEvaluateAuthoritativePose(car, sim.Graph, sim.Cars.Values, t0, 0f, null, 40f, 6f, 90f, out var poseAtStart), Is.True);
+    Assert.That(Vector3.Distance(poseAtStart.Position, poseBefore.Position), Is.LessThan(0.01f));
+
+    // Halfway through, both position and yaw are smoothly interpolated
+    var tMid = t0 + TimeSpan.FromSeconds(car.DockingDurationSeconds * 0.5f).Ticks;
+    Assert.That(driver.TryEvaluateAuthoritativePose(car, sim.Graph, sim.Cars.Values, tMid, 0f, null, 40f, 6f, 90f, out var poseMid), Is.True);
+    Assert.That(poseMid.Position.x, Is.EqualTo(5.5f).Within(0.2f));
+    Assert.That(poseMid.Position.z, Is.EqualTo(5.5f).Within(0.2f));
+    Assert.That(Mathf.Abs(Mathf.DeltaAngle(poseMid.YawDegrees, 45f)), Is.LessThan(1f));
+
+    // Completing EnteringDock arrives at the rotated dock pose (11, 0, 0) at 90 deg
+    var tEnd = t0 + TimeSpan.FromSeconds(car.DockingDurationSeconds + 0.1f).Ticks;
+    var fuel = NoFuel;
+    Assert.That(sim.ServerStep(tEnd, 0.1f, 12f, 2f, in fuel), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Docked));
+    Assert.That(driver.TryEvaluateAuthoritativePose(car, sim.Graph, sim.Cars.Values, tEnd, 0f, null, 40f, 6f, 90f, out var poseEnd), Is.True);
+    Assert.That(Vector3.Distance(poseEnd.Position, new Vector3(11f, 0f, 0f)), Is.LessThan(0.01f));
+    Assert.That(Mathf.Abs(Mathf.DeltaAngle(poseEnd.YawDegrees, 90f)), Is.LessThan(0.5f));
+  }
 }

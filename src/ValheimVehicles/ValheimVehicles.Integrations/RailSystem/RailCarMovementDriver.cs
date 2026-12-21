@@ -141,15 +141,15 @@ public class RailCarMovementDriver : MonoBehaviour
       }
 
       var persistedStationId = zdo.GetString(RailZdoVars.RailCarStationId, string.Empty);
-      var nearestStationId = !string.IsNullOrEmpty(persistedStationId)
-        ? persistedStationId
-        : FindNearestStationId(controller, transform.position, 40f);
+      var hasValidPersistedStation = !string.IsNullOrEmpty(persistedStationId) &&
+                                     controller.Simulation.Graph.TryGetStation(persistedStationId, out _);
+      var initialStationId = hasValidPersistedStation ? persistedStationId : string.Empty;
       var carState = new RailCarState
       {
         CarId = _carId,
         Name = resolvedCarName,
-        CurrentStationId = nearestStationId,
-        Status = RailCarStatus.Docked,
+        CurrentStationId = initialStationId,
+        Status = hasValidPersistedStation ? RailCarStatus.Docked : RailCarStatus.Stopped,
         Speed = RailConfig.DefaultRailSpeed?.Value ?? 12f,
         LocalWoodCapacity = RailConfig.LocalWoodCapacity?.Value ?? 200f,
         OnboardEitrCapacity = RailConfig.OnboardEitrCapacity?.Value ?? RailCarState.DefaultOnboardEitrCapacity,
@@ -275,26 +275,6 @@ public class RailCarMovementDriver : MonoBehaviour
     {
       RailSystemRPC.RequestRemoveCar(_carId);
     }
-  }
-
-  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
-  private static string FindNearestStationId(RailNetworkController controller, Vector3 position, float maxDistance)
-  {
-    var maxDistSq = maxDistance * maxDistance;
-    var bestDistSq = maxDistSq;
-    var bestStationId = string.Empty;
-
-    foreach (var station in controller.Simulation.Graph.Stations.Values)
-    {
-      var dSq = (station.Position - position).sqrMagnitude;
-      if (dSq < bestDistSq)
-      {
-        bestDistSq = dSq;
-        bestStationId = station.StationId;
-      }
-    }
-
-    return bestStationId;
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
@@ -499,16 +479,22 @@ public class RailCarMovementDriver : MonoBehaviour
       : Mathf.Max(car.Speed * 1.5f, approachSpeed);
     var effectiveYawSpeed = isStationAligning ? dockingYawSpeed : yawSpeed;
 
-    ApplyKinematicPose(targetPos, output.Rotation, maxKinematicSpeed, effectiveYawSpeed);
+    ApplyKinematicPose(targetPos, output.Rotation, maxKinematicSpeed, effectiveYawSpeed, allowSnapResync: !isStationAligning);
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
-  private void ApplyKinematicPose(Vector3 targetPos, Quaternion targetRot, float maxKinematicSpeed, float yawSpeed)
+  private void ApplyKinematicPose(
+    Vector3 targetPos,
+    Quaternion targetRot,
+    float maxKinematicSpeed,
+    float yawSpeed,
+    bool allowSnapResync = true)
   {
     var oldPos = _body != null ? _body.position : transform.position;
     var oldRot = _body != null ? _body.rotation : transform.rotation;
 
-    if (RailCarMovementDriverCore.ShouldSnapResyncPose(oldPos, targetPos, maxKinematicSpeed, Time.fixedDeltaTime))
+    if (allowSnapResync &&
+        RailCarMovementDriverCore.ShouldSnapResyncPose(oldPos, targetPos, maxKinematicSpeed, Time.fixedDeltaTime))
     {
       var localPlayer = Player.m_localPlayer;
       var shouldCarryPlayer = ShouldCarryPlayerDuringSnap(localPlayer, oldPos, oldRot);

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Helpers;
@@ -37,6 +38,7 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
 
   public static Dictionary<ZDO, ISerializableConfig<T, TComponentInterface>> s_zdoToConfig = new();
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public virtual void Awake()
   {
     if (ZNetView.m_forceDisableInit) return;
@@ -52,6 +54,7 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public virtual void OnEnable()
   {
     if (ZNetView.m_forceDisableInit) return;
@@ -64,6 +67,7 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
     }, 10f, true);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public virtual void OnDisable()
   {
     if (ZNetView.m_forceDisableInit) return;
@@ -79,12 +83,14 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
     HasInitLoaded = false;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public void SetComponentFromInstance(TComponentInterface instanceComponent)
   {
     if (controller != null) return;
     controller = instanceComponent;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public void InitRPCHandler()
   {
     if (rpcHandler != null) return;
@@ -97,6 +103,7 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
   }
 
   /// Only allowed to be called by the owner/server
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public void CommitConfigChange(T newConfig)
   {
     if (!this.IsNetViewValid(out var netView)) return;
@@ -117,6 +124,7 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
     Request_Load();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public void Request_Load()
   {
     if (!this.IsNetViewValid(out var netView)) return;
@@ -128,6 +136,7 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
   /// <summary>
   /// Tells all clients they need to update their local config as a value has been updated.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public void RPC_Load(long sender, ZPackage pkg)
   {
     if (pkg.Size() == 0)
@@ -142,6 +151,21 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
     {
       var config = Config.Deserialize(pkg);
       CustomConfig = config;
+
+      if (controller != null)
+      {
+        SuppressConfigSync(() =>
+        {
+          CustomConfig.ApplyTo(controller);
+        });
+      }
+
+      if (!HasInitLoaded)
+      {
+        HasInitLoaded = true;
+      }
+
+      OnLoad();
     }
     catch (Exception e)
     {
@@ -154,6 +178,7 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
   /// Useful for lazy initialization without adding a FixedUpdate overhead.
   /// </summary>
   /// <returns></returns>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   private IEnumerator SyncPrefabConfigRoutine()
   {
     timer.Restart();
@@ -176,6 +201,7 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
   /// <summary>
   /// Syncs RPC data from ZDO to local values. If it's not ready it queues up the sync.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public void Load(string[]? filterKeys = null, bool shouldSkipEvent = false)
   {
     if (controller == null || !this.IsNetViewValid(out var netView))
@@ -209,12 +235,14 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
       OnLoad();
     }
   }
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public void Load(ZDO zdo, string[]? filterKeys = null)
   {
     if (controller == null) return;
     CustomConfig = Config.Load(zdo, controller, filterKeys);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public void Save(ZDO zdo, string[]? filterKeys = null)
   {
     CustomConfig.Save(zdo, Config, filterKeys);
@@ -224,14 +252,17 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
   /// Todo consider calling request load after. This might need to be guarded by a update check to avoid infinite loops.
   /// </summary>
   /// <param name="filterKeys"></param>
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public void Save(string[]? filterKeys = null)
   {
     if (!this.IsNetViewValid(out var nv)) return;
     Save(nv.GetZDO(), filterKeys);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public virtual void OnLoad() {}
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public void Request_CommitConfigChange()
   {
     if (!this.IsNetViewValid(out var netView)) return;
@@ -247,6 +278,7 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public void Request_CommitConfigChange(T newConfig)
   {
     if (!this.IsNetViewValid(out var netView)) return;
@@ -262,6 +294,7 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   private void RPC_CommitConfigChange(long sender, ZPackage pkg)
   {
     if (!this.IsNetViewValid(out var netView)) return;
@@ -271,6 +304,7 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
     CommitConfigChange(newConfig);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public virtual void RegisterRPCListeners()
   {
     rpcHandler?.Register<ZPackage>(nameof(RPC_Load), RPC_Load);
@@ -278,11 +312,13 @@ public class PrefabConfigSync<T, TComponentInterface> : MonoBehaviour, IPrefabCu
   }
 
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public virtual void UnregisterRPCListeners()
   {
     rpcHandler?.UnregisterAll();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/ZDO adapter; config sync logic is tested via VehicleConfigSyncCore and VehicleCustomConfigTests.")]
   public void SuppressConfigSync(Action apply)
   {
     _suppressMotionStateBroadcast = true;

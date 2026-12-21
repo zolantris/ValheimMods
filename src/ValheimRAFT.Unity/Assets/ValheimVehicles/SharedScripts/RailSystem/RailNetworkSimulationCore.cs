@@ -775,6 +775,61 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return _cars.TryGetValue(carId, out car);
     }
 
+    /// <summary>
+    /// Connects a vehicle to <paramref name="stationId"/> and smoothly lerps it into the
+    /// station dock pose via <see cref="RailCarStatus.EnteringDock"/> from its current pose
+    /// instead of teleporting it.
+    /// </summary>
+    public bool DockCarToStation(
+      string carId,
+      string stationId,
+      Vector3 currentPosition,
+      Quaternion currentRotation,
+      long currentTicks,
+      float dockingLinearSpeed = RailCarMovementDriverCore.DefaultDockingLinearSpeed,
+      float dockingYawTurnSpeed = RailCarMovementDriverCore.DefaultDockingYawTurnSpeed)
+    {
+      if (!TryGetCar(carId, out var car) || car == null) return false;
+      if (!CanCarAccessStation(car, stationId)) return false;
+      if (!Graph.TryGetStation(stationId, out _)) return false;
+
+      car.CurrentStationId = stationId;
+      car.ActiveLineId = string.Empty;
+      car.StopProgressDistance = 0f;
+      car.ExitingStartTicks = 0L;
+      car.ExitingDurationSeconds = 0f;
+      car.ExitingTargetProgressDistance = 0f;
+      car.HasDepartureYaw = false;
+      car.TravelYawOffsetDegrees = 0f;
+      car.ItineraryStationIds.Clear();
+      car.CurrentLegIndex = 0;
+      _dwellUntilTicks.Remove(car.CarId);
+      car.ConsumedDistance = 0f;
+      _lastConsumedDistance[car.CarId] = 0f;
+
+      var hasValidPose = RailSplineEvaluator.IsFinite(currentPosition);
+      var arrivalPose = new RailDriverStepOutput
+      {
+        HasValidPose = hasValidPose,
+        Position = currentPosition,
+        Rotation = currentRotation,
+        YawDegrees = RailCarMovementDriverCore.ExtractYawDegrees(currentRotation)
+      };
+
+      StartEnteringDockOrComplete(
+        car,
+        stationId,
+        currentTicks,
+        dwellSeconds: 0f,
+        hasArrivalPose: hasValidPose,
+        arrivalPose,
+        dockingLinearSpeed,
+        dockingYawTurnSpeed);
+
+      IsDirty = true;
+      return true;
+    }
+
     public bool RemoveStationAndResetAffectedCars(string stationId, long currentTicks)
     {
       if (string.IsNullOrEmpty(stationId)) return false;

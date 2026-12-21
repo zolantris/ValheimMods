@@ -184,6 +184,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         }
 
         if (string.IsNullOrEmpty(existing.CurrentStationId) &&
+            existing.Status != RailCarStatus.Stopped &&
             existing.Status != RailCarStatus.Moving &&
             existing.Status != RailCarStatus.EnteringDock &&
             existing.Status != RailCarStatus.ExitingDock)
@@ -301,6 +302,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       foreach (var car in simulation.Cars.Values)
       {
         if (car == null || !string.IsNullOrEmpty(car.CurrentStationId) ||
+            car.Status == RailCarStatus.Stopped ||
             car.Status == RailCarStatus.Moving ||
             car.Status == RailCarStatus.EnteringDock ||
             car.Status == RailCarStatus.ExitingDock)

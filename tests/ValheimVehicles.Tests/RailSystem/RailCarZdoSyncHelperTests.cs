@@ -1333,4 +1333,51 @@ public class RailCarZdoSyncHelperTests
     Assert.That(car.ActiveLineId, Is.EqualTo("line_bc"));
     Assert.That(car.Schedule.LastStatusReason, Is.EqualTo("Resumed itinerary leg"));
   }
+
+  [Test]
+  public void DestroyStationThenAddNewStationNearby_DoesNotReattachStoppedCar()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("st_old", "Old Station", Vector3.zero, 0f), out _);
+
+    var car = new RailCarState
+    {
+      CarId = "car_detached",
+      CurrentStationId = "st_old",
+      Status = RailCarStatus.Docked,
+      ZdoUserId = 1L,
+      ZdoId = 99u
+    };
+    sim.RegisterOrUpdateCar(car);
+
+    // Destroy old station -> car becomes Stopped and unlinked
+    Assert.That(sim.RemoveStationAndResetAffectedCars("st_old", 1000L), Is.True);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Stopped));
+    Assert.That(car.CurrentStationId, Is.Empty);
+
+    // Build a new station nearby (within 50m)
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("st_new", "New Station", new Vector3(12f, 0f, 0f), 0f), out _);
+
+    // ZDO hydration near the new station must NOT force the stopped/unlinked car onto the new station
+    Assert.That(RailCarZdoSyncHelper.TryAttachUnconnectedCarsNearStation(
+      sim,
+      "st_new",
+      _ => Vector3.zero,
+      maxDockingDistance: 50f), Is.False);
+    Assert.That(car.CurrentStationId, Is.Empty);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Stopped));
+
+    var snapshot = new RailCarZdoSnapshot
+    {
+      CarId = "car_detached",
+      PersistedStationId = string.Empty,
+      Position = Vector3.zero,
+      ZdoUserId = 1L,
+      ZdoId = 99u,
+      PieceCount = 5
+    };
+    RailCarZdoSyncHelper.TrySyncCarFromZdo(sim, in snapshot, 12f, 200f, 500f, 50f);
+    Assert.That(car.CurrentStationId, Is.Empty);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Stopped));
+  }
 }
