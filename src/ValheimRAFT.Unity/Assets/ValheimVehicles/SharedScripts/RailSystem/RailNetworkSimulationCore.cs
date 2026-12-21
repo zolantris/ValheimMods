@@ -1501,7 +1501,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       in RailFuelConfig fuelConfig,
       out string error,
       Func<string, float>? getOnboardCarEnergy = null,
-      Action<string, float>? consumeOnboardCarEnergy = null)
+      Action<string, float>? consumeOnboardCarEnergy = null,
+      Func<string, float>? getAvailableStationEnergy = null,
+      Action<string, float>? consumeStationEnergy = null)
     {
       if (!TryGetCar(carId, out var car) || car == null)
       {
@@ -1509,17 +1511,41 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
-      if (car.Status != RailCarStatus.Stopped && car.Status != RailCarStatus.OutOfFuel)
+      if (car.Status != RailCarStatus.Stopped &&
+          car.Status != RailCarStatus.OutOfFuel &&
+          car.Status != RailCarStatus.WaitingForPower)
       {
         error = "Rail car is not stopped.";
         return false;
       }
 
       var remainingDist = Mathf.Max(0f, car.LineLength - car.StopProgressDistance);
-      if (fuelConfig.RequireFuel && getOnboardCarEnergy != null)
+      if (fuelConfig.RequireFuel)
       {
         var neededEitr = RailPowerAndFuelModel.CalculateRequiredEitr(remainingDist, in fuelConfig);
-        if (car.OnboardEitr + 0.0001f < neededEitr)
+        var neededWood = RailPowerAndFuelModel.CalculateRequiredWood(remainingDist, in fuelConfig);
+        var manualCoveredByWood = !car.IsAutoDispatch && car.LocalWoodFuel + 0.0001f >= neededWood;
+
+        if (!manualCoveredByWood && getAvailableStationEnergy != null &&
+            car.OnboardEitr + 0.0001f < neededEitr)
+        {
+          var stationA = car.CurrentStationId;
+          var stationB = string.Empty;
+          if (!string.IsNullOrEmpty(car.ActiveLineId) && Graph.TryGetLine(car.ActiveLineId, out var activeLine) && activeLine != null)
+          {
+            stationA = string.IsNullOrEmpty(stationA) ? activeLine.StationAId : stationA;
+            stationB = string.Equals(stationA, activeLine.StationAId, StringComparison.Ordinal)
+              ? activeLine.StationBId
+              : activeLine.StationAId;
+          }
+
+          if (!string.IsNullOrEmpty(stationA))
+          {
+            TryDrawNetworkEitrForTrip(car, stationA, stationB, neededEitr, getAvailableStationEnergy, consumeStationEnergy);
+          }
+        }
+
+        if (!manualCoveredByWood && car.OnboardEitr + 0.0001f < neededEitr && getOnboardCarEnergy != null)
         {
           TryDrawOnboardCarEitrForTrip(car, neededEitr, getOnboardCarEnergy, consumeOnboardCarEnergy);
         }
@@ -1723,17 +1749,62 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       {
         if (car.Schedule == null || !car.Schedule.Enabled) continue;
 
-        if (car.Status == RailCarStatus.Stopped &&
-            !car.Schedule.ManualOverridePaused &&
-            !string.IsNullOrEmpty(car.ActiveLineId) &&
-            Graph.TryGetLine(car.ActiveLineId, out _))
+        if ((car.Status == RailCarStatus.Stopped ||
+             car.Status == RailCarStatus.OutOfFuel ||
+             car.Status == RailCarStatus.WaitingForPower) &&
+            !car.Schedule.ManualOverridePaused)
         {
-          if (ResumeCar(car.CarId, currentTicks, in fuelConfig, out _, getOnboardCarEnergy, consumeOnboardCarEnergy))
+          if (!string.IsNullOrEmpty(car.ActiveLineId) && Graph.TryGetLine(car.ActiveLineId, out _))
           {
-            car.Schedule.LastStatusReason = "Resumed mid-route";
-            anyChanged = true;
+            var prevResumeReason = car.Schedule.LastStatusReason;
+            if (ResumeCar(
+                  car.CarId,
+                  currentTicks,
+                  in fuelConfig,
+                  out var resumeError,
+                  getOnboardCarEnergy,
+                  consumeOnboardCarEnergy,
+                  getAvailableStationEnergy,
+                  consumeStationEnergy))
+            {
+              car.Schedule.LastStatusReason = "Resumed mid-route";
+              anyChanged = true;
+            }
+            else if (!string.IsNullOrEmpty(resumeError) &&
+                     !string.Equals(prevResumeReason, resumeError, StringComparison.Ordinal))
+            {
+              car.Schedule.LastStatusReason = resumeError;
+              anyChanged = true;
+            }
+            continue;
           }
-          continue;
+
+          if (car.Status == RailCarStatus.WaitingForPower &&
+              car.ItineraryStationIds.Count > car.CurrentLegIndex + 1)
+          {
+            var fromId = car.ItineraryStationIds[car.CurrentLegIndex];
+            var toId = car.ItineraryStationIds[car.CurrentLegIndex + 1];
+            if (fuelConfig.RequireFuel && Graph.TryGetLineBetween(fromId, toId, out var nextLine) && nextLine != null)
+            {
+              var neededEitr = RailPowerAndFuelModel.CalculateRequiredEitr(nextLine.CachedArcLength, in fuelConfig);
+              if (getAvailableStationEnergy != null && car.OnboardEitr + 0.0001f < neededEitr)
+              {
+                TryDrawNetworkEitrForTrip(car, fromId, toId, neededEitr, getAvailableStationEnergy, consumeStationEnergy);
+              }
+              if (getOnboardCarEnergy != null && car.OnboardEitr + 0.0001f < neededEitr)
+              {
+                TryDrawOnboardCarEitrForTrip(car, neededEitr, getOnboardCarEnergy, consumeOnboardCarEnergy);
+              }
+            }
+
+            if (TryStartNextItineraryLeg(car, currentTicks, defaultSpeed, in fuelConfig, RailCarMovementDriverCore.DefaultDockingLinearSpeed) &&
+                car.Status != RailCarStatus.WaitingForPower)
+            {
+              car.Schedule.LastStatusReason = "Resumed itinerary leg";
+              anyChanged = true;
+            }
+            continue;
+          }
         }
 
         if (car.Status != RailCarStatus.Docked) continue;

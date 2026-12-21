@@ -1121,4 +1121,216 @@ public class RailCarZdoSyncHelperTests
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
     Assert.That(car.Schedule.LastStatusReason, Is.EqualTo("Resumed mid-route"));
   }
+
+  [Test]
+  public void Schedule_SaveAndReloadMidRouteWithFuelRequired_PreservesOnboardEitrAndDoesNotFalseTriggerOutOfFuel()
+  {
+    var sim = CreateThreeStationLoopNetwork(out var stationA, out var stationB, out var stationC);
+    sim.Graph.Stations[stationA].PowerNetworkId = "net_a";
+    var fuelConfig = new RailFuelConfig
+    {
+      RequireFuel = true,
+      RequireEitrForAutoTravel = true,
+      EitrCostPerMeter = 0.5f,
+      WoodFuelPerMeter = 0f
+    };
+    var schedConfig = new RailScheduleConfig
+    {
+      EnableRailScheduling = true,
+      ScheduleEvaluationIntervalSeconds = 0.25f,
+      DispatchCooldownSeconds = 1f
+    };
+
+    var stationEnergy = 800f;
+    var car = new RailCarState
+    {
+      CarId = "fuel_reload_car",
+      Name = "FuelReloadCar",
+      CurrentStationId = stationA,
+      Status = RailCarStatus.Docked,
+      Speed = 10f,
+      OnboardEitrCapacity = 500f,
+      Schedule = CreateRepeatedHubSchedule(stationA, stationB, stationC, minDwellSeconds: 1f)
+    };
+    car.Schedule.DockedSinceTicks = 1_000_000L;
+    sim.RegisterOrUpdateCar(car);
+
+    var t = 1_000_000L + TimeSpan.FromSeconds(2f).Ticks;
+    sim.ServerStep(
+      t,
+      0.25f,
+      10f,
+      1f,
+      in fuelConfig,
+      getAvailableStationEnergy: _ => stationEnergy,
+      consumeStationEnergy: (_, amt) => stationEnergy -= amt,
+      scheduleConfig: schedConfig);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
+    Assert.That(car.OnboardEitr, Is.GreaterThan(0f));
+
+    // Advance into Moving
+    t += TimeSpan.FromSeconds(car.ExitingDurationSeconds + 3f).Ticks;
+    sim.ServerStep(
+      t,
+      0.25f,
+      10f,
+      1f,
+      in fuelConfig,
+      getAvailableStationEnergy: _ => stationEnergy,
+      consumeStationEnergy: (_, amt) => stationEnergy -= amt,
+      scheduleConfig: schedConfig);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+    var expectedEitr = car.OnboardEitr;
+
+    // Reload via ZDO JSON
+    var reloadedSim = CreateThreeStationLoopNetwork(out _, out _, out _);
+    reloadedSim.Graph.Stations[stationA].PowerNetworkId = "net_a";
+    var reloadedCar = ReloadCarViaZdoJson(sim, reloadedSim, car, t, 500L);
+    Assert.That(reloadedCar.OnboardEitr, Is.EqualTo(expectedEitr).Within(0.01f));
+
+    // Step after reload with RequireFuel = true -> must NOT trigger OutOfFuel
+    reloadedSim.ServerStep(
+      500L + TimeSpan.FromSeconds(1f).Ticks,
+      0.25f,
+      10f,
+      1f,
+      in fuelConfig,
+      getAvailableStationEnergy: _ => stationEnergy,
+      consumeStationEnergy: (_, amt) => stationEnergy -= amt,
+      scheduleConfig: schedConfig);
+    Assert.That(reloadedCar.Status, Is.EqualTo(RailCarStatus.Moving));
+  }
+
+  [Test]
+  public void EvaluateSchedules_PollsAndResumesOutOfFuelCar_WhenStationPowerBecomesAvailable()
+  {
+    var sim = CreateTwoStationNetwork(out var stationA, out var stationB);
+    sim.Graph.Stations[stationA].PowerNetworkId = "net_a";
+    var fuelConfig = new RailFuelConfig
+    {
+      RequireFuel = true,
+      RequireEitrForAutoTravel = true,
+      EitrCostPerMeter = 0.5f,
+      WoodFuelPerMeter = 0f
+    };
+    var schedConfig = new RailScheduleConfig
+    {
+      EnableRailScheduling = true,
+      ScheduleEvaluationIntervalSeconds = 0.25f,
+      DispatchCooldownSeconds = 1f
+    };
+
+    var car = new RailCarState
+    {
+      CarId = "out_of_fuel_mid_route",
+      Name = "Singing Lox-Pie",
+      CurrentStationId = stationA,
+      ActiveLineId = "line_ab",
+      Direction = RailTravelDirection.Forward,
+      Status = RailCarStatus.OutOfFuel,
+      Speed = 10f,
+      LineLength = sim.Graph.Lines["line_ab"].CachedArcLength,
+      StopProgressDistance = 40f,
+      ConsumedDistance = 40f,
+      OnboardEitr = 0f,
+      OnboardEitrCapacity = 500f,
+      IsAutoDispatch = true,
+      ItineraryStationIds = new List<string> { stationA, stationB },
+      CurrentLegIndex = 0,
+      Schedule = new RailPlatformSchedule
+      {
+        Enabled = true,
+        ManualOverridePaused = false,
+        Mode = RailScheduleMode.TimetableLoop,
+        ActiveStopIndex = 1,
+        Stops = new List<RailScheduleStop>
+        {
+          new() { StationId = stationA, MinDwellSeconds = 1f, MaxDwellSeconds = 30f, RequireLogisticsIdle = false },
+          new() { StationId = stationB, MinDwellSeconds = 1f, MaxDwellSeconds = 30f, RequireLogisticsIdle = false }
+        }
+      }
+    };
+    sim.RegisterOrUpdateCar(car);
+
+    // Initially station has 0 energy -> stays OutOfFuel with informative reason
+    var stationEnergy = 0f;
+    sim.ServerStep(
+      1_000_000L,
+      0.25f,
+      10f,
+      1f,
+      in fuelConfig,
+      getAvailableStationEnergy: _ => stationEnergy,
+      consumeStationEnergy: (_, amt) => stationEnergy -= amt,
+      scheduleConfig: schedConfig);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.OutOfFuel));
+    Assert.That(car.Schedule.LastStatusReason, Does.Contain("Eitr"));
+
+    // Station power becomes available (e.g. 800 Eitr storage) -> schedule polls & resumes
+    stationEnergy = 800f;
+    sim.ServerStep(
+      1_000_000L + TimeSpan.FromSeconds(1f).Ticks,
+      0.25f,
+      10f,
+      1f,
+      in fuelConfig,
+      getAvailableStationEnergy: _ => stationEnergy,
+      consumeStationEnergy: (_, amt) => stationEnergy -= amt,
+      scheduleConfig: schedConfig);
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
+    Assert.That(car.Schedule.LastStatusReason, Is.EqualTo("Resumed mid-route"));
+    Assert.That(stationEnergy, Is.LessThan(800f));
+  }
+
+  [Test]
+  public void EvaluateSchedules_PollsAndResumesWaitingForPowerMultiHopCar_WhenStationPowerBecomesAvailable()
+  {
+    var sim = CreateThreeStationLoopNetwork(out var stationA, out var stationB, out var stationC);
+    sim.Graph.Stations[stationB].PowerNetworkId = "net_b";
+    var fuelConfig = new RailFuelConfig
+    {
+      RequireFuel = true,
+      RequireEitrForAutoTravel = true,
+      EitrCostPerMeter = 0.5f,
+      WoodFuelPerMeter = 0f
+    };
+    var schedConfig = new RailScheduleConfig
+    {
+      EnableRailScheduling = true,
+      ScheduleEvaluationIntervalSeconds = 0.25f,
+      DispatchCooldownSeconds = 1f
+    };
+
+    var car = new RailCarState
+    {
+      CarId = "waiting_power_car",
+      Name = "WaitingPowerCar",
+      CurrentStationId = stationB,
+      Status = RailCarStatus.WaitingForPower,
+      Speed = 10f,
+      OnboardEitr = 0f,
+      OnboardEitrCapacity = 500f,
+      IsAutoDispatch = true,
+      ItineraryStationIds = new List<string> { stationA, stationB, stationC },
+      CurrentLegIndex = 1,
+      Schedule = CreateRepeatedHubSchedule(stationA, stationB, stationC, minDwellSeconds: 1f)
+    };
+    car.Schedule.ActiveStopIndex = 3;
+    sim.RegisterOrUpdateCar(car);
+
+    var stationEnergy = 800f;
+    sim.ServerStep(
+      1_000_000L,
+      0.25f,
+      10f,
+      1f,
+      in fuelConfig,
+      getAvailableStationEnergy: _ => stationEnergy,
+      consumeStationEnergy: (_, amt) => stationEnergy -= amt,
+      scheduleConfig: schedConfig);
+
+    Assert.That(car.Status, Is.EqualTo(RailCarStatus.ExitingDock));
+    Assert.That(car.ActiveLineId, Is.EqualTo("line_bc"));
+    Assert.That(car.Schedule.LastStatusReason, Is.EqualTo("Resumed itinerary leg"));
+  }
 }

@@ -1,3 +1,4 @@
+﻿using System.Diagnostics.CodeAnalysis;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -46,7 +47,11 @@ public static class RailSystemRPC
   private static RPCEntity _requestSetCarScheduleEnabledRpc = null!;
   private static RPCEntity _requestRegisterStationRpc = null!;
   private static RPCEntity _requestUpdateCarBoundsRpc = null!;
+  private static RPCEntity _actionErrorRpc = null!;
 
+  public static event Action<string, string>? OnActionError;
+
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RegisterAll()
   {
     _syncSnapshotRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_SyncSnapshot), RPC_Rail_SyncSnapshot);
@@ -77,8 +82,36 @@ public static class RailSystemRPC
     _requestSetCarScheduleEnabledRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestSetCarScheduleEnabled), RPC_Rail_RequestSetCarScheduleEnabled);
     _requestRegisterStationRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestRegisterStation), RPC_Rail_RequestRegisterStation);
     _requestUpdateCarBoundsRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_RequestUpdateCarBounds), RPC_Rail_RequestUpdateCarBounds);
+    _actionErrorRpc = RPCManager.RegisterRPC(nameof(RPC_Rail_ActionError), RPC_Rail_ActionError);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
+  private static void SendActionError(long targetPeer, string carId, string error)
+  {
+    if (string.IsNullOrEmpty(error)) return;
+    if (ZRoutedRpc.instance == null || (targetPeer == 0 && ZNet.instance != null && ZNet.instance.IsServer() && !ZNet.instance.IsDedicated()))
+    {
+      OnActionError?.Invoke(carId ?? string.Empty, error);
+      return;
+    }
+
+    var pkg = new ZPackage();
+    pkg.Write(carId ?? string.Empty);
+    pkg.Write(error);
+    _actionErrorRpc.Send(targetPeer, pkg);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
+  private static IEnumerator RPC_Rail_ActionError(long sender, ZPackage pkg)
+  {
+    pkg.SetPos(0);
+    var carId = pkg.ReadString();
+    var error = pkg.ReadString();
+    OnActionError?.Invoke(carId, error);
+    yield break;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void BroadcastSnapshot(RailNetworkSnapshot snapshot, long targetPeer = ZRoutedRpc.Everybody)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) return;
@@ -88,12 +121,14 @@ public static class RailSystemRPC
     _syncSnapshotRpc.Send(targetPeer, pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestFullSync()
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
     _requestFullSyncRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), new ZPackage());
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestDispatch(string carId, string targetStationId, bool isAutoDispatch)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -104,6 +139,7 @@ public static class RailSystemRPC
     _requestDispatchRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestControl(string carId, RailControlAction action)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -113,6 +149,7 @@ public static class RailSystemRPC
     _requestControlRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestAddOrUpdateLine(
     string lineId,
     string stationAId,
@@ -141,6 +178,7 @@ public static class RailSystemRPC
     _requestAddOrUpdateLineRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestRemoveLine(string lineId)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -149,6 +187,7 @@ public static class RailSystemRPC
     _requestRemoveLineRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestRenameStation(string stationId, string newName)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -158,6 +197,7 @@ public static class RailSystemRPC
     _requestRenameStationRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestRenameCar(string carId, string newName)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -167,6 +207,7 @@ public static class RailSystemRPC
     _requestRenameCarRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestAddWoodFuel(string carId, string itemPrefabName, int count)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -177,6 +218,7 @@ public static class RailSystemRPC
     _requestAddWoodFuelRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestRegisterCar(RailCarState car)
   {
     if (car == null || ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -185,6 +227,7 @@ public static class RailSystemRPC
     _requestRegisterCarRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestDockCarToStation(string carId, string stationId)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -194,6 +237,7 @@ public static class RailSystemRPC
     _requestDockCarRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestUpdateCarSettings(string carId, float heightOffset, bool useMinHeight, float minHeight, bool disableDamageColliders)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -206,6 +250,7 @@ public static class RailSystemRPC
     _requestUpdateCarSettingsRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestUpdateCarAlignment(string carId, float yawSmoothingSeconds, int alignMode)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -216,6 +261,7 @@ public static class RailSystemRPC
     _requestUpdateCarAlignmentRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestUpdateCarAlignment(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -226,6 +272,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_UpdateCarAlignment(carId, yawSmoothing, alignMode);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestRemoveStation(string stationId)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -234,6 +281,7 @@ public static class RailSystemRPC
     _requestRemoveStationRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestRemovePylonTower(Vector3 polePosition)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -242,6 +290,7 @@ public static class RailSystemRPC
     _requestRemovePylonTowerRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestSetStationNetwork(string stationId, string railNetworkId)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -251,6 +300,7 @@ public static class RailSystemRPC
     _requestSetStationNetworkRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestSubscribeCarToNetwork(string carId, string railNetworkId)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -260,6 +310,7 @@ public static class RailSystemRPC
     _requestSubscribeCarNetworkRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestRegisterPylonTower(RailPylonTowerData pole)
   {
     if (pole == null || ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -268,6 +319,7 @@ public static class RailSystemRPC
     _requestRegisterPylonTowerRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestConnectUsingRegisteredPoles(
     string lineId,
     string stationAId,
@@ -283,6 +335,7 @@ public static class RailSystemRPC
     _requestConnectUsingPolesRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestAssignPylonTowerToLine(string poleId, string lineId)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -292,6 +345,7 @@ public static class RailSystemRPC
     _requestAssignPoleLineRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestUpdateStationDockOffset(string stationId, Vector3 dockOffset)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -301,6 +355,7 @@ public static class RailSystemRPC
     _requestUpdateStationDockOffsetRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestUpdateStationDockYawOffset(string stationId, float dockYawOffsetDegrees)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -310,6 +365,7 @@ public static class RailSystemRPC
     _requestUpdateStationDockYawOffsetRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestRemoveCar(string carId)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -318,6 +374,7 @@ public static class RailSystemRPC
     _requestRemoveCarRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestRegisterStation(VehicleStationData station)
   {
     if (station == null || ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -326,6 +383,7 @@ public static class RailSystemRPC
     _requestRegisterStationRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestUpdateCarBounds(
     string carId,
     float width,
@@ -349,6 +407,7 @@ public static class RailSystemRPC
     _requestUpdateCarBoundsRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_SyncSnapshot(long sender, ZPackage pkg)
   {
     if (ZNet.instance != null && ZNet.instance.IsServer()) yield break;
@@ -367,6 +426,7 @@ public static class RailSystemRPC
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestFullSync(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -375,6 +435,7 @@ public static class RailSystemRPC
     BroadcastSnapshot(controller.Simulation.ExportSnapshot(), sender);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestDispatch(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -385,9 +446,14 @@ public static class RailSystemRPC
 
     var controller = RailNetworkController.EnsureInstance();
     if (controller == null) yield break;
-    controller.Server_DispatchCar(carId, targetStationId, isAutoDispatch, out _);
+    if (!controller.Server_DispatchCar(carId, targetStationId, isAutoDispatch, out var error) &&
+        !string.IsNullOrEmpty(error))
+    {
+      SendActionError(sender, carId, error);
+    }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestControl(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -397,9 +463,14 @@ public static class RailSystemRPC
 
     var controller = RailNetworkController.EnsureInstance();
     if (controller == null) yield break;
-    controller.Server_HandleControlAction(carId, action, out _);
+    if (!controller.Server_HandleControlAction(carId, action, out var error) &&
+        !string.IsNullOrEmpty(error))
+    {
+      SendActionError(sender, carId, error);
+    }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestAddOrUpdateLine(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -422,6 +493,7 @@ public static class RailSystemRPC
     controller.Server_AddOrUpdateLine(lineId, stationAId, stationBId, poles, out _, colorHex, isRemoteBuilt, directionMode);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestRemoveLine(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -430,6 +502,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_RemoveLine(lineId);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestRenameStation(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -439,6 +512,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_RenameStation(stationId, newName);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestRenameCar(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -448,6 +522,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_RenameCar(carId, newName);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestAddWoodFuel(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -458,6 +533,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_AddWoodFuel(carId, itemPrefabName, count);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestRegisterCar(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -479,6 +555,7 @@ public static class RailSystemRPC
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestRegisterStation(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -500,6 +577,7 @@ public static class RailSystemRPC
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestUpdateCarBounds(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -524,6 +602,7 @@ public static class RailSystemRPC
       hullRear);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestDockCarToStation(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -533,6 +612,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_DockCarToStation(carId, stationId);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestUpdateCarSettings(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -545,6 +625,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_UpdateCarSettings(carId, heightOffset, useMinHeight, minHeight, disableDamageColliders);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestRemoveStation(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -553,6 +634,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_RemoveStation(stationId);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestRemovePylonTower(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -561,6 +643,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_RemovePylonTowerAt(pos);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestSetStationNetwork(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -570,6 +653,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_SetStationNetwork(stationId, netId);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestSubscribeCarToNetwork(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -579,6 +663,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_SubscribeCarToNetwork(carId, netId);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestRegisterPylonTower(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -600,6 +685,7 @@ public static class RailSystemRPC
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestConnectUsingRegisteredPoles(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -611,6 +697,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_ConnectUsingRegisteredPoles(lineId, stationAId, stationBId, out _, directionMode);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestAssignPylonTowerToLine(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -620,6 +707,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_AssignPylonTowerToLine(poleId, lineId, out _);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestUpdateStationDockOffset(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -629,6 +717,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_UpdateStationDockOffset(stationId, dockOffset);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestUpdateStationDockYawOffset(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -638,6 +727,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_UpdateStationDockYawOffset(stationId, dockYawOffsetDegrees);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestUpdateCarDockOffset(string carId, Vector3 dockOffset)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -648,6 +738,7 @@ public static class RailSystemRPC
     _requestUpdateCarDockOffsetRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestUpdateCarDockOffset(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -657,6 +748,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_UpdateCarDockOffset(carId, dockOffset);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestUpdateCarSchedule(string carId, RailPlatformSchedule schedule)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -668,6 +760,7 @@ public static class RailSystemRPC
     _requestUpdateCarScheduleRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   public static void RequestSetCarScheduleEnabled(string carId, bool enabled)
   {
     if (ZNet.instance == null || ZRoutedRpc.instance == null) return;
@@ -678,6 +771,7 @@ public static class RailSystemRPC
     _requestSetCarScheduleEnabledRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestRemoveCar(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -686,6 +780,7 @@ public static class RailSystemRPC
     RailNetworkController.EnsureInstance()?.Server_RemoveCar(carId);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestUpdateCarSchedule(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;
@@ -699,6 +794,7 @@ public static class RailSystemRPC
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; rail simulation and error logic are covered by RailNetworkSimulationCore and RailCarZdoSyncHelperTests.")]
   private static IEnumerator RPC_Rail_RequestSetCarScheduleEnabled(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer()) yield break;

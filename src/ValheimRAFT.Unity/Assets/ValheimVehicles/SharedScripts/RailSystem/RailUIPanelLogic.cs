@@ -821,20 +821,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       RailNetworkGraph? graph)
     {
       if (car == null) return "Unknown";
-
-      var destName = ResolveDestinationStationName(car, graph);
-      if (car.Status == RailCarStatus.Moving)
-        return destName != null ? $"Moving To ({destName})" : "Moving";
-      if (car.Status == RailCarStatus.EnteringDock)
-        return destName != null ? $"Entering Dock ({destName})" : "Entering Dock";
-      if (car.Status == RailCarStatus.ExitingDock)
-        return destName != null ? $"Exiting Dock ({destName})" : "Exiting Dock";
-      if (car.Status == RailCarStatus.Stopped)
-        return destName != null ? $"Stopped ({destName})" : "Stopped";
-      if (car.Status == RailCarStatus.OutOfFuel)
-        return destName != null ? $"Out of Fuel ({destName})" : "Out of Fuel";
-      if (car.Status == RailCarStatus.WaitingForPower)
-        return destName != null ? $"Waiting Power ({destName})" : "Waiting Power";
+      if (car.Status == RailCarStatus.Moving) return "Moving";
+      if (car.Status == RailCarStatus.EnteringDock) return "Entering Dock";
+      if (car.Status == RailCarStatus.ExitingDock) return "Exiting Dock";
+      if (car.Status == RailCarStatus.Stopped) return "Stopped";
+      if (car.Status == RailCarStatus.OutOfFuel) return "Out of Fuel";
+      if (car.Status == RailCarStatus.WaitingForPower) return "Waiting Power";
 
       if (string.IsNullOrEmpty(car.CurrentStationId))
       {
@@ -853,6 +845,30 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       return "Docked (Unknown Station)";
+    }
+
+    public static string FormatVehicleDestinationStatus(
+      RailCarState? car,
+      string? currentStationId,
+      RailNetworkGraph? graph)
+    {
+      if (car == null) return "Unknown";
+
+      var destName = ResolveDestinationStationName(car, graph);
+      if (car.Status == RailCarStatus.Moving)
+        return destName != null ? $"Moving To ({destName})" : "Moving";
+      if (car.Status == RailCarStatus.EnteringDock)
+        return destName != null ? $"Entering Dock ({destName})" : "Entering Dock";
+      if (car.Status == RailCarStatus.ExitingDock)
+        return destName != null ? $"Exiting Dock ({destName})" : "Exiting Dock";
+      if (car.Status == RailCarStatus.Stopped)
+        return destName != null ? $"Stopped ({destName})" : "Stopped";
+      if (car.Status == RailCarStatus.OutOfFuel)
+        return destName != null ? $"Out of Fuel ({destName})" : "Out of Fuel";
+      if (car.Status == RailCarStatus.WaitingForPower)
+        return destName != null ? $"Waiting Power ({destName})" : "Waiting Power";
+
+      return FormatVehicleStationLinkStatus(car, currentStationId, graph);
     }
 
     public static string FormatVehicleScheduleSummary(RailCarState? car, bool richText = false)
@@ -889,7 +905,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       RailNetworkGraph? graph,
       bool richText = false)
     {
-      var primary = FormatVehicleStationLinkStatus(car, currentStationId, graph);
+      var primary = FormatVehicleDestinationStatus(car, currentStationId, graph);
       var schedule = FormatVehicleScheduleSummary(car, richText);
       return $"{primary}\n{schedule}";
     }
@@ -966,6 +982,36 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       return "Resume Route";
+    }
+
+    public static string FormatStationPowerOverview(
+      string? dedicatedPowerNetworkId,
+      float dedicatedAvailableEitr,
+      float dedicatedCapacityEitr,
+      int connectedNetworkCount,
+      float networkAvailableEitr,
+      float networkCapacityEitr)
+    {
+      static float SafeNonNeg(float v) => float.IsNaN(v) || float.IsInfinity(v) ? 0f : Mathf.Max(0f, v);
+
+      var dedAvail = SafeNonNeg(dedicatedAvailableEitr);
+      var dedCap = SafeNonNeg(dedicatedCapacityEitr);
+      var netAvail = SafeNonNeg(networkAvailableEitr);
+      var netCap = SafeNonNeg(networkCapacityEitr);
+
+      var dedicatedLine = !string.IsNullOrEmpty(dedicatedPowerNetworkId)
+        ? (dedCap > 0f
+          ? $"Dedicated Station Power ({dedicatedPowerNetworkId}): {dedAvail:F0}/{dedCap:F0} Eitr"
+          : $"Dedicated Station Power ({dedicatedPowerNetworkId}): {dedAvail:F0} Eitr")
+        : "Dedicated Station Power: Not Connected (0 Eitr)";
+
+      var networkLine = connectedNetworkCount > 0
+        ? (netCap > 0f
+          ? $"Rail Network Storage ({connectedNetworkCount} net(s)): {netAvail:F0}/{netCap:F0} Eitr"
+          : $"Rail Network Storage ({connectedNetworkCount} net(s)): {netAvail:F0} Eitr")
+        : "Rail Network Storage: Not Connected (0 Eitr)";
+
+      return $"{dedicatedLine}\n{networkLine}";
     }
 
     /// <summary>

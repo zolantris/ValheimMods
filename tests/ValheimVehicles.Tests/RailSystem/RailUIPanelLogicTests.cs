@@ -536,45 +536,46 @@ public class RailUIPanelLogicTests
   }
 
   [Test]
-  public void FormatVehicleStationLinkStatus_IncludesDestinationStationForActiveAndBlockedStates()
+  public void FormatVehicleDestinationStatus_IncludesDestinationStationForActiveAndBlockedStates()
   {
     var graph = new RailNetworkGraph();
     graph.AddOrUpdateStation(new VehicleStationData("st-a", "Alpha Dock", Vector3.zero, 0f), out _);
     graph.AddOrUpdateStation(new VehicleStationData("st-b", "Beta Dock", new Vector3(100f, 0f, 0f), 0f), out _);
-    graph.AddOrUpdateLine(new RailLineData("line-ab", "st-a", "st-b", new[] { Vector3.zero, new Vector3(100f, 0f, 0f) }), out _);
+    graph.AddOrUpdateLine("line-ab", "st-a", "st-b", new[] { Vector3.zero, new Vector3(100f, 0f, 0f) }, out _, out _);
 
+    Assert.That(RailUIPanelLogic.FormatVehicleDestinationStatus(null, "st-a", graph), Is.EqualTo("Unknown"));
     Assert.That(
-      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+      RailUIPanelLogic.FormatVehicleDestinationStatus(
         new RailCarState { Status = RailCarStatus.Moving, ItineraryStationIds = new List<string> { "st-a", "st-b" } },
         "st-a",
         graph),
       Is.EqualTo("Moving To (Beta Dock)"));
     Assert.That(
-      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+      RailUIPanelLogic.FormatVehicleDestinationStatus(
         new RailCarState { Status = RailCarStatus.EnteringDock, ItineraryStationIds = new List<string> { "st-a", "st-b" } },
         "st-a",
         graph),
       Is.EqualTo("Entering Dock (Beta Dock)"));
     Assert.That(
-      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+      RailUIPanelLogic.FormatVehicleDestinationStatus(
         new RailCarState { Status = RailCarStatus.ExitingDock, ItineraryStationIds = new List<string> { "st-a", "st-b" } },
         "st-a",
         graph),
       Is.EqualTo("Exiting Dock (Beta Dock)"));
     Assert.That(
-      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+      RailUIPanelLogic.FormatVehicleDestinationStatus(
         new RailCarState { Status = RailCarStatus.Stopped, ItineraryStationIds = new List<string> { "st-a", "st-b" } },
         "st-a",
         graph),
       Is.EqualTo("Stopped (Beta Dock)"));
     Assert.That(
-      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+      RailUIPanelLogic.FormatVehicleDestinationStatus(
         new RailCarState { Status = RailCarStatus.OutOfFuel, ActiveLineId = "line-ab", CurrentStationId = "st-a" },
         "st-a",
         graph),
       Is.EqualTo("Out of Fuel (Beta Dock)"));
     Assert.That(
-      RailUIPanelLogic.FormatVehicleStationLinkStatus(
+      RailUIPanelLogic.FormatVehicleDestinationStatus(
         new RailCarState { Status = RailCarStatus.WaitingForPower, CurrentStationId = "st-a" },
         "st-a",
         graph),
@@ -1138,5 +1139,21 @@ public class RailUIPanelLogicTests
     var stoppedCar = new RailCarState { CarId = "c1", CurrentStationId = "A", Status = RailCarStatus.Stopped };
     var destinations = RailUIPanelLogic.BuildReachableSendDestinations(graph, stoppedCar, "A", new Vector3(40f, 0f, 0f));
     Assert.That(destinations.Select(d => d.Id), Is.EquivalentTo(new[] { "A", "B" }));
+  }
+
+  [Test]
+  public void FormatStationPowerOverview_HandlesConnectedDisconnectedAndEdgeValues()
+  {
+    var connected = RailUIPanelLogic.FormatStationPowerOverview("net_1", 800f, 1000f, 2, 1250f, 2000f);
+    Assert.That(connected, Does.Contain("Dedicated Station Power (net_1): 800/1000 Eitr"));
+    Assert.That(connected, Does.Contain("Rail Network Storage (2 net(s)): 1250/2000 Eitr"));
+
+    var noCap = RailUIPanelLogic.FormatStationPowerOverview("net_1", 320f, 0f, 1, 320f, 0f);
+    Assert.That(noCap, Does.Contain("Dedicated Station Power (net_1): 320 Eitr"));
+    Assert.That(noCap, Does.Contain("Rail Network Storage (1 net(s)): 320 Eitr"));
+
+    var disconnected = RailUIPanelLogic.FormatStationPowerOverview(null, float.NaN, -5f, 0, float.PositiveInfinity, 0f);
+    Assert.That(disconnected, Does.Contain("Dedicated Station Power: Not Connected (0 Eitr)"));
+    Assert.That(disconnected, Does.Contain("Rail Network Storage: Not Connected (0 Eitr)"));
   }
 }

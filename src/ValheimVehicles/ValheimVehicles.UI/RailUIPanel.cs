@@ -239,6 +239,7 @@ public class RailUIPanel : MonoBehaviour
     RailUIEvents.OpenStationRequested += OpenForStation;
     RailUIEvents.OpenCarRequested += OpenForCar;
     RailUIEvents.OpenPoleRequested += OpenForPole;
+    RailSystemRPC.OnActionError += HandleServerActionError;
     Controllers.VehicleFabricationController.OnStationStateChanged += HandleFabricationStateChanged;
     var controller = RailNetworkController.Instance;
     if (controller != null) controller.OnNetworkChanged += HandleNetworkChanged;
@@ -250,10 +251,24 @@ public class RailUIPanel : MonoBehaviour
     RailUIEvents.OpenStationRequested -= OpenForStation;
     RailUIEvents.OpenCarRequested -= OpenForCar;
     RailUIEvents.OpenPoleRequested -= OpenForPole;
+    RailSystemRPC.OnActionError -= HandleServerActionError;
     Controllers.VehicleFabricationController.OnStationStateChanged -= HandleFabricationStateChanged;
     var controller = RailNetworkController.Instance;
     if (controller != null) controller.OnNetworkChanged -= HandleNetworkChanged;
     Close();
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
+  private void HandleServerActionError(string carId, string error)
+  {
+    if (!_isOpen || string.IsNullOrEmpty(error)) return;
+    if (!string.IsNullOrEmpty(_activeCarId) && !string.IsNullOrEmpty(carId) &&
+        !string.Equals(_activeCarId, carId, StringComparison.Ordinal))
+    {
+      return;
+    }
+
+    SetError(error);
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
@@ -502,16 +517,6 @@ public class RailUIPanel : MonoBehaviour
       if (RailUIPanelLogic.TryComputeUpdatedText(binding.Label.text, formatted, out var updated))
       {
         binding.Label.text = updated;
-      }
-
-      if (binding.StatusLabel != null)
-      {
-        var formattedStatus = RailUIPanelLogic.FormatVehicleTableStatus(
-          car, binding.StationId, graph, richText: true);
-        if (RailUIPanelLogic.TryComputeUpdatedText(binding.StatusLabel.text, formattedStatus, out var updatedStatus))
-        {
-          binding.StatusLabel.text = updatedStatus;
-        }
       }
     }
   }
@@ -1094,13 +1099,22 @@ public class RailUIPanel : MonoBehaviour
     {
       CreateLabel(_contentRoot, $"Station: {station.Name} ({station.StationId})", 15, TextAnchor.MiddleLeft,
         Color.white);
-      var connectedPowerNets = controller.GetStationConnectedPowerNetworkIds(station.StationId);
-      var powerNetLabel = !string.IsNullOrEmpty(station.PowerNetworkId)
-        ? $"Eitr Power Network: {station.PowerNetworkId}"
-        : connectedPowerNets.Count > 0
-          ? $"Eitr Power Network: {connectedPowerNets[0]} (via Rail Network)"
-          : "Eitr Power Network: Not Connected";
-      CreateLabel(_contentRoot, powerNetLabel, 14, TextAnchor.MiddleLeft, Color.cyan);
+      float dedicatedAvail = 0f;
+      float dedicatedCap = 0f;
+      if (!string.IsNullOrEmpty(station.PowerNetworkId))
+      {
+        controller.GetPowerNetworkEnergySummary(station.PowerNetworkId, out dedicatedAvail, out dedicatedCap);
+      }
+
+      controller.GetStationNetworkEnergySummary(station.StationId, out var netAvail, out var netCap, out var netCount);
+      var powerSummaryText = RailUIPanelLogic.FormatStationPowerOverview(
+        station.PowerNetworkId,
+        dedicatedAvail,
+        dedicatedCap,
+        netCount,
+        netAvail,
+        netCap);
+      CreateLabel(_contentRoot, powerSummaryText, 14, TextAnchor.MiddleLeft, Color.cyan);
 
       var nameRow = CreateRow(_contentRoot);
       var nameInput = CreateInputField(nameRow, _stationNameInput, "Station Name", val => _stationNameInput = val);

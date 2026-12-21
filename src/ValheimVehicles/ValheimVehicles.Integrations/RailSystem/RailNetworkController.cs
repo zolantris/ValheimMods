@@ -1016,7 +1016,8 @@ public class RailNetworkController : MonoBehaviour
     {
       RailControlAction.Stop => Simulation.StopCar(carId, ticks),
       RailControlAction.Resume => Simulation.ResumeCar(carId, ticks, in fuelConfig, out error,
-        GetAvailableOnboardCarEnergy, ConsumeOnboardCarEnergy),
+        GetAvailableOnboardCarEnergy, ConsumeOnboardCarEnergy,
+        GetAvailablePowerNetworkEnergy, ConsumePowerNetworkEnergy),
       RailControlAction.ContinueNext => Simulation.ContinueToNextStation(
         carId,
         ticks,
@@ -1030,6 +1031,11 @@ public class RailNetworkController : MonoBehaviour
         ConsumeOnboardCarEnergy),
       _ => false
     };
+
+    if (!ok && action == RailControlAction.Stop && string.IsNullOrEmpty(error))
+    {
+      error = "Rail car is not currently moving.";
+    }
 
     if (ok)
     {
@@ -1894,10 +1900,49 @@ public class RailNetworkController : MonoBehaviour
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public float GetAvailableStationNetworkEnergy(string stationId)
   {
+    GetStationNetworkEnergySummary(stationId, out var available, out _, out _);
+    return available;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  public void GetStationNetworkEnergySummary(
+    string stationId,
+    out float available,
+    out float capacity,
+    out int connectedNetworkCount)
+  {
     var networkIds = GetStationConnectedPowerNetworkIds(stationId);
-    var total = 0f;
-    for (var i = 0; i < networkIds.Count; i++) total += GetAvailablePowerNetworkEnergy(networkIds[i]);
-    return total;
+    connectedNetworkCount = networkIds.Count;
+    available = 0f;
+    capacity = 0f;
+    for (var i = 0; i < networkIds.Count; i++)
+    {
+      GetPowerNetworkEnergySummary(networkIds[i], out var netAvail, out var netCap);
+      available += netAvail;
+      capacity += netCap;
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
+  public void GetPowerNetworkEnergySummary(string networkId, out float available, out float capacity)
+  {
+    available = 0f;
+    capacity = 0f;
+    if (string.IsNullOrEmpty(networkId)) return;
+    if (!PowerSystemClusterManager.TryBuildPowerNetworkSimData(networkId, out var simData)) return;
+
+    for (var i = 0; i < simData.Storages.Count; i++)
+    {
+      var storage = simData.Storages[i];
+      var zdoEnergy = storage.zdo != null && storage.zdo.IsValid()
+        ? storage.zdo.GetFloat(VehicleZdoVars.PowerSystem_Energy, storage.Energy)
+        : storage.Energy;
+      var zdoCap = storage.zdo != null && storage.zdo.IsValid()
+        ? storage.zdo.GetFloat(VehicleZdoVars.PowerSystem_EnergyCapacity, storage.EnergyCapacity)
+        : storage.EnergyCapacity;
+      available += Mathf.Max(0f, Mathf.Max(storage.Energy, zdoEnergy));
+      capacity += Mathf.Max(0f, Mathf.Max(storage.EnergyCapacity, zdoCap));
+    }
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]

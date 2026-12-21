@@ -79,6 +79,11 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public Vector3 HullLocalReferenceOffset;
     public Vector3 HullLocalFrontPoint;
     public Vector3 HullLocalRearPoint;
+
+    // Onboard fuel/Eitr state so mid-route vehicles do not false-trigger OutOfFuel on reload.
+    public bool HasFuelState;
+    public float OnboardEitr;
+    public float LocalWoodFuel;
   }
 
   /// <summary>
@@ -369,12 +374,17 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         Mathf.Abs(car.CarBoundsLength - 6f) > 0.01f ||
         Mathf.Abs(car.CarBoundsMinY) > 0.01f;
 
+      var hasFuelState =
+        (!float.IsNaN(car.OnboardEitr) && !float.IsInfinity(car.OnboardEitr) && car.OnboardEitr > 0f) ||
+        (!float.IsNaN(car.LocalWoodFuel) && !float.IsInfinity(car.LocalWoodFuel) && car.LocalWoodFuel > 0f);
+
       if (car.Status == RailCarStatus.Docked &&
           !hasActiveLine &&
           !hasItinerary &&
           !hasItineraryDwell &&
           !hasScheduleState &&
-          !hasHullBounds)
+          !hasHullBounds &&
+          !hasFuelState)
       {
         return null;
       }
@@ -501,7 +511,10 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         CarBoundsMinY = car.CarBoundsMinY,
         HullLocalReferenceOffset = RailSplineEvaluator.IsFinite(car.HullLocalReferenceOffset) ? car.HullLocalReferenceOffset : Vector3.zero,
         HullLocalFrontPoint = RailSplineEvaluator.IsFinite(car.HullLocalFrontPoint) ? car.HullLocalFrontPoint : Vector3.zero,
-        HullLocalRearPoint = RailSplineEvaluator.IsFinite(car.HullLocalRearPoint) ? car.HullLocalRearPoint : Vector3.zero
+        HullLocalRearPoint = RailSplineEvaluator.IsFinite(car.HullLocalRearPoint) ? car.HullLocalRearPoint : Vector3.zero,
+        HasFuelState = hasFuelState,
+        OnboardEitr = !float.IsNaN(car.OnboardEitr) && !float.IsInfinity(car.OnboardEitr) ? Mathf.Max(0f, car.OnboardEitr) : 0f,
+        LocalWoodFuel = !float.IsNaN(car.LocalWoodFuel) && !float.IsInfinity(car.LocalWoodFuel) ? Mathf.Max(0f, car.LocalWoodFuel) : 0f
       };
     }
 
@@ -669,7 +682,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         var hasRemainingItinerary = trip.ItineraryStationIds != null && trip.ItineraryStationIds.Count > 1;
         if (trip.Status == RailCarStatus.Docked && !hasRemainingItinerary)
         {
-          if (!trip.HasScheduleRuntimeState && !trip.HasHullBounds)
+          if (!trip.HasScheduleRuntimeState && !trip.HasHullBounds && !trip.HasFuelState)
           {
             return false;
           }
@@ -718,7 +731,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return true;
       }
 
-      if (trip.HasScheduleRuntimeState || trip.HasHullBounds)
+      if (trip.HasScheduleRuntimeState || trip.HasHullBounds || trip.HasFuelState)
       {
         simulation.IsDirty = true;
         return true;
@@ -779,6 +792,16 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         car.HullLocalReferenceOffset = safeRef;
         car.HullLocalFrontPoint = safeFront;
         car.HullLocalRearPoint = safeRear;
+      }
+
+      if (trip.HasFuelState)
+      {
+        car.OnboardEitr = !float.IsNaN(trip.OnboardEitr) && !float.IsInfinity(trip.OnboardEitr)
+          ? Mathf.Max(0f, trip.OnboardEitr)
+          : 0f;
+        car.LocalWoodFuel = !float.IsNaN(trip.LocalWoodFuel) && !float.IsInfinity(trip.LocalWoodFuel)
+          ? Mathf.Max(0f, trip.LocalWoodFuel)
+          : 0f;
       }
 
       if (!trip.HasScheduleRuntimeState)
