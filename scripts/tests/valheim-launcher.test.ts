@@ -42,6 +42,7 @@ import {
   parseLauncherArgs,
   parseWindowRect,
   printLauncherHelp,
+  printLogPaths,
   refreshCloneRuntime,
   removeQuickConnect,
   restoreWindowLayouts,
@@ -1404,7 +1405,7 @@ describe("process management, log streaming, launch, and main", () => {
       const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
       const dryPlan = await launch(baseOptions({ dryRun: true }));
       assert.equal(dryPlan.length, 3);
-      assert.equal(logSpy.mock.calls.length, 1);
+      assert.ok(logSpy.mock.calls.length >= 1);
 
       // noLaunch in multipeer mode (creates clones, writes configs, seeds saves)
       const mpOptions = baseOptions({
@@ -1648,6 +1649,32 @@ describe("process management, log streaming, launch, and main", () => {
     } finally {
       fs.rmSync(temp, { force: true, recursive: true });
     }
+  });
+
+  it("prints copy-paste log paths per dedicated server and peer", () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    printLogPaths([
+      {
+        role: "peer-2",
+        character: "MP-B",
+        logs: {
+          bepinex: "C:\\profiles\\Peer2\\BepInEx\\LogOutput.log",
+          player: "C:\\logs\\peer2\\Player.log",
+        },
+      },
+      {
+        role: "dedicated",
+        character: undefined,
+        logs: {
+          bepinex: "C:\\server\\BepInEx\\LogOutput.log",
+          player: "C:\\logs\\server\\Player.log",
+        },
+      },
+    ]);
+
+    const output = logSpy.mock.calls.flat().join("\n");
+    assert.match(output, /dedicated BepInEx: C:\\server\\BepInEx\\LogOutput\.log/);
+    assert.match(output, /peer-2 \(MP-B\) BepInEx: C:\\profiles\\Peer2\\BepInEx\\LogOutput\.log/);
   });
 
   it("dispatches main() commands for help, status, stop, logs, verify, and launch", async () => {

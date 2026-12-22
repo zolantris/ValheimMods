@@ -4,6 +4,6 @@
   "website_url": "https://github.com/zolantris/ValheimMods/tree/main/src/ValheimRAFT",
   "description": "ValheimRAFT - supports valheim 1.0.0 Deep North. A vehicles mod for valheim. Build a ship, build a land vehicle. Explore valheim!",
   "dependencies": [
-    "ValheimModding-Jotunn-2.30.0"
+    "ValheimModding-Jotunn-2.30.3"
   ]
 }

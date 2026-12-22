@@ -187,26 +187,29 @@ public class VehicleStarterPieceCoreTests
   public void ShouldInitStarterPieces_EnforcesOwnerValidNetViewZeroPiecesAndCreatedState()
   {
     Assert.That(
-      VehicleStarterPieceCore.ShouldInitStarterPieces(true, true, true, 0, InitializationState.Created),
+      VehicleStarterPieceCore.ShouldInitStarterPieces(true, true, true, false, 0, InitializationState.Created),
       Is.True);
 
     Assert.That(
-      VehicleStarterPieceCore.ShouldInitStarterPieces(false, true, true, 0, InitializationState.Created),
+      VehicleStarterPieceCore.ShouldInitStarterPieces(false, true, true, false, 0, InitializationState.Created),
       Is.False);
     Assert.That(
-      VehicleStarterPieceCore.ShouldInitStarterPieces(true, false, true, 0, InitializationState.Created),
+      VehicleStarterPieceCore.ShouldInitStarterPieces(true, false, true, false, 0, InitializationState.Created),
       Is.False);
     Assert.That(
-      VehicleStarterPieceCore.ShouldInitStarterPieces(true, true, false, 0, InitializationState.Created),
+      VehicleStarterPieceCore.ShouldInitStarterPieces(true, true, false, false, 0, InitializationState.Created),
       Is.False);
     Assert.That(
-      VehicleStarterPieceCore.ShouldInitStarterPieces(true, true, true, 1, InitializationState.Created),
+      VehicleStarterPieceCore.ShouldInitStarterPieces(true, true, true, false, 1, InitializationState.Created),
       Is.False);
     Assert.That(
-      VehicleStarterPieceCore.ShouldInitStarterPieces(true, true, true, 0, InitializationState.Complete),
+      VehicleStarterPieceCore.ShouldInitStarterPieces(true, true, true, false, 0, InitializationState.Complete),
       Is.False);
     Assert.That(
-      VehicleStarterPieceCore.ShouldInitStarterPieces(true, true, true, 0, InitializationState.Pending),
+      VehicleStarterPieceCore.ShouldInitStarterPieces(true, true, true, false, 0, InitializationState.Pending),
+      Is.False);
+    Assert.That(
+      VehicleStarterPieceCore.ShouldInitStarterPieces(true, true, true, true, 0, InitializationState.Created),
       Is.False);
   }
 

@@ -89,7 +89,7 @@ flowchart TD
     RAILS["rails\nzolantris.VehicleRails"]
     LOGI["logistic-storage\nzolantris.VehicleLogistics"]
     TOOLS["vehicle-tools\nzolantris.VehicleTools"]
-    SUB["submarines-underwater\nzolantris.VehicleUnderwater"]
+    SUB["underwater\nzolantris.VehicleUnderwater"]
 
     DL --> SH
     PS --> SH
@@ -132,7 +132,7 @@ Today, [ValheimRAFT's Thunderstore manifest](file:///c:/Users/fre/dev/repos/Valh
 | **`vehicle-tools`** | `zolantris.VehicleTools` | Harness (`HarnessCore`, `HarnessMechanismComponent`), Ropes & Ladders (`RopeAnchorComponent`, `RopeLadderComponent`), Blueprint/Fabrication & Scrap tools (`VehicleFabricationController`, `VehicleScrapController`). |
 | **`rails`** | `zolantris.VehicleRails` | `SharedScripts/RailSystem`, `Integrations/RailSystem`, `RailPrefabs`, `RailConfig`, `RailZdoVars`, `RailUIPanel`, `RailMovementProvider`, train/track/station prefabs. |
 | **`logistic-storage`** | `zolantris.VehicleLogistics` | `SharedScripts/Logistics`, `Integrations/Logistics`, `LogisticsPrefabs`, `LogisticsConfig`, `LogisticsZdoVars`, `Logistics_Patches`. |
-| **`submarines-underwater`** | `zolantris.VehicleUnderwater` | `WaterZoneController`, `CustomMeshPrefabs` (water masks/cutouts), underwater camera/rendering/building patches (`WaterVolume_*`, `GameCamera_WaterPatches`, `Character_WaterPatches`, `Fireplace_WaterPatches`), `SubmarineBallastProvider`. |
+| **`underwater`** | `zolantris.VehicleUnderwater` | `WaterZoneController`, `CustomMeshPrefabs` (water masks/cutouts), underwater camera/rendering/building patches (`WaterVolume_*`, `GameCamera_WaterPatches`, `Character_WaterPatches`, `Fireplace_WaterPatches`), `SubmarineBallastProvider`. |
 | **`land`** | `zolantris.VehicleLand` | `VehicleLandMovementController`, `MovingTreadComponent`, land vehicle prefabs, tread/wheel prefabs, `LandMovementProvider`, land Eitr charging bridge. |
 | **`raft` (`ValheimRAFT`)** | `zolantris.ValheimRAFT` | Sailing/raft movement (`RaftMovementProvider`), sails, masts, rudders, steering wheels, anchors, boarding ramps, ship hulls (`ShipHullPrefabRegistry`, `SailPrefabs`, `ShipRudderPrefabs`), legacy `MoveableBase*` migration. |
 
@@ -222,9 +222,9 @@ Extract one mod at a time, starting with the cleanest boundaries. After each pha
 - **Wire:** Register `ToolsPieceModule` with `vehicle-core` for dock anchors and ladders; register tool prefabs into `vehicle-core`'s `VehicleHammerTable`.
 - **Tests:** Create `tests/VehicleTools.Tests/`.
 
-### Phase 5 — Extract `submarines-underwater` (`zolantris.VehicleUnderwater`)
+### Phase 5 — Extract `vehicle-underwater` (`zolantris.VehicleUnderwater`)
 - **Move:** `WaterZoneController`, `CustomMeshPrefabs` (water masks), `WaterVolume_*`, `GameCamera_WaterPatches`, `Character_WaterPatches`, `Fireplace_WaterPatches`, `SubmarineBallastProvider`, `WaterConfig`, underwater prefabs/shaders.
-- **Wire:** Expose `IWaterZoneService` in `vehicle-core` (default no-op implementation when `submarines-underwater` isn't installed) so `VehicleOnboardController`, `ConvexHullComponent`, and `VehicleHammerInputListener` query underwater state cleanly.
+- **Wire:** Expose `IWaterZoneService` in `vehicle-core` (default no-op implementation when `vehicle-underwater` isn't installed) so `VehicleOnboardController`, `ConvexHullComponent`, and `VehicleHammerInputListener` query underwater state cleanly.
 - **Tests:** Create `tests/VehicleUnderwater.Tests/`.
 
 ### Phase 6 — Extract `land` (`zolantris.VehicleLand`) & Pivot `ValheimRAFT` (`zolantris.ValheimRAFT`) + `vehicle-core` (`zolantris.VehicleCore`)

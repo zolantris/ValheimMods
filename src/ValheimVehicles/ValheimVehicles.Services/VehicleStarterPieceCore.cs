@@ -151,12 +151,14 @@ public static class VehicleStarterPieceCore
     bool canInitHullPiece,
     bool hasValidNetView,
     bool isOwner,
+    bool isGhost,
     int pieceCount,
     InitializationState initState)
   {
     return canInitHullPiece &&
            hasValidNetView &&
            isOwner &&
+           !isGhost &&
            pieceCount == 0 &&
            initState == InitializationState.Created;
   }

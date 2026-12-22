@@ -99,6 +99,12 @@ public class RPCEntity(
   /// </summary>
   public void Send(long peerId, ZPackage pkg, bool canRunOnClient = true)
   {
+    if (ZRoutedRpc.instance == null || ZNet.instance == null)
+    {
+      LoggerProvider.LogWarning($"[RPC] Unable to send {Name}: ZNet or ZRoutedRpc is unavailable.");
+      return;
+    }
+
     pkg.SetPos(0);
 
     var serverPeerId = ZRoutedRpc.instance.GetServerPeerID();

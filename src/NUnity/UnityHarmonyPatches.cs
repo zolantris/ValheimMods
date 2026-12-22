@@ -93,6 +93,7 @@ internal static class UnityHarmonyPatches
         Patch(harmony, AccessTools.Method(typeof(Transform), nameof(Transform.SetParent), new[] { typeof(Transform), typeof(bool) }), nameof(Tr_SetParent));
         Patch(harmony, AccessTools.PropertyGetter(typeof(Transform), nameof(Transform.childCount)), nameof(Tr_GetChildCount));
         Patch(harmony, AccessTools.Method(typeof(Transform), nameof(Transform.GetChild), new[] { typeof(int) }), nameof(Tr_GetChild));
+        Patch(harmony, AccessTools.Method(typeof(Transform), nameof(Transform.IsChildOf), new[] { typeof(Transform) }), nameof(Tr_IsChildOf));
         Patch(harmony, AccessTools.PropertyGetter(typeof(Transform), nameof(Transform.localPosition)), nameof(Tr_GetLocalPosition));
         Patch(harmony, AccessTools.PropertySetter(typeof(Transform), nameof(Transform.localPosition)), nameof(Tr_SetLocalPosition));
         Patch(harmony, AccessTools.PropertyGetter(typeof(Transform), nameof(Transform.localRotation)), nameof(Tr_GetLocalRotation));
@@ -1028,6 +1029,22 @@ internal static class UnityHarmonyPatches
     private static bool Tr_GetChild(Transform __instance, int index, ref Transform __result)
     {
         __result = Registry.GetOrCreateTransformState(__instance).Children[index];
+        return false;
+    }
+
+    private static bool Tr_IsChildOf(Transform __instance, Transform parent, ref bool __result)
+    {
+        var current = __instance;
+        while (!ReferenceEquals(current, null))
+        {
+            if (ReferenceEquals(current, parent))
+            {
+                __result = true;
+                return false;
+            }
+            current = Registry.GetOrCreateTransformState(current).Parent;
+        }
+        __result = false;
         return false;
     }
 

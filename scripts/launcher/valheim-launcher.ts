@@ -1847,6 +1847,37 @@ function loadLedger(): ProcessLedgerEntry[] {
   return JSON.parse(fs.readFileSync(ledger, "utf8")) as ProcessLedgerEntry[];
 }
 
+export function printLogPaths(
+  entries: Array<
+    Pick<ProcessLedgerEntry, "role" | "character" | "logs">
+  >,
+): void {
+  if (entries.length === 0) {
+    return;
+  }
+
+  console.log("MultiPeer log paths (copy/paste for AI):");
+  const ordered = [...entries].sort((left, right) => {
+    if (left.role === "dedicated") return -1;
+    if (right.role === "dedicated") return 1;
+    const leftNumber = Number(left.role.match(/^peer-(\d+)$/)?.[1] ?? 0);
+    const rightNumber = Number(right.role.match(/^peer-(\d+)$/)?.[1] ?? 0);
+    return leftNumber - rightNumber || left.role.localeCompare(right.role);
+  });
+
+  for (const entry of ordered) {
+    const character = entry.character ? ` (${entry.character})` : "";
+    const label = `${entry.role}${character}`;
+    const logs = entry.logs || {};
+    if (logs.bepinex) {
+      console.log(`${label} BepInEx: ${logs.bepinex}`);
+    }
+    if (logs.player) {
+      console.log(`${label} Player: ${logs.player}`);
+    }
+  }
+}
+
 function saveLedger(entries: ProcessLedgerEntry[]): void {
   const ledger = ledgerPath();
   fs.mkdirSync(path.dirname(ledger), { recursive: true });
@@ -2676,6 +2707,7 @@ export async function launch(
   const plan = createLaunchPlan(options);
   if (options.dryRun) {
     console.log(JSON.stringify(plan, null, 2));
+    printLogPaths(plan);
     return plan;
   }
 
@@ -2747,6 +2779,8 @@ export async function launch(
     },
   ).run();
 
+  printLogPaths(loadLedger().length > 0 ? loadLedger() : plan);
+
   if (options.followLogs && !options.noLaunch) {
     streamLogs(loadLedger());
   }
@@ -2771,15 +2805,21 @@ export async function main(args: string[]): Promise<void> {
     return;
   }
   if (options.command === "status") {
-    console.log(JSON.stringify(loadLedger(), null, 2));
+    const entries = loadLedger();
+    printLogPaths(entries);
+    console.log(JSON.stringify(entries, null, 2));
     return;
   }
   if (options.command === "logs") {
-    streamLogs(loadLedger());
+    const entries = loadLedger();
+    printLogPaths(entries);
+    streamLogs(entries);
     return;
   }
   if (options.command === "verify") {
-    verifyTopology(loadLedger());
+    const entries = loadLedger();
+    printLogPaths(entries);
+    verifyTopology(entries);
     return;
   }
   if (options.command === "snapshot") {
