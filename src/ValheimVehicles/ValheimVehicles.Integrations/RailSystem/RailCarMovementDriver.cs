@@ -413,7 +413,7 @@ public class RailCarMovementDriver : MonoBehaviour
           var zdoRot = zdo.GetRotation();
           var fallbackSpeed = RailConfig.DockingApproachSpeed?.Value ?? 6f;
           var fallbackYaw = RailConfig.YawTurnSpeed?.Value ?? 90f;
-          ApplyKinematicPose(zdoPos, zdoRot, fallbackSpeed, fallbackYaw);
+          ApplyKinematicPose(zdoPos, zdoRot, fallbackSpeed, fallbackYaw, allowSnapResync: false);
         }
       }
       return;
@@ -451,7 +451,7 @@ public class RailCarMovementDriver : MonoBehaviour
         if (zdo != null)
         {
           var fallbackSpeed = RailConfig.DockingApproachSpeed?.Value ?? 6f;
-          ApplyKinematicPose(zdo.GetPosition(), zdo.GetRotation(), fallbackSpeed, yawSpeed);
+          ApplyKinematicPose(zdo.GetPosition(), zdo.GetRotation(), fallbackSpeed, yawSpeed, allowSnapResync: false);
         }
       }
       return;
@@ -479,7 +479,7 @@ public class RailCarMovementDriver : MonoBehaviour
       : Mathf.Max(car.Speed * 1.5f, approachSpeed);
     var effectiveYawSpeed = isStationAligning ? dockingYawSpeed : yawSpeed;
 
-    ApplyKinematicPose(targetPos, output.Rotation, maxKinematicSpeed, effectiveYawSpeed, allowSnapResync: !isStationAligning);
+    ApplyKinematicPose(targetPos, output.Rotation, maxKinematicSpeed, effectiveYawSpeed, allowSnapResync: false);
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
@@ -488,13 +488,17 @@ public class RailCarMovementDriver : MonoBehaviour
     Quaternion targetRot,
     float maxKinematicSpeed,
     float yawSpeed,
-    bool allowSnapResync = true)
+    bool allowSnapResync = false)
   {
     var oldPos = _body != null ? _body.position : transform.position;
     var oldRot = _body != null ? _body.rotation : transform.rotation;
 
-    if (allowSnapResync &&
-        RailCarMovementDriverCore.ShouldSnapResyncPose(oldPos, targetPos, maxKinematicSpeed, Time.fixedDeltaTime))
+    if (RailCarMovementDriverCore.ShouldSnapKinematicResync(
+          allowSnapResync,
+          oldPos,
+          targetPos,
+          maxKinematicSpeed,
+          Time.fixedDeltaTime))
     {
       var localPlayer = Player.m_localPlayer;
       var shouldCarryPlayer = ShouldCarryPlayerDuringSnap(localPlayer, oldPos, oldRot);

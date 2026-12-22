@@ -680,6 +680,17 @@
     public static IEnumerator SyncAllPrefabsToVehiclePosition_Routine(int vehiclePersistentId, ZDOID[] zdoPieceIds, Stopwatch stopWatchRuntime)
     {
       if (ZDOMan.instance == null) yield break;
+      var resolvedVehicleZdo = ZdoWatchController.Instance?.GetZdo(vehiclePersistentId);
+      if (resolvedVehicleZdo != null && resolvedVehicleZdo.IsValid())
+      {
+        var vehicleNetView = ZNetScene.instance != null ? ZNetScene.instance.FindInstance(resolvedVehicleZdo) : null;
+        var vehicleManager = vehicleNetView != null ? vehicleNetView.GetComponent<VehicleManager>() : null;
+        if (vehicleManager != null &&
+            !VehicleServerOwnershipCore.ShouldAllowVehiclePieceZdoResync(vehicleManager.IsRailVehicle))
+        {
+          yield break;
+        }
+      }
       List<ZDOID>? foreignZdoIds = null;
       var needsPosition = true;
       var vehiclePosition = Vector3.zero;
@@ -786,6 +797,10 @@
     public static void SyncAllPrefabsToVehiclePosition(ZNetView vehicleNetView, int vehiclePersistentId, HashSet<ZDOID> zdoPieces)
     {
       if (ZDOMan.instance == null) return;
+      var vehicleManager = vehicleNetView.GetComponent<VehicleManager>();
+      if (vehicleManager != null &&
+          !VehicleServerOwnershipCore.ShouldAllowVehiclePieceZdoResync(vehicleManager.IsRailVehicle))
+        return;
       var vehiclePosition = GetVehiclePosition(vehicleNetView);
       if (!vehiclePosition.HasValue) return;
       List<ZDOID>? foreignZdoIds = null;
@@ -2053,6 +2068,9 @@
     public void KinematicSync()
     {
       if (IsInvalid()) return;
+      if (Manager != null &&
+          !VehicleServerOwnershipCore.ShouldAllowVehiclePieceZdoResync(Manager.IsRailVehicle))
+        return;
 
       var rotation = GetRotationWithLean();
       m_localRigidbody.Move(

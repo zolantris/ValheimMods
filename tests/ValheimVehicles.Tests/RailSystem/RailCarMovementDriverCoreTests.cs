@@ -410,6 +410,12 @@ public class RailCarMovementDriverCoreTests
   {
     var origin = Vector3.zero;
 
+    // ZDO/network fallback and normal rail animation must interpolate, never atomically snap.
+    Assert.That(RailCarMovementDriverCore.ShouldSnapKinematicResync(
+      false, origin, new Vector3(25f, 0f, 0f), 12f, 0.02f), Is.False);
+    Assert.That(RailCarMovementDriverCore.ShouldSnapKinematicResync(
+      true, origin, new Vector3(25f, 0f, 0f), 12f, 0.02f), Is.True);
+
     // Normal single-frame displacement (~0.24m at 12 m/s, 0.02s dt) -> smooth kinematic step, no snap
     Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(origin, new Vector3(0.5f, 0f, 0f), 12f, 0.02f), Is.False);
 

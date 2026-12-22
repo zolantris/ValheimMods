@@ -610,6 +610,27 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return (targetPosition - currentPosition).sqrMagnitude > threshold * threshold;
     }
 
+    public static bool ShouldSnapKinematicResync(
+      bool allowSnapResync,
+      Vector3 currentPosition,
+      Vector3 targetPosition,
+      float maxMoveSpeed,
+      float deltaTime,
+      float minSnapDistance = DefaultSnapResyncDistance)
+    {
+      if (!allowSnapResync)
+      {
+        return false;
+      }
+
+      return ShouldSnapResyncPose(
+        currentPosition,
+        targetPosition,
+        maxMoveSpeed,
+        deltaTime,
+        minSnapDistance);
+    }
+
     /// <summary>
     /// Computes a passenger's new world position when their vehicle atomically snaps from
     /// (<paramref name="oldVehiclePos"/>, <paramref name="oldVehicleRot"/>) to
