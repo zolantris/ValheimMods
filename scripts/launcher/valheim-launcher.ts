@@ -60,6 +60,7 @@ export interface LauncherOptions {
   includeOriginal: boolean;
   allowCreateWorld: boolean;
   followLogs: boolean;
+  skipAutostart: boolean;
   platformId: string;
   adminCharacters: string[];
 }
@@ -216,6 +217,7 @@ function loadLauncherConfig(args: string[]): Partial<LauncherOptions> {
     "includeOriginal",
     "allowCreateWorld",
     "followLogs",
+    "skipAutostart",
     "platformId",
     "adminCharacters",
   ]);
@@ -297,6 +299,7 @@ function createLauncherCommand(): Command {
     .option("--allow-create-world", "Create the dedicated world if missing")
     .option("--include-original", "Include the original profile in MultiPeer")
     .option("--follow-logs", "Stream process logs after launch")
+    .option("--skip-autostart", "Skip DirectWorld automatic startup")
     .option("--dry-run", "Print the launch plan without starting processes")
     .option("--no-launch", "Prepare profiles without starting processes")
     .option("--recreate", "Recreate existing MultiPeer profile clones")
@@ -343,6 +346,7 @@ function normalizeLauncherArgs(args: string[]): {
     includeoriginal: "include-original",
     nolaunch: "no-launch",
     recreate: "recreate",
+    skipautostart: "skip-autostart",
   };
 
   for (let index = 0; index < args.length; index += 1) {
@@ -555,6 +559,7 @@ export function parseLauncherArgs(args: string[]): LauncherOptions {
     command: "launch",
     dryRun: false,
     followLogs: false,
+    skipAutostart: false,
     gamePath:
       process.env.MULTIPEER_GAME_PATH ||
       "C:\\steam\\steamapps\\common\\Valheim",
@@ -667,6 +672,7 @@ export function parseLauncherArgs(args: string[]): LauncherOptions {
     "includeOriginal",
     "allowCreateWorld",
     "followLogs",
+    "skipAutostart",
   ]) {
     if (cliOptions[cliName] !== undefined) {
       (options as unknown as Record<string, unknown>)[cliName] =
@@ -768,6 +774,24 @@ function validateOptions(options: LauncherOptions): LauncherOptions {
     !options.world
   ) {
     throw new Error("LAN multipeer mode requires -World.");
+  }
+  if (
+    options.mode === "singleplayer" &&
+    !options.skipAutostart &&
+    !options.world
+  ) {
+    throw new Error(
+      "-World is required for singleplayer DirectWorld autostart.",
+    );
+  }
+  if (
+    options.mode === "singleplayer" &&
+    !options.skipAutostart &&
+    !(options.character || options.originalCharacter)
+  ) {
+    throw new Error(
+      "-Character is required for singleplayer DirectWorld autostart.",
+    );
   }
   if (
     options.mode === "dedicated" ||
@@ -895,7 +919,7 @@ function formatIniValue(value: string | number | boolean): string {
   return String(value);
 }
 
-function writeDirectWorldConfig(
+export function writeDirectWorldConfig(
   profilePath: string,
   options: LauncherOptions,
   role: DirectWorldRole,
@@ -914,7 +938,7 @@ function writeDirectWorldConfig(
   const isJoin = role === "client";
   const updated = updateIni(current, {
     DirectWorld: {
-      DirectWorldEnabled: true,
+      DirectWorldEnabled: !options.skipAutostart,
       DirectWorldName: role === "host" ? options.world : "",
       DirectWorldPassword: options.password,
       DirectWorldPlayerName: peer.character,
@@ -1330,11 +1354,16 @@ function prepareDedicatedProfile(options: LauncherOptions): void {
   const sourceProfile = path.join(options.profileRoot, options.profile);
   assertPathWithin(options.profileRoot, sourceProfile);
   disableQuickConnect(sourceProfile);
-  writeDirectWorldConfig(sourceProfile, options, "client", {
-    character: options.character || options.originalCharacter,
-    fake: false,
-    id: 0,
-  });
+  writeDirectWorldConfig(
+    sourceProfile,
+    options,
+    options.mode === "singleplayer" ? "host" : "client",
+    {
+      character: options.character || options.originalCharacter,
+      fake: false,
+      id: 0,
+    },
+  );
 }
 
 export function listCharacterNames(saveRoot: string): string[] {
@@ -2734,6 +2763,7 @@ export async function launch(
       {
         enabled: () =>
           options.mode === "multipeer" ||
+          options.mode === "singleplayer" ||
           ((options.mode === "dedicated" ||
             options.mode === "clientDedicated" ||
             options.mode === "clientServer") &&

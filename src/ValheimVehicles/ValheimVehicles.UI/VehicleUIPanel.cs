@@ -94,6 +94,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
   private Text? _worldVehiclesSortArrowText;
   private readonly GuiListState _commandListState = new(sortAscending: true);
   private readonly Dictionary<string, string> _commandArguments = new(StringComparer.OrdinalIgnoreCase);
+  private readonly HashSet<string> _expandedCommandDescriptions = new(StringComparer.OrdinalIgnoreCase);
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour constructor; panel state and math are covered by VehicleGuiState and PanelResizeMath.")]
   public VehicleUIPanel()
@@ -152,6 +153,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     _worldVehiclesSortArrowText = null;
     _commandListState.Reset(sortAscending: true);
     _commandArguments.Clear();
+    _expandedCommandDescriptions.Clear();
     State.Open(targetTab, vehicleNetId, modInfoSubTab);
     _openedRealtime = Time.unscaledTime;
 
@@ -180,6 +182,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     _worldVehiclesSortArrowText = null;
     _commandListState.Reset(sortAscending: true);
     _commandArguments.Clear();
+    _expandedCommandDescriptions.Clear();
     State.Close();
     if (_panelRoot != null)
     {
@@ -758,6 +761,10 @@ public sealed class VehicleUIPanel : MonoBehaviour
   private void RenderLocalSnapshots(Transform parent)
   {
     var adminBadge = VehicleAdminGate.Evaluate(_adminProvider);
+    CreateWrappedText(parent,
+      "Admin-only snapshot commands: Spawn and Delete.",
+      16,
+      adminBadge.IsAdmin ? AdminGreenColor : AdminRedColor);
     var actionRow = CreateRow(parent);
     CreateButton(actionRow, "Save Current Vehicle", 220f, () =>
     {
@@ -887,7 +894,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
         if (File.Exists(entry.FilePath)) File.Delete(entry.FilePath);
         State.SetSavedStatus($"deleted {entry.VehicleName}");
         RebuildContent();
-      }, true);
+      }, adminBadge.IsInteractable);
     }
   }
 
@@ -1873,7 +1880,148 @@ public sealed class VehicleUIPanel : MonoBehaviour
   private void RenderCommands()
   {
     if (_contentRoot == null) return;
-    CreateText(_contentRoot, "Grouped Vehicle Commands", 18, Color.white);
+    CreateText(_contentRoot, "Vehicle Commands", 18, Color.white);
+    VehicleGuiListComponent.CreateListControls(
+      _contentRoot,
+      _commandListState,
+      "Sort: Name",
+      "Search command or argument...",
+      RebuildContent);
+
+    var commands = VehicleCommands.FilterAndSortCommandDefinitions(
+      _commandListState.SearchQuery,
+      _commandListState.SortAscending);
+    if (commands.Count == 0)
+    {
+      CreateWrappedText(_contentRoot, "No vehicle commands match the search.", 16, Color.gray);
+      return;
+    }
+
+    foreach (var command in commands)
+    {
+      var row = CreateRow(_contentRoot);
+      var text = CreateText(
+        row,
+        $"vehicle {command.CommandName}{(string.IsNullOrEmpty(command.ArgumentHint) ? "" : $" {command.ArgumentHint}")}",
+        16,
+        command.IsAdmin ? AdminRedColor : Color.white);
+      text.alignment = TextAnchor.MiddleRight;
+      var textLayout = text.gameObject.AddComponent<LayoutElement>();
+      textLayout.minWidth = 330f;
+      textLayout.preferredWidth = 520f;
+      textLayout.flexibleWidth = 1f;
+
+      var expanded = _expandedCommandDescriptions.Contains(command.CommandName);
+      const int collapsedDescriptionLength = 150;
+      var needsExpansion = command.CommandDescription.Length > collapsedDescriptionLength ||
+                           command.CommandDescription.Contains('\n');
+      var descriptionText = expanded || !needsExpansion
+        ? command.CommandDescription
+        : command.CommandDescription.Substring(0, collapsedDescriptionLength).TrimEnd() + "...";
+      var description = CreateWrappedText(row, descriptionText, 14, Color.gray);
+      description.alignment = TextAnchor.MiddleRight;
+      var descriptionLayout = description.gameObject.AddComponent<LayoutElement>();
+      descriptionLayout.minWidth = 420f;
+      descriptionLayout.preferredWidth = 520f;
+      descriptionLayout.flexibleWidth = 1f;
+
+      var rowLayout = row.GetComponent<LayoutElement>();
+      if (rowLayout == null)
+      {
+        rowLayout = row.gameObject.AddComponent<LayoutElement>();
+      }
+
+      if (expanded)
+      {
+        var newlineCount = command.CommandDescription.Count(character => character == '\n');
+        var estimatedLines = Mathf.CeilToInt(command.CommandDescription.Length / 45f) + newlineCount;
+        var expandedHeight = Mathf.Clamp(estimatedLines * 24f + 20f, 44f, 600f);
+        rowLayout.minHeight = expandedHeight;
+        rowLayout.preferredHeight = expandedHeight;
+        descriptionLayout.minHeight = expandedHeight - 10f;
+        descriptionLayout.preferredHeight = expandedHeight - 10f;
+      }
+      else
+      {
+        rowLayout.minHeight = 44f;
+        rowLayout.preferredHeight = 44f;
+        descriptionLayout.minHeight = 44f;
+        descriptionLayout.preferredHeight = 44f;
+      }
+
+      if (needsExpansion)
+      {
+        CreateButton(
+          row,
+          expanded ? "Show less" : "Show more",
+          90f,
+          () =>
+          {
+            if (expanded)
+            {
+              _expandedCommandDescriptions.Remove(command.CommandName);
+            }
+            else
+            {
+              _expandedCommandDescriptions.Add(command.CommandName);
+            }
+            RebuildContent();
+          },
+          true);
+      }
+
+      InputField? argsInput = null;
+      if (!string.IsNullOrEmpty(command.ArgumentHint))
+      {
+        _commandArguments.TryGetValue(command.CommandName, out var initialArgs);
+        argsInput = CreateInlineInput(
+          row,
+          command.ArgumentHint,
+          initialArgs ?? string.Empty,
+          value =>
+          {
+            _commandArguments[command.CommandName] = value;
+          });
+      }
+
+      var isPermitted = !command.IsAdmin || VehicleCommands.CanRunCheatCommand();
+      var runButton = CreateButton(
+        row,
+        "Run",
+        100f,
+        () =>
+        {
+          var argumentText = argsInput != null
+            ? argsInput.text
+            : _commandArguments.TryGetValue(command.CommandName, out var savedArgs)
+              ? savedArgs
+              : string.Empty;
+          var args = string.IsNullOrWhiteSpace(argumentText)
+            ? new[] { command.CommandName }
+            : new[] { command.CommandName }.Concat(
+                argumentText.Split(
+                  new[] { ' ', '\t', '\r', '\n' },
+                  StringSplitOptions.RemoveEmptyEntries)).ToArray();
+
+          var result = VehicleCommands.TryRunFromGui(args);
+          if (result.Success)
+          {
+            State.SetSavedStatus(result.Message);
+          }
+          else
+          {
+            State.SetErrorStatus(result.Message);
+          }
+          RefreshStatusBar();
+        },
+        isPermitted);
+
+      if (!isPermitted)
+      {
+        var runImage = runButton.GetComponent<Image>();
+        if (runImage != null) runImage.color = new Color(0.35f, 0.14f, 0.14f, 1f);
+      }
+    }
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]

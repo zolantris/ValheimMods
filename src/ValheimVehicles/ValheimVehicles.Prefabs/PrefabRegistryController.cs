@@ -23,6 +23,7 @@ using Registry;
 using UnityEngine;
 using UnityEngine.U2D;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.UI.State;
 using ValheimVehicles.Components;
 using ValheimVehicles.Constants;
 using ValheimVehicles.Prefabs.Registry;
@@ -623,7 +624,7 @@ namespace ValheimVehicles.Prefabs
         return;
 
       Logger.LogDebug($"ValheimRAFT: UpdatePrefabStatus called. AdminsCanOnlyBuildRaft={PrefabConfig.AdminsCanOnlyBuildRaft.Value}");
-      var isAdmin = SynchronizationManager.Instance.PlayerIsAdmin;
+      var isAdmin = VehicleAdminGate.Evaluate(SynchronizationManagerAdminProvider.Instance).IsAdmin;
       UpdatePrefabs(isAdmin);
     }
 

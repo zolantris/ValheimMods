@@ -55,6 +55,11 @@
     [Serializable]
     public class StoredVehicleData
     {
+      [JsonProperty("$schema")]
+      public string SchemaUrl = VehicleSnapshotSchema.GetSchemaUrl(
+        ValheimRAFT_API.GetPluginVersion(),
+        global::ValheimVehicles.SharedScripts.BuildInfo.IsRelease,
+        global::ValheimVehicles.SharedScripts.BuildInfo.ReleaseChannel);
       public int SchemaVersion = global::ValheimVehicles.Serialization.Snapshots.VehicleSnapshotSchema.CurrentVersion;
       public string ModVersion;
       public string VehicleName;

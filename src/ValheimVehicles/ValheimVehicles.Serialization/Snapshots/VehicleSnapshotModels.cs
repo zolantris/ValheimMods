@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 
 namespace ValheimVehicles.Serialization.Snapshots;
 
@@ -10,13 +11,32 @@ public static class VehicleSnapshotSchema
   /// whenever a breaking change is made to VehicleSnapshotDocument or VehicleSnapshotPiece.
   /// Enforced by VehicleSnapshotSchemaContractTests in CI.
   /// </summary>
-  public const int CurrentVersion = 2;
+  public const int CurrentVersion = 3;
 
   public const int MaxPieceCount = 10000;
   public const float MaxCoordinateMagnitude = 5000f;
   public const int MaxJsonByteLength = 10 * 1024 * 1024; // 10 MB
 
   public static bool IsSupportedVersion(int version) => version >= 1 && version <= CurrentVersion;
+
+  public const string MainSchemaUrl =
+    "https://raw.githubusercontent.com/zolantris/ValheimMods/main/vehicle-snapshots/vehicle-snapshot.schema.json";
+
+  public static string GetSchemaUrl(string modVersion, bool isRelease, string releaseChannel)
+  {
+    if (string.IsNullOrWhiteSpace(modVersion) || !isRelease)
+    {
+      return MainSchemaUrl;
+    }
+
+    var channel = string.IsNullOrWhiteSpace(releaseChannel)
+      ? "stable"
+      : releaseChannel.Trim();
+    var tagSuffix = channel.Equals("stable", StringComparison.OrdinalIgnoreCase)
+      ? string.Empty
+      : $"-{channel}";
+    return $"https://raw.githubusercontent.com/zolantris/ValheimMods/ValheimRAFT-v{modVersion}{tagSuffix}/vehicle-snapshots/vehicle-snapshot.schema.json";
+  }
 }
 
 public enum VehicleSnapshotOriginType
@@ -62,6 +82,8 @@ public sealed class VehicleSnapshotPiece
 [Serializable]
 public sealed class VehicleSnapshotDocument
 {
+  [JsonProperty("$schema")]
+  public string SchemaUrl { get; set; } = VehicleSnapshotSchema.MainSchemaUrl;
   public int SchemaVersion { get; set; } = VehicleSnapshotSchema.CurrentVersion;
   public string ModVersion { get; set; } = string.Empty;
   public string VehicleName { get; set; } = string.Empty;

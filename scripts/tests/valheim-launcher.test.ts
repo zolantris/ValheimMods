@@ -53,6 +53,7 @@ import {
   updateIni,
   verifyTopology,
   windowLayoutsPath,
+  writeDirectWorldConfig,
 } from "../launcher/valheim-launcher.ts";
 
 function baseOptions(
@@ -87,6 +88,7 @@ function baseOptions(
     serverName: "TestServer",
     serverPath: "C:\\server",
     serverSaveDir: "C:\\saves",
+    skipAutostart: false,
     timeoutSeconds: 90,
     world: "TestWorld",
     ...overrides,
@@ -111,6 +113,18 @@ describe("launcher argument validation", () => {
       true,
     );
   });
+
+  it("parses the skip-autostart switch", () => {
+    assert.equal(
+      parseLauncherArgs([
+        "launch",
+        "singleplayer",
+        "-SkipAutostart",
+      ]).skipAutostart,
+      true,
+    );
+  });
+
 
   it("parses multipeer topology options", () => {
     const options = parseLauncherArgs([
@@ -607,6 +621,51 @@ describe("launch plan", () => {
 });
 
 describe("profile config", () => {
+  it("writes singleplayer DirectWorld host config and supports skip", () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "direct-world-config-"));
+    try {
+      const profile = path.join(temp, "source");
+      writeDirectWorldConfig(
+        profile,
+        baseOptions({
+          mode: "singleplayer",
+          world: "DebugWorld",
+          originalCharacter: "Tester",
+        }),
+        "host",
+        { character: "Tester", fake: false, id: 0 },
+      );
+
+      const configPath = path.join(
+        profile,
+        "BepInEx",
+        "config",
+        "zolantris.DirectWorld.cfg",
+      );
+      let config = fs.readFileSync(configPath, "utf8");
+      assert.match(config, /DirectWorldEnabled = true/);
+      assert.match(config, /DirectWorldName = DebugWorld/);
+      assert.match(config, /DirectWorldRole = LanHost/);
+      assert.match(config, /DirectWorldPlayerName = Tester/);
+
+      writeDirectWorldConfig(
+        profile,
+        baseOptions({
+          mode: "singleplayer",
+          skipAutostart: true,
+          world: "DebugWorld",
+          originalCharacter: "Tester",
+        }),
+        "host",
+        { character: "Tester", fake: false, id: 0 },
+      );
+      config = fs.readFileSync(configPath, "utf8");
+      assert.match(config, /DirectWorldEnabled = false/);
+    } finally {
+      fs.rmSync(temp, { force: true, recursive: true });
+    }
+  });
+
   it("updates existing settings without duplicating them", () => {
     const input = [
       "[DirectWorld]",

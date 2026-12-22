@@ -21,6 +21,7 @@ using ValheimVehicles.Controllers;
 using ValheimVehicles.Interfaces;
 using ValheimVehicles.RPC;
 using ValheimVehicles.UI;
+using ValheimVehicles.UI.State;
 using Zolantris.Shared;
 using Zolantris.Shared.Debug;
 using Logger = Jotunn.Logger;
@@ -60,15 +61,16 @@ public class VehicleCommands : ConsoleCommand
     public const string fixAllVehiclePositions = "fixAllVehiclePositions";
     public const string fixNearbyVehiclePositions = "fixNearbyVehiclePositions";
     public const string deduplicatePortals = "deduplicatePortals";
+    public const string setFakeAdmin = "setFakeAdmin";
   }
 
   public readonly struct VehicleCommandInfo
   {
-    public string CommandName;
-    public string CommandDescription;
-    public bool IsAdmin;
-    public bool IsDebugOnly;
-    public string ArgumentHint;
+    public readonly string CommandName;
+    public readonly string CommandDescription;
+    public readonly bool IsAdmin;
+    public readonly bool IsDebugOnly;
+    public readonly string ArgumentHint;
 
     public VehicleCommandInfo(
       string commandName,
@@ -107,7 +109,14 @@ public class VehicleCommands : ConsoleCommand
     commands.Add(new VehicleCommandInfo(
       VehicleCommandArgs.recenter,
       "Manually re-centers the vehicle's ZDO origin to the geometric hull center. This prevents piece ZDOs from drifting into foreign zone sectors."));
+
 #endif
+
+    commands.Add(new VehicleCommandInfo(
+      VehicleCommandArgs.setFakeAdmin,
+      "Overrides only the local GUI admin display for testing. It does not grant real admin permissions or allow admin commands.",
+      argumentHint: "<true|false|reset>",
+      isDebugOnly: false));
 
     commands.AddRange(new[]
     {
@@ -273,11 +282,6 @@ public class VehicleCommands : ConsoleCommand
       return new VehicleCommandGuiResult(false, $"Unknown vehicle command '{args[0]}'.");
     }
 
-    if (commandInfo.IsDebugOnly)
-    {
-      return new VehicleCommandGuiResult(false, $"'{commandInfo.CommandName}' is unavailable in this build.");
-    }
-
     if (commandInfo.IsAdmin && !CanRunCheatCommand())
     {
       return new VehicleCommandGuiResult(false,
@@ -292,6 +296,31 @@ public class VehicleCommands : ConsoleCommand
   public override void Run(string[] args)
   {
     ParseFirstArg(args);
+  }
+
+  public static void SetFakeAdmin(string[] args)
+  {
+    if (args.Length != 1)
+    {
+      Logger.LogMessage("Usage: vehicle setFakeAdmin <true|false|reset>");
+      return;
+    }
+
+    if (string.Equals(args[0], "reset", StringComparison.OrdinalIgnoreCase))
+    {
+      LocalAdminPermission.SetFakeAdmin(null);
+      Logger.LogMessage("Fake admin override cleared.");
+      return;
+    }
+
+    if (!bool.TryParse(args[0], out var isAdmin))
+    {
+      Logger.LogMessage("Usage: vehicle setFakeAdmin <true|false|reset>");
+      return;
+    }
+
+    LocalAdminPermission.SetFakeAdmin(isAdmin);
+    Logger.LogMessage($"Fake admin GUI status set to {(isAdmin ? "admin" : "non-admin")}. Real permissions are unchanged.");
   }
 
   private void ParseFirstArg(string[] args)
@@ -368,6 +397,9 @@ public class VehicleCommands : ConsoleCommand
         break;
       case VehicleCommandArgs.help:
         Logger.LogMessage(OnHelp());
+        break;
+      case VehicleCommandArgs.setFakeAdmin:
+        SetFakeAdmin(nextArgs);
         break;
       case VehicleCommandArgs.clearBoundaryChunkData:
         ClearAllVehicleBoundaryChunks();
@@ -895,7 +927,7 @@ public class VehicleCommands : ConsoleCommand
 
   public Vector3 ClampFromPermissions(Vector3 position)
   {
-    if (!SynchronizationManager.Instance.PlayerIsAdmin)
+    if (!SynchronizationManagerAdminProvider.Instance.IsLocalPlayerAdmin())
     {
       Logger.LogMessage(
         "Clamping to 50 units in any direction for any point if not admin");
@@ -915,8 +947,7 @@ public class VehicleCommands : ConsoleCommand
       var hasLocalPlayer = Player.m_localPlayer != null;
       var hasZNet = ZNet.instance != null;
       var isServerOrHost = hasZNet && ZNet.instance.IsServer();
-      var isSyncedAdmin = SynchronizationManager.Instance != null &&
-                          SynchronizationManager.Instance.PlayerIsAdmin;
+      var isSyncedAdmin = SynchronizationManagerAdminProvider.Instance.IsLocalPlayerAdmin();
 
       if (!UI.State.VehicleAdminGate.CanRunPrivilegedCommand(
             allowNonAdmins,
@@ -946,8 +977,7 @@ public class VehicleCommands : ConsoleCommand
     var hasLocalPlayer = Player.m_localPlayer != null;
     var hasZNet = ZNet.instance != null;
     var isServerOrHost = hasZNet && ZNet.instance.IsServer();
-    var isSyncedAdmin = SynchronizationManager.Instance != null &&
-                        SynchronizationManager.Instance.PlayerIsAdmin;
+    var isSyncedAdmin = SynchronizationManagerAdminProvider.Instance.IsLocalPlayerAdmin();
 
     if (!UI.State.VehicleAdminGate.CanRunPrivilegedCommand(
           allowNonAdmins,
@@ -1626,7 +1656,7 @@ public class VehicleCommands : ConsoleCommand
     var pieceCount = closestVehicle.PiecesController.GetPieceCount();
     var maxPlayerPieces = RailConfig.RailSelfDestructMaxPiecesForPlayers?.Value
                           ?? SharedScripts.RailSystem.RailSelfDestructPolicy.DefaultMaxPlayerPieces;
-    var isAdmin = Jotunn.Managers.SynchronizationManager.Instance.PlayerIsAdmin ||
+    var isAdmin = SynchronizationManagerAdminProvider.Instance.IsLocalPlayerAdmin() ||
                   (ZNet.instance != null && ZNet.instance.IsServer());
 
     var check = SharedScripts.RailSystem.RailSelfDestructPolicy.Evaluate(
@@ -1756,7 +1786,7 @@ public class VehicleCommands : ConsoleCommand
   /// </summary>
   public static void RepairAllVehiclePositions(string[]? args)
   {
-    if (!SynchronizationManager.Instance.PlayerIsAdmin)
+    if (!SynchronizationManagerAdminProvider.Instance.IsLocalPlayerAdmin())
     {
       Logger.LogMessage(
         "User must be an admin to run this command.");

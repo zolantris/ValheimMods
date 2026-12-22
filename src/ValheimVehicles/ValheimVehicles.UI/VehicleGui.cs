@@ -22,6 +22,7 @@
   using ValheimVehicles.SharedScripts.Helpers;
   using ValheimVehicles.SharedScripts.UI;
   using ValheimVehicles.Structs;
+  using ValheimVehicles.UI.State;
   using Zolantris.Shared;
   using Logger = Jotunn.Logger;
 
@@ -744,7 +745,9 @@
     private static bool CanAddAdminCommand()
     {
       if (ZNet.instance == null) return false;
-      if (ZNet.instance.LocalPlayerIsAdminOrHost() || VehicleGuiMenuConfig.AllowDebugCommandsForNonAdmins.Value) return true;
+      if (VehicleAdminGate.Evaluate(SynchronizationManagerAdminProvider.Instance).IsAdmin ||
+          ZNet.instance.IsServer() ||
+          VehicleGuiMenuConfig.AllowDebugCommandsForNonAdmins.Value) return true;
       return false;
     }
 

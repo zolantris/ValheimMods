@@ -99,7 +99,7 @@ public class VehicleSnapshotTests
     // If you add/remove/rename a serialized property on VehicleSnapshotDocument or VehicleSnapshotPiece,
     // you MUST bump VehicleSnapshotSchema.CurrentVersion, register a migration in
     // VehicleSnapshotMigrationRunner.CreateDefaultMigrations(), and update this expected contract.
-    Assert.That(VehicleSnapshotSchema.CurrentVersion, Is.EqualTo(2));
+    Assert.That(VehicleSnapshotSchema.CurrentVersion, Is.EqualTo(3));
 
     var docProps = typeof(VehicleSnapshotDocument)
       .GetProperties(BindingFlags.Public | BindingFlags.Instance)
@@ -114,6 +114,7 @@ public class VehicleSnapshotTests
       "Origin:VehicleSnapshotOrigin",
       "Pieces:List`1",
       "RequiredMods:List`1",
+      "SchemaUrl:String",
       "SchemaVersion:Int32",
       "VehicleName:String"
     };
@@ -151,11 +152,25 @@ public class VehicleSnapshotTests
   }
 
   [Test]
+  public void SchemaReference_UsesMainForDevelopmentAndReleaseTagForPublishedBuilds()
+  {
+    Assert.That(
+      VehicleSnapshotSchema.GetSchemaUrl("6.0.4", false, "stable"),
+      Is.EqualTo(VehicleSnapshotSchema.MainSchemaUrl));
+    Assert.That(
+      VehicleSnapshotSchema.GetSchemaUrl("6.0.4", true, "stable"),
+      Is.EqualTo("https://raw.githubusercontent.com/zolantris/ValheimMods/ValheimRAFT-v6.0.4/vehicle-snapshots/vehicle-snapshot.schema.json"));
+    Assert.That(
+      VehicleSnapshotSchema.GetSchemaUrl("6.0.4", true, "beta"),
+      Is.EqualTo("https://raw.githubusercontent.com/zolantris/ValheimMods/ValheimRAFT-v6.0.4-beta/vehicle-snapshots/vehicle-snapshot.schema.json"));
+  }
+
+  [Test]
   public void ValidateJson_ValidV2Document_Passes()
   {
     var doc = new VehicleSnapshotDocument
     {
-      SchemaVersion = 2,
+      SchemaVersion = 3,
       ModVersion = "3.0.0",
       VehicleName = "Longship_Mk1",
       CreatedAtUtc = "2026-01-01T00:00:00Z",
@@ -180,7 +195,7 @@ public class VehicleSnapshotTests
 
     Assert.That(result.IsValid, Is.True);
     Assert.That(result.NeedsMigration, Is.False);
-    Assert.That(result.DetectedSchemaVersion, Is.EqualTo(2));
+    Assert.That(result.DetectedSchemaVersion, Is.EqualTo(3));
     Assert.That(result.Document, Is.Not.Null);
     Assert.That(result.Document!.Origin.PackName, Is.EqualTo("DefaultShips"));
     Assert.That(result.Document!.RequiredMods[0].MinVersion, Is.EqualTo("3.0.0"));
@@ -337,20 +352,22 @@ public class VehicleSnapshotTests
     Assert.That(emptyRunner.GetPendingMigrations(1), Is.Empty);
     Assert.That(emptyRunner.MigrateJson("{\"VehicleName\":\"Old\",\"Pieces\":[]}").Success, Is.False);
 
-    // Valid v1 -> v2 migration
+    // Valid v1 -> v3 migration
     var v1Json = "{\"ModVersion\":\"2.5.0\",\"VehicleName\":\"ClassicRaft\",\"Pieces\":[{\"PrefabName\":\"wood_floor\",\"PosX\":0,\"PosY\":0,\"PosZ\":0,\"RotW\":1}]}";
     var res = runner.MigrateJson(v1Json);
     Assert.That(res.Success, Is.True);
     Assert.That(res.FromVersion, Is.EqualTo(1));
-    Assert.That(res.ToVersion, Is.EqualTo(2));
-    Assert.That(res.AppliedMigrations.Count, Is.EqualTo(1));
-    Assert.That(res.MigratedJson, Does.Contain("\"SchemaVersion\": 2"));
+    Assert.That(res.ToVersion, Is.EqualTo(3));
+    Assert.That(res.AppliedMigrations.Count, Is.EqualTo(2));
+    Assert.That(res.MigratedJson, Does.Contain("\"SchemaVersion\": 3"));
 
     var legacyEmptyName = runner.MigrateJson(
       "{\"ModVersion\":\"6.0.0\",\"VehicleName\":\"\",\"Pieces\":[]}",
       "Zol_sails_ropes_persist_test");
     Assert.That(legacyEmptyName.Success, Is.True);
     Assert.That(legacyEmptyName.MigratedJson, Does.Contain("\"VehicleName\": \"Zol_sails_ropes_persist_test\""));
+    Assert.That(legacyEmptyName.MigratedJson, Does.Contain("\"SchemaVersion\": 3"));
+    Assert.That(legacyEmptyName.MigratedJson, Does.Contain("\"$schema\":"));
 
     // File migration with backup
     Assert.That(runner.MigrateFileWithBackup("nonexistent_file_12345.json").Success, Is.False);
@@ -367,7 +384,7 @@ public class VehicleSnapshotTests
       Assert.That(fileRes.BackupFilePath, Is.Not.Null);
       Assert.That(File.Exists(fileRes.BackupFilePath!), Is.True);
       Assert.That(File.ReadAllText(fileRes.BackupFilePath!), Is.EqualTo(v1Json));
-      Assert.That(File.ReadAllText(filePath), Does.Contain("\"SchemaVersion\": 2"));
+      Assert.That(File.ReadAllText(filePath), Does.Contain("\"SchemaVersion\": 3"));
 
       // Invalid file on disk fails cleanly
       var badPath = Path.Combine(tempDir, "bad.json");

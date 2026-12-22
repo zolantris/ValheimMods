@@ -26,7 +26,7 @@ public class VehicleGuiServicesTests
     Assert.That(ghUrl, Does.Contain("api.github.com/repos/zolantris/ValheimMods/contents/vehicle-snapshots?ref=main"));
 
     http.GetStringAsync(ghUrl).Returns(Task.FromResult(
-      "[{\"type\":\"dir\",\"name\":\"sub\"},{\"type\":\"file\",\"name\":\"readme.md\",\"download_url\":\"http://x/r.md\"},{\"type\":\"file\",\"name\":\"drakkar.json\",\"download_url\":\"http://x/drakkar.json\"},{\"type\":\"file\",\"name\":\"empty.json\",\"download_url\":\"\"}]"));
+      "[{\"type\":\"dir\",\"name\":\"sub\"},{\"type\":\"file\",\"name\":\"readme.md\",\"download_url\":\"http://x/r.md\"},{\"type\":\"file\",\"name\":\"vehicle-snapshot.schema.json\",\"download_url\":\"http://x/schema.json\"},{\"type\":\"file\",\"name\":\"drakkar.json\",\"download_url\":\"http://x/drakkar.json\"},{\"type\":\"file\",\"name\":\"empty.json\",\"download_url\":\"\"}]"));
 
     var ghList = await service.ListVehiclesAsync(defaultSrc);
     Assert.That(ghList.Count, Is.EqualTo(1));

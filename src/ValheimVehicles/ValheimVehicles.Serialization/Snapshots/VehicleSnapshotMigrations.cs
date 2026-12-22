@@ -52,6 +52,30 @@ public sealed class V1ToV2SnapshotMigration : IVehicleSnapshotMigration
   }
 }
 
+public sealed class V2ToV3SnapshotMigration : IVehicleSnapshotMigration
+{
+  public int FromVersion => 2;
+  public int ToVersion => 3;
+  public string Description => "Add the $schema reference for IDE validation.";
+
+  public JObject Migrate(JObject root)
+  {
+    if (root == null) throw new ArgumentNullException(nameof(root));
+
+    var migrated = (JObject)root.DeepClone();
+    migrated["SchemaVersion"] = 3;
+    if (string.IsNullOrWhiteSpace(migrated["$schema"]?.ToString()))
+    {
+      var modVersion = migrated["ModVersion"]?.ToString()?.Trim();
+      migrated["$schema"] = VehicleSnapshotSchema.GetSchemaUrl(
+        modVersion,
+        global::ValheimVehicles.SharedScripts.BuildInfo.IsRelease,
+        global::ValheimVehicles.SharedScripts.BuildInfo.ReleaseChannel);
+    }
+    return migrated;
+  }
+}
+
 public sealed class VehicleSnapshotMigrationResult
 {
   public bool Success { get; set; }
@@ -78,7 +102,8 @@ public sealed class VehicleSnapshotMigrationRunner
   {
     return new IVehicleSnapshotMigration[]
     {
-      new V1ToV2SnapshotMigration()
+      new V1ToV2SnapshotMigration(),
+      new V2ToV3SnapshotMigration()
     };
   }
 

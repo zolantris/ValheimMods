@@ -1,13 +1,47 @@
+using System;
+using System.Linq;
 using NSubstitute;
 using NUnit.Framework;
 using ValheimVehicles.Services;
 using ValheimVehicles.UI.State;
+using ValheimVehicles.ConsoleCommands;
 
 namespace ValheimVehicles.Tests;
 
 [TestFixture]
 public class VehicleGuiStateTests
 {
+  [Test]
+  public void VehicleCommandCatalog_ListsSortsAndRejectsUnknownGuiCommands()
+  {
+    var definitions = VehicleCommands.GetCommandDefinitions(includeDebugOnly: true);
+    Assert.That(definitions.Count, Is.GreaterThan(10));
+    Assert.That(definitions.Select(x => x.CommandName), Does.Contain("rotate"));
+    Assert.That(definitions.Select(x => x.CommandName), Does.Contain("fixNearbyVehiclePositions"));
+    Assert.That(definitions.First(x => x.CommandName == "rotate").ArgumentHint,
+      Is.EqualTo("<x y z>"));
+
+    var ascending = VehicleCommands.FilterAndSortCommandDefinitions("", true);
+    var descending = VehicleCommands.FilterAndSortCommandDefinitions("", false);
+    Assert.That(ascending.Count, Is.GreaterThan(0));
+    Assert.That(ascending.Select(x => x.CommandName),
+      Is.Ordered.Ascending);
+    Assert.That(descending.Select(x => x.CommandName),
+      Is.Ordered.Descending);
+
+    var search = VehicleCommands.FilterAndSortCommandDefinitions("radius", true);
+    Assert.That(search.Count, Is.EqualTo(1));
+    Assert.That(search[0].CommandName, Is.EqualTo("fixNearbyVehiclePositions"));
+
+    var unknown = VehicleCommands.TryRunFromGui(new[] { "not-a-real-command" });
+    Assert.That(unknown.Success, Is.False);
+    Assert.That(unknown.Message, Does.Contain("Unknown vehicle command"));
+
+    var missing = VehicleCommands.TryRunFromGui(Array.Empty<string>());
+    Assert.That(missing.Success, Is.False);
+    Assert.That(missing.Message, Does.Contain("required"));
+  }
+
   [Test]
   public void Open_WithModInfoSubTab_SelectsItAndKeepsItWhenOmitted()
   {
@@ -207,6 +241,30 @@ public class VehicleGuiStateTests
     Assert.That(nullBadge.IsInteractable, Is.False);
     Assert.That(nullBadge.BadgeText, Is.EqualTo("[Admin Only]"));
     Assert.That(SynchronizationManagerAdminProvider.Instance, Is.Not.Null);
+  }
+
+  [Test]
+  public void LocalAdminPermission_FakeOverride_OverridesGuiAndResetsWithoutChangingRealStatus()
+  {
+    try
+    {
+      Assert.That(LocalAdminPermission.IsAdmin(true), Is.True);
+
+      LocalAdminPermission.SetFakeAdmin(false);
+      Assert.That(LocalAdminPermission.IsAdmin(true), Is.False);
+      Assert.That(LocalAdminPermission.FakeAdminOverride, Is.False);
+
+      LocalAdminPermission.SetFakeAdmin(true);
+      Assert.That(LocalAdminPermission.IsAdmin(false), Is.True);
+
+      LocalAdminPermission.SetFakeAdmin(null);
+      Assert.That(LocalAdminPermission.IsAdmin(false), Is.False);
+      Assert.That(LocalAdminPermission.FakeAdminOverride, Is.Null);
+    }
+    finally
+    {
+      LocalAdminPermission.SetFakeAdmin(null);
+    }
   }
 
   [Test]

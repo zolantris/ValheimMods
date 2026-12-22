@@ -88,6 +88,7 @@ public sealed class RemoteVehiclePackService
         var downloadUrl = item["download_url"]?.ToString() ?? string.Empty;
         if (!string.Equals(type, "file", StringComparison.OrdinalIgnoreCase)) continue;
         if (!name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) continue;
+        if (string.Equals(name, "vehicle-snapshot.schema.json", StringComparison.OrdinalIgnoreCase)) continue;
         if (string.IsNullOrWhiteSpace(downloadUrl)) continue;
 
         results.Add(new RemoteVehicleDescriptor
@@ -162,6 +163,13 @@ public sealed class RemoteVehiclePackService
 
     result.Document = doc;
     var rawDocument = JObject.Parse(rawJson);
+    if (!rawDocument.TryGetValue("$schema", out _))
+    {
+      rawDocument["$schema"] = VehicleSnapshotSchema.GetSchemaUrl(
+        doc.ModVersion,
+        false,
+        "stable");
+    }
     rawDocument["SchemaVersion"] = VehicleSnapshotSchema.CurrentVersion;
     rawDocument["VehicleName"] = string.IsNullOrWhiteSpace(doc.VehicleName)
       ? descriptor.Name

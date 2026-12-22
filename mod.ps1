@@ -174,6 +174,7 @@ Commands:
                                 -World <name>, -ServerName <name>, -PeerCharacters <peer1,peer2,...>,
                                 -Peer1Character <name>, -Peer2Character <name>, -IncludeOriginal,
                                 -OriginalCharacter <name>, -AllowCreateWorld, -FollowLogs,
+                                -SkipAutostart,
                                 -Admins <peer1,...>, -PlatformId <steamId>,
                                 -ReadyTimeoutSeconds 60, -PeerLaunchDelaySeconds 5,
                                 -DryRun, -NoLaunch, -Recreate
@@ -295,6 +296,7 @@ Launch Options (optional — also builds/deploys DirectWorld and starts Valheim)
   -ServerName <name> / -Password <pw>
   -Config <path>                  Path to .valheim-launcher.json
   -FollowLogs / -NoLaunch / -Recreate / -IncludeOriginal / -AllowCreateWorld
+  -SkipAutostart               Skip DirectWorld automatic startup
 
 Examples:
   .\mod.ps1 build-deploy ValheimRAFT
@@ -413,7 +415,7 @@ switch ($cmd) {
         }
         $parsed = Parse-CliArgs -RawArgs $RemainingArgs -SwitchNames @(
             "Release", "Prod", "Production", "SkipCompile", "ShowBuildWarnings", "DryRun", "WhatIf", "Verbose", "Debug",
-            "NoLaunch", "Recreate"
+            "NoLaunch", "Recreate", "SkipAutostart"
         )
         $all = $parsed.Named
         $targets = Resolve-ModTargets -Named $all -Positional $parsed.Positional -ExampleCommand "build-deploy ValheimRAFT"
@@ -425,6 +427,7 @@ switch ($cmd) {
             "SaveSource", "ServerSaveDir", "Host", "Port", "World", "Character",
             "OriginalCharacter", "Characters", "PeerCharacters", "Password",
             "TimeoutSeconds", "ServerName", "Config", "IncludeOriginal", "AllowCreateWorld", "FollowLogs", "NoLaunch",
+            "SkipAutostart",
             "Admins", "PlatformId", "ReadyTimeoutSeconds",
             "PeerLaunchDelaySeconds",
             "Recreate", "DryRun"
