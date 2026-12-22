@@ -2068,11 +2068,10 @@
     public void KinematicSync()
     {
       if (IsInvalid()) return;
-      if (Manager != null &&
-          !VehicleServerOwnershipCore.ShouldAllowVehiclePieceZdoResync(Manager.IsRailVehicle))
-        return;
 
-      var rotation = GetRotationWithLean();
+      var rotation = Manager != null && Manager.IsRailVehicle
+        ? m_syncRigidbody.rotation
+        : GetRotationWithLean();
       m_localRigidbody.Move(
         m_syncRigidbody.position,
         rotation
