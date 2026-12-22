@@ -18,6 +18,9 @@ public class VehicleGuiStateTests
     Assert.That(definitions.Count, Is.GreaterThan(10));
     Assert.That(definitions.Select(x => x.CommandName), Does.Contain("rotate"));
     Assert.That(definitions.Select(x => x.CommandName), Does.Contain("fixNearbyVehiclePositions"));
+    Assert.That(definitions.Select(x => x.CommandName), Does.Contain("railJitter"));
+    Assert.That(definitions.First(x => x.CommandName == "railJitter").ArgumentHint,
+      Is.EqualTo("<start|stop>"));
     Assert.That(definitions.First(x => x.CommandName == "rotate").ArgumentHint,
       Is.EqualTo("<x y z>"));
 

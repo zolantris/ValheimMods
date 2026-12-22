@@ -9,6 +9,7 @@ using ValheimVehicles.RPC;
 using ValheimVehicles.Serialization;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts.RailSystem;
+using Zolantris.Shared;
 
 namespace ValheimVehicles.Integrations.RailSystem;
 
@@ -301,6 +302,23 @@ public class RailCarMovementDriver : MonoBehaviour
   private readonly List<Collider> _ignoredObstacleColliders = new(16);
   private readonly HashSet<Collider> _activeOverlapScratch = new();
   private Collider? _ignoredPlayerCollider;
+  private static readonly RailJitterRecorderCore JitterRecorder = new(1200);
+  private static RailJitterDetection _latestJitterDetection;
+
+  [ExcludeFromCodeCoverage(Justification = "Debug console logger wrapper around RailJitterRecorderCore.")]
+  public static void StartRailJitterRecording()
+  {
+    _latestJitterDetection = RailJitterDetection.None;
+    JitterRecorder.Start();
+    LoggerProvider.LogWarning("[RailJitterRecorder] Recording started.");
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Debug console logger wrapper around RailJitterRecorderCore.")]
+  public static void StopRailJitterRecording()
+  {
+    JitterRecorder.Stop();
+    LoggerProvider.LogWarning(JitterRecorder.BuildReport(_latestJitterDetection));
+  }
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private VehiclePiecesController? ResolvePiecesController()
@@ -526,6 +544,9 @@ public class RailCarMovementDriver : MonoBehaviour
           playerBody.position = newPlayerPos;
         }
       }
+#if DEBUG
+      RecordRailJitterSnapshot(targetPos, targetRot);
+#endif
       return;
     }
 
@@ -560,7 +581,69 @@ public class RailCarMovementDriver : MonoBehaviour
 
       transform.SetPositionAndRotation(safePos, safeRot);
     }
+
+#if DEBUG
+    RecordRailJitterSnapshot(targetPos, targetRot);
+#endif
   }
+
+#if DEBUG
+  [ExcludeFromCodeCoverage(Justification = "Unity Rigidbody, ZDO, and fixed-update debug instrumentation adapter.")]
+  private void RecordRailJitterSnapshot(Vector3 targetPos, Quaternion targetRot)
+  {
+    if (!JitterRecorder.IsRecording) return;
+
+    var movementPos = _body != null ? _body.position : transform.position;
+    var movementRot = _body != null ? _body.rotation : transform.rotation;
+    var piecesPos = transform.position;
+    var piecesRot = transform.rotation;
+    var piecesController = ResolvePiecesController();
+    if (piecesController != null)
+    {
+      if (piecesController.m_localRigidbody != null)
+      {
+        piecesPos = piecesController.m_localRigidbody.position;
+        piecesRot = piecesController.m_localRigidbody.rotation;
+      }
+    }
+
+    var zdoPos = targetPos;
+    var zdoRot = targetRot;
+    if (_nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null)
+      {
+        zdoPos = zdo.GetPosition();
+        zdoRot = zdo.GetRotation();
+      }
+    }
+
+    var detection = JitterRecorder.Record(new RailJitterSnapshot(
+      Time.frameCount,
+      Time.unscaledTime,
+      movementPos,
+      piecesPos,
+      targetPos,
+      zdoPos,
+      movementRot,
+      piecesRot,
+      targetRot));
+
+    if (detection.IsDetected)
+    {
+      _latestJitterDetection = detection;
+      LoggerProvider.LogWarning(
+        $"[RailJitter] {detection.Reason}; frame={Time.frameCount}; " +
+        $"movementReversal={detection.MovementReversalDistance:F3}; " +
+        $"piecesReversal={detection.PiecesReversalDistance:F3}; " +
+        $"rbDivergence={detection.RigidbodyDivergence:F3}; " +
+        $"movementTarget={detection.MovementTargetDivergence:F3}; " +
+        $"piecesTarget={detection.PiecesTargetDivergence:F3}; " +
+        $"movement={movementPos:F3}; pieces={piecesPos:F3}; target={targetPos:F3}; zdo={zdoPos:F3}");
+    }
+  }
+#endif
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private bool ShouldCarryPlayerDuringSnap(Player? localPlayer, Vector3 vehiclePos, Quaternion vehicleRot)

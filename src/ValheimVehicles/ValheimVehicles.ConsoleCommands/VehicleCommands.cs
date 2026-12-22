@@ -58,6 +58,7 @@ public class VehicleCommands : ConsoleCommand
     public const string resetVehicleOwner = "resetLocalOwnership";
     public const string clearBoundaryChunkData = "clearBoundaryChunkData";
     public const string recenter = "recenter";
+    public const string railJitter = "railJitter";
     public const string fixAllVehiclePositions = "fixAllVehiclePositions";
     public const string fixNearbyVehiclePositions = "fixNearbyVehiclePositions";
     public const string deduplicatePortals = "deduplicatePortals";
@@ -109,6 +110,13 @@ public class VehicleCommands : ConsoleCommand
     commands.Add(new VehicleCommandInfo(
       VehicleCommandArgs.recenter,
       "Manually re-centers the vehicle's ZDO origin to the geometric hull center. This prevents piece ZDOs from drifting into foreign zone sectors."));
+
+    commands.Add(new VehicleCommandInfo(
+      VehicleCommandArgs.railJitter,
+      "Starts or stops rail position recording. Arguments: start | stop",
+      true,
+      true,
+      "<start|stop>"));
 
 #endif
 
@@ -429,6 +437,19 @@ public class VehicleCommands : ConsoleCommand
         break;
       case VehicleCommandArgs.recenter:
         VehicleRecenter();
+        break;
+      case VehicleCommandArgs.railJitter:
+#if DEBUG
+        if (nextArgs.Length > 0 &&
+            nextArgs[0].Equals("stop", StringComparison.OrdinalIgnoreCase))
+        {
+          Integrations.RailSystem.RailCarMovementDriver.StopRailJitterRecording();
+        }
+        else
+        {
+          Integrations.RailSystem.RailCarMovementDriver.StartRailJitterRecording();
+        }
+#endif
         break;
       case VehicleCommandArgs.fixAllVehiclePositions:
         RepairAllVehiclePositions(nextArgs);

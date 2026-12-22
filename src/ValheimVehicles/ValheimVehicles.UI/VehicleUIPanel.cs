@@ -1925,17 +1925,40 @@ public sealed class VehicleUIPanel : MonoBehaviour
 
     foreach (var command in commands)
     {
-      var row = CreateRow(_commandRowsRoot);
+      var card = new GameObject(
+        $"VehicleCommand_{command.CommandName}",
+        typeof(RectTransform),
+        typeof(Image),
+        typeof(VerticalLayoutGroup),
+        typeof(LayoutElement));
+      card.transform.SetParent(_commandRowsRoot, false);
+      card.GetComponent<Image>().color = new Color(0.12f, 0.11f, 0.10f, 0.86f);
+      var cardLayout = card.GetComponent<VerticalLayoutGroup>();
+      cardLayout.padding = new RectOffset(10, 10, 8, 8);
+      cardLayout.spacing = 6f;
+      cardLayout.childAlignment = TextAnchor.UpperLeft;
+      cardLayout.childControlWidth = true;
+      cardLayout.childControlHeight = true;
+      cardLayout.childForceExpandWidth = true;
+      cardLayout.childForceExpandHeight = false;
+      var cardSize = card.GetComponent<LayoutElement>();
+      cardSize.flexibleWidth = 1f;
+
+      var header = CreateRow(card.transform);
       var text = CreateText(
-        row,
+        header,
         $"vehicle {command.CommandName}{(string.IsNullOrEmpty(command.ArgumentHint) ? "" : $" {command.ArgumentHint}")}",
         16,
         command.IsAdmin ? AdminRedColor : Color.white);
       text.alignment = TextAnchor.MiddleLeft;
+      text.horizontalOverflow = HorizontalWrapMode.Wrap;
+      text.verticalOverflow = VerticalWrapMode.Overflow;
       var textLayout = text.gameObject.AddComponent<LayoutElement>();
-      textLayout.minWidth = 390f;
-      textLayout.preferredWidth = 390f;
-      textLayout.flexibleWidth = 0f;
+      textLayout.minWidth = 220f;
+      textLayout.preferredWidth = 520f;
+      textLayout.minHeight = 44f;
+      textLayout.preferredHeight = 44f;
+      textLayout.flexibleWidth = 1f;
 
       var expanded = _expandedCommandDescriptions.Contains(command.CommandName);
       const int collapsedDescriptionLength = 150;
@@ -1946,41 +1969,35 @@ public sealed class VehicleUIPanel : MonoBehaviour
         command.CommandDescription,
         expanded,
         collapsedDescriptionLength);
-      var description = CreateWrappedText(row, descriptionText, 14, Color.gray);
+      var description = CreateWrappedText(card.transform, descriptionText, 14, Color.gray);
       description.alignment = TextAnchor.MiddleLeft;
       var descriptionLayout = description.gameObject.AddComponent<LayoutElement>();
-      descriptionLayout.minWidth = 320f;
-      descriptionLayout.preferredWidth = 450f;
+      descriptionLayout.minWidth = 0f;
+      descriptionLayout.preferredWidth = 0f;
       descriptionLayout.flexibleWidth = 1f;
-
-      var rowLayout = row.GetComponent<LayoutElement>();
-      if (rowLayout == null)
-      {
-        rowLayout = row.gameObject.AddComponent<LayoutElement>();
-      }
 
       if (expanded)
       {
         var newlineCount = command.CommandDescription.Count(character => character == '\n');
         var estimatedLines = Mathf.CeilToInt(command.CommandDescription.Length / 45f) + newlineCount;
         var expandedHeight = Mathf.Clamp(estimatedLines * 24f + 20f, 44f, 600f);
-        rowLayout.minHeight = expandedHeight;
-        rowLayout.preferredHeight = expandedHeight;
         descriptionLayout.minHeight = expandedHeight - 10f;
         descriptionLayout.preferredHeight = expandedHeight - 10f;
+        cardSize.minHeight = 44f + expandedHeight + 16f;
+        cardSize.preferredHeight = 44f + expandedHeight + 16f;
       }
       else
       {
-        rowLayout.minHeight = 44f;
-        rowLayout.preferredHeight = 44f;
         descriptionLayout.minHeight = 44f;
         descriptionLayout.preferredHeight = 44f;
+        cardSize.minHeight = 104f;
+        cardSize.preferredHeight = 104f;
       }
 
       if (needsExpansion)
       {
         CreateButton(
-          row,
+          header,
           expanded ? "Show less" : "Show more",
           90f,
           () =>
@@ -2003,7 +2020,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
       {
         _commandArguments.TryGetValue(command.CommandName, out var initialArgs);
         argsInput = CreateInlineInput(
-          row,
+          header,
           command.ArgumentHint,
           initialArgs ?? string.Empty,
           value =>
@@ -2021,7 +2038,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
 
       var isPermitted = !command.IsAdmin || VehicleCommands.CanRunCheatCommand();
       var runButton = CreateButton(
-        row,
+        header,
         "Run",
         100f,
         () =>

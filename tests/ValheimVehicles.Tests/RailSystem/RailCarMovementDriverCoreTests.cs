@@ -406,6 +406,71 @@ public class RailCarMovementDriverCoreTests
   }
 
   [Test]
+  public void RailJitterRecorder_DetectsReverseAndRigidBodyDivergence()
+  {
+    var recorder = new RailJitterRecorderCore(20);
+    recorder.Start();
+
+    var forward = new RailJitterSnapshot(
+      1, 0f, Vector3.zero, Vector3.zero,
+      Vector3.zero, Vector3.zero,
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    Assert.That(recorder.Record(forward).IsDetected, Is.False);
+
+    var continuedForward = new RailJitterSnapshot(
+      2, 0.02f, new Vector3(0f, 0f, 1f), new Vector3(0f, 0f, 1f),
+      new Vector3(0f, 0f, 1f), new Vector3(0f, 0f, 1f),
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    Assert.That(recorder.Record(continuedForward).IsDetected, Is.False);
+
+    var reverse = new RailJitterSnapshot(
+      3, 0.04f, new Vector3(0f, 0f, -1f), new Vector3(0f, 0f, -1f),
+      new Vector3(0f, 0f, -1f), new Vector3(0f, 0f, -1f),
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    var reversedDetection = recorder.Record(reverse);
+    Assert.That(reversedDetection.IsDetected, Is.True);
+    Assert.That(reversedDetection.Reason, Is.EqualTo("position reversed between fixed frames"));
+
+    var divergent = new RailJitterSnapshot(
+      4, 0.06f, new Vector3(2f, 0f, 0f), new Vector3(0f, 0f, 0f),
+      new Vector3(2f, 0f, 0f), new Vector3(2f, 0f, 0f),
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    var divergenceDetection = recorder.Record(divergent);
+    Assert.That(divergenceDetection.IsDetected, Is.True);
+    Assert.That(divergenceDetection.RigidbodyDivergence, Is.EqualTo(2f).Within(0.001f));
+
+    recorder.Stop();
+    var report = recorder.BuildReport();
+    Assert.That(report, Does.Contain("[RailJitterRecorder]"));
+    Assert.That(report, Does.Contain("movement=").And.Contain("pieces=").And.Contain("target=").And.Contain("zdo="));
+
+    Assert.That(recorder.Record(forward).IsDetected, Is.False);
+
+    recorder.Start();
+    var targetBaseline = new RailJitterSnapshot(
+      5, 0.07f, Vector3.zero, Vector3.zero,
+      Vector3.zero, Vector3.zero,
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    Assert.That(recorder.Record(targetBaseline).IsDetected, Is.False);
+    var targetDivergence = new RailJitterSnapshot(
+      6, 0.08f, new Vector3(0f, 0f, 0f), new Vector3(0f, 0f, 0f),
+      new Vector3(2f, 0f, 0f), new Vector3(0f, 0f, 0f),
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    Assert.That(recorder.Record(targetDivergence).IsDetected, Is.True);
+
+    var tinyRecorder = new RailJitterRecorderCore(60);
+    tinyRecorder.Start();
+    Assert.That(tinyRecorder.Record(forward).IsDetected, Is.False);
+    var zeroCurrent = new RailJitterSnapshot(
+      6, 0.1f, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero,
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    Assert.That(tinyRecorder.Record(zeroCurrent).IsDetected, Is.False);
+    Assert.That(tinyRecorder.BuildReport(new RailJitterDetection(
+      true, "test", 0.2f, 0.1f, 0.6f, 2f, 1f)),
+      Does.Contain("Latest=test"));
+  }
+
+  [Test]
   public void ShouldSnapResyncPose_ReturnsTrueOnlyWhenDriftExceedsThreshold()
   {
     var origin = Vector3.zero;
