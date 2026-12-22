@@ -1102,6 +1102,7 @@
 
     public void UpdateShipZdoPosition()
     {
+      if (IsRailVehicle) return;
       if (!(bool)m_nview || m_nview.GetZDO() == null || m_nview.m_ghost ||
           PiecesController == null ||
           !isActiveAndEnabled) return;

@@ -95,6 +95,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
   private readonly GuiListState _commandListState = new(sortAscending: true);
   private readonly Dictionary<string, string> _commandArguments = new(StringComparer.OrdinalIgnoreCase);
   private readonly HashSet<string> _expandedCommandDescriptions = new(StringComparer.OrdinalIgnoreCase);
+  private Transform? _commandRowsRoot;
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour constructor; panel state and math are covered by VehicleGuiState and PanelResizeMath.")]
   public VehicleUIPanel()
@@ -151,6 +152,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     _worldVehiclesListContainer = null;
     _worldVehiclesHeaderText = null;
     _worldVehiclesSortArrowText = null;
+    _commandRowsRoot = null;
     _commandListState.Reset(sortAscending: true);
     _commandArguments.Clear();
     _expandedCommandDescriptions.Clear();
@@ -180,6 +182,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     _worldVehiclesListContainer = null;
     _worldVehiclesHeaderText = null;
     _worldVehiclesSortArrowText = null;
+    _commandRowsRoot = null;
     _commandListState.Reset(sortAscending: true);
     _commandArguments.Clear();
     _expandedCommandDescriptions.Clear();
@@ -1886,43 +1889,68 @@ public sealed class VehicleUIPanel : MonoBehaviour
       _commandListState,
       "Sort: Name",
       "Search command or argument...",
-      RebuildContent);
+      RebuildCommandRows);
+
+    var rowsGo = new GameObject(
+      "VehicleCommandRows",
+      typeof(RectTransform),
+      typeof(VerticalLayoutGroup),
+      typeof(ContentSizeFitter));
+    rowsGo.transform.SetParent(_contentRoot, false);
+    var rowsLayout = rowsGo.GetComponent<VerticalLayoutGroup>();
+    rowsLayout.spacing = 0f;
+    rowsLayout.childControlWidth = true;
+    rowsLayout.childControlHeight = true;
+    rowsLayout.childForceExpandWidth = true;
+    rowsLayout.childForceExpandHeight = false;
+    rowsGo.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+    _commandRowsRoot = rowsGo.transform;
+    RebuildCommandRows();
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; command filtering and formatting are covered by VehicleGuiState tests.")]
+  private void RebuildCommandRows()
+  {
+    if (_commandRowsRoot == null) return;
+    ClearChildren(_commandRowsRoot);
 
     var commands = VehicleCommands.FilterAndSortCommandDefinitions(
       _commandListState.SearchQuery,
       _commandListState.SortAscending);
     if (commands.Count == 0)
     {
-      CreateWrappedText(_contentRoot, "No vehicle commands match the search.", 16, Color.gray);
+      CreateWrappedText(_commandRowsRoot, "No vehicle commands match the search.", 16, Color.gray);
       return;
     }
 
     foreach (var command in commands)
     {
-      var row = CreateRow(_contentRoot);
+      var row = CreateRow(_commandRowsRoot);
       var text = CreateText(
         row,
         $"vehicle {command.CommandName}{(string.IsNullOrEmpty(command.ArgumentHint) ? "" : $" {command.ArgumentHint}")}",
         16,
         command.IsAdmin ? AdminRedColor : Color.white);
-      text.alignment = TextAnchor.MiddleRight;
+      text.alignment = TextAnchor.MiddleLeft;
       var textLayout = text.gameObject.AddComponent<LayoutElement>();
-      textLayout.minWidth = 330f;
-      textLayout.preferredWidth = 520f;
-      textLayout.flexibleWidth = 1f;
+      textLayout.minWidth = 390f;
+      textLayout.preferredWidth = 390f;
+      textLayout.flexibleWidth = 0f;
 
       var expanded = _expandedCommandDescriptions.Contains(command.CommandName);
       const int collapsedDescriptionLength = 150;
-      var needsExpansion = command.CommandDescription.Length > collapsedDescriptionLength ||
-                           command.CommandDescription.Contains('\n');
-      var descriptionText = expanded || !needsExpansion
-        ? command.CommandDescription
-        : command.CommandDescription.Substring(0, collapsedDescriptionLength).TrimEnd() + "...";
+      var needsExpansion = VehicleCommands.GuiCommandDescriptionNeedsExpansion(
+        command.CommandDescription,
+        collapsedDescriptionLength);
+      var descriptionText = VehicleCommands.FormatGuiCommandDescription(
+        command.CommandDescription,
+        expanded,
+        collapsedDescriptionLength);
       var description = CreateWrappedText(row, descriptionText, 14, Color.gray);
-      description.alignment = TextAnchor.MiddleRight;
+      description.alignment = TextAnchor.MiddleLeft;
       var descriptionLayout = description.gameObject.AddComponent<LayoutElement>();
-      descriptionLayout.minWidth = 420f;
-      descriptionLayout.preferredWidth = 520f;
+      descriptionLayout.minWidth = 320f;
+      descriptionLayout.preferredWidth = 450f;
       descriptionLayout.flexibleWidth = 1f;
 
       var rowLayout = row.GetComponent<LayoutElement>();
@@ -1965,7 +1993,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
             {
               _expandedCommandDescriptions.Add(command.CommandName);
             }
-            RebuildContent();
+            RebuildCommandRows();
           },
           true);
       }
@@ -1982,6 +2010,13 @@ public sealed class VehicleUIPanel : MonoBehaviour
           {
             _commandArguments[command.CommandName] = value;
           });
+        var argsLayout = argsInput.GetComponent<LayoutElement>();
+        if (argsLayout != null)
+        {
+          argsLayout.minWidth = 180f;
+          argsLayout.preferredWidth = 180f;
+          argsLayout.flexibleWidth = 0f;
+        }
       }
 
       var isPermitted = !command.IsAdmin || VehicleCommands.CanRunCheatCommand();

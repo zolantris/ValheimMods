@@ -43,6 +43,28 @@ public class VehicleGuiStateTests
   }
 
   [Test]
+  public void VehicleCommandDescription_FormatsCollapsedAndExpandedText()
+  {
+    Assert.That(
+      VehicleCommands.GuiCommandDescriptionNeedsExpansion("short", 150),
+      Is.False);
+    Assert.That(
+      VehicleCommands.GuiCommandDescriptionNeedsExpansion("line one\nline two", 150),
+      Is.True);
+
+    var longDescription = new string('x', 151);
+    Assert.That(
+      VehicleCommands.GuiCommandDescriptionNeedsExpansion(longDescription, 150),
+      Is.True);
+    Assert.That(
+      VehicleCommands.FormatGuiCommandDescription(longDescription, false, 150),
+      Is.EqualTo(new string('x', 150) + "..."));
+    Assert.That(
+      VehicleCommands.FormatGuiCommandDescription(longDescription, true, 150),
+      Is.EqualTo(longDescription));
+  }
+
+  [Test]
   public void Open_WithModInfoSubTab_SelectsItAndKeepsItWhenOmitted()
   {
     var state = new VehicleGuiState();

@@ -83,6 +83,16 @@ public static class VehicleServerOwnershipCore
   }
 
   /// <summary>
+  /// Rail vehicles use RailNetworkController as their sole ZDO pose authority.
+  /// Generic vehicle piece resyncs must not rewrite the rail root or piece ZDO
+  /// positions from a local visual/physics transform.
+  /// </summary>
+  public static bool ShouldAllowVehiclePieceZdoResync(bool isRailVehicle)
+  {
+    return !isRailVehicle;
+  }
+
+  /// <summary>
   /// Returns true when a dedicated server that currently owns a vehicle ZDO
   /// should attempt to hand ownership off to a nearby client peer.
   /// Rail vehicles must remain exclusively server/host-owned with no exceptions.

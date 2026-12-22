@@ -289,6 +289,8 @@ public class VehicleServerOwnershipCoreTests
   {
     Assert.That(VehicleServerOwnershipCore.ShouldAllowZSyncTransformSync(isRailVehicle: true), Is.False);
     Assert.That(VehicleServerOwnershipCore.ShouldAllowZSyncTransformSync(isRailVehicle: false), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowVehiclePieceZdoResync(isRailVehicle: true), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowVehiclePieceZdoResync(isRailVehicle: false), Is.True);
 
     Assert.That(
       VehicleServerOwnershipCore.ShouldHandOffDedicatedOwnershipForVehicle(

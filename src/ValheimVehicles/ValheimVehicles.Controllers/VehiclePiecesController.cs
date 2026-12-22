@@ -2253,6 +2253,9 @@
     /// </summary>
     public void ForceUpdateAllPiecePositions(Vector3 vehiclePosition)
     {
+      if (Manager != null &&
+          !VehicleServerOwnershipCore.ShouldAllowVehiclePieceZdoResync(Manager.IsRailVehicle))
+        return;
       if (!Manager.IsInitialized) return;
       if (Manager.isCreative) return;
       if (m_zdo == null || !isActiveAndEnabled) return;
@@ -2780,6 +2783,10 @@
      */
     private void Client_UpdateAllPieces()
     {
+      if (Manager != null &&
+          !VehicleServerOwnershipCore.ShouldAllowVehiclePieceZdoResync(Manager.IsRailVehicle))
+        return;
+
       var zdoPosition = m_zdo!.GetPosition();
       var zdoSector = ZoneSystem.GetZone(zdoPosition);
 
@@ -2812,6 +2819,7 @@
     /// <param name="vehiclePosition"></param>
     private void UpdatePieceZdoPosition(ZDO zdo, Vector3 vehiclePosition, bool isBed = false)
     {
+      if (Manager != null && Manager.IsRailVehicle) return;
       if (zdo == null) return;
       if (!zdo.IsValid()) return;
       // Skip non-persistent and detached objects

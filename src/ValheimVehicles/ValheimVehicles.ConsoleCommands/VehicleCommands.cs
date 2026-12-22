@@ -256,6 +256,29 @@ public class VehicleCommands : ConsoleCommand
     return filtered;
   }
 
+  public static string FormatGuiCommandDescription(
+    string description,
+    bool expanded,
+    int collapsedLength = 150)
+  {
+    if (string.IsNullOrEmpty(description) || expanded ||
+        (description.Length <= collapsedLength && !description.Contains('\n')))
+    {
+      return description ?? string.Empty;
+    }
+
+    var limit = Math.Min(collapsedLength, description.Length);
+    return description.Substring(0, limit).TrimEnd() + "...";
+  }
+
+  public static bool GuiCommandDescriptionNeedsExpansion(
+    string description,
+    int collapsedLength = 150)
+  {
+    return !string.IsNullOrEmpty(description) &&
+           (description.Length > collapsedLength || description.Contains('\n'));
+  }
+
   public readonly struct VehicleCommandGuiResult
   {
     public bool Success { get; }
