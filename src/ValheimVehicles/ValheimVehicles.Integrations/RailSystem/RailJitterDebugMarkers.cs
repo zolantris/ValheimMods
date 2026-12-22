@@ -105,6 +105,8 @@ public sealed class RailJitterDebugMarkers : MonoBehaviour
   private bool _hasPreviousTarget;
   private Vector3 _previousTarget;
   private Vector3 _previousTargetStep;
+  private Vector3 _previousMovement;
+  private Vector3 _previousPieces;
   private float _previousTargetTime;
   private long _previousTargetTicks;
   private float _nextTargetHeartbeatTime;
@@ -206,6 +208,12 @@ public sealed class RailJitterDebugMarkers : MonoBehaviour
     if (markers._hasPreviousTarget)
     {
       var currentStep = targetPosition - markers._previousTarget;
+      var movementPosition = controller.m_syncRigidbody.position;
+      var piecesPosition = controller.m_localRigidbody.position;
+      var movementStep = movementPosition - markers._previousMovement;
+      var piecesStep = piecesPosition - markers._previousPieces;
+      var movementLag = Vector3.Distance(movementPosition, targetPosition);
+      var piecesLag = Vector3.Distance(piecesPosition, targetPosition);
       var tickElapsedSeconds =
         (float)((currentTicks - markers._previousTargetTicks) / (double)TimeSpan.TicksPerSecond);
       var unexpectedDistance = RailJitterDebugMarkerLayout.ComputeUnexpectedTargetDistance(
@@ -235,6 +243,9 @@ public sealed class RailJitterDebugMarkers : MonoBehaviour
           $"status={car?.Status}; line={car?.ActiveLineId}; direction={car?.Direction}; " +
           $"speed={car?.Speed:F3}; progress={progressDistance:F3}; departureTicks={car?.DepartureTicks}; " +
           $"currentTicks={currentTicks}; networkVersion={networkVersion}; " +
+          $"movementDelta={movementStep.magnitude:F4}m; piecesDelta={piecesStep.magnitude:F4}m; " +
+          $"movementLag={movementLag:F4}m; piecesLag={piecesLag:F4}m; rbDivergence={Vector3.Distance(movementPosition, piecesPosition):F4}m; " +
+          $"movement={movementPosition:F4}; pieces={piecesPosition:F4}; " +
           $"previous={markers._previousTarget:F4}; current={targetPosition:F4}");
       }
 
@@ -243,6 +254,8 @@ public sealed class RailJitterDebugMarkers : MonoBehaviour
 
     markers._hasPreviousTarget = true;
     markers._previousTarget = targetPosition;
+    markers._previousMovement = controller.m_syncRigidbody.position;
+    markers._previousPieces = controller.m_localRigidbody.position;
     markers._previousTargetTime = now;
     markers._previousTargetTicks = currentTicks;
     if (markers._nextTargetHeartbeatTime <= 0f)
