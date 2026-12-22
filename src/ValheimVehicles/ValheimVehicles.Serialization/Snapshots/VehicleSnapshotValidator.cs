@@ -99,7 +99,8 @@ public static class VehicleSnapshotValidator
     }
 
     result.Document = doc;
-    ValidateDocumentFields(doc, result);
+    ValidateDocumentFields(doc, result, allowMissingVehicleName: detectedVersion < VehicleSnapshotSchema.CurrentVersion);
+    ValidateLegacyPieceFields(root, result);
     return result;
   }
 
@@ -124,15 +125,21 @@ public static class VehicleSnapshotValidator
       result.Warnings.Add($"Snapshot uses legacy SchemaVersion {doc.SchemaVersion}.");
     }
 
-    ValidateDocumentFields(doc, result);
+    ValidateDocumentFields(doc, result, allowMissingVehicleName: doc.SchemaVersion < VehicleSnapshotSchema.CurrentVersion);
     return result;
   }
 
-  private static void ValidateDocumentFields(VehicleSnapshotDocument doc, VehicleSnapshotValidationResult result)
+  private static void ValidateDocumentFields(
+    VehicleSnapshotDocument doc,
+    VehicleSnapshotValidationResult result,
+    bool allowMissingVehicleName)
   {
     if (string.IsNullOrWhiteSpace(doc.VehicleName))
     {
-      result.Errors.Add("VehicleName is required.");
+      if (!allowMissingVehicleName)
+      {
+        result.Errors.Add("VehicleName is required.");
+      }
     }
     else if (doc.VehicleName.Contains("..") || doc.VehicleName.Contains('/') || doc.VehicleName.Contains('\\'))
     {
@@ -174,6 +181,64 @@ public static class VehicleSnapshotValidator
       {
         result.Errors.Add($"Piece '{piece.PrefabName}' at index {i} has non-finite rotation.");
       }
+    }
+  }
+
+  private static void ValidateLegacyPieceFields(JObject root, VehicleSnapshotValidationResult result)
+  {
+    if (root["Pieces"] is not JArray pieces)
+    {
+      return;
+    }
+
+    for (var i = 0; i < pieces.Count; i++)
+    {
+      if (pieces[i] is not JObject piece)
+      {
+        continue;
+      }
+
+      if (piece["Position"] is JObject position)
+      {
+        foreach (var coordinate in new[] { "x", "y", "z" })
+        {
+          if (!TryGetFiniteFloat(position, coordinate, out var value) || !IsValidCoordinate(value))
+          {
+            result.Errors.Add($"Legacy piece at index {i} has invalid or out-of-bounds {coordinate} position.");
+          }
+        }
+      }
+
+      if (piece["Rotation"] is JObject rotation)
+      {
+        foreach (var component in new[] { "x", "y", "z", "w" })
+        {
+          if (!TryGetFiniteFloat(rotation, component, out var value) || !IsFinite(value))
+          {
+            result.Errors.Add($"Legacy piece at index {i} has invalid {component} rotation.");
+          }
+        }
+      }
+    }
+  }
+
+  private static bool TryGetFiniteFloat(JObject obj, string propertyName, out float value)
+  {
+    value = 0f;
+    if (!obj.TryGetValue(propertyName, StringComparison.OrdinalIgnoreCase, out var token) ||
+        token.Type == JTokenType.Null)
+    {
+      return false;
+    }
+
+    try
+    {
+      value = token.Value<float>();
+      return IsFinite(value);
+    }
+    catch
+    {
+      return false;
     }
   }
 

@@ -92,6 +92,8 @@ public sealed class VehicleUIPanel : MonoBehaviour
   private Transform? _worldVehiclesListContainer;
   private Text? _worldVehiclesHeaderText;
   private Text? _worldVehiclesSortArrowText;
+  private readonly GuiListState _commandListState = new(sortAscending: true);
+  private readonly Dictionary<string, string> _commandArguments = new(StringComparer.OrdinalIgnoreCase);
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour constructor; panel state and math are covered by VehicleGuiState and PanelResizeMath.")]
   public VehicleUIPanel()
@@ -148,6 +150,8 @@ public sealed class VehicleUIPanel : MonoBehaviour
     _worldVehiclesListContainer = null;
     _worldVehiclesHeaderText = null;
     _worldVehiclesSortArrowText = null;
+    _commandListState.Reset(sortAscending: true);
+    _commandArguments.Clear();
     State.Open(targetTab, vehicleNetId, modInfoSubTab);
     _openedRealtime = Time.unscaledTime;
 
@@ -174,6 +178,8 @@ public sealed class VehicleUIPanel : MonoBehaviour
     _worldVehiclesListContainer = null;
     _worldVehiclesHeaderText = null;
     _worldVehiclesSortArrowText = null;
+    _commandListState.Reset(sortAscending: true);
+    _commandArguments.Clear();
     State.Close();
     if (_panelRoot != null)
     {
@@ -956,7 +962,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     var packNameIn = CreateInlineInput(ghRow, "Pack Name", "My Branch Pack", null);
     var ownerRepoIn = CreateInlineInput(ghRow, "owner/repo", "zolantris/ValheimMods", null);
     var branchIn = CreateInlineInput(ghRow, "branch", "main", null);
-    var pathIn = CreateInlineInput(ghRow, "folder", "vehicles", null);
+    var pathIn = CreateInlineInput(ghRow, "folder", "vehicle-snapshots", null);
     CreateButton(ghRow, "Add GitHub", 140f, () =>
     {
       if (!_remoteSources.AddGitHubSource(packNameIn.text, ownerRepoIn.text, branchIn.text, pathIn.text, out var err))

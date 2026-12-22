@@ -146,6 +146,12 @@ public sealed class VehicleSnapshotMigrationRunner
       result.AppliedMigrations.Add($"v{migration.FromVersion}->v{migration.ToVersion}: {migration.Description}");
     }
 
+    if (string.IsNullOrWhiteSpace(current["VehicleName"]?.ToString()) &&
+        !string.IsNullOrWhiteSpace(fallbackVehicleName))
+    {
+      current["VehicleName"] = fallbackVehicleName.Trim();
+    }
+
     var migratedJson = current.ToString(Formatting.Indented);
     var validation = VehicleSnapshotValidator.ValidateJson(migratedJson, fallbackVehicleName);
     if (!validation.IsValid)

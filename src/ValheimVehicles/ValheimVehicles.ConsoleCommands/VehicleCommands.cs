@@ -62,115 +62,127 @@ public class VehicleCommands : ConsoleCommand
     public const string deduplicatePortals = "deduplicatePortals";
   }
 
-  private struct CommandInfo
+  public readonly struct VehicleCommandInfo
   {
     public string CommandName;
     public string CommandDescription;
     public bool IsAdmin;
     public bool IsDebugOnly;
+    public string ArgumentHint;
 
-    public CommandInfo(string commandName, string commandDescription, bool isAdmin = false, bool isDebugOnly = false)
+    public VehicleCommandInfo(
+      string commandName,
+      string commandDescription,
+      bool isAdmin = false,
+      bool isDebugOnly = false,
+      string argumentHint = "")
     {
       CommandName = commandName;
       CommandDescription = commandDescription;
       IsAdmin = isAdmin;
       IsDebugOnly = isDebugOnly;
+      ArgumentHint = argumentHint;
     }
   }
 
-  private static readonly List<CommandInfo> VehicleCommandDefinitions = BuildVehicleCommandDefinitions();
+  private static readonly List<VehicleCommandInfo> VehicleCommandDefinitions = BuildVehicleCommandDefinitions();
 
-  private static List<CommandInfo> BuildVehicleCommandDefinitions()
+  private static List<VehicleCommandInfo> BuildVehicleCommandDefinitions()
   {
-    var commands = new List<CommandInfo>();
+    var commands = new List<VehicleCommandInfo>();
 
 #if DEBUG
     // Debug-only commands appear first and are omitted from production builds.
-    commands.Add(new CommandInfo(
+    commands.Add(new VehicleCommandInfo(
       VehicleCommandArgs.debugShort,
       "Shortcut for debug command",
       true,
       true));
 
-    commands.Add(new CommandInfo(
+    commands.Add(new VehicleCommandInfo(
       VehicleCommandArgs.config,
       "Will show a config menu related to the current vehicle you are on. You can customize values specifically for your current vehicle. This menu must be reopened via command or via the power lever whenever the user changes vehicles.",
       isDebugOnly: true));
 
-    commands.Add(new CommandInfo(
+    commands.Add(new VehicleCommandInfo(
       VehicleCommandArgs.recenter,
       "Manually re-centers the vehicle's ZDO origin to the geometric hull center. This prevents piece ZDOs from drifting into foreign zone sectors."));
 #endif
 
     commands.AddRange(new[]
     {
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.debug,
         "Will show a menu with options like rotating or debugging vehicle colliders",
         true),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.destroy,
         "Will DELETE the current raft and BREAK all pieces. This is a destructive command. You have been warned!",
         true),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.recover,
         "Will recover any vehicles within range of 1000"),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.rotate,
         "Defaults to zeroing x and z tilt. Can also provide 3 args: x y z",
-        true),
+        true,
+        argumentHint: "<x y z>"),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.move,
         "Must provide 3 args: x y z, the movement is relative to those points",
-        true),
+        true,
+        argumentHint: "<x y z>"),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.moveUp,
         "Moves the vehicle within 50 units upwards by the value provided. Capped at 30 units to be safe. And Capped at 10 units lowest world position.",
-        true),
+        true,
+        argumentHint: "<offset>"),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.toggleOceanSway,
         "Stops the vehicle from swaying in the water. It will stay at 0 degrees (x and z) tilt and only allow rotating on y axis"),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.reportInfo,
         "Outputs information related to the vehicle the player is on or near. This is meant for error reports"),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.colliderEditMode,
         "Lets the player toggle collider edit mode for all vehicles allowing editing water displacement masks and other hidden items"),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.creative,
         "Toggles creative mode for vehicle building. This will lock the player so the vehicle does not kill them while it moves into creative mode. This is not meant to be used while on a moving vehicle or in combat. Use with caution."),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.resetVehicleOwner,
         "Resets the vehicle ownership to the local player"),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.clearBoundaryChunkData,
         "Clears the boundary chunk data for the nearest vehicle. This will force a rebuild of the convex hull boundary constraint. Boundary chunk data is use to limit the extent the vehicle can grow to."),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.fixAllVehiclePositions,
         "Fixes the position of vehicle and all prefabs that are part of the vehicle. Applies to the entire world. Use `fixNearbyVehiclePositions` if you are not an admin or want to fix a vehicle in your area.\nOptional args: <minHeight> <maxHeight>. When provided, the vehicle Y position is clamped to [minHeight, maxHeight] before syncing pieces. Useful if vehicles have fallen through the ground or launched into the sky.\nExample: vehicle fixAllVehiclePositions -100 500\nWarning this will potentially kill players if they are mid-flight or on a vehicle that this command runs on.",
-        true),
+        true,
+        argumentHint: "[minHeight] [maxHeight]"),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.fixNearbyVehiclePositions,
-        "Fixes the position of vehicle and all prefabs that are part of the vehicle. Applies only to vehicles in a radius around the player.\nOptional args: radiusX radiusZ minHeight maxHeight. Defaults to 250 250 for the radius. Example: vehicle fixNearbyVehiclePositions 250 250 -100 500"),
+        "Fixes the position of vehicle and all prefabs that are part of the vehicle. Applies only to vehicles in a radius around the player.\nOptional args: radiusX radiusZ minHeight maxHeight. Defaults to 250 250 for the radius. Example: vehicle fixNearbyVehiclePositions 250 250 -100 500",
+        argumentHint: "[radiusX] [radiusZ] [minHeight] [maxHeight]"),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.deduplicatePortals,
         "Deduplicates overlapping portal ZDOs on vehicles and cleans stale/duplicate entries in ZDOMan.m_portalObjects."),
 
-      new CommandInfo(
+      new VehicleCommandInfo(
         VehicleCommandArgs.help,
         "Shows this help message")
     });
@@ -191,6 +203,90 @@ public class VehicleCommands : ConsoleCommand
     }
 
     return helpText;
+  }
+
+  public static IReadOnlyList<VehicleCommandInfo> GetCommandDefinitions(bool includeDebugOnly = false)
+  {
+    return includeDebugOnly
+      ? VehicleCommandDefinitions
+      : VehicleCommandDefinitions.Where(x => !x.IsDebugOnly).ToList();
+  }
+
+  public static IReadOnlyList<VehicleCommandInfo> FilterAndSortCommandDefinitions(
+    string? searchQuery,
+    bool ascending = true)
+  {
+    var query = searchQuery?.Trim() ?? string.Empty;
+    var filtered = new List<VehicleCommandInfo>();
+#if DEBUG
+    var commands = GetCommandDefinitions(includeDebugOnly: true);
+#else
+    var commands = GetCommandDefinitions(includeDebugOnly: false);
+#endif
+    foreach (var command in commands)
+    {
+      if (!string.IsNullOrEmpty(query) &&
+          command.CommandName.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0 &&
+          command.CommandDescription.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0 &&
+          command.ArgumentHint.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0)
+      {
+        continue;
+      }
+
+      filtered.Add(command);
+    }
+
+    filtered.Sort((left, right) =>
+    {
+      var comparison = string.Compare(
+        left.CommandName,
+        right.CommandName,
+        StringComparison.OrdinalIgnoreCase);
+      return ascending ? comparison : -comparison;
+    });
+    return filtered;
+  }
+
+  public readonly struct VehicleCommandGuiResult
+  {
+    public bool Success { get; }
+    public string Message { get; }
+
+    public VehicleCommandGuiResult(bool success, string message)
+    {
+      Success = success;
+      Message = message;
+    }
+  }
+
+  public static VehicleCommandGuiResult TryRunFromGui(string[] args)
+  {
+    if (args == null || args.Length == 0)
+    {
+      return new VehicleCommandGuiResult(false, "A vehicle command is required.");
+    }
+
+    var commandInfo = VehicleCommandDefinitions.FirstOrDefault(
+      x => x.CommandName.Equals(args[0], StringComparison.OrdinalIgnoreCase));
+    if (string.IsNullOrEmpty(commandInfo.CommandName))
+    {
+      return new VehicleCommandGuiResult(false, $"Unknown vehicle command '{args[0]}'.");
+    }
+
+    if (commandInfo.IsDebugOnly)
+    {
+      return new VehicleCommandGuiResult(false, $"'{commandInfo.CommandName}' is unavailable in this build.");
+    }
+
+    if (commandInfo.IsAdmin && !CanRunCheatCommand())
+    {
+      return new VehicleCommandGuiResult(false,
+        "Player is not permitted to run this admin-only command.");
+    }
+
+    var command = new VehicleCommands();
+    command.Run(args);
+    return new VehicleCommandGuiResult(true, $"Ran vehicle {commandInfo.CommandName}");
   }
 
   public override void Run(string[] args)

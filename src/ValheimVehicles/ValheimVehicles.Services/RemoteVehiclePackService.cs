@@ -20,7 +20,7 @@ public sealed class RemoteVehiclePackSource
   public string Owner { get; set; } = string.Empty;
   public string Repo { get; set; } = string.Empty;
   public string Branch { get; set; } = "main";
-  public string Path { get; set; } = "vehicles";
+  public string Path { get; set; } = "vehicle-snapshots";
   public string ManifestUrl { get; set; } = string.Empty;
 }
 
@@ -59,7 +59,7 @@ public sealed class RemoteVehiclePackService
       Owner = "zolantris",
       Repo = "ValheimMods",
       Branch = "main",
-      Path = "vehicles"
+      Path = "vehicle-snapshots"
     };
   }
 
@@ -145,7 +145,7 @@ public sealed class RemoteVehiclePackService
     }
 
     var rawJson = await _http.GetStringAsync(descriptor.DownloadUrl).ConfigureAwait(false);
-    var validation = VehicleSnapshotValidator.ValidateJson(rawJson);
+    var validation = VehicleSnapshotValidator.ValidateJson(rawJson, descriptor.Name);
     if (!validation.IsValid || validation.Document == null)
     {
       result.ErrorMessage = $"Remote snapshot failed validation: {string.Join("; ", validation.Errors)}";
@@ -161,7 +161,17 @@ public sealed class RemoteVehiclePackService
     };
 
     result.Document = doc;
-    result.SerializedJson = JsonConvert.SerializeObject(doc, Formatting.Indented);
+    var rawDocument = JObject.Parse(rawJson);
+    rawDocument["SchemaVersion"] = VehicleSnapshotSchema.CurrentVersion;
+    rawDocument["VehicleName"] = string.IsNullOrWhiteSpace(doc.VehicleName)
+      ? descriptor.Name
+      : doc.VehicleName;
+    rawDocument["CreatedAtUtc"] = string.IsNullOrWhiteSpace(doc.CreatedAtUtc)
+      ? DateTime.UtcNow.ToString("O")
+      : doc.CreatedAtUtc;
+    rawDocument["Origin"] = JObject.FromObject(doc.Origin);
+    rawDocument["RequiredMods"] = JArray.FromObject(doc.RequiredMods);
+    result.SerializedJson = rawDocument.ToString(Formatting.Indented);
     result.Success = true;
     return result;
   }
@@ -195,7 +205,7 @@ public sealed class RemotePackSourceRegistry
     }
 
     var cleanBranch = string.IsNullOrWhiteSpace(branch) ? "main" : branch.Trim();
-    var cleanPath = string.IsNullOrWhiteSpace(path) ? "vehicles" : path.Trim().Trim('/');
+    var cleanPath = string.IsNullOrWhiteSpace(path) ? "vehicle-snapshots" : path.Trim().Trim('/');
     var cleanName = string.IsNullOrWhiteSpace(packName) ? $"{parts[0]}/{parts[1]}@{cleanBranch}" : packName.Trim();
 
     _sources.Add(new RemoteVehiclePackSource
@@ -245,6 +255,20 @@ public sealed class RemotePackSourceRegistry
     var parsed = JsonConvert.DeserializeObject<List<RemoteVehiclePackSource>>(json);
     if (parsed == null || parsed.Count == 0) return;
     _sources.Clear();
+    for (var i = 0; i < parsed.Count; i++)
+    {
+      var source = parsed[i];
+      if (i == 0 &&
+          source.OriginType == VehicleSnapshotOriginType.GitHub &&
+          string.Equals(source.Owner, "zolantris", StringComparison.OrdinalIgnoreCase) &&
+          string.Equals(source.Repo, "ValheimMods", StringComparison.OrdinalIgnoreCase) &&
+          string.Equals(source.Branch, "main", StringComparison.OrdinalIgnoreCase) &&
+          (string.IsNullOrWhiteSpace(source.Path) ||
+           string.Equals(source.Path, "vehicles", StringComparison.OrdinalIgnoreCase)))
+      {
+        source.Path = "vehicle-snapshots";
+      }
+    }
     _sources.AddRange(parsed);
   }
 }

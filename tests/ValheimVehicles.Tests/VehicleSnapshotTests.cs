@@ -211,9 +211,26 @@ public class VehicleSnapshotTests
     Assert.That(legacyMinimal.DetectedSchemaVersion, Is.EqualTo(1));
     Assert.That(legacyMinimal.Document!.VehicleName, Is.EqualTo("FallbackBoat"));
 
+    var legacyEmptyName = VehicleSnapshotValidator.ValidateJson("{\"SchemaVersion\":1,\"VehicleName\":\"\",\"Pieces\":[]}");
+    Assert.That(legacyEmptyName.IsValid, Is.True);
+    Assert.That(legacyEmptyName.NeedsMigration, Is.True);
+
+    var legacyDocumentEmptyName = new VehicleSnapshotDocument
+    {
+      SchemaVersion = 1,
+      VehicleName = "",
+      Pieces = new List<VehicleSnapshotPiece>()
+    };
+    Assert.That(VehicleSnapshotValidator.ValidateDocument(legacyDocumentEmptyName).IsValid, Is.True);
+
     // Deserialization failure (Pieces is wrong type)
     var badDeser = VehicleSnapshotValidator.ValidateJson("{\"SchemaVersion\":2,\"VehicleName\":\"A\",\"Pieces\":\"not_an_array\"}");
     Assert.That(badDeser.IsValid, Is.False);
+
+    var badLegacyPiece = VehicleSnapshotValidator.ValidateJson(
+      "{\"SchemaVersion\":1,\"VehicleName\":\"BadLegacy\",\"Pieces\":[{\"PrefabName\":\"p\",\"Position\":{\"x\":\"bad\",\"y\":99999,\"z\":0},\"Rotation\":{\"x\":\"bad\",\"y\":0,\"z\":0,\"w\":0}},{\"PrefabName\":\"q\",\"Position\":\"invalid\",\"Rotation\":\"invalid\"},null]}");
+    Assert.That(badLegacyPiece.IsValid, Is.False);
+    Assert.That(string.Join("; ", badLegacyPiece.Errors), Does.Contain("Legacy piece"));
   }
 
   [Test]
@@ -328,6 +345,12 @@ public class VehicleSnapshotTests
     Assert.That(res.ToVersion, Is.EqualTo(2));
     Assert.That(res.AppliedMigrations.Count, Is.EqualTo(1));
     Assert.That(res.MigratedJson, Does.Contain("\"SchemaVersion\": 2"));
+
+    var legacyEmptyName = runner.MigrateJson(
+      "{\"ModVersion\":\"6.0.0\",\"VehicleName\":\"\",\"Pieces\":[]}",
+      "Zol_sails_ropes_persist_test");
+    Assert.That(legacyEmptyName.Success, Is.True);
+    Assert.That(legacyEmptyName.MigratedJson, Does.Contain("\"VehicleName\": \"Zol_sails_ropes_persist_test\""));
 
     // File migration with backup
     Assert.That(runner.MigrateFileWithBackup("nonexistent_file_12345.json").Success, Is.False);

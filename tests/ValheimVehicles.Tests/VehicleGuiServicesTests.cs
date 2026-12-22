@@ -22,7 +22,8 @@ public class VehicleGuiServicesTests
 
     var defaultSrc = RemoteVehiclePackService.CreateDefaultValheimModsSource();
     var ghUrl = RemoteVehiclePackService.BuildGitHubContentsUrl(defaultSrc);
-    Assert.That(ghUrl, Does.Contain("api.github.com/repos/zolantris/ValheimMods/contents/vehicles?ref=main"));
+    Assert.That(defaultSrc.Path, Is.EqualTo("vehicle-snapshots"));
+    Assert.That(ghUrl, Does.Contain("api.github.com/repos/zolantris/ValheimMods/contents/vehicle-snapshots?ref=main"));
 
     http.GetStringAsync(ghUrl).Returns(Task.FromResult(
       "[{\"type\":\"dir\",\"name\":\"sub\"},{\"type\":\"file\",\"name\":\"readme.md\",\"download_url\":\"http://x/r.md\"},{\"type\":\"file\",\"name\":\"drakkar.json\",\"download_url\":\"http://x/drakkar.json\"},{\"type\":\"file\",\"name\":\"empty.json\",\"download_url\":\"\"}]"));
@@ -56,6 +57,21 @@ public class VehicleGuiServicesTests
     Assert.That(dl.Document, Is.Not.Null);
     Assert.That(dl.Document!.Origin.PackName, Is.EqualTo("ValheimMods Official"));
     Assert.That(dl.SerializedJson, Does.Contain("Drakkar"));
+
+    var legacyJson = "{\"ModVersion\":\"6.0.0\",\"VehicleName\":\"\",\"Pieces\":[{\"Position\":{\"x\":1.2,\"y\":2.3,\"z\":3.4},\"Rotation\":{\"x\":0,\"y\":0,\"z\":0,\"w\":1},\"PrefabName\":\"ValheimVehicles_Ship_Hull_Wood\",\"PrefabId\":123,\"RopeData\":{\"Connections\":[]}}]}";
+    http.GetContentLengthAsync("http://x/legacy.json").Returns(Task.FromResult<long?>(legacyJson.Length));
+    http.GetStringAsync("http://x/legacy.json").Returns(Task.FromResult(legacyJson));
+    var legacyDl = await service.DownloadAndSanitizeAsync(new RemoteVehicleDescriptor
+    {
+      Name = "LegacyShip",
+      DownloadUrl = "http://x/legacy.json",
+      PackName = "ValheimMods Official",
+      OriginType = VehicleSnapshotOriginType.GitHub,
+      OriginSource = "zolantris/ValheimMods@main"
+    });
+    Assert.That(legacyDl.Success, Is.True);
+    Assert.That(legacyDl.SerializedJson, Does.Contain("\"RopeData\""));
+    Assert.That(legacyDl.SerializedJson, Does.Contain("\"PrefabName\": \"ValheimVehicles_Ship_Hull_Wood\""));
 
     // Oversized remote file rejected
     http.GetContentLengthAsync("http://x/huge.json").Returns(Task.FromResult<long?>(VehicleSnapshotSchema.MaxJsonByteLength + 1));
@@ -266,10 +282,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
     var reg = new RemotePackSourceRegistry();
     Assert.That(reg.Sources.Count, Is.EqualTo(1));
     Assert.That(reg.RemoveAt(0), Is.False); // default source protected
+    Assert.That(reg.Sources[0].Path, Is.EqualTo("vehicle-snapshots"));
 
-    Assert.That(reg.AddGitHubSource("Bad", "noslash", "dev", "vehicles", out _), Is.False);
-    Assert.That(reg.AddGitHubSource("Bad2", "a/b/c", "dev", "vehicles", out _), Is.False);
-    Assert.That(reg.AddGitHubSource("Dev Branch", "zolantris/ValheimMods", "feat/vehicle-gui", "vehicles", out _), Is.True);
+    Assert.That(reg.AddGitHubSource("Bad", "noslash", "dev", "vehicle-snapshots", out _), Is.False);
+    Assert.That(reg.AddGitHubSource("Bad2", "a/b/c", "dev", "vehicle-snapshots", out _), Is.False);
+    Assert.That(reg.AddGitHubSource("Dev Branch", "zolantris/ValheimMods", "feat/vehicle-gui", "vehicle-snapshots", out _), Is.True);
     Assert.That(reg.Sources[1].Branch, Is.EqualTo("feat/vehicle-gui"));
 
     Assert.That(reg.AddThunderstoreSource("BadTS", "ftp://nope", out _), Is.False);
@@ -283,5 +300,10 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
     Assert.That(restored.Sources.Count, Is.EqualTo(3));
     Assert.That(restored.RemoveAt(1), Is.True);
     Assert.That(restored.Sources.Count, Is.EqualTo(2));
+
+    var migratedDefault = new RemotePackSourceRegistry();
+    migratedDefault.LoadFromJson(
+      "[{\"OriginType\":1,\"PackName\":\"ValheimMods Official\",\"Owner\":\"zolantris\",\"Repo\":\"ValheimMods\",\"Branch\":\"main\",\"Path\":\"vehicles\"}]");
+    Assert.That(migratedDefault.Sources[0].Path, Is.EqualTo("vehicle-snapshots"));
   }
 }
