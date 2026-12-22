@@ -992,6 +992,103 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return string.Equals(carNet, stationNet, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Re-attaches an unlinked or stopped rail vehicle to the nearest existing route spline.
+    /// The vehicle remains stopped at its current saved position until a destination is selected.
+    /// </summary>
+    public bool TryReconnectCarToNearbyLine(
+      string carId,
+      Vector3 currentPosition,
+      float maxDistance,
+      out RailLineData? line,
+      out float progressDistance,
+      out string error)
+    {
+      line = null;
+      progressDistance = 0f;
+      error = "Rail car not found.";
+      if (!TryGetCar(carId, out var car) || car == null)
+      {
+        return false;
+      }
+
+      if (car.Status == RailCarStatus.Moving ||
+          car.Status == RailCarStatus.EnteringDock ||
+          car.Status == RailCarStatus.ExitingDock)
+      {
+        error = "Moving or docking rail vehicles must be stopped before reconnecting.";
+        return false;
+      }
+
+      if (!Graph.TryGetNearestLine(currentPosition, maxDistance, out line, out progressDistance, out var nearestDistance))
+      {
+        error = $"No rail route line is within {maxDistance:F0}m of the vehicle.";
+        return false;
+      }
+
+      if (line == null ||
+          !Graph.TryGetStation(line.StationAId, out var stationA) ||
+          stationA == null ||
+          !Graph.TryGetStation(line.StationBId, out var stationB) ||
+          stationB == null)
+      {
+        error = "The nearest rail route is missing one or both station endpoints.";
+        return false;
+      }
+
+      var forwardProgress = Mathf.Clamp(progressDistance, 0f, Mathf.Max(0f, line.CachedArcLength));
+      var lineLength = Mathf.Max(0f, line.CachedArcLength);
+      if (lineLength <= 0.0001f)
+      {
+        lineLength = RailSplineEvaluator.ComputeTotalLength(
+          RailSplineEvaluator.BuildControlPoints(
+            stationA.GetDockWorldPosition(),
+            stationB.GetDockWorldPosition(),
+            line.PylonTowers,
+            RailTravelDirection.Forward),
+          Graph.SplineSubdivisions);
+        forwardProgress = Mathf.Clamp(progressDistance, 0f, lineLength);
+      }
+
+      var stationADistanceSq = (stationA.GetDockWorldPosition() - currentPosition).sqrMagnitude;
+      var stationBDistanceSq = (stationB.GetDockWorldPosition() - currentPosition).sqrMagnitude;
+      if (stationADistanceSq <= stationBDistanceSq)
+      {
+        car.Direction = RailTravelDirection.Forward;
+        car.CurrentStationId = line.StationAId;
+        car.StopProgressDistance = forwardProgress;
+      }
+      else
+      {
+        car.Direction = RailTravelDirection.Reverse;
+        car.CurrentStationId = line.StationBId;
+        car.StopProgressDistance = Mathf.Max(0f, lineLength - forwardProgress);
+      }
+
+      var networkId = string.IsNullOrWhiteSpace(stationA.RailNetworkId)
+        ? "default"
+        : stationA.RailNetworkId;
+      car.SubscribedNetworkId = networkId;
+      car.Status = RailCarStatus.Stopped;
+      car.ActiveLineId = line.LineId;
+      car.LineLength = lineLength;
+      car.ConsumedDistance = car.StopProgressDistance;
+      car.DockingStartTicks = 0L;
+      car.DockingDurationSeconds = 0f;
+      car.ExitingStartTicks = 0L;
+      car.ExitingDurationSeconds = 0f;
+      car.ExitingTargetProgressDistance = 0f;
+      car.ItineraryStationIds.Clear();
+      car.CurrentLegIndex = 0;
+      car.HasDepartureYaw = false;
+      car.TravelYawOffsetDegrees = 0f;
+      _dwellUntilTicks.Remove(carId);
+      _lastConsumedDistance[carId] = car.ConsumedDistance;
+      IsDirty = true;
+      error = string.Empty;
+      return true;
+    }
+
     private void UnbindAndResetCarPath(RailCarState car, long currentTicks, bool clearCurrentStation)
     {
       if (car.Status == RailCarStatus.Moving)
@@ -1064,12 +1161,6 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       var originStationId = car.CurrentStationId;
-      if (string.IsNullOrEmpty(originStationId))
-      {
-        error = "Rail car must be at a known station to start a new itinerary.";
-        return false;
-      }
-
       if (car.Status == RailCarStatus.EnteringDock &&
           string.Equals(car.CurrentStationId, targetStationId, StringComparison.Ordinal))
       {
@@ -1137,6 +1228,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       var isMidLine = RailMotionTimeline.IsMidLine(car, currentTicks, out _);
+      if (string.IsNullOrEmpty(originStationId) && !isMidLine)
+      {
+        error = "Rail car must be at a known station or on a nearby rail route to start a new itinerary.";
+        return false;
+      }
+
       var firstLegStartProgress = 0f;
       if (isMidLine)
       {

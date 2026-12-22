@@ -32,6 +32,7 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
   private bool _isReady = false;
   private float _lastDedicatedHandoffAttemptTime = -1f;
   private VehicleManager? _vehicleManager;
+  private bool _railZsyncFallbackLogged;
 
   private static bool IsDedicatedServer()
   {
@@ -114,7 +115,27 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
 
   private bool IsRailVehicle()
   {
-    return _vehicleManager != null && _vehicleManager.IsRailVehicle;
+    if (_vehicleManager != null && _vehicleManager.IsRailVehicle)
+      return true;
+
+    if (m_nview == null || !m_nview.IsValid())
+      return false;
+
+    var zdo = m_nview.GetZDO();
+    if (zdo == null)
+      return false;
+
+    return VehicleServerOwnershipCore.IsRailVehiclePrefabHash(
+      zdo.GetPrefab(),
+      PrefabNames.RailVehicle.GetStableHashCode());
+  }
+
+  private void LogRailZsyncFallback()
+  {
+    if (_railZsyncFallbackLogged) return;
+    _railZsyncFallbackLogged = true;
+    LoggerProvider.LogWarning(
+      "[RailJitter] VehicleZSyncTransform sync bypassed for RailVehicle prefab; rail simulation owns transform position.");
   }
 
   public void OwnerSync()
@@ -126,6 +147,7 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
 
     if (!VehicleServerOwnershipCore.ShouldAllowZSyncTransformSync(IsRailVehicle()))
     {
+      LogRailZsyncFallback();
       if (m_body != null)
       {
         if (!m_body.isKinematic) m_body.isKinematic = true;
@@ -543,6 +565,7 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
     if (!_isReady) return;
     if (!VehicleServerOwnershipCore.ShouldAllowZSyncTransformSync(IsRailVehicle()))
     {
+      LogRailZsyncFallback();
       if (m_body != null)
       {
         if (!m_body.isKinematic) m_body.isKinematic = true;

@@ -82,14 +82,26 @@ public static class VehicleServerOwnershipCore
     return !isRailVehicle;
   }
 
-  /// <summary>
-  /// Rail vehicles use RailNetworkController as their sole ZDO pose authority.
-  /// Generic vehicle piece resyncs must not rewrite the rail root or piece ZDO
-  /// positions from a local visual/physics transform.
-  /// </summary>
-  public static bool ShouldAllowVehiclePieceZdoResync(bool isRailVehicle)
+  public static bool IsRailVehiclePrefabHash(int prefabHash, int railVehiclePrefabHash)
   {
-    return !isRailVehicle;
+    return prefabHash != 0 && railVehiclePrefabHash != 0 && prefabHash == railVehiclePrefabHash;
+  }
+
+  public static bool ShouldSyncRailPieceZdoPositions(
+    float currentTime,
+    float lastSyncTime,
+    float intervalSeconds)
+  {
+    if (float.IsNaN(currentTime) || float.IsInfinity(currentTime) ||
+        float.IsNaN(lastSyncTime) || float.IsInfinity(lastSyncTime))
+    {
+      return false;
+    }
+
+    var interval = float.IsNaN(intervalSeconds) || float.IsInfinity(intervalSeconds)
+      ? 0.25f
+      : Mathf.Clamp(intervalSeconds, 0.05f, 5f);
+    return currentTime >= lastSyncTime + interval;
   }
 
   /// <summary>

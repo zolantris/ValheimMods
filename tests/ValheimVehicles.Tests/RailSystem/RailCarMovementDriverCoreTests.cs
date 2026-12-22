@@ -439,6 +439,17 @@ public class RailCarMovementDriverCoreTests
     Assert.That(divergenceDetection.IsDetected, Is.True);
     Assert.That(divergenceDetection.RigidbodyDivergence, Is.EqualTo(2f).Within(0.001f));
 
+    var oneFrameLag = new RailJitterSnapshot(
+      5, 0.08f,
+      new Vector3(1f, 0f, 0f),
+      new Vector3(0.76f, 0f, 0f),
+      new Vector3(1f, 0f, 0f),
+      new Vector3(1f, 0f, 0f),
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    var lagDetection = recorder.Record(oneFrameLag);
+    Assert.That(lagDetection.IsDetected, Is.True);
+    Assert.That(lagDetection.RigidbodyDivergence, Is.EqualTo(0.24f).Within(0.001f));
+
     recorder.Stop();
     var report = recorder.BuildReport();
     Assert.That(report, Does.Contain("[RailJitterRecorder]"));
@@ -471,6 +482,29 @@ public class RailCarMovementDriverCoreTests
   }
 
   [Test]
+  public void CanonicalRailRotation_ShouldUseExactCoreOutput()
+  {
+    var current = RailSplineEvaluator.CreateYawPitchQuaternion(299f, 9f);
+    var target = RailSplineEvaluator.CreateYawPitchQuaternion(275f, 6f);
+
+    RailCarMovementDriverCore.ComputeSafeKinematicStep(
+      Vector3.zero,
+      current,
+      new Vector3(1f, 0f, 0f),
+      target,
+      12f,
+      0f,
+      0.02f,
+      out var nextPos,
+      out var nextRot);
+
+    Assert.That(nextPos, Is.EqualTo(new Vector3(0.24f, 0f, 0f)).Within(0.001f));
+    Assert.That(
+      Quaternion.Angle(nextRot, target),
+      Is.LessThan(0.001f));
+  }
+
+  [Test]
   public void ShouldSnapResyncPose_ReturnsTrueOnlyWhenDriftExceedsThreshold()
   {
     var origin = Vector3.zero;
@@ -492,6 +526,7 @@ public class RailCarMovementDriverCoreTests
     Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(origin, new Vector3(float.PositiveInfinity, 0f, 0f), 12f, 0.02f), Is.False);
     Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(origin, new Vector3(10f, 0f, 0f), float.NaN, float.NaN, float.NaN), Is.True);
   }
+
 
   [Test]
   public void ComputePassengerResyncTransform_PreservesLocalOffsetUnderTranslationAndRotation()

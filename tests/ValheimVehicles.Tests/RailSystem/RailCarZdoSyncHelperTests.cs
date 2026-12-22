@@ -528,6 +528,127 @@ public class RailCarZdoSyncHelperTests
   }
 
   [Test]
+  public void TryRestoreTripState_WhenActiveLineMissing_ReattachesToNearbyExistingRoute()
+  {
+    var restarted = new RailNetworkSimulationCore();
+    restarted.Graph.MinPylonTowersPerLine = 1;
+    restarted.Graph.AddOrUpdateStation(
+      new VehicleStationData("station_a", "Alpha", Vector3.zero, dockOffset: Vector3.zero),
+      out _);
+    restarted.Graph.AddOrUpdateStation(
+      new VehicleStationData("station_b", "Beta", new Vector3(100f, 0f, 0f), dockOffset: Vector3.zero),
+      out _);
+    restarted.Graph.AddOrUpdateLine(
+      "line_replacement",
+      "station_a",
+      "station_b",
+      new[] { new Vector3(50f, 0f, 0f) },
+      out _,
+      out _);
+
+    var car = new RailCarState
+    {
+      CarId = "reconnected_1",
+      Status = RailCarStatus.Stopped,
+      CurrentStationId = string.Empty,
+      ZdoUserId = 1L,
+      ZdoId = 2u
+    };
+    restarted.RegisterOrUpdateCar(car);
+
+    var savedTrip = new RailCarTripPersistenceData
+    {
+      Status = RailCarStatus.Moving,
+      ActiveLineId = "removed_line",
+      CurrentStationId = "station_a",
+      ProgressDistance = 50f,
+      LineLength = 100f,
+      ItineraryStationIds = new List<string> { "station_a", "station_b" },
+      CurrentLegIndex = 0
+    };
+
+    Assert.That(
+      RailCarZdoSyncHelper.TryRestoreTripState(
+        restarted,
+        car,
+        savedTrip,
+        1000L,
+        new Vector3(50f, 0f, 0f),
+        50f),
+      Is.True);
+    Assert.Multiple(() =>
+    {
+      Assert.That(car.Status, Is.EqualTo(RailCarStatus.Stopped));
+      Assert.That(car.ActiveLineId, Is.EqualTo("line_replacement"));
+      Assert.That(car.StopProgressDistance, Is.EqualTo(50f).Within(1f));
+      Assert.That(car.ItineraryStationIds, Has.Count.EqualTo(2));
+    });
+  }
+
+  [Test]
+  public void TryReconnectCarToNearbyLine_AllowsDirectDispatchToRouteEndpoint()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.MinPylonTowersPerLine = 1;
+    sim.Graph.AddOrUpdateStation(
+      new VehicleStationData("A", "Alpha", Vector3.zero, dockOffset: Vector3.zero),
+      out _);
+    sim.Graph.AddOrUpdateStation(
+      new VehicleStationData("B", "Beta", new Vector3(100f, 0f, 0f), dockOffset: Vector3.zero),
+      out _);
+    sim.Graph.AddOrUpdateLine(
+      "L1",
+      "A",
+      "B",
+      new[] { new Vector3(50f, 0f, 0f) },
+      out _,
+      out _);
+
+    var car = new RailCarState
+    {
+      CarId = "orphan",
+      Status = RailCarStatus.Stopped,
+      CurrentStationId = string.Empty,
+      Speed = 10f
+    };
+    sim.RegisterOrUpdateCar(car);
+
+    Assert.That(
+      sim.TryReconnectCarToNearbyLine(
+        "orphan",
+        new Vector3(50f, 0f, 0f),
+        50f,
+        out var line,
+        out var progress,
+        out var error),
+      Is.True,
+      error);
+    Assert.Multiple(() =>
+    {
+      Assert.That(line?.LineId, Is.EqualTo("L1"));
+      Assert.That(progress, Is.EqualTo(50f).Within(1f));
+      Assert.That(car.Status, Is.EqualTo(RailCarStatus.Stopped));
+      Assert.That(car.ActiveLineId, Is.EqualTo("L1"));
+    });
+
+    var fuel = new RailFuelConfig { RequireFuel = false };
+    Assert.That(
+      sim.DispatchCarToStation(
+        "orphan",
+        "B",
+        1000L,
+        false,
+        10f,
+        2f,
+        in fuel,
+        out _,
+        out var dispatchError),
+      Is.True,
+      dispatchError);
+    Assert.That(car.ActiveLineId, Is.EqualTo("L1"));
+  }
+
+  [Test]
   public void BuildAndRestoreTripState_HandlesNullDockedFractionFallbackAndSpecialStatuses()
   {
     var sim = CreateTwoStationNetwork(out var stationA, out var stationB);

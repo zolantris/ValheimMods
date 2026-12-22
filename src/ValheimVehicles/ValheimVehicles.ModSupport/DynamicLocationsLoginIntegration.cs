@@ -16,6 +16,8 @@ using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Controllers;
+using ValheimVehicles.Integrations.RailSystem;
+using ValheimVehicles.Helpers;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using Zolantris.Shared.Debug;
@@ -39,23 +41,27 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
     var onboardData =
       VehicleOnboardController.GetOnboardCharacterData(Player.m_localPlayer);
 
-    // character is already onboard a vehicle. We assume it's the same one...
-    if (onboardData != null)
-    {
-      if (onboardData.OnboardController)
-      {
-        Logger.LogInfo(
-          $"[DynamicLocationsLoginIntegration] Skipping login move to ZDO {zdo.m_uid}; player is already onboard {onboardData.OnboardController.name}.");
-        ApplyOnboardStateAndCamera(onboardData.OnboardController, Player.m_localPlayer);
-        yield break;
-      }
-    }
-
     var targetZdoId = zdo.m_uid;
     var originPosition = Player.m_localPlayer != null ? Player.m_localPlayer.transform.position : zdo.GetPosition();
-    Logger.LogInfo(
-      $"[DynamicLocationsLoginIntegration] Moving player to vehicle ZDO {targetZdoId} pos={zdo.GetPosition()} offset={offset}");
-    yield return playerSpawnController.MovePlayerToZdo(zdo, offset, true, true);
+    var hasOnboardData = onboardData != null && onboardData.OnboardController != null;
+    var isSameOnboardVehicle = false;
+    if (hasOnboardData)
+    {
+      var onboardZdo = onboardData!.OnboardController!.m_nview != null
+        ? onboardData.OnboardController.m_nview.GetZDO()
+        : null;
+      isSameOnboardVehicle = onboardZdo != null && onboardZdo.m_uid == targetZdoId;
+      Logger.LogInfo(
+        $"[DynamicLocationsLoginIntegration] Player is already onboard vehicle {onboardZdo?.m_uid}; target ZDO {targetZdoId}, sameVehicle={isSameOnboardVehicle}");
+      ApplyOnboardStateAndCamera(onboardData.OnboardController, Player.m_localPlayer);
+    }
+
+    if (!(hasOnboardData && isSameOnboardVehicle))
+    {
+      Logger.LogInfo(
+        $"[DynamicLocationsLoginIntegration] Moving player to vehicle ZDO {targetZdoId} pos={zdo.GetPosition()} offset={offset}");
+      yield return playerSpawnController.MovePlayerToZdo(zdo, offset, true, true);
+    }
 
     // Mirror Teleport_Patch.TrackVehiclePortalArrival: force-sync the player alongside
     // the live vehicle ZDO/transform every FixedUpdate until the local vehicle and its
@@ -125,8 +131,10 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
         vehicle.transform.rotation,
         syncTransform: true);
 
-      if (isReady && ZoneSystem.instance != null &&
-          ZoneSystem.instance.IsZoneLoaded(ZoneSystem.GetZone(liveVehiclePos)))
+      var isZoneLoaded = ZoneSystem.instance != null &&
+                         ZoneSystem.instance.IsZoneLoaded(ZoneSystem.GetZone(liveVehiclePos));
+
+      if (isReady && isZoneLoaded)
       {
         break;
       }
@@ -224,10 +232,11 @@ public class DynamicLocationsLoginIntegration : DynamicLoginIntegration
       : null;
 
     var targetPos = DynamicLocationsLoginCore.ResolveBedWorldPosition(
-      selectedPiece.transform.position,
+      vehicle.IsRailVehicle ? null : selectedPiece.transform.position,
       vehicle.transform.position,
       vehicle.transform.rotation,
-      bedLocalOffset);
+      bedLocalOffset,
+      preferVehicleLocalOffset: vehicle.IsRailVehicle);
 
     return DynamicLocationsLoginCore.ApplyFinalVehiclePlacement(
       PlayerSpawnController.Instance != null

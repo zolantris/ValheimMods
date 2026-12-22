@@ -58,7 +58,7 @@ public class VehicleCommands : ConsoleCommand
     public const string resetVehicleOwner = "resetLocalOwnership";
     public const string clearBoundaryChunkData = "clearBoundaryChunkData";
     public const string recenter = "recenter";
-    public const string railJitter = "railJitter";
+    public const string debugJitter = "debug-jitter";
     public const string fixAllVehiclePositions = "fixAllVehiclePositions";
     public const string fixNearbyVehiclePositions = "fixNearbyVehiclePositions";
     public const string deduplicatePortals = "deduplicatePortals";
@@ -112,8 +112,8 @@ public class VehicleCommands : ConsoleCommand
       "Manually re-centers the vehicle's ZDO origin to the geometric hull center. This prevents piece ZDOs from drifting into foreign zone sectors."));
 
     commands.Add(new VehicleCommandInfo(
-      VehicleCommandArgs.railJitter,
-      "Starts or stops rail position recording. Arguments: start | stop",
+      VehicleCommandArgs.debugJitter,
+      "Starts or stops vehicle position and Rigidbody jitter recording. Arguments: start | stop",
       true,
       true,
       "<start|stop>"));
@@ -438,17 +438,23 @@ public class VehicleCommands : ConsoleCommand
       case VehicleCommandArgs.recenter:
         VehicleRecenter();
         break;
-      case VehicleCommandArgs.railJitter:
+      case VehicleCommandArgs.debugJitter:
 #if DEBUG
         if (nextArgs.Length > 0 &&
             nextArgs[0].Equals("stop", StringComparison.OrdinalIgnoreCase))
         {
-          Integrations.RailSystem.RailCarMovementDriver.StopRailJitterRecording();
+          VehiclePiecesController.StopVehicleJitterRecording();
+          Logger.LogMessage("Vehicle jitter recording stopped.");
         }
         else
         {
-          Integrations.RailSystem.RailCarMovementDriver.StartRailJitterRecording();
+          var currentVehicle = GetNearestVehicleManager(notifyIfNotFound: false);
+          VehiclePiecesController.StartVehicleJitterRecording(
+            currentVehicle?.PersistentZdoId ?? 0);
+          Logger.LogMessage("Vehicle jitter recording started. Use 'vehicle debug-jitter stop'.");
         }
+#else
+        Logger.LogMessage("Vehicle jitter recording is only available in DEBUG builds.");
 #endif
         break;
       case VehicleCommandArgs.fixAllVehiclePositions:

@@ -669,6 +669,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       newPassengerWorldPos = newVehiclePos + newVehicleRot * localOffset;
     }
 
+
     public static float ExtractPitchDegrees(Quaternion q)
     {
       var sinp = Mathf.Clamp(2f * (q.w * q.x - q.y * q.z), -1f, 1f);

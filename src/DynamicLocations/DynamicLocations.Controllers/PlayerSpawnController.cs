@@ -29,6 +29,7 @@ public class PlayerSpawnController : MonoBehaviour
   internal bool CanRemoveLogoutAfterSync;
   internal bool IsTeleportingToDynamicLocation;
   private bool IsRunningFindDynamicZdo;
+  private bool IsRunningUpdateLocation;
 
   public static Dictionary<long, PlayerSpawnController> Instances = new();
 
@@ -122,6 +123,7 @@ public class PlayerSpawnController : MonoBehaviour
     CanRemoveLogoutAfterSync = true;
     IsTeleportingToDynamicLocation = false;
     IsRunningFindDynamicZdo = false;
+    IsRunningUpdateLocation = false;
     MovePlayerToZdoComplete = false;
     Setup();
   }
@@ -152,6 +154,7 @@ public class PlayerSpawnController : MonoBehaviour
   internal void Reset()
   {
     IsRunningFindDynamicZdo = false;
+    IsRunningUpdateLocation = false;
     IsTeleportingToDynamicLocation = false;
     CanUpdateLogoutPoint = true;
     CanRemoveLogoutAfterSync = true;
@@ -445,74 +448,94 @@ public class PlayerSpawnController : MonoBehaviour
     LocationVariation locationVariationType)
   {
     var timer = DebugSafeTimer.StartNew(Timers);
+    IsRunningUpdateLocation = true;
 
-    IsTeleportingToDynamicLocation = false;
-
-    var offset = LocationController.GetOffset(locationVariationType, player);
-    ZDO? zdoOutput = null;
-    yield return FindDynamicZdo(locationVariationType,
-      output => { zdoOutput = output; },
-      shouldAdjustReferencePoint: true);
-
-    if (
-      zdoOutput == null)
+    try
     {
-      Logger.LogInfo(
-        $"[DynamicLocations] UpdateLocation({locationVariationType}): zdoOutput is null, aborting.");
-      yield break;
-    }
+      IsTeleportingToDynamicLocation = false;
 
-    Logger.LogInfo(
-      $"[DynamicLocations] UpdateLocation({locationVariationType}): moving player to ZDO {zdoOutput.m_uid} prefab={zdoOutput.GetPrefab()} pos={zdoOutput.GetPosition()} offset={offset}");
+      var offset = LocationController.GetOffset(locationVariationType, player);
+      ZDO? zdoOutput = null;
+      yield return FindDynamicZdo(locationVariationType,
+        output => { zdoOutput = output; },
+        shouldAdjustReferencePoint: true);
 
-    switch (locationVariationType)
-    {
-      case LocationVariation.Spawn:
-        yield return MovePlayerToZdo(zdoOutput, offset);
-        break;
-      case LocationVariation.Logout:
-        yield return LoginAPIController.RunAllIntegrations_OnLoginMoveToZdo(
-          zdoOutput,
-          offset,
-          this);
-        break;
-      default:
-        throw new ArgumentOutOfRangeException(nameof(locationVariationType),
-          locationVariationType, null);
-    }
-
-
-    IsTeleportingToDynamicLocation = false;
-    switch (locationVariationType)
-    {
-      // must be another coroutine AND only fired after the Move coroutine completes otherwise it WILL break the move coroutine as it deletes the required key.
-      // remove logout point after moving the player.
-      case LocationVariation.Logout when player != null:
+      if (zdoOutput == null)
       {
-        if (CanRemoveLogoutAfterSync &&
-            !DynamicLocationsConfig.DEBUG_ShouldNotRemoveTargetKey.Value)
-        {
-          LocationController.RemoveZdoTarget(
-            LocationVariation.Logout,
-            player);
-        }
-
-        break;
+        Logger.LogDebug(
+          $"[DynamicLocations] UpdateLocation({locationVariationType}): zdoOutput is null, aborting.");
+        yield break;
       }
-      case LocationVariation.Spawn:
-        break;
-      default:
-        throw new ArgumentOutOfRangeException(nameof(locationVariationType),
-          locationVariationType, null);
-    }
 
-    timer.Clear();
-    yield return true;
+      Logger.LogInfo(
+        $"[DynamicLocations] UpdateLocation({locationVariationType}): moving player to ZDO {zdoOutput.m_uid} prefab={zdoOutput.GetPrefab()} pos={zdoOutput.GetPosition()} offset={offset}");
+
+      switch (locationVariationType)
+      {
+        case LocationVariation.Spawn:
+          yield return MovePlayerToZdo(zdoOutput, offset);
+          break;
+        case LocationVariation.Logout:
+          yield return LoginAPIController.RunAllIntegrations_OnLoginMoveToZdo(
+            zdoOutput,
+            offset,
+            this);
+          break;
+        default:
+          throw new ArgumentOutOfRangeException(nameof(locationVariationType),
+            locationVariationType, null);
+      }
+
+      IsTeleportingToDynamicLocation = false;
+      switch (locationVariationType)
+      {
+        // must be another coroutine AND only fired after the Move coroutine completes otherwise it WILL break the move coroutine as it deletes the required key.
+        // remove logout point after moving the player.
+        case LocationVariation.Logout when player != null:
+        {
+          if (CanRemoveLogoutAfterSync &&
+              !DynamicLocationsConfig.DEBUG_ShouldNotRemoveTargetKey.Value)
+          {
+            LocationController.RemoveZdoTarget(
+              LocationVariation.Logout,
+              player);
+          }
+
+          break;
+        }
+        case LocationVariation.Spawn:
+          break;
+        default:
+          throw new ArgumentOutOfRangeException(nameof(locationVariationType),
+            locationVariationType, null);
+      }
+
+      yield return true;
+    }
+    finally
+    {
+      IsRunningUpdateLocation = false;
+      if (locationVariationType == LocationVariation.Spawn)
+      {
+        MoveToSpawnRoutine = null;
+      }
+      else
+      {
+        MoveToLogoutRoutine = null;
+      }
+      timer.Clear();
+    }
   }
 
  
-  public Coroutine MovePlayerToSpawnPoint()
+  public Coroutine? MovePlayerToSpawnPoint()
   {
+    if (IsRunningUpdateLocation) return MoveToSpawnRoutine;
+    if (LocationController.GetZdoFromStore(LocationVariation.Spawn, player) == null)
+    {
+      return null;
+    }
+
     ResetRoutine(ref MoveToSpawnRoutine);
     // logout routine if activated must be cancelled as respawn takes priority
     ResetRoutine(ref MoveToLogoutRoutine);

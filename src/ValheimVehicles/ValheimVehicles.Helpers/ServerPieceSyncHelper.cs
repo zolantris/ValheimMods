@@ -96,13 +96,16 @@ public static class ServerPieceSyncHelper
     bool isPieceOwnedByServer,
     bool hasPieceOwner,
     bool isVehicleOwnedByServer,
-    bool isSinglePlayer)
+    bool isSinglePlayer,
+    bool isRailVehicle = false)
   {
     if (!IsFinite(targetPosition))
       return PieceSyncDecision.None;
 
     var distanceSqr = (currentPiecePosition - targetPosition).sqrMagnitude;
-    var isDisplaced = sectorChanged || distanceSqr > PositionSyncThresholdSqr;
+    var isDisplaced = isRailVehicle
+      ? sectorChanged
+      : sectorChanged || distanceSqr > PositionSyncThresholdSqr;
     if (!isDisplaced)
       return PieceSyncDecision.None;
 
@@ -150,6 +153,7 @@ public static class ServerPieceSyncHelper
       shouldClaimOwner: !isPieceOwnedByLocal,
       shouldForceSend: isAuthoritativeMultiplayerServer);
   }
+
 
   /// <summary>
   /// Seconds to wait between sweeps. Previously used 1000 - elapsedMs as seconds (~16 min stall).

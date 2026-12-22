@@ -101,6 +101,32 @@ public class ServerPieceSyncHelperTests
   }
 
   [Test]
+  public void EvaluatePieceSync_RailVehicleDoesNotMicroSyncSameSector()
+  {
+    var sameSector = ServerPieceSyncHelper.EvaluatePieceSync(
+      new Vector3(10f, 0f, 10f),
+      new Vector3(20f, 0f, 10f),
+      sectorChanged: false,
+      isPieceOwnedByServer: false,
+      hasPieceOwner: true,
+      isVehicleOwnedByServer: true,
+      isSinglePlayer: true,
+      isRailVehicle: true);
+    Assert.That(sameSector.ShouldUpdatePosition, Is.False);
+
+    var sectorChange = ServerPieceSyncHelper.EvaluatePieceSync(
+      new Vector3(10f, 0f, 10f),
+      new Vector3(500f, 0f, 10f),
+      sectorChanged: true,
+      isPieceOwnedByServer: false,
+      hasPieceOwner: true,
+      isVehicleOwnedByServer: true,
+      isSinglePlayer: true,
+      isRailVehicle: true);
+    Assert.That(sectorChange.ShouldUpdatePosition, Is.True);
+  }
+
+  [Test]
   public void EvaluatePieceSync_SkipsAlreadySyncedPieceInSameSector()
   {
     var d = ServerPieceSyncHelper.EvaluatePieceSync(
@@ -287,6 +313,7 @@ public class ServerPieceSyncHelperTests
     Assert.That(serverLocalOwned.ShouldClaimOwner, Is.False);
     Assert.That(serverLocalOwned.ShouldForceSend, Is.True);
   }
+
 
   [Test]
   public void GetSweepDelaySeconds_IsNeverMinutesLong_Regression()

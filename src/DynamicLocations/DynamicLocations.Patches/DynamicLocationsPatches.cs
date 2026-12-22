@@ -164,6 +164,17 @@ public class DynamicLocationsPatches
     return hasStoredLogoutKey && !respawnAfterDeath;
   }
 
+  internal static bool ShouldRedirectToSpawn(
+    bool haveLogoutPoint,
+    bool hasStoredSpawnKey,
+    bool respawnAfterDeath,
+    bool enableDynamicSpawnPoint,
+    bool inIntro)
+  {
+    if (haveLogoutPoint || !hasStoredSpawnKey || !respawnAfterDeath) return false;
+    return enableDynamicSpawnPoint && !inIntro;
+  }
+
   /// <summary>
   /// Noting that I could override Game.FindSpawnPoint and PlayerProfile.HaveLogoutPoint to return the updated data. Updating this would then force the game to load in the correct location.
   ///
@@ -250,10 +261,11 @@ public class DynamicLocationsPatches
 
     var haveLogoutPoint = profile?.HaveLogoutPoint() == true;
     var hasStoredLogoutKey = LocationController.GetZdoFromStore(LocationVariation.Logout, character) != null;
+    var hasStoredSpawnKey = LocationController.GetZdoFromStore(LocationVariation.Spawn, character) != null;
     var inInterior = character.InInterior();
     var inIntro = character.InIntro();
     LoggerProvider.LogInfo(
-      $"[DynamicLocations] OnSpawned: haveLogoutPoint={haveLogoutPoint}, hasStoredLogoutKey={hasStoredLogoutKey}, enableLogout={DynamicLocationsConfig.EnableDynamicLogoutPoint.Value}, enableSpawn={DynamicLocationsConfig.EnableDynamicSpawnPoint.Value}, inInterior={inInterior}, inIntro={inIntro}, respawnAfterDeath={__instance.m_respawnAfterDeath}");
+      $"[DynamicLocations] OnSpawned: haveLogoutPoint={haveLogoutPoint}, hasStoredLogoutKey={hasStoredLogoutKey}, hasStoredSpawnKey={hasStoredSpawnKey}, enableLogout={DynamicLocationsConfig.EnableDynamicLogoutPoint.Value}, enableSpawn={DynamicLocationsConfig.EnableDynamicSpawnPoint.Value}, inInterior={inInterior}, inIntro={inIntro}, respawnAfterDeath={__instance.m_respawnAfterDeath}");
 
     // Always prefer logout point if valid (either vanilla logout flag or a stored DynamicLocations logout key when not respawning after death)
     if (ShouldRedirectToLogout(
@@ -267,10 +279,12 @@ public class DynamicLocationsPatches
       PlayerSpawnController.Instance.MovePlayerToLogoutPoint();
     }
     // Only use spawn point if no logout point and death respawn
-    else if (!haveLogoutPoint &&
-             __instance.m_respawnAfterDeath &&
-             DynamicLocationsConfig.EnableDynamicSpawnPoint.Value &&
-             !inIntro)
+    else if (ShouldRedirectToSpawn(
+               haveLogoutPoint,
+               hasStoredSpawnKey,
+               __instance.m_respawnAfterDeath,
+               DynamicLocationsConfig.EnableDynamicSpawnPoint.Value,
+               inIntro))
     {
       PlayerSpawnController.Instance.MovePlayerToSpawnPoint();
     }

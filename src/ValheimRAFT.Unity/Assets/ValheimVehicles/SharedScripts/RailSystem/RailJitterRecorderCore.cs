@@ -132,7 +132,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         {
           reason = "position reversed between fixed frames";
         }
-        else if (rigidbodyDivergence >= 0.5f)
+        else if (rigidbodyDivergence >= 0.05f)
         {
           reason = "movement and pieces rigidbodies diverged";
         }

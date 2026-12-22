@@ -368,7 +368,13 @@ public class RailNetworkController : MonoBehaviour
           {
             var tripData = RailJsonSerializer.Deserialize<RailCarTripPersistenceData>(tripJson);
             var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
-            RailCarZdoSyncHelper.TryRestoreTripState(Simulation, syncedCar, tripData, nowTicks);
+            RailCarZdoSyncHelper.TryRestoreTripState(
+              Simulation,
+              syncedCar,
+              tripData,
+              nowTicks,
+              snapshot.Position,
+              maxDockDist);
           }
           catch (Exception ex)
           {
@@ -972,6 +978,42 @@ public class RailNetworkController : MonoBehaviour
       return false;
     }
 
+    if (Simulation.TryGetCar(carId, out var dispatchCar) &&
+        dispatchCar != null &&
+        string.IsNullOrEmpty(dispatchCar.CurrentStationId) &&
+        (dispatchCar.Status == RailCarStatus.Docked ||
+         dispatchCar.Status == RailCarStatus.Stopped ||
+         dispatchCar.Status == RailCarStatus.OutOfFuel ||
+         dispatchCar.Status == RailCarStatus.WaitingForPower))
+    {
+      ZDO? carZdo = null;
+      if (_carZdoIds.TryGetValue(carId, out var zdoId) && ZDOMan.instance != null)
+      {
+        carZdo = ZDOMan.instance.GetZDO(zdoId);
+      }
+
+      if (carZdo == null || !carZdo.IsValid())
+      {
+        error = "Vehicle position is unavailable for nearby rail route recovery.";
+        return false;
+      }
+
+      var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
+      if (!Simulation.TryReconnectCarToNearbyLine(
+            carId,
+            carZdo.GetPosition(),
+            maxDockDist,
+            out _,
+            out _,
+            out error))
+      {
+        return false;
+      }
+
+      if (!carZdo.IsOwner()) carZdo.SetOwner(ZDOMan.GetSessionID());
+      carZdo.Set(RailZdoVars.RailCarSubscribedNetworkId, dispatchCar.SubscribedNetworkId);
+    }
+
     // Ensure stations and onboard vehicle storages have up-to-date power data before checking power.
     Server_RefreshStationPowerLinks();
     Server_RefreshCarOnboardPower();
@@ -1368,7 +1410,6 @@ public class RailNetworkController : MonoBehaviour
   public void Server_DockCarToStation(string carId, string stationId)
   {
     if (!Simulation.TryGetCar(carId, out var car) || car == null) return;
-    if (!Simulation.CanCarAccessStation(car, stationId)) return;
     if (!Simulation.Graph.TryGetStation(stationId, out var station) || station == null) return;
 
     var ticks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
@@ -1378,7 +1419,47 @@ public class RailNetworkController : MonoBehaviour
     {
       carZdo = ZDOMan.instance.GetZDO(zdoId);
       if (carZdo != null &&
-          !RailCarMovementDriverCore.IsWithinDockingRange(carZdo.GetPosition(), station.Position, maxDockDist)) return;
+          !RailCarMovementDriverCore.IsWithinDockingRange(carZdo.GetPosition(), station.Position, maxDockDist))
+      {
+        if (!Simulation.TryReconnectCarToNearbyLine(
+              carId,
+              carZdo.GetPosition(),
+              maxDockDist,
+              out _,
+              out _,
+              out _))
+        {
+          return;
+        }
+      }
+    }
+
+    if (!Simulation.CanCarAccessStation(car, stationId))
+    {
+      if (carZdo == null || !carZdo.IsValid())
+      {
+        return;
+      }
+
+      if (!Simulation.TryReconnectCarToNearbyLine(
+            carId,
+            carZdo.GetPosition(),
+            maxDockDist,
+            out _,
+            out _,
+            out _))
+      {
+        return;
+      }
+    }
+
+    if (!Simulation.CanCarAccessStation(car, stationId)) return;
+
+    if (carZdo != null && carZdo.IsValid())
+    {
+      if (!carZdo.IsOwner()) carZdo.SetOwner(ZDOMan.GetSessionID());
+      carZdo.Set(RailZdoVars.RailCarSubscribedNetworkId,
+        string.IsNullOrWhiteSpace(car.SubscribedNetworkId) ? "default" : car.SubscribedNetworkId);
     }
 
     if (!TryGetCurrentCarPose(carId, car, carZdo, ticks, out var currentPos, out var currentRot))

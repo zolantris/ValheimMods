@@ -1038,6 +1038,47 @@ public class RailUIPanelLogicTests
   }
 
   [Test]
+  public void BuildVehicleDestinationOptions_WhenOrphanedNearRoute_IncludesReconnectStations()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.MinPylonTowersPerLine = 1;
+    sim.Graph.AddOrUpdateStation(
+      new VehicleStationData("A", "Alpha", Vector3.zero, dockOffset: Vector3.zero),
+      out _);
+    sim.Graph.AddOrUpdateStation(
+      new VehicleStationData("B", "Beta", new Vector3(100f, 0f, 0f), dockOffset: Vector3.zero),
+      out _);
+    sim.Graph.AddOrUpdateLine(
+      "L1",
+      "A",
+      "B",
+      new[] { new Vector3(50f, 0f, 0f) },
+      out _,
+      out _);
+
+    var orphan = new RailCarState
+    {
+      CarId = "orphan",
+      Status = RailCarStatus.Stopped,
+      CurrentStationId = string.Empty
+    };
+    sim.RegisterOrUpdateCar(orphan);
+
+    var options = RailUIPanelLogic.BuildVehicleDestinationOptions(
+      sim,
+      orphan,
+      1000L,
+      10f,
+      2f,
+      new Vector3(50f, 0f, 20f),
+      25f);
+
+    Assert.That(options.Select(o => o.StationId), Is.EquivalentTo(new[] { "A", "B" }));
+    Assert.That(options.All(o => o.CanDispatch), Is.True);
+    Assert.That(options.All(o => o.SummaryLabel.Contains("Reconnect")), Is.True);
+  }
+
+  [Test]
   public void BuildStationSendDestinationOptions_WhenStoppedMidLine_IncludesReturnToDepartureStationWithDistanceAndEta()
   {
     var sim = new RailNetworkSimulationCore();

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using ValheimVehicles.Services;
+using ValheimVehicles.SharedScripts;
 
 namespace ValheimVehicles.Tests.Services;
 
@@ -289,8 +290,11 @@ public class VehicleServerOwnershipCoreTests
   {
     Assert.That(VehicleServerOwnershipCore.ShouldAllowZSyncTransformSync(isRailVehicle: true), Is.False);
     Assert.That(VehicleServerOwnershipCore.ShouldAllowZSyncTransformSync(isRailVehicle: false), Is.True);
-    Assert.That(VehicleServerOwnershipCore.ShouldAllowVehiclePieceZdoResync(isRailVehicle: true), Is.False);
-    Assert.That(VehicleServerOwnershipCore.ShouldAllowVehiclePieceZdoResync(isRailVehicle: false), Is.True);
+    Assert.That(VehicleServerOwnershipCore.IsRailVehiclePrefabHash(12345, 12345), Is.True);
+    Assert.That(VehicleServerOwnershipCore.IsRailVehiclePrefabHash(12345, 67890), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldSyncRailPieceZdoPositions(1f, 0f, 0.25f), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldSyncRailPieceZdoPositions(0.2f, 0f, 0.25f), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldSyncRailPieceZdoPositions(float.NaN, 0f, 0.25f), Is.False);
 
     Assert.That(
       VehicleServerOwnershipCore.ShouldHandOffDedicatedOwnershipForVehicle(

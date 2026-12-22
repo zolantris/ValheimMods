@@ -7,6 +7,7 @@ using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.RPC;
 using ValheimVehicles.Serialization;
+using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts.RailSystem;
 using Zolantris.Shared;
@@ -304,7 +305,6 @@ public class RailCarMovementDriver : MonoBehaviour
   private Collider? _ignoredPlayerCollider;
   private static readonly RailJitterRecorderCore JitterRecorder = new(1200);
   private static RailJitterDetection _latestJitterDetection;
-
   [ExcludeFromCodeCoverage(Justification = "Debug console logger wrapper around RailJitterRecorderCore.")]
   public static void StartRailJitterRecording()
   {
@@ -431,7 +431,7 @@ public class RailCarMovementDriver : MonoBehaviour
           var zdoRot = zdo.GetRotation();
           var fallbackSpeed = RailConfig.DockingApproachSpeed?.Value ?? 6f;
           var fallbackYaw = RailConfig.YawTurnSpeed?.Value ?? 90f;
-          ApplyKinematicPose(zdoPos, zdoRot, fallbackSpeed, fallbackYaw, allowSnapResync: false);
+          ApplyKinematicPose(zdoPos, zdoRot, fallbackSpeed, fallbackYaw, allowSnapResync: false, useCanonicalRailRotation: false);
         }
       }
       return;
@@ -469,7 +469,7 @@ public class RailCarMovementDriver : MonoBehaviour
         if (zdo != null)
         {
           var fallbackSpeed = RailConfig.DockingApproachSpeed?.Value ?? 6f;
-          ApplyKinematicPose(zdo.GetPosition(), zdo.GetRotation(), fallbackSpeed, yawSpeed, allowSnapResync: false);
+          ApplyKinematicPose(zdo.GetPosition(), zdo.GetRotation(), fallbackSpeed, yawSpeed, allowSnapResync: false, useCanonicalRailRotation: false);
         }
       }
       return;
@@ -497,7 +497,7 @@ public class RailCarMovementDriver : MonoBehaviour
       : Mathf.Max(car.Speed * 1.5f, approachSpeed);
     var effectiveYawSpeed = isStationAligning ? dockingYawSpeed : yawSpeed;
 
-    ApplyKinematicPose(targetPos, output.Rotation, maxKinematicSpeed, effectiveYawSpeed, allowSnapResync: false);
+    ApplyKinematicPose(targetPos, output.Rotation, maxKinematicSpeed, effectiveYawSpeed, allowSnapResync: true, useCanonicalRailRotation: true);
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
@@ -506,7 +506,8 @@ public class RailCarMovementDriver : MonoBehaviour
     Quaternion targetRot,
     float maxKinematicSpeed,
     float yawSpeed,
-    bool allowSnapResync = false)
+    bool allowSnapResync = false,
+    bool useCanonicalRailRotation = false)
   {
     var oldPos = _body != null ? _body.position : transform.position;
     var oldRot = _body != null ? _body.rotation : transform.rotation;
@@ -558,7 +559,7 @@ public class RailCarMovementDriver : MonoBehaviour
         targetPos,
         targetRot,
         maxKinematicSpeed,
-        yawSpeed,
+        useCanonicalRailRotation ? 0f : yawSpeed,
         Time.fixedDeltaTime,
         out var safePos,
         out var safeRot);
@@ -574,7 +575,7 @@ public class RailCarMovementDriver : MonoBehaviour
         targetPos,
         targetRot,
         maxKinematicSpeed,
-        yawSpeed,
+        useCanonicalRailRotation ? 0f : yawSpeed,
         Time.fixedDeltaTime,
         out var safePos,
         out var safeRot);
