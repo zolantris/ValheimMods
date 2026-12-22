@@ -7,6 +7,7 @@ using BepInEx.Bootstrap;
 using HarmonyLib;
 using Jotunn;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.Patches;
 using ValheimVehicles.ValheimVehicles.Patches;
 using Zolantris.Shared;
@@ -46,6 +47,7 @@ public static class PatchController
     typeof(ZDO_Patch),
 #if DEBUG
     typeof(RPCRegistryDebugger_Patches),
+    typeof(RailJitterDebugMarkerPatches),
     // TODO Migrate to It's own mod
     typeof(Valheim_GravityMagic_Patches),
     typeof(ZInput_Patches),

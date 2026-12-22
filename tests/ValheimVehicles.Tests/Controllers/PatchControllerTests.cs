@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using HarmonyLib;
 using NUnit.Framework;
 using ValheimVehicles.Controllers;
+using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.Patches;
 using Zolantris.Shared;
 
@@ -34,6 +35,9 @@ public class PatchControllerTests
       "Logistics_Patches must be registered so ZNet.Start initializes LogisticsManager on dedicated servers and clients.");
     Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(RPCManager_Patches)));
     Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(ZNet_WorldSession_Patches)));
+#if DEBUG
+    Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(RailJitterDebugMarkerPatches)));
+#endif
 
     var seen = new HashSet<Type>();
     foreach (var patchType in PatchController.CorePatchTypes)

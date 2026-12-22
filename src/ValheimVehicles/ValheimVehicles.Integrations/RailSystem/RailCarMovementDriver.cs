@@ -53,6 +53,8 @@ public class RailCarMovementDriver : MonoBehaviour
   private Vector3 _lastSentHullRef;
   private Vector3 _lastSentHullFront;
   private Vector3 _lastSentHullRear;
+  private float _debugProgressDistance;
+  private bool _hasAppliedCanonicalPose;
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   public string CarId => _carId;
@@ -412,9 +414,11 @@ public class RailCarMovementDriver : MonoBehaviour
   {
     if (ZNet.instance == null) return;
 
-    if (_body != null && !_body.isKinematic)
+    RailCarMovementDriverCore.ConfigureRailKinematicRigidbody(_body);
+    var piecesController = ResolvePiecesController();
+    if (piecesController != null)
     {
-      _body.isKinematic = true;
+      RailCarMovementDriverCore.ConfigureRailKinematicRigidbody(piecesController.m_localRigidbody);
     }
 
     var controller = RailNetworkController.Instance;
@@ -476,6 +480,7 @@ public class RailCarMovementDriver : MonoBehaviour
     }
 
     var targetPos = output.Position;
+    _debugProgressDistance = output.ProgressDistance;
     if (car.Status == RailCarStatus.Moving ||
         car.Status == RailCarStatus.EnteringDock ||
         car.Status == RailCarStatus.ExitingDock)
@@ -509,11 +514,21 @@ public class RailCarMovementDriver : MonoBehaviour
     bool allowSnapResync = false,
     bool useCanonicalRailRotation = false)
   {
+#if DEBUG
+    RailJitterDebugMarkers.UpdateCanonicalTarget(
+      ResolvePiecesController(),
+      _carId,
+      _debugProgressDistance,
+      RailNetworkController.Instance?.NetworkVersion ?? 0,
+      targetPos,
+      targetRot);
+#endif
     var oldPos = _body != null ? _body.position : transform.position;
     var oldRot = _body != null ? _body.rotation : transform.rotation;
 
-    if (RailCarMovementDriverCore.ShouldSnapKinematicResync(
+    if (RailCarMovementDriverCore.ShouldSnapScheduledResync(
           allowSnapResync,
+          _hasAppliedCanonicalPose,
           oldPos,
           targetPos,
           maxKinematicSpeed,
@@ -545,6 +560,17 @@ public class RailCarMovementDriver : MonoBehaviour
           playerBody.position = newPlayerPos;
         }
       }
+      var snapPiecesController = ResolvePiecesController();
+      if (snapPiecesController != null &&
+          snapPiecesController.m_localRigidbody != _body)
+      {
+        RailCarMovementDriverCore.ConfigureRailKinematicRigidbody(snapPiecesController.m_localRigidbody);
+        snapPiecesController.m_localRigidbody.Move(targetPos, targetRot);
+      }
+      if (useCanonicalRailRotation)
+      {
+        _hasAppliedCanonicalPose = true;
+      }
 #if DEBUG
       RecordRailJitterSnapshot(targetPos, targetRot);
 #endif
@@ -566,6 +592,13 @@ public class RailCarMovementDriver : MonoBehaviour
 
       _body.MovePosition(safePos);
       _body.MoveRotation(safeRot);
+      var bodyPiecesController = ResolvePiecesController();
+      if (bodyPiecesController != null &&
+          bodyPiecesController.m_localRigidbody != _body)
+      {
+        RailCarMovementDriverCore.ConfigureRailKinematicRigidbody(bodyPiecesController.m_localRigidbody);
+        bodyPiecesController.m_localRigidbody.Move(safePos, safeRot);
+      }
     }
     else
     {
@@ -581,6 +614,17 @@ public class RailCarMovementDriver : MonoBehaviour
         out var safeRot);
 
       transform.SetPositionAndRotation(safePos, safeRot);
+      var transformPiecesController = ResolvePiecesController();
+      if (transformPiecesController != null)
+      {
+        RailCarMovementDriverCore.ConfigureRailKinematicRigidbody(transformPiecesController.m_localRigidbody);
+        transformPiecesController.m_localRigidbody.Move(safePos, safeRot);
+      }
+    }
+
+    if (useCanonicalRailRotation)
+    {
+      _hasAppliedCanonicalPose = true;
     }
 
 #if DEBUG

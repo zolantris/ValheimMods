@@ -525,6 +525,13 @@ public class RailCarMovementDriverCoreTests
     Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(new Vector3(float.NaN, 0f, 0f), new Vector3(50f, 0f, 0f), 12f, 0.02f), Is.False);
     Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(origin, new Vector3(float.PositiveInfinity, 0f, 0f), 12f, 0.02f), Is.False);
     Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(origin, new Vector3(10f, 0f, 0f), float.NaN, float.NaN, float.NaN), Is.True);
+
+    Assert.That(RailCarMovementDriverCore.ShouldSnapScheduledResync(
+      true, false, origin, new Vector3(25f, 0f, 0f), 12f, 0.02f), Is.True);
+    Assert.That(RailCarMovementDriverCore.ShouldSnapScheduledResync(
+      true, true, origin, new Vector3(25f, 0f, 0f), 12f, 0.02f), Is.False);
+    Assert.That(RailCarMovementDriverCore.ShouldSnapScheduledResync(
+      false, false, origin, new Vector3(25f, 0f, 0f), 12f, 0.02f), Is.False);
   }
 
 

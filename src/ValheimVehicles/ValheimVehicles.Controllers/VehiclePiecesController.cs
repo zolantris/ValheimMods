@@ -989,8 +989,7 @@
       m_lastOwnerSwitch = Time.fixedTime;
     }
 
-    public override void CustomFixedUpdate(float deltaTime)
-    {
+    public void FixedUpdate(){
       if (!CanSync()) return;
 
       // ensures that the last owner time is matching fixed time.
@@ -1008,6 +1007,28 @@
       {
         _canSyncCached = false;
       }
+    }
+
+    public override void CustomFixedUpdate(float deltaTime)
+    {
+      // valheim's aggregation of these might be fighting us.
+      // if (!CanSync()) return;
+
+      // // ensures that the last owner time is matching fixed time.
+      // if (m_lastOwnerSwitch == 0f)
+      // {
+      //   m_lastOwnerSwitch = Time.fixedTime;
+      // }
+
+      // try
+      // {
+      //   Sync();
+      //   AllClientsSync();
+      // }
+      // catch (Exception ex)
+      // {
+      //   _canSyncCached = false;
+      // }
     }
 
     /// <summary>

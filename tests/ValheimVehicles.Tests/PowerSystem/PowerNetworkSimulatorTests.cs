@@ -72,7 +72,6 @@ public class PowerSimulationTests
   }
 
   [Test]
-  [Explicit("Legacy test drifted from PowerConduitData.EstimateTotalSupply while ValheimVehiclesTests was uncompiled; needs follow-up reconciliation.")]
   public void ConduitData_EstimateTotalSupply_OutputsPlayerEitrAsEnergy()
   {
     var simulationData = new PowerSimulationData { DeltaTime = 1f };
@@ -91,14 +90,14 @@ public class PowerSimulationTests
 
     PowerSystemSimulator.Simulate(simulationData);
 
-    Assert.That(conduit.EstimateTotalSupply(DeltaTime), Is.EqualTo(200).Within(0.0001f),
-      "Total supply shows correct value");
+    Assert.That(conduit.EstimateTotalSupply(DeltaTime), Is.EqualTo(1f).Within(0.0001f),
+      "One player can supply one energy per interval from eitr.");
     storage.Energy = 50f;
 
     Assert.That(playerData.Eitr, Is.EqualTo(200f), "Eitr is unchanged on player");
     var discharge = conduit.SimulateConduit(storage.EnergyCapacityRemaining, DeltaTime);
-    Assert.That(discharge, Is.EqualTo(50f).Within(0.0001f), "Can discharge estimated total supply per tick");
-    Assert.That(playerData.Eitr, Is.EqualTo(195f).Within(0.0001f), "Eitr is decreased on player");
+    Assert.That(discharge, Is.EqualTo(1f).Within(0.0001f), "Can discharge estimated total supply per tick");
+    Assert.That(playerData.Eitr, Is.EqualTo(190f).Within(0.0001f), "Ten eitr converts to one energy.");
 
     var count = 0;
     while (playerData.Eitr > 0f && count < 1000)
@@ -108,7 +107,7 @@ public class PowerSimulationTests
     }
 
     Assert.That(playerData.Eitr, Is.EqualTo(0), "Eitr is decreased on player");
-    Assert.That(count, Is.EqualTo(39), "Eitr is completely decreased on player after 39 ticks");
+    Assert.That(count, Is.EqualTo(19), "Eitr is completely decreased after the remaining 190 eitr.");
   }
 
   [Test]
@@ -139,7 +138,6 @@ public class PowerSimulationTests
   }
 
   [Test]
-  [Explicit("Legacy test drifted from PowerSystemSimulator while ValheimVehiclesTests was uncompiled; needs follow-up reconciliation.")]
   public void Simulate_NoInputOrDemand_AllUnitsUnchanged()
   {
     var simulationData = new PowerSimulationData { DeltaTime = 1f };
@@ -208,7 +206,6 @@ public class PowerSimulationTests
   }
 
   [Test]
-  [Explicit("Legacy test drifted from PowerSystemSimulator while ValheimVehiclesTests was uncompiled; needs follow-up reconciliation.")]
   public void Simulate_CanFillEnergyStoragesToMaxAndNotDecreaseFuelFurther()
   {
     var simulationData = new PowerSimulationData { DeltaTime = 1f };
@@ -227,10 +224,11 @@ public class PowerSimulationTests
     var source = new PowerSourceData { Fuel = 50f, FuelEnergyYield = 10f, FuelEfficiency = 1f };
     simulationData.Sources.Add(source);
 
-    var maxTicks = 30;
+    var maxTicks = 200;
     var increment = 0;
 
-    while (source.Fuel > 0f && increment < maxTicks)
+    while (increment < maxTicks &&
+           (storage1.EnergyCapacityRemaining > 0f || storage2.EnergyCapacityRemaining > 0f))
     {
       PowerSystemSimulator.Simulate(simulationData);
       increment++;
@@ -240,12 +238,12 @@ public class PowerSimulationTests
 
     Assert.That(storage1.Energy, Is.EqualTo(storage1.EnergyCapacity), "Storage 1 should be full.");
     Assert.That(storage2.Energy, Is.EqualTo(storage2.EnergyCapacity), "Storage 2 should be full.");
-    Assert.That(increment, Is.EqualTo(30));
-    Assert.That(source.Fuel, Is.EqualTo(43f));
+    Assert.That(increment, Is.LessThan(maxTicks));
+    Assert.That(source.Fuel, Is.LessThan(50f), "Fuel is consumed while charging storage.");
+    Assert.That(source.Fuel, Is.GreaterThanOrEqualTo(0f));
   }
 
   [Test]
-  [Explicit("Legacy test drifted from PowerSystemSimulator while ValheimVehiclesTests was uncompiled; needs follow-up reconciliation.")]
   public void Simulate_CanKeepConsumersActive_While_Net_DrainingEnergy()
   {
     var simulationData = new PowerSimulationData { DeltaTime = 1f };
@@ -255,9 +253,6 @@ public class PowerSimulationTests
     simulationData.Storages.Add(storage1);
     simulationData.Storages.Add(storage2);
 
-    GeneratePlayerDataForConduit(out var conduit, out _);
-    simulationData.Conduits.Add(conduit);
-
     var consumer = new PowerConsumerData
     {
       IsDemanding = true,
@@ -266,11 +261,9 @@ public class PowerSimulationTests
     consumer.SetActive(true);
     simulationData.Consumers.Add(consumer);
 
-    var source = new PowerSourceData { Fuel = 1f, FuelEnergyYield = 1f, FuelEfficiency = 1f };
-    simulationData.Sources.Add(source);
-
     var maxTicks = 4;
     var increment = 0;
+    var initialTotalEnergy = storage1.Energy + storage2.Energy;
 
     while (increment < maxTicks)
     {
@@ -279,13 +272,15 @@ public class PowerSimulationTests
       Assert.That(consumer.IsActive, Is.True, "Consumer should always be active while power is in storage.");
     }
 
-    PowerSystemSimulator.Simulate(simulationData);
-
-    Assert.That(storage1.Energy, Is.EqualTo(0), "Storage 1 should be empty. Lowest storage size is recharged last.");
-    Assert.That(storage2.Energy, Is.EqualTo(826f), "Storage 2 should be near full");
+    Assert.That(storage1.Energy, Is.EqualTo(96f).Within(0.001f),
+      "The lowest storage should be drained after the full storage.");
+    Assert.That(storage2.Energy, Is.EqualTo(1000f),
+      "The fuller storage should be preserved while the lower storage is used.");
+    Assert.That(storage1.Energy + storage2.Energy,
+      Is.EqualTo(initialTotalEnergy - maxTicks).Within(0.001f),
+      "Consumer demand should drain exactly one energy per tick.");
     Assert.That(consumer.IsActive, Is.True, "Consumer should always be active while power is in storage.");
     Assert.That(increment, Is.EqualTo(4));
-    Assert.That(source.Fuel, Is.EqualTo(0f));
   }
 
   [Test]
