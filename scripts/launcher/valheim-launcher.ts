@@ -713,6 +713,32 @@ function validateOptions(options: LauncherOptions): LauncherOptions {
   if (options.character && !options.originalCharacter) {
     options.originalCharacter = options.character;
   }
+  if (
+    options.mode === "singleplayer" &&
+    !options.skipAutostart
+  ) {
+    if (!options.world) {
+      const worlds = listWorldNames(options.saveSource);
+      if (worlds.length > 0) {
+        options.world = worlds[0];
+      } else {
+        throw new Error(
+          "No Valheim world found for singleplayer DirectWorld autostart. Use -World.",
+        );
+      }
+    }
+    if (!options.character && !options.originalCharacter) {
+      const characters = listCharacterNames(options.saveSource);
+      if (characters.length === 1) {
+        options.character = characters[0];
+        options.originalCharacter = characters[0];
+      } else if (characters.length > 1) {
+        throw new Error(
+          "-Character is required when multiple Valheim characters exist.",
+        );
+      }
+    }
+  }
   if (options.adminCharacters.length > 0 && !options.platformId) {
     throw new Error(
       "-Admins requires -PlatformId to bind the policy to a real platform identity.",
@@ -857,53 +883,57 @@ export function updateIni(
 ): string {
   let output = text.replace(/\r?\n/g, "\n");
   for (const [section, values] of Object.entries(valuesBySection)) {
-    const sectionPattern = new RegExp(
-      `^\\[${escapeRegExp(section)}\\]\\s*$`,
-      "m",
-    );
-    let match = sectionPattern.exec(output);
-    if (!match) {
-      output = `${output.trimEnd()}\n\n[${section}]\n`;
-      match = sectionPattern.exec(output);
+    const lines = output.split("\n");
+    const sectionHeader = `[${section}]`;
+    let sectionStart = lines.findIndex((line) => line.trim() === sectionHeader);
+    if (sectionStart < 0) {
+      if (lines.length > 0 && lines[lines.length - 1].trim() !== "") {
+        lines.push("");
+      }
+      lines.push(sectionHeader);
+      sectionStart = lines.length - 1;
     }
-    if (!match) {
-      throw new Error(`Failed to create INI section '${section}'.`);
+
+    let sectionEnd = lines.length;
+    for (let index = sectionStart + 1; index < lines.length; index += 1) {
+      if (/^\s*\[[^\]]+\]\s*$/.test(lines[index])) {
+        sectionEnd = index;
+        break;
+      }
     }
 
     for (const [key, value] of Object.entries(values)) {
-      const escapedKey = escapeRegExp(key);
-      const settingPattern = new RegExp(
-        `^(\\s*${escapedKey}\\s*=\\s*).*$`,
-        "m",
-      );
-      const sectionStart = output.search(
-        new RegExp(`^\\[${escapeRegExp(section)}\\]\\s*$`, "m"),
-      );
-      const nextSection = output
-        .slice(sectionStart + match[0].length)
-        .search(/^\[.*\]\s*$/m);
-      const hasNextSection = nextSection >= 0;
-      const sectionEnd = hasNextSection
-        ? sectionStart + match[0].length + nextSection
-        : output.length;
-      const sectionText = output.slice(sectionStart, sectionEnd);
-      if (settingPattern.test(sectionText)) {
-        const absoluteMatch = settingPattern.exec(sectionText);
-        if (!absoluteMatch) {
-          throw new Error(
-            `Failed to update INI setting '${key}' in '${section}'.`,
-          );
+      let settingIndex = -1;
+      const settingPattern = new RegExp(`^\\s*${escapeRegExp(key)}\\s*=`);
+      for (let index = sectionStart + 1; index < sectionEnd; index += 1) {
+        if (settingPattern.test(lines[index])) {
+          settingIndex = index;
+          break;
         }
-        output =
-          output.slice(0, sectionStart + absoluteMatch.index) +
-          `${absoluteMatch[1]}${formatIniValue(value)}\n` +
-          output.slice(
-            sectionStart + absoluteMatch.index + absoluteMatch[0].length + 1,
-          );
+      }
+      if (settingIndex >= 0) {
+        const indentMatch = /^(\s*)/.exec(lines[settingIndex]);
+        const indent = indentMatch ? indentMatch[1] : "";
+        const settingWasEmpty =
+          /^\s*[^=]+=\s*$/.test(lines[settingIndex]);
+        if (
+          settingWasEmpty &&
+          settingIndex + 1 < sectionEnd &&
+          lines[settingIndex + 1].trim() ===
+            formatIniValue(value).trim()
+        ) {
+          lines.splice(settingIndex + 1, 1);
+          sectionEnd -= 1;
+        }
+        lines[settingIndex] =
+          `${indent}${key} = ${formatIniValue(value)}`;
       } else {
-        output = `${output.slice(0, sectionEnd).trimEnd()}\n${key} = ${formatIniValue(value)}\n\n${output.slice(sectionEnd)}`;
+        lines.splice(sectionEnd, 0, `${key} = ${formatIniValue(value)}`);
+        sectionEnd += 1;
       }
     }
+
+    output = lines.join("\n");
   }
   return `${output.replace(/\n{3,}/g, "\n\n").trimEnd()}\n`;
 }
@@ -1364,6 +1394,27 @@ function prepareDedicatedProfile(options: LauncherOptions): void {
       id: 0,
     },
   );
+}
+
+export function listWorldNames(saveRoot: string): string[] {
+  const names = new Set<string>();
+  for (const folder of ["worlds", "worlds_local"]) {
+    const directory = path.join(saveRoot, folder);
+    if (!fs.existsSync(directory)) {
+      continue;
+    }
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const worldDirectory = path.join(directory, entry.name);
+      const hasWorldSave = fs.readdirSync(worldDirectory, { recursive: true })
+        .some((name) =>
+          String(name).toLowerCase().endsWith(".db") ||
+          String(name).toLowerCase().endsWith(".db2") ||
+          String(name).toLowerCase().endsWith(".fwl"));
+      if (hasWorldSave) names.add(entry.name);
+    }
+  }
+  return [...names].sort((left, right) => left.localeCompare(right));
 }
 
 export function listCharacterNames(saveRoot: string): string[] {

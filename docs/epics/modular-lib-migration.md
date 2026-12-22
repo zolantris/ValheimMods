@@ -72,6 +72,31 @@ Depends on `VehicleCore` for vehicle-aware features (submarines, water zones) an
 3. **Only the `ValheimVehicles` metapackage may list add-ons**, and it contains no code.
 4. **Enforcement (scripted, not by convention):** a `scripts/` validator (with tests under `scripts/tests/`) run in `.\mod.ps1 test` and the release workflow fails when any `manifest.json` or `.csproj` violates rules 1–3.
 
+### 0.9 `ValheimRAFT.Unity` & `SharedScripts` Layout (per-module folders)
+
+**Today:** [ValheimVehicles.csproj](file:///c:/Users/fre/dev/repos/ValheimMods/src/ValheimVehicles/ValheimVehicles.csproj) compiles `SharedScripts\**\*.cs` as one blob. ~103 files sit loose in the `SharedScripts` root, mixing cannons, swivels/mechanisms, land, power, convex hull and generic utils. Only `RailSystem`, `Logistics`, `PowerSystem*`, `Fabrication` and `VehicleGui` are already in their own folders. The only `.asmdef` in the Unity project is `Zolantris.Shared` (under `Assets/Plugins`).
+
+**Plan:** keep **one Unity project** (scenes and simulations still need every module together), but organize the scripts **by owning package** and make each package's `.csproj` include only its own folder:
+
+```text
+Assets/ValheimVehicles/SharedScripts/
+  ModUtils/        -> Zolantris.ModUtils (generic math/collider/physics/extension utils)
+  ConvexHullLib/   -> ConvexHullLib (no Valheim/BepInEx types)
+  Core/            -> VehicleCore (BasePieces*, Swivel*/Mechanism*, VehicleGui, panels, snapshots)
+  Water/           -> ValheimRAFT (AnchorMechanismController, sail/rudder logic)
+  Land/            -> VehicleLand (VehicleLandMovement*, MovingTreadComponent, VehicleWheel*, LandVehiclePowerModel)
+  Cannons/         -> Cannons (CannonController, CannonBall, Ammo, Target*, PowderBarrel, ICannonConfig)
+  PowerSystem/     -> PowerSystem (merge the 4 existing PowerSystem* folders)
+  Logistics/  RailSystem/  Fabrication/ (+ Tools)  -> their packages
+```
+
+- **Enforcement is free:** each package `.csproj` compiles only its folder, so a Cannons file that references a Land type fails to build. This enforces the Section 0.8 invariants on the code side. Sibling folders may only reference `Core` / `ModUtils` (never each other); cross-add-on calls go through the interface bridges in `ModUtils`.
+- **`.asmdef` per folder in Unity is optional.** It would mirror the csproj graph for editor-time enforcement, but see the risk below. Start with folders only. The `Zolantris.Shared` asmdef under `Plugins` is the precedent for library folders (`ModUtils`, `ConvexHullLib`).
+- **Shared-by-both files** (e.g. swivel/mechanism code used by Cannons) go in `Core` (open decision #1). Never copy files between module folders.
+- **Prefab/bundle safety:** moving a script with its `.meta` keeps the GUID, so prefabs stay linked. Move files in the Unity Editor (or `git mv` both the `.cs` and `.meta`). **Do not change assemblies for components serialized in bundles.** Bundle-serialized components can record their assembly name, so adding an `.asmdef` or moving the 3 production-prefab components (`AnchorMechanismController`, `MovingTreadComponent`, `VehicleUISectionItem`) to another assembly can break them in-game. That is why Section 0.5 recommends attaching them via `AddComponent<T>()` first. Verify with an in-game load before enabling asmdefs.
+- **Sequencing:** re-folder in Phase 0 while `ValheimVehicles.csproj` still globs everything (no behavior change, `.\mod.ps1 test` green). Each extraction phase then narrows its new csproj to one folder.
+- **Tests, NUnity and Unity scenes:** `tests/` already use `<ProjectReference>`, so they follow the new csprojs. Unity test scenes keep compiling every folder together and must still call the same production code (no scene-only copies).
+
 ---
 
 ## 1. Target Module Topology & Dependency Graph

@@ -37,6 +37,7 @@ import {
   isServerReady,
   launch,
   listCharacterNames,
+  listWorldNames,
   loadWindowLayouts,
   main,
   parseLauncherArgs,
@@ -621,6 +622,48 @@ describe("launch plan", () => {
 });
 
 describe("profile config", () => {
+  it("repairs malformed DirectWorldName values onto the setting line", () => {
+    const input = [
+      "[DirectWorld]",
+      "DirectWorldName = ",
+      "zoltest",
+      "DirectWorldEnabled = false",
+    ].join("\n");
+    const output = updateIni(input, {
+      DirectWorld: {
+        DirectWorldName: "zoltest",
+        DirectWorldEnabled: true,
+      },
+    });
+
+    assert.match(output, /DirectWorldName = zoltest/);
+    assert.match(output, /DirectWorldEnabled = true/);
+  });
+
+  it("lists saved worlds for singleplayer default resolution", () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "world-list-"));
+    try {
+      fs.mkdirSync(path.join(temp, "worlds_local", "Zulu"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(temp, "worlds_local", "Zulu", "Zulu.db"),
+        "",
+      );
+      fs.mkdirSync(path.join(temp, "worlds", "Alpha"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(temp, "worlds", "Alpha", "Alpha.fwl"),
+        "",
+      );
+
+      assert.deepEqual(listWorldNames(temp), ["Alpha", "Zulu"]);
+    } finally {
+      fs.rmSync(temp, { force: true, recursive: true });
+    }
+  });
+
   it("writes singleplayer DirectWorld host config and supports skip", () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "direct-world-config-"));
     try {
