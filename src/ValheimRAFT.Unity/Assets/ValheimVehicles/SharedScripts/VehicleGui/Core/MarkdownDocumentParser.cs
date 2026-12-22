@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
-namespace ValheimVehicles.Services;
+// ReSharper disable ArrangeNamespaceBody
+// ReSharper disable NamespaceStyle
+#nullable enable
+namespace ValheimVehicles.Services
+{
 
 public enum MarkdownBlockKind
 {
@@ -388,4 +392,5 @@ public static class MarkdownDocumentParser
 
     return true;
   }
+}
 }

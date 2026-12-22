@@ -8,6 +8,52 @@ namespace ValheimVehicles.Tests;
 public class VehicleGuiStateTests
 {
   [Test]
+  public void Open_WithModInfoSubTab_SelectsItAndKeepsItWhenOmitted()
+  {
+    var state = new VehicleGuiState();
+    state.Open(VehicleGuiTab.ModInfo, modInfoSubTab: ModInfoSubTab.ModMessages);
+
+    Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.ModInfo));
+    Assert.That(state.ActiveModInfoSubTab, Is.EqualTo(ModInfoSubTab.ModMessages));
+
+    state.Open(VehicleGuiTab.ModInfo);
+    Assert.That(state.ActiveModInfoSubTab, Is.EqualTo(ModInfoSubTab.ModMessages));
+  }
+
+  [Test]
+  public void ChangelogMajors_OnlyLatestExpandedByDefault_AndToggleOverrides()
+  {
+    var state = new VehicleGuiState();
+    var changes = 0;
+    state.StateChanged += () => changes++;
+
+    Assert.That(state.IsChangelogMajorExpanded(6, 6), Is.True);
+    Assert.That(state.IsChangelogMajorExpanded(5, 6), Is.False);
+
+    state.ToggleChangelogMajor(5, 6);
+    state.ToggleChangelogMajor(6, 6);
+
+    Assert.That(state.IsChangelogMajorExpanded(5, 6), Is.True);
+    Assert.That(state.IsChangelogMajorExpanded(6, 6), Is.False);
+    Assert.That(changes, Is.EqualTo(2));
+  }
+
+  [Test]
+  public void ChangelogMajors_SetAllAndResetOnReopen()
+  {
+    var state = new VehicleGuiState();
+    state.SetAllChangelogMajors(new[] { 4, 5, 6 }, true);
+    Assert.That(state.IsChangelogMajorExpanded(4, 6), Is.True);
+
+    state.SetAllChangelogMajors(new[] { 4, 5, 6 }, false);
+    Assert.That(state.IsChangelogMajorExpanded(6, 6), Is.False);
+
+    state.Open();
+    Assert.That(state.IsChangelogMajorExpanded(6, 6), Is.True);
+    Assert.That(state.IsChangelogMajorExpanded(4, 6), Is.False);
+  }
+
+  [Test]
   public void Open_WithoutTargetTab_RestoresLastActiveTab()
   {
     var state = new VehicleGuiState();

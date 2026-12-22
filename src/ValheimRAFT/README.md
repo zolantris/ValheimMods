@@ -12,6 +12,49 @@ This mod has both a beta and a non-beta on Thunderstore. Please make sure you
 are using non-beta if you want a stable experience. If you want to test
 previews, swap to the beta variant.
 
+## Upcoming Breaking Change: v7 Modular Split
+
+**Heads up for the next major release (v7).** ValheimRAFT is being split into
+smaller packages so players can install only what they want. Package names are
+tentative and may change before release. Nothing changes until v7 ships; this is
+a heads up so you can prepare.
+
+- **ValheimRAFT (this package)** becomes the lite, raft/water-vehicle only
+  experience. It keeps working as the base package you already have installed.
+- **ValheimVehicles** will be the everything install (a package that pulls in
+  all the features below). Install it directly if you want the full feature set
+  you have today.
+- **Optional add-on packages** can be mixed and matched on top of the base
+  package: Cannons, Power System, Logistics, Rails, Land Vehicles, Vehicle
+  Tools, and Underwater.
+- **ValheimRAFTBETA** will be deprecated after v7 is published. Previews will
+  move to **ValheimVehicles-Beta** (the everything install).
+
+**What you should do when v7 releases**
+
+- Want everything exactly as it is today? Install **ValheimVehicles**.
+- Want a lighter install? Keep ValheimRAFT and add only the packages you want.
+- Playing on a server? Make sure the server and all clients install the same
+  packages and versions.
+
+**Your builds are designed to be kept safe.** v7 is being built so that vehicles,
+pieces, and their saved data (storage contents, settings, vehicle ownership) are
+retained and not deleted by the server if you accidentally forget to install a
+package that provides some pieces. Those pieces will show as placeholders
+telling you which package to install, and they will restore as soon as you
+install it. Keep a world backup before any major update anyway.
+
+The existing `ValheimVehicles_*` prefab names and saved data keys are not being
+renamed, so existing worlds will keep loading.
+
+**Where to find this in-game:** equip the hammer and the Vehicle GUI opens once
+on **Mod Info > Mod Messages** the first time you see a new message. This is
+remembered on your computer (not per server) in
+`BepInEx/config/zolantris-ValheimRAFT/ClientState.json`; delete that file to see
+messages again. **Mod Info > Upcoming Changes** lists features and changes that
+are coming, and **Mod Info > Changelog** shows release notes grouped by major
+version with only the latest major expanded.
+
 ## Tutorials
 
 - [Valheim RAFT Basics](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_Basics.md)
@@ -66,6 +109,7 @@ source the mod on 12/25/2023.
 <!-- TOC -->
 
 * [ValheimRAFT](#valheimraft)
+    * [Upcoming Breaking Change: v7 Modular Split](#upcoming-breaking-change-v7-modular-split)
     * [Background](#background)
     * [Contents](#contents)
     * [Features](#features)

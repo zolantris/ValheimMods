@@ -5,6 +5,7 @@ using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.ConsoleCommands;
 using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
+using ValheimVehicles.UI;
 using Zolantris.Shared;
 
 namespace ValheimVehicles.Components;
@@ -251,6 +252,7 @@ public class VehicleHammerInputListener : MonoBehaviour
     }
 
     listener.enabled = true;
+    ModMessagePrompt.TryPromptOnHammerEquip();
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity GetComponent lifecycle hook for local player hammer unequip.")]

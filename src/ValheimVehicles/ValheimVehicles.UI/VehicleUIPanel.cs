@@ -122,7 +122,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
   private static Color AdminRedColor => new(0.92f, 0.32f, 0.32f, 1f);
 
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
-  public void OpenPanel(VehicleGuiTab? targetTab = null, int? vehicleNetId = null)
+  public void OpenPanel(VehicleGuiTab? targetTab = null, int? vehicleNetId = null, ModInfoSubTab? modInfoSubTab = null)
   {
     EnsureBuilt();
     if (_panelRoot == null) return;
@@ -134,7 +134,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     _worldVehiclesListContainer = null;
     _worldVehiclesHeaderText = null;
     _worldVehiclesSortArrowText = null;
-    State.Open(targetTab, vehicleNetId);
+    State.Open(targetTab, vehicleNetId, modInfoSubTab);
     _openedRealtime = Time.unscaledTime;
 
     if (_canvasRoot != null && !_canvasRoot.activeSelf)
@@ -465,7 +465,8 @@ public sealed class VehicleUIPanel : MonoBehaviour
 
     AddTabButton("Local Settings", VehicleGuiTab.LocalSettings);
     AddTabButton("Snapshots", VehicleGuiTab.Snapshots);
-    AddTabButton("Mod Info", VehicleGuiTab.ModInfo);
+    var unseenModInfo = ModMessagePrompt.Store.CountUnseen(ModMessageCatalog.Messages);
+    AddTabButton(unseenModInfo > 0 ? $"Mod Info ({unseenModInfo})" : "Mod Info", VehicleGuiTab.ModInfo);
     AddTabButton("Debugger", VehicleGuiTab.Debugger);
     AddTabButton("Commands", VehicleGuiTab.Commands);
 
@@ -1205,6 +1206,17 @@ public sealed class VehicleUIPanel : MonoBehaviour
       State.SelectModInfoSubTab(ModInfoSubTab.Changelog);
       RebuildContent();
     });
+    var unseenMessages = ModMessagePrompt.Store.CountUnseen(ModMessageCatalog.Messages);
+    CreateSubTabButton(subRow, unseenMessages > 0 ? $"Mod Messages ({unseenMessages})" : "Mod Messages", State.ActiveModInfoSubTab == ModInfoSubTab.ModMessages, () =>
+    {
+      State.SelectModInfoSubTab(ModInfoSubTab.ModMessages);
+      RebuildContent();
+    });
+    CreateSubTabButton(subRow, "Upcoming Changes", State.ActiveModInfoSubTab == ModInfoSubTab.UpcomingChanges, () =>
+    {
+      State.SelectModInfoSubTab(ModInfoSubTab.UpcomingChanges);
+      RebuildContent();
+    });
     CreateSubTabButton(subRow, "Additional Info", State.ActiveModInfoSubTab == ModInfoSubTab.AdditionalInfo, () =>
     {
       State.SelectModInfoSubTab(ModInfoSubTab.AdditionalInfo);
@@ -1229,13 +1241,93 @@ public sealed class VehicleUIPanel : MonoBehaviour
         break;
 
       case ModInfoSubTab.Changelog:
-        RenderMarkdownFile(_contentRoot, "CHANGELOG.md",
-          "# Changelog\n\nNo local CHANGELOG.md was found in the plugin folder.\n\n[View Releases on GitHub](https://github.com/zolantris/ValheimMods/releases)");
+        RenderChangelog(_contentRoot);
+        break;
+
+      case ModInfoSubTab.ModMessages:
+        RenderModMessages(_contentRoot);
+        break;
+
+      case ModInfoSubTab.UpcomingChanges:
+        RenderMessageCards(_contentRoot, ModMessageCatalog.UpcomingChanges);
         break;
 
       case ModInfoSubTab.AdditionalInfo:
         RenderAdditionalBinaryInfo(_contentRoot);
         break;
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; changelog parsing is covered by ChangelogParser and expansion state by VehicleGuiState.")]
+  private void RenderChangelog(Transform parent)
+  {
+    var content = TryReadPluginMarkdownFile("CHANGELOG.md");
+    var sections = ChangelogParser.Parse(content);
+    if (sections.Count == 0)
+    {
+      RenderMarkdownContent(parent, content ??
+        "# Changelog\n\nNo local CHANGELOG.md was found in the plugin folder.\n\n[View Releases on GitHub](https://github.com/zolantris/ValheimMods/releases)");
+      return;
+    }
+
+    var latestMajor = sections[0].Major;
+    var majors = sections.Select(s => s.Major).ToList();
+    var controlsRow = CreateRow(parent);
+    CreateButton(controlsRow, "Expand All", 160f, () =>
+    {
+      State.SetAllChangelogMajors(majors, true);
+      RebuildContent();
+    }, true);
+    CreateButton(controlsRow, "Collapse All", 160f, () =>
+    {
+      State.SetAllChangelogMajors(majors, false);
+      RebuildContent();
+    }, true);
+
+    foreach (var section in sections)
+    {
+      var major = section.Major;
+      var expanded = State.IsChangelogMajorExpanded(major, latestMajor);
+      var headerRow = CreateRow(parent);
+      CreateButton(headerRow, $"{(expanded ? "▼" : "▶")} {section.Title}{(major == latestMajor ? " (latest)" : string.Empty)}", 0f, () =>
+      {
+        State.ToggleChangelogMajor(major, latestMajor);
+        RebuildContent();
+      }, true);
+
+      if (!expanded) continue;
+
+      foreach (var release in section.Releases)
+      {
+        var card = CreateColumnCard(parent, "ChangelogRelease");
+        CreateWrappedText(card, release.Heading, 19, new Color(0.86f, 0.93f, 1f, 1f));
+        RenderMarkdownContent(card, release.Markdown);
+      }
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; seen-state logic is covered by ModMessageSeenStore.")]
+  private void RenderModMessages(Transform parent)
+  {
+    RenderMessageCards(parent, ModMessageCatalog.Messages);
+    // Viewing the tab counts as reading, so the unread badge clears on the next rebuild.
+    ModMessagePrompt.Store.MarkSeen(ModMessageCatalog.Messages, ValheimRAFT_API.GetPluginVersion());
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
+  private void RenderMessageCards(Transform parent, IReadOnlyList<ModMessage> messages)
+  {
+    if (messages.Count == 0)
+    {
+      CreateWrappedText(parent, "Nothing to show right now.", 16, Color.white);
+      return;
+    }
+
+    foreach (var message in messages)
+    {
+      var card = CreateColumnCard(parent, "ModMessage");
+      CreateWrappedText(card, message.Title, 19, new Color(1f, 0.85f, 0.45f, 1f));
+      RenderMarkdownContent(card, message.Markdown);
     }
   }
 
@@ -1250,7 +1342,12 @@ public sealed class VehicleUIPanel : MonoBehaviour
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private void RenderMarkdownFile(Transform parent, string relativePath, string fallbackMarkdown)
   {
-    var content = TryReadPluginMarkdownFile(relativePath) ?? fallbackMarkdown;
+    RenderMarkdownContent(parent, TryReadPluginMarkdownFile(relativePath) ?? fallbackMarkdown);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
+  private void RenderMarkdownContent(Transform parent, string content)
+  {
     var blocks = MarkdownDocumentParser.Parse(content);
 
     foreach (var block in blocks)
@@ -1546,6 +1643,9 @@ public sealed class VehicleUIPanel : MonoBehaviour
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private static string? TryReadPluginMarkdownFile(string relativePath)
   {
+    var embedded = EmbeddedMarkdownReader.TryRead(typeof(ValheimVehiclesPlugin).Assembly, relativePath);
+    if (embedded != null) return embedded;
+
     try
     {
       var asmDir = Path.GetDirectoryName(typeof(ValheimVehiclesPlugin).Assembly.Location);
