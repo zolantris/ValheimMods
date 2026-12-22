@@ -28,8 +28,8 @@ public enum ModInfoSubTab
 {
   Docs = 0,
   Changelog = 1,
-  AdditionalInfo = 2,
-  ModMessages = 3,
+  Validation = 2,
+  Announcements = 3,
   UpcomingChanges = 4
 }
 

@@ -51,6 +51,19 @@ public class ModMessageSeenStoreTests
     Assert.That(file.Writes, Is.EqualTo(1));
   }
 
+  [Test]
+  public void Reset_ForgetsSeenMessagesInMemoryAndOnDisk()
+  {
+    var file = new MemoryFileStore();
+    var store = new ModMessageSeenStore(file);
+    store.MarkSeen(new[] { A, B }, "1");
+
+    store.Reset();
+
+    Assert.That(store.CountUnseen(new[] { A, B }), Is.EqualTo(2));
+    Assert.That(new ModMessageSeenStore(file).CountUnseen(new[] { A, B }), Is.EqualTo(2));
+  }
+
   [TestCase(null)]
   [TestCase("")]
   [TestCase("{ not json")]
@@ -138,6 +151,29 @@ public class ModMessageSeenStoreTests
 
     Assert.That(store.IsSeen("a"), Is.False);
     Assert.That(prompted, Is.False);
+  }
+
+  [Test]
+  public void ReadinessGate_RequiresContinuousReadinessForSettleWindow()
+  {
+    var gate = new ModMessageReadinessGate();
+
+    Assert.That(gate.Update(false, 0f), Is.False);
+    Assert.That(gate.Update(true, 10f), Is.False);
+    Assert.That(gate.Update(true, 12.9f), Is.False);
+    Assert.That(gate.Update(true, 13f), Is.True);
+  }
+
+  [Test]
+  public void ReadinessGate_LoadingScreenInterruptionRestartsWindow()
+  {
+    var gate = new ModMessageReadinessGate();
+    gate.Update(true, 0f);
+    Assert.That(gate.Update(true, 5f), Is.True);
+
+    Assert.That(gate.Update(false, 6f), Is.False);
+    Assert.That(gate.Update(true, 7f), Is.False);
+    Assert.That(gate.Update(true, 9f, settleSeconds: 2f), Is.True);
   }
 
   [Test]

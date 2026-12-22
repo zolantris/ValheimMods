@@ -34,7 +34,7 @@ namespace ValheimVehicles.UI;
 /// <summary>
 /// Modern tabbed uGUI Vehicle Panel modeled on RailUIPanel.
 /// Consolidates Local Vehicle Settings, Vehicle Snapshots (Local / Public / Migrations),
-/// Mod Info (Docs / Changelog / Additional Info), Debugger, and Commands.
+/// Mod Info (Docs / Changelog / Announcements / Validation), Debugger, and Commands.
 /// </summary>
 public sealed class VehicleUIPanel : MonoBehaviour
 {
@@ -121,9 +121,14 @@ public sealed class VehicleUIPanel : MonoBehaviour
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel theme color.")]
   private static Color AdminRedColor => VehicleGuiWidgets.ErrorColor;
 
-  private static readonly MarkdownImageLoader ImageLoader = new();
+  private static MarkdownImageLoader? _imageLoader;
+  private static VehicleGuiWidgets? _widgets;
 
-  private static readonly VehicleGuiWidgets Widgets = new(
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; lazily creates the shared image loader.")]
+  private static MarkdownImageLoader ImageLoader => _imageLoader ??= new MarkdownImageLoader();
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; lazily creates shared widgets bound to GUIManager.")]
+  private static VehicleGuiWidgets Widgets => _widgets ??= new VehicleGuiWidgets(
     () => GUIManager.Instance != null ? GUIManager.Instance.AveriaSerif : null,
     () =>
     {
@@ -1186,7 +1191,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private VehicleGuiModInfoView EnsureModInfoView()
   {
-    return _modInfoView ??= new VehicleGuiModInfoView(State, _guiHost, Widgets, ImageLoader, RebuildContent);
+    return _modInfoView ??= new VehicleGuiModInfoView(State, _guiHost, Widgets, ImageLoader, RebuildContent, ModMessagePrompt.ResetSeenMessages);
   }
 
   private sealed class PanelGuiHost : IVehicleGuiHost
@@ -1223,6 +1228,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
       ModMessagePrompt.Store.MarkSeen(ModMessageCatalog.Messages, PluginVersion);
     }
 
+
     [ExcludeFromCodeCoverage(Justification = "Calls Application.OpenURL.")]
     public void OpenUrl(string url)
     {
@@ -1231,15 +1237,15 @@ public sealed class VehicleUIPanel : MonoBehaviour
       _panel.RefreshStatusBar();
     }
 
-    [ExcludeFromCodeCoverage(Justification = "Unity uGUI host bridge to the panel's Chainloader-backed Additional Info view.")]
+    [ExcludeFromCodeCoverage(Justification = "Unity uGUI host bridge to the panel's Chainloader-backed Validation view.")]
     public void RenderAdditionalInfo(Transform parent)
     {
-      _panel.RenderAdditionalBinaryInfo(parent);
+      _panel.RenderValidationInfo(parent);
     }
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
-  private void RenderAdditionalBinaryInfo(Transform parent)
+  private void RenderValidationInfo(Transform parent)
   {
     var detected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
@@ -1266,7 +1272,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
     var required = ModBinaryInfoService.GetDefaultRequiredBinaries(ValheimRAFT_API.GetPluginVersion());
     var reports = ModBinaryInfoService.EvaluateBinaries(required, detected);
 
-    CreateWrappedText(parent, "Detected vs Required Binaries", 19, Color.white);
+    CreateWrappedText(parent, "Binary Validation", 19, Color.white);
     foreach (var report in reports)
     {
       var row = CreateRow(parent);

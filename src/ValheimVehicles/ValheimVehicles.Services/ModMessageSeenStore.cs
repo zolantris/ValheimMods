@@ -118,6 +118,13 @@ public sealed class ModMessageSeenStore
     if (changed) _fileStore.Write(JsonConvert.SerializeObject(data, Formatting.Indented));
   }
 
+  /// <summary>Forgets every seen message (in memory and on disk) so they show again.</summary>
+  public void Reset()
+  {
+    _data = new StateData();
+    _fileStore.Write(JsonConvert.SerializeObject(_data, Formatting.Indented));
+  }
+
   private StateData Load()
   {
     if (_data != null) return _data;
@@ -141,7 +148,7 @@ public sealed class ModMessageSeenStore
 }
 
 /// <summary>
-/// Decides when the Mod Messages popup should auto-open (first hammer equip with unseen messages).
+/// Decides when the Announcements popup should auto-open (first hammer equip with unseen announcements).
 /// </summary>
 public static class ModMessageTriggerCore
 {

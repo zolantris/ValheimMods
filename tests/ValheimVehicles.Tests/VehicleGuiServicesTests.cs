@@ -201,7 +201,11 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
   public void ModBinaryInfoService_EvaluatesOkOutdatedAndMissingBinaries()
   {
     var defaults = ModBinaryInfoService.GetDefaultRequiredBinaries("3.2.0");
-    Assert.That(defaults.Count, Is.EqualTo(5));
+    Assert.That(defaults.Count, Is.EqualTo(4));
+    foreach (var spec in defaults)
+    {
+      Assert.That(spec.AssemblyName, Is.Not.EqualTo("ValheimVehicles.SharedScripts"));
+    }
     Assert.That(ModBinaryInfoService.GetDefaultRequiredBinaries("")[0].MinVersion, Is.EqualTo("1.0.0"));
 
     Assert.That(ModBinaryInfoService.EvaluateBinaries(null!, null), Is.Empty);

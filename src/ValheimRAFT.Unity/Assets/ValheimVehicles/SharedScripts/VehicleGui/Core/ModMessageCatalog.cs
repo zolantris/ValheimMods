@@ -25,7 +25,7 @@ public sealed class ModMessage
 }
 
 /// <summary>
-/// Catalog of one-time warnings (Mod Messages) and informational Upcoming Changes.
+/// Catalog of one-time warnings (Announcements) and informational Upcoming Changes.
 /// Content must stay parsable by <see cref="MarkdownDocumentParser"/>.
 /// </summary>
 public static class ModMessageCatalog

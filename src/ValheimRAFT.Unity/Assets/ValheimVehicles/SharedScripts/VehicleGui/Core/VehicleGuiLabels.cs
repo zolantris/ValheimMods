@@ -38,12 +38,12 @@ namespace ValheimVehicles.Services
           return "Docs";
         case ModInfoSubTab.Changelog:
           return "Changelog";
-        case ModInfoSubTab.ModMessages:
-          return unseenModMessages > 0 ? $"Mod Messages ({unseenModMessages})" : "Mod Messages";
+        case ModInfoSubTab.Announcements:
+          return unseenModMessages > 0 ? $"Announcements ({unseenModMessages})" : "Announcements";
         case ModInfoSubTab.UpcomingChanges:
           return "Upcoming Changes";
-        case ModInfoSubTab.AdditionalInfo:
-          return "Additional Info";
+        case ModInfoSubTab.Validation:
+          return "Validation";
         default:
           return subTab.ToString();
       }
@@ -54,23 +54,25 @@ namespace ValheimVehicles.Services
       return subTab.ToString();
     }
 
-    /// <summary>Sub-tab display order differs from the enum order: Messages and Upcoming sit before Additional Info.</summary>
-    public static readonly IReadOnlyList<ModInfoSubTab> ModInfoSubTabOrder = new[]
-    {
-      ModInfoSubTab.Docs,
-      ModInfoSubTab.Changelog,
-      ModInfoSubTab.ModMessages,
-      ModInfoSubTab.UpcomingChanges,
-      ModInfoSubTab.AdditionalInfo
-    };
+    /// <summary>Sub-tab display order differs from the enum order: Announcements and Upcoming sit before Validation.</summary>
+    public static IReadOnlyList<ModInfoSubTab> ModInfoSubTabOrder
+      => new[]
+      {
+        ModInfoSubTab.Docs,
+        ModInfoSubTab.Changelog,
+        ModInfoSubTab.Announcements,
+        ModInfoSubTab.UpcomingChanges,
+        ModInfoSubTab.Validation
+      };
 
-    public static readonly IReadOnlyList<VehicleGuiTab> TabOrder = new[]
-    {
-      VehicleGuiTab.LocalSettings,
-      VehicleGuiTab.Snapshots,
-      VehicleGuiTab.ModInfo,
-      VehicleGuiTab.Debugger,
-      VehicleGuiTab.Commands
-    };
+    public static IReadOnlyList<VehicleGuiTab> TabOrder
+      => new[]
+      {
+        VehicleGuiTab.LocalSettings,
+        VehicleGuiTab.Snapshots,
+        VehicleGuiTab.ModInfo,
+        VehicleGuiTab.Debugger,
+        VehicleGuiTab.Commands
+      };
   }
 }

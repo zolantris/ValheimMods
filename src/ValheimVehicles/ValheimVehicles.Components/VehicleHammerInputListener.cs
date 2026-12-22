@@ -39,6 +39,9 @@ public class VehicleHammerInputListener : MonoBehaviour
 
     UpdateWaterMeshEditModeVisibility(isHoldingHammer, inPlaceMode, selectedPieceName, isRemovePiece);
 
+    // Equip also fires while the saved inventory is restored on the loading screen, so prompt from here
+    // only after gameplay has been ready for a moment (see ModMessageReadinessGate).
+    ModMessagePrompt.TryPromptWhenReady(isHoldingHammer && IsGameplayReadyForPopup(player));
     if (!isHoldingHammer)
       return;
 
@@ -188,6 +191,18 @@ public class VehicleHammerInputListener : MonoBehaviour
     CustomMeshCreatorComponent.TryAcceptWaterMesh(targetWaterZone);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim loading, teleport and menu state bridge; settle timing is covered by ModMessageReadinessGate.")]
+  private static bool IsGameplayReadyForPopup(Player player)
+  {
+    return ZNetScene.instance != null &&
+           !ZNetScene.instance.InLoadingScreen() &&
+           Hud.instance != null &&
+           !player.IsTeleporting() &&
+           !player.InIntro() &&
+           !player.IsDead() &&
+           !IsUiBlockingInput();
+  }
+
   [ExcludeFromCodeCoverage(Justification = "Valheim UI singleton focus checks.")]
   private static bool IsUiBlockingInput()
   {
@@ -252,7 +267,6 @@ public class VehicleHammerInputListener : MonoBehaviour
     }
 
     listener.enabled = true;
-    ModMessagePrompt.TryPromptOnHammerEquip();
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity GetComponent lifecycle hook for local player hammer unequip.")]

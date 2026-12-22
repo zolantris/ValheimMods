@@ -1,0 +1,4410 @@
+{
+  "ModVersion": "5.0.8",
+  "VehicleName": "",
+  "Settings": {
+    "vehicleVariant": "Water"
+  },
+  "Pieces": [
+    {
+      "Position": {
+        "x": -3.89891624,
+        "y": 8.188217,
+        "z": -10.0642185
+      },
+      "Rotation": {
+        "x": 3.469447E-18,
+        "y": 0.707106769,
+        "z": 8.731148E-11,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_Swivel",
+      "PrefabId": -93342,
+      "PrefabSwivelParentId": null,
+      "PersistentId": -1406811453,
+      "SwivelConfigData": {
+        "MaxEuler": {
+          "x": 320.0,
+          "y": 90.0,
+          "z": 45.0
+        },
+        "MovementOffset": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Mode": 1,
+        "InterpolationSpeed": 10.0,
+        "HingeAxes": 1
+      },
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 0.07058338,
+        "y": -4.063217,
+        "z": 0.101133853
+      },
+      "Rotation": {
+        "x": -8.731095E-11,
+        "y": 0.707106769,
+        "z": -9.367507E-17,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_iron_inverse",
+      "PrefabId": -93450,
+      "PrefabSwivelParentId": -1406811453,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 4.070576,
+        "y": -4.063217,
+        "z": 0.101136707
+      },
+      "Rotation": {
+        "x": -8.731095E-11,
+        "y": 0.707106769,
+        "z": -9.367507E-17,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_iron_inverse",
+      "PrefabId": -93516,
+      "PrefabSwivelParentId": -1406811453,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.99996948,
+        "y": 4.125,
+        "z": -13.9934082
+      },
+      "Rotation": {
+        "x": 3.30872245E-24,
+        "y": 1.0,
+        "z": -1.31433246E-31,
+        "w": 5.52335052E-07
+      },
+      "PrefabName": "ValheimVehicles_hull_bow_curved_left_iron_inverse",
+      "PrefabId": -93716,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.99996948,
+        "y": 0.125,
+        "z": -9.993408
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_iron",
+      "PrefabId": -93794,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.14975739,
+        "y": 4.10428762,
+        "z": 11.6465826
+      },
+      "Rotation": {
+        "x": 7.275959E-11,
+        "y": 0.7071067,
+        "z": -2.32830644E-10,
+        "w": 0.7071068
+      },
+      "PrefabName": "ValheimVehicles_ToggleSwitch",
+      "PrefabId": -93864,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.3803519,
+        "y": 4.1144104,
+        "z": 12.5496645
+      },
+      "Rotation": {
+        "x": 5.551115E-17,
+        "y": 0.7071067,
+        "z": -1.21430643E-16,
+        "w": 0.7071068
+      },
+      "PrefabName": "ValheimVehicles_Power_Storage_Eitr",
+      "PrefabId": -93950,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -6.63299131,
+        "y": 4.125,
+        "z": -2.53520584
+      },
+      "Rotation": {
+        "x": -1.65436123E-24,
+        "y": 0.707106769,
+        "z": -2.08166817E-17,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_Powder_Barrel",
+      "PrefabId": -94202,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.50741434,
+        "y": 4.11541367,
+        "z": 11.6138077
+      },
+      "Rotation": {
+        "x": -1.110223E-16,
+        "y": 0.5555703,
+        "z": -1.2490009E-16,
+        "w": 0.8314696
+      },
+      "PrefabName": "ValheimVehicles_Powder_Barrel",
+      "PrefabId": -94338,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.236961,
+        "y": 4.11541367,
+        "z": 12.2670946
+      },
+      "Rotation": {
+        "x": -1.110223E-16,
+        "y": 0.5555703,
+        "z": -1.2490009E-16,
+        "w": 0.8314696
+      },
+      "PrefabName": "ValheimVehicles_Powder_Barrel",
+      "PrefabId": -94474,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -0.345804751,
+        "y": 5.12244034,
+        "z": 13.9590569
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": -2.22044578E-16,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_ShipSteeringWheel",
+      "PrefabId": -94614,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -6.633016,
+        "y": 4.125,
+        "z": -2.035173
+      },
+      "Rotation": {
+        "x": -1.65436123E-24,
+        "y": 0.707106769,
+        "z": -2.08166817E-17,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_Powder_Barrel",
+      "PrefabId": -94986,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.99996948,
+        "y": 0.125,
+        "z": -13.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_bow_curved_left_iron",
+      "PrefabId": -95124,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.00003052,
+        "y": 0.125,
+        "z": -9.993408
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_iron",
+      "PrefabId": -95202,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00003052,
+        "y": 8.125,
+        "z": -17.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": -2.7814184E-07,
+        "z": -2.150385E-18,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_keel_4x2_left_wood",
+      "PrefabId": -95246,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.99996948,
+        "y": 0.125,
+        "z": -17.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_iron",
+      "PrefabId": -95308,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.45730591,
+        "y": 0.125,
+        "z": -13.2502441
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": 3.13916473E-07
+      },
+      "PrefabName": "rug_fur",
+      "PrefabId": -95374,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 0.665740967,
+        "y": 0.125,
+        "z": -13.0036621
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": 3.13916473E-07
+      },
+      "PrefabName": "rug_fur",
+      "PrefabId": -95424,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.57473755,
+        "y": 0.125,
+        "z": -9.859863
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": 3.13916473E-07
+      },
+      "PrefabName": "rug_fur",
+      "PrefabId": -95474,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 0.129821777,
+        "y": 1.96908951,
+        "z": -9.687988
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_CustomWaterMask",
+      "PrefabId": -95528,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.00003052,
+        "y": 0.125,
+        "z": -9.993408
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.74845553E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_iron",
+      "PrefabId": -95540,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.00003052,
+        "y": 0.125,
+        "z": -13.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.74845553E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_iron",
+      "PrefabId": -95606,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 0.7585144,
+        "y": 0.125,
+        "z": -9.689941
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": 3.13916473E-07
+      },
+      "PrefabName": "rug_fur",
+      "PrefabId": -95672,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.05175781E-05,
+        "y": 0.125,
+        "z": -9.993408
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_iron",
+      "PrefabId": -95722,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.23513865,
+        "y": 4.264946,
+        "z": 13.05356
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.382683456,
+        "z": -2.220446E-16,
+        "w": 0.9238795
+      },
+      "PrefabName": "ValheimVehicles_Power_Conduit_Drain_Plate",
+      "PrefabId": -95764,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 5.516083,
+        "y": 4.11865234,
+        "z": 5.840332
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 8.742278E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_iron",
+      "PrefabId": -95840,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.00003052,
+        "y": 4.125,
+        "z": -13.9934082
+      },
+      "Rotation": {
+        "x": 4.03365527E-19,
+        "y": 1.0,
+        "z": -3.20141326E-27,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_bow_curved_right_iron_inverse",
+      "PrefabId": -95884,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.99990737,
+        "y": 8.125,
+        "z": -1.99367189
+      },
+      "Rotation": {
+        "x": -4.44089157E-16,
+        "y": 1.0,
+        "z": -7.058019E-24,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_keel_4x2_left_wood",
+      "PrefabId": -95962,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 8.0705595,
+        "y": -4.063217,
+        "z": 0.101226829
+      },
+      "Rotation": {
+        "x": -8.731095E-11,
+        "y": 0.707106769,
+        "z": -9.367507E-17,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_iron_inverse",
+      "PrefabId": -93276,
+      "PrefabSwivelParentId": -1406811453,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.99996948,
+        "y": 8.125,
+        "z": -3.993164
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -96038,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.999939,
+        "y": 8.125,
+        "z": -5.993164
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -96082,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.99990845,
+        "y": 4.125,
+        "z": -17.9931641
+      },
+      "Rotation": {
+        "x": 2.220446E-16,
+        "y": 1.0,
+        "z": -1.11022296E-16,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_wood",
+      "PrefabId": -96126,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.99990845,
+        "y": 8.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -96170,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.999939,
+        "y": 8.125,
+        "z": -1.99365234
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": 0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -96214,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.26001,
+        "y": 4.113991,
+        "z": -1.99438477
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_ToggleSwitch",
+      "PrefabId": -96262,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.000061,
+        "y": 4.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": -2.220446E-16,
+        "y": 1.0,
+        "z": 2.29407677E-23,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -96350,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00003052,
+        "y": 5.125,
+        "z": -3.9934082
+      },
+      "Rotation": {
+        "x": -2.220446E-16,
+        "y": 1.0,
+        "z": 2.29407677E-23,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -96410,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.0,
+        "y": 6.125,
+        "z": -5.993408
+      },
+      "Rotation": {
+        "x": 2.220446E-16,
+        "y": 1.0,
+        "z": -3.088433E-24,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -96470,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.99996948,
+        "y": 6.125,
+        "z": -5.993408
+      },
+      "Rotation": {
+        "x": 2.220446E-16,
+        "y": 1.0,
+        "z": -3.088433E-24,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -96530,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.0,
+        "y": 4.22899628,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 2.220446E-16,
+        "y": 1.0,
+        "z": -3.088433E-24,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -96590,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.0,
+        "y": 5.125,
+        "z": -3.9934082
+      },
+      "Rotation": {
+        "x": 4.16333634E-17,
+        "y": 1.0,
+        "z": 1.80411242E-16,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -96650,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -7.999939,
+        "y": 4.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 4.16333634E-17,
+        "y": 1.0,
+        "z": 1.80411242E-16,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_wood",
+      "PrefabId": -96710,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -0.000396728516,
+        "y": 3.925003,
+        "z": -6.00097656
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_ShipWindow_Floor_Porthole_4x4",
+      "PrefabId": -96754,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.00054932,
+        "y": 3.925003,
+        "z": -6.00097656
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_ShipWindow_Floor_Porthole_4x4",
+      "PrefabId": -96872,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 2.007965,
+        "y": -0.07499695,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": -1.323489E-23,
+        "y": 0.707106769,
+        "z": -8.32667335E-17,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_ShipWindow_Floor_Porthole_4x4",
+      "PrefabId": -96990,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.99975586,
+        "y": 0.125,
+        "z": -1.99365234
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -97108,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.99975586,
+        "y": 1.125,
+        "z": 0.007080078
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -97168,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.13766479,
+        "y": 4.11865234,
+        "z": 15.3835449
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.195090249,
+        "z": 0.0,
+        "w": 0.9807853
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_connector_iron",
+      "PrefabId": -97228,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.99984741,
+        "y": 2.125,
+        "z": 2.006836
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -97272,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.52035522,
+        "y": 4.11865234,
+        "z": 14.4594727
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.195090249,
+        "z": 0.0,
+        "w": 0.9807853
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_connector_iron",
+      "PrefabId": -97332,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.90301514,
+        "y": 4.11865234,
+        "z": 13.5356445
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.195090249,
+        "z": 0.0,
+        "w": 0.9807853
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_connector_iron",
+      "PrefabId": -97376,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.10250854,
+        "y": 4.11865234,
+        "z": 14.4594727
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 8.742278E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_iron",
+      "PrefabId": -97420,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.740509,
+        "y": 3.84382629,
+        "z": -2.09375
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": -0.707106769
+      },
+      "PrefabName": "piece_banner04",
+      "PrefabId": -97464,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00003052,
+        "y": 4.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": -2.7814184E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_seal_expander_left_wood",
+      "PrefabId": -97498,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.99996948,
+        "y": 4.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 3.496911E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_seal_expander_right_wood",
+      "PrefabId": -97538,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.155548,
+        "y": 3.830223,
+        "z": -2.09399414
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": -0.707106769
+      },
+      "PrefabName": "piece_banner06",
+      "PrefabId": -97578,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 4.08370972,
+        "y": 3.89946747,
+        "z": -2.09375
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": -0.707106769
+      },
+      "PrefabName": "piece_banner02",
+      "PrefabId": -97610,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.469269,
+        "y": 4.125,
+        "z": 9.701904
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 8.742278E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_iron",
+      "PrefabId": -97642,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.99996948,
+        "y": 4.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": 3.13916473E-07
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_wood",
+      "PrefabId": -97686,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.99996948,
+        "y": 4.125,
+        "z": -5.993408
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": 3.13916473E-07
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_wood",
+      "PrefabId": -97730,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.66848755,
+        "y": 4.11865234,
+        "z": 11.6879883
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.195090249,
+        "z": 0.0,
+        "w": 0.9807853
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_iron",
+      "PrefabId": -97774,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.985321,
+        "y": 4.11865234,
+        "z": 11.5356445
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 8.742278E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_iron",
+      "PrefabId": -97818,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -5.53006,
+        "y": 3.82572174,
+        "z": -2.09375
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": -0.707106769
+      },
+      "PrefabName": "piece_banner07",
+      "PrefabId": -97862,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00003052,
+        "y": 8.125,
+        "z": 2.0065918
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.7071066,
+        "z": 0.0,
+        "w": 0.707106948
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_wood",
+      "PrefabId": -97894,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00003052,
+        "y": 8.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.7071066,
+        "z": 0.0,
+        "w": 0.707106948
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_wood",
+      "PrefabId": -97938,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.08410645,
+        "y": 8.118538,
+        "z": 4.88208
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_ToggleSwitch",
+      "PrefabId": -97986,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.75497437,
+        "y": 4.118656,
+        "z": 16.307373
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.195090249,
+        "z": 0.0,
+        "w": 0.9807853
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_connector_iron",
+      "PrefabId": -98074,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00003052,
+        "y": 8.125,
+        "z": -5.993408
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.7071066,
+        "z": 0.0,
+        "w": 0.707106948
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_wood",
+      "PrefabId": -98118,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 0.618865967,
+        "y": 0.125,
+        "z": -3.29614258
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": 3.13916473E-07
+      },
+      "PrefabName": "rug_fur",
+      "PrefabId": -98162,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.999939,
+        "y": 3.125,
+        "z": 4.006836
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -98212,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.99978638,
+        "y": 3.125,
+        "z": 4.006836
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -98272,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.99987793,
+        "y": 2.125,
+        "z": 2.00708
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -98332,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00003052,
+        "y": 8.125,
+        "z": -9.993408
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.7071066,
+        "z": 0.0,
+        "w": 0.707106948
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_wood",
+      "PrefabId": -98392,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.00003052,
+        "y": 0.125,
+        "z": -13.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_bow_curved_right_iron",
+      "PrefabId": -98436,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.05175781E-05,
+        "y": 0.125,
+        "z": -17.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_iron",
+      "PrefabId": -98514,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.000061,
+        "y": 8.125,
+        "z": -17.9934082
+      },
+      "Rotation": {
+        "x": -2.77555723E-17,
+        "y": 5.96046377E-08,
+        "z": 2.77555723E-17,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -98580,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.0,
+        "y": 8.125,
+        "z": -15.9931641
+      },
+      "Rotation": {
+        "x": -1.11022289E-16,
+        "y": 8.940696E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -98624,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.00003052,
+        "y": 8.125,
+        "z": -13.9934082
+      },
+      "Rotation": {
+        "x": -2.775557E-17,
+        "y": 8.940696E-08,
+        "z": 5.55111446E-17,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -98668,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.0,
+        "y": 8.125,
+        "z": -11.9936523
+      },
+      "Rotation": {
+        "x": -1.11022289E-16,
+        "y": 5.96046377E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -98712,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00009155,
+        "y": 8.125,
+        "z": -17.9934082
+      },
+      "Rotation": {
+        "x": -1.11022316E-16,
+        "y": 0.707106769,
+        "z": -2.77556021E-17,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -98756,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.05175781E-05,
+        "y": 8.125,
+        "z": -17.9934082
+      },
+      "Rotation": {
+        "x": 1.3877787E-17,
+        "y": 0.707106769,
+        "z": -1.3877787E-17,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -98800,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 2.00009155,
+        "y": 8.125,
+        "z": -17.9934082
+      },
+      "Rotation": {
+        "x": 4.135903E-25,
+        "y": 0.707106769,
+        "z": 1.38777862E-17,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -98844,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.999939,
+        "y": 8.125,
+        "z": -17.9934082
+      },
+      "Rotation": {
+        "x": 1.65436123E-24,
+        "y": 0.707106769,
+        "z": 2.77555756E-17,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -98888,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 4.0,
+        "y": 8.125,
+        "z": -15.9934082
+      },
+      "Rotation": {
+        "x": -2.220446E-16,
+        "y": 1.0,
+        "z": -3.529012E-24,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -98932,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.999878,
+        "y": 8.125,
+        "z": -13.9934082
+      },
+      "Rotation": {
+        "x": 1.54421652E-24,
+        "y": 1.0,
+        "z": 1.110223E-16,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -98976,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.99996948,
+        "y": 8.125,
+        "z": -11.9934082
+      },
+      "Rotation": {
+        "x": -3.52900949E-24,
+        "y": 1.0,
+        "z": 2.22044578E-16,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -99020,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.99996948,
+        "y": 8.125,
+        "z": -9.993408
+      },
+      "Rotation": {
+        "x": -3.52900949E-24,
+        "y": 1.0,
+        "z": 2.22044578E-16,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -99064,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.99990845,
+        "y": 8.125,
+        "z": -7.993164
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_wood",
+      "PrefabId": -99108,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.89996338,
+        "y": 8.177208,
+        "z": -10.3242188
+      },
+      "Rotation": {
+        "x": 4.440892E-16,
+        "y": 0.707106769,
+        "z": -2.646978E-23,
+        "w": 0.707106769
+      },
+      "PrefabName": "ValheimVehicles_ToggleSwitch",
+      "PrefabId": -99156,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00003052,
+        "y": 8.125,
+        "z": -17.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.7071066,
+        "z": 0.0,
+        "w": 0.707106948
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_wood",
+      "PrefabId": -99244,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00003052,
+        "y": 8.125,
+        "z": -13.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.7071066,
+        "z": 0.0,
+        "w": 0.707106948
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_wood",
+      "PrefabId": -99288,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 5.52438354,
+        "y": 3.91298676,
+        "z": -2.09375
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": -0.707106769
+      },
+      "PrefabName": "piece_banner01",
+      "PrefabId": -99332,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.80004883,
+        "y": 1.25,
+        "z": -16.6184082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": -2.7814184E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_ShipAnchor_wood",
+      "PrefabId": -99364,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.99996948,
+        "y": 1.125,
+        "z": 0.007080078
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -100654,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00009155,
+        "y": 0.125,
+        "z": -1.99267578
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -100714,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00009155,
+        "y": 1.01399994,
+        "z": -1.99267578
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -100774,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.99996948,
+        "y": 2.014,
+        "z": 0.007080078
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -100834,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.99987793,
+        "y": 3.014,
+        "z": 2.00708
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -100894,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.99978638,
+        "y": 4.014,
+        "z": 4.006836
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -100954,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.999939,
+        "y": 4.014,
+        "z": 4.006836
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -101014,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.99984741,
+        "y": 3.014,
+        "z": 2.006836
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -101074,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 4.750702,
+        "y": 4.11865234,
+        "z": 9.687988
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.195090309,
+        "z": 0.0,
+        "w": -0.9807853
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_iron",
+      "PrefabId": -101134,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.99975586,
+        "y": 2.014,
+        "z": 0.007080078
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -101178,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -0.0007324219,
+        "y": 4.125,
+        "z": 14.0065918
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_seal_tri_bow_right_iron",
+      "PrefabId": -101238,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 9.15527344E-05,
+        "y": 4.125,
+        "z": 6.006836
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_seal_expander_right_wood",
+      "PrefabId": -101274,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.055481,
+        "y": 4.107933,
+        "z": 8.808594
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": 0.707106769
+      },
+      "PrefabName": "ValheimVehicles_ToggleSwitch",
+      "PrefabId": -101318,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.12752581,
+        "y": 4.26909733,
+        "z": 4.47763729
+      },
+      "Rotation": {
+        "x": -1.16415322E-10,
+        "y": 8.940697E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_Power_Conduit_Drain_Plate",
+      "PrefabId": -101404,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.103805,
+        "y": 4.26495743,
+        "z": -0.83533
+      },
+      "Rotation": {
+        "x": -1.323489E-23,
+        "y": 0.980785251,
+        "z": 8.881784E-16,
+        "w": 0.195090353
+      },
+      "PrefabName": "ValheimVehicles_Power_Conduit_Drain_Plate",
+      "PrefabId": -101478,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 2.000056,
+        "y": 8.125,
+        "z": -5.993408
+      },
+      "Rotation": {
+        "x": -6.661338E-16,
+        "y": 1.0,
+        "z": 2.22044592E-16,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_keel_4x2_left_wood",
+      "PrefabId": -101554,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 5.516083,
+        "y": 4.11865234,
+        "z": 7.840332
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.195090309,
+        "z": 0.0,
+        "w": -0.9807853
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_iron",
+      "PrefabId": -101616,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.05175781E-05,
+        "y": 0.125,
+        "z": -13.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_iron",
+      "PrefabId": -101660,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.99975586,
+        "y": 1.01399994,
+        "z": -1.99365234
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_25deg_iron",
+      "PrefabId": -101704,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.83547974,
+        "y": 0.125,
+        "z": -6.531494
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": 3.13916473E-07
+      },
+      "PrefabName": "rug_fur",
+      "PrefabId": -101764,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -0.897491455,
+        "y": 4.11865234,
+        "z": 14.4597168
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.7071067,
+        "z": 0.0,
+        "w": 0.7071068
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_iron",
+      "PrefabId": -101814,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.65139771,
+        "y": 4.14779663,
+        "z": 10.0065918
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": -0.707106769
+      },
+      "PrefabName": "MBRopeAnchor",
+      "PrefabId": -101858,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.99985385,
+        "y": 8.125,
+        "z": -13.9934082
+      },
+      "Rotation": {
+        "x": 2.02929135E-23,
+        "y": 1.0,
+        "z": -4.440892E-16,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_keel_4x2_left_wood",
+      "PrefabId": -101918,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00014353,
+        "y": 3.72499847,
+        "z": -20.9931259
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_aft_center_iron",
+      "PrefabId": -101980,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.999932,
+        "y": 3.72499847,
+        "z": -20.9931183
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_aft_center_iron",
+      "PrefabId": -102020,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 7.000144,
+        "y": 3.72499847,
+        "z": -11.9933949
+      },
+      "Rotation": {
+        "x": -1.31838971E-16,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_aft_center_iron",
+      "PrefabId": -102060,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 7.000145,
+        "y": 3.72499847,
+        "z": -7.993379
+      },
+      "Rotation": {
+        "x": -1.31838971E-16,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_aft_center_iron",
+      "PrefabId": -102100,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 7.00012,
+        "y": 3.72499824,
+        "z": -3.993408
+      },
+      "Rotation": {
+        "x": -8.32667533E-17,
+        "y": 0.707106769,
+        "z": -8.881785E-16,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_aft_center_iron",
+      "PrefabId": -102140,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.999985,
+        "y": 8.125,
+        "z": -9.993403
+      },
+      "Rotation": {
+        "x": -6.661338E-16,
+        "y": 1.0,
+        "z": 2.22044592E-16,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_keel_4x2_left_wood",
+      "PrefabId": -102180,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -8.000128,
+        "y": 4.125001,
+        "z": -9.993441
+      },
+      "Rotation": {
+        "x": -2.473825E-10,
+        "y": 0.707106769,
+        "z": -4.656613E-10,
+        "w": 0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_wood",
+      "PrefabId": -102242,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -8.000053,
+        "y": 4.12500143,
+        "z": -13.9934206
+      },
+      "Rotation": {
+        "x": -2.9103827E-11,
+        "y": 0.707106769,
+        "z": -1.16415322E-10,
+        "w": 0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_wood",
+      "PrefabId": -102286,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.99996948,
+        "y": 3.925003,
+        "z": -10.0012207
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_ShipWindow_Floor_Porthole_4x4",
+      "PrefabId": -102330,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.99972534,
+        "y": 3.925003,
+        "z": -14.0012207
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_ShipWindow_Floor_Porthole_4x4",
+      "PrefabId": -102448,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -0.000122070313,
+        "y": 3.925003,
+        "z": -14.0012207
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_ShipWindow_Floor_Porthole_4x4",
+      "PrefabId": -102566,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 0.000152587891,
+        "y": 4.125,
+        "z": -17.9931641
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_wood",
+      "PrefabId": -102684,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.99996948,
+        "y": 8.125,
+        "z": 6.006592
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 8.742278E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_Swivel",
+      "PrefabId": -102728,
+      "PrefabSwivelParentId": null,
+      "PersistentId": -2131714357,
+      "SwivelConfigData": {
+        "MaxEuler": {
+          "x": 45.0,
+          "y": 90.0,
+          "z": 45.0
+        },
+        "MovementOffset": {
+          "x": 0.0,
+          "y": 3.0,
+          "z": 0.0
+        },
+        "Mode": 2,
+        "InterpolationSpeed": 10.0,
+        "HingeAxes": 1
+      },
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.54083252,
+        "y": 0.125,
+        "z": -11.409668
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.7071066,
+        "z": 0.0,
+        "w": -0.707106948
+      },
+      "PrefabName": "portal_wood",
+      "PrefabId": -80196,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -5.499372,
+        "y": 4.62499952,
+        "z": -7.49298429
+      },
+      "Rotation": {
+        "x": -1.45519135E-11,
+        "y": 0.707106769,
+        "z": 4.33680869E-19,
+        "w": 0.707106769
+      },
+      "PrefabName": "stone_wall_1x1",
+      "PrefabId": -80366,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 5.99996948,
+        "y": 4.125,
+        "z": 6.006592
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.195090786,
+        "z": 0.0,
+        "w": -0.9807852
+      },
+      "PrefabName": "woodiron_pole",
+      "PrefabId": -80486,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -5.49972725,
+        "y": 4.625,
+        "z": -10.4930458
+      },
+      "Rotation": {
+        "x": 1.45519152E-11,
+        "y": 0.707106769,
+        "z": -4.33680869E-19,
+        "w": 0.707106769
+      },
+      "PrefabName": "stone_wall_1x1",
+      "PrefabId": -80576,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.99996948,
+        "y": 6.125,
+        "z": -6.993408
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "wood_stair",
+      "PrefabId": -80696,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -5.499771,
+        "y": 4.62500143,
+        "z": -12.49308
+      },
+      "Rotation": {
+        "x": 2.91038287E-11,
+        "y": 0.707106769,
+        "z": 5.8207654E-11,
+        "w": 0.707106769
+      },
+      "PrefabName": "stone_wall_1x1",
+      "PrefabId": -80984,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -5.4997797,
+        "y": 4.62499952,
+        "z": -11.4930906
+      },
+      "Rotation": {
+        "x": -1.45519152E-11,
+        "y": 0.707106769,
+        "z": 4.33680869E-19,
+        "w": 0.707106769
+      },
+      "PrefabName": "stone_wall_1x1",
+      "PrefabId": -81104,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.00003052,
+        "y": 4.125,
+        "z": 14.0065918
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.195090935,
+        "z": 0.0,
+        "w": 0.980785131
+      },
+      "PrefabName": "woodiron_pole",
+      "PrefabId": -81224,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -6.00003052,
+        "y": 4.125,
+        "z": 6.006592
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": -2.7814184E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "woodiron_pole",
+      "PrefabId": -81314,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.99996948,
+        "y": 4.125,
+        "z": 14.0065918
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.195090786,
+        "z": 0.0,
+        "w": -0.9807852
+      },
+      "PrefabName": "woodiron_pole",
+      "PrefabId": -81404,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -5.49972439,
+        "y": 4.625001,
+        "z": -13.4931049
+      },
+      "Rotation": {
+        "x": -1.45519152E-11,
+        "y": 0.707106769,
+        "z": 4.33680869E-19,
+        "w": 0.707106769
+      },
+      "PrefabName": "stone_wall_1x1",
+      "PrefabId": -81494,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.50005245,
+        "y": 4.625001,
+        "z": -10.4930859
+      },
+      "Rotation": {
+        "x": 3.469447E-18,
+        "y": 0.707106769,
+        "z": 1.16415322E-10,
+        "w": -0.707106769
+      },
+      "PrefabName": "stone_wall_1x1",
+      "PrefabId": -81614,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.499814,
+        "y": 4.62500048,
+        "z": -7.49303961
+      },
+      "Rotation": {
+        "x": 5.820766E-11,
+        "y": 0.707106769,
+        "z": -1.73472348E-18,
+        "w": -0.707106769
+      },
+      "PrefabName": "stone_wall_1x1",
+      "PrefabId": -81734,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.49975967,
+        "y": 4.625004,
+        "z": -8.493067
+      },
+      "Rotation": {
+        "x": 1.16415322E-10,
+        "y": 0.707106769,
+        "z": -3.469447E-18,
+        "w": -0.707106769
+      },
+      "PrefabName": "stone_wall_1x1",
+      "PrefabId": -81854,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.49992275,
+        "y": 4.625,
+        "z": -12.4931173
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": -0.707106769
+      },
+      "PrefabName": "stone_wall_1x1",
+      "PrefabId": -81974,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 2.42665768,
+        "y": 4.11650848,
+        "z": 9.576321
+      },
+      "Rotation": {
+        "x": 2.76742266E-28,
+        "y": 1.0,
+        "z": -4.553649E-18,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "piece_chest",
+      "PrefabId": -82092,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 2.351737,
+        "y": 4.05828857,
+        "z": 7.215554
+      },
+      "Rotation": {
+        "x": 1.47605736E-27,
+        "y": 1.0,
+        "z": -2.42861287E-17,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "piece_shieldgenerator",
+      "PrefabId": -82150,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.66311073,
+        "y": 4.173199,
+        "z": -11.835804
+      },
+      "Rotation": {
+        "x": 6.184564E-11,
+        "y": 0.707106769,
+        "z": 5.82076574E-11,
+        "w": 0.707106769
+      },
+      "PrefabName": "piece_chest",
+      "PrefabId": -82560,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.499906,
+        "y": 4.62500048,
+        "z": -11.4930563
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": -8.73114844E-11,
+        "w": -0.707106769
+      },
+      "PrefabName": "stone_wall_1x1",
+      "PrefabId": -82616,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.49971771,
+        "y": 4.625,
+        "z": -13.4931011
+      },
+      "Rotation": {
+        "x": -2.910383E-11,
+        "y": 0.707106769,
+        "z": 8.67361738E-19,
+        "w": 0.707106769
+      },
+      "PrefabName": "stone_wall_1x1",
+      "PrefabId": -82736,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -5.49963665,
+        "y": 4.62500143,
+        "z": -9.493059
+      },
+      "Rotation": {
+        "x": -5.820765E-11,
+        "y": 0.707106769,
+        "z": -1.16415322E-10,
+        "w": 0.707106769
+      },
+      "PrefabName": "stone_wall_1x1",
+      "PrefabId": -82856,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -5.499504,
+        "y": 4.625001,
+        "z": -8.493003
+      },
+      "Rotation": {
+        "x": -4.36557457E-11,
+        "y": 0.707106769,
+        "z": 3.469447E-18,
+        "w": 0.707106769
+      },
+      "PrefabName": "stone_wall_1x1",
+      "PrefabId": -82976,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.00003052,
+        "y": 7.125,
+        "z": -8.993408
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": -2.7814184E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "wood_stair",
+      "PrefabId": -83096,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.30964422,
+        "y": 4.1165123,
+        "z": 13.484787
+      },
+      "Rotation": {
+        "x": -2.02929135E-23,
+        "y": 1.0,
+        "z": 4.440892E-16,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "piece_chest",
+      "PrefabId": -83382,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.49964476,
+        "y": 4.625003,
+        "z": -9.492993
+      },
+      "Rotation": {
+        "x": -3.469447E-18,
+        "y": 0.707106769,
+        "z": -1.16415322E-10,
+        "w": -0.707106769
+      },
+      "PrefabName": "stone_wall_1x1",
+      "PrefabId": -83438,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.0,
+        "y": 5.125,
+        "z": -4.993408
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "wood_stair",
+      "PrefabId": -83558,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 0.9998779,
+        "y": 0.125,
+        "z": -0.993652344
+      },
+      "Rotation": {
+        "x": -1.11022289E-16,
+        "y": 1.0,
+        "z": 8.161661E-24,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "wood_stair",
+      "PrefabId": -83846,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -0.999908447,
+        "y": 2.125,
+        "z": 3.006836
+      },
+      "Rotation": {
+        "x": -1.11022289E-16,
+        "y": 1.0,
+        "z": 8.161661E-24,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "wood_stair",
+      "PrefabId": -84134,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 0.9999695,
+        "y": 2.125,
+        "z": 3.006836
+      },
+      "Rotation": {
+        "x": -1.11022289E-16,
+        "y": 1.0,
+        "z": 8.161661E-24,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "wood_stair",
+      "PrefabId": -84422,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -0.9997864,
+        "y": 3.125,
+        "z": 5.006836
+      },
+      "Rotation": {
+        "x": -1.11022289E-16,
+        "y": 1.0,
+        "z": 8.161661E-24,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "wood_stair",
+      "PrefabId": -84710,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 0.9998474,
+        "y": 1.125,
+        "z": 1.00708008
+      },
+      "Rotation": {
+        "x": -1.11022289E-16,
+        "y": 1.0,
+        "z": 8.161661E-24,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "wood_stair",
+      "PrefabId": -84998,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 2.39061546,
+        "y": 4.11489868,
+        "z": 13.370615
+      },
+      "Rotation": {
+        "x": -2.9103827E-11,
+        "y": 1.0,
+        "z": -2.887367E-20,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "piece_chest_wood",
+      "PrefabId": -85284,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.00003052,
+        "y": 4.125,
+        "z": -2.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "wood_stair",
+      "PrefabId": -85340,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.00009155,
+        "y": 0.125,
+        "z": -0.9926758
+      },
+      "Rotation": {
+        "x": -1.11022289E-16,
+        "y": 1.0,
+        "z": 8.161661E-24,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "wood_stair",
+      "PrefabId": -85628,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.000061,
+        "y": 3.125,
+        "z": 5.006592
+      },
+      "Rotation": {
+        "x": -1.11022289E-16,
+        "y": 1.0,
+        "z": 8.161661E-24,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "wood_stair",
+      "PrefabId": -85916,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.0,
+        "y": 1.125,
+        "z": 1.00708008
+      },
+      "Rotation": {
+        "x": -1.11022289E-16,
+        "y": 1.0,
+        "z": 8.161661E-24,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "wood_stair",
+      "PrefabId": -86204,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00000167,
+        "y": -4.0,
+        "z": 7.99999952
+      },
+      "Rotation": {
+        "x": 1.86264471E-09,
+        "y": -1.01514154E-07,
+        "z": 1.2583766E-08,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_bow_tri_right_iron_inverse",
+      "PrefabId": -102904,
+      "PrefabSwivelParentId": -2131714357,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00000167,
+        "y": -3.99999619,
+        "z": 7.99999952
+      },
+      "Rotation": {
+        "x": 1.86264471E-09,
+        "y": -1.01514154E-07,
+        "z": 1.2583766E-08,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_bow_tri_left_iron_inverse",
+      "PrefabId": -102984,
+      "PrefabSwivelParentId": -2131714357,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.99999988,
+        "y": -4.0,
+        "z": -4.20957775E-07
+      },
+      "Rotation": {
+        "x": 1.86264471E-09,
+        "y": -1.01514154E-07,
+        "z": 1.2583766E-08,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_expander_right_iron_inverse",
+      "PrefabId": -103062,
+      "PrefabSwivelParentId": -2131714357,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.99999988,
+        "y": -3.99999619,
+        "z": -4.20957747E-07
+      },
+      "Rotation": {
+        "x": 1.86264471E-09,
+        "y": -1.01514154E-07,
+        "z": 1.2583766E-08,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_expander_left_iron_inverse",
+      "PrefabId": -103132,
+      "PrefabSwivelParentId": -2131714357,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.60256958,
+        "y": 4.11865234,
+        "z": 14.4594727
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": 0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_iron",
+      "PrefabId": -103202,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.05175781E-05,
+        "y": 0.125,
+        "z": 6.006592
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 8.742278E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_expander_right_iron",
+      "PrefabId": -103246,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.05175781E-05,
+        "y": 0.125,
+        "z": 6.006592
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 8.742278E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_expander_left_iron",
+      "PrefabId": -103316,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00003052,
+        "y": 0.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 8.742278E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_expander_left_iron",
+      "PrefabId": -103386,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.99996948,
+        "y": 0.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 8.742278E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_expander_right_iron",
+      "PrefabId": -103456,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 2.83721924,
+        "y": 4.118656,
+        "z": 16.307373
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.980785251,
+        "z": 0.0,
+        "w": 0.195090353
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_connector_iron",
+      "PrefabId": -103526,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.00003052,
+        "y": 0.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_iron",
+      "PrefabId": -103570,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.05175781E-05,
+        "y": 0.125,
+        "z": -5.993408
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_iron",
+      "PrefabId": -103614,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.00003052,
+        "y": 0.125,
+        "z": -5.993408
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_iron",
+      "PrefabId": -103658,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.05175781E-05,
+        "y": 4.125,
+        "z": 6.006592
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": -2.7814184E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_seal_expander_left_wood",
+      "PrefabId": -103702,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.99996948,
+        "y": 0.125,
+        "z": 2.0065918
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.74845553E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_iron",
+      "PrefabId": -103742,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.9263,
+        "y": 0.125007629,
+        "z": -3.22827148
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": 3.13916473E-07
+      },
+      "PrefabName": "rug_fur",
+      "PrefabId": -103786,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.99996948,
+        "y": 0.125,
+        "z": -5.993408
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_iron",
+      "PrefabId": -103836,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.77755737,
+        "y": 4.881531,
+        "z": 14.3591309
+      },
+      "Rotation": {
+        "x": -1.14641211E-27,
+        "y": 1.0,
+        "z": 1.88651161E-17,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_ToggleSwitch",
+      "PrefabId": -103906,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.52035522,
+        "y": 4.999653,
+        "z": 14.4594727
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.74845553E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_Cannon_Fixed_Tier1",
+      "PrefabId": -103992,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.99996948,
+        "y": 0.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_iron",
+      "PrefabId": -104344,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.60256958,
+        "y": 4.999653,
+        "z": 14.4594727
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.74845553E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_Cannon_Fixed_Tier1",
+      "PrefabId": -104408,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 0.695037842,
+        "y": 0.125,
+        "z": -6.60180664
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": 3.13916473E-07
+      },
+      "PrefabName": "rug_fur",
+      "PrefabId": -104760,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.60256958,
+        "y": 4.11865234,
+        "z": 14.4594727
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.74845553E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_Cannon_Fixed_Tier1",
+      "PrefabId": -104808,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.52035522,
+        "y": 4.999653,
+        "z": 14.4594727
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": 0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_iron",
+      "PrefabId": -105160,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.60256958,
+        "y": 4.999653,
+        "z": 14.4594727
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": 0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_iron",
+      "PrefabId": -105204,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.64889526,
+        "y": 4.14779663,
+        "z": 10.0036621
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": -0.707106769
+      },
+      "PrefabName": "MBRopeAnchor",
+      "PrefabId": -105248,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.52035522,
+        "y": 4.11865234,
+        "z": 14.4594727
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": 0.707106769
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_iron",
+      "PrefabId": -105308,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.60256958,
+        "y": 4.118656,
+        "z": 14.4594727
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.980785251,
+        "z": 0.0,
+        "w": 0.195090353
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_connector_iron",
+      "PrefabId": -105352,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.21990967,
+        "y": 4.118656,
+        "z": 15.3835449
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.980785251,
+        "z": 0.0,
+        "w": 0.195090353
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_connector_iron",
+      "PrefabId": -105396,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 2.688202,
+        "y": 3.89833069,
+        "z": -2.09375
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.707106769,
+        "z": 0.0,
+        "w": -0.707106769
+      },
+      "PrefabName": "piece_banner01",
+      "PrefabId": -105440,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -6.00003052,
+        "y": 4.125,
+        "z": 6.006592
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.195090249,
+        "z": 0.0,
+        "w": 0.9807853
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_iron",
+      "PrefabId": -105470,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -5.23464966,
+        "y": 4.125,
+        "z": 7.854248
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.195090249,
+        "z": 0.0,
+        "w": 0.9807853
+      },
+      "PrefabName": "ValheimVehicles_hull_rail_straight_iron",
+      "PrefabId": -105514,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00003052,
+        "y": 4.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": -2.7814184E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_expander_left_iron_inverse",
+      "PrefabId": -105558,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 1.99996948,
+        "y": 4.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 8.742278E-08,
+        "z": -3.12500564E-19,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_expander_right_iron_inverse",
+      "PrefabId": -105628,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.52035522,
+        "y": 4.11865234,
+        "z": 14.4594727
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.74845553E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_Cannon_Fixed_Tier1",
+      "PrefabId": -105696,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.05175781E-05,
+        "y": 0.125,
+        "z": 14.0065918
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": -7.27595675E-12,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_bow_tri_left_iron",
+      "PrefabId": -106048,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.99984741,
+        "y": 4.125,
+        "z": -13.9931641
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_seal_bow_right_wood",
+      "PrefabId": -106128,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.05175781E-05,
+        "y": 0.125003815,
+        "z": 14.0065918
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": -8.742278E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_bow_tri_right_iron",
+      "PrefabId": -106164,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.0,
+        "y": 8.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 1.110223E-16,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_Swivel",
+      "PrefabId": -106242,
+      "PrefabSwivelParentId": null,
+      "PersistentId": -2131714356,
+      "SwivelConfigData": {
+        "MaxEuler": {
+          "x": 45.0,
+          "y": 90.0,
+          "z": 45.0
+        },
+        "MovementOffset": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 7.5
+        },
+        "Mode": 2,
+        "InterpolationSpeed": 21.5,
+        "HingeAxes": 4
+      },
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.296874,
+        "y": 4.11850834,
+        "z": -14.3164158
+      },
+      "Rotation": {
+        "x": -1.4551917E-11,
+        "y": 0.7071067,
+        "z": 5.820766E-11,
+        "w": 0.7071068
+      },
+      "PrefabName": "ValheimVehicles_ToggleSwitch",
+      "PrefabId": -106348,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.20594764,
+        "y": 8.11920452,
+        "z": -8.079855
+      },
+      "Rotation": {
+        "x": -2.54433767E-18,
+        "y": 1.0,
+        "z": -5.820766E-11,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_ToggleSwitch",
+      "PrefabId": -106440,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.99985218,
+        "y": 5.125002,
+        "z": -12.4931135
+      },
+      "Rotation": {
+        "x": 5.820766E-11,
+        "y": 0.707106769,
+        "z": -1.455192E-11,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_Cannon_Fixed_Tier1",
+      "PrefabId": -106526,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.99969482,
+        "y": 5.12499952,
+        "z": -13.4930744
+      },
+      "Rotation": {
+        "x": -8.67361738E-19,
+        "y": 0.707106769,
+        "z": -2.9103827E-11,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_Cannon_Fixed_Tier1",
+      "PrefabId": -106876,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.05175781E-05,
+        "y": 4.125,
+        "z": 14.0065918
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": -8.742278E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_seal_tri_bow_left_iron",
+      "PrefabId": -107228,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.99954844,
+        "y": 5.125002,
+        "z": -9.493008
+      },
+      "Rotation": {
+        "x": 3.469447E-18,
+        "y": 0.707106769,
+        "z": 5.820766E-11,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_Cannon_Fixed_Tier1",
+      "PrefabId": -107262,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.99955654,
+        "y": 5.12500334,
+        "z": -10.49302
+      },
+      "Rotation": {
+        "x": 1.16415322E-10,
+        "y": 0.707106769,
+        "z": 2.910384E-11,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_Cannon_Fixed_Tier1",
+      "PrefabId": -107612,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.99935532,
+        "y": 5.12499952,
+        "z": -7.49292326
+      },
+      "Rotation": {
+        "x": 2.910383E-11,
+        "y": 0.707106769,
+        "z": -1.45519126E-11,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_Cannon_Fixed_Tier1",
+      "PrefabId": -107962,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.99978733,
+        "y": 5.125,
+        "z": -11.4930878
+      },
+      "Rotation": {
+        "x": -2.16840434E-19,
+        "y": 0.707106769,
+        "z": 7.275958E-12,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_Cannon_Fixed_Tier1",
+      "PrefabId": -108312,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.99941015,
+        "y": 5.125001,
+        "z": -8.493011
+      },
+      "Rotation": {
+        "x": -1.16415322E-10,
+        "y": 0.707106769,
+        "z": -2.910384E-11,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_Cannon_Fixed_Tier1",
+      "PrefabId": -108662,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.20382071,
+        "y": 4.173588,
+        "z": -7.96485662
+      },
+      "Rotation": {
+        "x": 1.16415322E-10,
+        "y": 0.707106769,
+        "z": 8.73115E-11,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_Powder_Barrel",
+      "PrefabId": -109012,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.24862337,
+        "y": 4.152292,
+        "z": -13.2016954
+      },
+      "Rotation": {
+        "x": 8.67361738E-19,
+        "y": 0.707106769,
+        "z": 2.910383E-11,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_Powder_Barrel",
+      "PrefabId": -109148,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -4.00003052,
+        "y": 0.125,
+        "z": -5.993408
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.74845553E-07,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_rib_iron",
+      "PrefabId": -109286,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -0.000152587891,
+        "y": 3.925003,
+        "z": -10.0009766
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_ShipWindow_Floor_Porthole_4x4",
+      "PrefabId": -109352,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.20174551,
+        "y": 4.151994,
+        "z": -10.3610764
+      },
+      "Rotation": {
+        "x": 3.469447E-18,
+        "y": 0.707106769,
+        "z": 4.36557457E-11,
+        "w": -0.707106769
+      },
+      "PrefabName": "ValheimVehicles_Powder_Barrel",
+      "PrefabId": -109468,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.05175781E-05,
+        "y": 0.125,
+        "z": -1.9934082
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_iron",
+      "PrefabId": -109606,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 3.999946,
+        "y": 4.125004,
+        "z": -9.99301
+      },
+      "Rotation": {
+        "x": -5.073227E-24,
+        "y": 1.0,
+        "z": 1.11022289E-16,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_iron",
+      "PrefabId": -109650,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -3.99988818,
+        "y": 4.125,
+        "z": -13.9934425
+      },
+      "Rotation": {
+        "x": -5.073227E-24,
+        "y": 1.0,
+        "z": 1.11022289E-16,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_iron",
+      "PrefabId": -109694,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 4.000237,
+        "y": 4.125,
+        "z": -13.9931641
+      },
+      "Rotation": {
+        "x": -1.11022296E-16,
+        "y": 1.0,
+        "z": -1.11022316E-16,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_seal_bow_left_wood",
+      "PrefabId": -109738,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.999929,
+        "y": 8.125,
+        "z": -13.9933414
+      },
+      "Rotation": {
+        "x": -5.820766E-11,
+        "y": 8.940697E-08,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_keel_4x2_left_wood",
+      "PrefabId": -109774,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": 0.00019299984,
+        "y": 4.125004,
+        "z": -13.9932384
+      },
+      "Rotation": {
+        "x": -5.073227E-24,
+        "y": 1.0,
+        "z": 1.11022289E-16,
+        "w": -4.371139E-08
+      },
+      "PrefabName": "ValheimVehicles_hull_floor_4x4_iron",
+      "PrefabId": -109836,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.99981689,
+        "y": -0.250007629,
+        "z": -4.0
+      },
+      "Rotation": {
+        "x": 5.551115E-17,
+        "y": 5.96046448E-08,
+        "z": -2.220446E-16,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_Hull_Slab_Iron_2x2",
+      "PrefabId": -109880,
+      "PrefabSwivelParentId": -2131714356,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.00015259,
+        "y": -0.25,
+        "z": -6.000244
+      },
+      "Rotation": {
+        "x": 5.551115E-17,
+        "y": 5.96046448E-08,
+        "z": -2.220446E-16,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_Hull_Slab_Iron_2x2",
+      "PrefabId": -109972,
+      "PrefabSwivelParentId": -2131714356,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -2.000061,
+        "y": -0.25,
+        "z": -8.000244
+      },
+      "Rotation": {
+        "x": 5.551115E-17,
+        "y": 5.96046448E-08,
+        "z": -2.220446E-16,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_Hull_Slab_Iron_2x2",
+      "PrefabId": -110064,
+      "PrefabSwivelParentId": -2131714356,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    },
+    {
+      "Position": {
+        "x": -1.99987793,
+        "y": -0.250007629,
+        "z": -2.0
+      },
+      "Rotation": {
+        "x": 5.551115E-17,
+        "y": 5.96046448E-08,
+        "z": -2.220446E-16,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_Hull_Slab_Iron_2x2",
+      "PrefabId": -110156,
+      "PrefabSwivelParentId": -2131714356,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null
+    }
+  ],
+  "SchemaVersion": 2,
+  "Origin": {
+    "Type": 0,
+    "Source": "",
+    "PackName": ""
+  },
+  "RequiredMods": [],
+  "CreatedAtUtc": "2026-12-19T08:43:26.1594580Z"
+}

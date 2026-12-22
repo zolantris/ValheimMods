@@ -11,7 +11,7 @@ using ValheimVehicles.UI.State;
 namespace ValheimVehicles.SharedScripts.VehicleGui
 {
   /// <summary>
-  /// The Mod Info tab (Docs / Changelog / Mod Messages / Upcoming / Additional Info) shared by the game panel and
+  /// The Mod Info tab (Docs / Changelog / Announcements / Upcoming / Validation) shared by the game panel and
   /// the Unity tester scene. Navigation state lives in <see cref="VehicleGuiState"/>.
   /// </summary>
   public sealed class VehicleGuiModInfoView
@@ -30,10 +30,13 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
     private readonly VehicleGuiMarkdownRenderer _renderer;
     private readonly Action _requestRebuild;
     private readonly VehicleGuiDocNavigation _docs = new VehicleGuiDocNavigation();
+    private readonly Action? _resetModMessages;
+    private bool _skipMarkSeenOnce;
 
     [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; navigation is covered by VehicleGuiDocNavigation and sub-tab state by VehicleGuiState." */)]
-    public VehicleGuiModInfoView(VehicleGuiState state, IVehicleGuiHost host, VehicleGuiWidgets widgets, MarkdownImageLoader images, Action requestRebuild)
+    public VehicleGuiModInfoView(VehicleGuiState state, IVehicleGuiHost host, VehicleGuiWidgets widgets, MarkdownImageLoader images, Action requestRebuild, Action? resetModMessages = null)
     {
+      _resetModMessages = resetModMessages;
       _state = state;
       _host = host;
       _widgets = widgets;
@@ -84,15 +87,18 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
         case ModInfoSubTab.Changelog:
           RenderChangelog(root);
           break;
-        case ModInfoSubTab.ModMessages:
+        case ModInfoSubTab.Announcements:
           RenderMessageCards(root, ModMessageCatalog.Messages);
           // Viewing the tab counts as reading, so the unread badge clears on the next rebuild.
-          _host.MarkModMessagesSeen();
+          // A reset skips this once so the restored unread state is visible.
+          if (_skipMarkSeenOnce) _skipMarkSeenOnce = false;
+          else _host.MarkModMessagesSeen();
+          RenderResetMessagesButton(root);
           break;
         case ModInfoSubTab.UpcomingChanges:
           RenderMessageCards(root, ModMessageCatalog.UpcomingChanges);
           break;
-        case ModInfoSubTab.AdditionalInfo:
+        case ModInfoSubTab.Validation:
           _host.RenderAdditionalInfo(root);
           break;
       }
@@ -161,6 +167,20 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
           _renderer.Render(card, release.Markdown);
         }
       }
+    }
+
+    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; seen-state reset is covered by ModMessageSeenStore tests." */)]
+    private void RenderResetMessagesButton(Transform parent)
+    {
+      if (_resetModMessages == null) return;
+
+      var row = VehicleGuiWidgets.CreateRow(parent);
+      _widgets.CreateButton(row, "Mark all as unread", 220f, () =>
+      {
+        _resetModMessages();
+        _skipMarkSeenOnce = true;
+        _requestRebuild();
+      }, true);
     }
 
     [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; message catalog and seen-state are covered by ModMessageCatalog and ModMessageSeenStore tests." */)]

@@ -1,5 +1,6 @@
 using NSubstitute;
 using NUnit.Framework;
+using ValheimVehicles.Services;
 using ValheimVehicles.UI.State;
 
 namespace ValheimVehicles.Tests;
@@ -11,13 +12,43 @@ public class VehicleGuiStateTests
   public void Open_WithModInfoSubTab_SelectsItAndKeepsItWhenOmitted()
   {
     var state = new VehicleGuiState();
-    state.Open(VehicleGuiTab.ModInfo, modInfoSubTab: ModInfoSubTab.ModMessages);
+    state.Open(VehicleGuiTab.ModInfo, modInfoSubTab: ModInfoSubTab.Announcements);
 
     Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.ModInfo));
-    Assert.That(state.ActiveModInfoSubTab, Is.EqualTo(ModInfoSubTab.ModMessages));
+    Assert.That(state.ActiveModInfoSubTab, Is.EqualTo(ModInfoSubTab.Announcements));
 
     state.Open(VehicleGuiTab.ModInfo);
-    Assert.That(state.ActiveModInfoSubTab, Is.EqualTo(ModInfoSubTab.ModMessages));
+    Assert.That(state.ActiveModInfoSubTab, Is.EqualTo(ModInfoSubTab.Announcements));
+  }
+
+  [Test]
+  public void ModInfoSubTabLabels_UseAnnouncementsAndValidation()
+  {
+    Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.LocalSettings, 0), Is.EqualTo("Local Settings"));
+    Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.Snapshots, 0), Is.EqualTo("Snapshots"));
+    Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.ModInfo, 2), Is.EqualTo("Mod Info (2)"));
+    Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.Debugger, 0), Is.EqualTo("Debugger"));
+    Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.Commands, 0), Is.EqualTo("Commands"));
+    Assert.That(VehicleGuiLabels.GetTabLabel((VehicleGuiTab)999, 0), Is.EqualTo("999"));
+
+    Assert.That(VehicleGuiLabels.GetModInfoSubTabLabel(ModInfoSubTab.Docs, 0), Is.EqualTo("Docs"));
+    Assert.That(VehicleGuiLabels.GetModInfoSubTabLabel(ModInfoSubTab.Changelog, 0), Is.EqualTo("Changelog"));
+    Assert.That(VehicleGuiLabels.GetModInfoSubTabLabel(ModInfoSubTab.Announcements, 0),
+      Is.EqualTo("Announcements"));
+    Assert.That(VehicleGuiLabels.GetModInfoSubTabLabel(ModInfoSubTab.Announcements, 3),
+      Is.EqualTo("Announcements (3)"));
+    Assert.That(VehicleGuiLabels.GetModInfoSubTabLabel(ModInfoSubTab.UpcomingChanges, 0),
+      Is.EqualTo("Upcoming Changes"));
+    Assert.That(VehicleGuiLabels.GetModInfoSubTabLabel(ModInfoSubTab.Validation, 0),
+      Is.EqualTo("Validation"));
+    Assert.That(VehicleGuiLabels.GetModInfoSubTabLabel((ModInfoSubTab)999, 0), Is.EqualTo("999"));
+
+    Assert.That(VehicleGuiLabels.GetSnapshotsSubTabLabel(SnapshotsSubTab.Local), Is.EqualTo("Local"));
+    Assert.That(VehicleGuiLabels.GetSnapshotsSubTabLabel(SnapshotsSubTab.Public), Is.EqualTo("Public"));
+    Assert.That(VehicleGuiLabels.GetSnapshotsSubTabLabel(SnapshotsSubTab.Migrations), Is.EqualTo("Migrations"));
+
+    Assert.That(VehicleGuiLabels.ModInfoSubTabOrder.Count, Is.EqualTo(5));
+    Assert.That(VehicleGuiLabels.TabOrder.Count, Is.EqualTo(5));
   }
 
   [Test]
@@ -118,8 +149,8 @@ public class VehicleGuiStateTests
     Assert.That(state.PendingConfirmationAction, Is.Null);
 
     state.RequestConfirmation("rebuild");
-    state.SelectModInfoSubTab(ModInfoSubTab.AdditionalInfo);
-    Assert.That(state.ActiveModInfoSubTab, Is.EqualTo(ModInfoSubTab.AdditionalInfo));
+    state.SelectModInfoSubTab(ModInfoSubTab.Validation);
+    Assert.That(state.ActiveModInfoSubTab, Is.EqualTo(ModInfoSubTab.Validation));
     Assert.That(state.PendingConfirmationAction, Is.Null);
 
     state.RequestConfirmation("x");
