@@ -73,6 +73,7 @@ public class VehicleHammerInputListenerTests
   private static readonly List<WaterZoneController?> TryAcceptWaterMeshCalls = new();
   private static readonly List<string> PlayerMessages = new();
   private static readonly List<bool> ModMessagePromptReadyCalls = new();
+  private static object? _mockLocalizationInstance;
   private static int _deleteWaterMaskCalls;
   private static Collider? _physicsRaycastCollider;
   private static readonly Dictionary<int, Collider> RaycastHitColliders = new();
@@ -178,6 +179,7 @@ public class VehicleHammerInputListenerTests
     TryAcceptWaterMeshCalls.Clear();
     PlayerMessages.Clear();
     ModMessagePromptReadyCalls.Clear();
+    _mockLocalizationInstance = null;
     _deleteWaterMaskCalls = 0;
     _physicsRaycastCollider = null;
     RaycastHitColliders.Clear();
@@ -205,6 +207,9 @@ public class VehicleHammerInputListenerTests
     PatchStrip(AccessTools.PropertyGetter(typeof(RaycastHit), nameof(RaycastHit.collider)), nameof(RaycastHit_GetCollider));
     PatchStrip(AccessTools.PropertyGetter(typeof(Collider), nameof(Collider.bounds)), nameof(Collider_GetBounds));
     PatchStrip(AccessTools.PropertyGetter(typeof(Transform), nameof(Transform.lossyScale)), nameof(Transform_GetLossyScale));
+    PatchStrip(
+      AccessTools.Method(typeof(Bounds), nameof(Bounds.IntersectRay), new[] { typeof(Ray), typeof(float).MakeByRefType() }),
+      nameof(Bounds_IntersectRay));
 
     // Valheim ZInput / UI / Player stubs
     if (ZInputType != null)
@@ -225,7 +230,7 @@ public class VehicleHammerInputListenerTests
     PatchPrefix(AccessTools.Method(typeof(Player), nameof(Player.InIntro)), nameof(Player_InIntro));
     PatchPrefix(AccessTools.Method(typeof(Player), nameof(Player.IsDead)), nameof(Character_IsDead));
     PatchPrefix(
-      AccessTools.Method(typeof(Character), nameof(Character.Message), new[] { typeof(MessageHud.MessageType), typeof(string), typeof(int), typeof(Sprite), typeof(bool) }),
+      AccessTools.Method(typeof(Player), nameof(Player.Message), new[] { typeof(MessageHud.MessageType), typeof(string), typeof(int), typeof(Sprite), typeof(bool) }),
       nameof(Character_Message));
     PatchPrefix(AccessTools.Method(typeof(Player), "Awake"), nameof(SkipMethod));
     PatchPrefix(AccessTools.Method(typeof(Player), "Start"), nameof(SkipMethod));
@@ -247,6 +252,7 @@ public class VehicleHammerInputListenerTests
     PatchPrefix(AccessTools.Method(typeof(PieceTable), nameof(PieceTable.GetSelectedPiece)), nameof(PieceTable_GetSelectedPiece));
     if (LocalizationType != null)
     {
+      PatchPrefix(AccessTools.PropertyGetter(LocalizationType, "instance"), nameof(Localization_GetInstance));
       PatchPrefix(AccessTools.Method(LocalizationType, "Localize", new[] { typeof(string) }), nameof(Localization_Localize));
     }
 
@@ -341,6 +347,48 @@ public class VehicleHammerInputListenerTests
     return false;
   }
 
+  private static bool Bounds_IntersectRay(ref Bounds __instance, Ray ray, out float distance, ref bool __result)
+  {
+    var min = __instance.min;
+    var max = __instance.max;
+    var tMin = 0f;
+    var tMax = float.PositiveInfinity;
+
+    for (var axis = 0; axis < 3; axis++)
+    {
+      var origin = ray.origin[axis];
+      var dir = ray.direction[axis];
+      if (Mathf.Abs(dir) < 1e-6f)
+      {
+        if (origin < min[axis] || origin > max[axis])
+        {
+          distance = 0f;
+          __result = false;
+          return false;
+        }
+      }
+      else
+      {
+        var invDir = 1f / dir;
+        var t1 = (min[axis] - origin) * invDir;
+        var t2 = (max[axis] - origin) * invDir;
+        if (t1 > t2) (t1, t2) = (t2, t1);
+        tMin = Mathf.Max(tMin, t1);
+        tMax = Mathf.Min(tMax, t2);
+        if (tMin > tMax)
+        {
+          distance = 0f;
+          __result = false;
+          return false;
+        }
+      }
+    }
+
+    distance = tMin;
+    __result = true;
+    return false;
+  }
+
   private static bool ZInput_IsGamepadActive(ref bool __result) { __result = _gamepadActive; return false; }
   private static bool ZInput_GetKeyDown(KeyCode key, bool logWarning, ref bool __result) { __result = ZInputDownKeys.Contains(key); return false; }
   private static bool ZInput_GetKey(KeyCode key, bool logWarning, ref bool __result) { __result = ZInputHeldKeys.Contains(key); return false; }
@@ -362,6 +410,7 @@ public class VehicleHammerInputListenerTests
     return false;
   }
   private static bool PieceTable_GetSelectedPiece(ref Piece? __result) { __result = _selectedPiece; return false; }
+  private static bool Localization_GetInstance(ref object? __result) { __result = _mockLocalizationInstance; return false; }
   private static bool Localization_Localize(string text, ref string __result) { __result = text.Replace("$KEY_Use", "E"); return false; }
   private static bool VehicleCommands_ToggleHud(VehicleGuiTab? targetTab)
   {
@@ -666,8 +715,18 @@ public class VehicleHammerInputListenerTests
     VehicleHammerInputListener.OnHammerEquipped(localPlayer);
     Assert.That(listener.enabled, Is.True);
 
-    // Unequip resets edit mode visibility
-    CreativeModeColliderComponent.IsEditMode = true;
+    // Unequip resets edit mode visibility after hammer had activated it
+    EquipVehicleHammer(localPlayer);
+    var pieceTable = (PieceTable)RuntimeHelpers.GetUninitializedObject(typeof(PieceTable));
+    SetInstanceField(localPlayer, "m_buildPieces", pieceTable);
+    _playerInPlaceMode = true;
+    var creatorGo = new GameObject(PrefabNames.CustomWaterMaskCreator);
+    var creatorPiece = (Piece)RuntimeHelpers.GetUninitializedObject(typeof(Piece));
+    _unity.Registry.RegisterComponent(creatorGo, creatorPiece);
+    _selectedPiece = creatorPiece;
+    _unity.StepUpdate();
+    Assert.That(CreativeModeColliderComponent.IsEditMode, Is.True);
+
     VehicleHammerInputListener.OnHammerUnequipped(localPlayer);
     Assert.That(CreativeModeColliderComponent.IsEditMode, Is.False);
   }
@@ -799,8 +858,7 @@ public class VehicleHammerInputListenerTests
 
     if (LocalizationType != null)
     {
-      var loc = RuntimeHelpers.GetUninitializedObject(LocalizationType);
-      SetSingletonInstance(LocalizationType, loc);
+      _mockLocalizationInstance = RuntimeHelpers.GetUninitializedObject(LocalizationType);
     }
     CreateGameCameraAt(Vector3.zero, Vector3.forward);
     var (zone, zoneCollider) = CreateWaterZoneAt(new Vector3(0f, 0f, 5f), withCollider: true);

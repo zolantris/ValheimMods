@@ -57,9 +57,44 @@ public class PatchControllerTests
     Assert.That(_patchedTypes, Does.Contain(typeof(Logistics_Patches)));
   }
 
+  private static int DummyTarget() => 1;
+  private static bool DummyPrefix(ref int __result)
+  {
+    __result = 42;
+    return false;
+  }
+
   [Test]
   public void UnpatchSelf_WhenNotApplied_DoesNotThrow()
   {
     Assert.DoesNotThrow(PatchController.UnpatchSelf);
+  }
+
+  [Test]
+  public void UnpatchSelf_WhenHarmonyInstanceExists_UnpatchesTrackedMethods()
+  {
+    var harmonyField = typeof(PatchController).GetField("_harmonyInstance",
+      System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+    var harmony = new Harmony("com.valheimvehicles.tests.patchcontroller.unpatch");
+    var target = typeof(PatchControllerTests).GetMethod(nameof(DummyTarget),
+      System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+    var prefix = typeof(PatchControllerTests).GetMethod(nameof(DummyPrefix),
+      System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+
+    try
+    {
+      harmony.Patch(target, prefix: new HarmonyMethod(prefix));
+      Assert.That(DummyTarget(), Is.EqualTo(42));
+
+      harmonyField.SetValue(null, harmony);
+      PatchController.UnpatchSelf();
+
+      Assert.That(DummyTarget(), Is.EqualTo(1));
+    }
+    finally
+    {
+      harmony.UnpatchAll(harmony.Id);
+      harmonyField.SetValue(null, null);
+    }
   }
 }

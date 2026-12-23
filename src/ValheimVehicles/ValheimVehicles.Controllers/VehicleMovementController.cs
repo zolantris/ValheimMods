@@ -532,6 +532,11 @@
         LoggerProvider.LogDebugDebounced(contactPoint.thisCollider.name);
         LoggerProvider.LogDebugDebounced(contactPoint.otherCollider.name);
       }
+
+      if (m_body != null && !m_body.isKinematic)
+      {
+        ClampVehicleAcceleration();
+      }
     }
 
     //     private void OnCollisionStay(Collision collision)
@@ -1530,30 +1535,32 @@
     /// </summary>
     public void UpdateVehicleSpeedThrottle()
     {
-      if (!Manager) return;
+      if (!Manager || m_body == null) return;
       maxYLinearVelocity = PhysicsConfig.MaxLinearYVelocity.Value;
       m_body.maxLinearVelocity = PhysicsConfig.MaxLinearVelocity.Value;
       m_body.maxAngularVelocity = Mathf.Clamp(PhysicsConfig.MaxAngularVelocity.Value, 0.3f, 2f);
+      m_body.maxDepenetrationVelocity = 2f;
     }
 
     /// <summary>
     /// Meant to be called for the owner's physics so the velocity never exceeds a specific value.
-    ///
-    /// This will only update the Y velocity if it exceeds the values 
+    /// Clamps total 3D linear velocity (including while flying) and Y velocity when not flying.
     /// </summary>
     public void ClampVehicleAcceleration()
     {
+      if (m_body == null) return;
       var currentVelocity = m_body.linearVelocity;
+      var clampedVelocity = VehicleMovementPhysicsMath.ClampLinearVelocity(
+        currentVelocity,
+        PhysicsConfig.MaxLinearVelocity.Value,
+        maxYLinearVelocity,
+        IsFlying(),
+        isAnchored);
 
-      // if anchored the vehicle will not raise/lower as much.
-      var dynamicYLinearVelocity =
-        isAnchored ? maxYLinearVelocity * 0.1f : maxYLinearVelocity;
-
-      if (IsFlying() || !(Mathf.Abs(currentVelocity.y) > dynamicYLinearVelocity)) return;
-      // Clamp Y velocity while keeping X and Z unaffected
-      currentVelocity.y = Mathf.Sign(currentVelocity.y) * dynamicYLinearVelocity;
-
-      m_body.linearVelocity = currentVelocity;
+      if (clampedVelocity != currentVelocity)
+      {
+        m_body.linearVelocity = clampedVelocity;
+      }
     }
 
     /// <summary>

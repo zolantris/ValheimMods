@@ -936,4 +936,36 @@ public class RailNetworkSimulationCoreTests
     Assert.That(client.ImportSnapshot(snapWithNewPoleId, out var sameAgainTopo), Is.True);
     Assert.That(sameAgainTopo, Is.False);
   }
+
+  [Test]
+  public void BuildRailIdTable_AndBuildStationRoutesTable_ReportDirectionsActiveCarsAndRange()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.MinPylonTowersPerLine = 2;
+    sim.Graph.MaxPoleSpacing = 120f;
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("s1", "Alpha", Vector3.zero, 0f), out _);
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("s2", "Beta", new Vector3(100f, 0f, 0f), 0f), out _);
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("s3", "Gamma", new Vector3(0f, 0f, 100f), 0f), out _);
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("s4", "Delta", new Vector3(500f, 0f, 0f), 0f), out _);
+    sim.Graph.AddOrUpdateLine("l_bi", "s1", "s2", new[] { new Vector3(33f, 0f, 0f), new Vector3(66f, 0f, 0f) }, out _, out _, directionMode: RailLineDirectionMode.BiDirectional);
+    sim.Graph.AddOrUpdateLine("l_one", "s1", "s3", new[] { new Vector3(0f, 0f, 33f), new Vector3(0f, 0f, 66f) }, out _, out _, directionMode: RailLineDirectionMode.OneWay);
+    sim.RegisterOrUpdatePylonTower(new RailPylonTowerData("p1", new Vector3(33f, 0f, 0f), "l_bi"));
+    sim.RegisterOrUpdatePylonTower(new RailPylonTowerData("p_far", new Vector3(500f, 0f, 0f), "custom_far"));
+    sim.RegisterOrUpdateCar(new RailCarState { CarId = "c1", CurrentStationId = "s1", ActiveLineId = "l_bi", Status = RailCarStatus.Moving });
+
+    var nearTable = sim.BuildRailIdTable(new Vector3(30f, 0f, 0f), includeOutOfRange: false);
+    Assert.That(nearTable.Exists(e => e.RailId == "l_bi" && e.ActiveVehicleCount == 1 && e.PoleCount == 1), Is.True);
+    Assert.That(nearTable.Exists(e => e.RailId == "custom_far"), Is.False);
+
+    var fullTable = sim.BuildRailIdTable(new Vector3(30f, 0f, 0f), includeOutOfRange: true);
+    Assert.That(fullTable.Exists(e => e.RailId == "custom_far" && !e.IsWithinRange), Is.True);
+
+    Assert.That(sim.BuildStationRoutesTable(string.Empty), Is.Empty);
+    var s1Routes = sim.BuildStationRoutesTable("s1");
+    Assert.That(s1Routes.Exists(r => r.RailId == "l_bi" && r.DirectionType == "Bi-Dir" && r.StatusLabel == "In Use (1)"), Is.True);
+    Assert.That(s1Routes.Exists(r => r.RailId == "l_one" && r.DirectionType == "Outbound" && r.StatusLabel == "Connected"), Is.True);
+
+    var s3Routes = sim.BuildStationRoutesTable("s3");
+    Assert.That(s3Routes.Exists(r => r.RailId == "l_one" && r.DirectionType == "Inbound"), Is.True);
+  }
 }

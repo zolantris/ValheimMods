@@ -1,20 +1,28 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Runtime.Serialization;
 using BepInEx.Configuration;
+using HarmonyLib;
 using NUnit.Framework;
 using NUnity;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
+using ValheimVehicles.Helpers;
 using ValheimVehicles.Integrations.RailSystem;
+using ValheimVehicles.Interfaces;
+using ValheimVehicles.RPC;
+using ValheimVehicles.Serialization;
+using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.Tests.RailSystem;
 
 [TestFixture]
+[NonParallelizable]
 public class RailCarMovementDriverApplyPoseTests
 {
   private UnityTestHarness _unity = null!;
@@ -580,16 +588,32 @@ public class RailCarMovementDriverApplyPoseTests
       controller.OnTopologyChanged += () => topologyEvents++;
       controller.OnNetworkChanged += () => networkEvents++;
 
+      // Register active pole & station components to verify Client_ApplySnapshot syncs them on topology changes.
+      var poleGo = new GameObject("ActivePoleTest");
+      var poleComp = (RailPylonTowerComponent)FormatterServices.GetUninitializedObject(typeof(RailPylonTowerComponent));
+      _unity.Registry.RegisterComponent(poleGo, poleComp);
+      typeof(RailPylonTowerComponent).GetField("_poleId", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(poleComp, "p1");
+      RailPylonTowerComponent.ActivePoles.Add(poleComp);
+
+      var stationGo = new GameObject("ActiveStationTest");
+      var stationComp = (VehicleStationComponent)FormatterServices.GetUninitializedObject(typeof(VehicleStationComponent));
+      _unity.Registry.RegisterComponent(stationGo, stationComp);
+      typeof(VehicleStationComponent).GetField("_stationId", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(stationComp, "st1");
+      VehicleStationComponent.ActiveById["st1"] = stationComp;
+
       // First snapshot changes topology -> fires OnTopologyChanged and marks map pins dirty (_nextRefresh = 0).
-      controller.Client_ApplySnapshot(server.ExportSnapshot());
+      var firstWireSnap = RailJsonSerializer.Deserialize<RailNetworkSnapshot>(RailJsonSerializer.Serialize(server.ExportSnapshot()));
+      controller.Client_ApplySnapshot(firstWireSnap);
       Assert.That(topologyEvents, Is.EqualTo(1));
       Assert.That(networkEvents, Is.EqualTo(1));
       Assert.That((float)nextRefreshField.GetValue(pinCtrl)!, Is.EqualTo(0f));
+      Assert.That(stationComp.StationName, Is.EqualTo("Alpha"));
 
       // Telemetry-only snapshot (fuel drain every 2s) -> fires OnNetworkChanged, does NOT fire OnTopologyChanged or mark map pins dirty!
       nextRefreshField.SetValue(pinCtrl, 999f);
       server.Cars["car1"].OnboardEitr = 50f;
-      controller.Client_ApplySnapshot(server.ExportSnapshot());
+      var telemetryWireSnap = RailJsonSerializer.Deserialize<RailNetworkSnapshot>(RailJsonSerializer.Serialize(server.ExportSnapshot()));
+      controller.Client_ApplySnapshot(telemetryWireSnap);
 
       Assert.That(topologyEvents, Is.EqualTo(1));
       Assert.That(networkEvents, Is.EqualTo(2));
@@ -600,6 +624,8 @@ public class RailCarMovementDriverApplyPoseTests
     }
     finally
     {
+      RailPylonTowerComponent.ActivePoles.Clear();
+      VehicleStationComponent.ActiveById.Clear();
       instanceProp.SetValue(null, prevController);
     }
   }
@@ -764,6 +790,522 @@ public class RailCarMovementDriverApplyPoseTests
     }
     finally
     {
+      znetInstanceField.SetValue(null, prevZNet);
+      controllerInstanceProp.SetValue(null, prevController);
+    }
+  }
+
+  private static bool NoOpBroadcastSnapshotPrefix() => false;
+  private static bool NoOpZdoSetSectorPrefix() => false;
+  private static bool _stubOverlapResultActive;
+  private static Collider[] _stubOverlapHits = Array.Empty<Collider>();
+  private static readonly List<(Collider a, Collider b, bool ignore)> IgnoredCollisionLog = new();
+
+  private static bool OverlapBoxNonAllocStub(
+    Vector3 center, Vector3 halfExtents, Collider[] results, Quaternion orientation, int mask, QueryTriggerInteraction queryTriggerInteraction, ref int __result)
+  {
+    if (!_stubOverlapResultActive)
+    {
+      __result = 0;
+      return false;
+    }
+    var count = Math.Min(_stubOverlapHits.Length, results.Length);
+    for (var i = 0; i < count; i++) results[i] = _stubOverlapHits[i];
+    __result = count;
+    return false;
+  }
+
+  private static bool IgnoreCollisionStub(Collider collider1, Collider collider2, bool ignore)
+  {
+    IgnoredCollisionLog.Add((collider1, collider2, ignore));
+    return false;
+  }
+
+  private static bool GetMaskStub(string[] layerNames, ref int __result)
+  {
+    __result = 1 << 9;
+    return false;
+  }
+
+  private static ZDO CreateFullZdo(ZDOID uid, long ownerId = 0L)
+  {
+    var zdo = (ZDO)FormatterServices.GetUninitializedObject(typeof(ZDO));
+    zdo.m_uid = uid;
+    ZdoPositionField.SetValue(zdo, Vector3.zero);
+    if (ownerId != 0L) zdo.SetOwner(ownerId);
+    return zdo;
+  }
+
+  [Test]
+  public void ForceUpdateAllPiecePositions_OnRailVehicle_BlocksNonOwnerClientAndSkipsSyncTransforms()
+  {
+    var znetInstanceField = typeof(ZNet).GetField("m_instance", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+    var znetIsServerField = typeof(ZNet).GetField("m_isServer", BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!;
+    var zdoManField = typeof(ZDOMan).GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
+      ?? typeof(ZDOMan).GetField("m_instance", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+    var zdoSessionField = typeof(ZDOMan).GetField("m_sessionID", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    var prevZNet = znetInstanceField.GetValue(null);
+    var prevZdoMan = zdoManField.GetValue(null);
+    var prevIsServer = znetIsServerField.IsStatic ? znetIsServerField.GetValue(null) : null;
+    var harmony = new Harmony("com.valheimvehicles.tests.forceupdate.zdosector");
+    harmony.Patch(
+      AccessTools.Method(typeof(ZDO), "SetSector"),
+      prefix: new HarmonyMethod(typeof(RailCarMovementDriverApplyPoseTests), nameof(NoOpZdoSetSectorPrefix)));
+    try
+    {
+      var znet = (ZNet)FormatterServices.GetUninitializedObject(typeof(ZNet));
+      znetInstanceField.SetValue(null, znet);
+      znetIsServerField.SetValue(znetIsServerField.IsStatic ? null : znet, false);
+
+      var zdoMan = (ZDOMan)FormatterServices.GetUninitializedObject(typeof(ZDOMan));
+      zdoSessionField?.SetValue(zdoMan, 999L);
+      typeof(ZDOMan).GetField("m_clientChangeQueue", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+        ?.SetValue(zdoMan, new HashSet<ZDOID>());
+      typeof(ZDOMan).GetField("m_objectsByID", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+        ?.SetValue(zdoMan, new Dictionary<ZDOID, ZDO>());
+      zdoManField.SetValue(null, zdoMan);
+
+      var (_, _, _, _, pieces, _) = CreateRailRig(isRailVehicle: true);
+      pieces.m_pieces = new List<ZNetView>();
+      var swivelPiecesField = typeof(VehiclePiecesController).GetField("m_swivelComponentBridgePieces", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+      swivelPiecesField.SetValue(pieces, Activator.CreateInstance(swivelPiecesField.FieldType));
+      var serverPos = new Vector3(12f, 0f, 0f);
+      ZdoPositionField.SetValue(pieces.m_zdo, serverPos);
+      pieces.m_zdo.SetOwner(111L); // Owned by server (111), NOT client (999)
+
+      // 1. Non-owner client calling ForceUpdateAllPiecePositions on a RailVehicle is blocked completely.
+      pieces.ForceUpdateAllPiecePositions(new Vector3(25f, 0f, 0f));
+      Assert.That(_physics.SyncTransformsCalls, Is.EqualTo(0));
+      Assert.That(pieces.m_zdo.GetPosition(), Is.EqualTo(serverPos), "Non-owner client must never overwrite rail ZDO.");
+
+      // 2. Server calling ForceUpdateAllPiecePositions on a RailVehicle skips Physics.SyncTransforms()!
+      znetIsServerField.SetValue(znetIsServerField.IsStatic ? null : znet, true);
+      pieces.m_zdo.SetOwner(ZDOMan.GetSessionID());
+      pieces.ForceUpdateAllPiecePositions(new Vector3(20f, 0f, 0f));
+      Assert.That(_physics.SyncTransformsCalls, Is.EqualTo(0), "RailVehicle must never call Physics.SyncTransforms().");
+      Assert.That(pieces.m_zdo.GetPosition(), Is.EqualTo(new Vector3(20f, 0f, 0f)));
+
+      // 3. Non-rail vehicle on server still runs Physics.SyncTransforms() as before.
+      var (_, _, _, _, shipPieces, _) = CreateRailRig(isRailVehicle: false);
+      shipPieces.m_pieces = new List<ZNetView>();
+      swivelPiecesField.SetValue(shipPieces, Activator.CreateInstance(swivelPiecesField.FieldType));
+      shipPieces.m_zdo.SetOwner(ZDOMan.GetSessionID());
+      shipPieces.ForceUpdateAllPiecePositions(new Vector3(15f, 0f, 0f));
+      Assert.That(_physics.SyncTransformsCalls, Is.EqualTo(1));
+    }
+    finally
+    {
+      harmony.UnpatchAll(harmony.Id);
+      znetInstanceField.SetValue(null, prevZNet);
+      if (znetIsServerField.IsStatic) znetIsServerField.SetValue(null, prevIsServer);
+      zdoManField.SetValue(null, prevZdoMan);
+    }
+  }
+
+  [Test]
+  public void RailCarMovementDriver_LifecycleStartNamesBoundsSettingsAndDestroy_AllPathsCovered()
+  {
+    var znetInstanceField = typeof(ZNet).GetField("m_instance", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+    var znetIsServerField = typeof(ZNet).GetField("m_isServer", BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!;
+    var zdoManField = typeof(ZDOMan).GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
+      ?? typeof(ZDOMan).GetField("m_instance", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+    var zdoDictField = typeof(ZDOMan).GetField("m_objectsByID", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+    var controllerInstanceProp = typeof(RailNetworkController).GetProperty(
+      nameof(RailNetworkController.Instance), BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!;
+
+    var startMethod = typeof(RailCarMovementDriver).GetMethod("Start", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var onDestroyMethod = typeof(RailCarMovementDriver).GetMethod("OnDestroy", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var handleConfigLoadedMethod = typeof(RailCarMovementDriver).GetMethod("HandleVehicleConfigLoaded", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var handleDestroyedMethod = typeof(RailCarMovementDriver).GetMethod("HandleVehicleDestroyed", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var resolvePiecesMethod = typeof(RailCarMovementDriver).GetMethod("ResolvePiecesController", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var syncBoundsMethod = typeof(RailCarMovementDriver).GetMethod("SyncConvexHullBoundsToCar", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var syncSettingsMethod = typeof(RailCarMovementDriver).GetMethod("SyncSettingsToZdoIfOwned", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var nviewField = typeof(RailCarMovementDriver).GetField("_nview", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var configSyncField = typeof(RailCarMovementDriver).GetField("_vehicleConfigSync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var movField = typeof(RailCarMovementDriver).GetField("_movementController", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+    var prevZNet = znetInstanceField.GetValue(null);
+    var prevZdoMan = zdoManField.GetValue(null);
+    var prevIsServer = znetIsServerField.IsStatic ? znetIsServerField.GetValue(null) : null;
+    var prevController = controllerInstanceProp.GetValue(null);
+
+    var harmony = new Harmony("com.valheimvehicles.tests.raildriver.lifecycle");
+    harmony.Patch(
+      AccessTools.Method(typeof(RailSystemRPC), nameof(RailSystemRPC.BroadcastSnapshot)),
+      prefix: new HarmonyMethod(typeof(RailCarMovementDriverApplyPoseTests), nameof(NoOpBroadcastSnapshotPrefix)));
+
+    var createdZdos = new List<ZDO>();
+    try
+    {
+      var znet = (ZNet)FormatterServices.GetUninitializedObject(typeof(ZNet));
+      znetInstanceField.SetValue(null, znet);
+      znetIsServerField.SetValue(znetIsServerField.IsStatic ? null : znet, true);
+
+      var zdoMan = (ZDOMan)FormatterServices.GetUninitializedObject(typeof(ZDOMan));
+      typeof(ZDOMan).GetField("m_sessionID", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+        ?.SetValue(zdoMan, 555L);
+      var objectsById = new Dictionary<ZDOID, ZDO>();
+      zdoDictField?.SetValue(zdoMan, objectsById);
+      typeof(ZDOMan).GetField("m_clientChangeQueue", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+        ?.SetValue(zdoMan, new HashSet<ZDOID>());
+      zdoManField.SetValue(null, zdoMan);
+
+      // Seed RailNameCatalog cache so PickUniqueVehicleName doesn't require BepInEx Paths.PluginPath in headless tests.
+      var nameCache = (Dictionary<string, IReadOnlyList<string>>)typeof(RailNameCatalog)
+        .GetField("Cache", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+      nameCache["vehicle_names.txt"] = new[] { "Iron Horse", "Starlight Express" };
+      nameCache["vehicle-names.txt"] = new[] { "Iron Horse", "Starlight Express" };
+
+      var ctrlGo = new GameObject("RailNetCtrlLifecycle");
+      var controller = ctrlGo.AddComponent<RailNetworkController>();
+      controllerInstanceProp.SetValue(null, controller);
+      controller.Simulation.Graph.AddOrUpdateStation(new VehicleStationData("st_home", "Home", Vector3.zero, 0f), out _);
+      controller.Simulation.RegisterOrUpdateCar(new RailCarState { CarId = "existing_other", Name = "Express 1" });
+
+      // 1. Start() early-return when _nview is null
+      var nullGo = new GameObject("DriverNoNview");
+      var nullDriver = nullGo.AddComponent<RailCarMovementDriver>();
+      startMethod.Invoke(nullDriver, null);
+      Assert.That(nullDriver.CarId, Is.EqualTo(string.Empty));
+      handleConfigLoadedMethod.Invoke(nullDriver, null);
+      handleDestroyedMethod.Invoke(nullDriver, null);
+      nullDriver.SyncVehicleNameToRailNetwork("Ignored");
+
+      // 2. Start() on server: auto-generates carId, picks unique name, persists ZDO, registers car with persisted station, subscribes WearNTear + VehicleConfigSyncComponent
+      var rootGo = new GameObject("DriverServerRoot");
+      var syncBody = (Rigidbody)FormatterServices.GetUninitializedObject(typeof(Rigidbody));
+      _unity.Registry.RegisterComponent(rootGo, syncBody);
+      var nview = (ZNetView)FormatterServices.GetUninitializedObject(typeof(ZNetView));
+      _unity.Registry.RegisterComponent(rootGo, nview);
+      var zdo = CreateFullZdo(new ZDOID(7L, 77u), ZDOMan.GetSessionID());
+      createdZdos.Add(zdo);
+      zdo.Set(RailZdoVars.RailCarStationId, "st_home");
+      typeof(ZNetView).GetField("m_zdo", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(nview, zdo);
+      var wnt = (WearNTear)FormatterServices.GetUninitializedObject(typeof(WearNTear));
+      _unity.Registry.RegisterComponent(rootGo, wnt);
+      var cfgSync = (VehicleConfigSyncComponent)FormatterServices.GetUninitializedObject(typeof(VehicleConfigSyncComponent));
+      var customCfg = (VehicleCustomConfig)FormatterServices.GetUninitializedObject(typeof(VehicleCustomConfig));
+      typeof(PrefabConfigSync<VehicleCustomConfig, IVehicleConfig>)
+        .GetField("_customConfig", BindingFlags.Instance | BindingFlags.NonPublic)!
+        .SetValue(cfgSync, customCfg);
+      _unity.Registry.RegisterComponent(rootGo, cfgSync);
+
+      var driver = rootGo.AddComponent<RailCarMovementDriver>();
+      AwakeMethod.Invoke(driver, null);
+      startMethod.Invoke(driver, null);
+
+      Assert.That(driver.CarId, Is.EqualTo("railcar_7_77"));
+      Assert.That(driver.ZdoId, Is.EqualTo(new ZDOID(7L, 77u)));
+      Assert.That(controller.Simulation.TryGetCar("railcar_7_77", out var regCar), Is.True);
+      Assert.That(regCar!.Status, Is.EqualTo(RailCarStatus.Docked));
+      Assert.That(regCar.CurrentStationId, Is.EqualTo("st_home"));
+
+      // Rename via ApplyVehicleName + HandleVehicleConfigLoaded + SyncVehicleNameToRailNetwork (server + duplicate no-op + client)
+      driver.ApplyVehicleName("Northern Express");
+      Assert.That(zdo.GetString(VehicleCustomConfig.Key_VehicleName, string.Empty), Is.EqualTo("Northern Express"));
+      handleConfigLoadedMethod.Invoke(driver, null);
+      Assert.That(regCar.Name, Is.EqualTo("Northern Express"));
+      driver.SyncVehicleNameToRailNetwork("Northern Express"); // unchanged no-op
+      znetIsServerField.SetValue(znetIsServerField.IsStatic ? null : znet, false);
+      driver.SyncVehicleNameToRailNetwork("Southern Express"); // client RPC branch
+
+      // Start() when car already registered: updates ZdoId, syncs differing name, calls SyncSettingsToZdoIfOwned
+      znetIsServerField.SetValue(znetIsServerField.IsStatic ? null : znet, true);
+      zdo.Set(VehicleCustomConfig.Key_VehicleName, "Renamed In Zdo");
+      startMethod.Invoke(driver, null);
+      Assert.That(regCar.Name, Is.EqualTo("Renamed In Zdo"));
+
+      // SyncSettingsToZdoIfOwned: initial write + no-op when unchanged + re-write when changed
+      syncSettingsMethod.Invoke(driver, new object[] { regCar });
+      regCar.HeightOffset = 2.5f;
+      regCar.UseMinHeight = true;
+      regCar.MinHeight = 10f;
+      regCar.DisableDamageColliders = false;
+      regCar.YawSmoothingSeconds = 0.8f;
+      regCar.VerticalAlignMode = RailVerticalAlignMode.Center;
+      regCar.StationDockOffset = new Vector3(1f, 2f, 3f);
+      syncSettingsMethod.Invoke(driver, new object[] { regCar });
+      Assert.That(zdo.GetFloat(RailZdoVars.RailHeightOffset, 0f), Is.EqualTo(2.5f).Within(0.001f));
+      Assert.That(zdo.GetBool(RailZdoVars.RailUseMinHeight, false), Is.True);
+      Assert.That(zdo.GetInt(RailZdoVars.RailAlignMode, -1), Is.EqualTo((int)RailVerticalAlignMode.Center));
+
+      // InitializeCarId
+      driver.InitializeCarId("custom_car_id");
+      Assert.That(driver.CarId, Is.EqualTo("custom_car_id"));
+      Assert.That(zdo.GetString(RailZdoVars.RailCarId, string.Empty), Is.EqualTo("custom_car_id"));
+      driver.InitializeCarId("railcar_7_77");
+
+      // ResolvePiecesController via child VehiclePiecesController AND via MovementController.PiecesController
+      var piecesChildGo = new GameObject("PiecesChild");
+      piecesChildGo.transform.SetParent(rootGo.transform, false);
+      var childPieces = (VehiclePiecesController)FormatterServices.GetUninitializedObject(typeof(VehiclePiecesController));
+      _unity.Registry.RegisterComponent(piecesChildGo, childPieces);
+      PiecesField.SetValue(driver, null);
+      movField.SetValue(driver, null);
+      Assert.That(resolvePiecesMethod.Invoke(driver, null), Is.SameAs(childPieces));
+
+      var movCtrl = (VehicleMovementController)FormatterServices.GetUninitializedObject(typeof(VehicleMovementController));
+      movCtrl.PiecesController = childPieces;
+      _unity.Registry.RegisterComponent(rootGo, movCtrl);
+      PiecesField.SetValue(driver, null);
+      movField.SetValue(driver, null);
+      Assert.That(resolvePiecesMethod.Invoke(driver, null), Is.SameAs(childPieces));
+
+      // SyncConvexHullBoundsToCar: zero bounds no-op, server update, client update + dedup
+      var boundsField = typeof(VehiclePiecesController).GetField("BaseControllerPieceBounds", BindingFlags.Instance | BindingFlags.NonPublic)!;
+      boundsField.SetValue(childPieces, new Bounds(Vector3.zero, Vector3.zero));
+      syncBoundsMethod.Invoke(driver, new object[] { regCar, controller });
+
+      boundsField.SetValue(childPieces, new Bounds(new Vector3(0f, 2f, 0f), new Vector3(6f, 4f, 12f)));
+      syncBoundsMethod.Invoke(driver, new object[] { regCar, controller });
+      Assert.That(regCar.CarBoundsWidth, Is.EqualTo(6f).Within(0.01f));
+      Assert.That(regCar.CarBoundsLength, Is.EqualTo(12f).Within(0.01f));
+
+      znetIsServerField.SetValue(znetIsServerField.IsStatic ? null : znet, false);
+      boundsField.SetValue(childPieces, new Bounds(new Vector3(0f, 3f, 0f), new Vector3(8f, 5f, 14f)));
+      syncBoundsMethod.Invoke(driver, new object[] { regCar, controller }); // client send
+      syncBoundsMethod.Invoke(driver, new object[] { regCar, controller }); // client dedup no-op
+
+      // Client Start() auto-registration path
+      var clientGo = new GameObject("DriverClientRoot");
+      var clientNview = (ZNetView)FormatterServices.GetUninitializedObject(typeof(ZNetView));
+      _unity.Registry.RegisterComponent(clientGo, clientNview);
+      var clientZdo = CreateFullZdo(new ZDOID(8L, 88u), 0L);
+      createdZdos.Add(clientZdo);
+      typeof(ZNetView).GetField("m_zdo", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(clientNview, clientZdo);
+      var clientDriver = clientGo.AddComponent<RailCarMovementDriver>();
+      AwakeMethod.Invoke(clientDriver, null);
+      startMethod.Invoke(clientDriver, null);
+      Assert.That(clientDriver.CarId, Is.EqualTo("railcar_8_88"));
+
+      // OnDestroy: removes car on client RPC path & server path when ZDO is missing from ZDOMan
+      handleDestroyedMethod.Invoke(clientDriver, null);
+      znetIsServerField.SetValue(znetIsServerField.IsStatic ? null : znet, true);
+      onDestroyMethod.Invoke(driver, null);
+      Assert.That(controller.Simulation.TryGetCar("railcar_7_77", out _), Is.False);
+    }
+    finally
+    {
+      harmony.UnpatchAll(harmony.Id);
+      foreach (var z in createdZdos)
+      {
+        try { ZDOExtraData.Release(z, z.m_uid); } catch { /* ignore */ }
+      }
+      znetInstanceField.SetValue(null, prevZNet);
+      if (znetIsServerField.IsStatic) znetIsServerField.SetValue(null, prevIsServer);
+      zdoManField.SetValue(null, prevZdoMan);
+      controllerInstanceProp.SetValue(null, prevController);
+    }
+  }
+
+  [Test]
+  public void RailCarMovementDriver_FixedUpdateFallbacks_ObstaclePassThrough_DamageColliders_AndJitterRecorder()
+  {
+    var znetInstanceField = typeof(ZNet).GetField("m_instance", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+    var znetTimeField = typeof(ZNet).GetField("m_netTime", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!;
+    var controllerInstanceProp = typeof(RailNetworkController).GetProperty(
+      nameof(RailNetworkController.Instance), BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!;
+    var fixedUpdateMethod = typeof(RailCarMovementDriver).GetMethod("FixedUpdate", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var obstacleMethod = typeof(RailCarMovementDriver).GetMethod("UpdateOnboardPlayerObstaclePassThrough", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var restoreMethod = typeof(RailCarMovementDriver).GetMethod("RestoreIgnoredPlayerCollisions", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var recorderField = typeof(RailCarMovementDriver).GetField("JitterRecorder", BindingFlags.Static | BindingFlags.NonPublic)!;
+    var carIdField = typeof(RailCarMovementDriver).GetField("_carId", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var nviewField = typeof(RailCarMovementDriver).GetField("_nview", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var movField = typeof(RailCarMovementDriver).GetField("_movementController", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var maskField = typeof(RailCarMovementDriver).GetField("_obstacleLayerMask", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+    var prevZNet = znetInstanceField.GetValue(null);
+    var prevController = controllerInstanceProp.GetValue(null);
+    var prevLocalPlayer = Player.m_localPlayer;
+    var prevMask = (int)maskField.GetValue(null)!;
+    var recorder = (RailJitterRecorderCore)recorderField.GetValue(null)!;
+
+    var harmony = new Harmony("com.valheimvehicles.tests.raildriver.physics");
+    harmony.Patch(
+      AccessTools.Method(typeof(Physics), nameof(Physics.OverlapBoxNonAlloc),
+        new[] { typeof(Vector3), typeof(Vector3), typeof(Collider[]), typeof(Quaternion), typeof(int), typeof(QueryTriggerInteraction) }),
+      prefix: new HarmonyMethod(typeof(RailCarMovementDriverApplyPoseTests), nameof(OverlapBoxNonAllocStub)));
+    harmony.Patch(
+      AccessTools.Method(typeof(Physics), nameof(Physics.IgnoreCollision),
+        new[] { typeof(Collider), typeof(Collider), typeof(bool) }),
+      prefix: new HarmonyMethod(typeof(RailCarMovementDriverApplyPoseTests), nameof(IgnoreCollisionStub)));
+    harmony.Patch(
+      AccessTools.Method(typeof(LayerMask), nameof(LayerMask.GetMask), new[] { typeof(string[]) }),
+      prefix: new HarmonyMethod(typeof(RailCarMovementDriverApplyPoseTests), nameof(GetMaskStub)));
+
+    try
+    {
+      IgnoredCollisionLog.Clear();
+      maskField.SetValue(null, -1);
+
+      var (rootGo, _, syncBody, piecesGo, pieces, localBody) = CreateRailRig(isRailVehicle: true);
+      var driver = rootGo.AddComponent<RailCarMovementDriver>();
+      BodyField.SetValue(driver, syncBody);
+      PiecesField.SetValue(driver, pieces);
+      nviewField.SetValue(driver, pieces.m_nview);
+
+      // 1. FixedUpdate returns early when ZNet.instance == null
+      znetInstanceField.SetValue(null, null);
+      fixedUpdateMethod.Invoke(driver, null);
+      Assert.That(_physics.GetOrCreateState(syncBody).MoveCalls, Is.EqualTo(0));
+
+      // 2. FixedUpdate ZDO fallback when controller is null (moves kinematically toward ZDO pose)
+      var znet = (ZNet)FormatterServices.GetUninitializedObject(typeof(ZNet));
+      znetTimeField.SetValue(znet, 100.0);
+      znetInstanceField.SetValue(null, znet);
+      controllerInstanceProp.SetValue(null, null);
+      ZdoPositionField.SetValue(pieces.m_zdo, new Vector3(1f, 0f, 0f));
+      fixedUpdateMethod.Invoke(driver, null);
+      _physics.SimulateStep();
+      Assert.That(syncBody.position.x, Is.GreaterThan(0f));
+
+      // 3. FixedUpdate unlinked car (no valid station/line -> TryEvaluateAuthoritativePose returns false -> ZDO fallback)
+      var ctrlGo = new GameObject("RailNetCtrlFallback");
+      var controller = ctrlGo.AddComponent<RailNetworkController>();
+      controllerInstanceProp.SetValue(null, controller);
+      carIdField.SetValue(driver, "unlinked_car");
+      controller.Simulation.RegisterOrUpdateCar(new RailCarState
+      {
+        CarId = "unlinked_car",
+        Status = RailCarStatus.Stopped,
+        DisableDamageColliders = true
+      });
+      fixedUpdateMethod.Invoke(driver, null);
+      _physics.SimulateStep();
+
+      // 4. Docked car at valid station -> exercises isStationAligning branch + RestoreIgnoredPlayerCollisions
+      controller.Simulation.Graph.AddOrUpdateStation(new VehicleStationData("s_dock", "Dock", new Vector3(5f, 0f, 0f), 0f), out _);
+      controller.Simulation.Cars["unlinked_car"].CurrentStationId = "s_dock";
+      controller.Simulation.Cars["unlinked_car"].Status = RailCarStatus.Docked;
+      fixedUpdateMethod.Invoke(driver, null);
+      _physics.SimulateStep();
+
+      // 5. LateUpdate stale-driver warning after 60 frames without update
+      for (var i = 0; i < 61; i++)
+      {
+        LateUpdateMethod.Invoke(driver, null);
+      }
+      Assert.That((int)FramesWithoutUpdateField.GetValue(driver)!, Is.GreaterThanOrEqualTo(60));
+
+      // 6. ApplyDamageColliderState with ImpactEffect, DamageColliders, and VehicleRamAoe
+      var impactGo = new GameObject("ChildImpact");
+      impactGo.transform.SetParent(rootGo.transform, false);
+      var impact = (ImpactEffect)FormatterServices.GetUninitializedObject(typeof(ImpactEffect));
+      _unity.Registry.RegisterComponent(impactGo, impact);
+      impact.enabled = true;
+
+      var dmgColGo = new GameObject("DamageColliders");
+      dmgColGo.SetActive(true);
+      var ramGo = new GameObject("VehicleRamObj");
+      ramGo.SetActive(true);
+      var ram = (VehicleRamAoe)FormatterServices.GetUninitializedObject(typeof(VehicleRamAoe));
+      _unity.Registry.RegisterComponent(ramGo, ram);
+      ram.enabled = true;
+
+      var movCtrl = pieces.MovementController;
+      movCtrl.DamageColliders = dmgColGo.transform;
+      movCtrl.vehicleRam = ram;
+      movField.SetValue(driver, movCtrl);
+
+      typeof(RailCarMovementDriver).GetField("_lastAppliedDisableDamageColliders", BindingFlags.Instance | BindingFlags.NonPublic)!
+        .SetValue(driver, null);
+      ApplyDamageColliderStateMethod.Invoke(driver, new object[] { true });
+      Assert.That(impact.enabled, Is.False);
+      Assert.That(dmgColGo.activeSelf, Is.False);
+      Assert.That(ram.enabled, Is.False);
+      Assert.That(ramGo.activeSelf, Is.False);
+
+      // 7. UpdateOnboardPlayerObstaclePassThrough: null player, null collider, offboard, onboard filtering + restore
+      var car = controller.Simulation.Cars["unlinked_car"];
+      car.CarBoundsWidth = 4f;
+      car.CarBoundsHeight = 4f;
+      car.CarBoundsLength = 6f;
+
+      Player.m_localPlayer = null;
+      obstacleMethod.Invoke(driver, new object[] { car, Vector3.zero, Quaternion.identity });
+
+      var playerGo = new GameObject("Rider");
+      playerGo.SetActive(false);
+      var player = playerGo.AddComponent<Player>();
+      Player.m_localPlayer = player;
+      var colField = typeof(Character).GetField("m_collider", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+      colField.SetValue(player, null);
+      obstacleMethod.Invoke(driver, new object[] { car, Vector3.zero, Quaternion.identity }); // null collider
+
+      var playerCol = (CapsuleCollider)FormatterServices.GetUninitializedObject(typeof(CapsuleCollider));
+      _unity.Registry.RegisterComponent(playerGo, playerCol);
+      colField.SetValue(player, playerCol);
+
+      // Offboard (far outside vehicle bounds)
+      playerGo.transform.position = new Vector3(100f, 0f, 0f);
+      obstacleMethod.Invoke(driver, new object[] { car, Vector3.zero, Quaternion.identity });
+
+      // Onboard inside bounds with: own vehicle collider, pieces collider, character collider, and real world obstacle collider!
+      playerGo.transform.position = new Vector3(0f, 2f, 0f);
+      var ownChildGo = new GameObject("OwnHullCol");
+      ownChildGo.transform.SetParent(rootGo.transform, false);
+      var ownCol = (BoxCollider)FormatterServices.GetUninitializedObject(typeof(BoxCollider));
+      _unity.Registry.RegisterComponent(ownChildGo, ownCol);
+
+      var piecesChildGo = new GameObject("PiecesHullCol");
+      piecesChildGo.transform.SetParent(piecesGo.transform, false);
+      var piecesCol = (BoxCollider)FormatterServices.GetUninitializedObject(typeof(BoxCollider));
+      _unity.Registry.RegisterComponent(piecesChildGo, piecesCol);
+
+      var npcGo = new GameObject("Npc");
+      var npc = (Player)FormatterServices.GetUninitializedObject(typeof(Player));
+      _unity.Registry.RegisterComponent(npcGo, npc);
+      var npcCol = (BoxCollider)FormatterServices.GetUninitializedObject(typeof(BoxCollider));
+      _unity.Registry.RegisterComponent(npcGo, npcCol);
+
+      var rockGo = new GameObject("WorldRock");
+      var rockCol = (BoxCollider)FormatterServices.GetUninitializedObject(typeof(BoxCollider));
+      _unity.Registry.RegisterComponent(rockGo, rockCol);
+
+      _stubOverlapHits = new Collider[] { playerCol, ownCol, piecesCol, npcCol, rockCol };
+      _stubOverlapResultActive = true;
+      obstacleMethod.Invoke(driver, new object[] { car, Vector3.zero, Quaternion.identity });
+      Assert.That(IgnoredCollisionLog.Exists(x => x.a == playerCol && x.b == rockCol && x.ignore), Is.True);
+      Assert.That(IgnoredCollisionLog.Exists(x => x.b == ownCol || x.b == piecesCol || x.b == npcCol), Is.False);
+
+      // Rock passes out of overlap -> re-enabled!
+      _stubOverlapHits = Array.Empty<Collider>();
+      obstacleMethod.Invoke(driver, new object[] { car, Vector3.zero, Quaternion.identity });
+      Assert.That(IgnoredCollisionLog.Exists(x => x.a == playerCol && x.b == rockCol && !x.ignore), Is.True);
+
+      // Add rock again, then swap player collider & restore on exit
+      _stubOverlapHits = new Collider[] { rockCol };
+      obstacleMethod.Invoke(driver, new object[] { car, Vector3.zero, Quaternion.identity });
+      var playerCol2 = (CapsuleCollider)FormatterServices.GetUninitializedObject(typeof(CapsuleCollider));
+      _unity.Registry.RegisterComponent(playerGo, playerCol2);
+      colField.SetValue(player, playerCol2);
+      obstacleMethod.Invoke(driver, new object[] { car, Vector3.zero, Quaternion.identity });
+      restoreMethod.Invoke(driver, null);
+      Assert.That(((List<Collider>)IgnoredObstacleCollidersField.GetValue(driver)!).Count, Is.EqualTo(0));
+
+      // 8. RecordRailJitterSnapshot active recording + detection logging
+#if DEBUG
+      recorder.Start();
+      InvokeApplyKinematicPose(driver, new Vector3(0f, 0f, 0f), Quaternion.identity, 24f, 36f, 90f, Vector3.zero);
+      _physics.SimulateStep();
+      InvokeApplyKinematicPose(driver, new Vector3(0.5f, 0f, 0f), Quaternion.identity, 24f, 36f, 90f, Vector3.zero);
+      _physics.SimulateStep();
+      // Deliberate large target split triggers detection warning path cleanly
+      InvokeApplyKinematicPose(driver, new Vector3(0.0f, 0f, 0f), Quaternion.identity, 24f, 36f, 90f, Vector3.zero);
+      _physics.SimulateStep();
+      recorder.Stop();
+#endif
+    }
+    finally
+    {
+      _stubOverlapResultActive = false;
+      _stubOverlapHits = Array.Empty<Collider>();
+      IgnoredCollisionLog.Clear();
+      recorder.Stop();
+      harmony.UnpatchAll(harmony.Id);
+      maskField.SetValue(null, prevMask);
+      Player.m_localPlayer = prevLocalPlayer;
       znetInstanceField.SetValue(null, prevZNet);
       controllerInstanceProp.SetValue(null, prevController);
     }
