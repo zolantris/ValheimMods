@@ -75,25 +75,19 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       float pylonClearanceHeight = 0f)
     {
       output = default;
-      if (car == null || graph == null)
-      {
-        return false;
-      }
+      if (car == null || graph == null) return false;
 
       // EnteringDock at a station: smoothly ease-in-out position, yaw, and pitch from the
       // arrival pose into the exact station dock pose so colliders never smash riders.
       if (car.Status == RailCarStatus.EnteringDock)
       {
-        if (!graph.TryGetStation(car.CurrentStationId, out var dockingStation) || dockingStation == null)
-        {
-          return false;
-        }
+        if (!graph.TryGetStation(car.CurrentStationId, out var dockingStation) || dockingStation == null) return false;
 
         var targetDockYaw = dockingStation.GetEffectiveDockYawDegrees();
         var targetDockRot = RailSplineEvaluator.CreateYawPitchQuaternion(targetDockYaw, 0f);
         var targetDockPos = dockingStation.GetDockWorldPosition(car.StationDockOffset);
         targetDockPos.y = ApplyHeightConstraints(targetDockPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight)
-          + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
+                          + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
         targetDockPos = ApplyHullReferenceOffset(targetDockPos, targetDockRot, car);
 
         var t = RailMotionTimeline.ComputeDockingNormalizedProgress(car, currentTicks, out var isComplete);
@@ -131,17 +125,14 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       // Docked at a station with no active line: hold exact station dock pose.
       if (car.Status == RailCarStatus.Docked && string.IsNullOrEmpty(car.ActiveLineId))
       {
-        if (!graph.TryGetStation(car.CurrentStationId, out var dockStation) || dockStation == null)
-        {
-          return false;
-        }
+        if (!graph.TryGetStation(car.CurrentStationId, out var dockStation) || dockStation == null) return false;
 
         _currentYawDegrees = dockStation.GetEffectiveDockYawDegrees();
         _currentPitchDegrees = 0f;
         _hasInitializedYaw = true;
         var dockPos = dockStation.GetDockWorldPosition(car.StationDockOffset);
         dockPos.y = ApplyHeightConstraints(dockPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight)
-          + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
+                    + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
         dockPos = ApplyHullReferenceOffset(
           dockPos,
           RailSplineEvaluator.CreateYawPitchQuaternion(_currentYawDegrees, _currentPitchDegrees),
@@ -159,16 +150,11 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return true;
       }
 
-      if (!graph.TryGetLine(car.ActiveLineId, out var line) || line == null)
-      {
-        return false;
-      }
+      if (!graph.TryGetLine(car.ActiveLineId, out var line) || line == null) return false;
 
       if (!graph.TryGetStation(line.StationAId, out var stationA) || stationA == null ||
           !graph.TryGetStation(line.StationBId, out var stationB) || stationB == null)
-      {
         return false;
-      }
 
       EnsureSplineBuilt(
         line,
@@ -186,7 +172,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         if (!isExitComplete)
         {
           var s = t * t * (3f - 2f * t);
-          var targetProg = float.IsNaN(car.ExitingTargetProgressDistance) || float.IsInfinity(car.ExitingTargetProgressDistance)
+          var targetProg = float.IsNaN(car.ExitingTargetProgressDistance) ||
+                           float.IsInfinity(car.ExitingTargetProgressDistance)
             ? 0f
             : Mathf.Clamp(car.ExitingTargetProgressDistance, 0f, _spline.TotalLength);
           var currentExitProgress = targetProg * s;
@@ -212,17 +199,18 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           var exitStartYaw = float.IsNaN(car.ExitingStartYawDegrees) || float.IsInfinity(car.ExitingStartYawDegrees)
             ? exitTargetSplinePose.YawDegrees
             : VehicleStationData.NormalizeYawDegrees(car.ExitingStartYawDegrees);
-          var exitStartPitch = float.IsNaN(car.ExitingStartPitchDegrees) || float.IsInfinity(car.ExitingStartPitchDegrees)
-            ? 0f
-            : car.ExitingStartPitchDegrees;
+          var exitStartPitch =
+            float.IsNaN(car.ExitingStartPitchDegrees) || float.IsInfinity(car.ExitingStartPitchDegrees)
+              ? 0f
+              : car.ExitingStartPitchDegrees;
           var exitTargetPitch = IsReverseOriented(car.TravelYawOffsetDegrees)
             ? -exitTargetSplinePose.PitchDegrees
             : exitTargetSplinePose.PitchDegrees;
 
           var exitTargetPos = exitTargetSplinePose.Position;
           exitTargetPos.y = ApplyHeightConstraints(exitTargetPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight)
-            + exitVerticalOffset
-            + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
+                            + exitVerticalOffset
+                            + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
           var exitTargetRot = RailSplineEvaluator.CreateYawPitchQuaternion(exitStartYaw, exitTargetPitch);
           exitTargetPos = ApplyHullReferenceOffset(exitTargetPos, exitTargetRot, car);
 
@@ -273,8 +261,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var pose = _spline.EvaluateAtDistance(progressDistance, 0f, fallbackYaw);
       var finalPos = pose.Position;
       finalPos.y = ApplyHeightConstraints(finalPos.y, car.HeightOffset, car.UseMinHeight, car.MinHeight)
-        + verticalOffset
-        + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
+                   + verticalOffset
+                   + ComputeAlignOffset(alignMode, car.CarBoundsHeight, car.CarBoundsMinY);
 
       var targetYaw = ComputeMovingTargetYaw(car, pose.YawDegrees, progressDistance, _spline.TotalLength);
       var isReverseOriented = IsReverseOriented(car.TravelYawOffsetDegrees);
@@ -295,6 +283,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           var t = 1f - Mathf.Exp(-deltaTime / yawSmoothingSeconds);
           target = Mathf.LerpAngle(_currentYawDegrees, targetYaw, t);
         }
+
         _currentYawDegrees = Mathf.MoveTowardsAngle(_currentYawDegrees, target, maxStep);
 
         var targetPitch = targetSplinePitch;
@@ -303,6 +292,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           var t = 1f - Mathf.Exp(-deltaTime / yawSmoothingSeconds);
           targetPitch = Mathf.Lerp(_currentPitchDegrees, targetSplinePitch, t);
         }
+
         _currentPitchDegrees = Mathf.MoveTowards(
           _currentPitchDegrees,
           targetPitch,
@@ -358,9 +348,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
             car?.YawSmoothingSeconds ?? 0f,
             car?.VerticalAlignMode ?? RailVerticalAlignMode.Bottom,
             pylonClearanceHeight) || !output.HasValidPose)
-      {
         return false;
-      }
 
       if (car != null &&
           allCars != null &&
@@ -440,9 +428,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           !RailSplineEvaluator.IsFinite(hullReference) ||
           !RailSplineEvaluator.IsFinite(hullFront) ||
           !RailSplineEvaluator.IsFinite(hullRear))
-      {
         return false;
-      }
 
       safeWidth = Mathf.Clamp(width, 0.5f, 128f);
       safeHeight = Mathf.Clamp(height, 0.5f, 128f);
@@ -471,9 +457,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var rear = car.HullLocalRearPoint;
       if (!RailSplineEvaluator.IsFinite(front) || !RailSplineEvaluator.IsFinite(rear) ||
           (front.sqrMagnitude <= 0.0001f && rear.sqrMagnitude <= 0.0001f))
-      {
         return splinePosition;
-      }
 
       var targetLocal = car.Direction == RailTravelDirection.Forward ? front : rear;
       var offsetFromReference = targetLocal - reference;
@@ -500,10 +484,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public static float ApplyHeightConstraints(float baseY, float heightOffset, bool useMinHeight, float minHeight)
     {
       var y = baseY + (float.IsNaN(heightOffset) || float.IsInfinity(heightOffset) ? 0f : heightOffset);
-      if (useMinHeight && !float.IsNaN(minHeight) && !float.IsInfinity(minHeight))
-      {
-        y = Mathf.Max(y, minHeight);
-      }
+      if (useMinHeight && !float.IsNaN(minHeight) && !float.IsInfinity(minHeight)) y = Mathf.Max(y, minHeight);
       return y;
     }
 
@@ -511,17 +492,11 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     {
       userId = 0L;
       id = 0u;
-      if (string.IsNullOrEmpty(carId) || !carId.StartsWith("railcar_", StringComparison.Ordinal))
-      {
-        return false;
-      }
+      if (string.IsNullOrEmpty(carId) || !carId.StartsWith("railcar_", StringComparison.Ordinal)) return false;
 
       var rest = carId.Substring("railcar_".Length);
       var sep = rest.IndexOf('_');
-      if (sep <= 0 || sep >= rest.Length - 1)
-      {
-        return false;
-      }
+      if (sep <= 0 || sep >= rest.Length - 1) return false;
 
       return long.TryParse(rest.Substring(0, sep), out userId) &&
              uint.TryParse(rest.Substring(sep + 1), out id) &&
@@ -530,14 +505,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
     public static bool IsWithinDockingRange(Vector3 carPosition, Vector3 stationPosition, float maxDockingDistance)
     {
-      if (maxDockingDistance <= 0f || float.IsNaN(maxDockingDistance) || float.IsInfinity(maxDockingDistance))
-      {
-        return false;
-      }
-      if (!RailSplineEvaluator.IsFinite(carPosition) || !RailSplineEvaluator.IsFinite(stationPosition))
-      {
-        return false;
-      }
+      if (maxDockingDistance <= 0f || float.IsNaN(maxDockingDistance) ||
+          float.IsInfinity(maxDockingDistance)) return false;
+      if (!RailSplineEvaluator.IsFinite(carPosition) || !RailSplineEvaluator.IsFinite(stationPosition)) return false;
 
       return (carPosition - stationPosition).sqrMagnitude <= maxDockingDistance * maxDockingDistance;
     }
@@ -583,6 +553,33 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
     }
 
+    public static Vector3 ComputeStraightLineFixedStep(
+      Vector3 current,
+      Vector3 end,
+      float stepDistance,
+      out bool hasArrived)
+    {
+      var flatDelta = new Vector3(end.x - current.x, 0f, end.z - current.z);
+      var remainingDistance = flatDelta.magnitude;
+      if (remainingDistance <= 0.0001f)
+      {
+        hasArrived = true;
+        return new Vector3(end.x, current.y, end.z);
+      }
+
+      var safeStep = float.IsNaN(stepDistance) || float.IsInfinity(stepDistance)
+        ? 0f
+        : Mathf.Max(0f, stepDistance);
+      hasArrived = safeStep >= remainingDistance;
+      if (hasArrived)
+        return new Vector3(end.x, current.y, end.z);
+
+      return new Vector3(
+        current.x + flatDelta.x / remainingDistance * safeStep,
+        current.y,
+        current.z + flatDelta.z / remainingDistance * safeStep);
+    }
+
     /// <summary>
     /// Returns true when the visual vehicle pose has fallen far enough behind its
     /// authoritative timeline pose (for example after unpausing, a lag spike, or zone load)
@@ -596,10 +593,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       float deltaTime,
       float minSnapDistance = DefaultSnapResyncDistance)
     {
-      if (!RailSplineEvaluator.IsFinite(currentPosition) || !RailSplineEvaluator.IsFinite(targetPosition))
-      {
-        return false;
-      }
+      if (!RailSplineEvaluator.IsFinite(currentPosition) || !RailSplineEvaluator.IsFinite(targetPosition)) return false;
 
       var safeMin = float.IsNaN(minSnapDistance) || float.IsInfinity(minSnapDistance)
         ? DefaultSnapResyncDistance
@@ -618,10 +612,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       float deltaTime,
       float minSnapDistance = DefaultSnapResyncDistance)
     {
-      if (!allowSnapResync)
-      {
-        return false;
-      }
+      if (!allowSnapResync) return false;
 
       return ShouldSnapResyncPose(
         currentPosition,
@@ -650,19 +641,25 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
     public static void ConfigureRailKinematicRigidbody(Rigidbody? body)
     {
-      if (body == null)
-      {
-        return;
-      }
+      if (body == null) return;
 
       if (!body.isKinematic)
       {
         body.linearVelocity = Vector3.zero;
         body.angularVelocity = Vector3.zero;
       }
+
       body.isKinematic = true;
       body.useGravity = false;
-      body.interpolation = RigidbodyInterpolation.Interpolate;
+      body.interpolation =
+        RigidbodyInterpolation
+          .Interpolate; // NONE jitters but it seems to keep the jumps less. Interpolate/Extrapolate have jumps still when using a time value to interpolate
+      // body.interpolation = RigidbodyInterpolation.Extrapolate; // test to see if this helps jitter
+    }
+
+    public static bool ShouldSyncPhysicsBeforeForcedPieceUpdate(bool isRailVehicle)
+    {
+      return !isRailVehicle;
     }
 
     /// <summary>
@@ -723,8 +720,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     /// </summary>
     public static float ComputeDepartureTravelYawOffset(float departureYawDegrees, float outgoingSplineYawDegrees)
     {
-      var safeDep = float.IsNaN(departureYawDegrees) || float.IsInfinity(departureYawDegrees) ? 0f : departureYawDegrees;
-      var safeOut = float.IsNaN(outgoingSplineYawDegrees) || float.IsInfinity(outgoingSplineYawDegrees) ? 0f : outgoingSplineYawDegrees;
+      var safeDep = float.IsNaN(departureYawDegrees) || float.IsInfinity(departureYawDegrees)
+        ? 0f
+        : departureYawDegrees;
+      var safeOut = float.IsNaN(outgoingSplineYawDegrees) || float.IsInfinity(outgoingSplineYawDegrees)
+        ? 0f
+        : outgoingSplineYawDegrees;
       return Mathf.Abs(Mathf.DeltaAngle(safeDep, safeOut)) > 90f ? 180f : 0f;
     }
 
@@ -763,20 +764,14 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         : car.TravelYawOffsetDegrees;
       var travelYaw = VehicleStationData.NormalizeYawDegrees(safeSplineYaw + yawOffset);
 
-      if (!car.HasDepartureYaw)
-      {
-        return travelYaw;
-      }
+      if (!car.HasDepartureYaw) return travelYaw;
 
       var departureYaw = float.IsNaN(car.DepartureYawDegrees) || float.IsInfinity(car.DepartureYawDegrees)
         ? travelYaw
         : VehicleStationData.NormalizeYawDegrees(car.DepartureYawDegrees);
 
       var clearance = ComputeDepartureClearanceDistance(car.CarBoundsLength, car.CarBoundsWidth, lineLength);
-      if (progressDistance <= clearance)
-      {
-        return departureYaw;
-      }
+      if (progressDistance <= clearance) return departureYaw;
 
       var blendDist = Mathf.Min(DepartureYawBlendDistance, Mathf.Max(1f, Mathf.Max(0f, lineLength) * 0.2f));
       var blendT = Mathf.Clamp01((progressDistance - clearance) / blendDist);
@@ -801,20 +796,16 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           Mathf.Abs(_cachedPylonClearanceHeight - clampedClearance) < 0.001f &&
           (_cachedStationAPos - stationAPos).sqrMagnitude < 0.0001f &&
           (_cachedStationBPos - stationBPos).sqrMagnitude < 0.0001f)
-      {
         return;
-      }
 
       var controlPoints = RailSplineEvaluator.BuildControlPoints(stationAPos, stationBPos, line.PylonTowers, direction);
       if (clampedClearance > 0f && controlPoints.Count > 2)
-      {
         for (var i = 1; i < controlPoints.Count - 1; i++)
         {
           var pt = controlPoints[i];
           pt.y += clampedClearance;
           controlPoints[i] = pt;
         }
-      }
 
       _spline.Build(controlPoints, subdivisions);
       _cachedLineId = line.LineId;

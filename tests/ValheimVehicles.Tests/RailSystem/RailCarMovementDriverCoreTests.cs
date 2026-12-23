@@ -10,6 +10,48 @@ namespace ValheimVehicles.Tests.RailSystem;
 public class RailCarMovementDriverCoreTests
 {
   [Test]
+  public void ComputeStraightLineFixedStep_UsesFlatConstantDistanceAndClampsAtEnd()
+  {
+    var end = new Vector3(40f, 80f, 20f);
+
+    var first = RailCarMovementDriverCore.ComputeStraightLineFixedStep(
+      new Vector3(10f, 25f, 20f), end, 12f, out var firstArrived);
+    var second = RailCarMovementDriverCore.ComputeStraightLineFixedStep(
+      first, end, 12f, out var secondArrived);
+    var final = RailCarMovementDriverCore.ComputeStraightLineFixedStep(
+      second, end, 100f, out var finalArrived);
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(first, Is.EqualTo(new Vector3(22f, 25f, 20f)));
+      Assert.That(firstArrived, Is.False);
+      Assert.That(second, Is.EqualTo(new Vector3(34f, 25f, 20f)));
+      Assert.That(secondArrived, Is.False);
+      Assert.That(final, Is.EqualTo(new Vector3(40f, 25f, 20f)));
+      Assert.That(finalArrived, Is.True);
+    });
+  }
+
+  [Test]
+  public void ComputeStraightLineFixedStep_HandlesZeroLengthAndInvalidStep()
+  {
+    var point = new Vector3(4f, 8f, 12f);
+
+    var zero = RailCarMovementDriverCore.ComputeStraightLineFixedStep(
+      point, point + Vector3.up * 10f, 2f, out var zeroArrived);
+    var invalid = RailCarMovementDriverCore.ComputeStraightLineFixedStep(
+      Vector3.zero, Vector3.right * 10f, float.PositiveInfinity, out var invalidArrived);
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(zero, Is.EqualTo(point));
+      Assert.That(zeroArrived, Is.True);
+      Assert.That(invalid, Is.EqualTo(Vector3.zero));
+      Assert.That(invalidArrived, Is.False);
+    });
+  }
+
+  [Test]
   public void TryStep_ForwardHullFrontPointIsSplineTarget()
   {
     var graph = new RailNetworkGraph { MinPylonTowersPerLine = 1, MaxPoleSpacing = 100f, SplineSubdivisions = 1 };
@@ -482,6 +524,62 @@ public class RailCarMovementDriverCoreTests
   }
 
   [Test]
+  public void RailJitterRecorder_SequentialAxisMotionStaysSynchronizedWithoutDiagonalJump()
+  {
+    var recorder = new RailJitterRecorderCore(60);
+    recorder.Start();
+    var positions = new[]
+    {
+      new Vector3(0f, 0f, 0f),
+      new Vector3(0.24f, 0f, 0f),
+      new Vector3(12f, 0f, 0f),
+      new Vector3(12f, 0f, 0.24f),
+      new Vector3(12f, 0f, 9f),
+      new Vector3(12f, 0.24f, 9f),
+      new Vector3(12f, 6f, 9f)
+    };
+
+    for (var i = 0; i < positions.Length; i++)
+    {
+      var position = positions[i];
+      var detection = recorder.Record(new RailJitterSnapshot(
+        i,
+        i * 0.02f,
+        position,
+        position,
+        position,
+        position,
+        Quaternion.identity,
+        Quaternion.identity,
+        Quaternion.identity));
+
+      Assert.That(detection.IsDetected, Is.False, $"Axis-synchronized frame {i} was reported as jitter");
+    }
+
+    var piecesOffset = new Vector3(0f, 0.5f, 0f);
+    var divergent = positions[^1] + piecesOffset;
+    var axisMismatch = recorder.Record(new RailJitterSnapshot(
+      positions.Length,
+      positions.Length * 0.02f,
+      positions[^1],
+      divergent,
+      positions[^1],
+      positions[^1],
+      Quaternion.identity,
+      Quaternion.identity,
+      Quaternion.identity));
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(axisMismatch.IsDetected, Is.True);
+      Assert.That(axisMismatch.RigidbodyDivergence, Is.EqualTo(0.5f).Within(0.001f));
+      Assert.That((divergent - positions[^1]).x, Is.Zero.Within(0.0001f));
+      Assert.That((divergent - positions[^1]).z, Is.Zero.Within(0.0001f));
+      Assert.That((divergent - positions[^1]).y, Is.EqualTo(0.5f).Within(0.001f));
+    });
+  }
+
+  [Test]
   public void CanonicalRailRotation_ShouldUseExactCoreOutput()
   {
     var current = RailSplineEvaluator.CreateYawPitchQuaternion(299f, 9f);
@@ -502,6 +600,112 @@ public class RailCarMovementDriverCoreTests
     Assert.That(
       Quaternion.Angle(nextRot, target),
       Is.LessThan(0.001f));
+  }
+
+  [Test]
+  public void SafeKinematicStep_AxisIsolatedStationTargetsDoNotDiagonalize()
+  {
+    var current = Vector3.zero;
+    var rotation = Quaternion.identity;
+    var maxStep = 0.24f;
+
+    current = StepToAxisTarget(current, new Vector3(12f, 0f, 0f));
+    AssertAxisAligned(current, 12f, 0f, 0f);
+
+    current = StepToAxisTarget(current, new Vector3(12f, 0f, 9f));
+    AssertAxisAligned(current, 12f, 0f, 9f);
+
+    current = StepToAxisTarget(current, new Vector3(12f, 6f, 9f));
+    AssertAxisAligned(current, 12f, 6f, 9f);
+
+    Vector3 StepToAxisTarget(Vector3 position, Vector3 target)
+    {
+      while ((target - position).sqrMagnitude > 0.000001f)
+      {
+        var previous = position;
+        RailCarMovementDriverCore.ComputeSafeKinematicStep(
+          position,
+          rotation,
+          target,
+          rotation,
+          12f,
+          0f,
+          0.02f,
+          out position,
+          out _);
+
+        Assert.That((position - previous).magnitude, Is.LessThanOrEqualTo(maxStep + 0.001f));
+      }
+
+      return position;
+    }
+
+    void AssertAxisAligned(Vector3 position, float x, float y, float z)
+    {
+      Assert.That(position.x, Is.EqualTo(x).Within(0.001f));
+      Assert.That(position.y, Is.EqualTo(y).Within(0.001f));
+      Assert.That(position.z, Is.EqualTo(z).Within(0.001f));
+    }
+  }
+
+  [Test]
+  public void ForcedPieceUpdate_RailVehiclesDoNotFlushPhysicsInterpolation()
+  {
+    Assert.That(
+      RailCarMovementDriverCore.ShouldSyncPhysicsBeforeForcedPieceUpdate(true),
+      Is.False);
+    Assert.That(
+      RailCarMovementDriverCore.ShouldSyncPhysicsBeforeForcedPieceUpdate(false),
+      Is.True);
+  }
+
+  [Test]
+  public void SafeKinematicStep_OrthogonalLagProducesNoUnexpectedAxisDrift()
+  {
+    var current = new Vector3(100f, 20f, 50f);
+    var targets = new[]
+    {
+      new Vector3(112f, 20f, 50f),
+      new Vector3(112f, 20f, 59f),
+      new Vector3(112f, 26f, 59f)
+    };
+
+    var previous = current;
+    for (var axis = 0; axis < targets.Length; axis++)
+    {
+      RailCarMovementDriverCore.ComputeSafeKinematicStep(
+        previous,
+        Quaternion.identity,
+        targets[axis],
+        Quaternion.identity,
+        12f,
+        0f,
+        0.02f,
+        out var next,
+        out _);
+      var delta = next - previous;
+
+      switch (axis)
+      {
+        case 0:
+          Assert.That(delta.x, Is.GreaterThan(0f));
+          Assert.That(delta.y, Is.Zero.Within(0.0001f));
+          Assert.That(delta.z, Is.Zero.Within(0.0001f));
+          break;
+        case 1:
+          Assert.That(delta.x, Is.Zero.Within(0.0001f));
+          Assert.That(delta.y, Is.Zero.Within(0.0001f));
+          Assert.That(delta.z, Is.GreaterThan(0f));
+          break;
+        case 2:
+          Assert.That(delta.x, Is.Zero.Within(0.0001f));
+          Assert.That(delta.y, Is.GreaterThan(0f));
+          Assert.That(delta.z, Is.Zero.Within(0.0001f));
+          break;
+      }
+
+      previous = targets[axis];
+    }
   }
 
   [Test]

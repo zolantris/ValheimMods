@@ -2357,7 +2357,10 @@
       if (m_zdo == null || !isActiveAndEnabled) return;
       if (ZDOMan.instance == null) return;
 
-      Physics.SyncTransforms();
+      if (RailCarMovementDriverCore.ShouldSyncPhysicsBeforeForcedPieceUpdate(Manager.IsRailVehicle))
+      {
+        Physics.SyncTransforms();
+      }
 
       // use center of rigidbody to set position.
       m_zdo.SetPosition(vehiclePosition);

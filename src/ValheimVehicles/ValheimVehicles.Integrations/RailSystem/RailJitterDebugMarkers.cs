@@ -212,6 +212,9 @@ public sealed class RailJitterDebugMarkers : MonoBehaviour
       var piecesPosition = controller.m_localRigidbody.position;
       var movementStep = movementPosition - markers._previousMovement;
       var piecesStep = piecesPosition - markers._previousPieces;
+      var rigidbodyDelta = piecesPosition - movementPosition;
+      var movementTargetDelta = targetPosition - movementPosition;
+      var piecesTargetDelta = targetPosition - piecesPosition;
       var movementLag = Vector3.Distance(movementPosition, targetPosition);
       var piecesLag = Vector3.Distance(piecesPosition, targetPosition);
       var tickElapsedSeconds =
@@ -243,8 +246,9 @@ public sealed class RailJitterDebugMarkers : MonoBehaviour
           $"status={car?.Status}; line={car?.ActiveLineId}; direction={car?.Direction}; " +
           $"speed={car?.Speed:F3}; progress={progressDistance:F3}; departureTicks={car?.DepartureTicks}; " +
           $"currentTicks={currentTicks}; networkVersion={networkVersion}; " +
-          $"movementDelta={movementStep.magnitude:F4}m; piecesDelta={piecesStep.magnitude:F4}m; " +
+          $"movementDelta={movementStep:F4}; piecesDelta={piecesStep:F4}; " +
           $"movementLag={movementLag:F4}m; piecesLag={piecesLag:F4}m; rbDivergence={Vector3.Distance(movementPosition, piecesPosition):F4}m; " +
+          $"rbDelta={rigidbodyDelta:F4}; movementTargetDelta={movementTargetDelta:F4}; piecesTargetDelta={piecesTargetDelta:F4}; " +
           $"movement={movementPosition:F4}; pieces={piecesPosition:F4}; " +
           $"previous={markers._previousTarget:F4}; current={targetPosition:F4}");
       }
