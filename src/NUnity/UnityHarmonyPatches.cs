@@ -118,6 +118,8 @@ internal static class UnityHarmonyPatches
         Patch(harmony, AccessTools.Method(typeof(Transform), nameof(Transform.InverseTransformPoint), new[] { typeof(Vector3) }), nameof(Tr_InverseTransformPoint));
         Patch(harmony, AccessTools.Method(typeof(Transform), nameof(Transform.TransformDirection), new[] { typeof(Vector3) }), nameof(Tr_TransformDirection));
         Patch(harmony, AccessTools.Method(typeof(Transform), nameof(Transform.InverseTransformDirection), new[] { typeof(Vector3) }), nameof(Tr_InverseTransformDirection));
+        Patch(harmony, AccessTools.Method(typeof(Transform), nameof(Transform.SetPositionAndRotation), new[] { typeof(Vector3), typeof(Quaternion) }), nameof(Tr_SetPositionAndRotation));
+        Patch(harmony, AccessTools.Method(typeof(Transform), "FindRelativeTransformWithPath", new[] { typeof(string), typeof(bool) }), nameof(Tr_FindRelativeTransformWithPath));
 
         // Time (direct InternalCalls on Unity 2022.3; TryPatch gracefully skips if runtime rejects)
         TryPatch(harmony, AccessTools.PropertyGetter(typeof(Time), nameof(Time.time)), nameof(Time_GetTime));
@@ -1205,6 +1207,48 @@ internal static class UnityHarmonyPatches
     private static bool Tr_InverseTransformDirection(Transform __instance, Vector3 direction, ref Vector3 __result)
     {
         __result = QuatInverse(ComputeWorldRotation(__instance)) * direction;
+        return false;
+    }
+
+    private static bool Tr_SetPositionAndRotation(Transform __instance, Vector3 position, Quaternion rotation)
+    {
+        Tr_SetPosition(__instance, position);
+        Tr_SetRotation(__instance, rotation);
+        return false;
+    }
+
+    private static bool Tr_FindRelativeTransformWithPath(Transform __instance, string path, bool isActiveOnly, ref Transform? __result)
+    {
+        __result = null;
+        if (ReferenceEquals(__instance, null) || string.IsNullOrEmpty(path)) return false;
+
+        var segments = path.Split('/');
+        var current = __instance;
+        for (var i = 0; i < segments.Length; i++)
+        {
+            var segment = segments[i];
+            if (string.IsNullOrEmpty(segment)) continue;
+
+            var state = Registry.GetOrCreateTransformState(current);
+            Transform? match = null;
+            for (var c = 0; c < state.Children.Count; c++)
+            {
+                var child = state.Children[c];
+                if (ReferenceEquals(child, null)) continue;
+                if (!Registry.TryGetOwner(child, out var childGo) || ReferenceEquals(childGo, null)) continue;
+                if (isActiveOnly && !Registry.GetActiveSelf(childGo)) continue;
+                if (string.Equals(Registry.GetName(childGo), segment, StringComparison.Ordinal))
+                {
+                    match = child;
+                    break;
+                }
+            }
+
+            if (ReferenceEquals(match, null)) return false;
+            current = match;
+        }
+
+        __result = current;
         return false;
     }
 

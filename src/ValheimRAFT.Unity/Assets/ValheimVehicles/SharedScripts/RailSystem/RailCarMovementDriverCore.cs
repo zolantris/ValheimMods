@@ -648,7 +648,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
                deltaTime);
     }
 
-    public static void ConfigureRailKinematicRigidbody(Rigidbody? body)
+    public static void ConfigureRailKinematicRigidbody(
+      Rigidbody? body,
+      RigidbodyInterpolation interpolation = RigidbodyInterpolation.Interpolate)
     {
       if (body == null)
       {
@@ -662,7 +664,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
       body.isKinematic = true;
       body.useGravity = false;
-      body.interpolation = RigidbodyInterpolation.Interpolate;
+      body.interpolation = interpolation;
     }
 
     /// <summary>
@@ -824,6 +826,92 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       _cachedPylonClearanceHeight = clampedClearance;
       _cachedStationAPos = stationAPos;
       _cachedStationBPos = stationBPos;
+    }
+  }
+
+  /// <summary>
+  /// Maintains a smooth, monotonic tick clock for client-side kinematic rail motion.
+  /// Absorbs Update/FixedUpdate frame-pacing stalls, periodic network-time adjustments,
+  /// and small forward/backward jumps by gently adjusting playback rate instead of
+  /// snapping or reversing the vehicle along its spline.
+  /// </summary>
+  public sealed class RailSmoothedClock
+  {
+    public const double DefaultCatchUpGain = 2.0;
+    public const double DefaultMaxCatchUpFraction = 0.25;
+    public const double DefaultMaxSlowDownFraction = 0.25;
+    public const double DefaultHardResyncThresholdSeconds = 5.0;
+
+    private long _smoothedTicks;
+    private bool _initialized;
+
+    public bool IsInitialized => _initialized;
+    public long CurrentTicks => _smoothedTicks;
+    public double LastErrorSeconds { get; private set; }
+    public int HardResyncCount { get; private set; }
+
+    public void Reset()
+    {
+      _smoothedTicks = 0L;
+      _initialized = false;
+      LastErrorSeconds = 0.0;
+      HardResyncCount = 0;
+    }
+
+    public long Step(
+      long rawNetworkTicks,
+      float deltaTime,
+      double catchUpGain = DefaultCatchUpGain,
+      double maxCatchUpFraction = DefaultMaxCatchUpFraction,
+      double maxSlowDownFraction = DefaultMaxSlowDownFraction,
+      double hardResyncThresholdSeconds = DefaultHardResyncThresholdSeconds)
+    {
+      if (!_initialized)
+      {
+        _smoothedTicks = rawNetworkTicks;
+        _initialized = true;
+        LastErrorSeconds = 0.0;
+        return _smoothedTicks;
+      }
+
+      if (float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) || deltaTime <= 0f)
+      {
+        return _smoothedTicks;
+      }
+
+      var dt = (double)deltaTime;
+      var safeGain = double.IsNaN(catchUpGain) || double.IsInfinity(catchUpGain) || catchUpGain < 0.0
+        ? DefaultCatchUpGain
+        : catchUpGain;
+      var safeMaxCatchUp = double.IsNaN(maxCatchUpFraction) || double.IsInfinity(maxCatchUpFraction) || maxCatchUpFraction < 0.0
+        ? DefaultMaxCatchUpFraction
+        : Math.Min(maxCatchUpFraction, 1.0);
+      var safeMaxSlowDown = double.IsNaN(maxSlowDownFraction) || double.IsInfinity(maxSlowDownFraction) || maxSlowDownFraction < 0.0
+        ? DefaultMaxSlowDownFraction
+        : Math.Min(maxSlowDownFraction, 0.9);
+      var safeHardThreshold = double.IsNaN(hardResyncThresholdSeconds) || double.IsInfinity(hardResyncThresholdSeconds) || hardResyncThresholdSeconds <= 0.0
+        ? DefaultHardResyncThresholdSeconds
+        : hardResyncThresholdSeconds;
+
+      var predictedTicks = _smoothedTicks + (long)Math.Round(dt * TimeSpan.TicksPerSecond);
+      var errorSeconds = (rawNetworkTicks - predictedTicks) / (double)TimeSpan.TicksPerSecond;
+      LastErrorSeconds = errorSeconds;
+
+      if (Math.Abs(errorSeconds) >= safeHardThreshold)
+      {
+        _smoothedTicks = rawNetworkTicks;
+        HardResyncCount++;
+        return _smoothedTicks;
+      }
+
+      var rawCorrection = errorSeconds * safeGain * dt;
+      var maxAdvance = dt * safeMaxCatchUp;
+      var maxSlowdown = -dt * safeMaxSlowDown;
+      var clampedCorrection = Math.Max(maxSlowdown, Math.Min(maxAdvance, rawCorrection));
+
+      var effectiveDt = dt + clampedCorrection;
+      _smoothedTicks += (long)Math.Round(effectiveDt * TimeSpan.TicksPerSecond);
+      return _smoothedTicks;
     }
   }
 }

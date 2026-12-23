@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using BepInEx.Configuration;
 using NUnit.Framework;
+using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 
 namespace ValheimVehicles.Tests.Config;
@@ -48,5 +49,25 @@ public class RailConfigTests
 
     var dockOffset = RailConfig.GetDefaultStationDockOffset();
     Assert.That(dockOffset.x, Is.EqualTo(5.5f).Within(0.001f));
+  }
+
+  [Test]
+  public void OnBindConfig_AllowsSwappingRigidbodyInterpolationBetweenInterpolateAndNone()
+  {
+    var original = RailConfig.RigidbodyInterpolationMode.Value;
+    try
+    {
+      Assert.That(original, Is.EqualTo(RigidbodyInterpolation.Interpolate));
+
+      RailConfig.RigidbodyInterpolationMode.Value = RigidbodyInterpolation.None;
+      Assert.That(RailConfig.RigidbodyInterpolationMode.Value, Is.EqualTo(RigidbodyInterpolation.None));
+
+      RailConfig.RigidbodyInterpolationMode.Value = RigidbodyInterpolation.Interpolate;
+      Assert.That(RailConfig.RigidbodyInterpolationMode.Value, Is.EqualTo(RigidbodyInterpolation.Interpolate));
+    }
+    finally
+    {
+      RailConfig.RigidbodyInterpolationMode.Value = original;
+    }
   }
 }

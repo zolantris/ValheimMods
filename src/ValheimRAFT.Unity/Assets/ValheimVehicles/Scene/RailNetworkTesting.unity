@@ -438,6 +438,10 @@ MonoBehaviour:
   VehicleEitrCapacity: 100
   VehicleEitrCharge: 80
   ShowPowerTransferBeams: 1
+  EnableRealPieceHullTesting: 1
+  TestFloorPiecePrefab: {fileID: 7703310815849067777, guid: 3c942f23fd2b53c42b0e3c4adaacbdbd, type: 3}
+  TestWallPiecePrefab: {fileID: 823324547598808604, guid: d1dfb42f9ef9399439623ffa5432b3ef, type: 3}
+  ConvexHullPieceGenerator: {fileID: 0}
   ShowHudOverlay: 1
 --- !u!1 &400100
 GameObject:
@@ -1091,7 +1095,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8255029666921226665, guid: 3d043e479b0a0824e8035b54a34c621c, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 87.98
+      value: 2871
       objectReference: {fileID: 0}
     - target: {fileID: 8255029666921226665, guid: 3d043e479b0a0824e8035b54a34c621c, type: 3}
       propertyPath: m_LocalPosition.y
@@ -1439,6 +1443,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 8255029666921226665, guid: 3504468a010dda049b10111194f9cc25, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 16.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 8255029666921226665, guid: 3504468a010dda049b10111194f9cc25, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 18.29
+      objectReference: {fileID: 0}
     - target: {fileID: 100000, guid: 2c587204ee7f2594f93fa950667e35d1, type: 3}
       propertyPath: m_Name
       value: PowerPylon_Island
@@ -1454,14 +1466,6 @@ PrefabInstance:
     - target: {fileID: 400000, guid: 2c587204ee7f2594f93fa950667e35d1, type: 3}
       propertyPath: m_LocalPosition.z
       value: -10
-      objectReference: {fileID: 0}
-    - target: {fileID: 8255029666921226665, guid: 3504468a010dda049b10111194f9cc25, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 16.8
-      objectReference: {fileID: 0}
-    - target: {fileID: 8255029666921226665, guid: 3504468a010dda049b10111194f9cc25, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 18.29
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
