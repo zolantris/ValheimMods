@@ -57,6 +57,7 @@ public static class PatchController
     typeof(Container_Patches),
     typeof(ZNet_WorldSession_Patches),
     typeof(Logistics_Patches),
+    typeof(RailNetwork_Patches),
     typeof(BuildUi_VehicleCategories_Patch),
     typeof(Vagon_Patch),
     typeof(ShieldGenerator_Patches)

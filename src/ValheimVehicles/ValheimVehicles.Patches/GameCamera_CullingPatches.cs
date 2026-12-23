@@ -1,4 +1,5 @@
-﻿using HarmonyLib;
+using HarmonyLib;
+using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
@@ -11,12 +12,16 @@ public class GameCamera_CullingPatches
   public const float minimumMaxDistance = 6f;
   public static float originalMaxDistance = minimumMaxDistance;
   internal static readonly CameraFollowSpeedCore FollowSpeedCore = new();
+  private static bool _hasPreUpdateState;
+  private static Vector3 _preUpdatePlayerPos;
+  private static Vector3 _preUpdatePlayerVel;
 
   [HarmonyPatch(typeof(GameCamera), nameof(GameCamera.Awake))]
   [HarmonyPostfix]
   public static void InjectOcclusionComponent(GameCamera __instance)
   {
     FollowSpeedCore.Reset();
+    _hasPreUpdateState = false;
 
     if (CameraConfig.CameraZoomOverridesEnabled.Value)
     {
@@ -47,19 +52,53 @@ public class GameCamera_CullingPatches
   }
 
   /// <summary>
-  /// Prevents vanilla <c>GameCamera.m_playerPos</c> <c>SmoothDamp</c> lag from yanking the camera
-  /// far behind the player when traveling at high speeds (e.g. &gt; 50 m/s on fast vehicles).
+  /// Captures pre-vanilla <c>GameCamera.m_playerPos</c> and <c>m_playerVel</c> so the
+  /// high-speed follow solver computes a single clean <c>SmoothDamp</c> pass instead of
+  /// double-damping vanilla's output in the 15-35 m/s transition band.
+  /// </summary>
+  [HarmonyPatch(typeof(GameCamera), nameof(GameCamera.UpdateBaseOffset))]
+  [HarmonyPrefix]
+  public static void UpdateBaseOffset_CapturePreState(GameCamera __instance)
+  {
+    if (__instance == null)
+    {
+      _hasPreUpdateState = false;
+      return;
+    }
+
+    _preUpdatePlayerPos = __instance.m_playerPos;
+    _preUpdatePlayerVel = __instance.m_playerVel;
+    _hasPreUpdateState = true;
+  }
+
+  internal static bool IsPlayerOnboardRailVehicle(Player player)
+  {
+    var onboardData = VehicleOnboardController.GetOnboardCharacterData(player);
+    return onboardData != null &&
+           onboardData.OnboardController != null &&
+           onboardData.OnboardController.Manager != null &&
+           onboardData.OnboardController.Manager.IsRailVehicle;
+  }
+
+  /// <summary>
+  /// Prevents vanilla <c>GameCamera.m_playerPos</c> <c>SmoothDamp</c> lag and beat-frequency
+  /// jitter on interpolated kinematic RailVehicles (at any speed 1..60 m/s) and high-speed
+  /// vehicles (&gt; 15 m/s).
   /// </summary>
   [HarmonyPatch(typeof(GameCamera), nameof(GameCamera.UpdateBaseOffset))]
   [HarmonyPostfix]
   public static void UpdateBaseOffset_HighSpeedFollow(GameCamera __instance, Player player, float dt)
   {
+    var hasPreState = _hasPreUpdateState;
+    _hasPreUpdateState = false;
+
     if (__instance == null || player == null) return;
 
     var playerPos = player.transform.position;
     var reportedSpeed = player.GetVelocity().magnitude;
-    var camPlayerPos = __instance.m_playerPos;
-    var camPlayerVel = __instance.m_playerVel;
+    var camPlayerPos = hasPreState ? _preUpdatePlayerPos : __instance.m_playerPos;
+    var camPlayerVel = hasPreState ? _preUpdatePlayerVel : __instance.m_playerVel;
+    var forceDirectFollow = IsPlayerOnboardRailVehicle(player);
 
     if (FollowSpeedCore.TryApplyHighSpeedFollow(
           ref camPlayerPos,
@@ -67,7 +106,8 @@ public class GameCamera_CullingPatches
           playerPos,
           __instance.m_smoothness,
           dt,
-          reportedSpeed))
+          reportedSpeed,
+          forceDirectFollow))
     {
       __instance.m_playerPos = camPlayerPos;
       __instance.m_playerVel = camPlayerVel;

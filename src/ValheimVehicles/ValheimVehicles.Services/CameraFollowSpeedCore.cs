@@ -36,8 +36,8 @@ public sealed class CameraFollowSpeedCore
   }
 
   /// <summary>
-  /// Computes whether high-speed camera follow correction should override vanilla
-  /// <c>GameCamera.UpdateBaseOffset</c> smoothing for the current frame.
+  /// Computes whether high-speed or kinematic-vehicle camera follow correction should override
+  /// vanilla <c>GameCamera.UpdateBaseOffset</c> smoothing for the current frame.
   /// </summary>
   /// <returns><c>true</c> if <paramref name="cameraPlayerPos"/> and <paramref name="cameraPlayerVel"/> were updated.</returns>
   public bool TryApplyHighSpeedFollow(
@@ -46,7 +46,8 @@ public sealed class CameraFollowSpeedCore
     Vector3 targetPlayerPos,
     float baseSmoothness,
     float dt,
-    float reportedPlayerSpeed = 0f)
+    float reportedPlayerSpeed = 0f,
+    bool forceDirectFollow = false)
   {
     if (!IsFinite(targetPlayerPos))
     {
@@ -84,6 +85,13 @@ public sealed class CameraFollowSpeedCore
       {
         displacementVelocity = direction.normalized * effectiveSpeed;
       }
+    }
+
+    if (forceDirectFollow)
+    {
+      cameraPlayerPos = targetPlayerPos;
+      cameraPlayerVel = displacementVelocity;
+      return true;
     }
 
     if (effectiveSpeed <= VanillaSmoothnessMaxSpeed)
@@ -125,6 +133,7 @@ public sealed class CameraFollowSpeedCore
     if (lagSqr > maxLagSqr)
     {
       nextPos = targetPlayerPos + lagOffset * (MaxTransitionLagDistance / Mathf.Sqrt(lagSqr));
+      cameraPlayerVel = displacementVelocity;
     }
 
     cameraPlayerPos = nextPos;

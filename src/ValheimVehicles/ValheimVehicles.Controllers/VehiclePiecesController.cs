@@ -2083,10 +2083,12 @@
     public void KinematicSync()
     {
       if (IsInvalid()) return;
+      if (Manager != null && !VehicleServerOwnershipCore.ShouldRunPiecesKinematicSync(Manager.IsRailVehicle))
+      {
+        return;
+      }
 
-      var rotation = Manager != null && Manager.IsRailVehicle
-        ? m_syncRigidbody.rotation
-        : GetRotationWithLean();
+      var rotation = GetRotationWithLean();
       m_localRigidbody.Move(
         m_syncRigidbody.position,
         rotation
@@ -2357,7 +2359,19 @@
       if (m_zdo == null || !isActiveAndEnabled) return;
       if (ZDOMan.instance == null) return;
 
-      Physics.SyncTransforms();
+      var isServer = ZNet.instance != null && ZNet.instance.IsServer();
+      if (!VehicleServerOwnershipCore.ShouldAllowForceUpdateVehicleZdo(
+            Manager.IsRailVehicle,
+            isServer,
+            m_zdo.IsOwner()))
+      {
+        return;
+      }
+
+      if (VehicleServerOwnershipCore.ShouldSyncPhysicsBeforePieceUpdate(Manager.IsRailVehicle))
+      {
+        Physics.SyncTransforms();
+      }
 
       // use center of rigidbody to set position.
       m_zdo.SetPosition(vehiclePosition);
@@ -2880,6 +2894,11 @@
      */
     private void Client_UpdateAllPieces()
     {
+      if (Manager != null && !VehicleServerOwnershipCore.ShouldAllowClientUpdateAllPieces(Manager.IsRailVehicle))
+      {
+        return;
+      }
+
       var zdoPosition = m_zdo!.GetPosition();
       var zdoSector = ZoneSystem.GetZone(zdoPosition);
 

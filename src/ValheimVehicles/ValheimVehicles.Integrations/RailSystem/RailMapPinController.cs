@@ -28,20 +28,18 @@ public class RailMapPinController : MonoBehaviour
   {
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
   private void OnEnable()
   {
     var controller = RailNetworkController.Instance;
-    if (controller != null) controller.OnNetworkChanged += MarkDirty;
+    if (controller != null) controller.OnTopologyChanged += MarkDirty;
     if (RailConfig.ShowStationsOnMap != null) RailConfig.ShowStationsOnMap.SettingChanged += HandleMapConfigChanged;
     if (RailConfig.ShowRoutesOnMap != null) RailConfig.ShowRoutesOnMap.SettingChanged += HandleMapConfigChanged;
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
   private void OnDisable()
   {
     var controller = RailNetworkController.Instance;
-    if (controller != null) controller.OnNetworkChanged -= MarkDirty;
+    if (controller != null) controller.OnTopologyChanged -= MarkDirty;
     if (RailConfig.ShowStationsOnMap != null) RailConfig.ShowStationsOnMap.SettingChanged -= HandleMapConfigChanged;
     if (RailConfig.ShowRoutesOnMap != null) RailConfig.ShowRoutesOnMap.SettingChanged -= HandleMapConfigChanged;
     ClearPins();
@@ -58,7 +56,6 @@ public class RailMapPinController : MonoBehaviour
     }
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim Minimap/Texture2D integration adapter; station and route pin generation is tested via RailMapPinCore.")]
   private void MarkDirty()
   {
     _nextRefresh = 0f;

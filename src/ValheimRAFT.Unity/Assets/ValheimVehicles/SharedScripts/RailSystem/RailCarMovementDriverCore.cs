@@ -13,6 +13,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public float ProgressDistance;
     public float VerticalOffset;
     public bool HasArrivedAtLegEnd;
+    public Vector3 TravelDirection;
   }
 
   public enum RailVerticalAlignMode
@@ -35,6 +36,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public const float DefaultDockingLinearSpeed = 3f;
     public const float MinDepartureClearanceDistance = 12f;
     public const float DepartureYawBlendDistance = 12f;
+    public const float DefaultAntiThrashCatchUpGain = 4f;
 
     private readonly RailSplineEvaluator _spline = new();
     private string _cachedLineId = string.Empty;
@@ -47,6 +49,13 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     private float _currentPitchDegrees;
     private bool _hasInitializedYaw;
     private float _cachedPylonClearanceHeight = -1f;
+    private string _monotonicCarId = string.Empty;
+    private string _monotonicLineId = string.Empty;
+    private RailTravelDirection _monotonicDirection = RailTravelDirection.Forward;
+    private long _monotonicDepartureTicks;
+    private float _monotonicStopProgress;
+    private float _lastMonotonicProgress;
+    private bool _hasMonotonicProgress;
 
     public float CurrentYawDegrees => _currentYawDegrees;
 
@@ -58,6 +67,47 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       _cachedPylonClearanceHeight = -1f;
       _hasInitializedYaw = false;
       _currentPitchDegrees = 0f;
+      ResetMonotonicLegProgress();
+    }
+
+    private void ResetMonotonicLegProgress()
+    {
+      _monotonicCarId = string.Empty;
+      _monotonicLineId = string.Empty;
+      _monotonicDepartureTicks = 0L;
+      _monotonicStopProgress = 0f;
+      _lastMonotonicProgress = 0f;
+      _hasMonotonicProgress = false;
+    }
+
+    private float ClampMonotonicLegProgress(RailCarState car, float candidateProgress)
+    {
+      var sameLeg = _hasMonotonicProgress &&
+                    string.Equals(_monotonicCarId, car.CarId, StringComparison.Ordinal) &&
+                    string.Equals(_monotonicLineId, car.ActiveLineId, StringComparison.Ordinal) &&
+                    _monotonicDirection == car.Direction &&
+                    _monotonicDepartureTicks == car.DepartureTicks &&
+                    Mathf.Abs(_monotonicStopProgress - car.StopProgressDistance) <= 0.001f;
+
+      if (!sameLeg)
+      {
+        _monotonicCarId = car.CarId ?? string.Empty;
+        _monotonicLineId = car.ActiveLineId ?? string.Empty;
+        _monotonicDirection = car.Direction;
+        _monotonicDepartureTicks = car.DepartureTicks;
+        _monotonicStopProgress = car.StopProgressDistance;
+        _lastMonotonicProgress = candidateProgress;
+        _hasMonotonicProgress = true;
+        return candidateProgress;
+      }
+
+      if (candidateProgress < _lastMonotonicProgress)
+      {
+        return _lastMonotonicProgress;
+      }
+
+      _lastMonotonicProgress = candidateProgress;
+      return candidateProgress;
     }
 
     public bool TryStep(
@@ -72,7 +122,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       out RailDriverStepOutput output,
       float yawSmoothingSeconds = 0f,
       RailVerticalAlignMode alignMode = RailVerticalAlignMode.Bottom,
-      float pylonClearanceHeight = 0f)
+      float pylonClearanceHeight = 0f,
+      bool enforceMonotonicProgress = false)
     {
       output = default;
       if (car == null || graph == null)
@@ -84,6 +135,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       // arrival pose into the exact station dock pose so colliders never smash riders.
       if (car.Status == RailCarStatus.EnteringDock)
       {
+        ResetMonotonicLegProgress();
         if (!graph.TryGetStation(car.CurrentStationId, out var dockingStation) || dockingStation == null)
         {
           return false;
@@ -131,6 +183,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       // Docked at a station with no active line: hold exact station dock pose.
       if (car.Status == RailCarStatus.Docked && string.IsNullOrEmpty(car.ActiveLineId))
       {
+        ResetMonotonicLegProgress();
         if (!graph.TryGetStation(car.CurrentStationId, out var dockStation) || dockStation == null)
         {
           return false;
@@ -236,6 +289,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
           var exitingRot = RailSplineEvaluator.CreateYawPitchQuaternion(_currentYawDegrees, _currentPitchDegrees);
           var exitingPos = Vector3.Lerp(exitStartPos, exitTargetPos, s);
+          var exitDelta = exitTargetPos - exitStartPos;
+          var exitDir = exitDelta.sqrMagnitude > 0.0001f ? exitDelta.normalized : Vector3.zero;
+          ResetMonotonicLegProgress();
           output = new RailDriverStepOutput
           {
             HasValidPose = true,
@@ -244,13 +300,22 @@ namespace ValheimVehicles.SharedScripts.RailSystem
             YawDegrees = _currentYawDegrees,
             ProgressDistance = currentExitProgress,
             VerticalOffset = exitVerticalOffset,
-            HasArrivedAtLegEnd = false
+            HasArrivedAtLegEnd = false,
+            TravelDirection = exitDir
           };
           return true;
         }
       }
 
       var progressDistance = RailMotionTimeline.ComputeProgressDistance(car, currentTicks, out var hasArrived);
+      if (enforceMonotonicProgress && car.Status == RailCarStatus.Moving && deltaTime > 0f)
+      {
+        progressDistance = ClampMonotonicLegProgress(car, progressDistance);
+      }
+      else if (car.Status != RailCarStatus.Moving)
+      {
+        ResetMonotonicLegProgress();
+      }
 
       var subjectSnapshot = new RailCarPassingSnapshot
       {
@@ -322,7 +387,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         YawDegrees = _currentYawDegrees,
         ProgressDistance = pose.ProgressDistance,
         VerticalOffset = verticalOffset,
-        HasArrivedAtLegEnd = hasArrived || pose.IsComplete
+        HasArrivedAtLegEnd = hasArrived || pose.IsComplete,
+        TravelDirection = car.Status == RailCarStatus.Moving ? pose.TravelDirection : Vector3.zero
       };
       return true;
     }
@@ -343,7 +409,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       float clearancePadding,
       float yawTurnSpeedDegreesPerSec,
       out RailDriverStepOutput output,
-      float pylonClearanceHeight = DefaultPylonClearanceHeight)
+      float pylonClearanceHeight = DefaultPylonClearanceHeight,
+      bool enforceMonotonicProgress = false)
     {
       if (!TryStep(
             car,
@@ -357,7 +424,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
             out output,
             car?.YawSmoothingSeconds ?? 0f,
             car?.VerticalAlignMode ?? RailVerticalAlignMode.Bottom,
-            pylonClearanceHeight) || !output.HasValidPose)
+            pylonClearanceHeight,
+            enforceMonotonicProgress) || !output.HasValidPose)
       {
         return false;
       }
@@ -540,6 +608,111 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       return (carPosition - stationPosition).sqrMagnitude <= maxDockingDistance * maxDockingDistance;
+    }
+
+    /// <summary>
+    /// Computes a smooth, monotonic kinematic step toward <paramref name="targetPosition"/>
+    /// that prevents backward thrashing along <paramref name="travelDirection"/> and smooths
+    /// small catch-up offsets instead of abruptly lunging at 1.5x speed.
+    /// </summary>
+    public static void ComputeAntiThrashKinematicStep(
+      Vector3 currentPosition,
+      Quaternion currentRotation,
+      Vector3 targetPosition,
+      Quaternion targetRotation,
+      Vector3 travelDirection,
+      float baseMoveSpeed,
+      float maxMoveSpeed,
+      float maxTurnDegreesPerSec,
+      float deltaTime,
+      out Vector3 nextPosition,
+      out Quaternion nextRotation,
+      float catchUpGain = DefaultAntiThrashCatchUpGain)
+    {
+      if (!RailSplineEvaluator.IsFinite(currentPosition) ||
+          !RailSplineEvaluator.IsFinite(targetPosition) ||
+          float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) || deltaTime <= 0f ||
+          float.IsNaN(maxMoveSpeed) || float.IsInfinity(maxMoveSpeed) || maxMoveSpeed <= 0f)
+      {
+        nextPosition = currentPosition;
+        nextRotation = currentRotation;
+        return;
+      }
+
+      if (!RailSplineEvaluator.IsFinite(travelDirection) || travelDirection.sqrMagnitude <= 0.0001f)
+      {
+        ComputeSafeKinematicStep(
+          currentPosition,
+          currentRotation,
+          targetPosition,
+          targetRotation,
+          maxMoveSpeed,
+          maxTurnDegreesPerSec,
+          deltaTime,
+          out nextPosition,
+          out nextRotation);
+        return;
+      }
+
+      var dir = travelDirection.normalized;
+      var safeBaseSpeed = float.IsNaN(baseMoveSpeed) || float.IsInfinity(baseMoveSpeed) || baseMoveSpeed < 0f
+        ? maxMoveSpeed
+        : Mathf.Min(baseMoveSpeed, maxMoveSpeed);
+      var safeGain = float.IsNaN(catchUpGain) || float.IsInfinity(catchUpGain) || catchUpGain < 0f
+        ? DefaultAntiThrashCatchUpGain
+        : catchUpGain;
+
+      var delta = targetPosition - currentPosition;
+      var forwardError = Vector3.Dot(delta, dir);
+      var lateralDelta = delta - dir * forwardError;
+      var maxStep = maxMoveSpeed * deltaTime;
+      var nominalStep = safeBaseSpeed * deltaTime;
+
+      float forwardStep;
+      if (forwardError <= 0f)
+      {
+        // Anti-reversal guard: never yank a moving rail vehicle backward along its track.
+        forwardStep = 0f;
+      }
+      else if (forwardError <= nominalStep)
+      {
+        forwardStep = forwardError;
+      }
+      else
+      {
+        var excess = forwardError - nominalStep;
+        var smoothExtra = excess * (1f - Mathf.Exp(-safeGain * deltaTime));
+        forwardStep = Mathf.Min(forwardError, Mathf.Min(maxStep, nominalStep + smoothExtra));
+      }
+
+      var lateralDist = lateralDelta.magnitude;
+      var lateralStepVec = lateralDist > maxStep && lateralDist > 0.00001f
+        ? lateralDelta * (maxStep / lateralDist)
+        : lateralDelta;
+
+      var combinedStep = dir * forwardStep + lateralStepVec;
+      var combinedDist = combinedStep.magnitude;
+      if (combinedDist > maxStep && combinedDist > 0.00001f)
+      {
+        combinedStep *= maxStep / combinedDist;
+      }
+
+      nextPosition = currentPosition + combinedStep;
+
+      if (maxTurnDegreesPerSec <= 0f)
+      {
+        nextRotation = targetRotation;
+      }
+      else
+      {
+        var currentYaw = ExtractYawDegrees(currentRotation);
+        var targetYaw = ExtractYawDegrees(targetRotation);
+        var currentPitch = ExtractPitchDegrees(currentRotation);
+        var targetPitch = ExtractPitchDegrees(targetRotation);
+        var nextYaw = Mathf.MoveTowardsAngle(currentYaw, targetYaw, maxTurnDegreesPerSec * deltaTime);
+        var nextPitch = Mathf.MoveTowardsAngle(currentPitch, targetPitch, maxTurnDegreesPerSec * deltaTime);
+        nextRotation = RailSplineEvaluator.CreateYawPitchQuaternion(nextYaw, nextPitch);
+      }
     }
 
     /// <summary>
@@ -864,7 +1037,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       double catchUpGain = DefaultCatchUpGain,
       double maxCatchUpFraction = DefaultMaxCatchUpFraction,
       double maxSlowDownFraction = DefaultMaxSlowDownFraction,
-      double hardResyncThresholdSeconds = DefaultHardResyncThresholdSeconds)
+      double hardResyncThresholdSeconds = DefaultHardResyncThresholdSeconds,
+      bool allowBackwardHardResync = true)
     {
       if (!_initialized)
       {
@@ -897,7 +1071,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var errorSeconds = (rawNetworkTicks - predictedTicks) / (double)TimeSpan.TicksPerSecond;
       LastErrorSeconds = errorSeconds;
 
-      if (Math.Abs(errorSeconds) >= safeHardThreshold)
+      if (Math.Abs(errorSeconds) >= safeHardThreshold && (errorSeconds > 0.0 || allowBackwardHardResync))
       {
         _smoothedTicks = rawNetworkTicks;
         HardResyncCount++;

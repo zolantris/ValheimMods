@@ -8,6 +8,7 @@ using NUnit.Framework;
 using NUnity;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.ModSupport;
 using ValheimVehicles.Patches;
@@ -259,6 +260,8 @@ public class LoginCameraOverridesTests
     try
     {
       GameCamera_CullingPatches.FollowSpeedCore.Reset();
+      GameCamera_CullingPatches.UpdateBaseOffset_CapturePreState(null!);
+      GameCamera_CullingPatches.UpdateBaseOffset_CapturePreState(cam);
       GameCamera_CullingPatches.UpdateBaseOffset_HighSpeedFollow(cam, player, 1f / 60f);
 
       Assert.That(GetCamVec(cam, "m_playerPos"), Is.EqualTo(new Vector3(120f, 0f, 0f)));
@@ -267,6 +270,73 @@ public class LoginCameraOverridesTests
     finally
     {
       harmony.UnpatchAll("com.valheimvehicles.tests.charactervelocity");
+    }
+  }
+
+  [TestCase(1f)]
+  [TestCase(12f)]
+  [TestCase(24f)]
+  [TestCase(35f)]
+  [TestCase(40f)]
+  public void UpdateBaseOffset_OnboardRailVehicle_TracksDirectlyWithoutDoubleSmoothDampJitter(float speed)
+  {
+    var vehicleGo = new GameObject("ValheimVehicles_RailVehicle");
+    var piecesGo = new GameObject("ValheimVehicles_PiecesContainer");
+    piecesGo.transform.SetParent(vehicleGo.transform, worldPositionStays: false);
+
+    var manager = (VehicleManager)RuntimeHelpers.GetUninitializedObject(typeof(VehicleManager));
+    _unity.Registry.RegisterComponent(vehicleGo, manager);
+    typeof(VehicleManager).GetField("m_isRailVehicle", BindingFlags.Instance | BindingFlags.NonPublic)!
+      .SetValue(manager, true);
+
+    var onboard = vehicleGo.AddComponent<VehicleOnboardController>();
+    onboard.Manager = manager;
+    onboard.PiecesController = CreateUninitializedPiecesController(piecesGo);
+
+    var playerGo = new GameObject("Player_RailRider");
+    var player = CreateTestPlayer(playerGo);
+    Player.m_localPlayer = player;
+    onboard.AddCharacter(player);
+
+    var camGo = new GameObject("GameCamera_Rail");
+    var cam = CreateTestGameCamera(camGo);
+    typeof(GameCamera).GetField("m_smoothness", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
+      .SetValue(cam, 0.2f);
+    SetCamVec(cam, "m_playerPos", Vector3.zero);
+    SetCamVec(cam, "m_playerVel", Vector3.zero);
+
+    var harmony = new Harmony("com.valheimvehicles.tests.railcamera");
+    harmony.Patch(
+      AccessTools.Method(typeof(Character), "GetVelocity"),
+      prefix: new HarmonyMethod(typeof(LoginCameraOverridesTests), nameof(GetVelocitySpyPrefix)));
+    try
+    {
+      GameCamera_CullingPatches.FollowSpeedCore.Reset();
+      const float dt = 1f / 60f;
+      Assert.That(GameCamera_CullingPatches.IsPlayerOnboardRailVehicle(player), Is.True);
+
+      for (var frame = 1; frame <= 30; frame++)
+      {
+        var targetPos = new Vector3(speed * frame * dt, 0f, 0f);
+        player.transform.position = targetPos;
+
+        // Prefix captures pre-vanilla state, vanilla runs SmoothDamp, Postfix resolves clean pose without double-damping.
+        GameCamera_CullingPatches.UpdateBaseOffset_CapturePreState(cam);
+        var vanillaPos = GetCamVec(cam, "m_playerPos");
+        var vanillaVel = GetCamVec(cam, "m_playerVel");
+        vanillaPos = Vector3.SmoothDamp(vanillaPos, targetPos, ref vanillaVel, 0.2f, Mathf.Infinity, dt);
+        SetCamVec(cam, "m_playerPos", vanillaPos);
+        SetCamVec(cam, "m_playerVel", vanillaVel);
+
+        GameCamera_CullingPatches.UpdateBaseOffset_HighSpeedFollow(cam, player, dt);
+
+        Assert.That(Vector3.Distance(GetCamVec(cam, "m_playerPos"), targetPos), Is.LessThan(0.0001f),
+          $"Expected direct rail camera follow with zero lag/jitter at speed={speed} frame={frame}");
+      }
+    }
+    finally
+    {
+      harmony.UnpatchAll("com.valheimvehicles.tests.railcamera");
     }
   }
 

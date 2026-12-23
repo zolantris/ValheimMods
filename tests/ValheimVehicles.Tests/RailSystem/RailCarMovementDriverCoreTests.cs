@@ -559,4 +559,101 @@ public class RailCarMovementDriverCoreTests
       nanVec, oldVehicleRot, newVehiclePos, newVehicleRot, passengerPos, out var unchanged);
     Assert.That(unchanged, Is.EqualTo(passengerPos));
   }
+
+  [Test]
+  public void ComputeAntiThrashKinematicStep_PreventsReversalsAndSmoothsSmallCatchUp()
+  {
+    var cur = new Vector3(10f, 0f, 0f);
+    var curRot = RailSplineEvaluator.CreateYawQuaternion(90f);
+    var targetRot = RailSplineEvaluator.CreateYawQuaternion(100f);
+
+    // 1. Invalid/non-positive inputs hold current pose.
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      new Vector3(float.NaN, 0f, 0f), curRot, Vector3.one, targetRot, Vector3.right, 12f, 18f, 90f, 0.02f,
+      out var nanPos, out var nanRot);
+    Assert.That(float.IsNaN(nanPos.x), Is.True);
+    Assert.That(nanRot, Is.EqualTo(curRot));
+
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      cur, curRot, new Vector3(20f, 0f, 0f), targetRot, Vector3.right, 12f, 18f, 90f, 0f,
+      out var zeroDtPos, out _);
+    Assert.That(zeroDtPos, Is.EqualTo(cur));
+
+    // 2. Zero travelDirection delegates to bounded ComputeSafeKinematicStep.
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      cur, curRot, new Vector3(20f, 0f, 0f), targetRot, Vector3.zero, 12f, 18f, 90f, 0.02f,
+      out var fallbackPos, out var fallbackRot);
+    Assert.That(fallbackPos.x, Is.EqualTo(10f + 18f * 0.02f).Within(0.001f));
+    Assert.That(RailCarMovementDriverCore.ExtractYawDegrees(fallbackRot), Is.GreaterThan(90f));
+
+    // 3. Target behind current position along travelDirection -> zero backward movement.
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      cur, curRot, new Vector3(8f, 0.05f, 0f), targetRot, Vector3.right, 12f, 18f, 0f, 0.02f,
+      out var antiRevPos, out var antiRevRot);
+    Assert.That(antiRevPos.x, Is.EqualTo(10f).Within(0.0001f), "Must never reverse backward along track.");
+    Assert.That(antiRevPos.y, Is.EqualTo(0.05f).Within(0.0001f), "Lateral/vertical correction still applies.");
+    Assert.That(antiRevRot, Is.EqualTo(targetRot));
+
+    // 4. Target within nominalStep -> advances exact forward error without overshoot.
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      cur, curRot, new Vector3(10.15f, 0f, 0f), targetRot, Vector3.right, 12f, 18f, 0f, 0.02f,
+      out var smallPos, out _);
+    Assert.That(smallPos.x, Is.EqualTo(10.15f).Within(0.0001f));
+
+    // 5. Small excess ahead (0.10m beyond nominal 0.24m) -> smooth exponential catch-up, NOT abrupt 0.34m lunge.
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      cur, curRot, new Vector3(10.34f, 0f, 0f), targetRot, Vector3.right, 12f, 18f, 90f, 0.02f,
+      out var smoothCatchPos, out var smoothCatchRot);
+    var smoothStep = smoothCatchPos.x - cur.x;
+    Assert.That(smoothStep, Is.GreaterThan(0.24f));
+    Assert.That(smoothStep, Is.LessThan(0.27f), "Small excess must blend smoothly rather than lunging at 1.5x.");
+    Assert.That(RailCarMovementDriverCore.ExtractYawDegrees(smoothCatchRot), Is.GreaterThan(90f));
+
+    // 6. Large lateral + forward offset -> total 3D displacement capped at maxMoveSpeed * dt.
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      cur, curRot, new Vector3(20f, 10f, 0f), targetRot, Vector3.right, float.NaN, 18f, 0f, 0.02f,
+      out var cappedPos, out _, catchUpGain: float.NaN);
+    Assert.That(Vector3.Distance(cur, cappedPos), Is.LessThanOrEqualTo(18f * 0.02f + 0.001f));
+    Assert.That(cappedPos.x, Is.GreaterThanOrEqualTo(cur.x));
+  }
+
+  [Test]
+  public void TryStep_ClientDeltaTime_EnforcesMonotonicLegProgressAndResetsOnNewLeg()
+  {
+    var graph = new RailNetworkGraph { MinPylonTowersPerLine = 1, MaxPoleSpacing = 100f, SplineSubdivisions = 2 };
+    graph.AddOrUpdateStation(new VehicleStationData("a", "A", Vector3.zero, dockOffset: Vector3.zero), out _);
+    graph.AddOrUpdateStation(new VehicleStationData("b", "B", new Vector3(100f, 0f, 0f), dockOffset: Vector3.zero), out _);
+    graph.AddOrUpdateLine("l", "a", "b", new[] { new Vector3(50f, 0f, 0f) }, out var line, out _);
+
+    var car = new RailCarState
+    {
+      CarId = "mono",
+      CurrentStationId = "a",
+      ActiveLineId = "l",
+      Direction = RailTravelDirection.Forward,
+      Status = RailCarStatus.Moving,
+      DepartureTicks = 10_000_000L,
+      Speed = 12f,
+      LineLength = line!.CachedArcLength
+    };
+
+    var driver = new RailCarMovementDriverCore();
+    var t5 = car.DepartureTicks + TimeSpan.FromSeconds(5.0).Ticks;
+    var t3 = car.DepartureTicks + TimeSpan.FromSeconds(3.0).Ticks;
+
+    Assert.That(driver.TryStep(car, graph, t5, 0.02f, null, 40f, 6f, 90f, out var pose5, enforceMonotonicProgress: true), Is.True);
+    Assert.That(pose5.ProgressDistance, Is.EqualTo(60f).Within(0.1f));
+    Assert.That(pose5.TravelDirection.x, Is.GreaterThan(0.99f));
+
+    // Backward tick on same leg is clamped to 60m on client (dt > 0).
+    Assert.That(driver.TryStep(car, graph, t3, 0.02f, null, 40f, 6f, 90f, out var clampedPose, enforceMonotonicProgress: true), Is.True);
+    Assert.That(clampedPose.ProgressDistance, Is.EqualTo(60f).Within(0.1f));
+
+    // Switching status to Stopped resets monotonic progress floor.
+    car.Status = RailCarStatus.Stopped;
+    car.StopProgressDistance = 20f;
+    Assert.That(driver.TryStep(car, graph, t3, 0.02f, null, 40f, 6f, 90f, out var stoppedPose, enforceMonotonicProgress: true), Is.True);
+    Assert.That(stoppedPose.ProgressDistance, Is.EqualTo(20f).Within(0.1f));
+    Assert.That(stoppedPose.TravelDirection, Is.EqualTo(Vector3.zero));
+  }
 }

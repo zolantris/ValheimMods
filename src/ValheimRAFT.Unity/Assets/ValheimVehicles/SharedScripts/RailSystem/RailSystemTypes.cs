@@ -316,6 +316,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public float YawDegrees;
     public float PitchDegrees;
     public Vector3 HorizontalTangent;
+    public Vector3 TravelDirection;
     public float ProgressDistance;
     public float NormalizedProgress;
     public float VerticalOffset;

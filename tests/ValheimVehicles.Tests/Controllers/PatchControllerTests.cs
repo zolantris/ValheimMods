@@ -33,6 +33,8 @@ public class PatchControllerTests
   {
     Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(Logistics_Patches)),
       "Logistics_Patches must be registered so ZNet.Start initializes LogisticsManager on dedicated servers and clients.");
+    Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(RailNetwork_Patches)),
+      "RailNetwork_Patches must be registered so ZNet.Start initializes RailNetworkController and ZNet.SaveWorld persists trip state.");
     Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(RPCManager_Patches)));
     Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(ZNet_WorldSession_Patches)));
 #if DEBUG

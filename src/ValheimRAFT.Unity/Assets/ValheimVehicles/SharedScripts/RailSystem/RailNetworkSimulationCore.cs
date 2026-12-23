@@ -2071,30 +2071,60 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
     public void ImportSnapshot(RailNetworkSnapshot? snapshot)
     {
-      if (snapshot == null) return;
+      ImportSnapshot(snapshot, out _);
+    }
 
-      Graph.Clear();
+    /// <summary>
+    /// Imports a server snapshot and reports whether static network topology
+    /// (stations, lines, or pylon towers) actually changed. Telemetry-only updates
+    /// (such as moving-car fuel drain every 2 seconds) skip clearing and rebuilding
+    /// every spline in <see cref="Graph"/> to avoid per-broadcast CPU hitches.
+    /// </summary>
+    public bool ImportSnapshot(RailNetworkSnapshot? snapshot, out bool topologyChanged)
+    {
+      topologyChanged = false;
+      if (snapshot == null) return false;
+
+      topologyChanged = HasTopologyChanged(snapshot);
+
+      if (topologyChanged)
+      {
+        Graph.Clear();
+        _pylonTowers.Clear();
+
+        if (snapshot.Stations != null)
+        {
+          for (var i = 0; i < snapshot.Stations.Count; i++)
+          {
+            Graph.AddOrUpdateStation(snapshot.Stations[i], out _);
+          }
+        }
+
+        if (snapshot.Lines != null)
+        {
+          for (var i = 0; i < snapshot.Lines.Count; i++)
+          {
+            var line = snapshot.Lines[i];
+            Graph.AddOrUpdateLine(line.LineId, line.StationAId, line.StationBId, line.PylonTowers, out _, out _, line.ColorHex, line.IsRemoteBuilt, line.DirectionMode);
+          }
+        }
+
+        if (snapshot.PylonTowers != null)
+        {
+          for (var i = 0; i < snapshot.PylonTowers.Count; i++)
+          {
+            var pole = snapshot.PylonTowers[i];
+            if (pole != null && !string.IsNullOrWhiteSpace(pole.PoleId))
+            {
+              _pylonTowers[pole.PoleId] = pole;
+            }
+          }
+        }
+      }
+
       _cars.Clear();
-      _pylonTowers.Clear();
       _lastConsumedDistance.Clear();
       _dwellUntilTicks.Clear();
-
-      if (snapshot.Stations != null)
-      {
-        for (var i = 0; i < snapshot.Stations.Count; i++)
-        {
-          Graph.AddOrUpdateStation(snapshot.Stations[i], out _);
-        }
-      }
-
-      if (snapshot.Lines != null)
-      {
-        for (var i = 0; i < snapshot.Lines.Count; i++)
-        {
-          var line = snapshot.Lines[i];
-          Graph.AddOrUpdateLine(line.LineId, line.StationAId, line.StationBId, line.PylonTowers, out _, out _, line.ColorHex, line.IsRemoteBuilt, line.DirectionMode);
-        }
-      }
 
       if (snapshot.Cars != null)
       {
@@ -2115,19 +2145,76 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         }
       }
 
-      if (snapshot.PylonTowers != null)
+      IsDirty = false;
+      return true;
+    }
+
+    private bool HasTopologyChanged(RailNetworkSnapshot snapshot)
+    {
+      var nextStations = snapshot.Stations;
+      var nextStationCount = nextStations?.Count ?? 0;
+      if (nextStationCount != Graph.Stations.Count) return true;
+      for (var i = 0; i < nextStationCount; i++)
       {
-        for (var i = 0; i < snapshot.PylonTowers.Count; i++)
+        var st = nextStations![i];
+        if (st == null || !Graph.TryGetStation(st.StationId, out var existing) || existing == null)
+          return true;
+        if (!string.Equals(existing.Name, st.Name, StringComparison.Ordinal) ||
+            !string.Equals(existing.PowerNetworkId, st.PowerNetworkId, StringComparison.Ordinal) ||
+            !string.Equals(existing.RailNetworkId, st.RailNetworkId, StringComparison.Ordinal) ||
+            (existing.Position - st.Position).sqrMagnitude > 0.0001f ||
+            (existing.DockOffset - st.DockOffset).sqrMagnitude > 0.0001f ||
+            Mathf.Abs(existing.DockYawDegrees - st.DockYawDegrees) > 0.01f ||
+            Mathf.Abs(existing.DockYawOffsetDegrees - st.DockYawOffsetDegrees) > 0.01f)
         {
-          var pole = snapshot.PylonTowers[i];
-          if (pole != null && !string.IsNullOrWhiteSpace(pole.PoleId))
-          {
-            _pylonTowers[pole.PoleId] = pole;
-          }
+          return true;
         }
       }
 
-      IsDirty = false;
+      var nextLines = snapshot.Lines;
+      var nextLineCount = nextLines?.Count ?? 0;
+      if (nextLineCount != Graph.Lines.Count) return true;
+      for (var i = 0; i < nextLineCount; i++)
+      {
+        var line = nextLines![i];
+        if (line == null || !Graph.TryGetLine(line.LineId, out var existing) || existing == null)
+          return true;
+        if (!string.Equals(existing.StationAId, line.StationAId, StringComparison.Ordinal) ||
+            !string.Equals(existing.StationBId, line.StationBId, StringComparison.Ordinal) ||
+            !string.Equals(existing.ColorHex, line.ColorHex, StringComparison.Ordinal) ||
+            existing.IsRemoteBuilt != line.IsRemoteBuilt ||
+            existing.DirectionMode != line.DirectionMode)
+        {
+          return true;
+        }
+
+        var existingPoles = existing.PylonTowers;
+        var nextLinePoles = line.PylonTowers;
+        var poleCount = nextLinePoles?.Count ?? 0;
+        if ((existingPoles?.Count ?? 0) != poleCount) return true;
+        for (var p = 0; p < poleCount; p++)
+        {
+          if ((existingPoles![p] - nextLinePoles![p]).sqrMagnitude > 0.0001f) return true;
+        }
+      }
+
+      var nextPoles = snapshot.PylonTowers;
+      var nextPoleCount = nextPoles?.Count ?? 0;
+      if (nextPoleCount != _pylonTowers.Count) return true;
+      for (var i = 0; i < nextPoleCount; i++)
+      {
+        var pole = nextPoles![i];
+        if (pole == null || string.IsNullOrWhiteSpace(pole.PoleId) ||
+            !_pylonTowers.TryGetValue(pole.PoleId, out var existing) || existing == null)
+          return true;
+        if (!string.Equals(existing.AssignedLineId, pole.AssignedLineId, StringComparison.Ordinal) ||
+            (existing.Position - pole.Position).sqrMagnitude > 0.0001f)
+        {
+          return true;
+        }
+      }
+
+      return false;
     }
 
     private void StartExitingDockLeg(

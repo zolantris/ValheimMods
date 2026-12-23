@@ -19,6 +19,8 @@ public sealed class RigidbodyHarnessModule : IUnityHarnessModule
 {
   public sealed class BodyState
   {
+    public Vector3 PreviousPosition;
+    public Quaternion PreviousRotation = Quaternion.identity;
     public Vector3 Position;
     public Quaternion Rotation = Quaternion.identity;
     public bool HasPendingPosition;
@@ -33,7 +35,11 @@ public sealed class RigidbodyHarnessModule : IUnityHarnessModule
     public int MovePositionCalls;
     public int MoveRotationCalls;
     public int MoveCalls;
+    public int DirectPositionSetCalls;
+    public int DirectRotationSetCalls;
   }
+
+  public int SyncTransformsCalls { get; private set; }
 
   private sealed class RefEq : IEqualityComparer<Rigidbody>
   {
@@ -56,10 +62,45 @@ public sealed class RigidbodyHarnessModule : IUnityHarnessModule
       {
         state.Position = tr.position;
         state.Rotation = tr.rotation;
+        state.PreviousPosition = tr.position;
+        state.PreviousRotation = tr.rotation;
       }
       _bodies[body] = state;
     }
     return state;
+  }
+
+  public void ResetCounters()
+  {
+    SyncTransformsCalls = 0;
+    foreach (var state in _bodies.Values)
+    {
+      state.MovePositionCalls = 0;
+      state.MoveRotationCalls = 0;
+      state.MoveCalls = 0;
+      state.DirectPositionSetCalls = 0;
+      state.DirectRotationSetCalls = 0;
+    }
+  }
+
+  /// <summary>
+  /// Simulates Unity render-frame <c>RigidbodyInterpolation.Interpolate</c> between
+  /// the previous and current physics poses at fractional <paramref name="alpha"/> in [0, 1].
+  /// </summary>
+  public void ApplyInterpolation(float alpha)
+  {
+    var clamped = Mathf.Clamp01(alpha);
+    foreach (var kvp in _bodies)
+    {
+      var body = kvp.Key;
+      var state = kvp.Value;
+      if (state.Interpolation != RigidbodyInterpolation.Interpolate) continue;
+      if (_registry != null && _registry.TryGetOwner(body, out var go) && _registry.TryGetTransform(go, out var tr))
+      {
+        tr.position = Vector3.Lerp(state.PreviousPosition, state.Position, clamped);
+        tr.rotation = Quaternion.Slerp(state.PreviousRotation, state.Rotation, clamped);
+      }
+    }
   }
 
   /// <summary>
@@ -72,6 +113,8 @@ public sealed class RigidbodyHarnessModule : IUnityHarnessModule
     {
       var body = kvp.Key;
       var state = kvp.Value;
+      state.PreviousPosition = state.Position;
+      state.PreviousRotation = state.Rotation;
       var changed = false;
 
       if (state.HasPendingPosition)
@@ -126,6 +169,7 @@ public sealed class RigidbodyHarnessModule : IUnityHarnessModule
     Patch(harmony, AccessTools.Method(typeof(Rigidbody), nameof(Rigidbody.MovePosition), new[] { typeof(Vector3) }), nameof(MovePosition));
     Patch(harmony, AccessTools.Method(typeof(Rigidbody), nameof(Rigidbody.MoveRotation), new[] { typeof(Quaternion) }), nameof(MoveRotation));
     Patch(harmony, AccessTools.Method(typeof(Rigidbody), nameof(Rigidbody.Move), new[] { typeof(Vector3), typeof(Quaternion) }), nameof(Move));
+    Patch(harmony, AccessTools.Method(typeof(Physics), nameof(Physics.SyncTransforms)), nameof(SyncTransforms));
     Patch(harmony, AccessTools.PropertySetter(typeof(PhysicsMaterial), nameof(PhysicsMaterial.dynamicFriction)), nameof(NoOpFloatSetter));
     Patch(harmony, AccessTools.PropertySetter(typeof(PhysicsMaterial), nameof(PhysicsMaterial.staticFriction)), nameof(NoOpFloatSetter));
     Patch(harmony, AccessTools.PropertySetter(typeof(PhysicsMaterial), nameof(PhysicsMaterial.bounciness)), nameof(NoOpFloatSetter));
@@ -135,6 +179,7 @@ public sealed class RigidbodyHarnessModule : IUnityHarnessModule
   public void Reset()
   {
     _bodies.Clear();
+    SyncTransformsCalls = 0;
     if (ReferenceEquals(_active, this))
     {
       _active = null;
@@ -194,7 +239,9 @@ public sealed class RigidbodyHarnessModule : IUnityHarnessModule
     if (_active == null) return false;
     var state = _active.GetOrCreateState(__instance);
     state.Position = value;
+    state.PreviousPosition = value;
     state.HasPendingPosition = false;
+    state.DirectPositionSetCalls++;
     if (_active._registry != null && _active._registry.TryGetOwner(__instance, out var go) && _active._registry.TryGetTransform(go, out var tr))
     {
       tr.position = value;
@@ -213,7 +260,9 @@ public sealed class RigidbodyHarnessModule : IUnityHarnessModule
     if (_active == null) return false;
     var state = _active.GetOrCreateState(__instance);
     state.Rotation = value;
+    state.PreviousRotation = value;
     state.HasPendingRotation = false;
+    state.DirectRotationSetCalls++;
     if (_active._registry != null && _active._registry.TryGetOwner(__instance, out var go) && _active._registry.TryGetTransform(go, out var tr))
     {
       tr.rotation = value;
@@ -313,6 +362,30 @@ public sealed class RigidbodyHarnessModule : IUnityHarnessModule
     state.HasPendingRotation = true;
     state.PendingRotation = rotation;
     state.MoveCalls++;
+    return false;
+  }
+
+  private static bool SyncTransforms()
+  {
+    if (_active == null) return false;
+    _active.SyncTransformsCalls++;
+    if (_active._registry == null) return false;
+
+    foreach (var kvp in _active._bodies)
+    {
+      var body = kvp.Key;
+      var state = kvp.Value;
+      if (_active._registry.TryGetOwner(body, out var go) && _active._registry.TryGetTransform(go, out var tr))
+      {
+        // Real Unity PhysX behavior: SyncTransforms copies current Transform pose
+        // (including mid-frame interpolated Transform pose) back into PhysX Rigidbody state.
+        state.Position = tr.position;
+        state.Rotation = tr.rotation;
+        state.PreviousPosition = tr.position;
+        state.PreviousRotation = tr.rotation;
+      }
+    }
+
     return false;
   }
 }

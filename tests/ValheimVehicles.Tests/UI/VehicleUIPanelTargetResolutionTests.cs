@@ -66,6 +66,11 @@ public class VehicleUIPanelTargetResolutionTests
     PatchStrip(AccessTools.PropertyGetter(typeof(RaycastHit), nameof(RaycastHit.collider)), nameof(RaycastHit_GetCollider));
 
     PatchPrefix(AccessTools.Method(typeof(Character), nameof(Character.GetZDOID)), nameof(Character_GetZDOID));
+    PatchPrefix(AccessTools.Method(typeof(Player), "Awake"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(VehicleManager), "Awake"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(VehiclePiecesController), "Awake"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(VehicleOnboardController), "Awake"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(GameCamera), "Awake"), nameof(SkipMethod));
     PatchPrefix(AccessTools.Method(typeof(VehicleCommands), nameof(VehicleCommands.VehicleNotDetectedMessage)), nameof(Spy_VehicleNotDetectedMessage));
     PatchPrefix(AccessTools.Method(typeof(VehicleCommands), nameof(VehicleCommands.GetNearestVehicleManager)), nameof(Spy_GetNearestVehicleManager));
     PatchPrefix(AccessTools.Method(typeof(VehicleManager), nameof(VehicleManager.AddOrRemoveVehicleDebugger)), nameof(Spy_AddOrRemoveVehicleDebugger));
@@ -74,7 +79,7 @@ public class VehicleUIPanelTargetResolutionTests
   [TearDown]
   public void TearDown()
   {
-    _harmony.UnpatchSelf();
+    _harmony.UnpatchAll(_harmony.Id);
     ResetStubs();
     SetStaticField("m_localPlayer", typeof(Player), _prevLocalPlayer);
     SetStaticField("m_instance", typeof(GameCamera), _prevGameCamera);
@@ -163,6 +168,8 @@ public class VehicleUIPanelTargetResolutionTests
     return false;
   }
 
+  private static bool SkipMethod() => false;
+
   private static bool Character_GetZDOID(Character __instance, ref ZDOID __result)
   {
     __result = CharacterZdoIds.TryGetValue(__instance, out var id) ? id : ZDOID.None;
@@ -187,7 +194,7 @@ public class VehicleUIPanelTargetResolutionTests
     _addOrRemoveDebuggerCalls++;
     if (_createdDebugHelper != null)
     {
-      __instance.VehicleDebugHelpersInstance = _createdDebugHelper;
+      SetInstanceProperty(__instance, nameof(VehicleManager.VehicleDebugHelpersInstance), _createdDebugHelper);
     }
     return false;
   }
@@ -231,7 +238,7 @@ public class VehicleUIPanelTargetResolutionTests
     {
       var unityCam = (Camera)RuntimeHelpers.GetUninitializedObject(typeof(Camera));
       _unity.Registry.RegisterComponent(camGo, unityCam);
-      gameCam.m_camera = unityCam;
+      SetInstanceField(gameCam, "m_camera", unityCam);
     }
     SetStaticField("m_instance", typeof(GameCamera), gameCam);
     return gameCam;
@@ -247,6 +254,33 @@ public class VehicleUIPanelTargetResolutionTests
   {
     var field = type.GetField(fieldName, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
     field?.SetValue(null, value);
+  }
+
+  private static void SetInstanceField(object target, string fieldName, object? value)
+  {
+    var type = target.GetType();
+    while (type != null)
+    {
+      var field = type.GetField(fieldName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+      if (field != null)
+      {
+        field.SetValue(target, value);
+        return;
+      }
+      type = type.BaseType;
+    }
+  }
+
+  private static void SetInstanceProperty(object target, string propertyName, object? value)
+  {
+    var prop = target.GetType().GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    if (prop != null && prop.CanWrite)
+    {
+      prop.SetValue(target, value);
+      return;
+    }
+
+    SetInstanceField(target, $"<{propertyName}>k__BackingField", value);
   }
 
   [Test]

@@ -497,12 +497,14 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     {
       if (_samples.Count == 0)
       {
+        var fallbackFwd = CreateYawForward(fallbackYawDegrees);
         return new RailPose
         {
           Position = new Vector3(0f, verticalOffset, 0f),
           Rotation = CreateYawQuaternion(fallbackYawDegrees),
           YawDegrees = fallbackYawDegrees,
-          HorizontalTangent = CreateYawForward(fallbackYawDegrees),
+          HorizontalTangent = fallbackFwd,
+          TravelDirection = fallbackFwd,
           ProgressDistance = 0f,
           NormalizedProgress = 0f,
           VerticalOffset = verticalOffset,
@@ -513,12 +515,14 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (_samples.Count == 1 || TotalLength <= 0.0001f)
       {
         var pos = _samples[0] + new Vector3(0f, verticalOffset, 0f);
+        var fallbackFwd = CreateYawForward(fallbackYawDegrees);
         return new RailPose
         {
           Position = pos,
           Rotation = CreateYawQuaternion(fallbackYawDegrees),
           YawDegrees = fallbackYawDegrees,
-          HorizontalTangent = CreateYawForward(fallbackYawDegrees),
+          HorizontalTangent = fallbackFwd,
+          TravelDirection = fallbackFwd,
           ProgressDistance = 0f,
           NormalizedProgress = 1f,
           VerticalOffset = verticalOffset,
@@ -574,6 +578,10 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       var pitch = ComputePitchDegrees(a, b);
+      var rawSeg = b - a;
+      var travelDirection = rawSeg.sqrMagnitude > 0.000001f
+        ? rawSeg.normalized
+        : normalizedHorizontal;
 
       return new RailPose
       {
@@ -582,6 +590,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         YawDegrees = yaw,
         PitchDegrees = pitch,
         HorizontalTangent = normalizedHorizontal,
+        TravelDirection = travelDirection,
         ProgressDistance = clampedDist,
         NormalizedProgress = Mathf.Clamp01(clampedDist / TotalLength),
         VerticalOffset = verticalOffset,

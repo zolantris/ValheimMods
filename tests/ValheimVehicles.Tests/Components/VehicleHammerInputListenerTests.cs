@@ -16,6 +16,7 @@ using ValheimVehicles.Controllers;
 using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.UI;
+using ValheimVehicles.UI.State;
 
 namespace ValheimVehicles.Tests.Components;
 
@@ -34,7 +35,13 @@ public class VehicleHammerInputListenerTests
   private Hud? _prevHud;
   private GameCamera? _prevGameCamera;
   private Chat? _prevChat;
-  private Localization? _prevLocalization;
+  private object? _prevLocalization;
+  private static readonly Type? LocalizationType =
+    Type.GetType("Localization, assembly_guiutils") ?? AccessTools.TypeByName("Localization");
+  private static readonly Type? UnityInputType =
+    Type.GetType("UnityEngine.Input, UnityEngine.InputLegacyModule") ?? AccessTools.TypeByName("UnityEngine.Input");
+  private static readonly Type? ZInputType =
+    Type.GetType("ZInput, assembly_guiutils") ?? AccessTools.TypeByName("ZInput");
   private ConfigEntry<KeyboardShortcut>? _prevKeyboardShortcut;
   private ConfigEntry<string>? _prevGamepadShortcut;
   private bool _prevManualEditMode;
@@ -91,12 +98,12 @@ public class VehicleHammerInputListenerTests
     _configFile = new ConfigFile(_tempConfigPath, saveOnInit: false);
 
     _prevLocalPlayer = Player.m_localPlayer;
-    _prevZNet = GetStaticField<ZNet>("m_instance", typeof(ZNet));
-    _prevZNetScene = GetStaticField<ZNetScene>("m_instance", typeof(ZNetScene));
-    _prevHud = GetStaticField<Hud>("m_instance", typeof(Hud));
-    _prevGameCamera = GetStaticField<GameCamera>("m_instance", typeof(GameCamera));
-    _prevChat = GetStaticField<Chat>("m_instance", typeof(Chat));
-    _prevLocalization = GetStaticField<Localization>("m_instance", typeof(Localization));
+    _prevZNet = GetSingletonInstance<ZNet>(typeof(ZNet));
+    _prevZNetScene = GetSingletonInstance<ZNetScene>(typeof(ZNetScene));
+    _prevHud = GetSingletonInstance<Hud>(typeof(Hud));
+    _prevGameCamera = GetSingletonInstance<GameCamera>(typeof(GameCamera));
+    _prevChat = GetSingletonInstance<Chat>(typeof(Chat));
+    _prevLocalization = LocalizationType != null ? GetSingletonInstance<object>(LocalizationType) : null;
     _prevKeyboardShortcut = InputsConfig.VehicleHammerGuiShortcut;
     _prevGamepadShortcut = InputsConfig.VehicleHammerGuiGamepadShortcut;
     _prevManualEditMode = CreativeModeColliderComponent.IsManualEditMode;
@@ -120,17 +127,17 @@ public class VehicleHammerInputListenerTests
   [TearDown]
   public void TearDown()
   {
-    _harmony.UnpatchSelf();
+    _harmony.UnpatchAll(_harmony.Id);
     ResetStubState();
     WaterZoneController.Instances.Clear();
 
     SetStaticField("m_localPlayer", typeof(Player), _prevLocalPlayer);
-    SetStaticField("m_instance", typeof(ZNet), _prevZNet);
-    SetStaticField("m_instance", typeof(ZNetScene), _prevZNetScene);
-    SetStaticField("m_instance", typeof(Hud), _prevHud);
-    SetStaticField("m_instance", typeof(GameCamera), _prevGameCamera);
-    SetStaticField("m_instance", typeof(Chat), _prevChat);
-    SetStaticField("m_instance", typeof(Localization), _prevLocalization);
+    SetSingletonInstance(typeof(ZNet), _prevZNet);
+    SetSingletonInstance(typeof(ZNetScene), _prevZNetScene);
+    SetSingletonInstance(typeof(Hud), _prevHud);
+    SetSingletonInstance(typeof(GameCamera), _prevGameCamera);
+    SetSingletonInstance(typeof(Chat), _prevChat);
+    if (LocalizationType != null) SetSingletonInstance(LocalizationType, _prevLocalization);
     InputsConfig.VehicleHammerGuiShortcut = _prevKeyboardShortcut!;
     InputsConfig.VehicleHammerGuiGamepadShortcut = _prevGamepadShortcut!;
     SetStaticProperty(typeof(CreativeModeColliderComponent), nameof(CreativeModeColliderComponent.IsManualEditMode), _prevManualEditMode);
@@ -183,9 +190,12 @@ public class VehicleHammerInputListenerTests
   private void ApplyPatches()
   {
     // Native UnityEngine Input & Physics stubs (strip original ICall body)
-    PatchStrip(AccessTools.Method(typeof(Input), nameof(Input.GetKeyDown), new[] { typeof(KeyCode) }), nameof(Input_GetKeyDown));
-    PatchStrip(AccessTools.Method(typeof(Input), nameof(Input.GetKey), new[] { typeof(KeyCode) }), nameof(Input_GetKey));
-    PatchStrip(AccessTools.Method(typeof(Input), nameof(Input.GetMouseButtonDown), new[] { typeof(int) }), nameof(Input_GetMouseButtonDown));
+    if (UnityInputType != null)
+    {
+      PatchStrip(AccessTools.Method(UnityInputType, "GetKeyDown", new[] { typeof(KeyCode) }), nameof(Input_GetKeyDown));
+      PatchStrip(AccessTools.Method(UnityInputType, "GetKey", new[] { typeof(KeyCode) }), nameof(Input_GetKey));
+      PatchStrip(AccessTools.Method(UnityInputType, "GetMouseButtonDown", new[] { typeof(int) }), nameof(Input_GetMouseButtonDown));
+    }
     PatchStrip(
       AccessTools.Method(
         typeof(Physics),
@@ -197,25 +207,48 @@ public class VehicleHammerInputListenerTests
     PatchStrip(AccessTools.PropertyGetter(typeof(Transform), nameof(Transform.lossyScale)), nameof(Transform_GetLossyScale));
 
     // Valheim ZInput / UI / Player stubs
-    PatchPrefix(AccessTools.Method(typeof(ZInput), nameof(ZInput.IsGamepadActive)), nameof(ZInput_IsGamepadActive));
-    PatchPrefix(AccessTools.Method(typeof(ZInput), nameof(ZInput.GetKeyDown), new[] { typeof(KeyCode), typeof(bool) }), nameof(ZInput_GetKeyDown));
-    PatchPrefix(AccessTools.Method(typeof(ZInput), nameof(ZInput.GetKey), new[] { typeof(KeyCode), typeof(bool) }), nameof(ZInput_GetKey));
-    PatchPrefix(AccessTools.Method(typeof(ZInput), nameof(ZInput.GetButtonDown), new[] { typeof(string) }), nameof(ZInput_GetButtonDown));
-    PatchPrefix(AccessTools.Method(typeof(ZInput), nameof(ZInput.GetButton), new[] { typeof(string) }), nameof(ZInput_GetButton));
+    if (ZInputType != null)
+    {
+      PatchPrefix(AccessTools.Method(ZInputType, "IsGamepadActive"), nameof(ZInput_IsGamepadActive));
+      PatchPrefix(AccessTools.Method(ZInputType, "GetKeyDown", new[] { typeof(KeyCode), typeof(bool) }), nameof(ZInput_GetKeyDown));
+      PatchPrefix(AccessTools.Method(ZInputType, "GetKey", new[] { typeof(KeyCode), typeof(bool) }), nameof(ZInput_GetKey));
+      PatchPrefix(AccessTools.Method(ZInputType, "GetButtonDown", new[] { typeof(string) }), nameof(ZInput_GetButtonDown));
+      PatchPrefix(AccessTools.Method(ZInputType, "GetButton", new[] { typeof(string) }), nameof(ZInput_GetButton));
+    }
     PatchPrefix(AccessTools.Method(typeof(Console), nameof(Console.IsVisible)), nameof(Console_IsVisible));
     PatchPrefix(AccessTools.Method(typeof(Menu), nameof(Menu.IsVisible)), nameof(Menu_IsVisible));
     PatchPrefix(AccessTools.Method(typeof(InventoryGui), nameof(InventoryGui.IsVisible)), nameof(InventoryGui_IsVisible));
     PatchPrefix(AccessTools.Method(typeof(Chat), nameof(Chat.HasFocus)), nameof(Chat_HasFocus));
-    PatchPrefix(AccessTools.Method(typeof(ZNetScene), nameof(ZNetScene.InLoadingScreen)), nameof(ZNetScene_InLoadingScreen));
+    PatchPrefix(AccessTools.Method(typeof(ZNetScene), "InLoadingScreen"), nameof(ZNetScene_InLoadingScreen));
     PatchPrefix(AccessTools.Method(typeof(Player), nameof(Player.InPlaceMode)), nameof(Player_InPlaceMode));
     PatchPrefix(AccessTools.Method(typeof(Player), nameof(Player.IsTeleporting)), nameof(Player_IsTeleporting));
     PatchPrefix(AccessTools.Method(typeof(Player), nameof(Player.InIntro)), nameof(Player_InIntro));
-    PatchPrefix(AccessTools.Method(typeof(Character), nameof(Character.IsDead)), nameof(Character_IsDead));
+    PatchPrefix(AccessTools.Method(typeof(Player), nameof(Player.IsDead)), nameof(Character_IsDead));
     PatchPrefix(
       AccessTools.Method(typeof(Character), nameof(Character.Message), new[] { typeof(MessageHud.MessageType), typeof(string), typeof(int), typeof(Sprite), typeof(bool) }),
       nameof(Character_Message));
+    PatchPrefix(AccessTools.Method(typeof(Player), "Awake"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(Player), "Start"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(Player), "Update"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(Player), "FixedUpdate"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(Player), "LateUpdate"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(ZNet), "Awake"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(ZNet), "Update"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(ZNetScene), "Awake"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(ZNetScene), "Update"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(Hud), "Awake"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(Hud), "Update"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(GameCamera), "Awake"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(GameCamera), "Update"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(Chat), "Awake"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(Chat), "Update"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(WaterZoneController), "Awake"), nameof(SkipMethod));
+    PatchPrefix(AccessTools.Method(typeof(WaterZoneController), "Update"), nameof(SkipMethod));
     PatchPrefix(AccessTools.Method(typeof(PieceTable), nameof(PieceTable.GetSelectedPiece)), nameof(PieceTable_GetSelectedPiece));
-    PatchPrefix(AccessTools.Method(typeof(Localization), nameof(Localization.Localize), new[] { typeof(string) }), nameof(Localization_Localize));
+    if (LocalizationType != null)
+    {
+      PatchPrefix(AccessTools.Method(LocalizationType, "Localize", new[] { typeof(string) }), nameof(Localization_Localize));
+    }
 
     // ValheimVehicles integration boundary stubs
     PatchPrefix(AccessTools.Method(typeof(VehicleCommands), nameof(VehicleCommands.ToggleVehicleCommandsHud)), nameof(VehicleCommands_ToggleHud));
@@ -322,26 +355,27 @@ public class VehicleHammerInputListenerTests
   private static bool Player_IsTeleporting(ref bool __result) { __result = _playerIsTeleporting; return false; }
   private static bool Player_InIntro(ref bool __result) { __result = _playerInIntro; return false; }
   private static bool Character_IsDead(ref bool __result) { __result = _playerIsDead; return false; }
-  private static bool Character_Message(MessageHud.MessageType type, string msg, int amount, Sprite icon, bool flash)
+  private static bool SkipMethod() => false;
+  private static bool Character_Message(string msg)
   {
     PlayerMessages.Add(msg);
     return false;
   }
   private static bool PieceTable_GetSelectedPiece(ref Piece? __result) { __result = _selectedPiece; return false; }
   private static bool Localization_Localize(string text, ref string __result) { __result = text.Replace("$KEY_Use", "E"); return false; }
-  private static bool VehicleCommands_ToggleHud(UI.State.VehicleGuiTab? targetTab)
+  private static bool VehicleCommands_ToggleHud(VehicleGuiTab? targetTab)
   {
     _toggleGuiCallCount++;
     _simulatedGuiOpen = !_simulatedGuiOpen;
     return false;
   }
-  private static bool VehicleCommands_SetColliderEditMode(bool enable, bool isManual)
+  private static bool VehicleCommands_SetColliderEditMode(bool enabled, bool isManual)
   {
-    SetColliderEditModeCalls.Add((enable, isManual));
-    SetStaticProperty(typeof(CreativeModeColliderComponent), nameof(CreativeModeColliderComponent.IsEditMode), enable);
+    SetColliderEditModeCalls.Add((enabled, isManual));
+    SetStaticProperty(typeof(CreativeModeColliderComponent), nameof(CreativeModeColliderComponent.IsEditMode), enabled);
     if (isManual)
     {
-      SetStaticProperty(typeof(CreativeModeColliderComponent), nameof(CreativeModeColliderComponent.IsManualEditMode), enable);
+      SetStaticProperty(typeof(CreativeModeColliderComponent), nameof(CreativeModeColliderComponent.IsManualEditMode), enabled);
     }
     return false;
   }
@@ -380,17 +414,17 @@ public class VehicleHammerInputListenerTests
     var znetGo = new GameObject("ZNet");
     var znet = (ZNet)RuntimeHelpers.GetUninitializedObject(typeof(ZNet));
     _unity.Registry.RegisterComponent(znetGo, znet);
-    SetStaticField("m_instance", typeof(ZNet), znet);
+    SetSingletonInstance(typeof(ZNet), znet);
 
     var znetSceneGo = new GameObject("ZNetScene");
     var znetScene = (ZNetScene)RuntimeHelpers.GetUninitializedObject(typeof(ZNetScene));
     _unity.Registry.RegisterComponent(znetSceneGo, znetScene);
-    SetStaticField("m_instance", typeof(ZNetScene), znetScene);
+    SetSingletonInstance(typeof(ZNetScene), znetScene);
 
     var hudGo = new GameObject("Hud");
     var hud = (Hud)RuntimeHelpers.GetUninitializedObject(typeof(Hud));
     _unity.Registry.RegisterComponent(hudGo, hud);
-    SetStaticField("m_instance", typeof(Hud), hud);
+    SetSingletonInstance(typeof(Hud), hud);
   }
 
   private (GameObject go, Player player, VehicleHammerInputListener listener) CreatePlayerWithListener(string name, bool equipHammer)
@@ -436,7 +470,7 @@ public class VehicleHammerInputListenerTests
     camGo.transform.forward = forward;
     var cam = (GameCamera)RuntimeHelpers.GetUninitializedObject(typeof(GameCamera));
     _unity.Registry.RegisterComponent(camGo, cam);
-    SetStaticField("m_instance", typeof(GameCamera), cam);
+    SetSingletonInstance(typeof(GameCamera), cam);
     return cam;
   }
 
@@ -460,10 +494,31 @@ public class VehicleHammerInputListenerTests
     return (zone, col!);
   }
 
-  private static T? GetStaticField<T>(string fieldName, Type type)
+  private static FieldInfo? FindSingletonField(Type type)
   {
-    var field = type.GetField(fieldName, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+    foreach (var candidate in new[] { "s_instance", "m_instance", "<instance>k__BackingField" })
+    {
+      var field = type.GetField(candidate, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+      if (field != null) return field;
+    }
+
+    foreach (var field in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+    {
+      if (field.FieldType == type) return field;
+    }
+
+    return null;
+  }
+
+  private static T? GetSingletonInstance<T>(Type type)
+  {
+    var field = FindSingletonField(type);
     return field != null ? (T?)field.GetValue(null) : default;
+  }
+
+  private static void SetSingletonInstance(Type type, object? value)
+  {
+    FindSingletonField(type)?.SetValue(null, value);
   }
 
   private static void SetStaticField(string fieldName, Type type, object? value)
@@ -509,7 +564,7 @@ public class VehicleHammerInputListenerTests
     UnityHeldKeys.Add(KeyCode.LeftShift);
     UnityDownKeys.Add(KeyCode.Mouse2);
 
-    _unity.Update();
+    _unity.StepUpdate();
 
     // Regression: previously both local and remote listeners fired ToggleVehicleCommandsHud()
     // in the same frame (count=2), opening and immediately closing the GUI.
@@ -517,7 +572,7 @@ public class VehicleHammerInputListenerTests
     Assert.That(_simulatedGuiOpen, Is.True);
 
     // Second keypress cleanly toggles the panel closed.
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(_toggleGuiCallCount, Is.EqualTo(2));
     Assert.That(_simulatedGuiOpen, Is.False);
   }
@@ -535,7 +590,7 @@ public class VehicleHammerInputListenerTests
 
     UnityHeldKeys.Add(KeyCode.LeftShift);
     UnityDownKeys.Add(KeyCode.Mouse2);
-    _unity.Update();
+    _unity.StepUpdate();
 
     Assert.That(_toggleGuiCallCount, Is.EqualTo(1));
   }
@@ -550,13 +605,13 @@ public class VehicleHammerInputListenerTests
     // Missing ZNet / ZNetScene -> no-op
     UnityHeldKeys.Add(KeyCode.LeftShift);
     UnityDownKeys.Add(KeyCode.Mouse2);
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(_toggleGuiCallCount, Is.EqualTo(0));
 
     // ZNet + ZNetScene set, but Player.m_localPlayer is null -> no-op
     SetupWorldSingletons();
     SetStaticField("m_localPlayer", typeof(Player), null);
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(_toggleGuiCallCount, Is.EqualTo(0));
 
     // Switch local player (e.g. respawn) -> old listener stops, new listener handles input
@@ -567,12 +622,12 @@ public class VehicleHammerInputListenerTests
     Assert.That(firstListener.IsOwnedByLocalPlayer(respawnedPlayer), Is.False);
     Assert.That(respawnedListener.IsOwnedByLocalPlayer(respawnedPlayer), Is.True);
 
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(_toggleGuiCallCount, Is.EqualTo(1));
 
     // Unequipping hammer stops hotkey triggers
     UnequipRightItem(respawnedPlayer);
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(_toggleGuiCallCount, Is.EqualTo(1));
   }
 
@@ -636,8 +691,22 @@ public class VehicleHammerInputListenerTests
     Assert.That(VehicleHammerInputListener.IsHoldingCustomHammer(player), Is.True);
 
     // Fallback to GetCurrentWeapon() via m_leftItem when m_rightItem is not the hammer
-    SetInstanceField(player, "m_rightItem", new ItemDrop.ItemData { m_shared = new ItemDrop.ItemData.SharedData { m_name = "$sword" } });
-    SetInstanceField(player, "m_leftItem", new ItemDrop.ItemData { m_shared = new ItemDrop.ItemData.SharedData { m_name = WaterZoneEditModeCore.VehicleHammerSharedName } });
+    SetInstanceField(player, "m_rightItem", new ItemDrop.ItemData
+    {
+      m_shared = new ItemDrop.ItemData.SharedData
+      {
+        m_name = "$sword",
+        m_itemType = ItemDrop.ItemData.ItemType.OneHandedWeapon
+      }
+    });
+    SetInstanceField(player, "m_leftItem", new ItemDrop.ItemData
+    {
+      m_shared = new ItemDrop.ItemData.SharedData
+      {
+        m_name = WaterZoneEditModeCore.VehicleHammerSharedName,
+        m_itemType = ItemDrop.ItemData.ItemType.OneHandedWeapon
+      }
+    });
     Assert.That(VehicleHammerInputListener.IsHoldingCustomHammer(player), Is.False);
 
     SetInstanceField(player, "m_rightItem", null);
@@ -674,7 +743,7 @@ public class VehicleHammerInputListenerTests
     var chatGo = new GameObject("Chat");
     var chat = (Chat)RuntimeHelpers.GetUninitializedObject(typeof(Chat));
     _unity.Registry.RegisterComponent(chatGo, chat);
-    SetStaticField("m_instance", typeof(Chat), chat);
+    SetSingletonInstance(typeof(Chat), chat);
     _chatHasFocus = true;
     Assert.That(VehicleHammerInputListener.ShouldSuppressHammerRemovePiece(localPlayer), Is.False);
     _chatHasFocus = false;
@@ -689,7 +758,7 @@ public class VehicleHammerInputListenerTests
 
     // Gamepad hotkey trigger in Update when InputsConfig entries are null
     ZInputDownButtons.Add("JoyRemove");
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(_toggleGuiCallCount, Is.EqualTo(1));
   }
 
@@ -701,25 +770,25 @@ public class VehicleHammerInputListenerTests
     SetStaticField("m_localPlayer", typeof(Player), localPlayer);
 
     var pieceTable = (PieceTable)RuntimeHelpers.GetUninitializedObject(typeof(PieceTable));
-    localPlayer.m_buildPieces = pieceTable;
+    SetInstanceField(localPlayer, "m_buildPieces", pieceTable);
     _playerInPlaceMode = true;
 
     // Select WaterMaskPointCreator piece -> enables edit mode automatically
-    var creatorGo = new GameObject(PrefabNames.ShipWaterMaskCreator);
+    var creatorGo = new GameObject(PrefabNames.CustomWaterMaskCreator);
     var creatorPiece = (Piece)RuntimeHelpers.GetUninitializedObject(typeof(Piece));
     _unity.Registry.RegisterComponent(creatorGo, creatorPiece);
     _selectedPiece = creatorPiece;
 
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(CreativeModeColliderComponent.IsEditMode, Is.True);
     Assert.That(ModMessagePromptReadyCalls[^1], Is.True);
 
     // LeftAlt peek hides overlays temporarily, second LeftAlt restores them
     UnityDownKeys.Add(KeyCode.LeftAlt);
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(CreativeModeColliderComponent.IsEditMode, Is.False);
 
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(CreativeModeColliderComponent.IsEditMode, Is.True);
     UnityDownKeys.Clear();
 
@@ -728,8 +797,11 @@ public class VehicleHammerInputListenerTests
     var promptZero = VehicleHammerInputListener.GetWaterMeshReticleHoverText(localPlayer);
     Assert.That(promptZero, Does.Contain("Water Mask Creator (0/"));
 
-    var loc = (Localization)RuntimeHelpers.GetUninitializedObject(typeof(Localization));
-    SetStaticField("m_instance", typeof(Localization), loc);
+    if (LocalizationType != null)
+    {
+      var loc = RuntimeHelpers.GetUninitializedObject(LocalizationType);
+      SetSingletonInstance(LocalizationType, loc);
+    }
     CreateGameCameraAt(Vector3.zero, Vector3.forward);
     var (zone, zoneCollider) = CreateWaterZoneAt(new Vector3(0f, 0f, 5f), withCollider: true);
     _physicsRaycastCollider = zoneCollider;
@@ -740,7 +812,7 @@ public class VehicleHammerInputListenerTests
 
     // Use button accepts water mesh using looked-at Physics.Raycast hit
     ZInputDownButtons.Add("Use");
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(TryAcceptWaterMeshCalls.Count, Is.EqualTo(1));
     Assert.That(TryAcceptWaterMeshCalls[0], Is.SameAs(zone));
 
@@ -748,13 +820,13 @@ public class VehicleHammerInputListenerTests
     _physicsRaycastCollider = null;
     WaterZoneController.Instances.Clear();
     var (fallbackZone, _) = CreateWaterZoneAt(new Vector3(0f, 0f, 8f), withCollider: false);
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(TryAcceptWaterMeshCalls.Count, Is.EqualTo(2));
     Assert.That(TryAcceptWaterMeshCalls[1], Is.SameAs(fallbackZone));
 
     // Shift + Use deletes all water mask points and sends center message
     UnityHeldKeys.Add(KeyCode.LeftShift);
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(_destroyAllWaterMaskCalls, Is.EqualTo(1));
     Assert.That(PlayerMessages, Does.Contain("Deleted all water mask points"));
     UnityHeldKeys.Clear();
@@ -769,7 +841,7 @@ public class VehicleHammerInputListenerTests
     var (_, eraserTargetCol) = CreateWaterZoneAt(new Vector3(0f, 0f, 6f), withCollider: true);
     _physicsRaycastCollider = eraserTargetCol;
     UnityMouseButtonsDown.Add(2);
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(_deleteWaterMaskCalls, Is.EqualTo(1));
     UnityMouseButtonsDown.Clear();
 
@@ -779,14 +851,14 @@ public class VehicleHammerInputListenerTests
     _unity.Registry.RegisterComponent(otherGo, otherPiece);
     _selectedPiece = otherPiece;
     _activeWaterPoints = 0;
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(CreativeModeColliderComponent.IsEditMode, Is.False);
     Assert.That(VehicleHammerInputListener.GetWaterMeshReticleHoverText(localPlayer), Is.Null);
     Assert.That(VehicleHammerInputListener.GetWaterMeshReticleHoverText(null), Is.Null);
 
     // Loading screen prevents ModMessagePrompt readiness
     _inLoadingScreen = true;
-    _unity.Update();
+    _unity.StepUpdate();
     Assert.That(ModMessagePromptReadyCalls[^1], Is.False);
   }
 }

@@ -42,6 +42,7 @@ public class RailNetworkController : MonoBehaviour
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public int NetworkVersion { get; private set; }
   public event Action? OnNetworkChanged;
+  public event Action? OnTopologyChanged;
 
   private readonly Dictionary<string, ZDOID> _carZdoIds = new(StringComparer.Ordinal);
   private readonly Dictionary<string, ZDOID> _poleZdoIds = new(StringComparer.Ordinal);
@@ -601,28 +602,32 @@ public class RailNetworkController : MonoBehaviour
     }
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNet/ZDOMan/PowerSystem integration adapter; rail simulation and telemetry logic are covered by RailNetworkSimulationCore, RailZdoTruthSyncCore, and RailCarTelemetryTracker tests.")]
   public void Client_ApplySnapshot(RailNetworkSnapshot? snapshot)
   {
     ApplyConfigToGraph();
-    Simulation.ImportSnapshot(snapshot);
+    Simulation.ImportSnapshot(snapshot, out var topologyChanged);
     NetworkVersion++;
 
-    // Keep loaded Pylon Tower ZDOs aligned with server-authoritative Rail IDs.
-    for (var i = 0; i < RailPylonTowerComponent.ActivePoles.Count; i++)
+    if (topologyChanged)
     {
-      var comp = RailPylonTowerComponent.ActivePoles[i];
-      if (comp != null && !string.IsNullOrEmpty(comp.PoleId) &&
-          Simulation.PylonTowers.TryGetValue(comp.PoleId, out var poleData))
-        comp.SaveAssignedLineIdToZdo(poleData.AssignedLineId);
-    }
+      // Keep loaded Pylon Tower ZDOs aligned with server-authoritative Rail IDs.
+      for (var i = 0; i < RailPylonTowerComponent.ActivePoles.Count; i++)
+      {
+        var comp = RailPylonTowerComponent.ActivePoles[i];
+        if (comp != null && !string.IsNullOrEmpty(comp.PoleId) &&
+            Simulation.PylonTowers.TryGetValue(comp.PoleId, out var poleData))
+          comp.SaveAssignedLineIdToZdo(poleData.AssignedLineId);
+      }
 
-    // Keep loaded Vehicle Station components aligned with server-authoritative station names.
-    foreach (var kvp in VehicleStationComponent.ActiveById)
-    {
-      var comp = kvp.Value;
-      if (comp != null && Simulation.Graph.TryGetStation(kvp.Key, out var stationData) && stationData != null)
-        comp.ApplyStationName(stationData.Name, persistToZdo: false);
+      // Keep loaded Vehicle Station components aligned with server-authoritative station names.
+      foreach (var kvp in VehicleStationComponent.ActiveById)
+      {
+        var comp = kvp.Value;
+        if (comp != null && Simulation.Graph.TryGetStation(kvp.Key, out var stationData) && stationData != null)
+          comp.ApplyStationName(stationData.Name, persistToZdo: false);
+      }
+
+      OnTopologyChanged?.Invoke();
     }
 
     OnNetworkChanged?.Invoke();
@@ -1908,6 +1913,7 @@ public class RailNetworkController : MonoBehaviour
     NetworkVersion++;
     LoggerProvider.LogInfo(
       $"[RailNetworkController] Initialized rail network from ZDOs: {Simulation.Graph.Stations.Count} station(s), {Simulation.Graph.Lines.Count} line(s), {Simulation.PylonTowers.Count} pole(s), {Simulation.Cars.Count} car(s).");
+    OnTopologyChanged?.Invoke();
     OnNetworkChanged?.Invoke();
   }
 
@@ -1955,6 +1961,7 @@ public class RailNetworkController : MonoBehaviour
       RailSystemRPC.BroadcastSnapshot(Simulation.ExportSnapshot());
     }
 
+    OnTopologyChanged?.Invoke();
     OnNetworkChanged?.Invoke();
   }
 

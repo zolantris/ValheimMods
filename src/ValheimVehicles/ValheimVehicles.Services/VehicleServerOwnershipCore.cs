@@ -82,6 +82,46 @@ public static class VehicleServerOwnershipCore
     return !isRailVehicle;
   }
 
+  /// <summary>
+  /// RailCarMovementDriver is the sole kinematic pose authority for rail vehicles and
+  /// atomically moves both root and pieces Rigidbodies via <c>Rigidbody.Move</c>.
+  /// Running VehiclePiecesController.KinematicSync afterwards would read the deferred
+  /// previous-tick root pose and overwrite pieces back by one fixed step every frame.
+  /// </summary>
+  public static bool ShouldRunPiecesKinematicSync(bool isRailVehicle)
+  {
+    return !isRailVehicle;
+  }
+
+  /// <summary>
+  /// Rail vehicle ZDOs and piece sectors are owned and updated by the server
+  /// (RailNetworkController + Server_SyncAllVehiclePiecesToVehiclePosition).
+  /// Running Client_UpdateAllPieces on clients causes Physics.SyncTransforms() mid-Update
+  /// interpolation yanks and non-owner ZDO sector thrashing across 64m zone boundaries.
+  /// </summary>
+  public static bool ShouldAllowClientUpdateAllPieces(bool isRailVehicle)
+  {
+    return !isRailVehicle;
+  }
+
+  /// <summary>
+  /// Calling Physics.SyncTransforms() during an Update() render frame flushes interpolated
+  /// kinematic Transform poses back into PhysX, snapping moving RailVehicle Rigidbodies backwards.
+  /// </summary>
+  public static bool ShouldSyncPhysicsBeforePieceUpdate(bool isRailVehicle)
+  {
+    return !isRailVehicle;
+  }
+
+  /// <summary>
+  /// Only the authoritative server (or ZDO owner) may stamp RailVehicle ZDO positions during
+  /// forced piece updates; non-owner clients must never overwrite server-owned rail ZDOs.
+  /// </summary>
+  public static bool ShouldAllowForceUpdateVehicleZdo(bool isRailVehicle, bool isServer, bool isZdoOwner)
+  {
+    return !isRailVehicle || isServer || isZdoOwner;
+  }
+
   public static bool IsRailVehiclePrefabHash(int prefabHash, int railVehiclePrefabHash)
   {
     return prefabHash != 0 && railVehiclePrefabHash != 0 && prefabHash == railVehiclePrefabHash;

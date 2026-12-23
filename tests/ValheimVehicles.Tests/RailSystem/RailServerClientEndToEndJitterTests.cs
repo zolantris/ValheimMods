@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.Tests.RailSystem;
@@ -392,5 +393,136 @@ public class RailServerClientEndToEndJitterTests
     Assert.That(smoothMetrics.MinStepDistance,
       Is.GreaterThanOrEqualTo(speed * FixedDt * 0.74f - 0.02f),
       $"Smooth clock stalled below 0.75x rate at speed={speed}");
+  }
+
+  [TestCase(1f)]
+  [TestCase(12f)]
+  [TestCase(24f)]
+  [TestCase(35f)]
+  [TestCase(40f)]
+  [TestCase(60f)]
+  public void AntiThrashEndToEnd_Server2sNetTimeJumpsAndTelemetrySnapshots_ZeroReversalsZeroTopologyRebuilds(float speed)
+  {
+    var (serverSim, clientSim, carId, _, startTicks) = SetupServerAndClient(speed);
+    // Give plenty of fuel so RequireFuel = true drains fuel realistically across the full 30s run.
+    serverSim.Cars[carId].OnboardEitrCapacity = 5000f;
+    serverSim.Cars[carId].OnboardEitr = 5000f;
+    clientSim.ImportSnapshot(RailJsonSerializer.Deserialize<RailNetworkSnapshot>(RailJsonSerializer.Serialize(serverSim.ExportSnapshot())), out _);
+    var clientDriver = new RailCarMovementDriverCore();
+    var clientClock = new RailSmoothedClock();
+    var fuelConfig = new RailFuelConfig { RequireFuel = true, EitrCostPerMeter = 0.1f };
+    var scheduleConfig = new RailScheduleConfig();
+
+    var serverTicks = startTicks;
+    var clientRawTicks = startTicks;
+    var bodyPos = StationAPos;
+    var bodyRot = Quaternion.identity;
+    var prevPos = StationAPos;
+    var prevDir = Vector3.zero;
+    var hasPrev = false;
+    var hasPrevDir = false;
+    var reversals = 0;
+    var telemetryTopologyChanges = 0;
+    var snapshotImports = 0;
+    var maxStep = 0f;
+
+    var totalFrames = 1500; // 30s at 50Hz
+    for (var frame = 0; frame < totalFrames; frame++)
+    {
+      if (frame > 0)
+      {
+        serverTicks += FixedDtTicks;
+        clientRawTicks += FixedDtTicks;
+
+        // Real Valheim ZNet.SendPeriodicData() fires every 2.0s (100 ticks at 50Hz) and hard-overwrites client m_netTime.
+        if (frame % 100 == 0)
+        {
+          var jumpIndex = frame / 100;
+          // Include a severe -6.0s backward spike at t=10s to verify allowBackwardHardResync:false + anti-thrash guard.
+          var jumpSec = jumpIndex == 5 ? -6.0 : (jumpIndex % 2 == 1 ? -0.35 : 0.35);
+          clientRawTicks += (long)Math.Round(jumpSec * TimeSpan.TicksPerSecond);
+        }
+      }
+
+      if (frame > 0 && frame % 12 == 0) // ~0.24s server tick
+      {
+        serverSim.ServerStep(serverTicks, 0.25f, speed, 5f, in fuelConfig, null, null, scheduleConfig, 0.5f);
+      }
+
+      // 2.0s periodic telemetry snapshot broadcast (fuel drain while moving).
+      if (frame > 0 && frame % 100 == 0)
+      {
+        var wireSnap = RailJsonSerializer.Deserialize<RailNetworkSnapshot>(RailJsonSerializer.Serialize(serverSim.ExportSnapshot()));
+        clientSim.ImportSnapshot(wireSnap, out var topologyChanged);
+        snapshotImports++;
+        if (topologyChanged) telemetryTopologyChanges++;
+      }
+
+      if (!serverSim.TryGetCar(carId, out var serverCar) || serverCar == null || serverCar.Status != RailCarStatus.Moving)
+        break;
+      if (!clientSim.TryGetCar(carId, out var clientCar) || clientCar == null)
+        break;
+
+      var effectiveTicks = clientClock.Step(clientRawTicks, FixedDt, allowBackwardHardResync: false);
+      var passing = clientSim.BuildActivePassingSnapshots(effectiveTicks);
+      Assert.That(
+        clientDriver.TryEvaluateAuthoritativePose(
+          clientCar,
+          clientSim.Graph,
+          clientSim.Cars.Values,
+          effectiveTicks,
+          FixedDt,
+          passing,
+          40f,
+          6f,
+          90f,
+          out var targetPose,
+          RailCarMovementDriverCore.DefaultPylonClearanceHeight,
+          enforceMonotonicProgress: true),
+        Is.True);
+
+      var baseSpeed = Mathf.Max(clientCar.Speed, 6f);
+      var maxSpeed = Mathf.Max(clientCar.Speed * 1.5f, 6f);
+      RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+        bodyPos,
+        bodyRot,
+        targetPose.Position,
+        targetPose.Rotation,
+        targetPose.TravelDirection,
+        baseSpeed,
+        maxSpeed,
+        0f,
+        FixedDt,
+        out bodyPos,
+        out bodyRot);
+
+      if (hasPrev)
+      {
+        var stepVec = bodyPos - prevPos;
+        var stepDist = stepVec.magnitude;
+        if (stepDist > maxStep) maxStep = stepDist;
+
+        if (hasPrevDir && stepDist > 0.0001f && Vector3.Dot(prevDir.normalized, stepVec.normalized) < 0f)
+        {
+          reversals++;
+        }
+
+        if (stepDist > 0.0001f)
+        {
+          prevDir = stepVec;
+          hasPrevDir = true;
+        }
+      }
+
+      prevPos = bodyPos;
+      hasPrev = true;
+    }
+
+    Assert.That(snapshotImports, Is.GreaterThan(0));
+    Assert.That(telemetryTopologyChanges, Is.EqualTo(0),
+      "Telemetry-only 2s broadcasts must not trigger Graph.Clear() or minimap pin topology rebuilds.");
+    Assert.That(reversals, Is.EqualTo(0),
+      $"Expected zero backward reversals across 2s ZNet.RPC_NetTime jumps & -6s lag spike at speed={speed}");
+    Assert.That(maxStep, Is.LessThanOrEqualTo(Mathf.Max(speed * 1.5f, 6f) * FixedDt + 0.005f));
   }
 }

@@ -46,6 +46,7 @@ public class RailCarMovementDriver : MonoBehaviour
   private bool _lastSavedUseMinHeight;
   private float _lastSavedMinHeight = float.NaN;
   private bool? _lastSavedDisableDamageColliders;
+  private bool? _lastAppliedDisableDamageColliders;
   private bool _registrationRequested;
   private float _lastSentBoundsWidth = float.NaN;
   private float _lastSentBoundsHeight = float.NaN;
@@ -305,11 +306,9 @@ public class RailCarMovementDriver : MonoBehaviour
   }
 
   internal static readonly List<RailCarMovementDriver> ActiveDrivers = new();
-  private static readonly List<RailCarProximitySnapshot> ProximityScratch = new();
   private static readonly Collider[] ObstacleOverlapScratch = new Collider[32];
   private static int _obstacleLayerMask = -1;
   private VehiclePiecesController? _piecesController;
-  private float _currentTerrainLiftOffset;
   private readonly List<Collider> _ignoredObstacleColliders = new(16);
   private readonly HashSet<Collider> _activeOverlapScratch = new();
   private Collider? _ignoredPlayerCollider;
@@ -348,6 +347,8 @@ public class RailCarMovementDriver : MonoBehaviour
   private void OnEnable()
   {
     _smoothedClock.Reset();
+    _core.ResetCache();
+    _lastAppliedDisableDamageColliders = null;
     if (!ActiveDrivers.Contains(this))
     {
       ActiveDrivers.Add(this);
@@ -453,7 +454,7 @@ public class RailCarMovementDriver : MonoBehaviour
           var zdoRot = zdo.GetRotation();
           var fallbackSpeed = RailConfig.DockingApproachSpeed?.Value ?? 6f;
           var fallbackYaw = RailConfig.YawTurnSpeed?.Value ?? 90f;
-          ApplyKinematicPose(zdoPos, zdoRot, fallbackSpeed, fallbackYaw, allowSnapResync: false, useCanonicalRailRotation: false);
+          ApplyKinematicPose(zdoPos, zdoRot, fallbackSpeed, fallbackSpeed, fallbackYaw, Vector3.zero, useCanonicalRailRotation: false);
         }
       }
       return;
@@ -464,7 +465,10 @@ public class RailCarMovementDriver : MonoBehaviour
     SyncSettingsToZdoIfOwned(car);
 
     var rawTicks = ZNet.instance.GetTime().Ticks;
-    var currentTicks = _smoothedClock.Step(rawTicks, Time.fixedDeltaTime);
+    var currentTicks = _smoothedClock.Step(
+      rawTicks,
+      Time.fixedDeltaTime,
+      allowBackwardHardResync: car.Status != RailCarStatus.Moving);
     var passingSnapshots = controller.Simulation.BuildActivePassingSnapshots(currentTicks);
     var encounterDist = RailConfig.PassingEncounterDistance?.Value ?? 40f;
     var clearance = RailConfig.PassingVerticalClearance?.Value ?? 6f;
@@ -483,7 +487,8 @@ public class RailCarMovementDriver : MonoBehaviour
           clearance,
           yawSpeed,
           out var output,
-          RailCarMovementDriverCore.DefaultPylonClearanceHeight) || !output.HasValidPose)
+          RailCarMovementDriverCore.DefaultPylonClearanceHeight,
+          enforceMonotonicProgress: true) || !output.HasValidPose)
     {
       // If the car is unlinked (no valid station or line), stay anchored to the authoritative ZDO pose.
       if (_nview != null && _nview.IsValid())
@@ -492,7 +497,7 @@ public class RailCarMovementDriver : MonoBehaviour
         if (zdo != null)
         {
           var fallbackSpeed = RailConfig.DockingApproachSpeed?.Value ?? 6f;
-          ApplyKinematicPose(zdo.GetPosition(), zdo.GetRotation(), fallbackSpeed, yawSpeed, allowSnapResync: false, useCanonicalRailRotation: false);
+          ApplyKinematicPose(zdo.GetPosition(), zdo.GetRotation(), fallbackSpeed, fallbackSpeed, yawSpeed, Vector3.zero, useCanonicalRailRotation: false);
         }
       }
       return;
@@ -516,24 +521,31 @@ public class RailCarMovementDriver : MonoBehaviour
     var isStationAligning = car.Status == RailCarStatus.Docked ||
                             car.Status == RailCarStatus.EnteringDock ||
                             car.Status == RailCarStatus.ExitingDock;
+    var baseKinematicSpeed = isStationAligning
+      ? approachSpeed
+      : Mathf.Max(car.Speed, approachSpeed);
     var maxKinematicSpeed = isStationAligning
       ? approachSpeed
       : Mathf.Max(car.Speed * 1.5f, approachSpeed);
     var effectiveYawSpeed = isStationAligning ? dockingYawSpeed : yawSpeed;
 
-    ApplyKinematicPose(targetPos, output.Rotation, maxKinematicSpeed, effectiveYawSpeed, allowSnapResync: true, useCanonicalRailRotation: true);
+    ApplyKinematicPose(
+      targetPos,
+      output.Rotation,
+      baseKinematicSpeed,
+      maxKinematicSpeed,
+      effectiveYawSpeed,
+      output.TravelDirection,
+      useCanonicalRailRotation: true);
   }
-
-
-  
-    static bool canSnap = false;
 
   private void ApplyKinematicPose(
     Vector3 targetPos,
     Quaternion targetRot,
+    float baseKinematicSpeed,
     float maxKinematicSpeed,
     float yawSpeed,
-    bool allowSnapResync = false,
+    Vector3 travelDirection,
     bool useCanonicalRailRotation = false)
   {
 #if DEBUG
@@ -545,109 +557,42 @@ public class RailCarMovementDriver : MonoBehaviour
       targetPos,
       targetRot);
 #endif
-    var oldPos = _body != null ? _body.position : transform.position;
-    var oldRot = _body != null ? _body.rotation : transform.rotation;
+    var piecesController = ResolvePiecesController();
+    var piecesBody = piecesController != null ? piecesController.m_localRigidbody : null;
+    var interpolation = GetConfiguredInterpolationMode();
 
-    if (canSnap && RailCarMovementDriverCore.ShouldSnapScheduledResync(
-          allowSnapResync,
-          _hasAppliedCanonicalPose,
-          oldPos,
-          targetPos,
-          maxKinematicSpeed,
-          Time.fixedDeltaTime))
+    if (_body == null && piecesBody == null)
     {
-      var localPlayer = Player.m_localPlayer;
-      var shouldCarryPlayer = ShouldCarryPlayerDuringSnap(localPlayer, oldPos, oldRot);
-
-      if (_body != null)
-      {
-        _body.position = targetPos;
-        _body.rotation = targetRot;
-      }
-      transform.SetPositionAndRotation(targetPos, targetRot);
-
-      if (shouldCarryPlayer && localPlayer != null && !localPlayer.transform.IsChildOf(transform))
-      {
-        RailCarMovementDriverCore.ComputePassengerResyncTransform(
-          oldPos,
-          oldRot,
-          targetPos,
-          targetRot,
-          localPlayer.transform.position,
-          out var newPlayerPos);
-        localPlayer.transform.position = newPlayerPos;
-        var playerBody = localPlayer.GetComponent<Rigidbody>();
-        if (playerBody != null)
-        {
-          playerBody.position = newPlayerPos;
-        }
-      }
-      var snapPiecesController = ResolvePiecesController();
-      if (snapPiecesController != null &&
-          snapPiecesController.m_localRigidbody != _body)
-      {
-        RailCarMovementDriverCore.ConfigureRailKinematicRigidbody(snapPiecesController.m_localRigidbody, GetConfiguredInterpolationMode());
-        snapPiecesController.m_localRigidbody.Move(targetPos, targetRot);
-      }
-      if (useCanonicalRailRotation)
-      {
-        _hasAppliedCanonicalPose = true;
-      }
-      _expectedPosThisFrame = targetPos;
-      _hasExpectedPosThisFrame = true;
-      _driverUpdatedSinceLastLateUpdate = true;
-#if DEBUG
-      RecordRailJitterSnapshot(targetPos, targetRot);
-#endif
       return;
     }
 
-    var appliedPos = targetPos;
+    var referenceBody = _body != null ? _body : piecesBody!;
+    var currentPos = referenceBody.position;
+    var currentRot = referenceBody.rotation;
+
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      currentPos,
+      currentRot,
+      targetPos,
+      targetRot,
+      travelDirection,
+      baseKinematicSpeed,
+      maxKinematicSpeed,
+      useCanonicalRailRotation ? 0f : yawSpeed,
+      Time.fixedDeltaTime,
+      out var safePos,
+      out var safeRot);
+
     if (_body != null)
     {
-      RailCarMovementDriverCore.ComputeSafeKinematicStep(
-        _body.position,
-        _body.rotation,
-        targetPos,
-        targetRot,
-        maxKinematicSpeed,
-        useCanonicalRailRotation ? 0f : yawSpeed,
-        Time.fixedDeltaTime,
-        out var safePos,
-        out var safeRot);
-
-      appliedPos = safePos;
-      _body.MovePosition(safePos);
-      _body.MoveRotation(safeRot);
-      var bodyPiecesController = ResolvePiecesController();
-      if (bodyPiecesController != null &&
-          bodyPiecesController.m_localRigidbody != _body)
-      {
-        RailCarMovementDriverCore.ConfigureRailKinematicRigidbody(bodyPiecesController.m_localRigidbody, GetConfiguredInterpolationMode());
-        bodyPiecesController.m_localRigidbody.Move(safePos, safeRot);
-      }
+      RailCarMovementDriverCore.ConfigureRailKinematicRigidbody(_body, interpolation);
+      _body.Move(safePos, safeRot);
     }
-    else
-    {
-      RailCarMovementDriverCore.ComputeSafeKinematicStep(
-        transform.position,
-        transform.rotation,
-        targetPos,
-        targetRot,
-        maxKinematicSpeed,
-        useCanonicalRailRotation ? 0f : yawSpeed,
-        Time.fixedDeltaTime,
-        out var safePos,
-        out var safeRot);
 
-      appliedPos = safePos;
-      transform.SetPositionAndRotation(safePos, safeRot);
-      var transformPiecesController = ResolvePiecesController();
-      if (transformPiecesController != null)
-      {
-        RailCarMovementDriverCore.ConfigureRailKinematicRigidbody(transformPiecesController.m_localRigidbody, GetConfiguredInterpolationMode());
-        transformPiecesController.m_localRigidbody.Move(safePos, safeRot);
-      }
+    if (piecesBody != null && piecesBody != _body)
+    {
+      RailCarMovementDriverCore.ConfigureRailKinematicRigidbody(piecesBody, interpolation);
+      piecesBody.Move(safePos, safeRot);
     }
 
     if (useCanonicalRailRotation)
@@ -655,7 +600,7 @@ public class RailCarMovementDriver : MonoBehaviour
       _hasAppliedCanonicalPose = true;
     }
 
-    _expectedPosThisFrame = appliedPos;
+    _expectedPosThisFrame = safePos;
     _hasExpectedPosThisFrame = true;
     _driverUpdatedSinceLastLateUpdate = true;
 
@@ -683,7 +628,8 @@ public class RailCarMovementDriver : MonoBehaviour
       }
     }
 
-    var rootDrift = Vector3.Distance(transform.position, _expectedPosThisFrame);
+    var rootPos = _body != null ? _body.position : transform.position;
+    var rootDrift = Vector3.Distance(rootPos, _expectedPosThisFrame);
     var piecesController = ResolvePiecesController();
     var piecesDrift = piecesController != null && piecesController.m_localRigidbody != null
       ? Vector3.Distance(piecesController.m_localRigidbody.position, _expectedPosThisFrame)
@@ -757,89 +703,6 @@ public class RailCarMovementDriver : MonoBehaviour
     }
   }
 #endif
-
-  private bool ShouldCarryPlayerDuringSnap(Player? localPlayer, Vector3 vehiclePos, Quaternion vehicleRot)
-  {
-    if (localPlayer == null) return false;
-
-    var piecesController = ResolvePiecesController();
-    if (piecesController != null)
-    {
-      if (localPlayer.transform.IsChildOf(piecesController.transform))
-      {
-        return true;
-      }
-
-      if (HarnessMechanismComponent.ShouldSuppressFallDamage(localPlayer))
-      {
-        var playerId = localPlayer.GetPlayerID();
-        var harnesses = piecesController.GetComponentsInChildren<HarnessMechanismComponent>(true);
-        for (var i = 0; i < harnesses.Length; i++)
-        {
-          var h = harnesses[i];
-          if (h != null && h.BeltPlayerId == playerId)
-          {
-            return true;
-          }
-        }
-      }
-    }
-
-    var controller = RailNetworkController.Instance;
-    if (controller != null && !string.IsNullOrEmpty(_carId) &&
-        controller.Simulation.TryGetCar(_carId, out var car) && car != null)
-    {
-      var halfExtents = new Vector3(
-        Mathf.Max(1.5f, car.CarBoundsWidth * 0.5f + 0.75f),
-        Mathf.Max(2.0f, car.CarBoundsHeight * 0.5f + 1.5f),
-        Mathf.Max(1.5f, car.CarBoundsLength * 0.5f + 0.75f));
-      var boxCenter = new Vector3(vehiclePos.x, vehiclePos.y + car.CarBoundsMinY + halfExtents.y, vehiclePos.z);
-      var localPlayerPos = Quaternion.Inverse(vehicleRot) * (localPlayer.transform.position - boxCenter);
-      return Mathf.Abs(localPlayerPos.x) <= halfExtents.x &&
-             Mathf.Abs(localPlayerPos.y) <= halfExtents.y &&
-             Mathf.Abs(localPlayerPos.z) <= halfExtents.z;
-    }
-
-    return false;
-  }
-
-  private Vector3 ApplySmoothTerrainFollowing(
-    RailCarState car,
-    Vector3 targetPos,
-    Quaternion targetRot,
-    float deltaTime)
-  {
-    var forward = targetRot * Vector3.forward;
-    var lookaheadDist = Mathf.Max(4f, car.CarBoundsLength * 0.5f);
-    var waterLevel = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : float.NaN;
-
-    // Sample live terrain height at current target and ahead along travel direction
-    var maxTerrainY = float.NaN;
-    if (TrySampleLiveTerrainHeight(targetPos, out var hereY))
-    {
-      maxTerrainY = hereY;
-    }
-    if (TrySampleLiveTerrainHeight(targetPos + forward * lookaheadDist, out var aheadY))
-    {
-      maxTerrainY = float.IsNaN(maxTerrainY) ? aheadY : Mathf.Max(maxTerrainY, aheadY);
-    }
-
-    var flooredY = RailObstacleAvoidanceHelper.ComputeTerrainFloorY(
-      targetPos.y,
-      maxTerrainY,
-      waterLevel,
-      car.CarBoundsMinY);
-
-    var desiredLift = Mathf.Max(0f, flooredY - targetPos.y);
-    var smoothed = RailObstacleAvoidanceHelper.SmoothAvoidanceOffset(
-      new Vector3(0f, _currentTerrainLiftOffset, 0f),
-      new Vector3(0f, desiredLift, 0f),
-      deltaTime);
-    _currentTerrainLiftOffset = smoothed.y;
-
-    targetPos.y += _currentTerrainLiftOffset;
-    return targetPos;
-  }
 
   private void UpdateOnboardPlayerObstaclePassThrough(RailCarState car, Vector3 vehiclePos, Quaternion vehicleRot)
   {
@@ -956,21 +819,6 @@ public class RailCarMovementDriver : MonoBehaviour
   }
 
 
-  private static bool TrySampleLiveTerrainHeight(Vector3 worldPos, out float groundY)
-  {
-    if (ZoneSystem.instance != null && ZoneSystem.instance.GetGroundHeight(worldPos, out groundY))
-    {
-      return true;
-    }
-    if (Heightmap.GetHeight(worldPos, out groundY))
-    {
-      return true;
-    }
-    groundY = float.NaN;
-    return false;
-  }
-
-
   private static int GetObstacleLayerMask()
   {
     if (_obstacleLayerMask == -1)
@@ -984,6 +832,12 @@ public class RailCarMovementDriver : MonoBehaviour
 
   private void ApplyDamageColliderState(bool disableDamageColliders)
   {
+    if (_lastAppliedDisableDamageColliders == disableDamageColliders)
+    {
+      return;
+    }
+    _lastAppliedDisableDamageColliders = disableDamageColliders;
+
     var shouldBeActive = !disableDamageColliders;
 
     // Disable ImpactEffect components (added by VehicleMovementController.SetupImpactEffect)

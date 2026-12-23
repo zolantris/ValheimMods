@@ -100,9 +100,16 @@ public class RailSmoothedClockAndJitterTests
     Assert.That(clock.Step(t10, FixedDt), Is.EqualTo(t10));
     Assert.That(clock.HardResyncCount, Is.EqualTo(1));
 
-    // Jump backward by 8s (also exceeds default 5s hard resync threshold).
+    // Jump backward by 8s (also exceeds default 5s hard resync threshold when allowed).
     var tBack = t10 - TimeSpan.FromSeconds(8.0).Ticks;
     Assert.That(clock.Step(tBack, FixedDt), Is.EqualTo(tBack));
+    Assert.That(clock.HardResyncCount, Is.EqualTo(2));
+
+    // When allowBackwardHardResync is false (active moving rail car), a -8s lag never rewinds the clock.
+    var beforeLag = clock.CurrentTicks;
+    var tHugeLag = beforeLag - TimeSpan.FromSeconds(8.0).Ticks;
+    var smoothedAfterLag = clock.Step(tHugeLag, FixedDt, allowBackwardHardResync: false);
+    Assert.That(smoothedAfterLag, Is.GreaterThan(beforeLag));
     Assert.That(clock.HardResyncCount, Is.EqualTo(2));
   }
 
