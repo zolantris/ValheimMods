@@ -68,7 +68,11 @@ public sealed class VehicleGuiState
 
   public event Action? StateChanged;
 
-  public void Open(VehicleGuiTab? targetTab = null, int? vehicleNetId = null, ModInfoSubTab? modInfoSubTab = null)
+  public void Open(
+    VehicleGuiTab? targetTab = null,
+    int? vehicleNetId = null,
+    ModInfoSubTab? modInfoSubTab = null,
+    bool hasTargetVehicle = true)
   {
     IsOpen = true;
     BoundVehicleNetId = vehicleNetId;
@@ -81,6 +85,10 @@ public sealed class VehicleGuiState
     {
       ActiveTab = targetTab.Value;
       LastActiveTab = targetTab.Value;
+    }
+    else if (LastActiveTab == VehicleGuiTab.LocalSettings && !hasTargetVehicle)
+    {
+      ActiveTab = VehicleGuiTab.Snapshots;
     }
     else
     {

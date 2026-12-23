@@ -23,14 +23,17 @@ namespace ValheimVehicles.SharedScripts.RailSystem.Demo
     public bool HasTestPieceGeneration = true;
     public float DebouncedUpdateInterval = 0.75f;
     public float PieceGeneratorInterval = 0.25f;
-    public int maxPiecesToAdd = 24;
+    public int maxPiecesToAdd = 12;
     public int BatchAddSize = 2;
-    public int MaxXGeneration = 4;
-    public int MaxYGeneration = 3;
-    public int MaxZGeneration = 6;
+    public int MaxXGeneration = 1;
+    public int MaxYGeneration = 1;
+    public int MaxZGeneration = 2;
     public float distanceThreshold = 0.2f;
     public bool useWorld = true;
     public Vector3 transformPreviewOffset = Vector3.zero;
+    public bool CenterPiecesOnVehicle = true;
+    public ConvexHullAPI.PreviewModes PreviewMode = ConvexHullAPI.PreviewModes.Debug;
+    public Material? ConvexHullPreviewMaterial;
 
     [Header("Sync & Rail Bounds Settings")]
     public bool SyncPiecesInFixedUpdate = true;
@@ -181,9 +184,16 @@ namespace ValheimVehicles.SharedScripts.RailSystem.Demo
       convexHullAPI.parentTransform = convexHullParentGameObject.transform;
       convexHullAPI.PreviewParent = PiecesParentObj.transform;
       convexHullAPI.m_rigidbody = _piecesRigidbody;
+      convexHullAPI.PreviewMode = PreviewMode;
+      if (ConvexHullPreviewMaterial != null)
+      {
+        convexHullAPI.m_fallbackMaterial = ConvexHullPreviewMaterial;
+        ConvexHullAPI.DebugMaterial = ConvexHullPreviewMaterial;
+        ConvexHullAPI.BubbleMaterial = ConvexHullPreviewMaterial;
+      }
       convexHullAPI.AddLocalPhysicMaterial(0.01f, 0.01f);
-      ConvexHullAPI.BubbleMaterialColor = new Color(0f, 1f, 1f, 0.45f);
-      ConvexHullAPI.DebugMaterialColor = new Color(1f, 1f, 0f, 0.5f);
+      ConvexHullAPI.BubbleMaterialColor = new Color(0f, 1f, 1f, 0.25f);
+      ConvexHullAPI.DebugMaterialColor = new Color(1f, 0.9f, 0.2f, 0.28f);
     }
 
     public void SyncAPIProperties()
@@ -191,7 +201,14 @@ namespace ValheimVehicles.SharedScripts.RailSystem.Demo
       ConvexHullAPI.UseWorld = useWorld;
       if (convexHullAPI == null) return;
 
+      convexHullAPI.PreviewMode = PreviewMode;
       convexHullAPI.transformPreviewOffset = transformPreviewOffset;
+      if (ConvexHullPreviewMaterial != null)
+      {
+        convexHullAPI.m_fallbackMaterial = ConvexHullPreviewMaterial;
+        if (ConvexHullAPI.DebugMaterial == null) ConvexHullAPI.DebugMaterial = ConvexHullPreviewMaterial;
+        if (ConvexHullAPI.BubbleMaterial == null) ConvexHullAPI.BubbleMaterial = ConvexHullPreviewMaterial;
+      }
       if (PiecesParentObj != null)
       {
         convexHullAPI.PreviewParent = PiecesParentObj.transform;
@@ -310,7 +327,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem.Demo
         return null;
       }
 
-      var currentVector = new Vector3(4f * _xOffset, 4f * _yOffset, 4f * _zOffset);
+      var centerX = CenterPiecesOnVehicle ? MaxXGeneration * 2f : 0f;
+      var centerZ = CenterPiecesOnVehicle ? MaxZGeneration * 2f : 0f;
+      var currentVector = new Vector3(4f * _xOffset - centerX, 4f * _yOffset, 4f * _zOffset - centerZ);
 
       if (_zOffset > MaxZGeneration)
       {

@@ -1,15 +1,14 @@
 using System;
-using System.Diagnostics.CodeAnalysis;
 using Jotunn.Managers;
 using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.Services;
+using ValheimVehicles.SharedScripts.VehicleGui;
 
 namespace ValheimVehicles.UI;
 
 public static class VehicleGuiListComponent
 {
-  [ExcludeFromCodeCoverage]
   public static Transform CreateHorizontalRow(Transform parent, float height)
   {
     var go = new GameObject("ListRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
@@ -26,7 +25,6 @@ public static class VehicleGuiListComponent
     return go.transform;
   }
 
-  [ExcludeFromCodeCoverage]
   public static InputField CreateListControls(
     Transform parent,
     GuiListState state,
@@ -48,21 +46,8 @@ public static class VehicleGuiListComponent
       searchPlaceholder);
 
     CreateText(controls, sortLabel, 14, Color.white);
-    var arrow = GUIManager.Instance.CreateButton(
-      text: GuiListFilterCore.GetSortDirectionArrow(state.SortAscending),
-      parent: controls,
-      anchorMin: new Vector2(0.5f, 0.5f),
-      anchorMax: new Vector2(0.5f, 0.5f),
-      position: Vector2.zero,
-      width: 48f,
-      height: 36f);
-    var buttonText = arrow.GetComponentInChildren<Text>();
-    if (buttonText != null)
-    {
-      buttonText.font = GUIManager.Instance.AveriaSerifBold;
-      buttonText.fontSize = 20;
-      buttonText.color = Color.white;
-    }
+    var arrowLabel = GuiListFilterCore.GetSortDirectionArrow(state.SortAscending);
+    var arrow = CreateSortDirectionButton(controls, arrowLabel);
 
     var buttonLayout = arrow.GetComponent<LayoutElement>() ?? arrow.AddComponent<LayoutElement>();
     buttonLayout.minWidth = 48f;
@@ -71,15 +56,56 @@ public static class VehicleGuiListComponent
     buttonLayout.flexibleWidth = 0f;
 
     var button = arrow.GetComponent<Button>();
+    var arrowText = arrow.GetComponentInChildren<Text>();
     button.onClick.AddListener(() =>
     {
       state.ToggleSortDirection();
+      if (arrowText != null)
+      {
+        arrowText.text = GuiListFilterCore.GetSortDirectionArrow(state.SortAscending);
+      }
       requestRebuild();
     });
     return search;
   }
 
-  [ExcludeFromCodeCoverage]
+  private static GameObject CreateSortDirectionButton(Transform parent, string label)
+  {
+    if (GUIManager.Instance != null)
+    {
+      var arrow = GUIManager.Instance.CreateButton(
+        text: label,
+        parent: parent,
+        anchorMin: new Vector2(0.5f, 0.5f),
+        anchorMax: new Vector2(0.5f, 0.5f),
+        position: Vector2.zero,
+        width: 48f,
+        height: 36f);
+      var buttonText = arrow.GetComponentInChildren<Text>();
+      if (buttonText != null)
+      {
+        buttonText.font = GUIManager.Instance.AveriaSerifBold;
+        buttonText.fontSize = 20;
+        buttonText.color = Color.white;
+      }
+      return arrow;
+    }
+
+    var fallback = new GameObject(
+      "SortDirectionButton",
+      typeof(RectTransform),
+      typeof(Image),
+      typeof(Button),
+      typeof(LayoutElement));
+    fallback.transform.SetParent(parent, false);
+    fallback.GetComponent<Image>().color = VehicleGuiWidgets.TabInactiveColor;
+
+    var text = CreateText(fallback.transform, label, 20, Color.white);
+    text.alignment = TextAnchor.MiddleCenter;
+    StretchRect((RectTransform)text.transform);
+    return fallback;
+  }
+
   public static void AddActionSpacer(Transform row)
   {
     var spacer = new GameObject("ActionSpacer", typeof(RectTransform), typeof(LayoutElement));
@@ -89,7 +115,6 @@ public static class VehicleGuiListComponent
     layout.flexibleWidth = 1f;
   }
 
-  [ExcludeFromCodeCoverage]
   public static InputField CreateSearchInput(
     Transform parent,
     string initialValue,
@@ -107,8 +132,8 @@ public static class VehicleGuiListComponent
     var layout = go.GetComponent<LayoutElement>();
     layout.minHeight = 38f;
     layout.preferredHeight = 38f;
-    layout.minWidth = 260f;
-    layout.preferredWidth = 420f;
+    layout.minWidth = 200f;
+    layout.preferredWidth = 320f;
     layout.flexibleWidth = 1f;
     go.GetComponent<Image>().color = new Color(0.16f, 0.20f, 0.26f, 1f);
 
@@ -125,7 +150,6 @@ public static class VehicleGuiListComponent
     return input;
   }
 
-  [ExcludeFromCodeCoverage]
   private static Text CreateText(Transform parent, string text, int fontSize, Color color)
   {
     var go = new GameObject("Text", typeof(RectTransform), typeof(Text));
@@ -135,11 +159,12 @@ public static class VehicleGuiListComponent
     uiText.fontSize = fontSize;
     uiText.color = color;
     uiText.alignment = TextAnchor.MiddleLeft;
-    uiText.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+    uiText.font = GUIManager.Instance != null && GUIManager.Instance.AveriaSerif != null
+      ? GUIManager.Instance.AveriaSerif
+      : Resources.GetBuiltinResource<Font>("Arial.ttf");
     return uiText;
   }
 
-  [ExcludeFromCodeCoverage]
   private static void StretchRect(RectTransform rect)
   {
     rect.anchorMin = Vector2.zero;

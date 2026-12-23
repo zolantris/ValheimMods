@@ -175,6 +175,36 @@ public class VehicleGuiStateTests
   }
 
   [Test]
+  public void Open_WithoutVehicleAndNoTargetTab_FallsBackToSnapshotsWithoutOverwritingLastActiveTab()
+  {
+    var state = new VehicleGuiState();
+    Assert.That(state.LastActiveTab, Is.EqualTo(VehicleGuiTab.LocalSettings));
+
+    // Opening away from a vehicle should land on a vehicle-independent tab instead of LocalSettings.
+    state.Open(targetTab: null, hasTargetVehicle: false);
+    Assert.That(state.IsOpen, Is.True);
+    Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.Snapshots));
+    Assert.That(state.LastActiveTab, Is.EqualTo(VehicleGuiTab.LocalSettings));
+
+    // Later opening while targeting a vehicle still resumes LocalSettings.
+    state.Close();
+    state.Open(targetTab: null, hasTargetVehicle: true);
+    Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.LocalSettings));
+
+    // Non-LocalSettings LastActiveTab is preserved even without a target vehicle.
+    state.SelectTab(VehicleGuiTab.Commands);
+    state.Close();
+    state.Open(targetTab: null, hasTargetVehicle: false);
+    Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.Commands));
+
+    // Explicit targetTab still opens LocalSettings even without a vehicle (e.g. `vehicle config`).
+    state.Close();
+    state.Open(targetTab: VehicleGuiTab.LocalSettings, hasTargetVehicle: false);
+    Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.LocalSettings));
+    Assert.That(state.LastActiveTab, Is.EqualTo(VehicleGuiTab.LocalSettings));
+  }
+
+  [Test]
   public void OpenAndClose_ClearTransientConfirmationAndStatus()
   {
     var state = new VehicleGuiState();

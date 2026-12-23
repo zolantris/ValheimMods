@@ -1,5 +1,8 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using ValheimVehicles.Services;
+using ValheimVehicles.SharedScripts;
 using ValheimVehicles.UI;
 
 namespace ValheimVehicles.Tests.Services;
@@ -8,11 +11,12 @@ namespace ValheimVehicles.Tests.Services;
 public class SwivelPanelStateTests
 {
   [Test]
-  public void Open_ResetsTabAndUnsavedState()
+  public void Open_ResetsTabUnsavedAndStatusState()
   {
     var state = new SwivelPanelState();
     state.MarkConnectionEdited();
     state.MarkConfigEdited();
+    state.SetStatus("Error: stale", true);
 
     state.Open(SwivelPanelTab.Config);
 
@@ -21,7 +25,27 @@ public class SwivelPanelStateTests
       Assert.That(state.ActiveTab, Is.EqualTo(SwivelPanelTab.Config));
       Assert.That(state.HasUnsavedConnectionChanges, Is.False);
       Assert.That(state.HasUnsavedConfigChanges, Is.False);
+      Assert.That(state.StatusMessage, Is.EqualTo(string.Empty));
+      Assert.That(state.StatusIsError, Is.False);
     });
+  }
+
+  [Test]
+  public void SetStatus_HandlesNullEmptySuccessAndError()
+  {
+    var state = new SwivelPanelState();
+
+    state.SetStatus("Saved", false);
+    Assert.That(state.StatusMessage, Is.EqualTo("Saved"));
+    Assert.That(state.StatusIsError, Is.False);
+
+    state.SetStatus("Error: Invalid", true);
+    Assert.That(state.StatusMessage, Is.EqualTo("Error: Invalid"));
+    Assert.That(state.StatusIsError, Is.True);
+
+    state.SetStatus(null, true);
+    Assert.That(state.StatusMessage, Is.EqualTo(string.Empty));
+    Assert.That(state.StatusIsError, Is.False);
   }
 
   [Test]
@@ -61,6 +85,19 @@ public class SwivelPanelStateTests
       Is.EqualTo(expected));
   }
 
+  [TestCase(MechanismAction.SwivelActivateMode, true)]
+  [TestCase(MechanismAction.SwivelEditMode, true)]
+  [TestCase(MechanismAction.CommandsHud, false)]
+  [TestCase(MechanismAction.CreativeMode, false)]
+  [TestCase(MechanismAction.ColliderEditMode, false)]
+  [TestCase(MechanismAction.None, false)]
+  [TestCase(MechanismAction.VehicleDock, false)]
+  [TestCase(MechanismAction.FireCannonGroup, false)]
+  public void UsesSwivelConnection_MatchesSwivelModes(MechanismAction action, bool expected)
+  {
+    Assert.That(SwivelPanelState.UsesSwivelConnection(action), Is.EqualTo(expected));
+  }
+
   [TestCase(0, 1f)]
   [TestCase(1, 2f)]
   [TestCase(2, 3f)]
@@ -73,5 +110,143 @@ public class SwivelPanelStateTests
     Assert.That(SwivelPanelState.GetAxisValue(
       SwivelPanelState.SetAxisValue(value, axis, 9f), axis),
       Is.EqualTo(9f));
+  }
+
+  [Test]
+  public void ToggleHingeAxis_FlipsSingleAxisWithoutClearingOthers()
+  {
+    var axes = HingeAxis.Y;
+    axes = SwivelPanelState.ToggleHingeAxis(axes, HingeAxis.X);
+    Assert.That(axes, Is.EqualTo(HingeAxis.X | HingeAxis.Y));
+
+    axes = SwivelPanelState.ToggleHingeAxis(axes, HingeAxis.Z);
+    Assert.That(axes, Is.EqualTo(HingeAxis.X | HingeAxis.Y | HingeAxis.Z));
+
+    axes = SwivelPanelState.ToggleHingeAxis(axes, HingeAxis.Y);
+    Assert.That(axes, Is.EqualTo(HingeAxis.X | HingeAxis.Z));
+  }
+
+  [Test]
+  public void NormalizeSliderValue_ClampsRoundsAndHandlesNonFiniteInputs()
+  {
+    Assert.Multiple(() =>
+    {
+      Assert.That(SwivelPanelState.NormalizeSliderValue(10.3f, 1f, 100f, 0.5f), Is.EqualTo(10.5f));
+      Assert.That(SwivelPanelState.NormalizeSliderValue(-20f, 1f, 100f, 0.5f), Is.EqualTo(1f));
+      Assert.That(SwivelPanelState.NormalizeSliderValue(999f, 1f, 100f, 0.5f), Is.EqualTo(100f));
+      Assert.That(SwivelPanelState.NormalizeSliderValue(float.NaN, 1f, 100f, 0.5f), Is.EqualTo(1f));
+      Assert.That(SwivelPanelState.NormalizeSliderValue(float.PositiveInfinity, 1f, 100f, 0.5f), Is.EqualTo(1f));
+      Assert.That(SwivelPanelState.NormalizeSliderValue(12.34f, 0f, 100f, 0f), Is.EqualTo(12.34f).Within(1e-4f));
+      Assert.That(SwivelPanelState.NormalizeSliderValue(5f, float.NaN, float.NaN, 1f), Is.EqualTo(0f));
+    });
+  }
+
+  [Test]
+  public void ClampPanelAnchoredPosition_PreventsOffscreenTopRightAndHandlesZeroInitialRect()
+  {
+    // Regression: legacy top-right coordinates (1400, 800) must clamp safely inside 1920x1080 canvas
+    var clamped = SwivelPanelState.ClampPanelAnchoredPosition(
+      anchoredPosition: new Vector2(1400f, 800f),
+      rectSize: Vector2.zero,
+      sizeDelta: new Vector2(980f, 760f),
+      parentRectSize: Vector2.zero);
+
+    // maxOffsetX = (1920 - 980) / 2 - 8 = 462, maxOffsetY = (1080 - 760) / 2 - 8 = 152
+    Assert.That(clamped.x, Is.EqualTo(462f).Within(1e-3f));
+    Assert.That(clamped.y, Is.EqualTo(152f).Within(1e-3f));
+
+    // When both rectSize and parentRectSize are valid, they are used directly
+    var customClamped = SwivelPanelState.ClampPanelAnchoredPosition(
+      anchoredPosition: new Vector2(-999f, -999f),
+      rectSize: new Vector2(800f, 600f),
+      sizeDelta: new Vector2(980f, 760f),
+      parentRectSize: new Vector2(1600f, 900f));
+
+    // maxOffsetX = (1600 - 800) / 2 - 8 = 392, maxOffsetY = (900 - 600) / 2 - 8 = 142
+    Assert.That(customClamped.x, Is.EqualTo(-392f).Within(1e-3f));
+    Assert.That(customClamped.y, Is.EqualTo(-142f).Within(1e-3f));
+
+    // Zero/invalid rectSize and sizeDelta fall back to default panel dimensions
+    var fallback = SwivelPanelState.ClampPanelAnchoredPosition(
+      anchoredPosition: new Vector2(float.NaN, 5000f),
+      rectSize: Vector2.zero,
+      sizeDelta: Vector2.zero,
+      parentRectSize: new Vector2(1920f, 1080f));
+    Assert.That(fallback.x, Is.EqualTo(0f));
+    Assert.That(fallback.y, Is.EqualTo(152f).Within(1e-3f));
+  }
+
+  [TestCase(10, 10, false, false)]
+  [TestCase(11, 10, true, false)]
+  [TestCase(11, 10, false, true)]
+  public void CanCloseOnEscape_RespectsOpenFrameAndConsole(
+    int currentFrame,
+    int openedFrame,
+    bool consoleVisible,
+    bool expected)
+  {
+    Assert.That(SwivelPanelState.CanCloseOnEscape(currentFrame, openedFrame, consoleVisible), Is.EqualTo(expected));
+  }
+
+  [Test]
+  public void FormatSwivelRowLabel_FormatsDistanceIdAndSelectedIndicator()
+  {
+    Assert.That(SwivelPanelState.FormatSwivelRowLabel(42, 3.45f, false), Is.EqualTo("3.5m · Swivel #42"));
+    Assert.That(SwivelPanelState.FormatSwivelRowLabel(42, 3.45f, true), Is.EqualTo("[SELECTED] 3.5m · Swivel #42"));
+    Assert.That(SwivelPanelState.FormatSwivelRowLabel(7, float.NaN, false), Is.EqualTo("0.0m · Swivel #7"));
+    Assert.That(SwivelPanelState.FormatSwivelRowLabel(7, -5f, false), Is.EqualTo("0.0m · Swivel #7"));
+  }
+
+  [Test]
+  public void FilterAndSortSwivelOptions_SupportsClosestFirstDescendingSearchAndTieBreaking()
+  {
+    var options = new List<SwivelConnectionOption>
+    {
+      new(30, 12.0f, SwivelPanelState.FormatSwivelRowLabel(30, 12.0f, false), false),
+      new(10, 5.0f, SwivelPanelState.FormatSwivelRowLabel(10, 5.0f, false), false),
+      new(20, 5.0f, SwivelPanelState.FormatSwivelRowLabel(20, 5.0f, true), true),
+      new(5, float.NaN, SwivelPanelState.FormatSwivelRowLabel(5, float.NaN, false), false)
+    };
+
+    Assert.That(SwivelPanelState.FilterAndSortSwivelOptions(null, null), Is.Empty);
+    Assert.That(SwivelPanelState.FilterAndSortSwivelOptions(new List<SwivelConnectionOption>(), new GuiListState()), Is.Empty);
+
+    var state = new GuiListState(sortAscending: true);
+    var asc = SwivelPanelState.FilterAndSortSwivelOptions(options, state);
+    Assert.That(asc.ConvertAll(x => x.PersistentId), Is.EqualTo(new[] { 10, 20, 30, 5 }));
+
+    state.ToggleSortDirection();
+    var desc = SwivelPanelState.FilterAndSortSwivelOptions(options, state);
+    Assert.That(desc.ConvertAll(x => x.PersistentId), Is.EqualTo(new[] { 5, 30, 10, 20 }));
+
+    state.SetSearchQuery("  20 ");
+    var filtered = SwivelPanelState.FilterAndSortSwivelOptions(options, state);
+    Assert.That(filtered.ConvertAll(x => x.PersistentId), Is.EqualTo(new[] { 20 }));
+  }
+
+  [Test]
+  public void StatusFormatters_FormatReleaseDebugAndErrorToasts()
+  {
+    Assert.Multiple(() =>
+    {
+      Assert.That(
+        SwivelPanelState.FormatConnectionSavedStatus(MechanismAction.SwivelActivateMode, 42, isDebugBuild: false),
+        Is.EqualTo("Saved"));
+      Assert.That(
+        SwivelPanelState.FormatConnectionSavedStatus(MechanismAction.SwivelActivateMode, 42, isDebugBuild: true, "Saved"),
+        Is.EqualTo("Saved (action=SwivelActivateMode, swivelId=42)"));
+
+      Assert.That(
+        SwivelPanelState.FormatConfigSavedStatus(
+          SwivelMode.Rotate, 12.5f, HingeAxis.Y, new Vector3(0f, 90f, 0f), Vector3.zero, isDebugBuild: false),
+        Is.EqualTo("Saved"));
+      Assert.That(
+        SwivelPanelState.FormatConfigSavedStatus(
+          SwivelMode.Move, 15f, HingeAxis.None, Vector3.zero, new Vector3(1f, 2.5f, -3f), isDebugBuild: true, "Saved"),
+        Is.EqualTo("Saved (mode=Move, speed=15, axes=None, euler=0/0/0, offset=1/2.5/-3)"));
+
+      Assert.That(SwivelPanelState.FormatErrorStatus("Error", "No swivel"), Is.EqualTo("Error: No swivel"));
+      Assert.That(SwivelPanelState.FormatErrorStatus(null, "  "), Is.EqualTo("Error: Unknown error"));
+    });
   }
 }

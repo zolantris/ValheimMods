@@ -319,6 +319,7 @@ GameObject:
   - component: {fileID: 300001}
   - component: {fileID: 300002}
   - component: {fileID: 300003}
+  - component: {fileID: 300004}
   m_Layer: 0
   m_Name: RailSceneConfigurator
   m_TagString: Untagged
@@ -441,8 +442,58 @@ MonoBehaviour:
   EnableRealPieceHullTesting: 1
   TestFloorPiecePrefab: {fileID: 7703310815849067777, guid: 3c942f23fd2b53c42b0e3c4adaacbdbd, type: 3}
   TestWallPiecePrefab: {fileID: 823324547598808604, guid: d1dfb42f9ef9399439623ffa5432b3ef, type: 3}
-  ConvexHullPieceGenerator: {fileID: 0}
+  ConvexHullPieceGenerator: {fileID: 300004}
   ShowHudOverlay: 1
+--- !u!114 &300004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 300000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b2c3d4e5f6a74812901b2c3d4e5f0401, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  HasResyncFixedUpdate: 0
+  HasTestPieceGeneration: 1
+  DebouncedUpdateInterval: 0.75
+  PieceGeneratorInterval: 0.25
+  maxPiecesToAdd: 1200
+  BatchAddSize: 20
+  MaxXGeneration: 10
+  MaxYGeneration: 10
+  MaxZGeneration: 20
+  distanceThreshold: 0.2
+  useWorld: 1
+  transformPreviewOffset: {x: 0, y: 0, z: 0}
+  CenterPiecesOnVehicle: 1
+  PreviewMode: 1
+  ConvexHullPreviewMaterial: {fileID: 2100000, guid: a4d43ca530bf2ce4cba6f8e8fca486c8, type: 2}
+  SyncPiecesInFixedUpdate: 1
+  UpdateRailCarBoundsOnRegenerate: 1
+  LogJitterWarnings: 1
+  prefabFloorPiece: {fileID: 7703310815849067777, guid: 3c942f23fd2b53c42b0e3c4adaacbdbd, type: 3}
+  prefabWallPiece: {fileID: 823324547598808604, guid: d1dfb42f9ef9399439623ffa5432b3ef, type: 3}
+  RailVehicleRoot: {fileID: 117746960}
+  PiecesParentObj: {fileID: 0}
+  convexHullParentGameObject: {fileID: 0}
+  basePiecesController: {fileID: 0}
+  convexHullAPI: {fileID: 0}
+  RailHarness: {fileID: 0}
+  GeneratedPieceCount: 0
+  HullRegenerationCount: 0
+  PieceRootPositionDelta: 0
+  MaxPieceRootPositionDelta: 0
+  PieceRootRotationDeltaDegrees: 0
+  MaxPieceRootRotationDeltaDegrees: 0
+  HullCenterOffsetFromRoot: 0
+  LastConvexHullBounds:
+    m_Center: {x: 0, y: 0, z: 0}
+    m_Extent: {x: 0, y: 0, z: 0}
+  JitterSampleCount: 0
+  JitterWarningCount: 0
 --- !u!1 &400100
 GameObject:
   m_ObjectHideFlags: 0
@@ -1215,7 +1266,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
-    m_AddedGameObjects: []
+    m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: 3130001061267890357, guid: 33bed5479926c0d4aa2bed37721f64d0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1223793619}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 33bed5479926c0d4aa2bed37721f64d0, type: 3}
 --- !u!1 &600000
@@ -1630,6 +1684,89 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 8255029666921226665, guid: c95bc7f62676f3945a3780120523d101, type: 3}
   m_PrefabInstance: {fileID: 600100}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1223793618
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1223793619}
+  - component: {fileID: 1223793621}
+  m_Layer: 10
+  m_Name: Camera
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1223793619
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1223793618}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.2164396, y: 0, z: 0, w: 0.97629607}
+  m_LocalPosition: {x: 0, y: 10, z: -8}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 117746960}
+  m_LocalEulerAnglesHint: {x: 25, y: 0, z: 0}
+--- !u!20 &1223793621
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1223793618}
+  m_Enabled: 1
+  serializedVersion: 2
+  m_ClearFlags: 1
+  m_BackGroundColor: {r: 0.19215687, g: 0.3019608, b: 0.4745098, a: 0}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.3
+  far clip plane: 1000
+  field of view: 94
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 1
+  m_TargetEye: 3
+  m_HDR: 1
+  m_AllowMSAA: 0
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 1
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022
 --- !u!1 &1474046863 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 8255029666921226666, guid: 3d043e479b0a0824e8035b54a34c621c, type: 3}

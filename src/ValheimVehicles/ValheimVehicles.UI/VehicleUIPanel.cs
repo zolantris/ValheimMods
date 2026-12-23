@@ -156,7 +156,8 @@ public sealed class VehicleUIPanel : MonoBehaviour
     _commandListState.Reset(sortAscending: true);
     _commandArguments.Clear();
     _expandedCommandDescriptions.Clear();
-    State.Open(targetTab, vehicleNetId, modInfoSubTab);
+    var hasTargetVehicle = ResolveHasTargetVehicleForOpen(targetTab);
+    State.Open(targetTab, vehicleNetId, modInfoSubTab, hasTargetVehicle);
     _openedRealtime = Time.unscaledTime;
 
     if (_canvasRoot != null && !_canvasRoot.activeSelf)
@@ -538,8 +539,52 @@ public sealed class VehicleUIPanel : MonoBehaviour
     }
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
-  private VehicleTargetResolution<VehicleManager> ResolveTargetVehicle()
+  internal bool ResolveHasTargetVehicleForOpen(VehicleGuiTab? targetTab)
+  {
+    if (targetTab.HasValue || State.LastActiveTab != VehicleGuiTab.LocalSettings)
+    {
+      return true;
+    }
+
+    return ResolveTargetVehicle().Success;
+  }
+
+  internal static VehicleManager? ResolveLocalOnboardVehicle(Player? localPlayer)
+  {
+    if (localPlayer == null) return null;
+
+    var onboardData = VehicleOnboardController.GetOnboardCharacterData(localPlayer);
+    var onboardVehicle = onboardData != null ? onboardData.VehicleShip : null;
+    if (onboardVehicle != null)
+    {
+      return onboardVehicle;
+    }
+
+    var parentPieces = localPlayer.GetComponentInParent<VehiclePiecesController>();
+    if (parentPieces != null && parentPieces.Manager != null)
+    {
+      return parentPieces.Manager;
+    }
+
+    var parentManager = localPlayer.GetComponentInParent<VehicleManager>();
+    return parentManager != null ? parentManager : null;
+  }
+
+  internal static VehicleDebugHelpers? ResolveOnboardDebugHelper(Player? localPlayer)
+  {
+    var onboardVehicle = ResolveLocalOnboardVehicle(localPlayer);
+    if (onboardVehicle == null) return null;
+
+    if (onboardVehicle.VehicleDebugHelpersInstance == null)
+    {
+      onboardVehicle.HasVehicleDebugger = true;
+      onboardVehicle.AddOrRemoveVehicleDebugger();
+    }
+
+    return onboardVehicle.VehicleDebugHelpersInstance;
+  }
+
+  internal VehicleTargetResolution<VehicleManager> ResolveTargetVehicle()
   {
     _lookCandidates.Clear();
 
@@ -577,13 +622,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
       }
     }
 
-    VehicleManager? onboard = null;
-    var helper = VehicleDebugHelpers.GetOnboardVehicleDebugHelper();
-    if (helper != null)
-    {
-      onboard = helper.GetComponentInParent<VehicleManager>();
-    }
-
+    var onboard = ResolveLocalOnboardVehicle(Player.m_localPlayer);
     return VehicleTargetResolver.Resolve(_lookCandidates, onboard);
   }
 
@@ -1409,7 +1448,7 @@ public sealed class VehicleUIPanel : MonoBehaviour
 
     CreateAdminActionRow(leftCol, ModTranslations.GuiFlipShip, adminBadge, () =>
     {
-      var helper = VehicleDebugHelpers.GetOnboardVehicleDebugHelper();
+      var helper = ResolveOnboardDebugHelper(Player.m_localPlayer);
       if (helper == null)
       {
         State.SetErrorStatus(ModTranslations.GuiFlipShipNotOnboardError);

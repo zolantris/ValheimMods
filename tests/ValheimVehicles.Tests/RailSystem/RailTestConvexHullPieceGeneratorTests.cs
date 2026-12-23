@@ -50,6 +50,7 @@ public class RailTestConvexHullPieceGeneratorTests
   {
     var host = new GameObject("Host");
     var generator = host.AddComponent<RailTestConvexHullPieceGenerator>();
+    generator.CenterPiecesOnVehicle = false;
     generator.MaxXGeneration = 1;
     generator.MaxZGeneration = 1;
     generator.MaxYGeneration = 0;
@@ -62,6 +63,20 @@ public class RailTestConvexHullPieceGeneratorTests
     Assert.That(generator.GetPieceOffset(), Is.EqualTo(new Vector3(8f, 0f, 4f)));
     Assert.That(generator.GetPieceOffset(), Is.EqualTo(new Vector3(0f, 0f, 8f)));
     Assert.That(generator.GetPieceOffset(), Is.Null);
+  }
+
+  [Test]
+  public void GetPieceOffset_CentersPiecesOnVehicleWhenEnabled()
+  {
+    var host = new GameObject("Host");
+    var generator = host.AddComponent<RailTestConvexHullPieceGenerator>();
+    generator.CenterPiecesOnVehicle = true;
+    generator.MaxXGeneration = 1;
+    generator.MaxZGeneration = 2;
+    generator.MaxYGeneration = 0;
+
+    Assert.That(generator.GetPieceOffset(), Is.EqualTo(new Vector3(-2f, 0f, -4f)));
+    Assert.That(generator.GetPieceOffset(), Is.EqualTo(new Vector3(2f, 0f, -4f)));
   }
 
   [Test]
@@ -101,7 +116,7 @@ public class RailTestConvexHullPieceGeneratorTests
     generator.Initialize(vehicleRoot.transform, null, null, null);
 
     vehicleRoot.transform.position = new Vector3(1.5f, 0f, 0f);
-    vehicleRoot.transform.rotation = Quaternion.Euler(0f, 15f, 0f);
+    vehicleRoot.transform.eulerAngles = new Vector3(0f, 15f, 0f);
     generator.PiecesParentObj!.transform.position = Vector3.zero;
     generator.PiecesParentObj.transform.rotation = Quaternion.identity;
 
@@ -154,7 +169,7 @@ public class RailTestConvexHullPieceGeneratorTests
     generator.Initialize(vehicleRoot.transform, null, null, null);
 
     vehicleRoot.transform.position = new Vector3(12f, 4f, -7f);
-    vehicleRoot.transform.rotation = Quaternion.Euler(0f, 45f, 0f);
+    vehicleRoot.transform.eulerAngles = new Vector3(0f, 45f, 0f);
     generator.PiecesParentObj!.transform.position = Vector3.zero;
     generator.PiecesParentObj.transform.rotation = Quaternion.identity;
 

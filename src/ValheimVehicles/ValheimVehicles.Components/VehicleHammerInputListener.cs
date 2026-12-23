@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.ConsoleCommands;
@@ -14,6 +13,7 @@ public class VehicleHammerInputListener : MonoBehaviour
 {
   private const float WaterMeshRaycastDistance = 30f;
 
+  private Player? _ownerPlayer;
   private string? _cachedGamepadBindingRaw;
   private VehicleHammerHotkeyCore.ParsedGamepadShortcut? _cachedGamepadShortcut;
   private bool _lastHoldingHammer;
@@ -21,12 +21,33 @@ public class VehicleHammerInputListener : MonoBehaviour
   private bool _lastWaterMeshEditVisible;
   private bool _waterMaskPeekHidden;
 
-  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour per-frame input loop; hotkey rules are covered by VehicleHammerHotkeyCore.")]
+  private void Awake()
+  {
+    _ownerPlayer = GetComponent<Player>();
+    var existing = GetComponent<VehicleHammerInputListener>();
+    if (existing != null && existing != this)
+    {
+      enabled = false;
+      Destroy(this);
+    }
+  }
+
+  internal bool IsOwnedByLocalPlayer(Player? localPlayer)
+  {
+    if (localPlayer == null) return false;
+    if (_ownerPlayer == null)
+    {
+      _ownerPlayer = GetComponent<Player>();
+    }
+
+    return _ownerPlayer != null && _ownerPlayer == localPlayer;
+  }
+
   private void Update()
   {
     if (ZNet.instance == null || ZNetScene.instance == null) return;
     var player = Player.m_localPlayer;
-    if (player == null)
+    if (player == null || !IsOwnedByLocalPlayer(player))
       return;
 
     var isHoldingHammer = IsHoldingCustomHammer(player);
@@ -78,7 +99,6 @@ public class VehicleHammerInputListener : MonoBehaviour
   /// Returns persistent Hoverable-style reticle text when holding the Vehicle Hammer with
   /// the water mask creator selected or active water mask points placed.
   /// </summary>
-  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim Player and Localization bridge; prompt formatting is covered by WaterZoneEditModeCore.")]
   public static string? GetWaterMeshReticleHoverText(Player? player)
   {
     if (player == null || !IsHoldingCustomHammer(player)) return null;
@@ -111,7 +131,6 @@ public class VehicleHammerInputListener : MonoBehaviour
       isTargetingExistingMask);
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity Input and edit-mode overlay toggle bridge; rules are covered by CustomMeshCreatorCore and WaterZoneEditModeCore.")]
   private void UpdateWaterMeshEditModeVisibility(
     bool isHoldingHammer,
     bool inPlaceMode,
@@ -163,7 +182,6 @@ public class VehicleHammerInputListener : MonoBehaviour
     _lastSelectedPieceName = selectedPieceName;
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim ZInput and MessageHud bridge for water mesh input.")]
   private static void HandleWaterMeshAcceptInput()
   {
     if (IsUiBlockingInput()) return;
@@ -191,7 +209,6 @@ public class VehicleHammerInputListener : MonoBehaviour
     CustomMeshCreatorComponent.TryAcceptWaterMesh(targetWaterZone);
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim loading, teleport and menu state bridge; settle timing is covered by ModMessageReadinessGate.")]
   private static bool IsGameplayReadyForPopup(Player player)
   {
     return ZNetScene.instance != null &&
@@ -203,7 +220,6 @@ public class VehicleHammerInputListener : MonoBehaviour
            !IsUiBlockingInput();
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim UI singleton focus checks.")]
   private static bool IsUiBlockingInput()
   {
     if (Console.IsVisible() || Menu.IsVisible() || InventoryGui.IsVisible())
@@ -213,7 +229,6 @@ public class VehicleHammerInputListener : MonoBehaviour
     return false;
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity Physics.Raycast and GameCamera bridge for water zone targeting.")]
   private static WaterZoneController? RaycastLookedAtWaterMesh()
   {
     if (GameCamera.instance == null) return null;
@@ -256,7 +271,6 @@ public class VehicleHammerInputListener : MonoBehaviour
     return closestZone;
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity AddComponent lifecycle hook for local player hammer equip.")]
   public static void OnHammerEquipped(Player player)
   {
     if (player == null || player != Player.m_localPlayer) return;
@@ -269,7 +283,6 @@ public class VehicleHammerInputListener : MonoBehaviour
     listener.enabled = true;
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity GetComponent lifecycle hook for local player hammer unequip.")]
   public static void OnHammerUnequipped(Player player)
   {
     if (player == null || player != Player.m_localPlayer) return;
@@ -279,7 +292,6 @@ public class VehicleHammerInputListener : MonoBehaviour
     listener.UpdateWaterMeshEditModeVisibility(false, false, null, false);
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity ZInput/Input bridge delegating evaluation to VehicleHammerHotkeyCore.")]
   private bool ShouldTriggerGuiHotkey()
   {
     var keyboardShortcut = InputsConfig.VehicleHammerGuiShortcut != null
@@ -308,7 +320,6 @@ public class VehicleHammerInputListener : MonoBehaviour
       static b => ZInput.GetButton(b));
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity ZInput/Input bridge delegating removal suppression to VehicleHammerHotkeyCore.")]
   public static bool ShouldSuppressHammerRemovePiece(Player? player)
   {
     if (player == null || player != Player.m_localPlayer || IsUiBlockingInput())
@@ -334,7 +345,6 @@ public class VehicleHammerInputListener : MonoBehaviour
       static b => ZInput.GetButton(b));
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim Player equipped item lookup.")]
   public static bool IsHoldingCustomHammer(Player player)
   {
     if (player == null) return false;
@@ -345,7 +355,6 @@ public class VehicleHammerInputListener : MonoBehaviour
     return IsCustomHammerItem(currentWeapon);
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim ItemDrop.ItemData adapter delegating item matching to WaterZoneEditModeCore.")]
   public static bool IsCustomHammerItem(ItemDrop.ItemData? item)
   {
     if (item == null || item.m_shared == null) return false;
@@ -353,7 +362,6 @@ public class VehicleHammerInputListener : MonoBehaviour
     return WaterZoneEditModeCore.IsVehicleHammerItem(item.m_shared.m_name, dropPrefabName);
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity input callback forwarding to VehicleCommands.ToggleVehicleCommandsHud.")]
   private static void OnVehicleHammerSecondaryInput()
   {
     // Add your custom logic here
