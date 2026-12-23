@@ -140,8 +140,8 @@ public class VehicleHammerInputListenerTests
     if (LocalizationType != null) SetSingletonInstance(LocalizationType, _prevLocalization);
     InputsConfig.VehicleHammerGuiShortcut = _prevKeyboardShortcut!;
     InputsConfig.VehicleHammerGuiGamepadShortcut = _prevGamepadShortcut!;
-    SetStaticProperty(typeof(CreativeModeColliderComponent), nameof(CreativeModeColliderComponent.IsManualEditMode), _prevManualEditMode);
-    SetStaticProperty(typeof(CreativeModeColliderComponent), nameof(CreativeModeColliderComponent.IsEditMode), _prevEditMode);
+    CreativeModeColliderComponent.IsManualEditMode = _prevManualEditMode;
+    CreativeModeColliderComponent.IsEditMode = _prevEditMode;
 
     _unity.Dispose();
     if (File.Exists(_tempConfigPath))
@@ -183,8 +183,8 @@ public class VehicleHammerInputListenerTests
     RaycastHitColliders.Clear();
     ColliderBoundsMap.Clear();
     WaterZoneController.Instances.Clear();
-    SetStaticProperty(typeof(CreativeModeColliderComponent), nameof(CreativeModeColliderComponent.IsManualEditMode), false);
-    SetStaticProperty(typeof(CreativeModeColliderComponent), nameof(CreativeModeColliderComponent.IsEditMode), false);
+    CreativeModeColliderComponent.IsManualEditMode = false;
+    CreativeModeColliderComponent.IsEditMode = false;
   }
 
   private void ApplyPatches()
@@ -372,10 +372,10 @@ public class VehicleHammerInputListenerTests
   private static bool VehicleCommands_SetColliderEditMode(bool enabled, bool isManual)
   {
     SetColliderEditModeCalls.Add((enabled, isManual));
-    SetStaticProperty(typeof(CreativeModeColliderComponent), nameof(CreativeModeColliderComponent.IsEditMode), enabled);
+    CreativeModeColliderComponent.IsEditMode = enabled;
     if (isManual)
     {
-      SetStaticProperty(typeof(CreativeModeColliderComponent), nameof(CreativeModeColliderComponent.IsManualEditMode), enabled);
+      CreativeModeColliderComponent.IsManualEditMode = enabled;
     }
     return false;
   }
@@ -667,7 +667,7 @@ public class VehicleHammerInputListenerTests
     Assert.That(listener.enabled, Is.True);
 
     // Unequip resets edit mode visibility
-    SetStaticProperty(typeof(CreativeModeColliderComponent), nameof(CreativeModeColliderComponent.IsEditMode), true);
+    CreativeModeColliderComponent.IsEditMode = true;
     VehicleHammerInputListener.OnHammerUnequipped(localPlayer);
     Assert.That(CreativeModeColliderComponent.IsEditMode, Is.False);
   }
