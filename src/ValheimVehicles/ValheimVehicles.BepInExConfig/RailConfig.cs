@@ -35,8 +35,6 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
 
   // Motion & Passing
   public static ConfigEntry<float> DefaultRailSpeed = null!;
-  public static ConfigEntry<bool> EnableStraightLineFixedStepDebug = null!;
-  public static ConfigEntry<float> StraightLineFixedStepDistance = null!;
   public static ConfigEntry<float> StationDwellSeconds = null!;
   public static ConfigEntry<float> PassingVerticalClearance = null!;
   public static ConfigEntry<float> PassingEncounterDistance = null!;
@@ -246,25 +244,6 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
         true,
         false,
         new AcceptableValueRange<float>(1f, 60f)));
-
-    EnableStraightLineFixedStepDebug = config.BindUnique(
-      SectionKey,
-      "EnableStraightLineFixedStepDebug",
-      true,
-      ConfigHelpers.CreateConfigDescription(
-        "Temporary rail jitter diagnostic: move between station positions on a straight line using one fixed distance per FixedUpdate, ignoring pylons, terrain incline, and rotation while Moving.",
-        true,
-        false));
-
-    StraightLineFixedStepDistance = config.BindUnique(
-      SectionKey,
-      "StraightLineFixedStepDistance",
-      0.24f,
-      ConfigHelpers.CreateConfigDescription(
-        "Meters applied during each FixedUpdate while the straight-line rail diagnostic is enabled. At Unity's 50 Hz physics rate, 0.24 equals 12 m/s.",
-        true,
-        false,
-        new AcceptableValueRange<float>(0.001f, 10f)));
 
     StationDwellSeconds = config.BindUnique(
       SectionKey,

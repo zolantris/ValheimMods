@@ -49,11 +49,4 @@ public class RailConfigTests
     var dockOffset = RailConfig.GetDefaultStationDockOffset();
     Assert.That(dockOffset.x, Is.EqualTo(5.5f).Within(0.001f));
   }
-
-  [Test]
-  public void OnBindConfig_StraightLineDebugUsesFixedPhysicsStep()
-  {
-    Assert.That(RailConfig.EnableStraightLineFixedStepDebug.Value, Is.True);
-    Assert.That(RailConfig.StraightLineFixedStepDistance.Value, Is.EqualTo(0.24f));
-  }
 }

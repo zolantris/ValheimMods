@@ -410,28 +410,16 @@ public class RailCarMovementDriver : MonoBehaviour
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
-  private void Update()
-  {
-    UpdateRailPose(Time.deltaTime);
-  }
-
-  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
   private void FixedUpdate()
   {
+    if (ZNet.instance == null) return;
+
     RailCarMovementDriverCore.ConfigureRailKinematicRigidbody(_body);
     var piecesController = ResolvePiecesController();
     if (piecesController != null)
     {
       RailCarMovementDriverCore.ConfigureRailKinematicRigidbody(piecesController.m_localRigidbody);
     }
-
-    TryApplyStraightLineFixedStep();
-  }
-
-  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
-  private void UpdateRailPose(float deltaTime)
-  {
-    if (ZNet.instance == null) return;
 
     var controller = RailNetworkController.Instance;
     if (controller == null || string.IsNullOrEmpty(_carId) ||
@@ -447,15 +435,9 @@ public class RailCarMovementDriver : MonoBehaviour
           var zdoRot = zdo.GetRotation();
           var fallbackSpeed = RailConfig.DockingApproachSpeed?.Value ?? 6f;
           var fallbackYaw = RailConfig.YawTurnSpeed?.Value ?? 90f;
-          ApplyKinematicPose(zdoPos, zdoRot, fallbackSpeed, fallbackYaw, deltaTime, allowSnapResync: false, useCanonicalRailRotation: false);
+          ApplyKinematicPose(zdoPos, zdoRot, fallbackSpeed, fallbackYaw, allowSnapResync: false, useCanonicalRailRotation: false);
         }
       }
-      return;
-    }
-
-    if ((RailConfig.EnableStraightLineFixedStepDebug?.Value ?? false) &&
-        car.Status == RailCarStatus.Moving)
-    {
       return;
     }
 
@@ -476,7 +458,7 @@ public class RailCarMovementDriver : MonoBehaviour
           controller.Simulation.Graph,
           controller.Simulation.Cars.Values,
           currentTicks,
-          deltaTime,
+          Time.fixedDeltaTime,
           passingSnapshots,
           encounterDist,
           clearance,
@@ -491,20 +473,19 @@ public class RailCarMovementDriver : MonoBehaviour
         if (zdo != null)
         {
           var fallbackSpeed = RailConfig.DockingApproachSpeed?.Value ?? 6f;
-          ApplyKinematicPose(zdo.GetPosition(), zdo.GetRotation(), fallbackSpeed, yawSpeed, deltaTime, allowSnapResync: false, useCanonicalRailRotation: false);
+          ApplyKinematicPose(zdo.GetPosition(), zdo.GetRotation(), fallbackSpeed, yawSpeed, allowSnapResync: false, useCanonicalRailRotation: false);
         }
       }
       return;
     }
 
     var targetPos = output.Position;
-    var targetRot = output.Rotation;
     _debugProgressDistance = output.ProgressDistance;
     if (car.Status == RailCarStatus.Moving ||
         car.Status == RailCarStatus.EnteringDock ||
         car.Status == RailCarStatus.ExitingDock)
     {
-      UpdateOnboardPlayerObstaclePassThrough(car, targetPos, targetRot);
+      UpdateOnboardPlayerObstaclePassThrough(car, targetPos, output.Rotation);
     }
     else
     {
@@ -521,54 +502,7 @@ public class RailCarMovementDriver : MonoBehaviour
       : Mathf.Max(car.Speed * 1.5f, approachSpeed);
     var effectiveYawSpeed = isStationAligning ? dockingYawSpeed : yawSpeed;
 
-    ApplyKinematicPose(targetPos, targetRot, maxKinematicSpeed, effectiveYawSpeed, deltaTime, allowSnapResync: true, useCanonicalRailRotation: true);
-  }
-
-  [ExcludeFromCodeCoverage(Justification = "Temporary Unity Rigidbody rail jitter diagnostic; straight-line fixed-step math is covered by RailCarMovementDriverCore tests.")]
-  private bool TryApplyStraightLineFixedStep()
-  {
-    if (!(RailConfig.EnableStraightLineFixedStepDebug?.Value ?? false) ||
-        ZNet.instance == null ||
-        RailNetworkController.Instance == null ||
-        string.IsNullOrEmpty(_carId) ||
-        !RailNetworkController.Instance.Simulation.TryGetCar(_carId, out var car) ||
-        car == null)
-    {
-      return false;
-    }
-
-    if (car.Status != RailCarStatus.Moving ||
-        string.IsNullOrEmpty(car.ActiveLineId) ||
-        !RailNetworkController.Instance.Simulation.Graph.TryGetLine(car.ActiveLineId, out var line) ||
-        line == null ||
-        !RailNetworkController.Instance.Simulation.Graph.TryGetStation(line.StationAId, out var stationA) ||
-        stationA == null ||
-        !RailNetworkController.Instance.Simulation.Graph.TryGetStation(line.StationBId, out var stationB) ||
-        stationB == null)
-    {
-      return false;
-    }
-
-    var end = car.Direction == RailTravelDirection.Forward ? stationB.Position : stationA.Position;
-    var currentPos = _body != null ? _body.position : transform.position;
-    var currentRot = _body != null ? _body.rotation : transform.rotation;
-    var nextPos = RailCarMovementDriverCore.ComputeStraightLineFixedStep(
-      currentPos,
-      end,
-      RailConfig.StraightLineFixedStepDistance?.Value ?? 0.24f,
-      out _);
-
-    if (_body != null)
-    {
-      _body.position = nextPos;
-      _body.rotation = currentRot;
-    }
-    else
-    {
-      transform.SetPositionAndRotation(nextPos, currentRot);
-    }
-
-    return true;
+    ApplyKinematicPose(targetPos, output.Rotation, maxKinematicSpeed, effectiveYawSpeed, allowSnapResync: true, useCanonicalRailRotation: true);
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour and Valheim ZNetView/Rigidbody/Physics integration adapter; movement, ETA snap, and passenger carry logic are covered by RailCarMovementDriverCore tests.")]
@@ -577,7 +511,6 @@ public class RailCarMovementDriver : MonoBehaviour
     Quaternion targetRot,
     float maxKinematicSpeed,
     float yawSpeed,
-    float deltaTime,
     bool allowSnapResync = false,
     bool useCanonicalRailRotation = false)
   {
@@ -599,7 +532,7 @@ public class RailCarMovementDriver : MonoBehaviour
           oldPos,
           targetPos,
           maxKinematicSpeed,
-          deltaTime))
+          Time.fixedDeltaTime))
     {
       var localPlayer = Player.m_localPlayer;
       var shouldCarryPlayer = ShouldCarryPlayerDuringSnap(localPlayer, oldPos, oldRot);
@@ -653,11 +586,12 @@ public class RailCarMovementDriver : MonoBehaviour
         targetRot,
         maxKinematicSpeed,
         useCanonicalRailRotation ? 0f : yawSpeed,
-        deltaTime,
+        Time.fixedDeltaTime,
         out var safePos,
         out var safeRot);
 
-      _body.Move(safePos, safeRot);
+      _body.MovePosition(safePos);
+      _body.MoveRotation(safeRot);
       var bodyPiecesController = ResolvePiecesController();
       if (bodyPiecesController != null &&
           bodyPiecesController.m_localRigidbody != _body)
@@ -675,7 +609,7 @@ public class RailCarMovementDriver : MonoBehaviour
         targetRot,
         maxKinematicSpeed,
         useCanonicalRailRotation ? 0f : yawSpeed,
-        deltaTime,
+        Time.fixedDeltaTime,
         out var safePos,
         out var safeRot);
 
