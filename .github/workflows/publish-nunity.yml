@@ -125,7 +125,17 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          dotnet nuget push "./release-assets/*.nupkg" `
-            --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" `
-            --source https://api.nuget.org/v3/index.json `
-            --skip-duplicate
+          $pkgs = @(Get-ChildItem -Path "./release-assets" -Filter "*.nupkg" -File)
+          if ($pkgs.Count -eq 0) {
+            throw "No .nupkg assets found in ./release-assets."
+          }
+          foreach ($pkg in $pkgs) {
+            Write-Host "Pushing $($pkg.Name)..."
+            dotnet nuget push $pkg.FullName `
+              --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" `
+              --source https://api.nuget.org/v3/index.json `
+              --skip-duplicate
+            if ($LASTEXITCODE -ne 0) {
+              throw "dotnet nuget push failed for $($pkg.Name) with exit code $LASTEXITCODE."
+            }
+          }
