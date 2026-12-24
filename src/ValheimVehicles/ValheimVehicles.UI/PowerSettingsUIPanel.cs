@@ -12,6 +12,7 @@ using ValheimVehicles.Integrations;
 using ValheimVehicles.Integrations.PowerSystem;
 using ValheimVehicles.RPC;
 using ValheimVehicles.Shared.Constants;
+using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.PowerSystem.Compute;
 using ValheimVehicles.SharedScripts.PowerSystem.Enums;
 
@@ -41,7 +42,7 @@ namespace ValheimVehicles.UI
     private InputField? _channelInput;
 
     private ZDO? _activeZdo;
-    private string _activePieceLabel = "Power Piece";
+    private string _activePieceLabel = ResolveText(ModTranslations.PowerUI_DefaultPieceLabel, "Power Piece");
     private ActiveTab _activeTab = ActiveTab.Settings;
     private PowerSharingMode _draftSharingMode = PowerSharingMode.VehicleInternalOnly;
     private string _draftChannel = string.Empty;
@@ -115,7 +116,9 @@ namespace ValheimVehicles.UI
       if (zdo == null || !zdo.IsValid()) return;
 
       _activeZdo = zdo;
-      _activePieceLabel = string.IsNullOrWhiteSpace(pieceLabel) ? "Power Piece" : pieceLabel;
+      _activePieceLabel = string.IsNullOrWhiteSpace(pieceLabel)
+        ? ResolveText(ModTranslations.PowerUI_DefaultPieceLabel, "Power Piece")
+        : pieceLabel;
       // Always reset to default tab on open per UI panel standards.
       _activeTab = ActiveTab.Settings;
       _debugRefreshTimer = 0f;
@@ -126,7 +129,9 @@ namespace ValheimVehicles.UI
       EnsurePanelCreated();
       if (_titleText != null)
       {
-        _titleText.text = $"Power Settings — {_activePieceLabel}";
+        _titleText.text = string.Format(
+          ResolveText(ModTranslations.PowerUI_TitleFormat, "Power Settings — {0}"),
+          _activePieceLabel);
       }
 
       SetStatus(string.Empty, Color.white);
@@ -192,19 +197,19 @@ namespace ValheimVehicles.UI
 
       // Header row
       var headerRow = CreateHorizontalRow(_panelRoot.transform, 42f);
-      _titleText = CreateLabel(headerRow.transform, "Power Settings", 22, FontStyle.Bold, Color.white);
-      var closeBtn = GUIManager.Instance.CreateButton("Close", headerRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 100f, 38f);
+      _titleText = CreateLabel(headerRow.transform, ResolveText(ModTranslations.PowerUI_Title, "Power Settings"), 22, FontStyle.Bold, Color.white);
+      var closeBtn = GUIManager.Instance.CreateButton(ResolveText(ModTranslations.PowerUI_Close, "Close"), headerRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 100f, 38f);
       closeBtn.GetComponent<Button>().onClick.AddListener(Close);
 
       // Tab bar
       var tabRow = CreateHorizontalRow(_panelRoot.transform, 42f);
-      var settingsTabBtn = GUIManager.Instance.CreateButton("Settings", tabRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 180f, 38f);
+      var settingsTabBtn = GUIManager.Instance.CreateButton(ResolveText(ModTranslations.PowerUI_TabSettings, "Settings"), tabRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 180f, 38f);
       settingsTabBtn.GetComponent<Button>().onClick.AddListener(() =>
       {
         _activeTab = ActiveTab.Settings;
         _needsRebuild = true;
       });
-      var debuggerTabBtn = GUIManager.Instance.CreateButton("Debugger", tabRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 180f, 38f);
+      var debuggerTabBtn = GUIManager.Instance.CreateButton(ResolveText(ModTranslations.PowerUI_TabDebugger, "Debugger"), tabRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 180f, 38f);
       debuggerTabBtn.GetComponent<Button>().onClick.AddListener(() =>
       {
         _activeTab = ActiveTab.Debugger;
@@ -275,7 +280,7 @@ namespace ValheimVehicles.UI
 
       if (_activeZdo == null || !_activeZdo.IsValid())
       {
-        CreateLabel(_contentRoot, "Power piece is no longer valid.", 18, FontStyle.Normal, new Color(1f, 0.45f, 0.45f));
+        CreateLabel(_contentRoot, ResolveText(ModTranslations.PowerUI_PieceNoLongerValid, "Power piece is no longer valid."), 18, FontStyle.Normal, new Color(1f, 0.45f, 0.45f));
         return;
       }
 
@@ -294,16 +299,18 @@ namespace ValheimVehicles.UI
       if (_contentRoot == null || _activeZdo == null) return;
 
       var vehicleId = PowerSystemClusterManager.GetVehicleId(_activeZdo);
-      var scopeText = vehicleId != 0 ? $"Mounted on Vehicle #{vehicleId}" : "Base / World Piece";
-      CreateLabel(_contentRoot, $"Scope: {scopeText}", 18, FontStyle.Bold, new Color(0.85f, 0.92f, 1f));
+      var scopeText = vehicleId != 0
+        ? string.Format(ResolveText(ModTranslations.PowerUI_ScopeVehicle, "Mounted on Vehicle #{0}"), vehicleId)
+        : ResolveText(ModTranslations.PowerUI_ScopeBase, "Base / World Piece");
+      CreateLabel(_contentRoot, string.Format(ResolveText(ModTranslations.PowerUI_ScopeFormat, "Scope: {0}"), scopeText), 18, FontStyle.Bold, new Color(0.85f, 0.92f, 1f));
 
       // Sharing Mode section
-      CreateLabel(_contentRoot, "Power Sharing Mode:", 18, FontStyle.Bold, Color.white);
+      CreateLabel(_contentRoot, ResolveText(ModTranslations.PowerUI_SharingModeLabel, "Power Sharing Mode:"), 18, FontStyle.Bold, Color.white);
       var modeRow = CreateHorizontalRow(_contentRoot, 44f);
 
       var internalLabel = _draftSharingMode == PowerSharingMode.VehicleInternalOnly
-        ? "[X] Vehicle Internal Only (Default)"
-        : "[ ] Vehicle Internal Only (Default)";
+        ? ResolveText(ModTranslations.PowerUI_ModeInternalSelected, "[X] Vehicle Internal Only (Default)")
+        : ResolveText(ModTranslations.PowerUI_ModeInternalUnselected, "[ ] Vehicle Internal Only (Default)");
       var internalBtn = GUIManager.Instance.CreateButton(internalLabel, modeRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 310f, 40f);
       internalBtn.GetComponent<Button>().onClick.AddListener(() =>
       {
@@ -312,8 +319,8 @@ namespace ValheimVehicles.UI
       });
 
       var sharedLabel = _draftSharingMode == PowerSharingMode.Shared
-        ? "[X] Shared (Same Channel)"
-        : "[ ] Shared (Same Channel)";
+        ? ResolveText(ModTranslations.PowerUI_ModeSharedSelected, "[X] Shared (Same Channel)")
+        : ResolveText(ModTranslations.PowerUI_ModeSharedUnselected, "[ ] Shared (Same Channel)");
       var sharedBtn = GUIManager.Instance.CreateButton(sharedLabel, modeRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 260f, 40f);
       sharedBtn.GetComponent<Button>().onClick.AddListener(() =>
       {
@@ -322,14 +329,14 @@ namespace ValheimVehicles.UI
       });
 
       var hint = _draftSharingMode == PowerSharingMode.VehicleInternalOnly
-        ? "Does not export stored/generated power outside this vehicle. Same-channel bases can still recharge this vehicle."
-        : "Shares power bidirectionally with bases and other opted-in vehicles on the same channel.";
+        ? ResolveText(ModTranslations.PowerUI_ModeInternalHint, "Does not export stored/generated power outside this vehicle. Same-channel bases can still recharge this vehicle.")
+        : ResolveText(ModTranslations.PowerUI_ModeSharedHint, "Shares power bidirectionally with bases and other opted-in vehicles on the same channel.");
       CreateLabel(_contentRoot, hint, 16, FontStyle.Italic, new Color(0.78f, 0.78f, 0.82f));
 
       // Channel section
-      CreateLabel(_contentRoot, "Power Channel (leave empty for default):", 18, FontStyle.Bold, Color.white);
+      CreateLabel(_contentRoot, ResolveText(ModTranslations.PowerUI_ChannelLabel, "Power Channel (leave empty for default):"), 18, FontStyle.Bold, Color.white);
       var channelRow = CreateHorizontalRow(_contentRoot, 44f);
-      var inputGo = GUIManager.Instance.CreateInputField(channelRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, InputField.ContentType.Standard, "default", 18, 360f, 40f);
+      var inputGo = GUIManager.Instance.CreateInputField(channelRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, InputField.ContentType.Standard, ResolveText(ModTranslations.PowerUI_ChannelPlaceholder, "default"), 18, 360f, 40f);
       _channelInput = inputGo.GetComponent<InputField>();
       if (_channelInput != null)
       {
@@ -337,7 +344,7 @@ namespace ValheimVehicles.UI
         _channelInput.onValueChanged.AddListener(val => _draftChannel = val ?? string.Empty);
       }
 
-      var clearBtn = GUIManager.Instance.CreateButton("Reset Default", channelRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 150f, 40f);
+      var clearBtn = GUIManager.Instance.CreateButton(ResolveText(ModTranslations.PowerUI_ResetDefault, "Reset Default"), channelRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 150f, 40f);
       clearBtn.GetComponent<Button>().onClick.AddListener(() =>
       {
         _draftChannel = string.Empty;
@@ -346,7 +353,7 @@ namespace ValheimVehicles.UI
 
       // Save row
       var actionRow = CreateHorizontalRow(_contentRoot, 46f);
-      var saveBtn = GUIManager.Instance.CreateButton("Save Settings", actionRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 200f, 42f);
+      var saveBtn = GUIManager.Instance.CreateButton(ResolveText(ModTranslations.PowerUI_SaveSettings, "Save Settings"), actionRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 200f, 42f);
       saveBtn.GetComponent<Button>().onClick.AddListener(OnSaveClicked);
     }
 
@@ -375,7 +382,7 @@ namespace ValheimVehicles.UI
     {
       if (_contentRoot == null) return;
 
-      CreateLabel(_contentRoot, "Demand History (Last 5 min):", 18, FontStyle.Bold, new Color(0.75f, 0.95f, 1f));
+      CreateLabel(_contentRoot, ResolveText(ModTranslations.PowerUI_DemandHistoryHeader, "Demand History (Last 5 min):"), 18, FontStyle.Bold, new Color(0.75f, 0.95f, 1f));
 
       var now = Time.time;
       PowerNetworkDemandHistoryStore.GetRecentEntries(networkId, now, _historyScratch);
@@ -383,18 +390,18 @@ namespace ValheimVehicles.UI
       // Table header row
       CreateHistoryTableRow(
         _contentRoot,
-        "Time",
-        "Event",
-        "Demand",
-        "Supply",
-        "Status",
+        ResolveText(ModTranslations.PowerUI_ColTime, "Time"),
+        ResolveText(ModTranslations.PowerUI_ColEvent, "Event"),
+        ResolveText(ModTranslations.PowerUI_ColDemand, "Demand"),
+        ResolveText(ModTranslations.PowerUI_ColSupply, "Supply"),
+        ResolveText(ModTranslations.PowerUI_ColStatus, "Status"),
         isHeader: true,
         rowIndex: 0,
         statusColor: new Color(0.85f, 0.92f, 1f));
 
       if (_historyScratch.Count == 0)
       {
-        CreateLabel(_contentRoot, "No demand events recorded in the last 5 minutes.", 15, FontStyle.Italic, new Color(0.72f, 0.72f, 0.78f));
+        CreateLabel(_contentRoot, ResolveText(ModTranslations.PowerUI_NoDemandEvents, "No demand events recorded in the last 5 minutes."), 15, FontStyle.Italic, new Color(0.72f, 0.72f, 0.78f));
         return;
       }
 
@@ -486,14 +493,14 @@ namespace ValheimVehicles.UI
     {
       if (_activeZdo == null || !_activeZdo.IsValid())
       {
-        SetStatus("Error: Power piece is no longer valid.", new Color(1f, 0.4f, 0.4f));
+        SetStatus(ResolveText(ModTranslations.PowerUI_ErrorPieceInvalid, "Error: Power piece is no longer valid."), new Color(1f, 0.4f, 0.4f));
         return;
       }
 
       var normalizedChannel = PowerSystemComputeData.NormalizeChannel(_draftChannel);
       if (normalizedChannel.Length > 48)
       {
-        SetStatus("Error: Channel name must be 48 characters or fewer.", new Color(1f, 0.4f, 0.4f));
+        SetStatus(ResolveText(ModTranslations.PowerUI_ErrorChannelTooLong, "Error: Channel name must be 48 characters or fewer."), new Color(1f, 0.4f, 0.4f));
         return;
       }
 
@@ -504,15 +511,18 @@ namespace ValheimVehicles.UI
 #if DEBUG
         SetStatus($"Saved (mode={_draftSharingMode}, channel={(string.IsNullOrEmpty(normalizedChannel) ? "default" : normalizedChannel)})", new Color(0.45f, 0.95f, 0.55f));
 #else
-        SetStatus("Saved", new Color(0.45f, 0.95f, 0.55f));
+        SetStatus(ResolveText(ModTranslations.PowerUI_StatusSaved, "Saved"), new Color(0.45f, 0.95f, 0.55f));
 #endif
         _needsRebuild = true;
       }
       catch (Exception ex)
       {
-        SetStatus($"Error: {ex.Message}", new Color(1f, 0.4f, 0.4f));
+        SetStatus(string.Format(ResolveText(ModTranslations.PowerUI_ErrorFormat, "Error: {0}"), ex.Message), new Color(1f, 0.4f, 0.4f));
       }
     }
+
+    private static string ResolveText(string? localized, string fallback) =>
+      string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
 
     private void SetStatus(string message, Color color)
     {

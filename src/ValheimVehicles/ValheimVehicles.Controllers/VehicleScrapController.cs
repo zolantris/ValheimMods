@@ -397,7 +397,7 @@ public static class VehicleScrapController
     if (runner != null)
     {
       runner.StartCoroutine(ScrapVehicleZdoCoroutine(
-        stationId, vehiclePersistentId, vehicleZdo, pieceZdos, onboardItems, refundResources, targetContainerZdos));
+        stationId, stationPos, vehiclePersistentId, vehicleZdo, pieceZdos, onboardItems, refundResources, targetContainerZdos));
     }
     else
     {
@@ -406,8 +406,38 @@ public static class VehicleScrapController
     }
   }
 
+  private static void ClaimAndSanitizeScrapZdos(ZDO vehicleZdo, List<ZDO> pieceZdos)
+  {
+    var serverSessionId = ZDOMan.GetSessionID();
+    if (vehicleZdo != null && vehicleZdo.IsValid())
+    {
+      vehicleZdo.SetOwner(serverSessionId);
+    }
+
+    for (var i = 0; i < pieceZdos.Count; i++)
+    {
+      var pzdo = pieceZdos[i];
+      if (pzdo == null || !pzdo.IsValid())
+      {
+        continue;
+      }
+
+      // Claim ownership immediately on the server so clients stop running
+      // WearNTear.UpdateSupport / DropResources while pieces are dismantled.
+      pzdo.SetOwner(serverSessionId);
+
+      // Clear onboard container inventory ZDO data immediately so no client
+      // can drop or loot items that are being refunded into station containers.
+      if (!string.IsNullOrEmpty(pzdo.GetString(ZDOVars.s_items)))
+      {
+        pzdo.Set(ZDOVars.s_items, string.Empty);
+      }
+    }
+  }
+
   private static IEnumerator ScrapVehicleZdoCoroutine(
     string stationId,
+    Vector3 stationPos,
     int vehiclePersistentId,
     ZDO vehicleZdo,
     List<ZDO> pieceZdos,
@@ -415,6 +445,7 @@ public static class VehicleScrapController
     Dictionary<string, int> refundResources,
     List<(ZDO Zdo, int Width, int Height)> targetContainers)
   {
+    ClaimAndSanitizeScrapZdos(vehicleZdo, pieceZdos);
     DepositItemsIntoContainerZdos(onboardItems, targetContainers);
     DepositRefundResourcesIntoContainerZdos(refundResources, targetContainers);
 
@@ -423,11 +454,26 @@ public static class VehicleScrapController
       ? Mathf.Max(1f, FabricationConfig.ScrapPiecesPerSecond.Value)
       : 16f;
     var delayPerPiece = instant ? 0f : 1f / piecesPerSec;
+    var stationOrigin = stationPos + Vector3.up * 2.5f;
+    var vehicleFallbackPos = vehicleZdo.GetPosition();
+    var beamDuration = VehicleFabricationZdoCore.ComputeScrapBeamDuration(delayPerPiece);
 
     var scrapped = 0;
     for (var i = 0; i < pieceZdos.Count; i++)
     {
-      DestroyZdoSafe(pieceZdos[i]);
+      var pieceZdo = pieceZdos[i];
+      if (!instant && pieceZdo != null)
+      {
+        var piecePos = pieceZdo.GetPosition();
+        if (piecePos == Vector3.zero)
+        {
+          piecePos = vehicleFallbackPos;
+        }
+
+        FabricationRPC.BroadcastPieceLightningVfx(stationOrigin, piecePos, stationOrigin, beamDuration);
+      }
+
+      DestroyZdoSafe(pieceZdo);
       scrapped++;
       VehicleFabricationController.StateMachine.UpdateScrapProgress(stationId, scrapped);
       if (scrapped % 5 == 0 || scrapped == pieceZdos.Count)
@@ -455,6 +501,7 @@ public static class VehicleScrapController
     Dictionary<string, int> refundResources,
     List<(ZDO Zdo, int Width, int Height)> targetContainers)
   {
+    ClaimAndSanitizeScrapZdos(vehicleZdo, pieceZdos);
     DepositItemsIntoContainerZdos(onboardItems, targetContainers);
     DepositRefundResourcesIntoContainerZdos(refundResources, targetContainers);
     for (var i = 0; i < pieceZdos.Count; i++)
@@ -950,6 +997,81 @@ public static class VehicleScrapController
     if (beam != null)
     {
       UnityEngine.Object.Destroy(beam.gameObject);
+    }
+  }
+
+  public static IEnumerator PlayClientPieceFlyInCoroutine(
+    ZDOID pieceZdoId,
+    Vector3 startPos,
+    Vector3 targetPos,
+    float duration)
+  {
+    if (pieceZdoId == ZDOID.None || ZNetScene.instance == null)
+    {
+      yield break;
+    }
+
+    GameObject? pieceGo = null;
+    var waitElapsed = 0f;
+    const float maxWaitSeconds = 1.5f;
+    while (pieceGo == null && waitElapsed < maxWaitSeconds)
+    {
+      pieceGo = ZNetScene.instance.FindInstance(pieceZdoId);
+      if (pieceGo != null)
+      {
+        break;
+      }
+
+      waitElapsed += Time.deltaTime;
+      yield return null;
+    }
+
+    if (pieceGo == null)
+    {
+      yield break;
+    }
+
+    var targetScale = pieceGo.transform.localScale;
+    var finalWorldPos = pieceGo.transform.position;
+    var cols = pieceGo.GetComponentsInChildren<Collider>(true);
+    var reenableCols = new List<Collider>(cols.Length);
+    for (var i = 0; i < cols.Length; i++)
+    {
+      if (cols[i] != null && cols[i].enabled)
+      {
+        cols[i].enabled = false;
+        reenableCols.Add(cols[i]);
+      }
+    }
+
+    var elapsed = 0f;
+    var safeDuration = Mathf.Max(0.05f, duration);
+    while (elapsed < safeDuration)
+    {
+      if (pieceGo == null)
+      {
+        yield break;
+      }
+
+      elapsed += Time.deltaTime;
+      var t = Mathf.Clamp01(elapsed / safeDuration);
+      var eased = 1f - (1f - t) * (1f - t);
+      pieceGo.transform.position = Vector3.Lerp(startPos, finalWorldPos, eased);
+      pieceGo.transform.localScale = Vector3.Lerp(targetScale * 0.05f, targetScale, eased);
+      yield return null;
+    }
+
+    if (pieceGo != null)
+    {
+      pieceGo.transform.position = finalWorldPos;
+      pieceGo.transform.localScale = targetScale;
+      for (var i = 0; i < reenableCols.Count; i++)
+      {
+        if (reenableCols[i] != null)
+        {
+          reenableCols[i].enabled = true;
+        }
+      }
     }
   }
 

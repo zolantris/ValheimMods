@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using NUnity;
 using UnityEngine;
 using ValheimVehicles.SharedScripts.RailSystem;
+using ValheimVehicles.UI;
 
 namespace ValheimVehicles.Tests;
 
@@ -329,5 +331,21 @@ public class RailMapPinCoreTests
     Assert.That(pins, Has.Count.EqualTo(2));
     Assert.That(pins.Find(p => p.EntityId == "st-1").Label, Is.EqualTo("[Here] station-1"));
     Assert.That(pins.Find(p => p.EntityId == "st-2").Label, Is.EqualTo("Station 2a"));
+  }
+
+  [Test]
+  public void RailInteractiveMapOverlay_DefaultsClosedAndReturnsFalseWhenMinimapUnavailable()
+  {
+    using var harness = new UnityTestHarness();
+    var go = new GameObject("RailMapOverlayHost");
+    var overlay = go.AddComponent<RailInteractiveMapOverlay>();
+
+    Assert.That(overlay.IsOpen, Is.False);
+    overlay.SetHostPanel(go.transform, null);
+    var opened = overlay.Open(RailInteractiveMapMode.ViewOnly, "st-1", Vector3.zero);
+    Assert.That(opened, Is.False);
+    Assert.That(overlay.IsOpen, Is.False);
+    overlay.Close(false);
+    Assert.That(overlay.IsOpen, Is.False);
   }
 }

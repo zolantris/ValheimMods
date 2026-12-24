@@ -198,7 +198,8 @@ public static class FabricationRPC
     Vector3 stationOrigin,
     Vector3 startPos,
     Vector3 targetPos,
-    float duration)
+    float duration,
+    ZDOID pieceZdoId = default)
   {
     if (_playPieceVfxRpc == null)
     {
@@ -210,6 +211,7 @@ public static class FabricationRPC
     pkg.Write(startPos);
     pkg.Write(targetPos);
     pkg.Write(duration);
+    pkg.Write(pieceZdoId);
     _playPieceVfxRpc.Send(ZRoutedRpc.Everybody, pkg);
   }
 
@@ -345,11 +347,16 @@ public static class FabricationRPC
     var startPos = pkg.ReadVector3();
     var targetPos = pkg.ReadVector3();
     var duration = Mathf.Clamp(pkg.ReadSingle(), 0.05f, 1.5f);
+    var pieceZdoId = pkg.GetPos() < pkg.Size() ? pkg.ReadZDOID() : ZDOID.None;
 
     var runner = Integrations.RailSystem.RailNetworkController.Instance;
     if (runner != null)
     {
       runner.StartCoroutine(VehicleScrapController.PlayClientLightningBeamCoroutine(stationOrigin, startPos, targetPos, duration));
+      if (pieceZdoId != ZDOID.None)
+      {
+        runner.StartCoroutine(VehicleScrapController.PlayClientPieceFlyInCoroutine(pieceZdoId, startPos, targetPos, duration));
+      }
     }
 
     yield break;

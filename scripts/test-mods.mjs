@@ -1154,6 +1154,10 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
       `No *.Tests.csproj projects found under '${testsRoot}' (filter: '${projectFilter}').`,
     );
   }
+  // Ensure deterministic project execution order across local and CI environments
+  testProjects.sort((a, b) =>
+    path.basename(a).toLowerCase().localeCompare(path.basename(b).toLowerCase()),
+  );
 
   // Clean previous results directory (only when caller passed an explicit dir)
   if (!isDefaultResultsDir && fs.existsSync(resultsDir)) {

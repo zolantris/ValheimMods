@@ -6,6 +6,7 @@ using UnityEngine.UI;
 using ValheimVehicles.Components;
 using ValheimVehicles.ConsoleCommands;
 using ValheimVehicles.Services;
+using ValheimVehicles.SharedScripts;
 
 namespace ValheimVehicles.UI;
 
@@ -101,12 +102,12 @@ public sealed class WaterZoneEditorPanel
     }
 
     // Header
-    CreateLabel(panel.transform, "Water Mask Configurator", 22, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, 34f);
+    CreateLabel(panel.transform, ResolveText(ModTranslations.WaterZoneUI_Title, "Water Mask Configurator"), 22, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, 34f);
 
     // Mask list section
     CreateLabel(
       panel.transform,
-      "Active Water Masks (click to edit):",
+      ResolveText(ModTranslations.WaterZoneUI_ActiveMasksHeader, "Active Water Masks (click to edit):"),
       15,
       FontStyle.Bold,
       new Color(0.78f, 0.86f, 0.94f, 1f),
@@ -175,7 +176,7 @@ public sealed class WaterZoneEditorPanel
 
     _selectedMaskHeaderText = CreateLabel(
       selectedHeaderRow.transform,
-      "Editing: Mask #1",
+      ResolveText(ModTranslations.WaterZoneUI_EditingPlaceholder, "Editing: Mask #1"),
       18,
       FontStyle.Bold,
       Color.white,
@@ -217,7 +218,7 @@ public sealed class WaterZoneEditorPanel
     // Delete button
     CreateActionButton(
       settingsObj.transform,
-      "Delete Selected Water Mask",
+      ResolveText(ModTranslations.WaterZoneUI_DeleteMask, "Delete Selected Water Mask"),
       42f,
       DeleteButtonColor,
       OnDeleteClicked);
@@ -235,8 +236,8 @@ public sealed class WaterZoneEditorPanel
     footerLe.minHeight = 42f;
     footerLe.preferredHeight = 42f;
 
-    CreateActionButton(footerRow.transform, "Close", 42f, NeutralButtonColor, () => ClosePanel(hideMasks: false));
-    CreateActionButton(footerRow.transform, "Close & Hide Masks", 42f, NeutralButtonColor, () => ClosePanel(hideMasks: true));
+    CreateActionButton(footerRow.transform, ResolveText(ModTranslations.WaterZoneUI_Close, "Close"), 42f, NeutralButtonColor, () => ClosePanel(hideMasks: false));
+    CreateActionButton(footerRow.transform, ResolveText(ModTranslations.WaterZoneUI_CloseAndHideMasks, "Close & Hide Masks"), 42f, NeutralButtonColor, () => ClosePanel(hideMasks: true));
 
     // Bottom status / toast bar
     _statusToastText = CreateLabel(
@@ -291,7 +292,7 @@ public sealed class WaterZoneEditorPanel
       {
         CreateLabel(
           _maskListContainer,
-          "No active water masks found nearby.",
+          ResolveText(ModTranslations.WaterZoneUI_NoActiveMasks, "No active water masks found nearby."),
           16,
           FontStyle.Italic,
           new Color(0.75f, 0.78f, 0.82f, 1f),
@@ -327,13 +328,13 @@ public sealed class WaterZoneEditorPanel
   {
     if (_target == null)
     {
-      ShowErrorToast("Water mask no longer exists");
+      ShowErrorToast(ResolveText(ModTranslations.WaterZoneUI_ErrorMaskMissing, "Water mask no longer exists"));
       return;
     }
 
     if (!_target.SetWaterZoneMode(mode, out var error))
     {
-      ShowErrorToast(error ?? "Failed to update water zone mode");
+      ShowErrorToast(error ?? ResolveText(ModTranslations.WaterZoneUI_ErrorUpdateFailed, "Failed to update water zone mode"));
       return;
     }
 
@@ -349,19 +350,19 @@ public sealed class WaterZoneEditorPanel
   {
     if (_target == null)
     {
-      ShowErrorToast("Water mask no longer exists");
+      ShowErrorToast(ResolveText(ModTranslations.WaterZoneUI_ErrorMaskMissing, "Water mask no longer exists"));
       return;
     }
 
     if (!_target.DeleteWaterMask(out var error))
     {
-      ShowErrorToast(error ?? "Failed to delete water mask");
+      ShowErrorToast(error ?? ResolveText(ModTranslations.WaterZoneUI_ErrorDeleteFailed, "Failed to delete water mask"));
       return;
     }
 
     _target = null;
     RebuildMaskList(preferredTarget: null);
-    ShowSavedToast("Saved");
+    ShowSavedToast(ResolveText(ModTranslations.WaterZoneUI_StatusSaved, "Saved"));
   }
 
   private void ClosePanel(bool hideMasks)
@@ -405,7 +406,9 @@ public sealed class WaterZoneEditorPanel
     if (_selectedMaskHeaderText != null)
     {
       var displayName = WaterMaskConfiguratorCore.FormatMaskDisplayName(safeIdx + 1, isCurrent);
-      _selectedMaskHeaderText.text = $"Editing: {displayName}";
+      _selectedMaskHeaderText.text = string.Format(
+        ResolveText(ModTranslations.WaterZoneUI_EditingFormat, "Editing: {0}"),
+        displayName);
     }
 
     var isHideWater = _target.Mode == WaterZoneMode.HideWater;
@@ -417,7 +420,9 @@ public sealed class WaterZoneEditorPanel
   {
     if (label != null)
     {
-      label.text = isActive ? $"{baseLabel}  [Active]" : baseLabel;
+      label.text = isActive
+        ? string.Format(ResolveText(ModTranslations.WaterZoneUI_ActiveBadgeFormat, "{0}  [Active]"), baseLabel)
+        : baseLabel;
     }
 
     if (button != null && button.targetGraphic is Image image)
@@ -568,6 +573,9 @@ public sealed class WaterZoneEditorPanel
     button.onClick.AddListener(() => onClick());
     return (button, text!);
   }
+
+  private static string ResolveText(string? localized, string fallback) =>
+    string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
 
   private sealed class WaterZoneEditorEscapeHandler : MonoBehaviour
   {

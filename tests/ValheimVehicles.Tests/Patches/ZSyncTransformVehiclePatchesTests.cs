@@ -88,6 +88,8 @@ public class ZSyncTransformVehiclePatchesTests
       prefix: new HarmonyMethod(typeof(ZSyncTransformVehiclePatchesTests), nameof(FindInstanceStub)));
     var skip = new HarmonyMethod(typeof(ZSyncTransformVehiclePatchesTests), nameof(SkipMethodPrefix));
     _harmony.Patch(AccessTools.Method(typeof(ZDOMan), "SetDirtySector"), prefix: skip);
+    _harmony.Patch(AccessTools.Method(typeof(Character), "Awake"), prefix: skip);
+    _harmony.Patch(AccessTools.Method(typeof(Humanoid), "Awake"), prefix: skip);
     _harmony.Patch(AccessTools.Method(typeof(Player), "Awake"), prefix: skip);
     _harmony.Patch(AccessTools.Method(typeof(ZNetView), "Awake"), prefix: skip);
     _harmony.Patch(AccessTools.Method(typeof(ZSyncTransform), "Awake"), prefix: skip);

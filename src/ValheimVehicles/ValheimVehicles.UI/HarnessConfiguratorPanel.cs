@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.Components;
 using ValheimVehicles.Services;
+using ValheimVehicles.SharedScripts;
 
 namespace ValheimVehicles.UI;
 
@@ -56,8 +57,14 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     if (_distanceLabel != null)
     {
       _distanceLabel.text = harness.IsOnVehicle
-        ? $"Additional Distance Beyond Vehicle ({HarnessCore.MinVehicleAdditionalDistance:0}-{HarnessCore.MaxHarnessDistanceLimit:0}m):"
-        : $"Max Harness Distance ({HarnessCore.MinHarnessDistance:0}-{HarnessCore.MaxHarnessDistanceLimit:0}m):";
+        ? string.Format(
+          ResolveText(ModTranslations.HarnessUI_VehicleDistanceLabelFormat, "Additional Distance Beyond Vehicle ({0:0}-{1:0}m):"),
+          HarnessCore.MinVehicleAdditionalDistance,
+          HarnessCore.MaxHarnessDistanceLimit)
+        : string.Format(
+          ResolveText(ModTranslations.HarnessUI_MaxDistanceLabelFormat, "Max Harness Distance ({0:0}-{1:0}m):"),
+          HarnessCore.MinHarnessDistance,
+          HarnessCore.MaxHarnessDistanceLimit);
     }
 
     if (_maxDistanceInput != null)
@@ -100,7 +107,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     _panelRoot.name = "ValheimVehicles_HarnessConfiguratorRoot";
 
     var title = GUIManager.Instance.CreateText(
-      "Harness Configurator",
+      ResolveText(ModTranslations.HarnessUI_Title, "Harness Configurator"),
       _panelRoot.transform,
       new Vector2(0.5f, 1f),
       new Vector2(0.5f, 1f),
@@ -116,7 +123,10 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     title.GetComponent<Text>().alignment = TextAnchor.MiddleCenter;
 
     var labelObj = GUIManager.Instance.CreateText(
-      $"Max Harness Distance ({HarnessCore.MinHarnessDistance:0}-{HarnessCore.MaxHarnessDistanceLimit:0}m):",
+      string.Format(
+        ResolveText(ModTranslations.HarnessUI_MaxDistanceLabelFormat, "Max Harness Distance ({0:0}-{1:0}m):"),
+        HarnessCore.MinHarnessDistance,
+        HarnessCore.MaxHarnessDistanceLimit),
       _panelRoot.transform,
       new Vector2(0.5f, 1f),
       new Vector2(0.5f, 1f),
@@ -155,7 +165,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     _bounceModeToggle = toggleObj.GetComponent<Toggle>();
 
     var toggleLabel = GUIManager.Instance.CreateText(
-      "Bounce at max distance (hang-glide mode)",
+      ResolveText(ModTranslations.HarnessUI_BounceToggleLabel, "Bounce at max distance (hang-glide mode)"),
       _panelRoot.transform,
       new Vector2(0.5f, 1f),
       new Vector2(0.5f, 1f),
@@ -171,7 +181,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     toggleLabel.GetComponent<Text>().alignment = TextAnchor.MiddleLeft;
 
     var saveBtn = GUIManager.Instance.CreateButton(
-      "Save",
+      ResolveText(ModTranslations.HarnessUI_Save, "Save"),
       _panelRoot.transform,
       new Vector2(0.5f, 0f),
       new Vector2(0.5f, 0f),
@@ -181,7 +191,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     saveBtn.GetComponent<Button>().onClick.AddListener(OnSaveClicked);
 
     var closeBtn = GUIManager.Instance.CreateButton(
-      "Close",
+      ResolveText(ModTranslations.HarnessUI_Close, "Close"),
       _panelRoot.transform,
       new Vector2(0.5f, 0f),
       new Vector2(0.5f, 0f),
@@ -214,7 +224,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
   {
     if (_activeHarness == null)
     {
-      SetStatus("Error: Harness is no longer available.", new Color(1f, 0.45f, 0.45f));
+      SetStatus(ResolveText(ModTranslations.HarnessUI_ErrorUnavailable, "Error: Harness is no longer available."), new Color(1f, 0.45f, 0.45f));
       return;
     }
 
@@ -238,9 +248,12 @@ public class HarnessConfiguratorPanel : MonoBehaviour
 #if DEBUG
     SetStatus($"Saved (maxDistance={_activeHarness.MaxHarnessDistance:0.##}m, bounce={_activeHarness.BounceAtMaxDistance})", new Color(0.45f, 1f, 0.55f));
 #else
-    SetStatus("Saved", new Color(0.45f, 1f, 0.55f));
+    SetStatus(ResolveText(ModTranslations.HarnessUI_StatusSaved, "Saved"), new Color(0.45f, 1f, 0.55f));
 #endif
   }
+
+  private static string ResolveText(string? localized, string fallback) =>
+    string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
 
   private void SetStatus(string message, Color color)
   {

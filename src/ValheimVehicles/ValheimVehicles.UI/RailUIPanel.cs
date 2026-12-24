@@ -37,6 +37,9 @@ public class RailUIPanel : MonoBehaviour
   {
   }
 
+  private static string ResolveText(string? localized, string fallback) =>
+    string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
+
   private enum PanelMode
   {
     Station,
@@ -44,7 +47,7 @@ public class RailUIPanel : MonoBehaviour
     Pole
   }
 
-  private enum StationTab
+  internal enum StationTab
   {
     Overview = 0,
     Vehicles = 1,
@@ -75,7 +78,14 @@ public class RailUIPanel : MonoBehaviour
   private string _lastRenderedFingerprint = string.Empty;
   private string _lastTabBarKey = string.Empty;
   private PanelMode _mode = PanelMode.Station;
+  private static StationTab _lastSelectedStationTab = StationTab.Overview;
   private StationTab _activeStationTab = StationTab.Overview;
+  internal StationTab ActiveStationTab => _activeStationTab;
+  internal static StationTab LastSelectedStationTab
+  {
+    get => _lastSelectedStationTab;
+    set => _lastSelectedStationTab = value;
+  }
   private CarTab _activeCarTab = CarTab.Travel;
   private PoleTab _activePoleTab = PoleTab.AssignRailId;
   private string _selectedScheduleCarId = string.Empty;
@@ -299,13 +309,12 @@ public class RailUIPanel : MonoBehaviour
       _hasPendingNetworkUpdate = true;
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
   public void OpenForStation(string stationId)
   {
     _activeStationId = stationId ?? string.Empty;
     _activeCarId = string.Empty;
     _activePoleId = string.Empty;
-    _activeStationTab = StationTab.Overview;
+    _activeStationTab = _lastSelectedStationTab;
     _editingTargetStationId = string.Empty;
     _editingLineId = string.Empty;
     _editingPoleIds.Clear();
@@ -410,6 +419,7 @@ public class RailUIPanel : MonoBehaviour
     _liveEitrBindings.Clear();
     _livePositionBindings.Clear();
     _livePositionEvaluators.Clear();
+    Controllers.VehicleScrapHighlightController.ClearHighlight();
     if (_panelRoot != null) _panelRoot.SetActive(false);
     if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
     GUIManager.BlockInput(false);
@@ -816,7 +826,8 @@ public class RailUIPanel : MonoBehaviour
     layout.childForceExpandWidth = false;
     layout.childForceExpandHeight = false;
 
-    _titleText = CreateLabel(_panelRoot.transform, "Eitr Rail Network", 24, TextAnchor.MiddleCenter,
+    _titleText = CreateLabel(_panelRoot.transform,
+      ResolveText(ModTranslations.RailUI_TitleDefault, "Eitr Rail Network"), 24, TextAnchor.MiddleCenter,
       GUIManager.Instance.ValheimOrange, true);
     var titleLe = _titleText.gameObject.GetComponent<LayoutElement>() ??
                   _titleText.gameObject.AddComponent<LayoutElement>();
@@ -937,7 +948,8 @@ public class RailUIPanel : MonoBehaviour
     statusLe.preferredHeight = 24f;
     statusLe.flexibleHeight = 0f;
 
-    var closeBtn = CreateButton(_panelRoot.transform, "Close (ESC / B)", Close);
+    var closeBtn = CreateButton(_panelRoot.transform,
+      ResolveText(ModTranslations.RailUI_CloseButton, "Close (ESC / B)"), Close);
     var closeLe = closeBtn.gameObject.GetComponent<LayoutElement>();
     if (closeLe != null)
     {
@@ -986,9 +998,9 @@ public class RailUIPanel : MonoBehaviour
     if (_titleText != null)
       _titleText.text = _mode switch
       {
-        PanelMode.Station => "Vehicle Station",
-        PanelMode.Pole => "Eitr Rail Pylon Tower",
-        _ => "Rail Vehicle Controller"
+        PanelMode.Station => ResolveText(ModTranslations.RailUI_TitleStation, "Vehicle Station"),
+        PanelMode.Pole => ResolveText(ModTranslations.RailUI_TitlePole, "Eitr Rail Pylon Tower"),
+        _ => ResolveText(ModTranslations.RailUI_TitleCar, "Rail Vehicle Controller")
       };
 
     if (_statusText != null) _statusText.text = _statusMessage;
@@ -996,7 +1008,8 @@ public class RailUIPanel : MonoBehaviour
     var controller = RailNetworkController.Instance;
     if (controller == null)
     {
-      CreateLabel(_contentRoot, "Rail Network Controller unavailable.", 15);
+      CreateLabel(_contentRoot,
+        ResolveText(ModTranslations.RailUI_ControllerUnavailable, "Rail Network Controller unavailable."), 15);
       return;
     }
 
@@ -1068,19 +1081,26 @@ public class RailUIPanel : MonoBehaviour
     // so the HUD never degrades into a broken tabless window.
     if (_tabBarRoot != null && _tabBarRoot.childCount == 0)
     {
-      RegisterFocusable(CreateTabButton(_tabBarRoot, "Overview", _activeStationTab == StationTab.Overview,
+      RegisterFocusable(CreateTabButton(_tabBarRoot,
+        ResolveText(ModTranslations.RailUI_TabOverview, "Overview"), _activeStationTab == StationTab.Overview,
         () => SwitchStationTab(StationTab.Overview)));
-      RegisterFocusable(CreateTabButton(_tabBarRoot, "Vehicles", _activeStationTab == StationTab.Vehicles,
+      RegisterFocusable(CreateTabButton(_tabBarRoot,
+        ResolveText(ModTranslations.RailUI_TabVehicles, "Vehicles"), _activeStationTab == StationTab.Vehicles,
         () => SwitchStationTab(StationTab.Vehicles)));
-      RegisterFocusable(CreateTabButton(_tabBarRoot, "Schedules", _activeStationTab == StationTab.Schedules,
+      RegisterFocusable(CreateTabButton(_tabBarRoot,
+        ResolveText(ModTranslations.RailUI_TabSchedules, "Schedules"), _activeStationTab == StationTab.Schedules,
         () => SwitchStationTab(StationTab.Schedules)));
-      RegisterFocusable(CreateTabButton(_tabBarRoot, "Routes", _activeStationTab == StationTab.Routes,
+      RegisterFocusable(CreateTabButton(_tabBarRoot,
+        ResolveText(ModTranslations.RailUI_TabRoutes, "Routes"), _activeStationTab == StationTab.Routes,
         () => SwitchStationTab(StationTab.Routes)));
-      RegisterFocusable(CreateTabButton(_tabBarRoot, "Rail IDs", _activeStationTab == StationTab.RailIds,
+      RegisterFocusable(CreateTabButton(_tabBarRoot,
+        ResolveText(ModTranslations.RailUI_TabRailIds, "Rail IDs"), _activeStationTab == StationTab.RailIds,
         () => SwitchStationTab(StationTab.RailIds)));
-      RegisterFocusable(CreateTabButton(_tabBarRoot, "Builder", _activeStationTab == StationTab.Builder,
+      RegisterFocusable(CreateTabButton(_tabBarRoot,
+        ResolveText(ModTranslations.RailUI_TabBuilder, "Builder"), _activeStationTab == StationTab.Builder,
         () => SwitchStationTab(StationTab.Builder)));
-      RegisterFocusable(CreateTabButton(_tabBarRoot, "Map", _activeStationTab == StationTab.Map,
+      RegisterFocusable(CreateTabButton(_tabBarRoot,
+        ResolveText(ModTranslations.RailUI_TabMap, "Map"), _activeStationTab == StationTab.Map,
         () => SwitchStationTab(StationTab.Map)));
     }
 
@@ -1126,7 +1146,9 @@ public class RailUIPanel : MonoBehaviour
 
     if (_activeStationTab == StationTab.Overview)
     {
-      CreateLabel(_contentRoot, $"Station: {station.Name} ({station.StationId})", 15, TextAnchor.MiddleLeft,
+      CreateLabel(_contentRoot,
+        string.Format(ResolveText(ModTranslations.RailUI_StationLabelFormat, "Station: {0} ({1})"), station.Name,
+          station.StationId), 15, TextAnchor.MiddleLeft,
         Color.white);
       float dedicatedAvail = 0f;
       float dedicatedCap = 0f;
@@ -1146,18 +1168,19 @@ public class RailUIPanel : MonoBehaviour
       CreateLabel(_contentRoot, powerSummaryText, 14, TextAnchor.MiddleLeft, Color.cyan);
 
       var nameRow = CreateRow(_contentRoot);
-      var nameInput = CreateInputField(nameRow, _stationNameInput, "Station Name", val => _stationNameInput = val);
+      var nameInput = CreateInputField(nameRow, _stationNameInput,
+        ResolveText(ModTranslations.RailUI_StationNamePlaceholder, "Station Name"), val => _stationNameInput = val);
       RegisterFocusable(nameInput);
-      RegisterFocusable(CreateButton(nameRow, "Rename", () =>
+      RegisterFocusable(CreateButton(nameRow, ResolveText(ModTranslations.RailUI_RenameButton, "Rename"), () =>
       {
         ApplyStationRename(controller, station, _stationNameInput);
-        SetStatus("Station rename requested.");
+        SetStatus(ResolveText(ModTranslations.RailUI_StatusStationRenameRequested, "Station rename requested."));
       }, 110f));
 
       // Per-station customizable Dock Offset (local X/Y/Z alignment alongside boarding edge)
       BuildDockOffsetControls(
         _contentRoot,
-        "Boarding Dock Offset",
+        ResolveText(ModTranslations.RailUI_BoardingDockOffset, "Boarding Dock Offset"),
         GUIManager.Instance.ValheimOrange,
         station.DockOffset,
         RailConfig.GetDefaultStationDockOffset(),
@@ -1177,7 +1200,9 @@ public class RailUIPanel : MonoBehaviour
 
       // Per-station customizable Dock Vehicle Y-Axis Rotation
       var normalizedYawOffset = VehicleStationData.NormalizeYawDegrees(station.DockYawOffsetDegrees);
-      CreateLabel(_contentRoot, $"Dock Vehicle Rotation (Y-Axis: {normalizedYawOffset:F0}°):", 14,
+      CreateLabel(_contentRoot,
+        string.Format(ResolveText(ModTranslations.RailUI_DockVehicleRotationFormat, "Dock Vehicle Rotation (Y-Axis: {0}°):"),
+          normalizedYawOffset.ToString("F0")), 14,
         TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
       var yawRow = CreateRow(_contentRoot);
       RegisterFocusable(CreateButton(yawRow, "-90°",
@@ -1188,23 +1213,26 @@ public class RailUIPanel : MonoBehaviour
         () => ApplyStationDockYawOffset(controller, station.StationId, normalizedYawOffset + 15f), 64f));
       RegisterFocusable(CreateButton(yawRow, "+90°",
         () => ApplyStationDockYawOffset(controller, station.StationId, normalizedYawOffset + 90f), 64f));
-      RegisterFocusable(CreateButton(yawRow, "Reset",
+      RegisterFocusable(CreateButton(yawRow, ResolveText(ModTranslations.RailUI_ResetButton, "Reset"),
         () => ApplyStationDockYawOffset(controller, station.StationId, 0f), 75f));
 
       var platformReqs = Prefabs.Registry.VehiclePrefabs.GetRailVehicleRequirements();
       var costSummary = FormatRequirementsSummary(platformReqs);
-      RegisterFocusable(CreateButton(_contentRoot, $"Create Rail Vehicle ({costSummary})", () =>
+      RegisterFocusable(CreateButton(_contentRoot,
+        string.Format(ResolveText(ModTranslations.RailUI_CreateRailVehicleFormat, "Create Rail Vehicle ({0})"),
+          costSummary), () =>
       {
         if (!Prefabs.Registry.VehiclePrefabs.IsRailPieceEnabled())
         {
-          SetError("Rail Platform recipe is disabled by server config.");
+          SetError(ResolveText(ModTranslations.RailUI_ErrorRecipeDisabled,
+            "Rail Platform recipe is disabled by server config."));
           return;
         }
 
         var player = Player.m_localPlayer;
         if (player == null)
         {
-          SetError("No local player found.");
+          SetError(ResolveText(ModTranslations.RailUI_ErrorNoLocalPlayer, "No local player found."));
           return;
         }
 
@@ -1219,13 +1247,15 @@ public class RailUIPanel : MonoBehaviour
 
         if (targetStationComp == null)
         {
-          SetError("Station is not loaded nearby.");
+          SetError(ResolveText(ModTranslations.RailUI_ErrorStationNotLoadedNearby, "Station is not loaded nearby."));
           return;
         }
 
         if (!TryConsumeRequirements(player, platformReqs, out var missingSummary))
         {
-          SetError($"Missing resources: {missingSummary}");
+          SetError(string.Format(
+            ResolveText(ModTranslations.RailUI_ErrorMissingResourcesFormat, "Missing resources: {0}"),
+            missingSummary));
           return;
         }
 
@@ -1233,7 +1263,8 @@ public class RailUIPanel : MonoBehaviour
         if (spawned == null)
         {
           if (!player.NoCostCheat()) SpawnRefundDropsAtPlayer(player, platformReqs);
-          SetError("Failed to spawn Rail Vehicle at dock.");
+          SetError(ResolveText(ModTranslations.RailUI_ErrorFailedToSpawnVehicle,
+            "Failed to spawn Rail Vehicle at dock."));
           return;
         }
 
@@ -1261,9 +1292,11 @@ public class RailUIPanel : MonoBehaviour
     }
 
     var routesHeaderRow = CreateRow(_contentRoot);
-    CreateLabel(routesHeaderRow, "Connected Routes:", 15, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+    CreateLabel(routesHeaderRow, ResolveText(ModTranslations.RailUI_ConnectedRoutesHeader, "Connected Routes:"), 15,
+      TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
     var stationRoutes = controller.Simulation.BuildStationRoutesTable(station.StationId);
-    RegisterFocusable(CreateButton(routesHeaderRow, "Pick Station on Map",
+    RegisterFocusable(CreateButton(routesHeaderRow,
+      ResolveText(ModTranslations.RailUI_PickStationOnMapButton, "Pick Station on Map"),
       () => { LaunchInteractiveStationMapPicker(controller, station, stationRoutes); }, 170f));
     var connectedTargetIds = new HashSet<string>(StringComparer.Ordinal);
     for (var i = 0; i < stationRoutes.Count; i++)
@@ -1271,15 +1304,16 @@ public class RailUIPanel : MonoBehaviour
 
     if (stationRoutes.Count == 0)
     {
-      CreateLabel(_contentRoot, "  (No routes connected to this station yet)", 14);
+      CreateLabel(_contentRoot,
+        ResolveText(ModTranslations.RailUI_NoConnectedRoutes, "  (No routes connected to this station yet)"), 14);
     }
     else
     {
       VehicleGuiListComponent.CreateListControls(
         _contentRoot,
         _connectedRoutesListState,
-        "Sort: Distance",
-        "Search route ID, station, or direction...",
+        ResolveText(ModTranslations.RailUI_SortDistance, "Sort: Distance"),
+        ResolveText(ModTranslations.RailUI_SearchRoutesPlaceholder, "Search route ID, station, or direction..."),
         () => _needsRebuild = true);
 
       var filteredRoutes = StationRoutesListCore.FilterAndSortConnectedRoutes(
@@ -1289,7 +1323,9 @@ public class RailUIPanel : MonoBehaviour
 
       if (filteredRoutes.Count == 0)
       {
-        CreateLabel(_contentRoot, "  (No connected routes match the current search)", 14);
+        CreateLabel(_contentRoot,
+          ResolveText(ModTranslations.RailUI_NoMatchingConnectedRoutes,
+            "  (No connected routes match the current search)"), 14);
       }
       else
       {
@@ -1311,9 +1347,10 @@ public class RailUIPanel : MonoBehaviour
           var otherStIdCopy = route.OtherStationId;
           var isRemoteCopy = route.IsRemoteBuilt;
           var poleCountCopy = route.PoleCount;
-          RegisterFocusable(CreateButton(row, "Edit Connection",
+          RegisterFocusable(CreateButton(row,
+            ResolveText(ModTranslations.RailUI_EditConnectionButton, "Edit Connection"),
             () => { OpenConnectionEditor(controller, station, otherStIdCopy, lineIdCopy); }, 130f));
-          RegisterFocusable(CreateButton(row, "Remove", () =>
+          RegisterFocusable(CreateButton(row, ResolveText(ModTranslations.RailUI_RemoveButton, "Remove"), () =>
           {
             RailSystemRPC.RequestRemoveLine(lineIdCopy);
             if (isRemoteCopy && poleCountCopy > 0 && Player.m_localPlayer != null && !Player.m_localPlayer.NoCostCheat())
@@ -1322,11 +1359,14 @@ public class RailUIPanel : MonoBehaviour
                 BuildRemotePoleRequirements(PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailRelaySpire),
                   poleCountCopy);
               SpawnRefundDropsAtPlayer(Player.m_localPlayer, refundReqs);
-              SetStatus($"Removed remote route '{lineIdCopy}' and refunded materials.");
+              SetStatus(string.Format(
+                ResolveText(ModTranslations.RailUI_StatusRemovedRemoteRouteFormat,
+                  "Removed remote route '{0}' and refunded materials."), lineIdCopy));
             }
             else
             {
-              SetStatus($"Removed route '{lineIdCopy}'.");
+              SetStatus(string.Format(
+                ResolveText(ModTranslations.RailUI_StatusRemovedRouteFormat, "Removed route '{0}'."), lineIdCopy));
             }
 
             _needsRebuild = true;
@@ -1335,7 +1375,9 @@ public class RailUIPanel : MonoBehaviour
       }
     }
 
-    CreateLabel(_contentRoot, "Available Stations to Connect:", 15, TextAnchor.MiddleLeft,
+    CreateLabel(_contentRoot,
+      ResolveText(ModTranslations.RailUI_AvailableStationsHeader, "Available Stations to Connect:"), 15,
+      TextAnchor.MiddleLeft,
       GUIManager.Instance.ValheimOrange);
     var availableStations = new List<AvailableStationRouteListItem>();
     foreach (var candidate in graph.Stations.Values)
@@ -1350,15 +1392,16 @@ public class RailUIPanel : MonoBehaviour
 
     if (availableStations.Count == 0)
     {
-      CreateLabel(_contentRoot, "  (No unconnected stations available)", 14);
+      CreateLabel(_contentRoot,
+        ResolveText(ModTranslations.RailUI_NoUnconnectedStations, "  (No unconnected stations available)"), 14);
     }
     else
     {
       VehicleGuiListComponent.CreateListControls(
         _contentRoot,
         _availableStationsListState,
-        "Sort: Distance",
-        "Search station name or ID...",
+        ResolveText(ModTranslations.RailUI_SortDistance, "Sort: Distance"),
+        ResolveText(ModTranslations.RailUI_SearchStationsPlaceholder, "Search station name or ID..."),
         () => _needsRebuild = true);
 
       var filteredStations = StationRoutesListCore.FilterAndSortAvailableStations(
@@ -1368,7 +1411,9 @@ public class RailUIPanel : MonoBehaviour
 
       if (filteredStations.Count == 0)
       {
-        CreateLabel(_contentRoot, "  (No available stations match the current search)", 14);
+        CreateLabel(_contentRoot,
+          ResolveText(ModTranslations.RailUI_NoMatchingAvailableStations,
+            "  (No available stations match the current search)"), 14);
       }
       else
       {
@@ -1376,10 +1421,12 @@ public class RailUIPanel : MonoBehaviour
         {
           var targetStation = filteredStations[i];
           var row = CreateRow(_contentRoot);
-          CreateLabel(row, $"{targetStation.StationName} ({targetStation.Distance:F0}m away)", 14,
+          CreateLabel(row,
+            string.Format(ResolveText(ModTranslations.RailUI_StationDistanceAwayFormat, "{0} ({1}m away)"),
+              targetStation.StationName, targetStation.Distance.ToString("F0")), 14,
             TextAnchor.MiddleLeft, Color.white);
           var targetIdCopy = targetStation.StationId;
-          RegisterFocusable(CreateButton(row, "Connect",
+          RegisterFocusable(CreateButton(row, ResolveText(ModTranslations.RailUI_ConnectButton, "Connect"),
             () => { OpenConnectionEditor(controller, station, targetIdCopy, string.Empty); }, 110f));
         }
       }
@@ -1391,6 +1438,9 @@ public class RailUIPanel : MonoBehaviour
   {
     var overlay = GetComponent<RailInteractiveMapOverlay>();
     if (overlay == null) overlay = gameObject.AddComponent<RailInteractiveMapOverlay>();
+    overlay.SetHostPanel(
+      _canvasRoot != null ? _canvasRoot.transform : null,
+      _panelRoot != null ? _panelRoot.GetComponent<RectTransform>() : null);
     return overlay;
   }
 
@@ -1427,7 +1477,8 @@ public class RailUIPanel : MonoBehaviour
       _activeStationId = stationIdCopy;
       _mode = PanelMode.Station;
       _activeStationTab = StationTab.Map;
-      SetStatus("Map texture unavailable. Open the world map once first.");
+      SetStatus(ResolveText(ModTranslations.RailUI_StatusMapTextureUnavailable,
+        "Map texture unavailable. Open the world map once first."));
       ShowPanel();
     }
   }
@@ -1466,7 +1517,8 @@ public class RailUIPanel : MonoBehaviour
                            pickedSt != null
             ? pickedSt.Name
             : pickedStationId;
-          SetStatus($"Selected '{pickedName}' from map.");
+          SetStatus(string.Format(
+            ResolveText(ModTranslations.RailUI_StatusSelectedFromMapFormat, "Selected '{0}' from map."), pickedName));
         }
       },
       onClosed: () =>
@@ -1475,13 +1527,15 @@ public class RailUIPanel : MonoBehaviour
         _activeStationTab = StationTab.Routes;
         _mode = PanelMode.Station;
         ShowPanel();
-        SetStatus("Map station selection cancelled.");
+        SetStatus(ResolveText(ModTranslations.RailUI_StatusMapSelectionCancelled,
+          "Map station selection cancelled."));
       });
 
     if (!started)
     {
       ShowPanel();
-      SetStatus("Error: World map texture is not available yet.");
+      SetStatus(ResolveText(ModTranslations.RailUI_StatusWorldMapTextureUnavailable,
+        "Error: World map texture is not available yet."));
     }
   }
 
@@ -1499,7 +1553,8 @@ public class RailUIPanel : MonoBehaviour
     if (!started)
     {
       ShowPanel();
-      SetStatus("Error: World map texture is not available yet.");
+      SetStatus(ResolveText(ModTranslations.RailUI_StatusWorldMapTextureUnavailable,
+        "Error: World map texture is not available yet."));
     }
   }
 
@@ -1566,7 +1621,8 @@ public class RailUIPanel : MonoBehaviour
       _editingTargetStationId = string.Empty;
       _editingLineId = string.Empty;
       _editingPoleIds.Clear();
-      SetStatus("Connection point was removed — UI refreshed.");
+      SetStatus(ResolveText(ModTranslations.RailUI_StatusConnectionPointRemovedRefreshed,
+        "Connection point was removed — UI refreshed."));
       _needsRebuild = true;
       return;
     }
@@ -1574,7 +1630,8 @@ public class RailUIPanel : MonoBehaviour
     if (!string.IsNullOrEmpty(_editingLineId) && !graph.TryGetLine(_editingLineId, out _))
     {
       _editingLineId = string.Empty;
-      SetStatus("Existing connection was removed — switched to new connection.");
+      SetStatus(ResolveText(ModTranslations.RailUI_StatusExistingConnectionRemoved,
+        "Existing connection was removed — switched to new connection."));
     }
 
     // Auto-prune any dead/removed pylon towers from the editor list
@@ -1586,18 +1643,23 @@ public class RailUIPanel : MonoBehaviour
         removedAnyPole = true;
       }
 
-    if (removedAnyPole) SetStatus("A pylon tower was removed — updated pole list.");
+    if (removedAnyPole)
+      SetStatus(ResolveText(ModTranslations.RailUI_StatusPylonRemovedUpdatedList,
+        "A pylon tower was removed — updated pole list."));
 
     var hdrRow = CreateRow(_contentRoot);
     var dist = Vector3.Distance(station.Position, targetStation.Position);
-    CreateLabel(hdrRow, $"Connection Editor: {station.Name} <-> {targetStation.Name} ({dist:F0}m)", 15,
+    CreateLabel(hdrRow,
+      string.Format(
+        ResolveText(ModTranslations.RailUI_ConnectionEditorHeaderFormat, "Connection Editor: {0} <-> {1} ({2}m)"),
+        station.Name, targetStation.Name, dist.ToString("F0")), 15,
       TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, true);
-    RegisterFocusable(CreateButton(hdrRow, "View on Map", () =>
+    RegisterFocusable(CreateButton(hdrRow, ResolveText(ModTranslations.RailUI_ViewOnMapButton, "View on Map"), () =>
     {
       var midPoint = (station.Position + targetStation.Position) * 0.5f;
       LaunchMapViewFromEditor(station, midPoint);
     }, 115f));
-    RegisterFocusable(CreateButton(hdrRow, "Back to Routes", () =>
+    RegisterFocusable(CreateButton(hdrRow, ResolveText(ModTranslations.RailUI_BackToRoutesButton, "Back to Routes"), () =>
     {
       _editingTargetStationId = string.Empty;
       _editingLineId = string.Empty;
@@ -1615,7 +1677,8 @@ public class RailUIPanel : MonoBehaviour
     if (!string.IsNullOrEmpty(_editingLineId))
     {
       railIdOptionValues.Add(_editingLineId);
-      railIdOptionLabels.Add($"{_editingLineId} (Current)");
+      railIdOptionLabels.Add(string.Format(
+        ResolveText(ModTranslations.RailUI_CurrentSuffixFormat, "{0} (Current)"), _editingLineId));
     }
 
     for (var i = 0; i < allRailTable.Count; i++)
@@ -1630,7 +1693,8 @@ public class RailUIPanel : MonoBehaviour
     if (!railIdOptionValues.Contains(autoNewRailId))
     {
       railIdOptionValues.Add(autoNewRailId);
-      railIdOptionLabels.Add($"New Auto ID ({autoNewRailId})");
+      railIdOptionLabels.Add(string.Format(
+        ResolveText(ModTranslations.RailUI_NewAutoIdFormat, "New Auto ID ({0})"), autoNewRailId));
     }
 
     var matchedRailIdx = railIdOptionValues.FindIndex(id => string.Equals(id, _customRailIdInput, StringComparison.Ordinal));
@@ -1658,7 +1722,7 @@ public class RailUIPanel : MonoBehaviour
       : targetStation.GetDockWorldPosition();
 
     var bindIdRow = CreateRow(_contentRoot);
-    var bindIdLbl = CreateLabel(bindIdRow, "Rail ID:", 14);
+    var bindIdLbl = CreateLabel(bindIdRow, ResolveText(ModTranslations.RailUI_RailIdLabel, "Rail ID:"), 14);
     var bindIdLblLe = bindIdLbl.GetComponent<LayoutElement>();
     if (bindIdLblLe != null)
     {
@@ -1675,9 +1739,14 @@ public class RailUIPanel : MonoBehaviour
     }));
 
     // Direction dropdown
-    var dirOptions = new List<string> { "Bi-Directional (<->)", "Outbound Only (->)", "Inbound Only (<-)" };
+    var dirOptions = new List<string>
+    {
+      ResolveText(ModTranslations.RailUI_DirectionBiDirectional, "Bi-Directional (<->)"),
+      ResolveText(ModTranslations.RailUI_DirectionOutbound, "Outbound Only (->)"),
+      ResolveText(ModTranslations.RailUI_DirectionInbound, "Inbound Only (<-)")
+    };
     var dirRow = CreateRow(_contentRoot);
-    var dirLbl = CreateLabel(dirRow, "Direction:", 14);
+    var dirLbl = CreateLabel(dirRow, ResolveText(ModTranslations.RailUI_DirectionLabel, "Direction:"), 14);
     var dirLblLe = dirLbl.GetComponent<LayoutElement>();
     if (dirLblLe != null)
     {
@@ -1697,7 +1766,10 @@ public class RailUIPanel : MonoBehaviour
     }));
 
     // Ordered Pylon Towers section (with Prev / Next distances including start/end stations)
-    CreateLabel(_contentRoot, $"Connection Pole Order ({_editingPoleIds.Count} assigned to '{resolvedRailId}'):", 14,
+    CreateLabel(_contentRoot,
+      string.Format(
+        ResolveText(ModTranslations.RailUI_ConnectionPoleOrderFormat, "Connection Pole Order ({0} assigned to '{1}'):"),
+        _editingPoleIds.Count, resolvedRailId), 14,
       TextAnchor.MiddleLeft, Color.cyan);
     for (var i = 0; i < _editingPoleIds.Count; i++)
     {
@@ -1729,13 +1801,13 @@ public class RailUIPanel : MonoBehaviour
       var pRow = CreateRow(_contentRoot);
       CreateLabel(pRow,
         RailUIPanelLogic.FormatPoleOrderRowLabel(idx + 1, poleId, prevLabel, prevDist, nextLabel, nextDist), 13);
-      RegisterFocusable(CreateButton(pRow, "Up", () =>
+      RegisterFocusable(CreateButton(pRow, ResolveText(ModTranslations.RailUI_UpButton, "Up"), () =>
       {
         if (idx <= 0) return;
         (_editingPoleIds[idx - 1], _editingPoleIds[idx]) = (_editingPoleIds[idx], _editingPoleIds[idx - 1]);
         _needsRebuild = true;
       }, 48f));
-      RegisterFocusable(CreateButton(pRow, "Down", () =>
+      RegisterFocusable(CreateButton(pRow, ResolveText(ModTranslations.RailUI_DownButton, "Down"), () =>
       {
         if (idx >= _editingPoleIds.Count - 1) return;
         (_editingPoleIds[idx + 1], _editingPoleIds[idx]) = (_editingPoleIds[idx], _editingPoleIds[idx + 1]);
@@ -1776,7 +1848,7 @@ public class RailUIPanel : MonoBehaviour
       RailUIPanelLogic.FormatConnectionBuildModeOption(true, autoPoles.Count, requiredNetworkEitr, autoCostText)
     };
     var buildModeRow = CreateRow(_contentRoot);
-    var buildModeLbl = CreateLabel(buildModeRow, "Build Mode:", 14);
+    var buildModeLbl = CreateLabel(buildModeRow, ResolveText(ModTranslations.RailUI_BuildModeLabel, "Build Mode:"), 14);
     var buildModeLblLe = buildModeLbl.GetComponent<LayoutElement>();
     if (buildModeLblLe != null)
     {
@@ -1794,11 +1866,15 @@ public class RailUIPanel : MonoBehaviour
     if (_connectionBuildMode == ConnectionBuildMode.Automatic)
     {
       var eitrStatus = string.IsNullOrEmpty(effectivePowerNetId)
-        ? "Not connected to an Eitr Power Network"
-        : $"Network Eitr: {availableNetworkEitr:F0} / {requiredNetworkEitr:F0} required";
+        ? ResolveText(ModTranslations.RailUI_NotConnectedToPowerNetwork, "Not connected to an Eitr Power Network")
+        : string.Format(
+          ResolveText(ModTranslations.RailUI_NetworkEitrRequiredFormat, "Network Eitr: {0} / {1} required"),
+          availableNetworkEitr.ToString("F0"), requiredNetworkEitr.ToString("F0"));
       CreateLabel(
         _contentRoot,
-        $"Auto-Build replaces manual pole placement for this connection. ({eitrStatus})",
+        string.Format(
+          ResolveText(ModTranslations.RailUI_AutoBuildNoticeFormat,
+            "Auto-Build replaces manual pole placement for this connection. ({0})"), eitrStatus),
         13,
         TextAnchor.MiddleLeft,
         new Color(0.96f, 0.82f, 0.32f, 1f));
@@ -1815,7 +1891,9 @@ public class RailUIPanel : MonoBehaviour
     spacerLe.flexibleWidth = 1f;
 
     var isAutoMode = _connectionBuildMode == ConnectionBuildMode.Automatic;
-    var saveBtnLabel = isAutoMode ? "Auto-Build & Save" : "Save Connection";
+    var saveBtnLabel = isAutoMode
+      ? ResolveText(ModTranslations.RailUI_AutoBuildSaveButton, "Auto-Build & Save")
+      : ResolveText(ModTranslations.RailUI_SaveConnectionButton, "Save Connection");
     var saveBtn = CreateButton(actionRow, saveBtnLabel, () =>
     {
       // Re-validate stations at save time against mid-edit removal
@@ -1824,7 +1902,7 @@ public class RailUIPanel : MonoBehaviour
       {
         _editingTargetStationId = string.Empty;
         _editingLineId = string.Empty;
-        SetError("Connection point was removed.");
+        SetError(ResolveText(ModTranslations.RailUI_ErrorConnectionPointRemoved, "Connection point was removed."));
         RebuildContent(true);
         return;
       }
@@ -1848,13 +1926,15 @@ public class RailUIPanel : MonoBehaviour
         var player = Player.m_localPlayer;
         if (player == null)
         {
-          SetError("No local player found.");
+          SetError(ResolveText(ModTranslations.RailUI_ErrorNoLocalPlayer, "No local player found."));
           return;
         }
 
         if (!TryConsumeRequirements(player, totalAutoReqs, out var missingSummary))
         {
-          SetError($"Missing resources for {autoPoles.Count} poles: {missingSummary}");
+          SetError(string.Format(
+            ResolveText(ModTranslations.RailUI_ErrorMissingResourcesForPolesFormat,
+              "Missing resources for {0} poles: {1}"), autoPoles.Count, missingSummary));
           return;
         }
 
@@ -1895,7 +1975,8 @@ public class RailUIPanel : MonoBehaviour
       {
         if (!controller.Simulation.PylonTowers.TryGetValue(_editingPoleIds[i], out var p) || p == null)
         {
-          SetStatus("Connection point was removed — UI refreshed.");
+          SetStatus(ResolveText(ModTranslations.RailUI_StatusConnectionPointRemovedRefreshed,
+            "Connection point was removed — UI refreshed."));
           RebuildContent(false);
           return;
         }
@@ -1959,10 +2040,15 @@ public class RailUIPanel : MonoBehaviour
     RegisterFocusable(saveBtn);
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
-  private void SwitchStationTab(StationTab tab)
+  internal void SetActiveStationTab(StationTab tab)
   {
     _activeStationTab = tab;
+    _lastSelectedStationTab = tab;
+  }
+
+  internal void SwitchStationTab(StationTab tab)
+  {
+    SetActiveStationTab(tab);
     _stationSendPanelCarId = string.Empty;
     _stationSendDestinationId = string.Empty;
     ResetScheduleSubEditors();
@@ -1981,15 +2067,19 @@ public class RailUIPanel : MonoBehaviour
       {
         _selectedScheduleCarId = string.Empty;
         ResetScheduleSubEditors();
-        SetStatus("Scheduled vehicle was removed — UI refreshed.");
+        SetStatus(ResolveText(ModTranslations.RailUI_StatusScheduledVehicleRemoved,
+          "Scheduled vehicle was removed — UI refreshed."));
         _needsRebuild = true;
         return;
       }
 
       var hdrRow = CreateRow(_contentRoot);
-      CreateLabel(hdrRow, $"Editing Schedule: {editCar.Name}", 16, TextAnchor.MiddleLeft,
+      CreateLabel(hdrRow,
+        string.Format(ResolveText(ModTranslations.RailUI_EditingScheduleHeaderFormat, "Editing Schedule: {0}"),
+          editCar.Name), 16, TextAnchor.MiddleLeft,
         GUIManager.Instance.ValheimOrange, true);
-      RegisterFocusable(CreateButton(hdrRow, "Back to Schedules", () =>
+      RegisterFocusable(CreateButton(hdrRow,
+        ResolveText(ModTranslations.RailUI_BackToSchedulesButton, "Back to Schedules"), () =>
       {
         _selectedScheduleCarId = string.Empty;
         ResetScheduleSubEditors();
@@ -2018,29 +2108,40 @@ public class RailUIPanel : MonoBehaviour
     {
       if (listRoot == null) return;
       ClearChildren(listRoot);
-      CreateLabel(listRoot, $"Connected Vehicle Schedules ({connectedCars.Count}):", 15, TextAnchor.MiddleLeft,
+      CreateLabel(listRoot,
+        string.Format(
+          ResolveText(ModTranslations.RailUI_ConnectedVehicleSchedulesFormat, "Connected Vehicle Schedules ({0}):"),
+          connectedCars.Count), 15, TextAnchor.MiddleLeft,
         GUIManager.Instance.ValheimOrange, true);
       if (connectedCars.Count == 0)
-        CreateLabel(listRoot, "  (No vehicles currently on connected lines from this station)", 14);
+        CreateLabel(listRoot,
+          ResolveText(ModTranslations.RailUI_NoConnectedScheduleVehicles,
+            "  (No vehicles currently on connected lines from this station)"), 14);
       else
         BuildScheduleVehicleTableRows(controller, connectedCars, listRoot);
 
       if (!_scheduleTableNetworkOnly && otherCars.Count > 0)
       {
-        CreateLabel(listRoot, $"Other Registered Rail Vehicles ({otherCars.Count}):", 15, TextAnchor.MiddleLeft,
+        CreateLabel(listRoot,
+          string.Format(
+            ResolveText(ModTranslations.RailUI_OtherRegisteredVehiclesFormat, "Other Registered Rail Vehicles ({0}):"),
+            otherCars.Count), 15, TextAnchor.MiddleLeft,
           GUIManager.Instance.ValheimOrange, true);
         BuildScheduleVehicleTableRows(controller, otherCars, listRoot);
       }
     }
 
-    var search = CreateInputField(controls, _scheduleTableSearch, "Search schedules...", val =>
+    var search = CreateInputField(controls, _scheduleTableSearch,
+      ResolveText(ModTranslations.RailUI_SearchSchedulesPlaceholder, "Search schedules..."), val =>
     {
       _scheduleTableSearch = val ?? string.Empty;
       RenderScheduleLists();
       RefreshLayoutImmediate();
     });
     RegisterFocusable(search);
-    RegisterFocusable(CreateButton(controls, $"Sort: {_scheduleTableSort} {(_scheduleTableAscending ? "▲" : "▼")}", () =>
+    RegisterFocusable(CreateButton(controls,
+      string.Format(ResolveText(ModTranslations.RailUI_SortOrderFormat, "Sort: {0} {1}"), _scheduleTableSort,
+        _scheduleTableAscending ? "▲" : "▼"), () =>
     {
       _scheduleTableSort = _scheduleTableSort == RailStationTableSort.Name
         ? RailStationTableSort.Status
@@ -2048,7 +2149,10 @@ public class RailUIPanel : MonoBehaviour
       _scheduleTableAscending = !_scheduleTableAscending;
       _needsRebuild = true;
     }, 180f));
-    RegisterFocusable(CreateButton(controls, _scheduleTableNetworkOnly ? "Network: Current" : "Network: All", () =>
+    RegisterFocusable(CreateButton(controls,
+      _scheduleTableNetworkOnly
+        ? ResolveText(ModTranslations.RailUI_NetworkCurrent, "Network: Current")
+        : ResolveText(ModTranslations.RailUI_NetworkAll, "Network: All"), () =>
     {
       _scheduleTableNetworkOnly = !_scheduleTableNetworkOnly;
       _needsRebuild = true;
@@ -2077,7 +2181,9 @@ public class RailUIPanel : MonoBehaviour
       _scheduleTableSort,
       _scheduleTableAscending);
     var hdr = CreateRow(parent);
-    CreateLabel(hdr, "Vehicle  |  Mode / Stops  |  Status", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f, 1f),
+    CreateLabel(hdr,
+      ResolveText(ModTranslations.RailUI_ScheduleTableHeader, "Vehicle  |  Mode / Stops  |  Status"), 13,
+      TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f, 1f),
       true);
 
     for (var i = 0; i < scheduleRows.Count; i++)
@@ -2087,13 +2193,17 @@ public class RailUIPanel : MonoBehaviour
       var hasSchedule = sched.Stops.Count > 0;
       var isRunning = sched.Enabled && !sched.ManualOverridePaused;
       var statusText = !hasSchedule
-        ? "No Schedule"
+        ? ResolveText(ModTranslations.RailUI_StatusNoSchedule, "No Schedule")
         : isRunning
-          ? $"Active ({sched.LastStatusReason})"
+          ? string.Format(ResolveText(ModTranslations.RailUI_StatusActiveFormat, "Active ({0})"),
+            sched.LastStatusReason)
           : sched.ManualOverridePaused
-            ? "Paused (Manual)"
-            : "Disabled";
-      var modeText = hasSchedule ? $"{sched.Mode} ({sched.Stops.Count} stops)" : "—";
+            ? ResolveText(ModTranslations.RailUI_StatusPausedManual, "Paused (Manual)")
+            : ResolveText(ModTranslations.RailUI_StatusDisabled, "Disabled");
+      var modeText = hasSchedule
+        ? string.Format(ResolveText(ModTranslations.RailUI_ScheduleModeStopsFormat, "{0} ({1} stops)"), sched.Mode,
+          sched.Stops.Count)
+        : "—";
       var rowColor = isRunning ? new Color(0.55f, 1f, 0.65f, 1f) :
         hasSchedule ? Color.white : new Color(0.75f, 0.75f, 0.8f, 1f);
 
@@ -2102,7 +2212,10 @@ public class RailUIPanel : MonoBehaviour
 
       var carIdCopy = car.CarId;
       var carNameCopy = car.Name;
-      RegisterFocusable(CreateButton(row, hasSchedule ? "Edit" : "Add Schedule", () =>
+      RegisterFocusable(CreateButton(row,
+        hasSchedule
+          ? ResolveText(ModTranslations.RailUI_EditButton, "Edit")
+          : ResolveText(ModTranslations.RailUI_AddScheduleButton, "Add Schedule"), () =>
       {
         _selectedScheduleCarId = carIdCopy;
         ResetScheduleSubEditors();
@@ -2111,16 +2224,24 @@ public class RailUIPanel : MonoBehaviour
 
       if (hasSchedule)
       {
-        RegisterFocusable(CreateButton(row, isRunning ? "Pause" : "Enable", () =>
+        RegisterFocusable(CreateButton(row,
+          isRunning
+            ? ResolveText(ModTranslations.RailUI_PauseButton, "Pause")
+            : ResolveText(ModTranslations.RailUI_EnableButton, "Enable"), () =>
         {
           ApplyCarScheduleEnabled(controller, carIdCopy, !isRunning);
-          SetStatus(!isRunning ? $"Enabled schedule for {carNameCopy}." : $"Paused schedule for {carNameCopy}.");
+          SetStatus(!isRunning
+            ? string.Format(ResolveText(ModTranslations.RailUI_StatusEnabledScheduleFormat, "Enabled schedule for {0}."),
+              carNameCopy)
+            : string.Format(ResolveText(ModTranslations.RailUI_StatusPausedScheduleFormat, "Paused schedule for {0}."),
+              carNameCopy));
         }, 72f));
 
-        RegisterFocusable(CreateButton(row, "Delete", () =>
+        RegisterFocusable(CreateButton(row, ResolveText(ModTranslations.RailUI_DeleteButton, "Delete"), () =>
         {
           ApplyCarSchedule(controller, carIdCopy, new RailPlatformSchedule());
-          SetStatus($"Deleted schedule for {carNameCopy}.");
+          SetStatus(string.Format(
+            ResolveText(ModTranslations.RailUI_StatusDeletedScheduleFormat, "Deleted schedule for {0}."), carNameCopy));
         }, 72f));
       }
     }
@@ -2142,19 +2263,23 @@ public class RailUIPanel : MonoBehaviour
 
       if (!controller.Simulation.PylonTowers.TryGetValue(_activePoleId, out pole))
       {
-        CreateLabel(_contentRoot, "Pylon Tower not registered yet. Try closing and pressing E again.", 16);
+        CreateLabel(_contentRoot,
+          ResolveText(ModTranslations.RailUI_PoleNotRegistered,
+            "Pylon Tower not registered yet. Try closing and pressing E again."), 16);
         return;
       }
     }
 
     if (_tabBarRoot != null && _tabBarRoot.childCount == 0)
     {
-      RegisterFocusable(CreateTabButton(_tabBarRoot, "Assign Rail ID", _activePoleTab == PoleTab.AssignRailId, () =>
+      RegisterFocusable(CreateTabButton(_tabBarRoot,
+        ResolveText(ModTranslations.RailUI_TabAssignRailId, "Assign Rail ID"), _activePoleTab == PoleTab.AssignRailId, () =>
       {
         _activePoleTab = PoleTab.AssignRailId;
         RebuildContent(true);
       }));
-      RegisterFocusable(CreateTabButton(_tabBarRoot, "Pole Info", _activePoleTab == PoleTab.Info, () =>
+      RegisterFocusable(CreateTabButton(_tabBarRoot,
+        ResolveText(ModTranslations.RailUI_TabPoleInfo, "Pole Info"), _activePoleTab == PoleTab.Info, () =>
       {
         _activePoleTab = PoleTab.Info;
         RebuildContent(true);
@@ -2163,16 +2288,26 @@ public class RailUIPanel : MonoBehaviour
 
     if (_activePoleTab == PoleTab.Info)
     {
-      CreateLabel(_contentRoot, $"Pylon Tower: {pole.PoleId}", 16, TextAnchor.MiddleLeft, Color.white);
-      CreateLabel(_contentRoot, $"Position: ({pole.Position.x:F0}, {pole.Position.y:F0}, {pole.Position.z:F0})", 15,
-        TextAnchor.MiddleLeft, Color.cyan);
-      CreateLabel(_contentRoot, $"Current Rail ID: {controller.Simulation.GetLineDisplayName(pole.AssignedLineId)}", 15,
+      CreateLabel(_contentRoot,
+        string.Format(ResolveText(ModTranslations.RailUI_PoleIdFormat, "Pylon Tower: {0}"), pole.PoleId), 16,
         TextAnchor.MiddleLeft, Color.white);
-      CreateLabel(_contentRoot, $"Network: {pole.RailNetworkId}", 15, TextAnchor.MiddleLeft, Color.white);
+      CreateLabel(_contentRoot,
+        string.Format(ResolveText(ModTranslations.RailUI_PolePositionFormat, "Position: ({0}, {1}, {2})"),
+          pole.Position.x.ToString("F0"), pole.Position.y.ToString("F0"), pole.Position.z.ToString("F0")), 15,
+        TextAnchor.MiddleLeft, Color.cyan);
+      CreateLabel(_contentRoot,
+        string.Format(ResolveText(ModTranslations.RailUI_CurrentRailIdFormat, "Current Rail ID: {0}"),
+          controller.Simulation.GetLineDisplayName(pole.AssignedLineId)), 15,
+        TextAnchor.MiddleLeft, Color.white);
+      CreateLabel(_contentRoot,
+        string.Format(ResolveText(ModTranslations.RailUI_PoleNetworkFormat, "Network: {0}"), pole.RailNetworkId), 15,
+        TextAnchor.MiddleLeft, Color.white);
       return;
     }
 
-    CreateLabel(_contentRoot, $"Assigned Rail ID: {controller.Simulation.GetLineDisplayName(pole.AssignedLineId)}", 15,
+    CreateLabel(_contentRoot,
+      string.Format(ResolveText(ModTranslations.RailUI_AssignedRailIdFormat, "Assigned Rail ID: {0}"),
+        controller.Simulation.GetLineDisplayName(pole.AssignedLineId)), 15,
       TextAnchor.MiddleLeft, Color.cyan);
     BuildRailIdTableWidget(controller, pole.Position, pole.PoleId, pole.AssignedLineId);
   }
@@ -2192,10 +2327,14 @@ public class RailUIPanel : MonoBehaviour
     if (_contentRoot == null) return;
     var isPole = !string.IsNullOrEmpty(activePoleId);
 
-    CreateLabel(_contentRoot, $"Rail ID Table (max {controller.Simulation.Graph.MaxPoleSpacing:F0}m range):", 16,
+    CreateLabel(_contentRoot,
+      string.Format(ResolveText(ModTranslations.RailUI_RailIdTableHeaderFormat, "Rail ID Table (max {0}m range):"),
+        controller.Simulation.Graph.MaxPoleSpacing.ToString("F0")), 16,
       TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
 
-    var showAllToggle = CreateToggle(_contentRoot, "Show All Rail IDs (Include Out of Range)", _showAllRailIds, val =>
+    var showAllToggle = CreateToggle(_contentRoot,
+      ResolveText(ModTranslations.RailUI_ShowAllRailIdsToggle, "Show All Rail IDs (Include Out of Range)"),
+      _showAllRailIds, val =>
     {
       _showAllRailIds = val;
       _needsRebuild = true;
@@ -2203,7 +2342,8 @@ public class RailUIPanel : MonoBehaviour
     RegisterFocusable(showAllToggle);
 
     if (isPole && !string.IsNullOrEmpty(currentRailId))
-      RegisterFocusable(CreateButton(_contentRoot, "Unassign Pole (Clear Rail ID)", () =>
+      RegisterFocusable(CreateButton(_contentRoot,
+        ResolveText(ModTranslations.RailUI_UnassignPoleButton, "Unassign Pole (Clear Rail ID)"), () =>
       {
         _customRailIdInput = string.Empty;
         ApplyPoleRailId(controller, activePoleId!, string.Empty);
@@ -2211,16 +2351,23 @@ public class RailUIPanel : MonoBehaviour
 
     var table = controller.Simulation.BuildRailIdTable(referencePosition, _showAllRailIds, activePoleId);
     if (table.Count == 0)
-      CreateLabel(_contentRoot, "  (No nearby Rail IDs — create one below or check Show All)", 14,
+      CreateLabel(_contentRoot,
+        ResolveText(ModTranslations.RailUI_NoNearbyRailIds,
+          "  (No nearby Rail IDs — create one below or check Show All)"), 14,
         TextAnchor.MiddleLeft, new Color(0.75f, 0.75f, 0.75f, 1f));
     else
       for (var i = 0; i < table.Count; i++)
       {
         var entry = table[i];
         var statusTag = entry.IsConnected
-          ? entry.ActiveVehicleCount > 0 ? $"[Connected | In Use: {entry.ActiveVehicleCount}]" : "[Connected]"
-          : "[Unconnected]";
-        var distTag = entry.PoleCount > 0 || entry.IsConnected ? $"{entry.NearestAnchorDistance:F0}m" : "New";
+          ? entry.ActiveVehicleCount > 0
+            ? string.Format(ResolveText(ModTranslations.RailUI_TagConnectedInUseFormat, "[Connected | In Use: {0}]"),
+              entry.ActiveVehicleCount)
+            : ResolveText(ModTranslations.RailUI_TagConnected, "[Connected]")
+          : ResolveText(ModTranslations.RailUI_TagUnconnected, "[Unconnected]");
+        var distTag = entry.PoleCount > 0 || entry.IsConnected
+          ? $"{entry.NearestAnchorDistance:F0}m"
+          : ResolveText(ModTranslations.RailUI_TagNew, "New");
         var isCurrent = isPole && string.Equals(entry.RailId, currentRailId, StringComparison.Ordinal);
 
         if (entry.IsWithinRange)
@@ -2232,7 +2379,10 @@ public class RailUIPanel : MonoBehaviour
             CreateLabel(row, $"{entry.DisplayName} {statusTag} ({entry.PoleCount}p, {distTag})", 13,
               TextAnchor.MiddleLeft, labelColor);
             var railIdCopy = entry.RailId;
-            RegisterFocusable(CreateButton(row, isCurrent ? "Active" : "Bind", () =>
+            RegisterFocusable(CreateButton(row,
+              isCurrent
+                ? ResolveText(ModTranslations.RailUI_ActiveButton, "Active")
+                : ResolveText(ModTranslations.RailUI_BindButton, "Bind"), () =>
             {
               _customRailIdInput = railIdCopy;
               ApplyPoleRailId(controller, activePoleId!, railIdCopy);
@@ -2248,7 +2398,10 @@ public class RailUIPanel : MonoBehaviour
         {
           CreateLabel(
             _contentRoot,
-            $"  {entry.DisplayName} {statusTag} — Out of range ({entry.NearestAnchorDistance:F0}m / max {controller.Simulation.Graph.MaxPoleSpacing:F0}m)",
+            string.Format(
+              ResolveText(ModTranslations.RailUI_RailIdOutOfRangeFormat, "  {0} {1} — Out of range ({2}m / max {3}m)"),
+              entry.DisplayName, statusTag, entry.NearestAnchorDistance.ToString("F0"),
+              controller.Simulation.Graph.MaxPoleSpacing.ToString("F0")),
             13,
             TextAnchor.MiddleLeft,
             new Color(0.55f, 0.55f, 0.55f, 0.9f));
@@ -2257,12 +2410,14 @@ public class RailUIPanel : MonoBehaviour
 
     if (isPole)
     {
-      CreateLabel(_contentRoot, "Create New Rail ID:", 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+      CreateLabel(_contentRoot, ResolveText(ModTranslations.RailUI_CreateNewRailIdHeader, "Create New Rail ID:"), 16,
+        TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
       var customRow = CreateRow(_contentRoot);
-      var customInput = CreateInputField(customRow, _customRailIdInput, "e.g. OceanExpress",
+      var customInput = CreateInputField(customRow, _customRailIdInput,
+        ResolveText(ModTranslations.RailUI_RailIdPlaceholder, "e.g. OceanExpress"),
         val => _customRailIdInput = val);
       RegisterFocusable(customInput);
-      RegisterFocusable(CreateButton(customRow, "Create / Bind",
+      RegisterFocusable(CreateButton(customRow, ResolveText(ModTranslations.RailUI_CreateBindButton, "Create / Bind"),
         () => { ApplyPoleRailId(controller, activePoleId!, _customRailIdInput); }, 140f));
     }
   }
@@ -2279,8 +2434,9 @@ public class RailUIPanel : MonoBehaviour
       else
       {
         SetStatus(string.IsNullOrWhiteSpace(railId)
-          ? "Cleared Pylon Tower Rail ID."
-          : $"Pylon Tower bound to '{controller.Simulation.GetLineDisplayName(railId.Trim())}'.");
+          ? ResolveText(ModTranslations.RailUI_StatusClearedPoleRailId, "Cleared Pylon Tower Rail ID.")
+          : string.Format(ResolveText(ModTranslations.RailUI_StatusPoleBoundFormat, "Pylon Tower bound to '{0}'."),
+            controller.Simulation.GetLineDisplayName(railId.Trim())));
         _needsRebuild = true;
       }
     }
@@ -2296,8 +2452,9 @@ public class RailUIPanel : MonoBehaviour
       {
         RailSystemRPC.RequestAssignPylonTowerToLine(poleId, railId);
         SetStatus(string.IsNullOrWhiteSpace(railId)
-          ? "Cleared Pylon Tower Rail ID."
-          : $"Pylon Tower bound to '{controller.Simulation.GetLineDisplayName(railId.Trim())}'.");
+          ? ResolveText(ModTranslations.RailUI_StatusClearedPoleRailId, "Cleared Pylon Tower Rail ID.")
+          : string.Format(ResolveText(ModTranslations.RailUI_StatusPoleBoundFormat, "Pylon Tower bound to '{0}'."),
+            controller.Simulation.GetLineDisplayName(railId.Trim())));
         _needsRebuild = true;
       }
     }
@@ -2309,7 +2466,8 @@ public class RailUIPanel : MonoBehaviour
     if (_contentRoot == null) return;
     if (!controller.Simulation.TryGetCar(_activeCarId, out var car) || car == null)
     {
-      CreateLabel(_contentRoot, "Rail Car state unavailable.", 15);
+      CreateLabel(_contentRoot, ResolveText(ModTranslations.RailUI_CarStateUnavailable, "Rail Car state unavailable."),
+        15);
       return;
     }
 
@@ -2317,10 +2475,16 @@ public class RailUIPanel : MonoBehaviour
     VehicleStationData? cur = null;
     var hasStation = !string.IsNullOrEmpty(car.CurrentStationId) &&
                      graph.TryGetStation(car.CurrentStationId, out cur) && cur != null;
-    var currentStationName = hasStation ? cur!.Name : "(Not docked to a station)";
+    var currentStationName = hasStation
+      ? cur!.Name
+      : ResolveText(ModTranslations.RailUI_NotDockedToStation, "(Not docked to a station)");
 
-    CreateLabel(_contentRoot, $"{car.Name}  |  Status: {car.Status}", 15, TextAnchor.MiddleLeft, Color.white);
-    CreateLabel(_contentRoot, $"Station: {currentStationName}", 14, TextAnchor.MiddleLeft, Color.cyan);
+    CreateLabel(_contentRoot,
+      string.Format(ResolveText(ModTranslations.RailUI_CarStatusLineFormat, "{0}  |  Status: {1}"), car.Name,
+        car.Status), 15, TextAnchor.MiddleLeft, Color.white);
+    CreateLabel(_contentRoot,
+      string.Format(ResolveText(ModTranslations.RailUI_CarStationLineFormat, "Station: {0}"), currentStationName), 14,
+      TextAnchor.MiddleLeft, Color.cyan);
     if (car.Status == RailCarStatus.Moving || car.Status == RailCarStatus.ExitingDock)
     {
       var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : DateTime.UtcNow.Ticks;
@@ -2329,19 +2493,24 @@ public class RailUIPanel : MonoBehaviour
       var destName = !string.IsNullOrEmpty(destId) && graph.TryGetStation(destId, out var destSt) && destSt != null
         ? destSt.Name
         : string.IsNullOrEmpty(destId)
-          ? "Destination"
+          ? ResolveText(ModTranslations.RailUI_DestinationFallback, "Destination")
           : destId;
       var remaining = RailMotionTimeline.ComputeRemainingTripSeconds(car, graph, nowTicks, dwellSec);
       var etaText = RailMotionTimeline.FormatEta(remaining);
-      var phaseLabel = car.Status == RailCarStatus.ExitingDock ? "Exiting Dock" : "En Route";
-      var prefix = $"{phaseLabel} -> {destName}  |  ETA: ";
+      var phaseLabel = car.Status == RailCarStatus.ExitingDock
+        ? ResolveText(ModTranslations.RailUI_PhaseExitingDock, "Exiting Dock")
+        : ResolveText(ModTranslations.RailUI_PhaseEnRoute, "En Route");
+      var prefix = string.Format(ResolveText(ModTranslations.RailUI_EtaPrefixFormat, "{0} -> {1}  |  ETA: "),
+        phaseLabel, destName);
       var etaLbl = CreateLabel(_contentRoot, $"{prefix}{etaText}", 15, TextAnchor.MiddleLeft,
         new Color(0.55f, 1f, 0.65f, 1f), true);
       _liveEtaBindings.Add(new LiveEtaBinding(etaLbl, car.CarId, null, prefix, string.Empty));
     }
     else if (car.Status == RailCarStatus.EnteringDock)
     {
-      CreateLabel(_contentRoot, $"Entering Dock at {currentStationName}...", 15, TextAnchor.MiddleLeft,
+      CreateLabel(_contentRoot,
+        string.Format(ResolveText(ModTranslations.RailUI_EnteringDockFormat, "Entering Dock at {0}..."),
+          currentStationName), 15, TextAnchor.MiddleLeft,
         new Color(0.95f, 0.85f, 0.45f, 1f), true);
     }
 
@@ -2356,12 +2525,14 @@ public class RailUIPanel : MonoBehaviour
     // Pinned tab bar for Rail Vehicle Controller
     if (_tabBarRoot != null && _tabBarRoot.childCount == 0)
     {
-      RegisterFocusable(CreateTabButton(_tabBarRoot, "Travel", _activeCarTab == CarTab.Travel, () =>
+      RegisterFocusable(CreateTabButton(_tabBarRoot, ResolveText(ModTranslations.RailUI_TabTravel, "Travel"),
+        _activeCarTab == CarTab.Travel, () =>
       {
         _activeCarTab = CarTab.Travel;
         RebuildContent(true);
       }));
-      RegisterFocusable(CreateTabButton(_tabBarRoot, "Options", _activeCarTab == CarTab.Options, () =>
+      RegisterFocusable(CreateTabButton(_tabBarRoot, ResolveText(ModTranslations.RailUI_TabOptions, "Options"),
+        _activeCarTab == CarTab.Options, () =>
       {
         _activeCarTab = CarTab.Options;
         RebuildContent(true);
@@ -2371,17 +2542,20 @@ public class RailUIPanel : MonoBehaviour
     if (_activeCarTab == CarTab.Options)
     {
       // Persisted vehicle options
-      CreateLabel(_contentRoot, "Vehicle Options (Persisted):", 15, TextAnchor.MiddleLeft,
+      CreateLabel(_contentRoot,
+        ResolveText(ModTranslations.RailUI_VehicleOptionsHeader, "Vehicle Options (Persisted):"), 15,
+        TextAnchor.MiddleLeft,
         GUIManager.Instance.ValheimOrange);
 
       var carNameRow = CreateRow(_contentRoot);
-      var carNameInput = CreateInputField(carNameRow, _carNameInput, "Vehicle Name", val => _carNameInput = val);
+      var carNameInput = CreateInputField(carNameRow, _carNameInput,
+        ResolveText(ModTranslations.RailUI_VehicleNamePlaceholder, "Vehicle Name"), val => _carNameInput = val);
       RegisterFocusable(carNameInput);
-      RegisterFocusable(CreateButton(carNameRow, "Save Name", () =>
+      RegisterFocusable(CreateButton(carNameRow, ResolveText(ModTranslations.RailUI_SaveNameButton, "Save Name"), () =>
       {
         if (!RailCarNaming.TryNormalizeRequestedName(_carNameInput, out var normalizedName))
         {
-          SetError("Vehicle name cannot be empty.");
+          SetError(ResolveText(ModTranslations.RailUI_ErrorVehicleNameEmpty, "Vehicle name cannot be empty."));
           return;
         }
 
@@ -2391,16 +2565,22 @@ public class RailUIPanel : MonoBehaviour
         RebuildContent(false);
       }, 110f));
 
-      var damageToggle = CreateToggle(_contentRoot, "Disable Damage Colliders (Pass Through Safely)",
+      var damageToggle = CreateToggle(_contentRoot,
+        ResolveText(ModTranslations.RailUI_DisableDamageCollidersToggle,
+          "Disable Damage Colliders (Pass Through Safely)"),
         car.DisableDamageColliders, val =>
         {
           ApplyCarSettings(controller, car.CarId, car.HeightOffset, car.UseMinHeight, car.MinHeight, val);
-          SetStatus(val ? "Damage colliders disabled." : "Damage colliders enabled.");
+          SetStatus(val
+            ? ResolveText(ModTranslations.RailUI_StatusDamageCollidersDisabled, "Damage colliders disabled.")
+            : ResolveText(ModTranslations.RailUI_StatusDamageCollidersEnabled, "Damage colliders enabled."));
         });
       RegisterFocusable(damageToggle);
 
       var alignRow = CreateRow(_contentRoot);
-      CreateLabel(alignRow, $"Align To Line: {car.VerticalAlignMode}", 14);
+      CreateLabel(alignRow,
+        string.Format(ResolveText(ModTranslations.RailUI_AlignToLineFormat, "Align To Line: {0}"),
+          car.VerticalAlignMode), 14);
       foreach (var mode in new[]
                  { RailVerticalAlignMode.Bottom, RailVerticalAlignMode.Center, RailVerticalAlignMode.Top })
       {
@@ -2410,7 +2590,9 @@ public class RailUIPanel : MonoBehaviour
       }
 
       var smoothRow = CreateRow(_contentRoot);
-      CreateLabel(smoothRow, $"Turn Smoothing: {car.YawSmoothingSeconds:F1}s", 14);
+      CreateLabel(smoothRow,
+        string.Format(ResolveText(ModTranslations.RailUI_TurnSmoothingFormat, "Turn Smoothing: {0}s"),
+          car.YawSmoothingSeconds.ToString("F1")), 14);
       RegisterFocusable(CreateButton(smoothRow, "-0.25",
         () => ApplyCarAlignment(controller, car.CarId, car.YawSmoothingSeconds - 0.25f, (int)car.VerticalAlignMode),
         60f));
@@ -2419,7 +2601,9 @@ public class RailUIPanel : MonoBehaviour
         60f));
 
       var heightRow = CreateRow(_contentRoot);
-      CreateLabel(heightRow, $"Height Offset: {car.HeightOffset:F1}m", 14);
+      CreateLabel(heightRow,
+        string.Format(ResolveText(ModTranslations.RailUI_HeightOffsetFormat, "Height Offset: {0}m"),
+          car.HeightOffset.ToString("F1")), 14);
       RegisterFocusable(CreateButton(heightRow, "-5m",
         () => ApplyCarSettings(controller, car.CarId, car.HeightOffset - 5f, car.UseMinHeight, car.MinHeight,
           car.DisableDamageColliders), 52f));
@@ -2435,7 +2619,7 @@ public class RailUIPanel : MonoBehaviour
 
       BuildDockOffsetControls(
         _contentRoot,
-        "Vehicle Station Offset",
+        ResolveText(ModTranslations.RailUI_VehicleStationOffset, "Vehicle Station Offset"),
         Color.white,
         car.StationDockOffset,
         Vector3.zero,
@@ -2453,7 +2637,9 @@ public class RailUIPanel : MonoBehaviour
           SetSaved($"carDockOffset={RailUIPanelLogic.FormatDockOffsetComponent(nextOffset.x)},{RailUIPanelLogic.FormatDockOffsetComponent(nextOffset.y)},{RailUIPanelLogic.FormatDockOffsetComponent(nextOffset.z)}");
         });
 
-      var minHeightToggle = CreateToggle(_contentRoot, $"Use Minimum Height ({car.MinHeight:F1}m)", car.UseMinHeight,
+      var minHeightToggle = CreateToggle(_contentRoot,
+        string.Format(ResolveText(ModTranslations.RailUI_UseMinHeightToggleFormat, "Use Minimum Height ({0}m)"),
+          car.MinHeight.ToString("F1")), car.UseMinHeight,
         val =>
         {
           var initialMin = val && Player.m_localPlayer != null && Mathf.Approximately(car.MinHeight, 0f)
@@ -2466,7 +2652,9 @@ public class RailUIPanel : MonoBehaviour
       if (car.UseMinHeight)
       {
         var minRow = CreateRow(_contentRoot);
-        CreateLabel(minRow, $"Min Height: {car.MinHeight:F1}m", 14);
+        CreateLabel(minRow,
+          string.Format(ResolveText(ModTranslations.RailUI_MinHeightFormat, "Min Height: {0}m"),
+            car.MinHeight.ToString("F1")), 14);
         RegisterFocusable(CreateButton(minRow, "-5m",
           () => ApplyCarSettings(controller, car.CarId, car.HeightOffset, true, car.MinHeight - 5f,
             car.DisableDamageColliders), 52f));
@@ -2496,7 +2684,10 @@ public class RailUIPanel : MonoBehaviour
       var hasRefPos = hasNearbyVehiclePos || Player.m_localPlayer != null;
 
       CreateLabel(_contentRoot,
-        $"Link / Dock to Nearby Station (Network '{car.SubscribedNetworkId}', max {maxDockDist:F0}m):", 15,
+        string.Format(
+          ResolveText(ModTranslations.RailUI_LinkDockNearbyHeaderFormat,
+            "Link / Dock to Nearby Station (Network '{0}', max {1}m):"), car.SubscribedNetworkId,
+          maxDockDist.ToString("F0")), 15,
         TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
 
       if (hasNearbyVehiclePos &&
@@ -2509,7 +2700,10 @@ public class RailUIPanel : MonoBehaviour
       {
         var lineName = nearbyLine != null ? nearbyLine.LineId : "unknown";
         CreateLabel(_contentRoot,
-          $"Nearby rail route detected: {lineName} ({nearbyLineDistance:F0}m) - this vehicle can reconnect and send.",
+          string.Format(
+            ResolveText(ModTranslations.RailUI_NearbyRailRouteDetectedFormat,
+              "Nearby rail route detected: {0} ({1}m) - this vehicle can reconnect and send."), lineName,
+            nearbyLineDistance.ToString("F0")),
           14,
           TextAnchor.MiddleLeft,
           new Color(0.55f, 1f, 0.65f, 1f));
@@ -2526,17 +2720,28 @@ public class RailUIPanel : MonoBehaviour
                       RailCarMovementDriverCore.IsWithinDockingRange(refPos, stCopy.Position, maxDockDist);
 
         if (inRange)
-          RegisterFocusable(CreateButton(_contentRoot, $"Dock at {stCopy.Name} ({dist:F0}m)", () =>
+          RegisterFocusable(CreateButton(_contentRoot,
+            string.Format(ResolveText(ModTranslations.RailUI_DockAtStationButtonFormat, "Dock at {0} ({1}m)"),
+              stCopy.Name, dist.ToString("F0")), () =>
           {
             RailSystemRPC.RequestDockCarToStation(car.CarId, stCopy.StationId);
-            SetStatus($"Gliding smoothly to dock at {stCopy.Name}...");
+            SetStatus(string.Format(
+              ResolveText(ModTranslations.RailUI_StatusGlidingToDockFormat, "Gliding smoothly to dock at {0}..."),
+              stCopy.Name));
           }));
         else
-          CreateLabel(_contentRoot, $"  {stCopy.Name} — Too far to dock ({dist:F0}m / max {maxDockDist:F0}m)", 14,
+          CreateLabel(_contentRoot,
+            string.Format(
+              ResolveText(ModTranslations.RailUI_StationTooFarToDockFormat,
+                "  {0} — Too far to dock ({1}m / max {2}m)"), stCopy.Name, dist.ToString("F0"),
+              maxDockDist.ToString("F0")), 14,
             TextAnchor.MiddleLeft, new Color(0.75f, 0.75f, 0.75f, 1f));
       }
 
-      if (!shownAny) CreateLabel(_contentRoot, "  (No stations within direct docking range)", 14);
+      if (!shownAny)
+        CreateLabel(_contentRoot,
+          ResolveText(ModTranslations.RailUI_NoStationsInDockingRange,
+            "  (No stations within direct docking range)"), 14);
 
       var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
       var recoverySpeed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
@@ -2552,7 +2757,8 @@ public class RailUIPanel : MonoBehaviour
 
       if (recoveryOptions.Count > 0)
       {
-        CreateLabel(_contentRoot, "Reconnect + Send to Nearby Route Station:", 15,
+        CreateLabel(_contentRoot,
+          ResolveText(ModTranslations.RailUI_ReconnectSendHeader, "Reconnect + Send to Nearby Route Station:"), 15,
           TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
         foreach (var option in recoveryOptions)
         {
@@ -2561,19 +2767,23 @@ public class RailUIPanel : MonoBehaviour
           CreateLabel(row, option.SummaryLabel, 13);
           var destId = option.StationId;
           var destName = option.StationName;
-          RegisterFocusable(CreateButton(row, "Send", () =>
+          RegisterFocusable(CreateButton(row, ResolveText(ModTranslations.RailUI_SendButton, "Send"), () =>
           {
             if (ZNet.instance != null && ZNet.instance.IsServer())
             {
               if (!controller.Server_DispatchCar(car.CarId, destId, false, out var err))
                 SetStatus(err);
               else
-                SetStatus($"Reconnected and dispatched to {destName}.");
+                SetStatus(string.Format(
+                  ResolveText(ModTranslations.RailUI_StatusReconnectedDispatchedFormat,
+                    "Reconnected and dispatched to {0}."), destName));
             }
             else
             {
               RailSystemRPC.RequestDispatch(car.CarId, destId, false);
-              SetStatus($"Reconnecting and dispatching to {destName}.");
+              SetStatus(string.Format(
+                ResolveText(ModTranslations.RailUI_StatusReconnectingDispatchingFormat,
+                  "Reconnecting and dispatching to {0}."), destName));
             }
           }, 90f));
         }
@@ -2581,7 +2791,8 @@ public class RailUIPanel : MonoBehaviour
       else
       {
         CreateLabel(_contentRoot,
-          "  (No rail route line or route-connected station is nearby)",
+          ResolveText(ModTranslations.RailUI_NoNearbyRouteOrStation,
+            "  (No rail route line or route-connected station is nearby)"),
           14,
           TextAnchor.MiddleLeft,
           new Color(1f, 0.45f, 0.45f, 1f));
@@ -2590,10 +2801,10 @@ public class RailUIPanel : MonoBehaviour
     }
 
     var ctrlRow = CreateRow(_contentRoot);
-    RegisterFocusable(CreateButton(ctrlRow, "Stop", () =>
+    RegisterFocusable(CreateButton(ctrlRow, ResolveText(ModTranslations.RailUI_StopButton, "Stop"), () =>
     {
       RailSystemRPC.RequestControl(car.CarId, RailControlAction.Stop);
-      SetStatus("Stop requested.");
+      SetStatus(ResolveText(ModTranslations.RailUI_StatusStopRequested, "Stop requested."));
     }));
     if (RailUIPanelLogic.CanResumeStoppedRoute(car))
     {
@@ -2601,13 +2812,14 @@ public class RailUIPanel : MonoBehaviour
       RegisterFocusable(CreateButton(ctrlRow, resumeLabel, () =>
       {
         RailSystemRPC.RequestControl(car.CarId, RailControlAction.Resume);
-        SetStatus("Resume route requested.");
+        SetStatus(ResolveText(ModTranslations.RailUI_StatusResumeRequested, "Resume route requested."));
       }));
     }
-    RegisterFocusable(CreateButton(ctrlRow, "Continue / Next Station", () =>
+    RegisterFocusable(CreateButton(ctrlRow,
+      ResolveText(ModTranslations.RailUI_ContinueNextButton, "Continue / Next Station"), () =>
     {
       RailSystemRPC.RequestControl(car.CarId, RailControlAction.ContinueNext);
-      SetStatus("Continue requested.");
+      SetStatus(ResolveText(ModTranslations.RailUI_StatusContinueRequested, "Continue requested."));
     }));
 
     // Schedule status note & direct interrupt on the vehicle controller
@@ -2615,20 +2827,27 @@ public class RailUIPanel : MonoBehaviour
     if (carSched != null && carSched.Enabled && !carSched.ManualOverridePaused)
     {
       var schedRow = CreateRow(_contentRoot);
-      CreateLabel(schedRow, $"Active Schedule: {carSched.Mode} ({carSched.LastStatusReason})", 13,
+      CreateLabel(schedRow,
+        string.Format(ResolveText(ModTranslations.RailUI_ActiveScheduleLabelFormat, "Active Schedule: {0} ({1})"),
+          carSched.Mode, carSched.LastStatusReason), 13,
         TextAnchor.MiddleLeft, new Color(0.55f, 1f, 0.65f, 1f));
-      RegisterFocusable(CreateButton(schedRow, "Interrupt Schedule", () =>
+      RegisterFocusable(CreateButton(schedRow,
+        ResolveText(ModTranslations.RailUI_InterruptScheduleButton, "Interrupt Schedule"), () =>
       {
         ApplyCarScheduleEnabled(controller, car.CarId, false);
-        SetStatus("Schedule interrupted. Resume or edit at a Rail Station.");
+        SetStatus(ResolveText(ModTranslations.RailUI_StatusScheduleInterrupted,
+          "Schedule interrupted. Resume or edit at a Rail Station."));
       }, 150f));
     }
 
     CreateLabel(_contentRoot,
-      "Tip: Configure automated schedules at any Rail Station (Schedules tab). Manual Stop/Dispatch pauses active schedules.",
+      ResolveText(ModTranslations.RailUI_ScheduleTip,
+        "Tip: Configure automated schedules at any Rail Station (Schedules tab). Manual Stop/Dispatch pauses active schedules."),
       13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f, 1f));
 
-    CreateLabel(_contentRoot, "Select Destination (Shortest-Time Route):", 15, TextAnchor.MiddleLeft,
+    CreateLabel(_contentRoot,
+      ResolveText(ModTranslations.RailUI_SelectDestinationHeader, "Select Destination (Shortest-Time Route):"), 15,
+      TextAnchor.MiddleLeft,
       GUIManager.Instance.ValheimOrange);
     var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
     var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
@@ -2652,45 +2871,53 @@ public class RailUIPanel : MonoBehaviour
       CreateLabel(row, opt.SummaryLabel, 13);
       if (!opt.CanDispatch)
       {
-        CreateLabel(row, "Docked", 13, TextAnchor.MiddleRight, new Color(0.65f, 0.9f, 0.7f, 1f));
+        CreateLabel(row, ResolveText(ModTranslations.RailUI_DockedLabel, "Docked"), 13, TextAnchor.MiddleRight,
+          new Color(0.65f, 0.9f, 0.7f, 1f));
         continue;
       }
 
       var destId = opt.StationId;
       var destName = opt.StationName;
-      RegisterFocusable(CreateButton(row, "Local", () =>
+      RegisterFocusable(CreateButton(row, ResolveText(ModTranslations.RailUI_LocalDispatchButton, "Local"), () =>
       {
         if (ZNet.instance != null && ZNet.instance.IsServer())
         {
           if (!controller.Server_DispatchCar(car.CarId, destId, false, out var err))
             SetStatus(err);
           else
-            SetStatus($"Local dispatch to {destName}.");
+            SetStatus(string.Format(
+              ResolveText(ModTranslations.RailUI_StatusLocalDispatchFormat, "Local dispatch to {0}."), destName));
         }
         else
         {
           RailSystemRPC.RequestDispatch(car.CarId, destId, false);
-          SetStatus($"Local dispatch to {destName}.");
+          SetStatus(string.Format(
+            ResolveText(ModTranslations.RailUI_StatusLocalDispatchFormat, "Local dispatch to {0}."), destName));
         }
       }, 72f));
-      RegisterFocusable(CreateButton(row, "Auto (Eitr)", () =>
+      RegisterFocusable(CreateButton(row, ResolveText(ModTranslations.RailUI_AutoEitrDispatchButton, "Auto (Eitr)"), () =>
       {
         if (ZNet.instance != null && ZNet.instance.IsServer())
         {
           if (!controller.Server_DispatchCar(car.CarId, destId, true, out var err))
             SetStatus(err);
           else
-            SetStatus($"Auto Eitr dispatch to {destName}.");
+            SetStatus(string.Format(
+              ResolveText(ModTranslations.RailUI_StatusAutoEitrDispatchFormat, "Auto Eitr dispatch to {0}."),
+              destName));
         }
         else
         {
           RailSystemRPC.RequestDispatch(car.CarId, destId, true);
-          SetStatus($"Auto Eitr dispatch to {destName}.");
+          SetStatus(string.Format(
+            ResolveText(ModTranslations.RailUI_StatusAutoEitrDispatchFormat, "Auto Eitr dispatch to {0}."), destName));
         }
       }, 95f));
     }
 
-    if (!anyRoute) CreateLabel(_contentRoot, "  (No reachable stations on this network)", 14);
+    if (!anyRoute)
+      CreateLabel(_contentRoot,
+        ResolveText(ModTranslations.RailUI_NoReachableStations, "  (No reachable stations on this network)"), 14);
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
@@ -2786,33 +3013,43 @@ public class RailUIPanel : MonoBehaviour
       ? new Color(0.55f, 1f, 0.65f, 1f)
       : Color.yellow;
     var statusLabel = string.IsNullOrEmpty(schedule.LastStatusReason)
-      ? schedule.Enabled ? "Active" : "Inactive"
+      ? schedule.Enabled
+        ? ResolveText(ModTranslations.RailUI_StatusActive, "Active")
+        : ResolveText(ModTranslations.RailUI_StatusInactive, "Inactive")
       : schedule.LastStatusReason;
-    CreateLabel(_contentRoot, $"Schedule Status: {statusLabel}", 15, TextAnchor.MiddleLeft, statusColor);
+    CreateLabel(_contentRoot,
+      string.Format(ResolveText(ModTranslations.RailUI_ScheduleStatusFormat, "Schedule Status: {0}"), statusLabel), 15,
+      TextAnchor.MiddleLeft, statusColor);
 
     if (!controller.Simulation.LogisticsProvider.IsLogisticsAvailable)
-      CreateLabel(_contentRoot, "Note: Logistics system inactive — item conditions will hold until enabled.", 13,
+      CreateLabel(_contentRoot,
+        ResolveText(ModTranslations.RailUI_LogisticsInactiveNote,
+          "Note: Logistics system inactive — item conditions will hold until enabled."), 13,
         TextAnchor.MiddleLeft, new Color(0.85f, 0.85f, 0.6f, 1f));
 
     // Enable/Pause + Copy/Paste/Presets toolbar
     var enableRow = CreateRow(_contentRoot);
     var toggleLabel = schedule.Enabled && !schedule.ManualOverridePaused
-      ? "Pause Schedule"
-      : "Enable / Resume Schedule";
+      ? ResolveText(ModTranslations.RailUI_PauseScheduleButton, "Pause Schedule")
+      : ResolveText(ModTranslations.RailUI_EnableResumeScheduleButton, "Enable / Resume Schedule");
     RegisterFocusable(CreateButton(enableRow, toggleLabel, () =>
     {
       var nextEnabled = !(schedule.Enabled && !schedule.ManualOverridePaused);
       ApplyCarScheduleEnabled(controller, car.CarId, nextEnabled);
-      SetStatus(nextEnabled ? "Schedule enabled." : "Schedule paused.");
+      SetStatus(nextEnabled
+        ? ResolveText(ModTranslations.RailUI_StatusScheduleEnabled, "Schedule enabled.")
+        : ResolveText(ModTranslations.RailUI_StatusSchedulePaused, "Schedule paused."));
     }));
-    RegisterFocusable(CreateButton(enableRow, "Copy Schedule", () =>
+    RegisterFocusable(CreateButton(enableRow, ResolveText(ModTranslations.RailUI_CopyScheduleButton, "Copy Schedule"), () =>
     {
       var json = RailScheduleSerializer.SerializeSchedule(schedule, car.Name, false);
       _copiedScheduleJson = json;
       GUIUtility.systemCopyBuffer = json;
-      SetStatus($"Copied schedule ({schedule.Stops.Count} stops) to clipboard.", ToastSavedColor);
+      SetStatus(string.Format(
+        ResolveText(ModTranslations.RailUI_StatusCopiedScheduleFormat, "Copied schedule ({0} stops) to clipboard."),
+        schedule.Stops.Count), ToastSavedColor);
     }, 130f));
-    RegisterFocusable(CreateButton(enableRow, "Paste Schedule", () =>
+    RegisterFocusable(CreateButton(enableRow, ResolveText(ModTranslations.RailUI_PasteScheduleButton, "Paste Schedule"), () =>
     {
       var raw = !string.IsNullOrWhiteSpace(GUIUtility.systemCopyBuffer)
         ? GUIUtility.systemCopyBuffer
@@ -2830,12 +3067,18 @@ public class RailUIPanel : MonoBehaviour
       ResetScheduleSubEditors();
       if (unreachable > 0)
         SetStatus(
-          $"Pasted schedule ({pasted.Stops.Count} stops) — warning: {unreachable} stop(s) not reachable by this vehicle.",
+          string.Format(
+            ResolveText(ModTranslations.RailUI_StatusPastedScheduleUnreachableFormat,
+              "Pasted schedule ({0} stops) — warning: {1} stop(s) not reachable by this vehicle."),
+            pasted.Stops.Count, unreachable),
           ToastDefaultColor);
       else
         SetSaved($"pasted={pasted.Stops.Count} stops");
     }, 130f));
-    RegisterFocusable(CreateButton(enableRow, _showSavedSchedulePresets ? "Hide Presets" : "Presets", () =>
+    RegisterFocusable(CreateButton(enableRow,
+      _showSavedSchedulePresets
+        ? ResolveText(ModTranslations.RailUI_HidePresetsButton, "Hide Presets")
+        : ResolveText(ModTranslations.RailUI_PresetsButton, "Presets"), () =>
     {
       _showSavedSchedulePresets = !_showSavedSchedulePresets;
       _needsRebuild = true;
@@ -2844,15 +3087,18 @@ public class RailUIPanel : MonoBehaviour
     if (_showSavedSchedulePresets) BuildSchedulePresetsSection(controller, car, schedule);
 
     var modeRow = CreateRow(_contentRoot);
-    CreateLabel(modeRow, $"Mode: {schedule.Mode}", 14);
-    RegisterFocusable(CreateButton(modeRow, "Timetable Loop", () =>
+    CreateLabel(modeRow,
+      string.Format(ResolveText(ModTranslations.RailUI_ScheduleModeFormat, "Mode: {0}"), schedule.Mode), 14);
+    RegisterFocusable(CreateButton(modeRow,
+      ResolveText(ModTranslations.RailUI_ModeTimetableLoopButton, "Timetable Loop"), () =>
     {
       var updated = schedule.Clone();
       updated.Mode = RailScheduleMode.TimetableLoop;
       ApplyCarSchedule(controller, car.CarId, updated);
       SetSaved("mode=TimetableLoop");
     }, 130f));
-    RegisterFocusable(CreateButton(modeRow, "Demand Shuttle", () =>
+    RegisterFocusable(CreateButton(modeRow,
+      ResolveText(ModTranslations.RailUI_ModeDemandShuttleButton, "Demand Shuttle"), () =>
     {
       var updated = schedule.Clone();
       updated.Mode = RailScheduleMode.DemandShuttle;
@@ -2876,7 +3122,9 @@ public class RailUIPanel : MonoBehaviour
       station.StationId,
       stId => controller.Simulation.CanCarAccessStation(car, stId));
 
-    CreateLabel(_contentRoot, $"Stops ({schedule.Stops.Count}):", 15, TextAnchor.MiddleLeft,
+    CreateLabel(_contentRoot,
+      string.Format(ResolveText(ModTranslations.RailUI_StopsHeaderFormat, "Stops ({0}):"), schedule.Stops.Count), 15,
+      TextAnchor.MiddleLeft,
       GUIManager.Instance.ValheimOrange);
     for (var i = 0; i < schedule.Stops.Count; i++)
     {
@@ -2884,14 +3132,20 @@ public class RailUIPanel : MonoBehaviour
       var stop = schedule.Stops[idx];
       var stName = graph.TryGetStation(stop.StationId, out var st) && st != null ? st.Name : stop.StationId;
       var isConnected = connectedIds.Contains(stop.StationId);
-      var stopSuffix = isConnected ? string.Empty : " [Not Connected]";
+      var stopSuffix = isConnected
+        ? string.Empty
+        : ResolveText(ModTranslations.RailUI_NotConnectedSuffix, " [Not Connected]");
       var stopColor = isConnected ? Color.white : new Color(1f, 0.78f, 0.35f, 1f);
       var row = CreateRow(_contentRoot);
       CreateLabel(row,
-        $"{idx + 1}. {stName}{stopSuffix} (Dwell {stop.MinDwellSeconds:F0}s-{stop.MaxDwellSeconds:F0}s, {stop.Combinator}, {stop.Conditions.Count} cond)",
+        string.Format(
+          ResolveText(ModTranslations.RailUI_StopRowFormat, "{0}. {1}{2} (Dwell {3}s-{4}s, {5}, {6} cond)"),
+          idx + 1, stName, stopSuffix, stop.MinDwellSeconds.ToString("F0"), stop.MaxDwellSeconds.ToString("F0"),
+          stop.Combinator, stop.Conditions.Count),
         13, TextAnchor.MiddleLeft, stopColor);
-      RegisterFocusable(CreateButton(row, "Switch", () => { OpenStopPicker(car.CarId, idx); }, 68f));
-      RegisterFocusable(CreateButton(row, "Dwell", () =>
+      RegisterFocusable(CreateButton(row, ResolveText(ModTranslations.RailUI_SwitchButton, "Switch"),
+        () => { OpenStopPicker(car.CarId, idx); }, 68f));
+      RegisterFocusable(CreateButton(row, ResolveText(ModTranslations.RailUI_DwellButton, "Dwell"), () =>
       {
         if (_editingDwellStopIndex == idx && string.Equals(_editingDwellCarId, car.CarId, StringComparison.Ordinal))
         {
@@ -2908,8 +3162,9 @@ public class RailUIPanel : MonoBehaviour
 
         _needsRebuild = true;
       }, 58f));
-      RegisterFocusable(CreateButton(row, "+Cond", () => { BeginEditCondition(car.CarId, idx, -1, null); }, 64f));
-      RegisterFocusable(CreateButton(row, "AND/OR", () =>
+      RegisterFocusable(CreateButton(row, ResolveText(ModTranslations.RailUI_AddCondButton, "+Cond"),
+        () => { BeginEditCondition(car.CarId, idx, -1, null); }, 64f));
+      RegisterFocusable(CreateButton(row, ResolveText(ModTranslations.RailUI_AndOrButton, "AND/OR"), () =>
       {
         var updated = schedule.Clone();
         updated.Stops[idx].Combinator = updated.Stops[idx].Combinator == RailConditionCombinator.All
@@ -2939,8 +3194,9 @@ public class RailUIPanel : MonoBehaviour
           cond,
           stId => graph.TryGetStation(stId, out var refSt) && refSt != null ? refSt.Name : stId);
         CreateLabel(cRow, condDesc, 13, TextAnchor.MiddleLeft, new Color(0.85f, 0.92f, 1f, 1f));
-        RegisterFocusable(CreateButton(cRow, "Edit", () => { BeginEditCondition(car.CarId, idx, cIdx, cond); }, 52f));
-        RegisterFocusable(CreateButton(cRow, "Del", () =>
+        RegisterFocusable(CreateButton(cRow, ResolveText(ModTranslations.RailUI_EditButton, "Edit"),
+          () => { BeginEditCondition(car.CarId, idx, cIdx, cond); }, 52f));
+        RegisterFocusable(CreateButton(cRow, ResolveText(ModTranslations.RailUI_DelButton, "Del"), () =>
         {
           var updated = schedule.Clone();
           updated.Stops[idx].Conditions.RemoveAt(cIdx);
@@ -2951,8 +3207,10 @@ public class RailUIPanel : MonoBehaviour
     }
 
     var addStopRow = CreateRow(_contentRoot);
-    RegisterFocusable(CreateButton(addStopRow, "+ Add Stop", () => { OpenStopPicker(car.CarId, -1); }, 150f));
-    RegisterFocusable(CreateButton(addStopRow, "Pick Stop on Map", () =>
+    RegisterFocusable(CreateButton(addStopRow, ResolveText(ModTranslations.RailUI_AddStopButton, "+ Add Stop"),
+      () => { OpenStopPicker(car.CarId, -1); }, 150f));
+    RegisterFocusable(CreateButton(addStopRow,
+      ResolveText(ModTranslations.RailUI_PickStopOnMapButton, "Pick Stop on Map"), () =>
     {
       OpenScheduleStopMapPicker(controller, car, station, -1, connectedIds);
     }, 170f));
@@ -2972,7 +3230,7 @@ public class RailUIPanel : MonoBehaviour
     if (isSwitching && _stopPickerEditIndex >= schedule.Stops.Count)
     {
       ResetStopPicker();
-      SetError("Selected schedule stop no longer exists.");
+      SetError(ResolveText(ModTranslations.RailUI_ErrorStopNoLongerExists, "Selected schedule stop no longer exists."));
       _needsRebuild = true;
       return;
     }
@@ -2986,10 +3244,11 @@ public class RailUIPanel : MonoBehaviour
 
     var header = CreateRow(_contentRoot);
     var headerText = isSwitching
-      ? $"Switch Stop #{_stopPickerEditIndex + 1} ({currentStopName})"
-      : $"Add Stop for {car.Name}";
+      ? string.Format(ResolveText(ModTranslations.RailUI_SwitchStopHeaderFormat, "Switch Stop #{0} ({1})"),
+        _stopPickerEditIndex + 1, currentStopName)
+      : string.Format(ResolveText(ModTranslations.RailUI_AddStopForHeaderFormat, "Add Stop for {0}"), car.Name);
     CreateLabel(header, headerText, 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, true);
-    RegisterFocusable(CreateButton(header, "Back", () =>
+    RegisterFocusable(CreateButton(header, ResolveText(ModTranslations.RailUI_BackButton, "Back"), () =>
     {
       ResetStopPicker();
       RebuildContent(true);
@@ -3002,20 +3261,23 @@ public class RailUIPanel : MonoBehaviour
       stId => controller.Simulation.CanCarAccessStation(car, stId));
 
     var controls = CreateRow(_contentRoot);
-    var search = CreateInputField(controls, _stopPickerSearch, "Search connected stops...", val =>
+    var search = CreateInputField(controls, _stopPickerSearch,
+      ResolveText(ModTranslations.RailUI_SearchConnectedStopsPlaceholder, "Search connected stops..."), val =>
     {
       _stopPickerSearch = val ?? string.Empty;
       _needsRebuild = true;
     });
     RegisterFocusable(search);
-    RegisterFocusable(CreateButton(controls, $"Sort: {_stopPickerSort} {(_stopPickerAscending ? "▲" : "▼")}", () =>
+    RegisterFocusable(CreateButton(controls,
+      string.Format(ResolveText(ModTranslations.RailUI_SortOrderFormat, "Sort: {0} {1}"), _stopPickerSort,
+        _stopPickerAscending ? "▲" : "▼"), () =>
     {
       var (nextSort, nextAsc) = RailStationTableCore.CycleDistanceOrNameSort(_stopPickerSort, _stopPickerAscending);
       _stopPickerSort = nextSort;
       _stopPickerAscending = nextAsc;
       _needsRebuild = true;
     }, 180f));
-    RegisterFocusable(CreateButton(controls, "Pick on Map", () =>
+    RegisterFocusable(CreateButton(controls, ResolveText(ModTranslations.RailUI_PickOnMapButton, "Pick on Map"), () =>
     {
       OpenScheduleStopMapPicker(controller, car, station, _stopPickerEditIndex, connectedIds);
     }, 140f));
@@ -3034,19 +3296,26 @@ public class RailUIPanel : MonoBehaviour
       _stopPickerAscending);
 
     var tableHeader = CreateRow(_contentRoot);
-    CreateLabel(tableHeader, "Station", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
-    CreateLabel(tableHeader, "Distance", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
-    CreateLabel(tableHeader, "Action", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
+    CreateLabel(tableHeader, ResolveText(ModTranslations.RailUI_ColStation, "Station"), 13, TextAnchor.MiddleLeft,
+      new Color(0.8f, 0.8f, 0.85f), true);
+    CreateLabel(tableHeader, ResolveText(ModTranslations.RailUI_ColDistance, "Distance"), 13, TextAnchor.MiddleLeft,
+      new Color(0.8f, 0.8f, 0.85f), true);
+    CreateLabel(tableHeader, ResolveText(ModTranslations.RailUI_ColAction, "Action"), 13, TextAnchor.MiddleLeft,
+      new Color(0.8f, 0.8f, 0.85f), true);
 
     if (destinations.Count == 0)
     {
-      CreateLabel(_contentRoot, "No stops are connected to this rail station network.", 14);
+      CreateLabel(_contentRoot,
+        ResolveText(ModTranslations.RailUI_NoConnectedStops, "No stops are connected to this rail station network."),
+        14);
       return;
     }
 
     if (sorted.Count == 0)
     {
-      CreateLabel(_contentRoot, "No connected stops match the current search.", 14);
+      CreateLabel(_contentRoot,
+        ResolveText(ModTranslations.RailUI_NoMatchingConnectedStops, "No connected stops match the current search."),
+        14);
       return;
     }
 
@@ -3055,12 +3324,18 @@ public class RailUIPanel : MonoBehaviour
     {
       var isCurrent = isSwitching && string.Equals(destination.Id, currentStopStationId, StringComparison.Ordinal);
       var row = CreateRow(_contentRoot);
-      var displayName = isCurrent ? $"{destination.Name} (Current)" : destination.Name;
+      var displayName = isCurrent
+        ? string.Format(ResolveText(ModTranslations.RailUI_CurrentSuffixFormat, "{0} (Current)"), destination.Name)
+        : destination.Name;
       var rowColor = isCurrent ? new Color(0.55f, 0.9f, 1f, 1f) : Color.white;
       CreateLabel(row, displayName, 13, TextAnchor.MiddleLeft, rowColor);
       CreateLabel(row, $"{destination.DistanceToVehicle:F0}m", 13, TextAnchor.MiddleLeft, rowColor);
       var destId = destination.Id;
-      var actionLabel = isSwitching ? isCurrent ? "Current" : "Switch" : "Add";
+      var actionLabel = isSwitching
+        ? isCurrent
+          ? ResolveText(ModTranslations.RailUI_CurrentButton, "Current")
+          : ResolveText(ModTranslations.RailUI_SwitchButton, "Switch")
+        : ResolveText(ModTranslations.RailUI_AddButton, "Add");
       RegisterFocusable(CreateButton(row, actionLabel, () =>
       {
         ApplyScheduleStopSelection(controller, car.CarId, editIndexCopy, destId);
@@ -3078,7 +3353,7 @@ public class RailUIPanel : MonoBehaviour
     if (!controller.Simulation.TryGetCar(carId, out var car) || car == null)
     {
       ResetStopPicker();
-      SetError("Vehicle no longer exists.");
+      SetError(ResolveText(ModTranslations.RailUI_ErrorVehicleNoLongerExists, "Vehicle no longer exists."));
       RebuildContent(true);
       return;
     }
@@ -3129,7 +3404,8 @@ public class RailUIPanel : MonoBehaviour
   {
     if (connectedStationIds.Count == 0)
     {
-      SetError("No connected stops available on this rail network.");
+      SetError(ResolveText(ModTranslations.RailUI_ErrorNoConnectedStopsAvailable,
+        "No connected stops available on this rail network."));
       return;
     }
 
@@ -3137,9 +3413,14 @@ public class RailUIPanel : MonoBehaviour
     var stationIdCopy = station.StationId;
     var carIdCopy = car.CarId;
     var headerTitle = editStopIndex >= 0
-      ? $"Rail Map — Select Replacement for Stop #{editStopIndex + 1}"
-      : $"Rail Map — Select Stop to Add for {car.Name}";
-    var hintText = "Click any connected Station icon to select it. Drag to pan, scroll to zoom. (ESC to cancel)";
+      ? string.Format(
+        ResolveText(ModTranslations.RailUI_MapSelectReplacementStopFormat,
+          "Rail Map — Select Replacement for Stop #{0}"), editStopIndex + 1)
+      : string.Format(
+        ResolveText(ModTranslations.RailUI_MapSelectAddStopFormat, "Rail Map — Select Stop to Add for {0}"),
+        car.Name);
+    var hintText = ResolveText(ModTranslations.RailUI_MapSelectStopHint,
+      "Click any connected Station icon to select it. Drag to pan, scroll to zoom. (ESC to cancel)");
 
     SuspendPanelForMap();
     var started = overlay.Open(
@@ -3163,7 +3444,8 @@ public class RailUIPanel : MonoBehaviour
         _mode = PanelMode.Station;
         _selectedScheduleCarId = carIdCopy;
         ShowPanel();
-        SetStatus("Map station selection cancelled.");
+        SetStatus(ResolveText(ModTranslations.RailUI_StatusMapSelectionCancelled,
+          "Map station selection cancelled."));
       },
       connectedStationIds,
       true,
@@ -3177,7 +3459,8 @@ public class RailUIPanel : MonoBehaviour
       _mode = PanelMode.Station;
       _selectedScheduleCarId = carIdCopy;
       ShowPanel();
-      SetError("World map texture is not available yet.");
+      SetError(ResolveText(ModTranslations.RailUI_ErrorWorldMapTextureUnavailable,
+        "World map texture is not available yet."));
     }
   }
 
@@ -3190,21 +3473,24 @@ public class RailUIPanel : MonoBehaviour
   {
     if (_contentRoot == null) return;
     var dwellRow = CreateRow(_contentRoot);
-    CreateLabel(dwellRow, "  Min (s):", 13);
+    CreateLabel(dwellRow, ResolveText(ModTranslations.RailUI_DwellMinLabel, "  Min (s):"), 13);
     CreateInputField(dwellRow, _editingMinDwellInput, "10", val => _editingMinDwellInput = val ?? "0");
-    CreateLabel(dwellRow, "Max (s):", 13);
+    CreateLabel(dwellRow, ResolveText(ModTranslations.RailUI_DwellMaxLabel, "Max (s):"), 13);
     CreateInputField(dwellRow, _editingMaxDwellInput, "120", val => _editingMaxDwellInput = val ?? "0");
-    RegisterFocusable(CreateButton(dwellRow, _editingRequireLogisticsIdle ? "Idle: On" : "Idle: Off", () =>
+    RegisterFocusable(CreateButton(dwellRow,
+      _editingRequireLogisticsIdle
+        ? ResolveText(ModTranslations.RailUI_IdleOnButton, "Idle: On")
+        : ResolveText(ModTranslations.RailUI_IdleOffButton, "Idle: Off"), () =>
     {
       _editingRequireLogisticsIdle = !_editingRequireLogisticsIdle;
       _needsRebuild = true;
     }, 84f));
-    RegisterFocusable(CreateButton(dwellRow, "Save", () =>
+    RegisterFocusable(CreateButton(dwellRow, ResolveText(ModTranslations.RailUI_SaveButton, "Save"), () =>
     {
       if (!float.TryParse(_editingMinDwellInput, NumberStyles.Float, CultureInfo.InvariantCulture, out var minDwell) ||
           !float.TryParse(_editingMaxDwellInput, NumberStyles.Float, CultureInfo.InvariantCulture, out var maxDwell))
       {
-        SetError("Dwell values must be valid numbers.");
+        SetError(ResolveText(ModTranslations.RailUI_ErrorDwellInvalidNumbers, "Dwell values must be valid numbers."));
         return;
       }
 
@@ -3217,7 +3503,7 @@ public class RailUIPanel : MonoBehaviour
       _editingDwellStopIndex = -1;
       SetSaved($"dwell={sanitized.MinDwell:F0}s-{sanitized.MaxDwell:F0}s");
     }, 64f));
-    RegisterFocusable(CreateButton(dwellRow, "Cancel", () =>
+    RegisterFocusable(CreateButton(dwellRow, ResolveText(ModTranslations.RailUI_CancelButton, "Cancel"), () =>
     {
       _editingDwellStopIndex = -1;
       _needsRebuild = true;
@@ -3235,10 +3521,15 @@ public class RailUIPanel : MonoBehaviour
     var graph = controller.Simulation.Graph;
     var stop = schedule.Stops[stopIndex];
     var stName = graph.TryGetStation(stop.StationId, out var st) && st != null ? st.Name : stop.StationId;
-    var actionHeader = _editingConditionIndex < 0 ? "Add Condition" : $"Edit Condition #{_editingConditionIndex + 1}";
+    var actionHeader = _editingConditionIndex < 0
+      ? ResolveText(ModTranslations.RailUI_AddConditionHeader, "Add Condition")
+      : string.Format(ResolveText(ModTranslations.RailUI_EditConditionHeaderFormat, "Edit Condition #{0}"),
+        _editingConditionIndex + 1);
 
     CreateLabel(_contentRoot, $"{actionHeader} — {stName}", 16, TextAnchor.MiddleLeft, Color.cyan);
-    CreateLabel(_contentRoot, "1. Select Condition Type:", 14, TextAnchor.MiddleLeft,
+    CreateLabel(_contentRoot,
+      ResolveText(ModTranslations.RailUI_SelectConditionTypeHeader, "1. Select Condition Type:"), 14,
+      TextAnchor.MiddleLeft,
       GUIManager.Instance.ValheimOrange);
 
     var typeRow1 = CreateRow(_contentRoot);
@@ -3252,7 +3543,9 @@ public class RailUIPanel : MonoBehaviour
     BuildConditionTypeButton(typeRow2, RailScheduleConditionType.OnboardCargoEmpty);
     BuildConditionTypeButton(typeRow2, RailScheduleConditionType.OnboardCargoFull);
 
-    CreateLabel(_contentRoot, $"2. Configure {RailUIPanelLogic.FormatConditionTypeLabel(_editingConditionDraft.Type)}:",
+    CreateLabel(_contentRoot,
+      string.Format(ResolveText(ModTranslations.RailUI_ConfigureConditionHeaderFormat, "2. Configure {0}:"),
+        RailUIPanelLogic.FormatConditionTypeLabel(_editingConditionDraft.Type)),
       14, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
 
     switch (_editingConditionDraft.Type)
@@ -3260,7 +3553,9 @@ public class RailUIPanel : MonoBehaviour
       case RailScheduleConditionType.TimeElapsed:
       {
         var durRow = CreateRow(_contentRoot);
-        CreateLabel(durRow, $"Duration: {_editingConditionDraft.DurationSeconds:F0}s", 14);
+        CreateLabel(durRow,
+          string.Format(ResolveText(ModTranslations.RailUI_DurationLabelFormat, "Duration: {0}s"),
+            _editingConditionDraft.DurationSeconds.ToString("F0")), 14);
         RegisterFocusable(CreateButton(durRow, "-10s", () =>
         {
           _editingConditionDraft.DurationSeconds = Mathf.Max(0f, _editingConditionDraft.DurationSeconds - 10f);
@@ -3283,11 +3578,11 @@ public class RailUIPanel : MonoBehaviour
         }, 56f));
 
         var inputRow = CreateRow(_contentRoot);
-        CreateLabel(inputRow, "Exact Seconds:", 13);
+        CreateLabel(inputRow, ResolveText(ModTranslations.RailUI_ExactSecondsLabel, "Exact Seconds:"), 13);
         CreateInputField(
           inputRow,
           _editingConditionDraft.DurationSeconds.ToString("F0", CultureInfo.InvariantCulture),
-          "Seconds (e.g. 30)",
+          ResolveText(ModTranslations.RailUI_ExactSecondsPlaceholder, "Seconds (e.g. 30)"),
           val =>
           {
             if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && parsed >= 0f)
@@ -3302,7 +3597,7 @@ public class RailUIPanel : MonoBehaviour
       case RailScheduleConditionType.TimeOfDayWindow:
       {
         var winRow = CreateRow(_contentRoot);
-        CreateLabel(winRow, "Start (0.0-1.0):", 13);
+        CreateLabel(winRow, ResolveText(ModTranslations.RailUI_TimeWindowStartLabel, "Start (0.0-1.0):"), 13);
         CreateInputField(
           winRow,
           _editingConditionDraft.DayFractionStart.ToString("F2", CultureInfo.InvariantCulture),
@@ -3312,7 +3607,7 @@ public class RailUIPanel : MonoBehaviour
             if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
               _editingConditionDraft.DayFractionStart = Mathf.Clamp01(parsed);
           });
-        CreateLabel(winRow, "End (0.0-1.0):", 13);
+        CreateLabel(winRow, ResolveText(ModTranslations.RailUI_TimeWindowEndLabel, "End (0.0-1.0):"), 13);
         CreateInputField(
           winRow,
           _editingConditionDraft.DayFractionEnd.ToString("F2", CultureInfo.InvariantCulture),
@@ -3324,25 +3619,29 @@ public class RailUIPanel : MonoBehaviour
           });
 
         var presetRow = CreateRow(_contentRoot);
-        RegisterFocusable(CreateButton(presetRow, "Dawn (0.00-0.25)", () =>
+        RegisterFocusable(CreateButton(presetRow,
+          ResolveText(ModTranslations.RailUI_PresetDawnButton, "Dawn (0.00-0.25)"), () =>
         {
           _editingConditionDraft.DayFractionStart = 0.00f;
           _editingConditionDraft.DayFractionEnd = 0.25f;
           _needsRebuild = true;
         }));
-        RegisterFocusable(CreateButton(presetRow, "Day (0.20-0.75)", () =>
+        RegisterFocusable(CreateButton(presetRow,
+          ResolveText(ModTranslations.RailUI_PresetDayButton, "Day (0.20-0.75)"), () =>
         {
           _editingConditionDraft.DayFractionStart = 0.20f;
           _editingConditionDraft.DayFractionEnd = 0.75f;
           _needsRebuild = true;
         }));
-        RegisterFocusable(CreateButton(presetRow, "Dusk (0.75-0.90)", () =>
+        RegisterFocusable(CreateButton(presetRow,
+          ResolveText(ModTranslations.RailUI_PresetDuskButton, "Dusk (0.75-0.90)"), () =>
         {
           _editingConditionDraft.DayFractionStart = 0.75f;
           _editingConditionDraft.DayFractionEnd = 0.90f;
           _needsRebuild = true;
         }));
-        RegisterFocusable(CreateButton(presetRow, "Night (0.85-0.15)", () =>
+        RegisterFocusable(CreateButton(presetRow,
+          ResolveText(ModTranslations.RailUI_PresetNightButton, "Night (0.85-0.15)"), () =>
         {
           _editingConditionDraft.DayFractionStart = 0.85f;
           _editingConditionDraft.DayFractionEnd = 0.15f;
@@ -3355,7 +3654,8 @@ public class RailUIPanel : MonoBehaviour
       {
         var pct = Mathf.RoundToInt(Mathf.Clamp01(_editingConditionDraft.FillRatioThreshold) * 100f);
         var fillRow = CreateRow(_contentRoot);
-        CreateLabel(fillRow, $"Fill Threshold: {pct}%", 14);
+        CreateLabel(fillRow,
+          string.Format(ResolveText(ModTranslations.RailUI_FillThresholdFormat, "Fill Threshold: {0}%"), pct), 14);
         RegisterFocusable(CreateButton(fillRow, "50%", () =>
         {
           _editingConditionDraft.FillRatioThreshold = 0.50f;
@@ -3385,13 +3685,16 @@ public class RailUIPanel : MonoBehaviour
         if (RailUIPanelLogic.ConditionUsesReferenceStation(_editingConditionDraft.Type))
         {
           var refName = string.IsNullOrWhiteSpace(_editingConditionDraft.ReferenceStationId)
-            ? $"Current Stop ({stName})"
+            ? string.Format(ResolveText(ModTranslations.RailUI_CurrentStopFormat, "Current Stop ({0})"), stName)
             : graph.TryGetStation(_editingConditionDraft.ReferenceStationId, out var refSt) && refSt != null
               ? refSt.Name
               : _editingConditionDraft.ReferenceStationId;
-          CreateLabel(_contentRoot, $"Target Station: {refName}", 13, TextAnchor.MiddleLeft, Color.white);
+          CreateLabel(_contentRoot,
+            string.Format(ResolveText(ModTranslations.RailUI_TargetStationFormat, "Target Station: {0}"), refName), 13,
+            TextAnchor.MiddleLeft, Color.white);
           var stRow = CreateRow(_contentRoot);
-          RegisterFocusable(CreateButton(stRow, "Current Stop", () =>
+          RegisterFocusable(CreateButton(stRow,
+            ResolveText(ModTranslations.RailUI_CurrentStopButton, "Current Stop"), () =>
           {
             _editingConditionDraft.ReferenceStationId = string.Empty;
             _needsRebuild = true;
@@ -3418,9 +3721,11 @@ public class RailUIPanel : MonoBehaviour
             new LogisticsItemPickerWidget.PickerOptions
             {
               HeaderTitle = usesThreshold
-                ? "Item & Threshold (Reused from Logistics Crate UI)"
-                : "Optional Item Filter (Leave 'Any Item' for all cargo)",
-              QuantityLabel = "Threshold",
+                ? ResolveText(ModTranslations.RailUI_ItemThresholdPickerTitle,
+                  "Item & Threshold (Reused from Logistics Crate UI)")
+                : ResolveText(ModTranslations.RailUI_OptionalItemFilterTitle,
+                  "Optional Item Filter (Leave 'Any Item' for all cargo)"),
+              QuantityLabel = ResolveText(ModTranslations.RailUI_ThresholdQuantityLabel, "Threshold"),
               MinQuantity = 1,
               ShowQuantityControls = usesThreshold,
               ShowReserve = false,
@@ -3434,7 +3739,7 @@ public class RailUIPanel : MonoBehaviour
     }
 
     var saveRow = CreateRow(_contentRoot);
-    RegisterFocusable(CreateButton(saveRow, "Save Condition", () =>
+    RegisterFocusable(CreateButton(saveRow, ResolveText(ModTranslations.RailUI_SaveConditionButton, "Save Condition"), () =>
     {
       if (RailUIPanelLogic.ConditionUsesItemPicker(_editingConditionDraft.Type))
       {
@@ -3454,7 +3759,7 @@ public class RailUIPanel : MonoBehaviour
       ResetScheduleSubEditors();
       SetSaved($"cond={_editingConditionDraft.Type}");
     }));
-    RegisterFocusable(CreateButton(saveRow, "Cancel", () =>
+    RegisterFocusable(CreateButton(saveRow, ResolveText(ModTranslations.RailUI_CancelButton, "Cancel"), () =>
     {
       ResetScheduleSubEditors();
       _needsRebuild = true;
@@ -3491,12 +3796,15 @@ public class RailUIPanel : MonoBehaviour
   {
     if (_contentRoot == null) return;
     var dir = GetSchedulePresetsDirectory();
-    CreateLabel(_contentRoot, "Saved Schedule Presets (JSON):", 14, TextAnchor.MiddleLeft, Color.cyan);
+    CreateLabel(_contentRoot,
+      ResolveText(ModTranslations.RailUI_SavedPresetsHeader, "Saved Schedule Presets (JSON):"), 14,
+      TextAnchor.MiddleLeft, Color.cyan);
 
     var saveRow = CreateRow(_contentRoot);
-    CreateInputField(saveRow, _schedulePresetNameInput, "Schedule preset name...",
+    CreateInputField(saveRow, _schedulePresetNameInput,
+      ResolveText(ModTranslations.RailUI_PresetNamePlaceholder, "Schedule preset name..."),
       val => _schedulePresetNameInput = val ?? string.Empty);
-    RegisterFocusable(CreateButton(saveRow, "Save Preset", () =>
+    RegisterFocusable(CreateButton(saveRow, ResolveText(ModTranslations.RailUI_SavePresetButton, "Save Preset"), () =>
     {
       if (!RailScheduleSerializer.SaveLocalPreset(dir, _schedulePresetNameInput, schedule, out _, out var err))
       {
@@ -3512,7 +3820,9 @@ public class RailUIPanel : MonoBehaviour
     var presets = RailScheduleSerializer.LoadLocalPresets(dir);
     if (presets.Count == 0)
     {
-      CreateLabel(_contentRoot, "  (No saved schedule presets yet)", 13, TextAnchor.MiddleLeft, Color.gray);
+      CreateLabel(_contentRoot,
+        ResolveText(ModTranslations.RailUI_NoSavedPresets, "  (No saved schedule presets yet)"), 13,
+        TextAnchor.MiddleLeft, Color.gray);
       return;
     }
 
@@ -3520,8 +3830,10 @@ public class RailUIPanel : MonoBehaviour
     {
       var preset = presets[i];
       var pRow = CreateRow(_contentRoot);
-      CreateLabel(pRow, $"  • {preset.Name} ({preset.Schedule.Mode}, {preset.Schedule.Stops.Count} stops)", 13);
-      RegisterFocusable(CreateButton(pRow, "Load", () =>
+      CreateLabel(pRow,
+        string.Format(ResolveText(ModTranslations.RailUI_PresetRowFormat, "  • {0} ({1}, {2} stops)"), preset.Name,
+          preset.Schedule.Mode, preset.Schedule.Stops.Count), 13);
+      RegisterFocusable(CreateButton(pRow, ResolveText(ModTranslations.RailUI_LoadButton, "Load"), () =>
       {
         var loaded = preset.Schedule.Clone();
         var unreachable = RailUIPanelLogic.CountUnreachableStops(
@@ -3530,12 +3842,15 @@ public class RailUIPanel : MonoBehaviour
         ApplyCarSchedule(controller, car.CarId, loaded);
         ResetScheduleSubEditors();
         if (unreachable > 0)
-          SetStatus($"Loaded '{preset.Name}' — warning: {unreachable} stop(s) not reachable by this vehicle.",
+          SetStatus(
+            string.Format(
+              ResolveText(ModTranslations.RailUI_StatusLoadedPresetUnreachableFormat,
+                "Loaded '{0}' — warning: {1} stop(s) not reachable by this vehicle."), preset.Name, unreachable),
             ToastDefaultColor);
         else
           SetSaved($"loadedPreset={preset.Name}");
       }, 64f));
-      RegisterFocusable(CreateButton(pRow, "Del", () =>
+      RegisterFocusable(CreateButton(pRow, ResolveText(ModTranslations.RailUI_DelButton, "Del"), () =>
       {
         if (!RailScheduleSerializer.DeleteLocalPreset(preset.FilePath, out var err))
         {
@@ -3620,7 +3935,8 @@ public class RailUIPanel : MonoBehaviour
       () => onApply(RailUIPanelLogic.StepDockOffset(currentOffset, Vector3.back, step)), 66f));
     RegisterFocusable(CreateButton(dockRow, $"Z+{stepLabel}",
       () => onApply(RailUIPanelLogic.StepDockOffset(currentOffset, Vector3.forward, step)), 66f));
-    RegisterFocusable(CreateButton(dockRow, "Reset", () => onApply(defaultOffset), 75f));
+    RegisterFocusable(CreateButton(dockRow, ResolveText(ModTranslations.RailUI_ResetButton, "Reset"),
+      () => onApply(defaultOffset), 75f));
 
     var customRow = CreateRow(parent);
     CreateCompactAxisLabel(customRow, "X:");
@@ -3629,7 +3945,7 @@ public class RailUIPanel : MonoBehaviour
     RegisterFocusable(CreateInputField(customRow, getY(), "Y", val => setY(val ?? string.Empty)));
     CreateCompactAxisLabel(customRow, "Z:");
     RegisterFocusable(CreateInputField(customRow, getZ(), "Z", val => setZ(val ?? string.Empty)));
-    RegisterFocusable(CreateButton(customRow, "Apply", () =>
+    RegisterFocusable(CreateButton(customRow, ResolveText(ModTranslations.RailUI_ApplyButton, "Apply"), () =>
     {
       if (!RailUIPanelLogic.TryParseDockOffset(getX(), getY(), getZ(), out var parsed, out var error))
       {
@@ -3840,20 +4156,25 @@ public class RailUIPanel : MonoBehaviour
 
     var tabLabel = _activeStationTab switch
     {
-      StationTab.Overview => "Overview",
-      StationTab.Vehicles => "Vehicles",
-      StationTab.Schedules => "Schedules",
-      StationTab.Routes => "Routes",
-      StationTab.RailIds => "Rail IDs",
-      StationTab.Builder => "Builder",
-      StationTab.Map => "Map",
-      _ => "Overview"
+      StationTab.Overview => ResolveText(ModTranslations.RailUI_TabOverview, "Overview"),
+      StationTab.Vehicles => ResolveText(ModTranslations.RailUI_TabVehicles, "Vehicles"),
+      StationTab.Schedules => ResolveText(ModTranslations.RailUI_TabSchedules, "Schedules"),
+      StationTab.Routes => ResolveText(ModTranslations.RailUI_TabRoutes, "Routes"),
+      StationTab.RailIds => ResolveText(ModTranslations.RailUI_TabRailIds, "Rail IDs"),
+      StationTab.Builder => ResolveText(ModTranslations.RailUI_TabBuilder, "Builder"),
+      StationTab.Map => ResolveText(ModTranslations.RailUI_TabMap, "Map"),
+      _ => ResolveText(ModTranslations.RailUI_TabOverview, "Overview")
     };
 
     var bannerRow = CreateRow(_contentRoot);
-    CreateLabel(bannerRow, $"Station Sync Pending ({_activeStationId})", 15, TextAnchor.MiddleLeft,
+    CreateLabel(bannerRow,
+      string.Format(ResolveText(ModTranslations.RailUI_StationSyncPendingFormat, "Station Sync Pending ({0})"),
+        _activeStationId), 15, TextAnchor.MiddleLeft,
       new Color(1f, 0.78f, 0.35f, 1f), true);
-    RegisterFocusable(CreateButton(bannerRow, isClient ? "Retry Sync / Register" : "Register Station", () =>
+    RegisterFocusable(CreateButton(bannerRow,
+      isClient
+        ? ResolveText(ModTranslations.RailUI_RetrySyncRegisterButton, "Retry Sync / Register")
+        : ResolveText(ModTranslations.RailUI_RegisterStationButton, "Register Station"), () =>
     {
       _nextMissingStationSyncTime = 0f;
       if (hasLocalStation && localComp != null)
@@ -3869,7 +4190,8 @@ public class RailUIPanel : MonoBehaviour
         ZdoWatchController.Instance?.RequestAllPersistentZdosFromServer();
         RailSystemRPC.RequestFullSync();
       }
-      SetStatus("Requested station registration and full rail network sync from server.");
+      SetStatus(ResolveText(ModTranslations.RailUI_StatusRequestedStationSync,
+        "Requested station registration and full rail network sync from server."));
       _needsRebuild = true;
     }, 185f));
 
@@ -3879,17 +4201,28 @@ public class RailUIPanel : MonoBehaviour
 
     if (_activeStationTab == StationTab.Overview)
     {
-      var nameText = hasLocalStation && localComp != null ? localComp.StationName : "(unknown)";
+      var nameText = hasLocalStation && localComp != null
+        ? localComp.StationName
+        : ResolveText(ModTranslations.RailUI_UnknownValue, "(unknown)");
       var posText = hasLocalStation && localComp != null
         ? $"{localComp.transform.position.x:F0}, {localComp.transform.position.y:F0}, {localComp.transform.position.z:F0}"
-        : "Unavailable";
-      CreateLabel(_contentRoot, $"Local Station Name: {nameText}", 14);
-      CreateLabel(_contentRoot, $"Station ID: {_activeStationId}", 13, TextAnchor.MiddleLeft,
-        new Color(0.8f, 0.85f, 0.9f, 1f));
-      CreateLabel(_contentRoot, $"World Position: {posText}", 13, TextAnchor.MiddleLeft,
+        : ResolveText(ModTranslations.RailUI_UnavailableValue, "Unavailable");
+      CreateLabel(_contentRoot,
+        string.Format(ResolveText(ModTranslations.RailUI_LocalStationNameFormat, "Local Station Name: {0}"), nameText),
+        14);
+      CreateLabel(_contentRoot,
+        string.Format(ResolveText(ModTranslations.RailUI_StationIdFormat, "Station ID: {0}"), _activeStationId), 13,
+        TextAnchor.MiddleLeft,
         new Color(0.8f, 0.85f, 0.9f, 1f));
       CreateLabel(_contentRoot,
-        $"Synced Snapshot State: {controller.Simulation.Graph.Stations.Count} station(s), {controller.Simulation.Cars.Count} vehicle(s) known locally.",
+        string.Format(ResolveText(ModTranslations.RailUI_WorldPositionFormat, "World Position: {0}"), posText), 13,
+        TextAnchor.MiddleLeft,
+        new Color(0.8f, 0.85f, 0.9f, 1f));
+      CreateLabel(_contentRoot,
+        string.Format(
+          ResolveText(ModTranslations.RailUI_SyncedSnapshotStateFormat,
+            "Synced Snapshot State: {0} station(s), {1} vehicle(s) known locally."),
+          controller.Simulation.Graph.Stations.Count, controller.Simulation.Cars.Count),
         13, TextAnchor.MiddleLeft, new Color(0.75f, 0.9f, 1f, 1f));
       return;
     }
@@ -3926,11 +4259,15 @@ public class RailUIPanel : MonoBehaviour
 
       if (allCars.Count == 0)
       {
-        CreateLabel(_contentRoot, "No vehicles have been synced from the server yet.", 14);
+        CreateLabel(_contentRoot,
+          ResolveText(ModTranslations.RailUI_NoVehiclesSyncedYet, "No vehicles have been synced from the server yet."),
+          14);
         return;
       }
 
-      CreateLabel(_contentRoot, "Vehicles Known in Current Server Snapshot (Read-Only until station syncs):", 14,
+      CreateLabel(_contentRoot,
+        ResolveText(ModTranslations.RailUI_KnownSnapshotVehiclesHeader,
+          "Vehicles Known in Current Server Snapshot (Read-Only until station syncs):"), 14,
         TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
       for (var i = 0; i < allCars.Count; i++)
       {
@@ -3983,16 +4320,21 @@ public class RailUIPanel : MonoBehaviour
         car => !_vehicleTableNetworkOnly || connectedIds.Contains(car.CarId));
 
       var header = CreateRow(listRoot);
-      CreateLabel(header, "Vehicle", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
-      CreateLabel(header, "Relative Position", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
-      CreateLabel(header, "Status", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
-      CreateLabel(header, "Actions", 13, TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
+      CreateLabel(header, ResolveText(ModTranslations.RailUI_ColVehicle, "Vehicle"), 13, TextAnchor.MiddleLeft,
+        new Color(0.8f, 0.8f, 0.85f), true);
+      CreateLabel(header, ResolveText(ModTranslations.RailUI_ColRelativePosition, "Relative Position"), 13,
+        TextAnchor.MiddleLeft, new Color(0.8f, 0.8f, 0.85f), true);
+      CreateLabel(header, ResolveText(ModTranslations.RailUI_ColStatus, "Status"), 13, TextAnchor.MiddleLeft,
+        new Color(0.8f, 0.8f, 0.85f), true);
+      CreateLabel(header, ResolveText(ModTranslations.RailUI_ColActions, "Actions"), 13, TextAnchor.MiddleLeft,
+        new Color(0.8f, 0.8f, 0.85f), true);
 
       if (rows.Count == 0)
       {
         var emptyHint = _vehicleTableNetworkOnly && allCars.Count > 0
-          ? "No vehicles are linked to this station's current network. Switch to 'Network: All' to view or connect nearby unlinked vehicles."
-          : "No vehicles match the current search/filter.";
+          ? ResolveText(ModTranslations.RailUI_NoVehiclesInCurrentNetwork,
+            "No vehicles are linked to this station's current network. Switch to 'Network: All' to view or connect nearby unlinked vehicles.")
+          : ResolveText(ModTranslations.RailUI_NoMatchingVehicles, "No vehicles match the current search/filter.");
         CreateLabel(listRoot, emptyHint, 14);
         return;
       }
@@ -4021,7 +4363,7 @@ public class RailUIPanel : MonoBehaviour
 
         if (RailUIPanelLogic.CanConnectVehicleToStation(car, station, hasPosition, carPos, maxDockDist, out _))
         {
-          RegisterFocusable(CreateButton(row, "Dock Here", () =>
+          RegisterFocusable(CreateButton(row, ResolveText(ModTranslations.RailUI_DockHereButton, "Dock Here"), () =>
           {
             if (ZNet.instance != null && ZNet.instance.IsServer())
               controller.Server_DockCarToStation(carId, station.StationId);
@@ -4031,13 +4373,13 @@ public class RailUIPanel : MonoBehaviour
           }, 95f));
         }
 
-        RegisterFocusable(CreateButton(row, "Schedule", () =>
+        RegisterFocusable(CreateButton(row, ResolveText(ModTranslations.RailUI_ScheduleButton, "Schedule"), () =>
         {
-          _activeStationTab = StationTab.Schedules;
+          SetActiveStationTab(StationTab.Schedules);
           _selectedScheduleCarId = carId;
           RebuildContent(true);
         }, 90f));
-        RegisterFocusable(CreateButton(row, "Send", () =>
+        RegisterFocusable(CreateButton(row, ResolveText(ModTranslations.RailUI_SendButton, "Send"), () =>
         {
           _stationSendPanelCarId = carId;
           _stationSendDestinationId = string.Empty;
@@ -4048,26 +4390,34 @@ public class RailUIPanel : MonoBehaviour
     }
 
     var controls = CreateRow(_contentRoot);
-    var search = CreateInputField(controls, _vehicleTableSearch, "Search vehicles...", val =>
+    var search = CreateInputField(controls, _vehicleTableSearch,
+      ResolveText(ModTranslations.RailUI_SearchVehiclesPlaceholder, "Search vehicles..."), val =>
     {
       _vehicleTableSearch = val ?? string.Empty;
       RenderVehicleRows();
       RefreshLayoutImmediate();
     });
     RegisterFocusable(search);
-    RegisterFocusable(CreateButton(controls, $"Sort: {_vehicleTableSort}", () =>
+    RegisterFocusable(CreateButton(controls,
+      string.Format(ResolveText(ModTranslations.RailUI_SortByFormat, "Sort: {0}"), _vehicleTableSort), () =>
     {
       _vehicleTableSort = _vehicleTableSort == RailStationTableSort.Distance
         ? RailStationTableSort.Name
         : RailStationTableSort.Distance;
       _needsRebuild = true;
     }, 130f));
-    RegisterFocusable(CreateButton(controls, _vehicleTableAscending ? "ASC" : "DESC", () =>
+    RegisterFocusable(CreateButton(controls,
+      _vehicleTableAscending
+        ? ResolveText(ModTranslations.RailUI_SortAsc, "ASC")
+        : ResolveText(ModTranslations.RailUI_SortDesc, "DESC"), () =>
     {
       _vehicleTableAscending = !_vehicleTableAscending;
       _needsRebuild = true;
     }, 70f));
-    RegisterFocusable(CreateButton(controls, _vehicleTableNetworkOnly ? "Network: Current" : "Network: All", () =>
+    RegisterFocusable(CreateButton(controls,
+      _vehicleTableNetworkOnly
+        ? ResolveText(ModTranslations.RailUI_NetworkCurrent, "Network: Current")
+        : ResolveText(ModTranslations.RailUI_NetworkAll, "Network: All"), () =>
     {
       _vehicleTableNetworkOnly = !_vehicleTableNetworkOnly;
       _needsRebuild = true;
@@ -4084,27 +4434,30 @@ public class RailUIPanel : MonoBehaviour
     if (!controller.Simulation.TryGetCar(_stationSendPanelCarId, out var car) || car == null)
     {
       _stationSendPanelCarId = string.Empty;
-      SetError("Vehicle no longer exists.");
+      SetError(ResolveText(ModTranslations.RailUI_ErrorVehicleNoLongerExists, "Vehicle no longer exists."));
       _needsRebuild = true;
       return;
     }
 
     var header = CreateRow(_contentRoot);
-    CreateLabel(header, $"Send {car.Name} to station", 16, TextAnchor.MiddleLeft,
+    CreateLabel(header,
+      string.Format(ResolveText(ModTranslations.RailUI_SendVehicleHeaderFormat, "Send {0} to station"), car.Name), 16,
+      TextAnchor.MiddleLeft,
       GUIManager.Instance.ValheimOrange, true);
-    RegisterFocusable(CreateButton(header, "Back", () =>
+    RegisterFocusable(CreateButton(header, ResolveText(ModTranslations.RailUI_BackButton, "Back"), () =>
     {
       _stationSendPanelCarId = string.Empty;
       _stationSendDestinationId = string.Empty;
       RebuildContent(true);
     }, 90f));
 
-    var sendEitrLabel = CreateLabel(_contentRoot, $"Eitr: {RailUIPanelLogic.FormatVehicleEitrStatus(car)}", 13,
+    var eitrPrefix = ResolveText(ModTranslations.RailUI_EitrPrefix, "Eitr: ");
+    var sendEitrLabel = CreateLabel(_contentRoot, $"{eitrPrefix}{RailUIPanelLogic.FormatVehicleEitrStatus(car)}", 13,
       TextAnchor.MiddleLeft, new Color(0.8f, 0.9f, 1f));
     _liveEitrBindings.Add(new LiveEitrBinding(
       sendEitrLabel,
       car.CarId,
-      "Eitr: ",
+      eitrPrefix,
       LiveEitrFormatMode.StationTableStatus));
 
     if (!string.IsNullOrEmpty(_stationSendDestinationId) &&
@@ -4113,9 +4466,13 @@ public class RailUIPanel : MonoBehaviour
         RailUIPanelLogic.HasActiveScheduleForOverride(car))
     {
       var confirmRow = CreateRow(_contentRoot);
-      CreateLabel(confirmRow, $"Disable active schedule and send to {pendingDest.Name}?", 13,
+      CreateLabel(confirmRow,
+        string.Format(
+          ResolveText(ModTranslations.RailUI_ConfirmDisableScheduleSendFormat,
+            "Disable active schedule and send to {0}?"), pendingDest.Name), 13,
         TextAnchor.MiddleLeft, new Color(1f, 0.8f, 0.3f));
-      RegisterFocusable(CreateButton(confirmRow, "Disable & Send", () =>
+      RegisterFocusable(CreateButton(confirmRow,
+        ResolveText(ModTranslations.RailUI_DisableAndSendButton, "Disable & Send"), () =>
       {
         if (RailUIPanelLogic.ApplyScheduleManualOverride(car) && car.Schedule != null)
         {
@@ -4156,7 +4513,9 @@ public class RailUIPanel : MonoBehaviour
 
       if (sendOptions.Count == 0)
       {
-        CreateLabel(listRoot, "No reachable stations connected to this vehicle's current route chain.", 14);
+        CreateLabel(listRoot,
+          ResolveText(ModTranslations.RailUI_NoReachableStationsInChain,
+            "No reachable stations connected to this vehicle's current route chain."), 14);
         return;
       }
 
@@ -4170,7 +4529,9 @@ public class RailUIPanel : MonoBehaviour
         _stationSendAscending);
       if (sorted.Count == 0)
       {
-        CreateLabel(listRoot, "No reachable stations match the current search.", 14);
+        CreateLabel(listRoot,
+          ResolveText(ModTranslations.RailUI_NoMatchingReachableStations,
+            "No reachable stations match the current search."), 14);
         return;
       }
 
@@ -4179,15 +4540,23 @@ public class RailUIPanel : MonoBehaviour
         var row = CreateRow(listRoot);
         var isReturn = destination.IsReturnMidLine;
         var rowColor = isReturn ? new Color(0.55f, 0.9f, 1f, 1f) : Color.white;
-        var nameLabel = isReturn ? $"{destination.StationName} (Return)" : destination.StationName;
+        var nameLabel = isReturn
+          ? string.Format(ResolveText(ModTranslations.RailUI_ReturnSuffixFormat, "{0} (Return)"),
+            destination.StationName)
+          : destination.StationName;
         var routeDetail = isReturn
-          ? $"Return route, {destination.DistanceMeters:F0}m (~{destination.EstimatedSeconds:F0}s)"
-          : $"{destination.HopCount} hop, {destination.DistanceMeters:F0}m (~{destination.EstimatedSeconds:F0}s)";
+          ? string.Format(ResolveText(ModTranslations.RailUI_ReturnRouteDetailFormat, "Return route, {0}m (~{1}s)"),
+            destination.DistanceMeters.ToString("F0"), destination.EstimatedSeconds.ToString("F0"))
+          : string.Format(ResolveText(ModTranslations.RailUI_HopRouteDetailFormat, "{0} hop, {1}m (~{2}s)"),
+            destination.HopCount, destination.DistanceMeters.ToString("F0"),
+            destination.EstimatedSeconds.ToString("F0"));
         CreateLabel(row, nameLabel, 13, TextAnchor.MiddleLeft, rowColor);
         CreateLabel(row, routeDetail, 13, TextAnchor.MiddleLeft, rowColor);
         var destinationId = destination.StationId;
         var destinationName = destination.StationName;
-        var actionLabel = isReturn ? "Return" : "Send";
+        var actionLabel = isReturn
+          ? ResolveText(ModTranslations.RailUI_ReturnButton, "Return")
+          : ResolveText(ModTranslations.RailUI_SendButton, "Send");
         RegisterFocusable(CreateButton(row, actionLabel, () =>
         {
           if (RailUIPanelLogic.HasActiveScheduleForOverride(car))
@@ -4209,21 +4578,24 @@ public class RailUIPanel : MonoBehaviour
     }
 
     var controls = CreateRow(_contentRoot);
-    var search = CreateInputField(controls, _stationSendSearch, "Search stations...", val =>
+    var search = CreateInputField(controls, _stationSendSearch,
+      ResolveText(ModTranslations.RailUI_SearchStationsShortPlaceholder, "Search stations..."), val =>
     {
       _stationSendSearch = val ?? string.Empty;
       RenderDestinationRows();
       RefreshLayoutImmediate();
     });
     RegisterFocusable(search);
-    RegisterFocusable(CreateButton(controls, $"Sort: {_stationSendSort} {(_stationSendAscending ? "▲" : "▼")}", () =>
+    RegisterFocusable(CreateButton(controls,
+      string.Format(ResolveText(ModTranslations.RailUI_SortOrderFormat, "Sort: {0} {1}"), _stationSendSort,
+        _stationSendAscending ? "▲" : "▼"), () =>
     {
       var (nextSort, nextAsc) = RailStationTableCore.CycleDistanceOrNameSort(_stationSendSort, _stationSendAscending);
       _stationSendSort = nextSort;
       _stationSendAscending = nextAsc;
       _needsRebuild = true;
     }, 180f));
-    RegisterFocusable(CreateButton(controls, "Pick on Map", () =>
+    RegisterFocusable(CreateButton(controls, ResolveText(ModTranslations.RailUI_PickOnMapButton, "Pick on Map"), () =>
     {
       OpenSendStationMapPicker(controller, car, station, sendOptions);
     }, 140f));
@@ -4245,15 +4617,19 @@ public class RailUIPanel : MonoBehaviour
       out var allowPickingSourceStation);
     if (allowedStationIds.Count == 0)
     {
-      SetError("No reachable destination stations available for this vehicle.");
+      SetError(ResolveText(ModTranslations.RailUI_ErrorNoReachableDestinations,
+        "No reachable destination stations available for this vehicle."));
       return;
     }
 
     var overlay = GetOrCreateMapOverlay();
     var stationIdCopy = station.StationId;
     var carIdCopy = car.CarId;
-    var headerTitle = $"Rail Map — Select Destination for {car.Name}";
-    var hintText = "Click any reachable Station icon to send vehicle. Drag to pan, scroll to zoom. (ESC to cancel)";
+    var headerTitle = string.Format(
+      ResolveText(ModTranslations.RailUI_MapSelectDestinationHeaderFormat, "Rail Map — Select Destination for {0}"),
+      car.Name);
+    var hintText = ResolveText(ModTranslations.RailUI_MapSelectDestinationHint,
+      "Click any reachable Station icon to send vehicle. Drag to pan, scroll to zoom. (ESC to cancel)");
     SuspendPanelForMap();
     var started = overlay.Open(
       RailInteractiveMapMode.PickStation,
@@ -4270,14 +4646,15 @@ public class RailUIPanel : MonoBehaviour
         {
           _stationSendPanelCarId = string.Empty;
           _stationSendDestinationId = string.Empty;
-          SetError("Vehicle no longer exists.");
+          SetError(ResolveText(ModTranslations.RailUI_ErrorVehicleNoLongerExists, "Vehicle no longer exists."));
           RebuildContent(true);
           return;
         }
 
         if (!controller.Simulation.Graph.TryGetStation(pickedStationId, out var pickedDest) || pickedDest == null)
         {
-          SetError("Selected station no longer exists.");
+          SetError(ResolveText(ModTranslations.RailUI_ErrorSelectedStationNoLongerExists,
+            "Selected station no longer exists."));
           RebuildContent(true);
           return;
         }
@@ -4285,7 +4662,9 @@ public class RailUIPanel : MonoBehaviour
         if (RailUIPanelLogic.HasActiveScheduleForOverride(pickedCar))
         {
           _stationSendDestinationId = pickedStationId;
-          SetStatus($"Confirm schedule override to send {pickedCar.Name} to {pickedDest.Name}.");
+          SetStatus(string.Format(
+            ResolveText(ModTranslations.RailUI_StatusConfirmScheduleOverrideFormat,
+              "Confirm schedule override to send {0} to {1}."), pickedCar.Name, pickedDest.Name));
           RebuildContent(true);
           return;
         }
@@ -4307,7 +4686,8 @@ public class RailUIPanel : MonoBehaviour
         _mode = PanelMode.Station;
         _stationSendPanelCarId = carIdCopy;
         ShowPanel();
-        SetStatus("Map station selection cancelled.");
+        SetStatus(ResolveText(ModTranslations.RailUI_StatusMapSelectionCancelled,
+          "Map station selection cancelled."));
       },
       allowedStationIds,
       allowPickingSourceStation,
@@ -4321,7 +4701,7 @@ public class RailUIPanel : MonoBehaviour
       _mode = PanelMode.Station;
       _stationSendPanelCarId = carIdCopy;
       ShowPanel();
-      SetError("Minimap is not ready yet.");
+      SetError(ResolveText(ModTranslations.RailUI_ErrorMinimapNotReady, "Minimap is not ready yet."));
     }
   }
 
@@ -4612,7 +4992,8 @@ public class RailUIPanel : MonoBehaviour
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
   private static string FormatRequirementsSummary(RequirementConfig[] requirements)
   {
-    if (requirements == null || requirements.Length == 0) return "Free";
+    var freeText = ResolveText(ModTranslations.RailUI_CostFree, "Free");
+    if (requirements == null || requirements.Length == 0) return freeText;
     var parts = new List<string>(requirements.Length);
     for (var i = 0; i < requirements.Length; i++)
     {
@@ -4621,7 +5002,7 @@ public class RailUIPanel : MonoBehaviour
       parts.Add($"{req.Amount} {req.Item}");
     }
 
-    return parts.Count > 0 ? string.Join(", ", parts) : "Free";
+    return parts.Count > 0 ? string.Join(", ", parts) : freeText;
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
@@ -4633,7 +5014,7 @@ public class RailUIPanel : MonoBehaviour
     var inventory = player.GetInventory();
     if (inventory == null || ObjectDB.instance == null)
     {
-      missingSummary = "Inventory unavailable";
+      missingSummary = ResolveText(ModTranslations.RailUI_ErrorInventoryUnavailable, "Inventory unavailable");
       return false;
     }
 

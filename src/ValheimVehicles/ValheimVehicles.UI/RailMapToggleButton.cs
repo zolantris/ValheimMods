@@ -4,6 +4,7 @@ using Jotunn.Managers;
 using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.SharedScripts;
 
 namespace ValheimVehicles.UI;
 
@@ -48,8 +49,13 @@ public class RailMapToggleButton : MonoBehaviour
 
   public static string GetButtonLabel(bool showPylons)
   {
-    return showPylons ? "Rail Pylons: On" : "Rail Pylons: Off";
+    return showPylons
+      ? ResolveText(ModTranslations.RailMap_TogglePylonsOn, "Rail Pylons: On")
+      : ResolveText(ModTranslations.RailMap_TogglePylonsOff, "Rail Pylons: Off");
   }
+
+  private static string ResolveText(string? localized, string fallback) =>
+    string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
 
   private void Initialize(Button? button, Text? label)
   {

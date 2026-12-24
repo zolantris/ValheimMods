@@ -520,8 +520,11 @@ public class PlayerSpawnController : MonoBehaviour
         // remove logout point after moving the player.
         case LocationVariation.Logout when player != null:
         {
-          if (CanRemoveLogoutAfterSync &&
-              !DynamicLocationsConfig.DEBUG_ShouldNotRemoveTargetKey.Value)
+          var shouldSkipRemoval = false;
+#if DEBUG
+          shouldSkipRemoval = DynamicLocationsConfig.DEBUG_ShouldNotRemoveTargetKey.Value;
+#endif
+          if (CanRemoveLogoutAfterSync && !shouldSkipRemoval)
           {
             LocationController.RemoveZdoTarget(
               LocationVariation.Logout,

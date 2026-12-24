@@ -296,14 +296,8 @@
       piece.m_canRotate = true;
 
       var platformEnabled = IsRailPieceEnabled();
-      PrefabRegistryController.AddPiece(new CustomPiece(prefab, true, new PieceConfig
-      {
-        PieceTable = PrefabRegistryController.GetPieceTableName(),
-        Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Vehicles),
-        Icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.RailVehicle),
-        Enabled = platformEnabled,
-        Requirements = GetRailVehicleRequirements()
-      }), platformEnabled);
+      // RailPlatform is spawned via the Vehicle Station rather than placed with the hammer.
+      PrefabRegistryController.AddPrefab(prefab, platformEnabled);
     }
 
     [ExcludeFromCodeCoverage(Justification = "Jotunn PieceManager/ObjectDB integration adapter.")]

@@ -3,6 +3,7 @@ using Jotunn.Managers;
 using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.Services;
+using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.VehicleGui;
 
 namespace ValheimVehicles.UI;
@@ -33,7 +34,8 @@ public static class VehicleGuiListComponent
     GuiListState state,
     string sortLabel,
     string searchPlaceholder,
-    Action requestRebuild)
+    Action requestRebuild,
+    Action? onSortFieldClick = null)
   {
     var controls = CreateHorizontalRow(parent, 38f);
     var search = CreateSearchInput(
@@ -48,12 +50,33 @@ public static class VehicleGuiListComponent
       },
       searchPlaceholder);
 
-    var sortText = CreateText(controls, sortLabel, 14, Color.white);
-    var sortTextLayout = sortText.gameObject.AddComponent<LayoutElement>();
-    sortTextLayout.minHeight = 36f;
-    sortTextLayout.preferredHeight = 36f;
-    sortTextLayout.flexibleHeight = 0f;
-    sortTextLayout.flexibleWidth = 0f;
+    if (onSortFieldClick != null)
+    {
+      var sortFieldButtonObj = CreateSortFieldButton(controls, sortLabel);
+      var sortFieldLayout = sortFieldButtonObj.GetComponent<LayoutElement>() ?? sortFieldButtonObj.AddComponent<LayoutElement>();
+      sortFieldLayout.minWidth = 110f;
+      sortFieldLayout.preferredWidth = 120f;
+      sortFieldLayout.minHeight = 36f;
+      sortFieldLayout.preferredHeight = 36f;
+      sortFieldLayout.flexibleHeight = 0f;
+      sortFieldLayout.flexibleWidth = 0f;
+
+      var sortFieldButton = sortFieldButtonObj.GetComponent<Button>();
+      sortFieldButton.onClick.AddListener(() =>
+      {
+        onSortFieldClick();
+        requestRebuild();
+      });
+    }
+    else
+    {
+      var sortText = CreateText(controls, sortLabel, 14, Color.white);
+      var sortTextLayout = sortText.gameObject.AddComponent<LayoutElement>();
+      sortTextLayout.minHeight = 36f;
+      sortTextLayout.preferredHeight = 36f;
+      sortTextLayout.flexibleHeight = 0f;
+      sortTextLayout.flexibleWidth = 0f;
+    }
 
     var arrowLabel = GuiListFilterCore.GetSortDirectionArrow(state.SortAscending);
     var arrow = CreateSortDirectionButton(controls, arrowLabel);
@@ -78,6 +101,43 @@ public static class VehicleGuiListComponent
       requestRebuild();
     });
     return search;
+  }
+
+  private static GameObject CreateSortFieldButton(Transform parent, string label)
+  {
+    if (GUIManager.Instance != null)
+    {
+      var fieldButton = GUIManager.Instance.CreateButton(
+        text: label,
+        parent: parent,
+        anchorMin: new Vector2(0.5f, 0.5f),
+        anchorMax: new Vector2(0.5f, 0.5f),
+        position: Vector2.zero,
+        width: 120f,
+        height: 36f);
+      var buttonText = fieldButton.GetComponentInChildren<Text>();
+      if (buttonText != null)
+      {
+        buttonText.font = GUIManager.Instance.AveriaSerifBold;
+        buttonText.fontSize = 14;
+        buttonText.color = Color.white;
+      }
+      return fieldButton;
+    }
+
+    var fallback = new GameObject(
+      "SortFieldButton",
+      typeof(RectTransform),
+      typeof(Image),
+      typeof(Button),
+      typeof(LayoutElement));
+    fallback.transform.SetParent(parent, false);
+    fallback.GetComponent<Image>().color = VehicleGuiWidgets.TabInactiveColor;
+
+    var text = CreateText(fallback.transform, label, 14, Color.white);
+    text.alignment = TextAnchor.MiddleCenter;
+    StretchRect((RectTransform)text.transform);
+    return fallback;
   }
 
   private static GameObject CreateSortDirectionButton(Transform parent, string label)
@@ -130,8 +190,11 @@ public static class VehicleGuiListComponent
     Transform parent,
     string initialValue,
     Action<string> onValueChanged,
-    string placeholder = "Search...")
+    string? placeholder = null)
   {
+    var resolvedPlaceholder = string.IsNullOrWhiteSpace(placeholder)
+      ? ResolveText(ModTranslations.GuiList_SearchPlaceholder, "Search...")
+      : placeholder!;
     var go = new GameObject(
       "ListSearchInput",
       typeof(RectTransform),
@@ -151,7 +214,7 @@ public static class VehicleGuiListComponent
 
     var text = CreateText(go.transform, initialValue, 16, Color.white);
     StretchRect((RectTransform)text.transform);
-    var placeholderText = CreateText(go.transform, placeholder, 16, Color.gray);
+    var placeholderText = CreateText(go.transform, resolvedPlaceholder, 16, Color.gray);
     StretchRect((RectTransform)placeholderText.transform);
 
     var input = go.GetComponent<InputField>();
@@ -184,4 +247,7 @@ public static class VehicleGuiListComponent
     rect.offsetMin = new Vector2(8f, 4f);
     rect.offsetMax = new Vector2(-8f, -4f);
   }
+
+  private static string ResolveText(string? localized, string fallback) =>
+    string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
 }

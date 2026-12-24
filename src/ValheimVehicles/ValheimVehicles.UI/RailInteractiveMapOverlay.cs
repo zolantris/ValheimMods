@@ -8,6 +8,7 @@ using UnityEngine.UI;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.Prefabs;
+using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.UI;
@@ -19,7 +20,6 @@ namespace ValheimVehicles.UI;
 /// base-game pins, vehicle icons, and Minimap click handlers.
 /// Supports strict Z-layering for Station Pick Mode, Route Pick Mode, and View Mode.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public class RailInteractiveMapOverlay : MonoBehaviour
 {
   private sealed class MapViewportInputHandler : MonoBehaviour, IDragHandler, IScrollHandler
@@ -27,11 +27,13 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     public Action<Vector2>? OnDragged;
     public Action<float>? OnScrolled;
 
+    [ExcludeFromCodeCoverage(Justification = "Unity uGUI EventSystem drag relay.")]
     public void OnDrag(PointerEventData eventData)
     {
       OnDragged?.Invoke(eventData.delta);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity uGUI EventSystem scroll relay.")]
     public void OnScroll(PointerEventData eventData)
     {
       OnScrolled?.Invoke(eventData.scrollDelta.y);
@@ -58,6 +60,8 @@ public class RailInteractiveMapOverlay : MonoBehaviour
   private bool _allowPickingSourceStation;
 
   private GameObject? _rootObj;
+  private Transform? _preferredParent;
+  private RectTransform? _matchBoundsSource;
   private Text? _headerTitleText;
   private Text? _hintText;
   private RawImage? _mapImage;
@@ -71,6 +75,17 @@ public class RailInteractiveMapOverlay : MonoBehaviour
 
   public bool IsOpen => _isOpen;
 
+  /// <summary>
+  /// Configures the overlay to parent under the same Canvas as the Vehicle Station panel
+  /// and match its position and dimensions whenever opened.
+  /// </summary>
+  public void SetHostPanel(Transform? canvasParent, RectTransform? panelBoundsSource)
+  {
+    _preferredParent = canvasParent;
+    _matchBoundsSource = panelBoundsSource;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI / Jotunn GUIManager / Valheim Minimap adapter; UV projection, zoom, pan, and pin descriptors are covered by RailMapPinCoreTests.")]
   public bool Open(
     RailInteractiveMapMode mode,
     string sourceStationId,
@@ -88,6 +103,8 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     EnsureCreated();
     if (_rootObj == null || _mapImage == null) return false;
 
+    SyncBoundsFromHostPanel();
+
     _mode = mode;
     _sourceStationId = sourceStationId ?? string.Empty;
     _onStationPicked = onStationPicked;
@@ -96,7 +113,6 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     _allowedStationIds = allowedStationIds;
     _allowPickingSourceStation = allowPickingSourceStation;
 
-    ApplyMinimapTextureAndMaterial();
     _centerUv = RailMapPinCore.WorldToMapUv(
       centerWorldPos,
       Minimap.instance.m_textureSize,
@@ -127,9 +143,9 @@ public class RailInteractiveMapOverlay : MonoBehaviour
         ? headerTitle!
         : _mode switch
         {
-          RailInteractiveMapMode.PickStation => "Rail Map — Select a Station to Connect",
-          RailInteractiveMapMode.PickRoute => "Rail Map — Select a Route",
-          _ => "Rail Map — Route & Pole Order View"
+          RailInteractiveMapMode.PickStation => ResolveText(ModTranslations.RailMap_TitlePickStation, "Rail Map — Select a Station to Connect"),
+          RailInteractiveMapMode.PickRoute => ResolveText(ModTranslations.RailMap_TitlePickRoute, "Rail Map — Select a Route"),
+          _ => ResolveText(ModTranslations.RailMap_TitleViewOnly, "Rail Map — Route & Pole Order View")
         };
 
     if (_hintText != null)
@@ -138,19 +154,22 @@ public class RailInteractiveMapOverlay : MonoBehaviour
         : _mode switch
         {
           RailInteractiveMapMode.PickStation =>
-            "Click any Station icon to connect. Drag to pan, scroll to zoom. (ESC to cancel)",
+            ResolveText(ModTranslations.RailMap_HintPickStation, "Click any Station icon to connect. Drag to pan, scroll to zoom. (ESC to cancel)"),
           RailInteractiveMapMode.PickRoute =>
-            "Click any numbered Route pole to open that route. Drag to pan, scroll to zoom. (ESC to cancel)",
-          _ => "Inspecting Stations & numbered Route poles. Drag to pan, scroll to zoom. (ESC to return)"
+            ResolveText(ModTranslations.RailMap_HintPickRoute, "Click any numbered Route pole to open that route. Drag to pan, scroll to zoom. (ESC to cancel)"),
+          _ => ResolveText(ModTranslations.RailMap_HintViewOnly, "Inspecting Stations & numbered Route poles. Drag to pan, scroll to zoom. (ESC to return)")
         };
 
+    // Activate BEFORE binding material/shader uniforms so Unity Graphic.SetMaterialDirty() is not ignored.
     _isOpen = true;
     _rootObj.SetActive(true);
+    ApplyMinimapTextureAndMaterial();
     GUIManager.BlockInput(InputsConfig.RailMapBlocksGameInput.Value);
     RefreshViewport();
     return true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI / Jotunn GUIManager adapter.")]
   public void Close(bool invokeOnClosed)
   {
     if (!_isOpen) return;
@@ -168,6 +187,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     if (invokeOnClosed) closedCb?.Invoke();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour Update loop for uGUI viewport resize and Escape input.")]
   private void Update()
   {
     if (!_isOpen) return;
@@ -188,6 +208,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour OnDestroy cleanup for cloned Minimap Material.")]
   private void OnDestroy()
   {
     if (_mapMaterial != null)
@@ -197,6 +218,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Minimap Material/Texture shader binding adapter.")]
   private void ApplyMinimapTextureAndMaterial()
   {
     if (_mapImage == null || Minimap.instance == null) return;
@@ -204,22 +226,24 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     _mapImage.texture = Minimap.instance.m_mapTexture;
     _mapImage.color = Color.white;
 
-    var sourceMat = Minimap.instance.m_mapLargeShader != null
-      ? Minimap.instance.m_mapLargeShader
-      : Minimap.instance.m_mapImageLarge != null && Minimap.instance.m_mapImageLarge.material != null
-        ? Minimap.instance.m_mapImageLarge.material
-        : Minimap.instance.m_mapSmallShader != null
-          ? Minimap.instance.m_mapSmallShader
-          : Minimap.instance.m_mapImageSmall != null
-            ? Minimap.instance.m_mapImageSmall.material
-            : null;
+    var sourceMat = Minimap.instance.m_mapImageLarge != null && Minimap.instance.m_mapImageLarge.material != null
+      ? Minimap.instance.m_mapImageLarge.material
+      : Minimap.instance.m_mapLargeShader != null
+        ? Minimap.instance.m_mapLargeShader
+        : Minimap.instance.m_mapImageSmall != null && Minimap.instance.m_mapImageSmall.material != null
+          ? Minimap.instance.m_mapImageSmall.material
+          : Minimap.instance.m_mapSmallShader;
 
     if (sourceMat != null)
     {
       if (_mapMaterial == null || _mapMaterial.shader != sourceMat.shader)
       {
         if (_mapMaterial != null) Destroy(_mapMaterial);
-        _mapMaterial = new Material(sourceMat);
+        _mapMaterial = Instantiate(sourceMat);
+      }
+      else
+      {
+        _mapMaterial.CopyPropertiesFromMaterial(sourceMat);
       }
 
       if (Minimap.instance.m_mapTexture != null && _mapMaterial.HasProperty("_MainTex"))
@@ -234,10 +258,11 @@ public class RailInteractiveMapOverlay : MonoBehaviour
         _mapMaterial.SetFloat("_SharedFade", Minimap.instance.m_sharedMapDataFade);
 
       _mapImage.material = _mapMaterial;
-      _mapImage.SetMaterialDirty();
+      _mapImage.SetAllDirty();
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Minimap shader uniform binding adapter; math is covered by RailMapPinCoreTests.")]
   private void UpdateMapShaderUniforms(Rect uvRect, int texSize, float pixelSize)
   {
     if (_mapMaterial == null || Minimap.instance == null) return;
@@ -260,6 +285,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     if (_mapImage != null) _mapImage.SetMaterialDirty();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI RectTransform viewport size adapter.")]
   private void GetViewportSize(out float width, out float height)
   {
     if (_viewportRect != null && _viewportRect.rect.width > 1f && _viewportRect.rect.height > 1f)
@@ -273,6 +299,24 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     height = DefaultViewportHeight;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI RectTransform sync adapter.")]
+  private void SyncBoundsFromHostPanel()
+  {
+    if (_rootObj == null || _matchBoundsSource == null) return;
+    var rootRt = _rootObj.GetComponent<RectTransform>();
+    if (rootRt == null) return;
+
+    rootRt.anchorMin = _matchBoundsSource.anchorMin;
+    rootRt.anchorMax = _matchBoundsSource.anchorMax;
+    rootRt.pivot = _matchBoundsSource.pivot;
+    rootRt.anchoredPosition = _matchBoundsSource.anchoredPosition;
+    if (_matchBoundsSource.sizeDelta.x > 100f && _matchBoundsSource.sizeDelta.y > 100f)
+    {
+      rootRt.sizeDelta = _matchBoundsSource.sizeDelta;
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI / Jotunn GUIManager / Valheim Minimap hierarchy builder.")]
   private void EnsureCreated()
   {
     if (_rootObj != null) return;
@@ -315,7 +359,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
 
     PanelDragHandle.Attach(headerObj, rootRt);
 
-    _headerTitleText = CreateText(headerObj.transform, "Rail Map", 18, TextAnchor.MiddleLeft,
+    _headerTitleText = CreateText(headerObj.transform, ResolveText(ModTranslations.RailMap_Title, "Rail Map"), 18, TextAnchor.MiddleLeft,
       GUIManager.Instance.ValheimOrange, true);
     _headerTitleText.horizontalOverflow = HorizontalWrapMode.Wrap;
     _headerTitleText.raycastTarget = false;
@@ -325,15 +369,15 @@ public class RailInteractiveMapOverlay : MonoBehaviour
 
     CreateHeaderButton(headerObj.transform, "+", 40f, () => AdjustZoom(-0.04f));
     CreateHeaderButton(headerObj.transform, "-", 40f, () => AdjustZoom(0.04f));
-    CreateHeaderButton(headerObj.transform, "Center", 82f, () =>
+    CreateHeaderButton(headerObj.transform, ResolveText(ModTranslations.RailMap_Center, "Center"), 82f, () =>
     {
       _centerUv = _initialCenterUv;
       RefreshViewport();
     });
-    CreateHeaderButton(headerObj.transform, "Close", 82f, () => Close(true));
+    CreateHeaderButton(headerObj.transform, ResolveText(ModTranslations.RailMap_Close, "Close"), 82f, () => Close(true));
 
-    // Clipped Map Viewport (stretches with panel resize)
-    var viewportObj = new GameObject("MapViewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
+    // Map Viewport (stretches with panel resize; RectMask2D lives on MarkersRoot so it never interferes with the map shader)
+    var viewportObj = new GameObject("MapViewport", typeof(RectTransform), typeof(Image));
     viewportObj.transform.SetParent(_rootObj.transform, false);
     _viewportRect = viewportObj.GetComponent<RectTransform>();
     _viewportRect.anchorMin = Vector2.zero;
@@ -358,6 +402,8 @@ public class RailInteractiveMapOverlay : MonoBehaviour
       mapImgObj.name = "MapTexture";
       mapImgObj.SetActive(true);
       ClearChildren(mapImgObj.transform);
+      var clonedInputHandler = mapImgObj.GetComponent<UIInputHandler>();
+      if (clonedInputHandler != null) Destroy(clonedInputHandler);
     }
     else
     {
@@ -378,8 +424,8 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     _mapImage.raycastTarget = false;
     _mapImage.maskable = false;
 
-    // Dedicated Marker Container (stretches with viewport)
-    var markersRoot = new GameObject("MarkersRoot", typeof(RectTransform));
+    // Dedicated Clipped Marker Container (stretches with viewport)
+    var markersRoot = new GameObject("MarkersRoot", typeof(RectTransform), typeof(RectMask2D));
     markersRoot.transform.SetParent(viewportObj.transform, false);
     var markersRt = markersRoot.GetComponent<RectTransform>();
     markersRt.anchorMin = Vector2.zero;
@@ -407,6 +453,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     _rootObj.SetActive(false);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI drag/scroll/zoom event handlers; pan and zoom math are covered by RailMapPinCoreTests.")]
   private void HandlePanDrag(Vector2 deltaPx)
   {
     GetViewportSize(out var vpW, out var vpH);
@@ -415,6 +462,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     RefreshViewport();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI scroll zoom handler; zoom math is covered by RailMapPinCoreTests.")]
   private void HandleZoomScroll(float scrollY)
   {
     if (Mathf.Approximately(scrollY, 0f)) return;
@@ -422,12 +470,14 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     AdjustZoom(step);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI zoom handler; zoom math is covered by RailMapPinCoreTests.")]
   private void AdjustZoom(float delta)
   {
     _zoom = RailMapPinCore.ClampZoom(_zoom + delta);
     RefreshViewport();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI marker and route line renderer; pin generation and projection are covered by RailMapPinCoreTests.")]
   private void RefreshViewport()
   {
     if (_mapImage == null || _stationLayer == null || _routeLayer == null) return;
@@ -565,6 +615,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim asset sprite lookup adapter.")]
   private Sprite? GetPylonMapSprite()
   {
     if (_pylonSprite != null) return _pylonSprite;
@@ -573,6 +624,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     return _pylonSprite;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim asset sprite lookup adapter.")]
   private Sprite? GetStationMapSprite()
   {
     if (_stationSprite != null) return _stationSprite;
@@ -582,6 +634,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     return _stationSprite;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI marker GameObject builder.")]
   private void CreateMarker(
     Transform parent,
     Vector2 localPos,
@@ -646,6 +699,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI line segment builder.")]
   private static void DrawLineSegment(Transform parent, Vector2 a, Vector2 b, Color color, float thickness)
   {
     var diff = b - a;
@@ -667,6 +721,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     img.raycastTarget = false;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI layer RectTransform builder.")]
   private static RectTransform CreateLayer(Transform parent, string name)
   {
     var go = new GameObject(name, typeof(RectTransform));
@@ -679,11 +734,13 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     return rt;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity Transform child cleanup helper.")]
   private static void ClearChildren(Transform parent)
   {
     for (var i = parent.childCount - 1; i >= 0; i--) Destroy(parent.GetChild(i).gameObject);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI Text builder.")]
   private static Text CreateText(Transform parent, string content, int fontSize, TextAnchor alignment, Color color,
     bool bold)
   {
@@ -701,6 +758,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     return text;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager button builder.")]
   private static void CreateHeaderButton(Transform parent, string label, float width, Action onClick)
   {
     var btnObj = GUIManager.Instance.CreateButton(
@@ -720,6 +778,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     if (btn != null) btn.onClick.AddListener(() => onClick());
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity Texture2D procedural fallback sprite builder.")]
   private static Sprite CreateCircleSprite()
   {
     const int size = 32;
@@ -747,4 +806,7 @@ public class RailInteractiveMapOverlay : MonoBehaviour
     tex.Apply();
     return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
   }
+
+  private static string ResolveText(string? localized, string fallback) =>
+    string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
 }

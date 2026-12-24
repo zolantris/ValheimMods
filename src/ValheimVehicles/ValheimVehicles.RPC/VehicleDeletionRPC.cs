@@ -206,6 +206,14 @@ public static class VehicleDeletionRPC
         var plan = BuildPlanFromServerZdos(VehicleDeletionMode.EmptyVehicle, zdo, persistentId, excludedKey);
         if (!plan.CanProceed)
         {
+          if (plan.EmptyStatus == EmptyVehicleCheckStatus.WaitForInFlightPiece &&
+              !lastDestroyedPieceZdoId.IsNone())
+          {
+            vehicle.StartCoroutine(
+              WaitAndDestroyLocalEmptyVehicle(vehicle, zdo.m_uid, persistentId, lastDestroyedPieceZdoId));
+            return true;
+          }
+
           return false;
         }
       }
@@ -591,6 +599,54 @@ public static class VehicleDeletionRPC
 
     GetHost().CleanupVehicleRegistries(persistentId);
     return true;
+  }
+
+  private static IEnumerator WaitAndDestroyLocalEmptyVehicle(
+    VehicleManager vehicle,
+    ZDOID vehicleZdoId,
+    int requestedPersistentId,
+    ZDOID excludedZdoId)
+  {
+    var waitDeadline = Time.unscaledTime + VehicleDeletionCore.DefaultInFlightPieceWaitTimeoutSeconds;
+    var excludedKey = new VehicleZdoKey(excludedZdoId.UserID, excludedZdoId.ID);
+
+    while (true)
+    {
+      yield return null;
+
+      if (vehicle == null || vehicle.IsDestroying || ZDOMan.instance == null)
+      {
+        yield break;
+      }
+
+      var vehicleZdo = ZDOMan.instance.GetZDO(vehicleZdoId);
+      if (vehicleZdo == null || !vehicleZdo.IsValid())
+      {
+        yield break;
+      }
+
+      var persistentId = ResolvePersistentId(vehicleZdo, requestedPersistentId);
+      var plan = BuildPlanFromServerZdos(VehicleDeletionMode.EmptyVehicle, vehicleZdo, persistentId, excludedKey);
+
+      if (plan.EmptyStatus == EmptyVehicleCheckStatus.WaitForInFlightPiece &&
+          Time.unscaledTime < waitDeadline &&
+          ZDOMan.instance.GetZDO(excludedZdoId) != null)
+      {
+        continue;
+      }
+
+      if (!plan.CanProceed)
+      {
+        yield break;
+      }
+
+      if (vehicle.m_nview != null && vehicle.m_nview.IsValid())
+      {
+        DestroyEmptyVehicleLocallyAuthoritative(vehicle, vehicleZdo, persistentId);
+      }
+
+      yield break;
+    }
   }
 
   [ExcludeFromCodeCoverage(Justification = "Valheim ZPackage serialization wrapper for routed RPC.")]
