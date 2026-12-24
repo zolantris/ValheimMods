@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 All notable changes to ValheimRAFT are documented here.
 For full commit history see
@@ -36,6 +36,7 @@ For the full player-facing release guide — including why each major feature wa
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
+- **2026-12-24** - fix(scripts): fix changelog script to not duplicate ([38264a10](https://github.com/zolantris/ValheimMods/commit/38264a107999650d23fc9ca8ed139e1be4534570))
 - **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
 - **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
 - **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
