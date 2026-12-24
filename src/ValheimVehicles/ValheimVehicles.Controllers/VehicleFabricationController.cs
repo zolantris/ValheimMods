@@ -30,7 +30,6 @@ namespace ValheimVehicles.Controllers;
 /// Manages pinned blueprints, cached cost computation, resource/power validation,
 /// and phased animated vehicle construction with physics freeze and RopeAnchor restoration.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public static class VehicleFabricationController
 {
   public static readonly FabricationStateMachine StateMachine = new();
@@ -83,6 +82,7 @@ public static class VehicleFabricationController
     return _stationPinnedBlueprints.TryGetValue(stationId, out var data) ? data : null;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNetScene/Jotunn PrefabManager recipe lookup; pure cost accumulation is tested in FabricationCostCalculatorTests.")]
   public static IReadOnlyList<FabricationRecipeRequirement> LookupPrefabRequirements(string prefabName)
   {
     if (string.IsNullOrWhiteSpace(prefabName) || PrefabManager.Instance == null)
@@ -175,6 +175,7 @@ public static class VehicleFabricationController
     return summary;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim server RPC/ZDO blueprint pinning adapter; payload compression and state machine transitions are tested in FabricationPayloadCodecTests and FabricationStateMachineTests.")]
   public static void Server_PinBlueprint(string stationId, string rawBlueprintJson)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer())
@@ -210,6 +211,7 @@ public static class VehicleFabricationController
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim server RPC/ZDO build zone adapter; state machine logic is tested in FabricationStateMachineTests.")]
   public static void Server_SetBuildZone(string stationId, float offsetX, float offsetY, float offsetZ, float yawDegrees)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer() || string.IsNullOrWhiteSpace(stationId))
@@ -232,6 +234,7 @@ public static class VehicleFabricationController
     Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim server RPC/ZDO spawn type adapter; state machine logic is tested in FabricationStateMachineTests.")]
   public static void Server_SetSpawnVehicleType(string stationId, SpawnVehicleTypeOverride vehicleType)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer() || string.IsNullOrWhiteSpace(stationId))
@@ -244,6 +247,7 @@ public static class VehicleFabricationController
     Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan station ZDO hydration adapter.")]
   private static void EnsureStationHydratedFromZdo(string stationId)
   {
     if (string.IsNullOrWhiteSpace(stationId) || _hydratedStations.Contains(stationId))
@@ -297,6 +301,7 @@ public static class VehicleFabricationController
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan station ZDO persistence adapter.")]
   private static void SaveBuildZoneToStationZdo(string stationId, Vector3 offset, float yaw)
   {
     var zdo = TryGetStationZdo(stationId);
@@ -311,6 +316,7 @@ public static class VehicleFabricationController
     zdo.Set(BuildZoneYawZdoHash, yaw);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan station ZDO persistence adapter.")]
   private static void SavePinnedBlueprintToStationZdo(string stationId, byte[]? compressed)
   {
     var zdo = TryGetStationZdo(stationId);
@@ -319,6 +325,7 @@ public static class VehicleFabricationController
     zdo.Set(PinnedBlueprintZdoHash, compressed ?? Array.Empty<byte>());
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan station ZDO persistence adapter.")]
   private static void SaveSpawnVehicleTypeToStationZdo(string stationId, SpawnVehicleTypeOverride vehicleType)
   {
     var zdo = TryGetStationZdo(stationId);
@@ -327,6 +334,7 @@ public static class VehicleFabricationController
     zdo.Set(SpawnVehicleTypeZdoHash, (int)vehicleType);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan station ZDO lookup adapter.")]
   private static ZDO? TryGetStationZdo(string stationId)
   {
     if (VehicleStationComponent.ActiveById.TryGetValue(stationId, out var station) && station != null)
@@ -353,6 +361,7 @@ public static class VehicleFabricationController
     return null;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim server RPC/ZDO unpin adapter.")]
   public static void Server_UnpinBlueprint(string stationId)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer())
@@ -372,6 +381,7 @@ public static class VehicleFabricationController
     Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZRoutedRpc broadcast adapter.")]
   public static void Server_BroadcastStationState(string stationId, long targetPeer)
   {
     EnsureStationHydratedFromZdo(stationId);
@@ -385,6 +395,7 @@ public static class VehicleFabricationController
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim client RPC receiver adapter.")]
   public static void Client_ApplyBroadcastState(StationFabricationSnapshot snapshot, byte[] compressedBlueprint)
   {
     if (snapshot == null || string.IsNullOrWhiteSpace(snapshot.StationId))
@@ -418,6 +429,7 @@ public static class VehicleFabricationController
     OnStationStateChanged?.Invoke(snapshot.StationId, snapshot);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim scene Container/Player inventory scanner.")]
   public static Dictionary<string, int> ScanAvailableResources(
     VehicleStationComponent station,
     Player? player,
@@ -453,6 +465,7 @@ public static class VehicleFabricationController
     return totals;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim scene Container discovery via FindObjectsOfType.")]
   public static List<Container> FindNearbyContainers(VehicleStationComponent station)
   {
     var results = new List<Container>();
@@ -485,6 +498,7 @@ public static class VehicleFabricationController
     return results;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim PowerSystemClusterManager station energy query adapter.")]
   public static float GetStationAvailableEitr(VehicleStationComponent station)
   {
     if (station == null || RailNetworkController.Instance == null)
@@ -516,6 +530,7 @@ public static class VehicleFabricationController
     return total;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim server RPC fabrication startup adapter.")]
   public static void Server_StartFabrication(string stationId, long requestingPeer)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer())
@@ -598,6 +613,7 @@ public static class VehicleFabricationController
     station.StartCoroutine(FabricateVehicleCoroutine(stationId, station, vehicleData));
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim animated ZNetScene instantiation coroutine; sorting, rope remapping, and swivel/switch restoration are tested via FabricationPieceSorterTests, StoredRopeDataTests, and StoredMechanismSwitchDataTests.")]
   private static IEnumerator FabricateVehicleCoroutine(
     string stationId,
     VehicleStationComponent station,
@@ -660,6 +676,8 @@ public static class VehicleFabricationController
     var oldToNewPersistentIdMap = new Dictionary<int, int>();
     var instantiatedSwivelPieces = new Dictionary<int, SwivelComponentBridge>();
     var pendingRopeAnchors = new List<(RopeAnchorComponent Anchor, StoredRopeData RopeData)>();
+    var pendingMechanismSwitches = new List<(MechanismSwitch Switch, StoredMechanismSwitchData? SwitchData, int OldPersistentId)>();
+    var switchToSwivelReverseIndex = StoredMechanismSwitchDataSerializer.BuildSwitchToSwivelReverseIndex(vehicleData.Pieces);
     var protectedPieceNetViews = new List<ZNetView>();
     var builtCount = 0;
 
@@ -676,13 +694,19 @@ public static class VehicleFabricationController
         if (swivel != null)
         {
           swivel.Config.DeserializeFromJson(pieceData.SwivelConfigData);
+          swivel.Config.ApplyTo(swivel);
           if (swivel.m_nview == null)
           {
-            swivel.WaitForZNetView(nv => swivel.prefabConfigSync.Save(nv.GetZDO()));
+            swivel.WaitForZNetView(nv =>
+            {
+              swivel.prefabConfigSync.Save(nv.GetZDO());
+              swivel.prefabConfigSync.Load();
+            });
           }
           else
           {
             swivel.prefabConfigSync.Save(swivel.m_nview.GetZDO());
+            swivel.prefabConfigSync.Load();
           }
 
           instantiatedSwivelPieces[pieceData.PersistentId.Value] = swivel;
@@ -713,6 +737,14 @@ public static class VehicleFabricationController
         {
           pendingRopeAnchors.Add((ropeAnchor, pieceData.RopeData));
         }
+      }
+
+      var fabSwitch = pieceGo.GetComponent<MechanismSwitch>();
+      if (fabSwitch != null &&
+          (pieceData.MechanismSwitchData != null ||
+           (pieceData.PersistentId.HasValue && switchToSwivelReverseIndex.ContainsKey(pieceData.PersistentId.Value))))
+      {
+        pendingMechanismSwitches.Add((fabSwitch, pieceData.MechanismSwitchData, pieceData.PersistentId ?? 0));
       }
 
       VehicleStorageController.InitPieceCustomData(pieceData, pieceGo);
@@ -921,6 +953,12 @@ public static class VehicleFabricationController
       anchor.ApplyLoadedRopes(remapped);
     }
 
+    StoredMechanismSwitchDataSerializer.RestorePendingMechanismSwitches(
+      pendingMechanismSwitches,
+      oldToNewPersistentIdMap,
+      instantiatedSwivelPieces,
+      switchToSwivelReverseIndex);
+
     // Re-enable WearNTear on all fabricated pieces once the vehicle is fully assembled.
     for (var i = 0; i < protectedPieceNetViews.Count; i++)
     {
@@ -946,6 +984,7 @@ public static class VehicleFabricationController
     Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim VehicleManager Rigidbody freeze adapter.")]
   private static void SetVehicleFrozen(VehicleManager vehicleManager, Vector3 pos, Quaternion rot, bool frozen)
   {
     if (vehicleManager == null)
@@ -991,6 +1030,7 @@ public static class VehicleFabricationController
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer visual beam effect adapter.")]
   private static LineRenderer CreateFabricationLightningBeam(Vector3 start, Vector3 end)
   {
     var go = new GameObject("FabricationLightningBeam");
@@ -1012,6 +1052,7 @@ public static class VehicleFabricationController
     return lr;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer visual beam animation adapter.")]
   private static void UpdateFabricationLightningArc(LineRenderer lr, Vector3 start, Vector3 end)
   {
     var segments = lr.positionCount;
@@ -1041,6 +1082,7 @@ public static class VehicleFabricationController
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Inventory item accumulation adapter.")]
   private static void AccumulateInventory(Inventory inv, Dictionary<string, int> totals)
   {
     var items = inv.GetAllItems();
@@ -1062,6 +1104,7 @@ public static class VehicleFabricationController
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Container/Player atomic resource consumption adapter.")]
   private static bool TryConsumeResourcesAtomic(
     Dictionary<string, int> costs,
     Player? player,

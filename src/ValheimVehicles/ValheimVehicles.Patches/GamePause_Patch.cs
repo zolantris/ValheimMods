@@ -48,6 +48,7 @@ public class GamePause_Patch
   /// and what <see cref="Time.timeScale"/> should be applied.
   /// </summary>
   public static bool TryResolvePauseTimeScale(
+    bool patchEnabled,
     bool isOnVehicle,
     bool isHarnessed,
     bool isGamePaused,
@@ -57,6 +58,7 @@ public class GamePause_Patch
     out float resolvedTimeScale)
   {
     resolvedTimeScale = defaultTimeScale;
+    if (!patchEnabled) return false;
     if (!isOnVehicle && !isHarnessed) return false;
 
     var preventPause = hasPeerConnections || preventSinglePlayerPause;
@@ -78,7 +80,10 @@ public class GamePause_Patch
     var localPlayer = Player.m_localPlayer;
     if (localPlayer == null) return;
 
-    var isOnVehicle = localPlayer.GetComponentInParent<VehiclePiecesController>() != null;
+    var isOnVehicle =
+      localPlayer.GetComponentInParent<VehiclePiecesController>() != null ||
+      localPlayer.GetStandingOnShip() != null ||
+      localPlayer.IsAttachedToShip();
     var isHarnessed = HarnessMechanismComponent.ShouldSuppressFallDamage(localPlayer);
     var hasPeerConnections = ZNet.instance != null && ZNet.instance.GetPeerConnections() > 0;
     var preventSinglePlayerPause = PatchConfig.ShipPausePatchSinglePlayer.Value;
@@ -86,6 +91,7 @@ public class GamePause_Patch
     // Previously onPause the time was set to 0 regardless if using multiplayer, which borks ZDOs and Physics updates that are reliant on the controlling player.
     // Also causes issues with Players that are on a ship or attached to a harness when the ship moves out of range.
     if (TryResolvePauseTimeScale(
+          PatchConfig.ShipPausePatch.Value,
           isOnVehicle,
           isHarnessed,
           Game.IsPaused(),

@@ -10,7 +10,25 @@ public class GamePausePatchTests
   public void TryResolvePauseTimeScale_ReturnsFalseWhenNeitherOnVehicleNorHarnessed()
   {
     var overridden = GamePause_Patch.TryResolvePauseTimeScale(
+      patchEnabled: true,
       isOnVehicle: false,
+      isHarnessed: false,
+      isGamePaused: true,
+      hasPeerConnections: true,
+      preventSinglePlayerPause: true,
+      defaultTimeScale: 0.75f,
+      out var resolved);
+
+    Assert.That(overridden, Is.False);
+    Assert.That(resolved, Is.EqualTo(0.75f));
+  }
+
+  [Test]
+  public void TryResolvePauseTimeScale_ReturnsFalseWhenPatchDisabled()
+  {
+    var overridden = GamePause_Patch.TryResolvePauseTimeScale(
+      patchEnabled: false,
+      isOnVehicle: true,
       isHarnessed: false,
       isGamePaused: true,
       hasPeerConnections: true,
@@ -38,6 +56,7 @@ public class GamePausePatchTests
     float expectedTimeScale)
   {
     var overridden = GamePause_Patch.TryResolvePauseTimeScale(
+      true,
       isOnVehicle,
       isHarnessed,
       isGamePaused,

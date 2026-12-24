@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using NUnity;
 using NUnit.Framework;
 using UnityEngine;
 using ValheimVehicles.Integrations.RailSystem;
+using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.Tests.RailSystem;
@@ -9,6 +11,20 @@ namespace ValheimVehicles.Tests.RailSystem;
 [TestFixture]
 public class RailChassisLayoutCalculatorTests
 {
+  private UnityTestHarness _unity = null!;
+
+  [SetUp]
+  public void SetUp()
+  {
+    _unity = new UnityTestHarness();
+  }
+
+  [TearDown]
+  public void TearDown()
+  {
+    _unity.Dispose();
+  }
+
   [Test]
   public void Calculate_NullBounds_ReturnsDefaultSingleColumnAndThrusterPair()
   {
@@ -113,5 +129,26 @@ public class RailChassisLayoutCalculatorTests
     Assert.That(RailVehicleChassisController.ActiveInstances, Is.Not.Null);
     Assert.That(rear, Is.EqualTo(new Vector3(-2f, -0.5f, -8f)));
     Assert.That(front, Is.EqualTo(new Vector3(-2f, -0.5f, 16f)));
+  }
+
+  [Test]
+  public void ConfigureRailGhostPreview_HidesVisualChildrenButKeepsPlacementCollider()
+  {
+    var vehicle = new GameObject("RailVehicleGhost");
+    var ghostContainer = new GameObject(PrefabNames.GhostContainer);
+    ghostContainer.transform.SetParent(vehicle.transform, false);
+    var placement = new GameObject("placement_collider");
+    placement.transform.SetParent(ghostContainer.transform, false);
+    var thruster = new GameObject("RailThrusterLeft");
+    thruster.transform.SetParent(ghostContainer.transform, false);
+    var hull = new GameObject("hull_floor_4x4_iron");
+    hull.transform.SetParent(ghostContainer.transform, false);
+
+    RailVehicleChassisController.ConfigureRailGhostPreview(vehicle);
+
+    Assert.That(ghostContainer.activeSelf, Is.True);
+    Assert.That(placement.activeSelf, Is.True);
+    Assert.That(thruster.activeSelf, Is.False);
+    Assert.That(hull.activeSelf, Is.False);
   }
 }

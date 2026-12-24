@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
 
-namespace ValheimVehicles.Services;
+// ReSharper disable ArrangeNamespaceBody
+// ReSharper disable NamespaceStyle
+#nullable enable
+namespace ValheimVehicles.Services
+{
 
 public sealed class GuiListState
 {
@@ -113,4 +117,5 @@ public static class GuiListFilterCore
 
     return false;
   }
+}
 }

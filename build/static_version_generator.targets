@@ -1,4 +1,8 @@
 <Project>
+    <PropertyGroup>
+        <VehicleSnapshotIsRelease Condition="'$(VehicleSnapshotIsRelease)' == ''">false</VehicleSnapshotIsRelease>
+        <ReleaseChannel Condition="'$(ReleaseChannel)' == ''">stable</ReleaseChannel>
+    </PropertyGroup>
     <Target Name="GenerateBuildInfo" BeforeTargets="BeforeCompile">
         <MakeDir Directories="$(MSBuildProjectDirectory)\Generated"/>
 
@@ -18,6 +22,8 @@
             <_BuildInfo Include="        public const string AssemblyVersion = &quot;$(AssemblyVersion)&quot;%3B"/>
             <_BuildInfo Include="        public const string FileVersion     = &quot;$(FileVersion)&quot;%3B"/>
             <_BuildInfo Include="        public const string PackageVersion  = &quot;$(PackageVersion)&quot;%3B"/>
+            <_BuildInfo Include="        public const bool IsRelease = $(VehicleSnapshotIsRelease)%3B"/>
+            <_BuildInfo Include="        public const string ReleaseChannel = &quot;$(ReleaseChannel)&quot;%3B"/>
             <_BuildInfo Include="    }"/>
             <_BuildInfo Include="}"/>
         </ItemGroup>

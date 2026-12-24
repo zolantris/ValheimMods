@@ -82,7 +82,80 @@ public sealed class RailVehicleChassisController : MonoBehaviour
   private void Awake()
   {
     EnsureRoot();
+    var netView = GetComponent<ZNetView>();
+    var isGhostPreview = ZNetView.m_forceDisableInit ||
+                         (netView != null && netView.m_ghost);
+    if (isGhostPreview)
+    {
+      ConfigureRailGhostPreview(gameObject);
+      return;
+    }
+
     RebuildChassis(null);
+  }
+
+  /// <summary>
+  /// Rail hammer ghosts must retain their placement collider while hiding generated
+  /// vehicle visuals and recipe-prefab children that are not part of the ghost preview.
+  /// </summary>
+  public static void ConfigureRailGhostPreview(GameObject vehiclePrefab)
+  {
+    if (vehiclePrefab == null) return;
+
+    Transform? ghostContainer = null;
+    var transforms = vehiclePrefab.GetComponentsInChildren<Transform>(true);
+    for (var i = 0; i < transforms.Length; i++)
+    {
+      if (transforms[i].name == PrefabNames.GhostContainer)
+      {
+        ghostContainer = transforms[i];
+        break;
+      }
+    }
+    if (ghostContainer == null) return;
+
+    ghostContainer.gameObject.SetActive(true);
+
+    Transform? placementCollider = null;
+    for (var i = 0; i < transforms.Length; i++)
+    {
+      var candidate = transforms[i];
+      if (candidate.name == "placement_collider" &&
+          candidate.IsChildOf(ghostContainer))
+      {
+        placementCollider = candidate;
+        break;
+      }
+    }
+
+    var allowed = new HashSet<Transform>();
+    for (var current = placementCollider; current != null; current = current.parent)
+    {
+      allowed.Add(current);
+    }
+    if (placementCollider != null)
+    {
+      var placementDescendants = placementCollider.GetComponentsInChildren<Transform>(true);
+      for (var i = 0; i < placementDescendants.Length; i++)
+      {
+        allowed.Add(placementDescendants[i]);
+      }
+    }
+
+    var ghostTransforms = ghostContainer.GetComponentsInChildren<Transform>(true);
+    for (var i = 0; i < ghostTransforms.Length; i++)
+    {
+      var child = ghostTransforms[i];
+      if (child != ghostContainer && !allowed.Contains(child))
+      {
+        child.gameObject.SetActive(false);
+      }
+    }
+
+    if (placementCollider != null)
+    {
+      placementCollider.gameObject.SetActive(true);
+    }
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and GameObject/Collider/Transform API glue.")]

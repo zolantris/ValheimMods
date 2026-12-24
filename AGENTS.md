@@ -16,6 +16,7 @@ This monorepo contains modular **Unity / BepInEx C#** mods for *Valheim* (such a
    - Every bug fix **must** include a regression test that reproduces the original failure mode and verifies the fix prevents recurrence.
    - Never delete, skip, or weaken existing assertions just to make a test pass.
    - **DO NOT BYPASS CODE JUST TO AVOID ADDING TESTS.** Do not disable, exclude, route around, or otherwise bypass working production code solely to avoid testing it.
+   - **ALL METHODS MUST BE TESTED—INCLUDING `[ExcludeFromCodeCoverage]` METHODS ON `MonoBehaviour`s.** Do not accept `[SKIP]` in the coverage gate for a method that contains logic, orchestration, state mutation, or bug investigation scope (e.g., `ApplyKinematicPose`). Testing a `*Core` helper does **not** substitute for testing the real caller method directly. When modifying or investigating a method that already carries `[ExcludeFromCodeCoverage]`, remove the exclusion and test the real method directly via NUnit / `NUnity` (extending `NUnity` first if a required Unity API is missing).
    - **DO NOT ACTIVELY DUPLICATE CODE THAT IS PERFECTLY FINE SO YOU DO NOT HAVE TO TEST A FILE.** Reuse and extend existing working production logic through the smallest appropriate seam instead of creating parallel implementations to avoid changed-file coverage or test work.
 
 3. **All Tests & Changed-File Coverage Gate Must Pass Before Finishing**

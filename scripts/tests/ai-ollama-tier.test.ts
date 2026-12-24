@@ -14,14 +14,18 @@ vi.mock("node:child_process", () => ({
 
 import {
   analyzeCrossFileConnections,
+  appendAiRunLog,
+  assignPrimaryAndSecondaryGpus,
   buildStaticCrossFileHints,
   computeVramSafeConcurrency,
+  detectAllGpus,
   estimateKvCachePerSlotGb,
   estimateModelVramGb,
   formatChangeScopeSummary,
   formatCrossFileConnectionsContext,
   getChangedFileBreakdown,
   getDefaultRoutingTiers,
+  getDiscreteNonNvidiaGpuVramInfo,
   getEffectiveFreeVramGb,
   getFileCategory,
   getIntegratedGpuVramInfo,
@@ -33,16 +37,22 @@ import {
   invokeBatchedDiffSummary,
   invokePerFileDiffSummary,
   invokeTieredChat,
+  isSecondaryPeerMode,
   isSimpleFileForSecondary,
   listOllamaModels,
   loadSummaryIgnorePatterns,
+  matchGpuBySelector,
   normalizeOllamaHost,
   packFileDiffsIntoBatches,
   parseSummaryIgnoreContent,
+  parseWindowsGpuAdapters,
+  resolveAiRunLogPath,
+  resolveSecondaryOllamaHost,
   resolveSummaryIgnoreFile,
   runCliBridge,
   selectPreferredOllamaModel,
   selectRoutingTier,
+  shouldUseListrUi,
   sortDiffByPriority,
   splitUnifiedDiffByFile,
   toGitExcludePathspecs,
@@ -1412,7 +1422,9 @@ describe("Multi-file batching and cross-file connections API", () => {
                   summary: "ZDO key renamed",
                 },
               ],
-              system_implications: ["Multiplayer clients must update together."],
+              system_implications: [
+                "Multiplayer clients must update together.",
+              ],
             }),
           },
         }),
@@ -1455,5 +1467,611 @@ describe("Multi-file batching and cross-file connections API", () => {
     const cliOut = JSON.parse(String(stdoutSpy.mock.calls.at(-1)?.[0]));
     assert.equal(cliOut.Success, true);
     assert.equal(cliOut.Connections.length, 1);
+  });
+});
+
+describe("Multi-GPU (NVIDIA + AMD eGPU + builtin iGPU) detection and dual-GPU peer routing", () => {
+  const THREE_GPU_DXGI_JSON = JSON.stringify([
+    {
+      BudgetBytes: 15947792384,
+      Name: "NVIDIA GeForce RTX 5080",
+      SharedBytes: 49040093184,
+      TotalBytes: 16753098752,
+      UsageBytes: 0,
+      VendorId: 4318,
+    },
+    {
+      BudgetBytes: 16298786816,
+      Name: "AMD Radeon VII",
+      SharedBytes: 49040093184,
+      TotalBytes: 17104093184,
+      UsageBytes: 0,
+      VendorId: 4098,
+    },
+    {
+      BudgetBytes: 50354761728,
+      Name: "AMD Radeon(TM) Graphics",
+      SharedBytes: 49040093184,
+      TotalBytes: 2119974912,
+      UsageBytes: 0,
+      VendorId: 4098,
+    },
+    {
+      BudgetBytes: 0,
+      Name: "Microsoft Basic Render Driver",
+      SharedBytes: 49040093184,
+      TotalBytes: 0,
+      UsageBytes: 0,
+      VendorId: 5140,
+    },
+  ]);
+
+  it("classifies 16GB AMD Radeon VII eGPU as discrete AMD (not 4GB iGPU) and separates 2GB builtin iGPU", () => {
+    const parsed = parseWindowsGpuAdapters(THREE_GPU_DXGI_JSON);
+    assert.equal(parsed.nvidiaFallback.length, 1);
+    assert.equal(parsed.nvidiaFallback[0].Name, "NVIDIA GeForce RTX 5080");
+    assert.equal(parsed.discreteNonNvidia.length, 1);
+    assert.equal(parsed.discreteNonNvidia[0].Name, "AMD Radeon VII");
+    assert.equal(parsed.discreteNonNvidia[0].Vendor, "AMD");
+    assert.equal(parsed.discreteNonNvidia[0].IsDiscrete, true);
+    assert.ok(parsed.discreteNonNvidia[0].TotalGb > 15.5);
+    assert.ok(parsed.discreteNonNvidia[0].FreeGb > 15.0);
+
+    assert.equal(parsed.integrated.length, 1);
+    assert.equal(parsed.integrated[0].Name, "AMD Radeon(TM) Graphics");
+    assert.equal(parsed.integrated[0].Vendor, "Integrated");
+    assert.equal(parsed.integrated[0].IsDiscrete, false);
+    assert.ok(parsed.integrated[0].TotalGb < 2.5);
+  });
+
+  it("parses 64-bit registry fallback output cleanly", () => {
+    const regJson = JSON.stringify([
+      {
+        MatchingDeviceId: "PCI\\VEN_1002&DEV_66AF",
+        Name: "AMD Radeon VII",
+        TotalBytes: 17163091968,
+      },
+      {
+        MatchingDeviceId: "PCI\\VEN_1002&DEV_13C0",
+        Name: "AMD Radeon(TM) Graphics",
+        TotalBytes: 2147483648,
+      },
+    ]);
+    const parsed = parseWindowsGpuAdapters(regJson);
+    assert.equal(parsed.discreteNonNvidia.length, 1);
+    assert.equal(parsed.discreteNonNvidia[0].TotalGb, 15.98);
+    assert.equal(parsed.integrated.length, 1);
+    assert.equal(parsed.integrated[0].TotalGb, 2);
+  });
+
+  it("detects all 3 GPUs, assigns primary + secondary eGPU, and enables peer mode automatically", () => {
+    execFileSyncMock
+      .mockReturnValueOnce("0, NVIDIA GeForce RTX 5080, 12852, 16303\n")
+      .mockReturnValueOnce(THREE_GPU_DXGI_JSON);
+
+    const inv = detectAllGpus("test");
+    assert.equal(inv.discreteGpus.length, 2);
+    assert.equal(inv.discreteGpus[0].Name, "NVIDIA GeForce RTX 5080");
+    assert.equal(inv.discreteGpus[0].Vendor, "NVIDIA");
+    assert.equal(inv.discreteGpus[1].Name, "AMD Radeon VII");
+    assert.equal(inv.discreteGpus[1].Vendor, "AMD");
+    assert.equal(inv.discreteGpus[1].Index, 1);
+    assert.equal(inv.integratedGpus.length, 1);
+
+    const assigned = assignPrimaryAndSecondaryGpus({
+      discreteGpus: inv.discreteGpus,
+      integratedGpus: inv.integratedGpus,
+    });
+    assert.equal(assigned.primaryGpu?.Name, "NVIDIA GeForce RTX 5080");
+    assert.equal(assigned.secondaryGpu?.Name, "AMD Radeon VII");
+    assert.equal(isSecondaryPeerMode(assigned.secondaryGpu), true);
+    assert.equal(isSecondaryPeerMode(assigned.integratedGpu), false);
+    assert.equal(
+      isSecondaryPeerMode(assigned.secondaryGpu, {
+        AI_SECONDARY_MODE: "simple-only",
+      }),
+      false,
+    );
+
+    // Explicit AI_PRIMARY_GPU=egpu swaps Radeon VII into primary and RTX 5080 into secondary
+    const swapped = assignPrimaryAndSecondaryGpus({
+      discreteGpus: inv.discreteGpus,
+      env: { AI_PRIMARY_GPU: "egpu" },
+      integratedGpus: inv.integratedGpus,
+    });
+    assert.equal(swapped.primaryGpu?.Name, "AMD Radeon VII");
+    assert.equal(swapped.secondaryGpu?.Name, "NVIDIA GeForce RTX 5080");
+
+    assert.equal(
+      matchGpuBySelector(inv.discreteGpus, "radeon vii")?.Vendor,
+      "AMD",
+    );
+    assert.equal(matchGpuBySelector(inv.discreteGpus, "1")?.Vendor, "AMD");
+
+    execFileSyncMock.mockReturnValueOnce(THREE_GPU_DXGI_JSON);
+    assert.equal(getDiscreteNonNvidiaGpuVramInfo()[0]?.Name, "AMD Radeon VII");
+  });
+
+  it("auto-discovers secondary Ollama on 127.0.0.1:11435 when 2+ discrete GPUs exist and respects disable flags", async () => {
+    assert.equal(
+      getSecondaryOllamaHost({ AI_SECONDARY_OLLAMA_HOST: "off" }),
+      "",
+    );
+    const disabled = await resolveSecondaryOllamaHost({
+      discreteGpuCount: 2,
+      env: { AI_SECONDARY_OLLAMA_HOST: "none" },
+      primaryHost: "http://127.0.0.1:11434",
+    });
+    assert.equal(disabled.host, "");
+
+    const discovered = await resolveSecondaryOllamaHost({
+      discreteGpuCount: 2,
+      env: {},
+      fetchImpl: async () =>
+        new Response(JSON.stringify({ models: [] }), { status: 200 }),
+      primaryHost: "http://127.0.0.1:11434",
+    });
+    assert.equal(discovered.host, "http://127.0.0.1:11435");
+    assert.equal(discovered.autoDiscovered, true);
+
+    // Single GPU skips auto-probe
+    let probed = false;
+    const singleGpu = await resolveSecondaryOllamaHost({
+      discreteGpuCount: 1,
+      env: {},
+      fetchImpl: async () => {
+        probed = true;
+        return new Response("ok", { status: 200 });
+      },
+      primaryHost: "http://127.0.0.1:11434",
+    });
+    assert.equal(singleGpu.host, "");
+    assert.equal(probed, false);
+  });
+
+  it("runs peer dual-GPU map-reduce across RTX 5080 and Radeon VII eGPU for large production files using full 14B tier", async () => {
+    const diff = [
+      `diff --git a/src/ProdA.cs b/src/ProdA.cs\n+${"a".repeat(5000)}`,
+      `diff --git a/src/ProdB.cs b/src/ProdB.cs\n+${"b".repeat(5000)}`,
+      `diff --git a/src/ProdC.cs b/src/ProdC.cs\n+${"c".repeat(5000)}`,
+      `diff --git a/src/ProdD.cs b/src/ProdD.cs\n+${"d".repeat(5000)}`,
+    ].join("\n");
+
+    const hostModels: Record<string, string[]> = { primary: [], secondary: [] };
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/ps")) {
+        return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      }
+      if (url.endsWith("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "qwen2.5-coder:14b", size: 9 * 1024 ** 3 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/chat")) {
+        const body = JSON.parse(String(init?.body || "{}")) as {
+          model: string;
+          messages: Array<{ content: string }>;
+        };
+        const bucket = url.includes("11435") ? "secondary" : "primary";
+        hostModels[bucket].push(body.model);
+        await new Promise((r) => setTimeout(r, 10));
+        return new Response(
+          JSON.stringify({
+            message: {
+              content: JSON.stringify({
+                analysis: "prod change",
+                change_type: "feat",
+                risk: "",
+                risk_area: "",
+                risk_level: "None",
+                summary: `Processed on ${bucket}`,
+                user_impact: "",
+              }),
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const result = await invokePerFileDiffSummary({
+      diffText: diff,
+      env: {
+        AI_GPU_MIN_QUEUE_TOKENS: "0",
+        OLLAMA_HOST: "http://127.0.0.1:11434",
+      },
+      fetchImpl: mockFetch,
+      maxFilesPerBatch: 1,
+      maxSinglePassChars: 100,
+      primaryGpuOverride: {
+        FreeGb: 13.0,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 5080",
+        TotalGb: 15.92,
+        Vendor: "NVIDIA",
+      },
+      secondaryGpuOverride: {
+        FreeGb: 15.18,
+        Index: 1,
+        IsDiscrete: true,
+        Name: "AMD Radeon VII",
+        TotalGb: 15.93,
+        Vendor: "AMD",
+      },
+    });
+
+    assert.ok(result);
+    assert.ok(
+      hostModels.primary.length >= 1,
+      "Expected primary RTX 5080 to process production files",
+    );
+    assert.ok(
+      hostModels.secondary.length >= 1,
+      "Expected secondary Radeon VII eGPU to process large production files in peer mode",
+    );
+    assert.ok(
+      hostModels.secondary.every((m) => m === "qwen2.5-coder:14b"),
+      "Expected 16GB Radeon VII eGPU to run full 14b model instead of 3b",
+    );
+  });
+
+  it("routes invokeTieredChat to Radeon VII eGPU when RTX 5080 is low VRAM or primary host is down", async () => {
+    const calledHosts: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/ps")) {
+        return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      }
+      if (url.endsWith("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [
+              { name: "qwen2.5-coder:14b", size: 9 * 1024 ** 3 },
+              { name: "qwen2.5-coder:3b", size: 2 * 1024 ** 3 },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/chat")) {
+        calledHosts.push(url);
+        return new Response(
+          JSON.stringify({ message: { content: "from-egpu" } }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    // RTX 5080 busy in game (3.0 GB free -> Compact) while Radeon VII eGPU has 15.18 GB free -> High
+    const res = await invokeTieredChat({
+      env: { OLLAMA_HOST: "http://127.0.0.1:11434" },
+      fetchImpl: mockFetch,
+      primaryGpuOverride: {
+        FreeGb: 3.0,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 5080",
+        TotalGb: 15.92,
+        Vendor: "NVIDIA",
+      },
+      secondaryGpuOverride: {
+        FreeGb: 15.18,
+        Index: 1,
+        IsDiscrete: true,
+        Name: "AMD Radeon VII",
+        TotalGb: 15.93,
+        Vendor: "AMD",
+      },
+      systemPrompt: "sys",
+      userPrompt: "commit msg",
+    });
+
+    assert.equal(res.Success, true);
+    assert.equal(res.Tier, "High");
+    assert.equal(res.Model, "qwen2.5-coder:14b");
+    assert.match(res.Target, /AMD Radeon VII/);
+    assert.match(calledHosts[0], /11435/);
+
+    // Primary host down -> seamless failover to secondary eGPU
+    const failoverRes = await invokeTieredChat({
+      env: {
+        AI_SECONDARY_OLLAMA_HOST: "http://127.0.0.1:11435",
+        OLLAMA_HOST: "http://127.0.0.1:11434",
+      },
+      fetchImpl: async (input) => {
+        const url = String(input);
+        if (url.includes("11434")) throw new Error("ECONNREFUSED");
+        return mockFetch(input);
+      },
+      primaryGpuOverride: {
+        FreeGb: 14.0,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 5080",
+        TotalGb: 15.92,
+        Vendor: "NVIDIA",
+      },
+      secondaryGpuOverride: {
+        FreeGb: 15.18,
+        Index: 1,
+        IsDiscrete: true,
+        Name: "AMD Radeon VII",
+        TotalGb: 15.93,
+        Vendor: "AMD",
+      },
+      systemPrompt: "sys",
+      userPrompt: "failover",
+    });
+
+    assert.equal(failoverRes.Success, true);
+    assert.match(failoverRes.Target, /AMD Radeon VII/);
+  });
+
+  it("supports gpu-info CLI command", async () => {
+    execFileSyncMock
+      .mockReturnValueOnce("0, NVIDIA GeForce RTX 5080, 12852, 16303\n")
+      .mockReturnValueOnce(THREE_GPU_DXGI_JSON);
+    await runCliBridge(["node", "ai-ollama-tier.ts", "gpu-info"], "{}");
+    const out = JSON.parse(String(stdoutSpy.mock.calls.at(-1)?.[0]));
+    assert.equal(out.discreteGpus.length, 2);
+    assert.equal(out.secondaryGpu.Name, "AMD Radeon VII");
+    assert.equal(out.secondaryPeerMode, true);
+  });
+
+  it("writes structured AI run logs and prunes entries older than 24 hours", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-run-log-"));
+    try {
+      const logPath = path.join(tmpDir, "ai-runs.log");
+      const now = Date.parse("2026-12-23T16:00:00.000Z");
+      const oldMs = now - 25 * 60 * 60 * 1000;
+      const recentMs = now - 2 * 60 * 60 * 1000;
+
+      appendAiRunLog(
+        {
+          details: { model: "old-model" },
+          event: "chat:start",
+          logPrefix: "ai-commit",
+        },
+        { logPath, nowMs: oldMs },
+      );
+      appendAiRunLog(
+        {
+          details: {
+            model: "qwen2.5-coder:14b",
+            target: "GPU 1 (AMD Radeon VII)",
+          },
+          event: "chat:done",
+          logPrefix: "pr-squash",
+        },
+        { logPath, nowMs: recentMs },
+      );
+      appendAiRunLog(
+        {
+          details: { batches: 2, files: 7 },
+          event: "map-reduce:done",
+          logPrefix: "pr",
+        },
+        { logPath, nowMs: now },
+      );
+
+      const lines = fs.readFileSync(logPath, "utf8").trim().split(/\r?\n/);
+      assert.equal(lines.length, 2);
+      assert.doesNotMatch(lines.join("\n"), /old-model/);
+      assert.match(lines[0], /\[pr-squash\] chat:done/);
+      assert.match(lines[0], /target="GPU 1 \(AMD Radeon VII\)"/);
+      assert.match(lines[1], /\[pr\] map-reduce:done batches=2 files=7/);
+
+      // Under VITEST, resolveAiRunLogPath must return "" even when a custom env omits VITEST,
+      // unless AI_RUN_LOG_PATH is explicitly provided.
+      assert.equal(
+        resolveAiRunLogPath({ OLLAMA_HOST: "http://127.0.0.1:11434" }),
+        "",
+      );
+      assert.equal(resolveAiRunLogPath({ AI_RUN_LOG_PATH: "off" }), "");
+      assert.equal(
+        resolveAiRunLogPath({ AI_RUN_LOG_PATH: logPath }),
+        path.resolve(logPath),
+      );
+
+      // Listr UI guardrails
+      assert.equal(shouldUseListrUi({}), false);
+      assert.equal(shouldUseListrUi({ AI_FORCE_LISTR: "1" }), true);
+      assert.equal(shouldUseListrUi({ AI_NO_LISTR: "1" }), false);
+    } finally {
+      fs.rmSync(tmpDir, { force: true, recursive: true });
+    }
+  });
+
+  it("records both primary RTX 5080 and secondary Radeon VII workers in AI_RUN_LOG_PATH during peer map-reduce", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-dual-log-"));
+    try {
+      const logPath = path.join(tmpDir, "ai-runs.log");
+      const diff = [
+        `diff --git a/src/A.cs b/src/A.cs\n+${"a".repeat(4500)}`,
+        `diff --git a/src/B.cs b/src/B.cs\n+${"b".repeat(4500)}`,
+      ].join("\n");
+
+      const mockFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/api/ps")) {
+          return new Response(JSON.stringify({ models: [] }), { status: 200 });
+        }
+        if (url.endsWith("/api/tags")) {
+          return new Response(
+            JSON.stringify({
+              models: [{ name: "qwen2.5-coder:14b", size: 9 * 1024 ** 3 }],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            eval_count: 30,
+            eval_duration: 500_000_000,
+            message: {
+              content: JSON.stringify({
+                analysis: "ok",
+                change_type: "feat",
+                risk: "",
+                risk_area: "",
+                risk_level: "None",
+                summary: "Updated file",
+                user_impact: "",
+              }),
+            },
+            prompt_eval_count: 100,
+          }),
+          { status: 200 },
+        );
+      };
+
+      const res = await invokePerFileDiffSummary({
+        diffText: diff,
+        env: {
+          AI_GPU_MIN_QUEUE_TOKENS: "0",
+          AI_RUN_LOG_PATH: logPath,
+          OLLAMA_HOST: "http://127.0.0.1:11434",
+        },
+        fetchImpl: mockFetch,
+        logPrefix: "ai-commit",
+        maxFilesPerBatch: 1,
+        maxSinglePassChars: 100,
+        primaryGpuOverride: {
+          FreeGb: 12.5,
+          Index: 0,
+          IsDiscrete: true,
+          Name: "NVIDIA GeForce RTX 5080",
+          TotalGb: 15.92,
+          Vendor: "NVIDIA",
+        },
+        secondaryGpuOverride: {
+          FreeGb: 15.18,
+          Index: 1,
+          IsDiscrete: true,
+          Name: "AMD Radeon VII",
+          TotalGb: 15.93,
+          Vendor: "AMD",
+        },
+      });
+
+      assert.ok(res);
+      const logContent = fs.readFileSync(logPath, "utf8");
+      assert.match(
+        logContent,
+        /\[ai-commit\] map-reduce:start .*secondary_host=http:\/\/127\.0\.0\.1:11435/,
+      );
+      assert.match(logContent, /secondary_mode=peer/);
+      assert.match(logContent, /NVIDIA GeForce RTX 5080/);
+      assert.match(logContent, /AMD Radeon VII/);
+      assert.match(
+        logContent,
+        /map-reduce:batch .*host=http:\/\/127\.0\.0\.1:11434/,
+      );
+      assert.match(
+        logContent,
+        /map-reduce:batch .*host=http:\/\/127\.0\.0\.1:11435/,
+      );
+      assert.match(
+        logContent,
+        /\[ai-commit\] map-reduce:done batches=2 elapsed_s=\S+ files=2/,
+      );
+    } finally {
+      fs.rmSync(tmpDir, { force: true, recursive: true });
+    }
+  });
+
+  it("speculatively takes over a stalled secondary GPU batch on the faster primary GPU and aborts the slow request", async () => {
+    const diff = [
+      `diff --git a/src/Fast.cs b/src/Fast.cs\n+${"a".repeat(4500)}`,
+      `diff --git a/src/Stalled.cs b/src/Stalled.cs\n+${"b".repeat(4500)}`,
+    ].join("\n");
+
+    let secondaryAborted = false;
+    let primaryChatCalls = 0;
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/ps")) {
+        return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      }
+      if (url.endsWith("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [
+              { name: "qwen2.5-coder:14b", size: 9 * 1024 ** 3 },
+              { name: "qwen2.5-coder:7b", size: 4.5 * 1024 ** 3 },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("11435")) {
+        // Simulate stalled secondary GPU that would hang until aborted
+        return await new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            secondaryAborted = true;
+            reject(new Error("aborted"));
+          });
+        });
+      }
+      primaryChatCalls += 1;
+      await new Promise((r) => setTimeout(r, 15));
+      return new Response(
+        JSON.stringify({
+          message: {
+            content: JSON.stringify({
+              analysis: "fast",
+              change_type: "feat",
+              risk: "",
+              risk_area: "",
+              risk_level: "None",
+              summary: "Completed by primary GPU",
+              user_impact: "",
+            }),
+          },
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await invokePerFileDiffSummary({
+      diffText: diff,
+      env: {
+        AI_GPU_MIN_QUEUE_TOKENS: "0",
+        OLLAMA_HOST: "http://127.0.0.1:11434",
+      },
+      fetchImpl: mockFetch,
+      maxFilesPerBatch: 1,
+      maxSinglePassChars: 100,
+      primaryGpuOverride: {
+        FreeGb: 12.5,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 5080",
+        TotalGb: 15.92,
+        Vendor: "NVIDIA",
+      },
+      secondaryGpuOverride: {
+        FreeGb: 15.18,
+        Index: 1,
+        IsDiscrete: true,
+        Name: "AMD Radeon VII",
+        TotalGb: 15.93,
+        Vendor: "AMD",
+      },
+    });
+
+    assert.ok(res);
+    assert.equal(primaryChatCalls, 2);
+    assert.equal(secondaryAborted, true);
+    assert.match(res, /src\/Fast\.cs/);
+    assert.match(res, /src\/Stalled\.cs/);
   });
 });

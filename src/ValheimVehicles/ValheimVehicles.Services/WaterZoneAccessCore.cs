@@ -16,6 +16,17 @@ public enum WaterDepthResolution
 /// </summary>
 public static class WaterZoneAccessCore
 {
+  public static float ResolveVehicleBoundsLiquidDepth(
+    float vehicleBoundsDepth,
+    float fallbackDepth)
+  {
+    if (float.IsNaN(vehicleBoundsDepth) || float.IsInfinity(vehicleBoundsDepth))
+      return fallbackDepth;
+    if (vehicleBoundsDepth > 0f)
+      return vehicleBoundsDepth;
+    return 0f;
+  }
+
   public static WaterDepthResolution ResolveDepthMode(
     WaterConfig.UnderwaterAccessModeType mode,
     bool isOnVehicle,

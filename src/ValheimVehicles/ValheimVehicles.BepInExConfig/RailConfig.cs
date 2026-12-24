@@ -42,6 +42,7 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
   public static ConfigEntry<float> DefaultHeightOffset = null!;
   public static ConfigEntry<float> YawSmoothingSeconds = null!;
   public static ConfigEntry<RailVerticalAlignMode> VerticalAlignMode = null!;
+  public static ConfigEntry<RigidbodyInterpolation> RigidbodyInterpolationMode = null!;
   public static ConfigEntry<bool> DisableDamageCollidersByDefault = null!;
   public static ConfigEntry<float> MaxDockingDistance = null!;
   public static ConfigEntry<float> DockingApproachSpeed = null!;
@@ -312,6 +313,15 @@ public class RailConfig : BepInExBaseConfig<RailConfig>
       ConfigHelpers.CreateConfigDescription(
         "Which part of the rail car aligns with the pylon tower line: Bottom, Center, or Top.",
         true,
+        false));
+
+    RigidbodyInterpolationMode = config.BindUnique(
+      SectionKey,
+      "RigidbodyInterpolationMode",
+      RigidbodyInterpolation.Interpolate,
+      ConfigHelpers.CreateConfigDescription(
+        "Rigidbody interpolation mode applied to Rail Platform rigidbodies (Interpolate, None, or Extrapolate). Useful for testing whether kinematic jitter is caused by Rigidbody interpolation.",
+        false,
         false));
 
     DisableDamageCollidersByDefault = config.BindUnique(

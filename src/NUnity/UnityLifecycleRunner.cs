@@ -76,7 +76,7 @@ public sealed class UnityLifecycleRunner
             }
 
             bool activeInHierarchy = _registry.IsActiveInHierarchy(go);
-            foreach (var comp in comps)
+            foreach (var comp in comps.ToArray())
             {
                 if (comp is not MonoBehaviour mb || _registry.IsDestroyed(mb))
                 {

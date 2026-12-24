@@ -1,0 +1,17 @@
+{
+  "mode": "smart",
+  "minBenchmarksPerGpu": 5,
+  "minSpeedRatio": 0.25,
+  "maxCancelRate": 0.6,
+  "minBatchesForSecondary": 2,
+  "minQueueTokensForSecondary": 25000,
+  "recentWindowSize": 40,
+  "slots": {
+    "largeModelMinParamsB": 12,
+    "singleSlotMaxVramGb": 18,
+    "singleSlotNumCtx": 16384,
+    "singleSlotBatchChars": 28000,
+    "multiSlotNumCtx": 8192,
+    "multiSlotBatchChars": 16000
+  }
+}

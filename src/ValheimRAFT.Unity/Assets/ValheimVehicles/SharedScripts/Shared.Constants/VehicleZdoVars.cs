@@ -118,6 +118,13 @@ namespace ValheimVehicles.Shared.Constants
     public static readonly int VehicleOceanSway =
       "VehicleOceanSway".GetStableHashCode();
 
+    /// <summary>
+    /// Authoritative owner network timestamp (in UTC/ZNet ticks) stamped alongside
+    /// vehicle position, rotation, and velocity for buffered non-owner Hermite replay.
+    /// </summary>
+    public static readonly int VehicleSyncTimeTicks =
+      "ValheimVehicles_SyncTimeTicks".GetStableHashCode();
+
 
     public static readonly int MBParentId = "MBParentId".GetStableHashCode();
 

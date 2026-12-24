@@ -60,30 +60,40 @@ namespace ValheimVehicles.SharedScripts
     public static float ParentVelocityThreshold = 0.3f;
 
     [Header("Swivel General Settings")]
-    [SerializeField] public SwivelMode mode = SwivelMode.Rotate;
+    [SerializeField] public string swivelName = string.Empty;
+    [SerializeField] public SwivelMode mode = SwivelCustomConfig.DefaultMode;
 
     [Description("per swivel this will be a shared transform. It is not meant to be mutated only observed.")]
     [SerializeField] public Transform windDirectionTransform;
 
-    [SerializeField] private float interpolationSpeed = 10f;
+    [SerializeField] private float interpolationSpeed = SwivelInterpolationCore.DefaultSpeed;
     [SerializeField] public Transform animatedTransform;
     [SerializeField] public MotionState currentMotionState = MotionState.AtStart;
 
     [Header("Enemy Tracking Settings")]
-    [SerializeField] public float minTrackingRange = 5f;
-    [SerializeField] public float maxTrackingRange = 50f;
+    [SerializeField] public float minTrackingRange = SwivelCustomConfig.DefaultMinTrackingRange;
+    [SerializeField] public float maxTrackingRange = SwivelCustomConfig.DefaultMaxTrackingRange;
     [SerializeField] internal GameObject nearestTarget;
 
     [Header("Rotation Mode Settings")]
-    [SerializeField] public HingeAxis hingeAxes = HingeAxis.X;
+    [SerializeField] public HingeAxis hingeAxes = SwivelCustomConfig.DefaultHingeAxes;
     [SerializeField] public HingeDirection xHingeDirection = HingeDirection.Forward;
     [SerializeField] public HingeDirection yHingeDirection = HingeDirection.Forward;
     [SerializeField] public HingeDirection zHingeDirection = HingeDirection.Forward;
-    [SerializeField] public Vector3 maxRotationEuler = new(45f, 90f, 45f);
+    [SerializeField] public Vector3 maxRotationEuler = SwivelCustomConfig.DefaultMaxEuler;
+    [SerializeField] public Vector3 startRotationEuler = SwivelCustomConfig.DefaultStartEuler;
 
     [Header("Movement Mode Settings")]
-    [SerializeField] public Vector3 movementOffset = new(0f, 0f, 0f);
+    [SerializeField] public Vector3 movementOffset = SwivelCustomConfig.DefaultMovementOffset;
     [SerializeField] public bool useWorldPosition;
+
+    [Header("Activation & Loop Settings")]
+    [SerializeField] public SwivelActivationTrigger activationTrigger = SwivelActivationTrigger.Manual;
+    [SerializeField] public SwivelStationDockedState stationDockedState = SwivelStationDockedState.AtTarget;
+    [SerializeField] public SwivelLoopMode loopMode = SwivelLoopMode.None;
+    [SerializeField] public int maxLoops = SwivelLoopCore.DefaultMaxLoops;
+    [SerializeField] public SwivelLoopDelayMode loopDelayMode = SwivelLoopDelayMode.Instant;
+    [SerializeField] public float loopDelaySeconds = SwivelLoopCore.DefaultDelaySeconds;
 
     [Description("Piece container containing all children to be rotated or moved.")]
     public Transform piecesContainer;
@@ -96,7 +106,7 @@ namespace ValheimVehicles.SharedScripts
     public PowerConsumerComponent swivelPowerConsumer;
 
     [Description("This speed is computed with the base interpolation value to get a final interpolation.")]
-    public float computedInterpolationSpeed = 10f;
+    public float computedInterpolationSpeed = SwivelInterpolationCore.DefaultSpeed;
 
     public Vector3 startLocalPosition;
     public Quaternion startRotation;
@@ -114,6 +124,8 @@ namespace ValheimVehicles.SharedScripts
     public Vector3 _motionToLocalPos;
     public Quaternion _motionFromLocalRot;
     public Quaternion _motionToLocalRot;
+    public float _motionFromProgress;
+    public float _motionToProgress;
 
     private bool _didMoveDuringUpdate;
     protected bool _hasArrivedAtDestination = false;
@@ -160,13 +172,28 @@ namespace ValheimVehicles.SharedScripts
       directionDebuggerArrow = piecesContainer?.Find("direction_debugger_arrow");
       connectorContainer = transform.Find("connector_container");
 
-      SetLocalStartValues(animatedTransform.localPosition, animatedTransform.localRotation);
+      if (startLocalPosition == Vector3.zero && startRotationEuler == Vector3.zero)
+      {
+        SetLocalStartValues(animatedTransform.localPosition, animatedTransform.localRotation);
+      }
+      else
+      {
+        SetLocalStartValues(
+          SwivelPoseCore.GetStartLocalPosition(startLocalPosition),
+          SwivelPoseCore.GetStartLocalRotation(startRotationEuler));
+      }
       animatedRigidbody = animatedTransform.GetComponent<Rigidbody>();
       if (!animatedRigidbody)
         animatedRigidbody = animatedTransform.gameObject.AddComponent<Rigidbody>();
 
       animatedRigidbody.isKinematic = true;
       animatedRigidbody.interpolation = RigidbodyInterpolation.Interpolate;
+
+      interpolationSpeed = SwivelInterpolationCore.Normalize(interpolationSpeed);
+      computedInterpolationSpeed = Mathf.Clamp(
+        interpolationSpeed * (Mode == SwivelMode.Move ? MovementInterpolationSpeedMultiplier : RotationInterpolateSpeedMultiplier),
+        SwivelInterpolationCore.MinSpeed,
+        200f);
 
       InitPowerConsumer();
 
@@ -180,6 +207,21 @@ namespace ValheimVehicles.SharedScripts
     {
       GuardSwivelValues();
       SetInterpolationSpeed(interpolationSpeed);
+    }
+
+    private void OnValidate()
+    {
+      swivelName = SwivelPoseCore.NormalizeSwivelName(swivelName);
+      interpolationSpeed = SwivelInterpolationCore.Normalize(interpolationSpeed);
+      startLocalPosition = SwivelPoseCore.GetStartLocalPosition(startLocalPosition);
+      startRotationEuler = SwivelPoseCore.SanitizeVector(startRotationEuler);
+      startRotation = SwivelPoseCore.GetStartLocalRotation(startRotationEuler);
+      activationTrigger = SwivelStationTriggerCore.NormalizeTrigger(activationTrigger);
+      stationDockedState = SwivelStationTriggerCore.NormalizeDockedState(stationDockedState);
+      loopMode = SwivelLoopCore.NormalizeLoopMode(loopMode);
+      maxLoops = SwivelLoopCore.NormalizeMaxLoops(maxLoops);
+      loopDelayMode = SwivelLoopCore.NormalizeDelayMode(loopDelayMode);
+      loopDelaySeconds = SwivelLoopCore.NormalizeDelaySeconds(loopDelaySeconds);
     }
 
     public virtual void Update()
@@ -216,17 +258,49 @@ namespace ValheimVehicles.SharedScripts
         hasParentRigidbody = false;
       }
 
-      var localPos = Vector3.zero;
-      var localRot = Quaternion.identity;
-      SetLocalStartValues(localPos, localRot);
+      SetLocalStartValues(
+        SwivelPoseCore.GetStartLocalPosition(startLocalPosition),
+        SwivelPoseCore.GetStartLocalRotation(startRotationEuler));
 
       GuardSwivelValues();
     }
 
     public void SetLocalStartValues(Vector3 pos, Quaternion rot)
     {
-      startLocalPosition = pos;
+      startLocalPosition = SwivelPoseCore.GetStartLocalPosition(pos);
       startRotation = rot;
+    }
+
+    public void ApplyRestPose()
+    {
+      if (!animatedTransform) return;
+
+      if (currentMotionState == MotionState.AtTarget)
+      {
+        _motionLerp = 1f;
+        if (mode == SwivelMode.Move)
+        {
+          animatedTransform.localPosition = SwivelPoseCore.GetTargetLocalPosition(startLocalPosition, movementOffset);
+          animatedTransform.localRotation = startRotation;
+        }
+        else if (mode == SwivelMode.Rotate)
+        {
+          animatedTransform.localPosition = startLocalPosition;
+          animatedTransform.localRotation = CalculateRotationTarget(1f);
+        }
+        else
+        {
+          GuardSwivelValues();
+        }
+        return;
+      }
+
+      if (currentMotionState == MotionState.AtStart)
+      {
+        _motionLerp = 0f;
+        animatedTransform.localPosition = startLocalPosition;
+        animatedTransform.localRotation = startRotation;
+      }
     }
 
     /// <summary>
@@ -280,8 +354,8 @@ namespace ValheimVehicles.SharedScripts
     protected virtual Quaternion GetCurrentTargetRotation()
     {
       return mode == SwivelMode.Rotate
-        ? CalculateRotationTarget(1)
-        : Quaternion.identity;
+        ? CalculateRotationTarget(currentMotionState is MotionState.ToTarget or MotionState.AtTarget ? 1f : 0f)
+        : startRotation;
     }
 
     /// <summary>
@@ -318,86 +392,32 @@ namespace ValheimVehicles.SharedScripts
     }
 
 
+    protected void ApplyAnimatedLocalPose(Vector3 localPos, Quaternion localRot)
+    {
+      if (animatedRigidbody)
+      {
+        var newPosition = transform.TransformPoint(localPos);
+        animatedRigidbody.Move(newPosition, transform.rotation * localRot);
+      }
+      else
+      {
+        LoggerProvider.LogWarning("[Swivel] animatedRigidbody missing, falling back to transform.");
+        animatedTransform.localPosition = localPos;
+        animatedTransform.localRotation = localRot;
+      }
+    }
+
     // Interpolates between two states (can be called by both bridge and base logic)
     protected void InterpolateAndMove(float t, Vector3 fromPos, Vector3 toPos, Quaternion fromRot, Quaternion toRot)
     {
       var pos = Vector3.Lerp(fromPos, toPos, t);
       var rot = Quaternion.Slerp(fromRot, toRot, t);
-
-      // Always use Rigidbody moves
-      if (animatedRigidbody)
-      {
-        // todo could use transform.TransformPoint of animatedRigidbody.position.
-        var newPosition = mode == SwivelMode.Move ? transform.TransformPoint(pos) : transform.position;
-        animatedRigidbody.Move(newPosition, transform.rotation * rot);
-      }
-      else
-      {
-        // fallback, but warn
-        LoggerProvider.LogWarning("[Swivel] animatedRigidbody missing, falling back to transform.");
-        animatedTransform.localPosition = pos;
-        animatedTransform.localRotation = rot;
-      }
+      ApplyAnimatedLocalPose(pos, rot);
     }
 
     public static float ComputeMotionDuration(SwivelCustomConfig config, MotionState direction)
     {
-      // Match your speed multipliers—if you want to make these data-driven, add to config/ZDO!
-      const float MoveMultiplier = 0.2f;
-      const float RotateMultiplier = 3f;
-
-      // Safety clamp, never divide by zero
-      var speed = Mathf.Max(
-        config.InterpolationSpeed *
-        (config.Mode == SwivelMode.Move ? MoveMultiplier : RotateMultiplier),
-        0.001f
-      );
-
-      if (config.Mode == SwivelMode.Move)
-      {
-        // Always use start as base, plus MovementOffset
-        Vector3 from, to;
-        if (direction == MotionState.ToTarget)
-        {
-          from = Vector3.zero; // startLocalPosition is always zero in pure data configs
-          to = config.MovementOffset;
-        }
-        else
-        {
-          from = config.MovementOffset;
-          to = Vector3.zero;
-        }
-
-        var distance = Vector3.Distance(from, to);
-        return Mathf.Max(distance / speed, 0.01f); // Never less than 10ms
-      }
-      if (config.Mode == SwivelMode.Rotate)
-      {
-        // Calculate hingeEndEuler as your SwivelComponent does
-        var hingeEndEuler = Vector3.zero;
-        if ((config.HingeAxes & HingeAxis.X) != 0)
-          hingeEndEuler.x = config.MaxEuler.x;
-        if ((config.HingeAxes & HingeAxis.Y) != 0)
-          hingeEndEuler.y = config.MaxEuler.y;
-        if ((config.HingeAxes & HingeAxis.Z) != 0)
-          hingeEndEuler.z = config.MaxEuler.z;
-
-        Quaternion from, to;
-        if (direction == MotionState.ToTarget)
-        {
-          from = Quaternion.identity;
-          to = Quaternion.Euler(hingeEndEuler);
-        }
-        else
-        {
-          from = Quaternion.Euler(hingeEndEuler);
-          to = Quaternion.identity;
-        }
-        var angle = Quaternion.Angle(from, to); // in degrees
-        return Mathf.Max(angle / speed, 0.01f);
-      }
-      // fallback
-      return 0.01f;
+      return SwivelPoseCore.ComputeMotionDuration(config, direction);
     }
 
     public virtual double GetSyncedTime()
@@ -441,16 +461,23 @@ namespace ValheimVehicles.SharedScripts
 
       if (_isAuthoritativeMotionActive)
       {
-        InterpolateAndMove(t, _motionFromLocalPos, _motionFromLocalPos, _motionFromLocalRot, _motionToLocalRot);
+        // Parametric progress sweep guarantees return rotation unwinds along the exact
+        // opposite direction and never shortcuts across the shortest quaternion arc.
+        var progress = SwivelPoseCore.EvaluateProgress(_motionFromProgress, _motionToProgress, t);
+        _motionLerp = progress;
+        var targetRot = CalculateRotationTarget(progress);
+        ApplyAnimatedLocalPose(startLocalPosition, targetRot);
         return;
       }
 
       if (currentMotionState == MotionState.AtTarget)
       {
+        _motionLerp = 1f;
         SetRotationIfNotNear(ref animatedTransform, CalculateRotationTarget(1f));
       }
       else if (currentMotionState == MotionState.AtStart)
       {
+        _motionLerp = 0f;
         SetRotationIfNotNear(ref animatedTransform, CalculateRotationTarget(0f));
       }
 
@@ -464,16 +491,19 @@ namespace ValheimVehicles.SharedScripts
 
       if (_isAuthoritativeMotionActive)
       {
-        InterpolateAndMove(t, _motionFromLocalPos, _motionToLocalPos, _motionFromLocalRot, _motionFromLocalRot);
+        _motionLerp = SwivelPoseCore.EvaluateProgress(_motionFromProgress, _motionToProgress, t);
+        InterpolateAndMove(t, _motionFromLocalPos, _motionToLocalPos, startRotation, startRotation);
         return;
       }
 
       if (currentMotionState == MotionState.AtTarget)
       {
-        SetPositionIfNotNear(ref animatedTransform, startLocalPosition + movementOffset);
+        _motionLerp = 1f;
+        SetPositionIfNotNear(ref animatedTransform, SwivelPoseCore.GetTargetLocalPosition(startLocalPosition, movementOffset));
       }
       else if (currentMotionState == MotionState.AtStart)
       {
+        _motionLerp = 0f;
         SetPositionIfNotNear(ref animatedTransform, startLocalPosition);
       }
 
@@ -484,14 +514,14 @@ namespace ValheimVehicles.SharedScripts
     public virtual void SwivelTargetWindUpdate()
     {
       targetRotation = CalculateTargetWindDirectionRotation();
-      animatedRigidbody.Move(transform.position, transform.rotation * targetRotation);
+      animatedRigidbody.Move(transform.TransformPoint(startLocalPosition), transform.rotation * targetRotation);
       _didMoveDuringUpdate = true;
     }
 
     public virtual void SwivelTargetEnemyUpdate()
     {
       targetRotation = CalculateTargetNearestEnemyRotation();
-      animatedRigidbody.Move(transform.position, transform.rotation * targetRotation);
+      animatedRigidbody.Move(transform.TransformPoint(startLocalPosition), transform.rotation * targetRotation);
       _didMoveDuringUpdate = true;
     }
 
@@ -549,14 +579,14 @@ namespace ValheimVehicles.SharedScripts
 
     public Quaternion CalculateRotationTarget(float lerp)
     {
-      var hingeEndEuler = Vector3.zero;
-      if ((hingeAxes & HingeAxis.X) != 0)
-        hingeEndEuler.x = (xHingeDirection == HingeDirection.Forward ? 1f : -1f) * maxRotationEuler.x;
-      if ((hingeAxes & HingeAxis.Y) != 0)
-        hingeEndEuler.y = (yHingeDirection == HingeDirection.Forward ? 1f : -1f) * maxRotationEuler.y;
-      if ((hingeAxes & HingeAxis.Z) != 0)
-        hingeEndEuler.z = (zHingeDirection == HingeDirection.Forward ? 1f : -1f) * maxRotationEuler.z;
-      return Quaternion.Euler(Vector3.Lerp(Vector3.zero, hingeEndEuler, lerp));
+      return SwivelPoseCore.EvaluateRotation(
+        startRotationEuler,
+        hingeAxes,
+        maxRotationEuler,
+        lerp,
+        xHingeDirection,
+        yHingeDirection,
+        zHingeDirection);
     }
 
     private Quaternion CalculateTargetNearestEnemyRotation()
@@ -687,7 +717,11 @@ namespace ValheimVehicles.SharedScripts
     public void SetMode(SwivelMode newMode)
     {
       mode = newMode;
-      UpdatePowerConsumer();
+      SetInterpolationSpeed(interpolationSpeed);
+    }
+    public void SetSwivelName(string? name)
+    {
+      swivelName = SwivelPoseCore.NormalizeSwivelName(name);
     }
     public void SetHingeAxes(HingeAxis axes)
     {
@@ -695,16 +729,60 @@ namespace ValheimVehicles.SharedScripts
     }
     public void SetMaxEuler(Vector3 maxEuler)
     {
-      maxRotationEuler = maxEuler;
+      maxRotationEuler = SwivelPoseCore.SanitizeVector(maxEuler);
     }
     public void SetMovementOffset(Vector3 offset)
     {
-      movementOffset = offset;
+      movementOffset = SwivelPoseCore.SanitizeVector(offset);
+    }
+    public void SetStartPosition(Vector3 pos)
+    {
+      startLocalPosition = SwivelPoseCore.GetStartLocalPosition(pos);
+      if (!_isAuthoritativeMotionActive)
+      {
+        ApplyRestPose();
+      }
+    }
+    public void SetStartEuler(Vector3 euler)
+    {
+      startRotationEuler = SwivelPoseCore.SanitizeVector(euler);
+      startRotation = SwivelPoseCore.GetStartLocalRotation(startRotationEuler);
+      if (!_isAuthoritativeMotionActive)
+      {
+        ApplyRestPose();
+      }
+    }
+    public void SetActivationTrigger(SwivelActivationTrigger trigger)
+    {
+      activationTrigger = SwivelStationTriggerCore.NormalizeTrigger(trigger);
+    }
+    public void SetStationDockedState(SwivelStationDockedState state)
+    {
+      stationDockedState = SwivelStationTriggerCore.NormalizeDockedState(state);
+    }
+    public void SetLoopMode(SwivelLoopMode mode)
+    {
+      loopMode = SwivelLoopCore.NormalizeLoopMode(mode);
+    }
+    public void SetMaxLoops(int loops)
+    {
+      maxLoops = SwivelLoopCore.NormalizeMaxLoops(loops);
+    }
+    public void SetLoopDelayMode(SwivelLoopDelayMode delayMode)
+    {
+      loopDelayMode = SwivelLoopCore.NormalizeDelayMode(delayMode);
+    }
+    public void SetLoopDelaySeconds(float seconds)
+    {
+      loopDelaySeconds = SwivelLoopCore.NormalizeDelaySeconds(seconds);
     }
     public void SetInterpolationSpeed(float speed)
     {
-      interpolationSpeed = Mathf.Clamp(speed, 1f, 100f);
-      computedInterpolationSpeed = Mathf.Clamp(interpolationSpeed * (Mode == SwivelMode.Move ? MovementInterpolationSpeedMultiplier : RotationInterpolateSpeedMultiplier), 1, 200f);
+      interpolationSpeed = SwivelInterpolationCore.Normalize(speed);
+      computedInterpolationSpeed = Mathf.Clamp(
+        interpolationSpeed * (Mode == SwivelMode.Move ? MovementInterpolationSpeedMultiplier : RotationInterpolateSpeedMultiplier),
+        SwivelInterpolationCore.MinSpeed,
+        200f);
       UpdateBasePowerConsumption();
       UpdatePowerConsumer();
     }
@@ -733,7 +811,7 @@ namespace ValheimVehicles.SharedScripts
 
     public float InterpolationSpeed
     {
-      get => interpolationSpeed;
+      get => SwivelInterpolationCore.Normalize(interpolationSpeed);
       set => SetInterpolationSpeed(value);
     }
 
@@ -767,10 +845,64 @@ namespace ValheimVehicles.SharedScripts
       set => SetMovementOffset(value);
     }
 
+    public Vector3 StartPosition
+    {
+      get => startLocalPosition;
+      set => SetStartPosition(value);
+    }
+
+    public Vector3 StartEuler
+    {
+      get => startRotationEuler;
+      set => SetStartEuler(value);
+    }
+
+    public SwivelActivationTrigger ActivationTrigger
+    {
+      get => SwivelStationTriggerCore.NormalizeTrigger(activationTrigger);
+      set => SetActivationTrigger(value);
+    }
+
+    public SwivelStationDockedState StationDockedState
+    {
+      get => SwivelStationTriggerCore.NormalizeDockedState(stationDockedState);
+      set => SetStationDockedState(value);
+    }
+
+    public SwivelLoopMode LoopMode
+    {
+      get => SwivelLoopCore.NormalizeLoopMode(loopMode);
+      set => SetLoopMode(value);
+    }
+
+    public int MaxLoops
+    {
+      get => SwivelLoopCore.NormalizeMaxLoops(maxLoops);
+      set => SetMaxLoops(value);
+    }
+
+    public SwivelLoopDelayMode LoopDelayMode
+    {
+      get => SwivelLoopCore.NormalizeDelayMode(loopDelayMode);
+      set => SetLoopDelayMode(value);
+    }
+
+    public float LoopDelaySeconds
+    {
+      get => SwivelLoopCore.NormalizeDelaySeconds(loopDelaySeconds);
+      set => SetLoopDelaySeconds(value);
+    }
+
     public virtual MotionState MotionState
     {
       get => currentMotionState;
       set => SetMotionState(value);
+    }
+
+    public string SwivelName
+    {
+      get => SwivelPoseCore.NormalizeSwivelName(swivelName);
+      set => SetSwivelName(value);
     }
 
     public SwivelMode Mode

@@ -14,7 +14,10 @@ param(
     [switch]$Commit,
 
     [Parameter(Mandatory = $false)]
-    [switch]$VerboseLog
+    [switch]$VerboseLog,
+
+    [Parameter(Mandatory = $false)]
+    [switch]$AllGPU
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,6 +35,9 @@ if ($Commit) {
 }
 if ($VerboseLog) {
     $nodeArgs += '--verbose'
+}
+if ($AllGPU) {
+    $nodeArgs += '--all-gpu'
 }
 
 & node @nodeArgs

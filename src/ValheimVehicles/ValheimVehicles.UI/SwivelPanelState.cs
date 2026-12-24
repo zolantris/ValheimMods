@@ -1,4 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
+using ValheimVehicles.Services;
+using ValheimVehicles.SharedScripts;
+using ValheimVehicles.UI.State;
 
 namespace ValheimVehicles.UI;
 
@@ -16,17 +22,49 @@ public enum SwivelConfigUnavailableReason
   SwivelUnavailable
 }
 
+public readonly struct SwivelConnectionOption
+{
+  public int PersistentId { get; }
+  public float DistanceMeters { get; }
+  public string DisplayLabel { get; }
+  public bool IsSelected { get; }
+  public string SwivelName { get; }
+
+  public SwivelConnectionOption(
+    int persistentId,
+    float distanceMeters,
+    string displayLabel,
+    bool isSelected,
+    string? swivelName = null)
+  {
+    PersistentId = persistentId;
+    DistanceMeters = distanceMeters;
+    DisplayLabel = displayLabel;
+    IsSelected = isSelected;
+    SwivelName = SwivelPoseCore.NormalizeSwivelName(swivelName);
+  }
+}
+
 public sealed class SwivelPanelState
 {
+  public const float DefaultPanelWidth = 980f;
+  public const float DefaultPanelHeight = 760f;
+  public const float ReferenceCanvasWidth = 1920f;
+  public const float ReferenceCanvasHeight = 1080f;
+
   public SwivelPanelTab ActiveTab { get; private set; } = SwivelPanelTab.Connection;
   public bool HasUnsavedConnectionChanges { get; private set; }
   public bool HasUnsavedConfigChanges { get; private set; }
+  public string StatusMessage { get; private set; } = string.Empty;
+  public bool StatusIsError { get; private set; }
 
   public void Open(SwivelPanelTab tab)
   {
     ActiveTab = tab;
     HasUnsavedConnectionChanges = false;
     HasUnsavedConfigChanges = false;
+    StatusMessage = string.Empty;
+    StatusIsError = false;
   }
 
   public void SelectTab(SwivelPanelTab tab)
@@ -54,6 +92,12 @@ public sealed class SwivelPanelState
     HasUnsavedConfigChanges = false;
   }
 
+  public void SetStatus(string? message, bool isError)
+  {
+    StatusMessage = message ?? string.Empty;
+    StatusIsError = isError && !string.IsNullOrEmpty(StatusMessage);
+  }
+
   public static SwivelConfigUnavailableReason GetConfigUnavailableReason(
     bool hasMechanismContext,
     int selectedSwivelId,
@@ -74,6 +118,12 @@ public sealed class SwivelPanelState
     return SwivelConfigUnavailableReason.None;
   }
 
+  public static bool UsesSwivelConnection(MechanismAction action)
+  {
+    return action == MechanismAction.SwivelActivateMode ||
+           action == MechanismAction.SwivelEditMode;
+  }
+
   public static float GetAxisValue(Vector3 value, int axis)
   {
     return axis switch
@@ -91,4 +141,252 @@ public sealed class SwivelPanelState
     else value.z = component;
     return value;
   }
+
+  public static HingeAxis ToggleHingeAxis(HingeAxis current, HingeAxis axis)
+  {
+    return current ^ axis;
+  }
+
+  public static float NormalizeSliderValue(float value, float min, float max, float step = 0.5f)
+  {
+    var safeMin = IsFinite(min) ? min : 0f;
+    var safeMax = IsFinite(max) && max >= safeMin ? max : safeMin;
+    if (!IsFinite(value))
+    {
+      return safeMin;
+    }
+
+    var clamped = Mathf.Clamp(value, safeMin, safeMax);
+    if (IsFinite(step) && step > 0f)
+    {
+      clamped = Mathf.Round(clamped / step) * step;
+      clamped = Mathf.Clamp(clamped, safeMin, safeMax);
+    }
+
+    return clamped;
+  }
+
+  public static Vector2 ClampPanelAnchoredPosition(
+    Vector2 anchoredPosition,
+    Vector2 rectSize,
+    Vector2 sizeDelta,
+    Vector2 parentRectSize,
+    float fallbackParentWidth = ReferenceCanvasWidth,
+    float fallbackParentHeight = ReferenceCanvasHeight,
+    float margin = 8f)
+  {
+    var effectivePanelSize = new Vector2(
+      IsPositiveFinite(rectSize.x) ? rectSize.x : (IsPositiveFinite(sizeDelta.x) ? sizeDelta.x : DefaultPanelWidth),
+      IsPositiveFinite(rectSize.y) ? rectSize.y : (IsPositiveFinite(sizeDelta.y) ? sizeDelta.y : DefaultPanelHeight));
+
+    var effectiveParentSize = new Vector2(
+      IsPositiveFinite(parentRectSize.x) ? parentRectSize.x : fallbackParentWidth,
+      IsPositiveFinite(parentRectSize.y) ? parentRectSize.y : fallbackParentHeight);
+
+    return PanelResizeMath.ClampAnchoredPositionToParent(
+      anchoredPosition,
+      effectivePanelSize,
+      effectiveParentSize,
+      margin);
+  }
+
+  public static bool CanCloseOnEscape(int currentFrame, int openedFrame, bool consoleVisible)
+  {
+    return currentFrame != openedFrame && !consoleVisible;
+  }
+
+  public static string FormatSwivelRowLabel(
+    int persistentId,
+    float distanceMeters,
+    bool isSelected,
+    string? swivelName = null)
+  {
+    var safeDistance = IsFinite(distanceMeters) && distanceMeters >= 0f ? distanceMeters : 0f;
+    var normalizedName = SwivelPoseCore.NormalizeSwivelName(swivelName);
+    var namePart = string.IsNullOrEmpty(normalizedName)
+      ? $"Swivel #{persistentId}"
+      : $"{normalizedName} (#{persistentId})";
+    var baseLabel = $"{safeDistance.ToString("0.0", CultureInfo.InvariantCulture)}m · {namePart}";
+    return isSelected ? $"[SELECTED] {baseLabel}" : baseLabel;
+  }
+
+  public static string FormatSwivelSelectionSummary(
+    int targetSwivelId,
+    string? swivelName,
+    string? noConnectionLabel = null)
+  {
+    if (targetSwivelId == 0)
+    {
+      return string.IsNullOrWhiteSpace(noConnectionLabel) ? "No Connection" : noConnectionLabel!.Trim();
+    }
+
+    var normalizedName = SwivelPoseCore.NormalizeSwivelName(swivelName);
+    return string.IsNullOrEmpty(normalizedName)
+      ? $"Selected: Swivel #{targetSwivelId}"
+      : $"Selected: {normalizedName} (#{targetSwivelId})";
+  }
+
+  public static List<SwivelConnectionOption> FilterAndSortSwivelOptions(
+    IReadOnlyList<SwivelConnectionOption>? options,
+    GuiListState? listState)
+  {
+    if (options == null || options.Count == 0)
+    {
+      return new List<SwivelConnectionOption>();
+    }
+
+    var query = listState?.SearchQuery ?? string.Empty;
+    var ascending = listState?.SortAscending ?? true;
+
+    var filtered = GuiListFilterCore.FilterAndSort(
+      options,
+      query,
+      option => new[]
+      {
+        option.PersistentId.ToString(CultureInfo.InvariantCulture),
+        option.SwivelName,
+        option.DisplayLabel,
+        $"{option.DistanceMeters.ToString("0.0", CultureInfo.InvariantCulture)}m"
+      },
+      option => IsFinite(option.DistanceMeters) ? option.DistanceMeters : float.MaxValue,
+      sortByDistance: true,
+      ascending: ascending);
+
+    filtered.Sort((left, right) =>
+    {
+      var leftDist = IsFinite(left.DistanceMeters) ? left.DistanceMeters : float.MaxValue;
+      var rightDist = IsFinite(right.DistanceMeters) ? right.DistanceMeters : float.MaxValue;
+      var distCompare = leftDist.CompareTo(rightDist);
+      if (distCompare != 0)
+      {
+        return ascending ? distCompare : -distCompare;
+      }
+
+      return left.PersistentId.CompareTo(right.PersistentId);
+    });
+
+    return filtered;
+  }
+
+  public static string FormatConnectionSavedStatus(
+    MechanismAction action,
+    int targetSwivelId,
+    bool isDebugBuild,
+    string? savedLabel = null)
+  {
+    var prefix = string.IsNullOrWhiteSpace(savedLabel) ? "Saved" : savedLabel!.Trim();
+    return isDebugBuild
+      ? $"{prefix} (action={action}, swivelId={targetSwivelId})"
+      : prefix;
+  }
+
+  public static string FormatConfigSavedStatus(
+    SwivelMode mode,
+    float interpolationSpeed,
+    HingeAxis hingeAxes,
+    Vector3 maxEuler,
+    Vector3 movementOffset,
+    bool isDebugBuild,
+    string? savedLabel = null)
+  {
+    var prefix = string.IsNullOrWhiteSpace(savedLabel) ? "Saved" : savedLabel!.Trim();
+    if (!isDebugBuild)
+    {
+      return prefix;
+    }
+
+    var inv = CultureInfo.InvariantCulture;
+    return string.Format(
+      inv,
+      "{0} (mode={1}, speed={2:0.#}, axes={3}, euler={4:0.#}/{5:0.#}/{6:0.#}, offset={7:0.#}/{8:0.#}/{9:0.#})",
+      prefix,
+      mode,
+      interpolationSpeed,
+      hingeAxes,
+      maxEuler.x,
+      maxEuler.y,
+      maxEuler.z,
+      movementOffset.x,
+      movementOffset.y,
+      movementOffset.z);
+  }
+
+  public static string FormatConfigSavedStatus(
+    SwivelCustomConfig config,
+    bool isDebugBuild,
+    string? savedLabel = null)
+  {
+    var prefix = string.IsNullOrWhiteSpace(savedLabel) ? "Saved" : savedLabel!.Trim();
+    if (!isDebugBuild)
+    {
+      return prefix;
+    }
+
+    var inv = CultureInfo.InvariantCulture;
+    return string.Format(
+      inv,
+      "{0} (name={1}, mode={2}, speed={3:0.#}, axes={4}, startPos={5:0.#}/{6:0.#}/{7:0.#}, startRot={8:0.#}/{9:0.#}/{10:0.#}, euler={11:0.#}/{12:0.#}/{13:0.#}, offset={14:0.#}/{15:0.#}/{16:0.#}, trigger={17}/{18}, loop={19}/{20}/{21}/{22:0.#}s)",
+      prefix,
+      config.SwivelName,
+      config.Mode,
+      config.InterpolationSpeed,
+      config.HingeAxes,
+      config.StartPosition.x,
+      config.StartPosition.y,
+      config.StartPosition.z,
+      config.StartEuler.x,
+      config.StartEuler.y,
+      config.StartEuler.z,
+      config.MaxEuler.x,
+      config.MaxEuler.y,
+      config.MaxEuler.z,
+      config.MovementOffset.x,
+      config.MovementOffset.y,
+      config.MovementOffset.z,
+      config.ActivationTrigger,
+      config.StationDockedState,
+      config.LoopMode,
+      config.MaxLoops,
+      config.LoopDelayMode,
+      config.LoopDelaySeconds);
+  }
+
+  public static string FormatStationTriggerDescription(
+    SwivelStationDockedState dockedState,
+    SwivelLoopMode loopMode)
+  {
+    var normalizedDocked = SwivelStationTriggerCore.NormalizeDockedState(dockedState);
+    var normalizedLoop = SwivelLoopCore.NormalizeLoopMode(loopMode);
+
+    if (normalizedLoop != SwivelLoopMode.None)
+    {
+      return normalizedDocked == SwivelStationDockedState.AtTarget
+        ? "Arriving at a Vehicle Station starts looping. Exiting stops looping and returns to Start."
+        : "Exiting a Vehicle Station starts looping. Arriving stops looping and returns to Start.";
+    }
+
+    return normalizedDocked == SwivelStationDockedState.AtTarget
+      ? "Arriving at a Vehicle Station moves to Target. Exiting returns to Start."
+      : "Arriving at a Vehicle Station moves to Start. Exiting moves to Target.";
+  }
+
+  public static bool ShowsActivationAndLoopSettings(SwivelMode mode)
+  {
+    return mode is SwivelMode.Rotate or SwivelMode.Move;
+  }
+
+  public static bool ShowsStartPoseSettings(SwivelMode mode)
+  {
+    return mode != SwivelMode.None;
+  }
+
+  public static string FormatErrorStatus(string? errorPrefix, string? reason)
+  {
+    var prefix = string.IsNullOrWhiteSpace(errorPrefix) ? "Error" : errorPrefix!.Trim();
+    var detail = string.IsNullOrWhiteSpace(reason) ? "Unknown error" : reason!.Trim();
+    return $"{prefix}: {detail}";
+  }
+
+  private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+  private static bool IsPositiveFinite(float v) => IsFinite(v) && v > 0f;
 }

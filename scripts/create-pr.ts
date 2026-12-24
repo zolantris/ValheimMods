@@ -49,6 +49,7 @@ export interface PrCliOptions {
   connectionsOnly: boolean;
   commitsOnly: boolean;
   commitsFrom: string | null;
+  allGpu: boolean;
   help: boolean;
 }
 
@@ -102,12 +103,14 @@ Options:
   --connections-only         Run map + cross-file connections analysis and print JSON to stdout without creating/updating PR
   --commits-only             Skip per-file diff map phase and summarize from existing semantic commits + diff stat
   --commits-from <ref> Pull semantic commits from another branch/ref (implies --commits-only; e.g. pre-squash branch)
+  -AllGPU, --all-gpu   Force running all available GPUs (overrides smart GPU routing floor)
   -h, --help           Show this help message
 `);
 }
 
 export function parsePrCliArgs(argv: string[]): PrCliOptions {
   const opts: PrCliOptions = {
+    allGpu: false,
     autoMerge: false,
     base: DEFAULT_BASE,
     commitsFrom: null,
@@ -152,6 +155,13 @@ export function parsePrCliArgs(argv: string[]): PrCliOptions {
       case "--auto-merge":
       case "-AutoMerge":
         opts.autoMerge = true;
+        break;
+      case "--all-gpu":
+      case "--all-gpus":
+      case "-AllGPU":
+      case "-AllGpu":
+      case "-AllGpus":
+        opts.allGpu = true;
         break;
       case "--squash":
       case "-Squash":
@@ -253,10 +263,11 @@ export function buildSquashBackupBranchName(
   branch: string,
   now: Date = new Date(),
 ): string {
-  const sanitized = branch
-    .replace(/[^A-Za-z0-9._-]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "") || "head";
+  const sanitized =
+    branch
+      .replace(/[^A-Za-z0-9._-]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-+|-+$/g, "") || "head";
   const pad = (n: number): string => String(n).padStart(2, "0");
   const stamp = [
     now.getFullYear(),
@@ -860,6 +871,9 @@ export async function main(): Promise<void> {
   if (opts.help) {
     showUsage();
     return;
+  }
+  if (opts.allGpu) {
+    process.env.AI_FORCE_ALL_GPUS = "1";
   }
 
   if (opts.skipSummary && opts.squash) {

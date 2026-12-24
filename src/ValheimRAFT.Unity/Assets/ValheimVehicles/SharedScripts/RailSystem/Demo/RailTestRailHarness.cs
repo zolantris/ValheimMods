@@ -233,6 +233,22 @@ namespace ValheimVehicles.SharedScripts.RailSystem.Demo
       return updated;
     }
 
+    public bool UpdateVehicleBounds(Bounds localBounds)
+    {
+      if (localBounds.size.sqrMagnitude <= 0.0001f) return false;
+      VehicleSize = localBounds.size;
+
+      if (!Simulation.TryGetCar("scene_railcar", out var car) || car == null) return false;
+      car.CarBoundsWidth = Mathf.Max(0.5f, localBounds.size.x);
+      car.CarBoundsHeight = Mathf.Max(0.5f, localBounds.size.y);
+      car.CarBoundsLength = Mathf.Max(0.5f, localBounds.size.z);
+      car.CarBoundsMinY = localBounds.min.y;
+      car.HullLocalReferenceOffset = localBounds.center;
+      car.HullLocalFrontPoint = localBounds.center + Vector3.forward * (localBounds.extents.z);
+      car.HullLocalRearPoint = localBounds.center - Vector3.forward * (localBounds.extents.z);
+      return true;
+    }
+
     private void Update()
     {
       if (!_initialized || RailVehicleRoot == null || PowerHarness == null) return;

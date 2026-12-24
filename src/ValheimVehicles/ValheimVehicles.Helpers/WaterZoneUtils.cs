@@ -556,14 +556,11 @@ public static class WaterZoneUtils
       case WaterDepthResolution.UseVehicleBounds:
         var liquidDepth =
           GetLowestDepthFromVehicle(character, level, controller!);
-
-        // TODO determine if need to update the water or if should leave alone in this block
-        if (Mathf.Approximately(liquidDepth, 0f))
-        {
-          return true;
-        }
-
-        UpdateDepthValues(character, 0f, LiquidType.Water);
+        liquidDepth = WaterZoneAccessCore.ResolveVehicleBoundsLiquidDepth(liquidDepth, level);
+        // Always refresh liquid state while onboard. Returning early here leaves
+        // the previous frame's swim/liquid cache in place and can alternate the
+        // player up/down at the waterline.
+        UpdateDepthValues(character, liquidDepth, LiquidType.Water, true);
         return true;
 
       default:

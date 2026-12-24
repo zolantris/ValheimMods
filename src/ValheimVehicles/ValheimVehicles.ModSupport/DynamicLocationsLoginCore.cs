@@ -59,13 +59,16 @@ public static class DynamicLocationsLoginCore
     Vector3 vehicleWorldPos,
     Quaternion vehicleWorldRot,
     Vector3? bedLocalOffset,
-    float heightOffset = DefaultBedHeightOffset)
+    float heightOffset = DefaultBedHeightOffset,
+    bool preferVehicleLocalOffset = false)
   {
     var safeHeight = float.IsNaN(heightOffset) || float.IsInfinity(heightOffset)
       ? DefaultBedHeightOffset
       : heightOffset;
 
-    if (liveBedWorldPos.HasValue && PlayerSpawnPositionCore.IsFinite(liveBedWorldPos.Value))
+    if (!preferVehicleLocalOffset &&
+        liveBedWorldPos.HasValue &&
+        PlayerSpawnPositionCore.IsFinite(liveBedWorldPos.Value))
     {
       return liveBedWorldPos.Value + Vector3.up * safeHeight;
     }

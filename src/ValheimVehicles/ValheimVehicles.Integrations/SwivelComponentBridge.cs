@@ -598,26 +598,37 @@
       // use remaining duration as this includes the lerped duration.
       _motionDuration = motionUpdateData.RemainingDuration;
 
-      // Always interpolate from the CURRENT transform state!
+      // Always interpolate from the CURRENT transform state for Move mode,
+      // and from exact parametric progress for Rotate mode so return sweeps never shortcut!
       _motionFromLocalPos = animatedTransform.localPosition;
       _motionFromLocalRot = animatedTransform.localRotation;
+      _motionFromProgress = Mathf.Clamp01(SwivelPoseCore.SanitizeFloat(motionUpdateData.FromProgress));
+      _motionToProgress = Mathf.Clamp01(SwivelPoseCore.SanitizeFloat(motionUpdateData.ToProgress));
+      _motionLerp = _motionFromProgress;
 
       if (mode == SwivelMode.Move)
+      {
         _motionToLocalPos = Config.MotionState is MotionState.ToTarget or MotionState.AtTarget
-          ? startLocalPosition + movementOffset
+          ? SwivelPoseCore.GetTargetLocalPosition(startLocalPosition, movementOffset)
           : startLocalPosition;
+        _motionToLocalRot = startRotation;
+      }
       else if (mode == SwivelMode.Rotate)
+      {
+        _motionToLocalPos = startLocalPosition;
         _motionToLocalRot = Config.MotionState is MotionState.ToTarget or MotionState.AtTarget
           ? CalculateRotationTarget(1f)
           : CalculateRotationTarget(0f);
+      }
 
       // Reset completion guard
       _hasArrivedAtDestination = false;
 
-
       if (!isAuthoritative)
       {
+        _motionLerp = SwivelPoseCore.GetRestProgress(Config.MotionState);
         prefabConfigSync.Load();
+        ApplyRestPose();
       }
     }
 

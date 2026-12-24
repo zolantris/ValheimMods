@@ -9,6 +9,7 @@ using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.PowerSystem;
 using ValheimVehicles.SharedScripts.PowerSystem.Compute;
 using Zolantris.Shared;
+
 namespace ValheimVehicles.RPC;
 
 /// <summary>
@@ -20,8 +21,41 @@ public class SwivelMotionUpdateData
   public double StartTime;
   public float Duration;
   public float DurationLerp;
+  public float FromProgress;
+  public float ToProgress;
 
-  public float RemainingDuration => Duration - DurationLerp * Duration;
+  public float RemainingDuration => Mathf.Max(0.01f, Duration - DurationLerp * Duration);
+
+  public static void ResolveProgressEndpoints(
+    MotionState state,
+    SwivelMotionUpdateData? previousUpdate,
+    out float fromProgress,
+    out float toProgress,
+    out float initialDurationLerp)
+  {
+    toProgress = state is MotionState.ToTarget or MotionState.AtTarget ? 1f : 0f;
+
+    if (previousUpdate != null)
+    {
+      fromProgress = SwivelPoseCore.EvaluateProgress(
+        previousUpdate.FromProgress,
+        previousUpdate.ToProgress,
+        previousUpdate.DurationLerp);
+    }
+    else
+    {
+      fromProgress = state switch
+      {
+        MotionState.ToTarget => 0f,
+        MotionState.ToStart => 1f,
+        MotionState.AtTarget => 1f,
+        _ => 0f
+      };
+    }
+
+    var remainingFraction = Mathf.Clamp01(Mathf.Abs(toProgress - fromProgress));
+    initialDurationLerp = Mathf.Clamp01(1f - remainingFraction);
+  }
 
   public void WriteTo(ZPackage pkg)
   {
@@ -29,15 +63,46 @@ public class SwivelMotionUpdateData
     pkg.Write(StartTime);
     pkg.Write(Duration);
     pkg.Write(DurationLerp);
+    pkg.Write(FromProgress);
+    pkg.Write(ToProgress);
   }
+
   public static SwivelMotionUpdateData ReadFrom(ZPackage pkg)
   {
+    var motionState = (MotionState)pkg.ReadInt();
+    var startTime = pkg.ReadDouble();
+    var duration = pkg.ReadSingle();
+    var durationLerp = pkg.ReadSingle();
+
+    float fromProgress;
+    float toProgress;
+    if (pkg.GetPos() < pkg.Size())
+    {
+      fromProgress = pkg.ReadSingle();
+      toProgress = pkg.GetPos() < pkg.Size()
+        ? pkg.ReadSingle()
+        : SwivelPoseCore.GetRestProgress(motionState);
+    }
+    else
+    {
+      toProgress = SwivelPoseCore.GetRestProgress(motionState);
+      fromProgress = motionState switch
+      {
+        MotionState.ToTarget => Mathf.Clamp01(durationLerp),
+        MotionState.ToStart => Mathf.Clamp01(1f - durationLerp),
+        MotionState.AtTarget => 1f,
+        _ => 0f
+      };
+    }
+
     return new SwivelMotionUpdateData
     {
-      MotionState = (MotionState)pkg.ReadInt(),
-      StartTime = pkg.ReadDouble(),
-      Duration = pkg.ReadSingle(),
-      DurationLerp = pkg.ReadSingle()
+      MotionState = motionState,
+      StartTime = startTime,
+      Duration = duration,
+      DurationLerp = durationLerp,
+      FromProgress = Mathf.Clamp01(SwivelPoseCore.SanitizeFloat(fromProgress)),
+      ToProgress = Mathf.Clamp01(SwivelPoseCore.SanitizeFloat(toProgress))
     };
   }
 }
@@ -47,6 +112,21 @@ public static class SwivelPrefabConfigRPC
   public static RPCEntity BroadCastMotionRPC;
   public static RPCEntity NextMotionRPC;
   public static RPCEntity SetMotionRPC;
+
+  private static readonly Dictionary<ZDOID, Coroutine?> _pendingMotionCoroutines = new();
+  private static readonly Dictionary<ZDOID, SwivelMotionUpdateData> _pendingMotionUpdateLerps = new();
+  private static readonly Dictionary<ZDOID, SwivelLoopSession> _activeLoopSessions = new();
+  private static readonly Dictionary<ZDOID, Coroutine?> _pendingLoopDelayCoroutines = new();
+
+  public static bool IsLoopActive(ZDOID zdoid) => _activeLoopSessions.ContainsKey(zdoid);
+
+  public static void ResetRuntimeState()
+  {
+    _pendingMotionCoroutines.Clear();
+    _pendingMotionUpdateLerps.Clear();
+    _activeLoopSessions.Clear();
+    _pendingLoopDelayCoroutines.Clear();
+  }
 
   public static void RegisterAll()
   {
@@ -72,11 +152,6 @@ public static class SwivelPrefabConfigRPC
     pkg.Write(zdoid);
     pkg.Write((int)currentMotionState);
 
-    // if (ZNet.IsSinglePlayer || ZNet.instance.IsServer())
-    // {
-    //   ZNet.instance.StartCoroutine(RPC_Swivel_NextMotionState(zdo.GetOwner(), pkg));
-    //   return;
-    // }
     NextMotionRPC.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
@@ -95,11 +170,13 @@ public static class SwivelPrefabConfigRPC
       yield break;
     }
 
+    var swivelConfig = new SwivelCustomConfig();
+    swivelConfig = swivelConfig.Load(zdo, swivelConfig);
+
     // server motion state is used to determine the next motion state. client only used for comparison if desynced.
     var currentMotionState = (MotionState)zdo.GetInt(SwivelCustomConfig.Key_MotionState);
     var nextMotionState = SwivelCustomConfig.GetNextMotionState(currentMotionState);
 
-    // Clone current config (to avoid mutating it before validation)
 #if DEBUG
     LoggerProvider.LogDebug($"Server previous has current MotionState: {currentMotionState}, (pending) nextMotionState: {nextMotionState}");
 #endif
@@ -111,11 +188,127 @@ public static class SwivelPrefabConfigRPC
       PrefabConfigRPC.Request_SyncConfigKeys(zdo, [SwivelCustomConfig.Key_MotionState], sender);
     }
 
+    // Manual activation while a loop is already active cancels the loop cleanly
+    // and settles the swivel back to Start so Infinite loops can always be turned off.
+    if (_activeLoopSessions.ContainsKey(zdo.m_uid))
+    {
+      CancelLoop(zdo.m_uid);
+      if (currentMotionState == MotionState.AtStart)
+      {
+        StopSwivelUpdate(zdo.m_uid);
+        PowerSystemRPC.Server_UpdatePowerConsumer(zdo, false);
+        yield break;
+      }
+
+      Internal_SetAndNotifyMotionState(zdo, MotionState.ToStart, true);
+      yield break;
+    }
+
+    if (swivelConfig.Mode is SwivelMode.Rotate or SwivelMode.Move &&
+        SwivelLoopCore.NormalizeLoopMode(swivelConfig.LoopMode) != SwivelLoopMode.None)
+    {
+      var session = SwivelLoopSession.TryCreate(
+        swivelConfig.LoopMode,
+        swivelConfig.MaxLoops,
+        currentMotionState,
+        out var firstLeg);
+      if (session != null)
+      {
+        _activeLoopSessions[zdo.m_uid] = session;
+        Internal_SetAndNotifyMotionState(zdo, firstLeg, true);
+        yield break;
+      }
+    }
+
     Internal_SetAndNotifyMotionState(zdo, nextMotionState, true);
   }
 
-  private static Dictionary<ZDOID, Coroutine?> _pendingMotionCoroutines = new();
-  private static Dictionary<ZDOID, SwivelMotionUpdateData> _pendingMotionUpdateLerps = new();
+  public static void Server_OnSwivelConfigLoaded(ZDO zdo, SwivelCustomConfig config)
+  {
+    if (zdo == null || !zdo.IsValid()) return;
+    if (config.Mode is not (SwivelMode.Rotate or SwivelMode.Move) ||
+        SwivelLoopCore.NormalizeLoopMode(config.LoopMode) == SwivelLoopMode.None)
+    {
+      CancelLoop(zdo.m_uid);
+    }
+  }
+
+  /// <summary>
+  /// Server-authoritative station dock trigger entry point. Evaluates the swivel's
+  /// <see cref="SwivelActivationTrigger"/>, <see cref="SwivelStationDockedState"/>, and
+  /// <see cref="SwivelLoopMode"/> against <paramref name="isDocked"/> and starts or stops motion.
+  /// </summary>
+  public static bool Server_TryTriggerStationDockState(ZDO? zdo, bool isDocked)
+  {
+    if (zdo == null || !zdo.IsValid()) return false;
+
+    var swivelConfig = new SwivelCustomConfig();
+    swivelConfig = swivelConfig.Load(zdo, swivelConfig);
+
+    var currentMotionState = (MotionState)zdo.GetInt(SwivelCustomConfig.Key_MotionState, (int)swivelConfig.MotionState);
+    var isLoopRunning = _activeLoopSessions.ContainsKey(zdo.m_uid);
+
+    if (!SwivelStationTriggerCore.TryResolveStationAction(
+          swivelConfig,
+          currentMotionState,
+          isLoopRunning,
+          isDocked,
+          out var action))
+    {
+      return false;
+    }
+
+    switch (action.Kind)
+    {
+      case SwivelStationActionKind.TransitionSingle:
+        CancelLoop(zdo.m_uid);
+        Internal_SetAndNotifyMotionState(zdo, action.TargetTransitionState, true);
+        return true;
+
+      case SwivelStationActionKind.StartLoop:
+      {
+        CancelLoop(zdo.m_uid);
+        var session = SwivelLoopSession.TryCreate(
+          swivelConfig.LoopMode,
+          swivelConfig.MaxLoops,
+          currentMotionState,
+          out _);
+        if (session == null) return false;
+        _activeLoopSessions[zdo.m_uid] = session;
+        Internal_SetAndNotifyMotionState(zdo, action.TargetTransitionState, true);
+        return true;
+      }
+
+      case SwivelStationActionKind.CancelLoopAndReturn:
+        CancelLoop(zdo.m_uid);
+        if (SwivelStationTriggerCore.TryResolveSingleTransition(currentMotionState, MotionState.AtStart, out var returnLeg))
+        {
+          Internal_SetAndNotifyMotionState(zdo, returnLeg, true);
+        }
+        else
+        {
+          StopSwivelUpdate(zdo.m_uid);
+          PowerSystemRPC.Server_UpdatePowerConsumer(zdo, false);
+        }
+        return true;
+
+      default:
+        return false;
+    }
+  }
+
+  public static void CancelLoop(ZDOID zdoid)
+  {
+    _activeLoopSessions.Remove(zdoid);
+    if (_pendingLoopDelayCoroutines.TryGetValue(zdoid, out var delayCoroutine))
+    {
+      if (delayCoroutine != null && PowerNetworkController.Instance != null)
+      {
+        PowerNetworkController.Instance.StopCoroutine(delayCoroutine);
+      }
+      _pendingLoopDelayCoroutines.Remove(zdoid);
+    }
+  }
 
   public static void StopSwivelUpdate(ZDOID zdoid)
   {
@@ -150,20 +343,24 @@ public static class SwivelPrefabConfigRPC
 
     var duration = SwivelComponentBridge.ComputeMotionDuration(swivelConfig, currentState);
 
-    var remainingLerpMultiplier = 0f;
-    if (_pendingMotionUpdateLerps.TryGetValue(zdo.m_uid, out var lastUpdate))
-    {
-      // At zero we have no decrease in time. At near 1 we immediately resolve as we near multiply by zero. 
-      remainingLerpMultiplier = Mathf.Clamp01(1 - lastUpdate.DurationLerp);
-      _pendingMotionUpdateLerps.Remove(zdo.m_uid);
-    }
+    _pendingMotionUpdateLerps.TryGetValue(zdo.m_uid, out var lastUpdate);
+    _pendingMotionUpdateLerps.Remove(zdo.m_uid);
+
+    SwivelMotionUpdateData.ResolveProgressEndpoints(
+      currentState,
+      lastUpdate,
+      out var fromProgress,
+      out var toProgress,
+      out var initialDurationLerp);
 
     var update = new SwivelMotionUpdateData
     {
       StartTime = ZNet.instance.GetTimeSeconds(), // Use the game/server clock, not Time.time!
       Duration = duration,
-      DurationLerp = remainingLerpMultiplier,
-      MotionState = currentState
+      DurationLerp = initialDurationLerp,
+      MotionState = currentState,
+      FromProgress = fromProgress,
+      ToProgress = toProgress
     };
 
     _pendingMotionUpdateLerps[zdo.m_uid] = update;
@@ -198,6 +395,41 @@ public static class SwivelPrefabConfigRPC
     swivelComponentBridge.SetAuthoritativeMotion(motionUpdate, true);
   }
 
+  private static IEnumerator WaitLoopDelayAndContinue(
+    MonoBehaviour behavior,
+    ZDO zdo,
+    SwivelLoopSession expectedSession,
+    MotionState nextLeg,
+    float delaySeconds)
+  {
+    var zdoid = zdo.m_uid;
+    yield return new WaitForSeconds(delaySeconds);
+
+    _pendingLoopDelayCoroutines.Remove(zdoid);
+
+    if (!ZNet.instance || zdo == null || !zdo.IsValid() || !behavior || !behavior.isActiveAndEnabled)
+    {
+      _activeLoopSessions.Remove(zdoid);
+      yield break;
+    }
+
+    if (!_activeLoopSessions.TryGetValue(zdoid, out var activeSession) || !ReferenceEquals(activeSession, expectedSession))
+    {
+      yield break;
+    }
+
+    var latestConfig = new SwivelCustomConfig();
+    latestConfig = latestConfig.Load(zdo, latestConfig);
+    if (latestConfig.Mode is not (SwivelMode.Rotate or SwivelMode.Move) ||
+        SwivelLoopCore.NormalizeLoopMode(latestConfig.LoopMode) == SwivelLoopMode.None)
+    {
+      _activeLoopSessions.Remove(zdoid);
+      yield break;
+    }
+
+    Internal_SetAndNotifyMotionState(zdo, nextLeg, true);
+  }
+
   public static IEnumerator WaitAndFinishMotion(MonoBehaviour behavior, ZDO zdo, MotionState currentMotion, SwivelMotionUpdateData swivelMotionUpdateData)
   {
     if (zdo == null || !zdo.IsValid()) yield break;
@@ -209,21 +441,25 @@ public static class SwivelPrefabConfigRPC
     // we lerp track motion updates per frame so we accurately match things.
     while (behavior != null && behavior.isActiveAndEnabled && currentDuration < swivelMotionUpdateData.Duration)
     {
+      yield return null;
+      if (behavior == null || !behavior.isActiveAndEnabled) break;
       currentDuration += Time.deltaTime;
       swivelMotionUpdateData.DurationLerp = Mathf.Clamp01(currentDuration / swivelMotionUpdateData.Duration);
-      yield return null;
     }
-    if (!ZNet.instance || zdo == null || !behavior || !behavior.isActiveAndEnabled)
+    if (!ZNet.instance || zdo == null || !zdo.IsValid() || !behavior || !behavior.isActiveAndEnabled)
     {
       _pendingMotionUpdateLerps.Remove(zdoid);
+      _activeLoopSessions.Remove(zdoid);
       yield break;
     }
+
     // Only finish if state not canceled
     var completedMotionState = SwivelCustomConfig.GetCompleteMotionState(currentMotion);
     zdo.TryClaimOwnership();
     zdo.Set(SwivelCustomConfig.Key_MotionState, (int)completedMotionState);
     yield return null;
 
+    var restProgress = SwivelPoseCore.GetRestProgress(completedMotionState);
     var hasLocalInstance = SwivelComponentBridge.ZdoToComponent.TryGetValue(zdo, out var swivelComponentBridge);
 
     // stop authoritative update.
@@ -233,10 +469,43 @@ public static class SwivelPrefabConfigRPC
       {
         MotionState = completedMotionState,
         StartTime = 0f,
-        Duration = 0f
+        Duration = 0f,
+        FromProgress = restProgress,
+        ToProgress = restProgress
       }, false);
     }
     _pendingMotionUpdateLerps.Remove(zdo.m_uid);
+
+    // Check if an active loop session should continue with the reverse leg.
+    if (_activeLoopSessions.TryGetValue(zdoid, out var loopSession))
+    {
+      var swivelConfig = new SwivelCustomConfig();
+      swivelConfig = swivelConfig.Load(zdo, swivelConfig);
+
+      if (swivelConfig.Mode is SwivelMode.Rotate or SwivelMode.Move &&
+          SwivelLoopCore.NormalizeLoopMode(swivelConfig.LoopMode) != SwivelLoopMode.None &&
+          loopSession.TryAdvanceAfterLegCompleted(completedMotionState, out var nextLeg))
+      {
+        var delaySeconds = SwivelLoopCore.ResolveEffectiveDelaySeconds(
+          swivelConfig.LoopDelayMode,
+          swivelConfig.LoopDelaySeconds);
+
+        if (delaySeconds <= 0f)
+        {
+          Internal_SetAndNotifyMotionState(zdo, nextLeg, true);
+          yield break;
+        }
+
+        // Pause cleanly between legs without draining power while waiting.
+        PowerSystemRPC.Server_UpdatePowerConsumer(zdo, false);
+        PrefabConfigRPC.Request_SyncConfigKeys(zdo, [SwivelCustomConfig.Key_MotionState]);
+        _pendingLoopDelayCoroutines[zdoid] = behavior.StartCoroutine(
+          WaitLoopDelayAndContinue(behavior, zdo, loopSession, nextLeg, delaySeconds));
+        yield break;
+      }
+
+      _activeLoopSessions.Remove(zdoid);
+    }
 
     PowerSystemRPC.Server_UpdatePowerConsumer(zdo, false);
 
@@ -276,9 +545,6 @@ public static class SwivelPrefabConfigRPC
       _pendingMotionUpdateLerps.Remove(zdo.m_uid);
     }
 
-    // PrefabConfigRPC.Request_SyncConfigKeys(zdo, [SwivelCustomConfig.Key_MotionState]);
-
-
     // only run subscriber update for side-effect/reload callback.
     // Dedicated server will not have any of these components so skip it.
     if (!ZNet.instance.IsDedicated())
@@ -308,6 +574,7 @@ public static class SwivelPrefabConfigRPC
       yield break;
     }
 
+    CancelLoop(zdo.m_uid);
     // do not start motion sync. This call should be for force syncing a motion state.
     Internal_SetAndNotifyMotionState(zdo, clientMotionState, false);
   }

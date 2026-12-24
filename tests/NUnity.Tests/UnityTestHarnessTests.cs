@@ -411,6 +411,187 @@ public class UnityTestHarnessTests
         module.Received(1).Reset();
     }
 
+    [RequireComponent(typeof(RectTransform))]
+    private sealed class RectTransformRequiringBehaviour : MonoBehaviour
+    {
+    }
+
+    [Test]
+    public void RectTransform_UpgradeLayoutPropertiesAndParentRect_Work()
+    {
+        var ui = new UnityUiHarnessModule();
+        _unity!.UseModule(ui);
+        // Re-applying module on a subsequent harness reuses existing Harmony patches cleanly
+        _unity.UseModule(ui);
+
+        var canvasGo = new GameObject("Canvas", typeof(RectTransform));
+        var canvasRt = (RectTransform)canvasGo.transform;
+        Assert.That(canvasGo.GetComponent<RectTransform>(), Is.SameAs(canvasRt));
+        Assert.That(canvasGo.AddComponent<RectTransform>(), Is.SameAs(canvasRt));
+
+        canvasRt.anchorMin = Vector2.zero;
+        canvasRt.anchorMax = Vector2.zero;
+        canvasRt.pivot = new Vector2(0.5f, 0.5f);
+        canvasRt.sizeDelta = new Vector2(1920f, 1080f);
+        Assert.That(canvasRt.rect.width, Is.EqualTo(1920f).Within(1e-3f));
+        Assert.That(canvasRt.rect.height, Is.EqualTo(1080f).Within(1e-3f));
+
+        // Upgrading an existing Transform with parent/child preserves hierarchy
+        var panelGo = new GameObject("Panel");
+        var childGo = new GameObject("Child");
+        panelGo.transform.SetParent(canvasRt, false);
+        childGo.transform.SetParent(panelGo.transform, false);
+
+        var uiComp = panelGo.AddComponent<RectTransformRequiringBehaviour>();
+        Assert.That(uiComp != null, Is.True);
+        var panelRt = (RectTransform)panelGo.transform;
+        Assert.That(panelRt.parent, Is.SameAs(canvasRt));
+        Assert.That(canvasRt.GetChild(0), Is.SameAs(panelRt));
+        Assert.That(childGo.transform.parent, Is.SameAs(panelRt));
+
+        panelRt.anchorMin = new Vector2(0.5f, 0.5f);
+        panelRt.anchorMax = new Vector2(0.5f, 0.5f);
+        panelRt.pivot = new Vector2(0.5f, 0.5f);
+        panelRt.anchoredPosition = new Vector2(40f, -20f);
+        panelRt.sizeDelta = new Vector2(980f, 760f);
+
+        Assert.That(panelRt.anchorMin, Is.EqualTo(new Vector2(0.5f, 0.5f)));
+        Assert.That(panelRt.anchorMax, Is.EqualTo(new Vector2(0.5f, 0.5f)));
+        Assert.That(panelRt.pivot, Is.EqualTo(new Vector2(0.5f, 0.5f)));
+        Assert.That(panelRt.anchoredPosition, Is.EqualTo(new Vector2(40f, -20f)));
+        Assert.That(panelRt.sizeDelta, Is.EqualTo(new Vector2(980f, 760f)));
+        Assert.That(panelRt.rect.width, Is.EqualTo(980f).Within(1e-3f));
+        Assert.That(panelRt.rect.height, Is.EqualTo(760f).Within(1e-3f));
+
+        // Stretched child derives rect from parent RectTransform
+        var stretchRt = childGo.AddComponent<RectTransform>();
+        stretchRt.anchorMin = Vector2.zero;
+        stretchRt.anchorMax = Vector2.one;
+        stretchRt.offsetMin = new Vector2(10f, 20f);
+        stretchRt.offsetMax = new Vector2(-10f, -20f);
+        Assert.That(stretchRt.rect.width, Is.EqualTo(960f).Within(1e-3f));
+        Assert.That(stretchRt.rect.height, Is.EqualTo(720f).Within(1e-3f));
+    }
+
+    [Test]
+    public void Transform_SiblingOrdering_ScreenAndUnscaledTime_Work()
+    {
+        var ui = new UnityUiHarnessModule();
+        _unity!.UseModule(ui);
+
+        var parent = new GameObject("Parent");
+        var first = new GameObject("First");
+        var second = new GameObject("Second");
+        var third = new GameObject("Third");
+        first.transform.SetParent(parent.transform, false);
+        second.transform.SetParent(parent.transform, false);
+        third.transform.SetParent(parent.transform, false);
+
+        Assert.That(parent.transform.GetSiblingIndex(), Is.EqualTo(0));
+        parent.transform.SetAsLastSibling();
+        parent.transform.SetAsFirstSibling();
+        Assert.That(first.transform.GetSiblingIndex(), Is.EqualTo(0));
+        Assert.That(second.transform.GetSiblingIndex(), Is.EqualTo(1));
+        Assert.That(third.transform.GetSiblingIndex(), Is.EqualTo(2));
+
+        first.transform.SetAsLastSibling();
+        Assert.That(first.transform.GetSiblingIndex(), Is.EqualTo(2));
+        Assert.That(parent.transform.GetChild(2), Is.SameAs(first.transform));
+
+        first.transform.SetAsFirstSibling();
+        Assert.That(first.transform.GetSiblingIndex(), Is.EqualTo(0));
+
+        third.transform.SetSiblingIndex(1);
+        Assert.That(third.transform.GetSiblingIndex(), Is.EqualTo(1));
+
+        ui.ScreenWidth = 2560;
+        ui.ScreenHeight = 1440;
+        Assert.That(Screen.width, Is.EqualTo(2560));
+        Assert.That(Screen.height, Is.EqualTo(1440));
+
+        _unity.Registry.TimeScale = 0f;
+        _unity.StepUpdate(0.25f);
+        Assert.That(Time.time, Is.EqualTo(0f).Within(1e-4f));
+        Assert.That(Time.unscaledTime, Is.EqualTo(0.25f).Within(1e-4f));
+
+        var padding = new RectOffset(4, 8, 12, 16);
+        Assert.Multiple(() =>
+        {
+            Assert.That(padding.left, Is.EqualTo(4));
+            Assert.That(padding.right, Is.EqualTo(8));
+            Assert.That(padding.top, Is.EqualTo(12));
+            Assert.That(padding.bottom, Is.EqualTo(16));
+            Assert.That(padding.horizontal, Is.EqualTo(12));
+            Assert.That(padding.vertical, Is.EqualTo(28));
+        });
+    }
+
+    [Test]
+    public void SetActive_True_AllowsAddComponentInsideAwakeWithoutCollectionModifiedException()
+    {
+        var go = new GameObject("AddInAwakeHost");
+        go.SetActive(false);
+        var host = go.AddComponent<AddComponentInAwakeBehaviour>();
+
+        Assert.DoesNotThrow(() => go.SetActive(true));
+        Assert.That(host.AddedComponent, Is.Not.Null);
+    }
+
+    private sealed class AddComponentInAwakeBehaviour : MonoBehaviour
+    {
+        public DummyChildComponent? AddedComponent;
+
+        private void Awake()
+        {
+            AddedComponent = gameObject.AddComponent<DummyChildComponent>();
+        }
+    }
+
+    private sealed class DummyChildComponent : MonoBehaviour { }
+
+    [Test]
+    public void Transform_HasChanged_TracksStateViaMathAndHierarchyModule()
+    {
+        var module = new UnityMathAndHierarchyModule();
+        _unity.UseModule(module);
+
+        var go = new GameObject("HasChangedGo");
+        var tr = go.transform;
+        Assert.That(tr.hasChanged, Is.False);
+
+        tr.hasChanged = true;
+        Assert.That(tr.hasChanged, Is.True);
+
+        tr.hasChanged = false;
+        Assert.That(tr.hasChanged, Is.False);
+    }
+
+    [Test]
+    public void Transform_TransformVectorAndInverseTransformVector_ApplyRotationAndScaleWithoutTranslation()
+    {
+        _unity.UseModule(new UnityMathAndHierarchyModule());
+
+        var go = new GameObject("ScaledRotated");
+        go.transform.position = new Vector3(100f, 50f, -25f);
+        go.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+        go.transform.localScale = new Vector3(2f, 3f, 4f);
+
+        var worldVec = go.transform.TransformVector(new Vector3(1f, 2f, 3f));
+        // Local (1,2,3) scaled -> (2,6,12), rotated +90 deg around Y -> (12, 6, -2)
+        AssertVectorClose(worldVec, new Vector3(12f, 6f, -2f));
+
+        var localVec = go.transform.InverseTransformVector(worldVec);
+        AssertVectorClose(localVec, new Vector3(1f, 2f, 3f));
+
+        // Transform.root walks up to the top-level root
+        var child = new GameObject("Child");
+        child.transform.SetParent(go.transform, false);
+        var grandChild = new GameObject("GrandChild");
+        grandChild.transform.SetParent(child.transform, false);
+        Assert.That(grandChild.transform.root, Is.SameAs(go.transform));
+        Assert.That(go.transform.root, Is.SameAs(go.transform));
+    }
+
     [Test]
     public void Dispose_ThrowsOnSubsequentStepCalls()
     {

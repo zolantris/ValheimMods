@@ -147,6 +147,8 @@ If you are developing inside the `ValheimMods` repository, `.\mod.ps1` automates
 .\mod.ps1 launch stop
 ```
 
+`launch status` prints copy/paste-ready BepInEx and Player log paths for the dedicated server and each peer (`peer-1`, `peer-2`, and so on). AI tools and assistants can use those paths directly for focused log inspection.
+
 ## License
 
 GNU General Public License v3.0

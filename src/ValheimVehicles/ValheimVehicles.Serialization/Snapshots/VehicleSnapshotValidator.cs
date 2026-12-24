@@ -13,7 +13,7 @@ public sealed class VehicleSnapshotValidationResult
   public List<string> Warnings { get; } = new();
   public VehicleSnapshotDocument? Document { get; set; }
   public bool NeedsMigration { get; set; }
-  public int DetectedSchemaVersion { get; set; }
+  public string DetectedSchemaVersion { get; set; } = string.Empty;
 }
 
 public static class VehicleSnapshotValidator
@@ -44,27 +44,35 @@ public static class VehicleSnapshotValidator
       return result;
     }
 
-    var detectedVersion = root.TryGetValue("SchemaVersion", StringComparison.OrdinalIgnoreCase, out var versionToken) &&
-                          versionToken.Type == JTokenType.Integer
-      ? versionToken.Value<int>()
-      : 1;
-
-    result.DetectedSchemaVersion = detectedVersion;
-
-    if (detectedVersion < 1)
+    VehicleSnapshotSchemaVersion detectedVersion;
+    if (root.TryGetValue("SchemaVersion", StringComparison.OrdinalIgnoreCase, out var versionToken))
     {
-      result.Errors.Add($"Invalid SchemaVersion {detectedVersion}. Must be >= 1.");
-      return result;
+      if (!VehicleSnapshotSchemaVersion.TryParseToken(versionToken, out detectedVersion))
+      {
+        result.Errors.Add($"Invalid SchemaVersion '{versionToken}'. Expected SemVer (MAJOR.MINOR.PATCH) with Major >= 1.");
+        return result;
+      }
+    }
+    else
+    {
+      detectedVersion = VehicleSnapshotSchema.LegacyDefaultSemVer;
     }
 
-    if (detectedVersion > VehicleSnapshotSchema.CurrentVersion)
+    result.DetectedSchemaVersion = detectedVersion.ToString();
+
+    if (detectedVersion.Major > VehicleSnapshotSchema.CurrentSemVer.Major)
     {
       result.Errors.Add(
-        $"Snapshot SchemaVersion {detectedVersion} is newer than supported version {VehicleSnapshotSchema.CurrentVersion}. Please update ValheimRAFT.");
+        $"Snapshot SchemaVersion {detectedVersion} has a newer major version than supported {VehicleSnapshotSchema.CurrentVersion}. Please update ValheimRAFT.");
       return result;
     }
 
-    if (detectedVersion < VehicleSnapshotSchema.CurrentVersion)
+    if (detectedVersion > VehicleSnapshotSchema.CurrentSemVer)
+    {
+      result.Warnings.Add(
+        $"Snapshot uses newer compatible SchemaVersion {detectedVersion} (current: {VehicleSnapshotSchema.CurrentVersion}).");
+    }
+    else if (VehicleSnapshotSchema.RequiresMigration(detectedVersion))
     {
       result.NeedsMigration = true;
       result.Warnings.Add(
@@ -88,7 +96,7 @@ public static class VehicleSnapshotValidator
       return result;
     }
 
-    doc.SchemaVersion = detectedVersion;
+    doc.SchemaVersion = detectedVersion.ToString();
     if (string.IsNullOrWhiteSpace(doc.VehicleName) && !string.IsNullOrWhiteSpace(fallbackVehicleName))
     {
       doc.VehicleName = fallbackVehicleName.Trim();
@@ -99,7 +107,8 @@ public static class VehicleSnapshotValidator
     }
 
     result.Document = doc;
-    ValidateDocumentFields(doc, result);
+    ValidateDocumentFields(doc, result, allowMissingVehicleName: VehicleSnapshotSchema.RequiresMigration(detectedVersion));
+    ValidateLegacyPieceFields(root, result);
     return result;
   }
 
@@ -113,26 +122,46 @@ public static class VehicleSnapshotValidator
     }
 
     result.Document = doc;
-    result.DetectedSchemaVersion = doc.SchemaVersion;
-    if (!VehicleSnapshotSchema.IsSupportedVersion(doc.SchemaVersion))
+    var allowMissingVehicleName = false;
+    if (!VehicleSnapshotSchemaVersion.TryParse(doc.SchemaVersion, out var parsedVersion))
     {
-      result.Errors.Add($"Unsupported SchemaVersion {doc.SchemaVersion}.");
+      result.DetectedSchemaVersion = doc.SchemaVersion ?? string.Empty;
+      result.Errors.Add($"Invalid SchemaVersion '{doc.SchemaVersion}'. Expected SemVer (MAJOR.MINOR.PATCH) with Major >= 1.");
     }
-    else if (doc.SchemaVersion < VehicleSnapshotSchema.CurrentVersion)
+    else
     {
-      result.NeedsMigration = true;
-      result.Warnings.Add($"Snapshot uses legacy SchemaVersion {doc.SchemaVersion}.");
+      result.DetectedSchemaVersion = parsedVersion.ToString();
+      if (!VehicleSnapshotSchema.IsSupportedVersion(parsedVersion))
+      {
+        result.Errors.Add($"Unsupported SchemaVersion {parsedVersion}.");
+      }
+      else if (parsedVersion > VehicleSnapshotSchema.CurrentSemVer)
+      {
+        result.Warnings.Add($"Snapshot uses newer compatible SchemaVersion {parsedVersion}.");
+      }
+      else if (VehicleSnapshotSchema.RequiresMigration(parsedVersion))
+      {
+        result.NeedsMigration = true;
+        allowMissingVehicleName = true;
+        result.Warnings.Add($"Snapshot uses legacy SchemaVersion {parsedVersion}.");
+      }
     }
 
-    ValidateDocumentFields(doc, result);
+    ValidateDocumentFields(doc, result, allowMissingVehicleName: allowMissingVehicleName);
     return result;
   }
 
-  private static void ValidateDocumentFields(VehicleSnapshotDocument doc, VehicleSnapshotValidationResult result)
+  private static void ValidateDocumentFields(
+    VehicleSnapshotDocument doc,
+    VehicleSnapshotValidationResult result,
+    bool allowMissingVehicleName)
   {
     if (string.IsNullOrWhiteSpace(doc.VehicleName))
     {
-      result.Errors.Add("VehicleName is required.");
+      if (!allowMissingVehicleName)
+      {
+        result.Errors.Add("VehicleName is required.");
+      }
     }
     else if (doc.VehicleName.Contains("..") || doc.VehicleName.Contains('/') || doc.VehicleName.Contains('\\'))
     {
@@ -174,6 +203,64 @@ public static class VehicleSnapshotValidator
       {
         result.Errors.Add($"Piece '{piece.PrefabName}' at index {i} has non-finite rotation.");
       }
+    }
+  }
+
+  private static void ValidateLegacyPieceFields(JObject root, VehicleSnapshotValidationResult result)
+  {
+    if (root["Pieces"] is not JArray pieces)
+    {
+      return;
+    }
+
+    for (var i = 0; i < pieces.Count; i++)
+    {
+      if (pieces[i] is not JObject piece)
+      {
+        continue;
+      }
+
+      if (piece["Position"] is JObject position)
+      {
+        foreach (var coordinate in new[] { "x", "y", "z" })
+        {
+          if (!TryGetFiniteFloat(position, coordinate, out var value) || !IsValidCoordinate(value))
+          {
+            result.Errors.Add($"Legacy piece at index {i} has invalid or out-of-bounds {coordinate} position.");
+          }
+        }
+      }
+
+      if (piece["Rotation"] is JObject rotation)
+      {
+        foreach (var component in new[] { "x", "y", "z", "w" })
+        {
+          if (!TryGetFiniteFloat(rotation, component, out var value) || !IsFinite(value))
+          {
+            result.Errors.Add($"Legacy piece at index {i} has invalid {component} rotation.");
+          }
+        }
+      }
+    }
+  }
+
+  private static bool TryGetFiniteFloat(JObject obj, string propertyName, out float value)
+  {
+    value = 0f;
+    if (!obj.TryGetValue(propertyName, StringComparison.OrdinalIgnoreCase, out var token) ||
+        token.Type == JTokenType.Null)
+    {
+      return false;
+    }
+
+    try
+    {
+      value = token.Value<float>();
+      return IsFinite(value);
+    }
+    catch
+    {
+      return false;
     }
   }
 

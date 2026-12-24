@@ -618,6 +618,8 @@
 
     private void RemovePlayerOnShip(Player player)
     {
+      if (player == null) return;
+
       var isPlayerInList = m_localPlayers.Contains(player);
       if (isPlayerInList)
       {
@@ -773,10 +775,12 @@
 
       foreach (var delayedExitSubscription in localList)
       {
-        RemovePlayerOnShip(delayedExitSubscription.Value);
+        var player = delayedExitSubscription.Value;
+        if (player == null) continue;
+        RemovePlayerOnShip(player);
         var remainingPlayers = m_localPlayers.Count;
         LoggerProvider.LogDebug(
-          $"Player: {delayedExitSubscription.Value.GetPlayerName()} over-board, players remaining {remainingPlayers}");
+          $"Player: {player.GetPlayerName()} over-board, players remaining {remainingPlayers}");
         RemoveLogoutPoint(delayedExitSubscription);
       }
 

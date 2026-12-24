@@ -471,6 +471,96 @@ class SyncTranslationsTests(unittest.TestCase):
             self.assertFalse(report_path.exists())
             self.assertEqual(json.loads(es_path.read_text(encoding="utf-8")), {"a": "Áncora"})
 
+    def test_detect_gpu_vram_bytes_uses_windows_registry_64bit_vram(self) -> None:
+        gb = 1024 ** 3
+        with mock.patch.object(
+            ollama_client.subprocess,
+            "run",
+            side_effect=OSError("no nvidia-smi"),
+        ), mock.patch.object(
+            ollama_client,
+            "_detect_windows_registry_vram_bytes",
+            return_value=16 * gb,
+        ):
+            self.assertEqual(ollama_client.detect_gpu_vram_bytes(), 16 * gb)
+
+        fake_proc = mock.Mock(returncode=0, stdout="8192\n")
+        with mock.patch.object(
+            ollama_client.subprocess,
+            "run",
+            return_value=fake_proc,
+        ), mock.patch.object(
+            ollama_client,
+            "_detect_windows_registry_vram_bytes",
+            return_value=16 * gb,
+        ):
+            self.assertEqual(ollama_client.detect_gpu_vram_bytes(), 16 * gb)
+
+    def test_is_length_proportionate_rejects_description_for_short_piece_name(self) -> None:
+        self.assertTrue(ollama_client.is_length_proportionate("Hull Rib-Side", "Costado de Casco"))
+        self.assertTrue(ollama_client.is_length_proportionate("Ram", "Trompa de ataque"))
+        self.assertFalse(
+            ollama_client.is_length_proportionate(
+                "Hull Rib-Side",
+                "Una pieza de costado. Útil para construir cascos realistas.",
+            )
+        )
+        self.assertFalse(
+            ollama_client.is_length_proportionate(
+                "Hull Rib-Side",
+                "Una pieza de costado muy larga que describe todo el casco del barco",
+            )
+        )
+
+    def test_fix_verified_translations_rejects_overlong_description_and_bad_fallback(self) -> None:
+        entries = {
+            "valheim_vehicles_hull_rib_side": {
+                "source": "Hull Rib-Side",
+                "translation": "Costado-Azor",
+                "reason": "Incorrect term",
+                "suggestion": "Una pieza de costado. Útil para construir cascos realistas.",
+            }
+        }
+        with mock.patch.object(
+            ollama_client,
+            "fix_batch_ollama",
+            return_value={
+                "valheim_vehicles_hull_rib_side": "Una pieza de costado. Útil para construir cascos realistas."
+            },
+        ):
+            fixed, unfixed = ollama_client.fix_verified_translations(
+                entries=entries,
+                source_lang="English",
+                target_lang="Spanish",
+                model="gemma3:12b",
+                ollama_url="http://127.0.0.1:11434",
+                max_retries=0,
+            )
+        self.assertEqual(fixed, {})
+        self.assertEqual(unfixed, ["valheim_vehicles_hull_rib_side"])
+
+    def test_verify_deterministically_flags_overlong_title_with_sibling_desc(self) -> None:
+        source_data = {
+            "valheim_vehicles_hull_rib_side": "Hull Rib-Side",
+            "valheim_vehicles_hull_rib_side_desc": "A Hull Rib-Side piece. Useful for building realistic hulls.",
+        }
+        target_data = {
+            "valheim_vehicles_hull_rib_side": "Una pieza de costado. Útil para construir cascos realistas.",
+            "valheim_vehicles_hull_rib_side_desc": "Una pieza de costado. Útil para construir cascos realistas.",
+        }
+        with mock.patch.object(ollama_client, "verify_batch_ollama", return_value={}):
+            issues = ollama_client.verify_translations_with_ollama(
+                source_data=source_data,
+                target_data=target_data,
+                source_lang="English",
+                target_lang="Spanish",
+                model="gemma3:12b",
+                ollama_url="http://127.0.0.1:11434",
+            )
+        self.assertIn("valheim_vehicles_hull_rib_side", issues)
+        self.assertIn("valheim_vehicles_hull_rib_side_desc", issues["valheim_vehicles_hull_rib_side"]["reason"])
+        self.assertNotIn("valheim_vehicles_hull_rib_side_desc", issues)
+
 
 if __name__ == "__main__":
     unittest.main()

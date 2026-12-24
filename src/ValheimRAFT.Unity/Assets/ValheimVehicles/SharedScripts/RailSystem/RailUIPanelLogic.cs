@@ -738,9 +738,29 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var anchorStationId = car != null && !string.IsNullOrEmpty(car.CurrentStationId)
         ? car.CurrentStationId
         : fallbackStationId ?? string.Empty;
-      if (string.IsNullOrEmpty(anchorStationId)) return result;
+      var reachable = new HashSet<string>(StringComparer.Ordinal);
+      if (!string.IsNullOrEmpty(anchorStationId))
+      {
+        reachable = graph.GetReachableStations(anchorStationId);
+      }
+      else if (car != null &&
+               graph.TryGetNearestLine(vehiclePosition, 50f, out var nearestLine, out _, out _) &&
+               nearestLine != null)
+      {
+        reachable.Add(nearestLine.StationAId);
+        reachable.Add(nearestLine.StationBId);
+        foreach (var id in graph.GetReachableStations(nearestLine.StationAId))
+        {
+          reachable.Add(id);
+        }
 
-      var reachable = graph.GetReachableStations(anchorStationId);
+        foreach (var id in graph.GetReachableStations(nearestLine.StationBId))
+        {
+          reachable.Add(id);
+        }
+      }
+
+      if (reachable.Count == 0) return result;
       if (car != null &&
           car.Status != RailCarStatus.Docked &&
           car.Status != RailCarStatus.EnteringDock &&
@@ -1023,10 +1043,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       RailCarState? car,
       long currentTicks,
       float speed,
-      float dwellSeconds)
+      float dwellSeconds,
+      Vector3 vehiclePosition = default,
+      float maxRecoveryDistance = 50f)
     {
       var options = new List<RailVehicleDestinationOption>();
-      if (simulation == null || car == null || string.IsNullOrEmpty(car.CurrentStationId))
+      if (simulation == null || car == null)
         return options;
 
       var graph = simulation.Graph;
@@ -1034,17 +1056,20 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var candidateIds = new List<string>();
       var seen = new HashSet<string>(StringComparer.Ordinal);
 
-      if (seen.Add(car.CurrentStationId))
+      if (!string.IsNullOrEmpty(car.CurrentStationId) && seen.Add(car.CurrentStationId))
       {
         candidateIds.Add(car.CurrentStationId);
       }
 
-      var reachable = graph.GetReachableStations(car.CurrentStationId);
-      foreach (var id in reachable)
+      if (!string.IsNullOrEmpty(car.CurrentStationId))
       {
-        if (seen.Add(id))
+        var reachable = graph.GetReachableStations(car.CurrentStationId);
+        foreach (var id in reachable)
         {
-          candidateIds.Add(id);
+          if (seen.Add(id))
+          {
+            candidateIds.Add(id);
+          }
         }
       }
 
@@ -1065,11 +1090,59 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           }
         }
       }
+      else if (string.IsNullOrEmpty(car.CurrentStationId) &&
+               !string.IsNullOrEmpty(car.ActiveLineId) &&
+               graph.TryGetLine(car.ActiveLineId, out var recoveredLine) &&
+               recoveredLine != null)
+      {
+        if (seen.Add(recoveredLine.StationAId)) candidateIds.Add(recoveredLine.StationAId);
+        if (seen.Add(recoveredLine.StationBId)) candidateIds.Add(recoveredLine.StationBId);
+        foreach (var id in graph.GetReachableStations(recoveredLine.StationAId))
+        {
+          if (seen.Add(id)) candidateIds.Add(id);
+        }
+        foreach (var id in graph.GetReachableStations(recoveredLine.StationBId))
+        {
+          if (seen.Add(id)) candidateIds.Add(id);
+        }
+      }
+
+      if (candidateIds.Count == 0)
+      {
+        return BuildNearbyRecoveryDestinationOptions(
+          simulation,
+          car,
+          vehiclePosition,
+          maxRecoveryDistance,
+          speed,
+          dwellSeconds);
+      }
 
       for (var i = 0; i < candidateIds.Count; i++)
       {
         var targetId = candidateIds[i];
-        if (!simulation.CanCarAccessStation(car, targetId)) continue;
+        var routeNetworkId = car.SubscribedNetworkId;
+        if (!string.IsNullOrEmpty(car.CurrentStationId))
+        {
+          if (!simulation.CanCarAccessStation(car, targetId)) continue;
+        }
+        else if (!string.IsNullOrEmpty(car.ActiveLineId) &&
+                 graph.TryGetLine(car.ActiveLineId, out var lineForNetwork) &&
+                 lineForNetwork != null &&
+                 graph.TryGetStation(lineForNetwork.StationAId, out var routeStation) &&
+                 routeStation != null)
+        {
+          routeNetworkId = routeStation.RailNetworkId;
+          if (graph.TryGetStation(targetId, out var networkTarget) &&
+              networkTarget != null &&
+              !string.Equals(
+                string.IsNullOrWhiteSpace(networkTarget.RailNetworkId) ? "default" : networkTarget.RailNetworkId,
+                string.IsNullOrWhiteSpace(routeNetworkId) ? "default" : routeNetworkId,
+                StringComparison.Ordinal))
+          {
+            continue;
+          }
+        }
         if (!graph.TryGetStation(targetId, out var target) || target == null) continue;
 
         var isCurrentStation = string.Equals(car.CurrentStationId, targetId, StringComparison.Ordinal);
@@ -1112,7 +1185,19 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           continue;
         }
 
-        var itinerary = graph.FindShortestTimeItinerary(car.CurrentStationId, targetId, speed, dwellSeconds);
+        var originStationId = car.CurrentStationId;
+        if (string.IsNullOrEmpty(originStationId) &&
+            !string.IsNullOrEmpty(car.ActiveLineId) &&
+            graph.TryGetLine(car.ActiveLineId, out var activeOriginLine) &&
+            activeOriginLine != null)
+        {
+          originStationId = car.Direction == RailTravelDirection.Forward
+            ? activeOriginLine.StationAId
+            : activeOriginLine.StationBId;
+        }
+
+        if (string.IsNullOrEmpty(originStationId)) continue;
+        var itinerary = graph.FindShortestTimeItinerary(originStationId, targetId, speed, dwellSeconds);
         if (!itinerary.IsValid) continue;
 
         options.Add(new RailVehicleDestinationOption(
@@ -1131,6 +1216,118 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     }
 
     /// <summary>
+    /// Builds destination stations reachable from the nearest existing rail route.
+    /// Used only for orphaned/unlinked vehicles that are not currently docked to a station.
+    /// </summary>
+    public static List<RailVehicleDestinationOption> BuildNearbyRecoveryDestinationOptions(
+      RailNetworkSimulationCore? simulation,
+      RailCarState? car,
+      Vector3 vehiclePosition,
+      float maxRecoveryDistance,
+      float speed,
+      float dwellSeconds)
+    {
+      var options = new List<RailVehicleDestinationOption>();
+      if (simulation == null || car == null || maxRecoveryDistance <= 0f)
+        return options;
+
+      var graph = simulation.Graph;
+      if (!graph.TryGetNearestLine(
+            vehiclePosition,
+            maxRecoveryDistance,
+            out var nearestLine,
+            out var progressDistance,
+            out var nearestDistance))
+      {
+        return options;
+      }
+
+      if (nearestLine == null ||
+          !graph.TryGetStation(nearestLine.StationAId, out var stationA) ||
+          stationA == null ||
+          !graph.TryGetStation(nearestLine.StationBId, out var stationB) ||
+          stationB == null)
+      {
+        return options;
+      }
+
+      var lineLength = nearestLine.CachedArcLength > 0.0001f
+        ? nearestLine.CachedArcLength
+        : RailSplineEvaluator.ComputeTotalLength(
+          RailSplineEvaluator.BuildControlPoints(
+            stationA.GetDockWorldPosition(),
+            stationB.GetDockWorldPosition(),
+            nearestLine.PylonTowers,
+            RailTravelDirection.Forward),
+          graph.SplineSubdivisions);
+      var stationADistanceSq = (stationA.GetDockWorldPosition() - vehiclePosition).sqrMagnitude;
+      var stationBDistanceSq = (stationB.GetDockWorldPosition() - vehiclePosition).sqrMagnitude;
+      var originStationId = stationADistanceSq <= stationBDistanceSq
+        ? nearestLine.StationAId
+        : nearestLine.StationBId;
+
+      var candidateIds = new List<string>();
+      var seen = new HashSet<string>(StringComparer.Ordinal);
+      if (seen.Add(nearestLine.StationAId)) candidateIds.Add(nearestLine.StationAId);
+      if (seen.Add(nearestLine.StationBId)) candidateIds.Add(nearestLine.StationBId);
+      foreach (var id in graph.GetReachableStations(nearestLine.StationAId))
+      {
+        if (seen.Add(id)) candidateIds.Add(id);
+      }
+      foreach (var id in graph.GetReachableStations(nearestLine.StationBId))
+      {
+        if (seen.Add(id)) candidateIds.Add(id);
+      }
+
+      var lineNetworkId = string.IsNullOrWhiteSpace(stationA.RailNetworkId)
+        ? "default"
+        : stationA.RailNetworkId;
+
+      for (var i = 0; i < candidateIds.Count; i++)
+      {
+        var targetId = candidateIds[i];
+        if (!graph.TryGetStation(targetId, out var target) ||
+            target == null)
+        {
+          continue;
+        }
+
+        var targetNetworkId = string.IsNullOrWhiteSpace(target.RailNetworkId)
+          ? "default"
+          : target.RailNetworkId;
+        if (!string.Equals(targetNetworkId, lineNetworkId, StringComparison.Ordinal))
+        {
+          continue;
+        }
+
+        var itinerary = graph.FindShortestTimeItinerary(originStationId, targetId, speed, dwellSeconds);
+        if (!itinerary.IsValid)
+        {
+          continue;
+        }
+
+        var routeDistance = itinerary.TotalDistance;
+        var recoveryDistance = Vector3.Distance(vehiclePosition, target.Position);
+        var distanceMeters = routeDistance > 0f ? routeDistance : recoveryDistance;
+        var estimatedSeconds = speed > 0f
+          ? (distanceMeters / speed) + (itinerary.Legs.Count > 1 ? dwellSeconds * (itinerary.Legs.Count - 1) : 0f)
+          : itinerary.TotalEstimatedSeconds;
+        options.Add(new RailVehicleDestinationOption(
+          targetId,
+          target.Name,
+          isCurrentDockedStation: false,
+          isReturnMidLine: false,
+          canDispatch: true,
+          hopCount: itinerary.Legs.Count,
+          distanceMeters: distanceMeters,
+          estimatedSeconds: estimatedSeconds,
+          summaryLabel: $"{target.Name} (Reconnect + {itinerary.Legs.Count} hop, {distanceMeters:F0}m, ~{estimatedSeconds:F0}s)"));
+      }
+
+      return options;
+    }
+
+    /// <summary>
     /// Builds the dispatchable destination options for the Station UI "Send vehicle to station" panel.
     /// Uses <see cref="BuildVehicleDestinationOptions"/> so mid-line stopped/moving vehicles include
     /// a return-to-departure-station option with live route distance and ETA from the vehicle's current position.
@@ -1140,9 +1337,18 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       RailCarState? car,
       long currentTicks,
       float speed,
-      float dwellSeconds)
+      float dwellSeconds,
+      Vector3 vehiclePosition = default,
+      float maxRecoveryDistance = 50f)
     {
-      var allOptions = BuildVehicleDestinationOptions(simulation, car, currentTicks, speed, dwellSeconds);
+      var allOptions = BuildVehicleDestinationOptions(
+        simulation,
+        car,
+        currentTicks,
+        speed,
+        dwellSeconds,
+        vehiclePosition,
+        maxRecoveryDistance);
       var dispatchable = new List<RailVehicleDestinationOption>(allOptions.Count);
       for (var i = 0; i < allOptions.Count; i++)
       {

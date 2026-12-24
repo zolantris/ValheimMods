@@ -60,6 +60,7 @@ export interface LauncherOptions {
   includeOriginal: boolean;
   allowCreateWorld: boolean;
   followLogs: boolean;
+  skipAutostart: boolean;
   platformId: string;
   adminCharacters: string[];
 }
@@ -216,6 +217,7 @@ function loadLauncherConfig(args: string[]): Partial<LauncherOptions> {
     "includeOriginal",
     "allowCreateWorld",
     "followLogs",
+    "skipAutostart",
     "platformId",
     "adminCharacters",
   ]);
@@ -297,6 +299,7 @@ function createLauncherCommand(): Command {
     .option("--allow-create-world", "Create the dedicated world if missing")
     .option("--include-original", "Include the original profile in MultiPeer")
     .option("--follow-logs", "Stream process logs after launch")
+    .option("--skip-autostart", "Skip DirectWorld automatic startup")
     .option("--dry-run", "Print the launch plan without starting processes")
     .option("--no-launch", "Prepare profiles without starting processes")
     .option("--recreate", "Recreate existing MultiPeer profile clones")
@@ -343,6 +346,7 @@ function normalizeLauncherArgs(args: string[]): {
     includeoriginal: "include-original",
     nolaunch: "no-launch",
     recreate: "recreate",
+    skipautostart: "skip-autostart",
   };
 
   for (let index = 0; index < args.length; index += 1) {
@@ -555,6 +559,7 @@ export function parseLauncherArgs(args: string[]): LauncherOptions {
     command: "launch",
     dryRun: false,
     followLogs: false,
+    skipAutostart: false,
     gamePath:
       process.env.MULTIPEER_GAME_PATH ||
       "C:\\steam\\steamapps\\common\\Valheim",
@@ -667,6 +672,7 @@ export function parseLauncherArgs(args: string[]): LauncherOptions {
     "includeOriginal",
     "allowCreateWorld",
     "followLogs",
+    "skipAutostart",
   ]) {
     if (cliOptions[cliName] !== undefined) {
       (options as unknown as Record<string, unknown>)[cliName] =
@@ -706,6 +712,32 @@ export function parseLauncherArgs(args: string[]): LauncherOptions {
 function validateOptions(options: LauncherOptions): LauncherOptions {
   if (options.character && !options.originalCharacter) {
     options.originalCharacter = options.character;
+  }
+  if (
+    options.mode === "singleplayer" &&
+    !options.skipAutostart
+  ) {
+    if (!options.world) {
+      const worlds = listWorldNames(options.saveSource);
+      if (worlds.length > 0) {
+        options.world = worlds[0];
+      } else {
+        throw new Error(
+          "No Valheim world found for singleplayer DirectWorld autostart. Use -World.",
+        );
+      }
+    }
+    if (!options.character && !options.originalCharacter) {
+      const characters = listCharacterNames(options.saveSource);
+      if (characters.length === 1) {
+        options.character = characters[0];
+        options.originalCharacter = characters[0];
+      } else if (characters.length > 1) {
+        throw new Error(
+          "-Character is required when multiple Valheim characters exist.",
+        );
+      }
+    }
   }
   if (options.adminCharacters.length > 0 && !options.platformId) {
     throw new Error(
@@ -768,6 +800,24 @@ function validateOptions(options: LauncherOptions): LauncherOptions {
     !options.world
   ) {
     throw new Error("LAN multipeer mode requires -World.");
+  }
+  if (
+    options.mode === "singleplayer" &&
+    !options.skipAutostart &&
+    !options.world
+  ) {
+    throw new Error(
+      "-World is required for singleplayer DirectWorld autostart.",
+    );
+  }
+  if (
+    options.mode === "singleplayer" &&
+    !options.skipAutostart &&
+    !(options.character || options.originalCharacter)
+  ) {
+    throw new Error(
+      "-Character is required for singleplayer DirectWorld autostart.",
+    );
   }
   if (
     options.mode === "dedicated" ||
@@ -833,53 +883,57 @@ export function updateIni(
 ): string {
   let output = text.replace(/\r?\n/g, "\n");
   for (const [section, values] of Object.entries(valuesBySection)) {
-    const sectionPattern = new RegExp(
-      `^\\[${escapeRegExp(section)}\\]\\s*$`,
-      "m",
-    );
-    let match = sectionPattern.exec(output);
-    if (!match) {
-      output = `${output.trimEnd()}\n\n[${section}]\n`;
-      match = sectionPattern.exec(output);
+    const lines = output.split("\n");
+    const sectionHeader = `[${section}]`;
+    let sectionStart = lines.findIndex((line) => line.trim() === sectionHeader);
+    if (sectionStart < 0) {
+      if (lines.length > 0 && lines[lines.length - 1].trim() !== "") {
+        lines.push("");
+      }
+      lines.push(sectionHeader);
+      sectionStart = lines.length - 1;
     }
-    if (!match) {
-      throw new Error(`Failed to create INI section '${section}'.`);
+
+    let sectionEnd = lines.length;
+    for (let index = sectionStart + 1; index < lines.length; index += 1) {
+      if (/^\s*\[[^\]]+\]\s*$/.test(lines[index])) {
+        sectionEnd = index;
+        break;
+      }
     }
 
     for (const [key, value] of Object.entries(values)) {
-      const escapedKey = escapeRegExp(key);
-      const settingPattern = new RegExp(
-        `^(\\s*${escapedKey}\\s*=\\s*).*$`,
-        "m",
-      );
-      const sectionStart = output.search(
-        new RegExp(`^\\[${escapeRegExp(section)}\\]\\s*$`, "m"),
-      );
-      const nextSection = output
-        .slice(sectionStart + match[0].length)
-        .search(/^\[.*\]\s*$/m);
-      const hasNextSection = nextSection >= 0;
-      const sectionEnd = hasNextSection
-        ? sectionStart + match[0].length + nextSection
-        : output.length;
-      const sectionText = output.slice(sectionStart, sectionEnd);
-      if (settingPattern.test(sectionText)) {
-        const absoluteMatch = settingPattern.exec(sectionText);
-        if (!absoluteMatch) {
-          throw new Error(
-            `Failed to update INI setting '${key}' in '${section}'.`,
-          );
+      let settingIndex = -1;
+      const settingPattern = new RegExp(`^\\s*${escapeRegExp(key)}\\s*=`);
+      for (let index = sectionStart + 1; index < sectionEnd; index += 1) {
+        if (settingPattern.test(lines[index])) {
+          settingIndex = index;
+          break;
         }
-        output =
-          output.slice(0, sectionStart + absoluteMatch.index) +
-          `${absoluteMatch[1]}${formatIniValue(value)}\n` +
-          output.slice(
-            sectionStart + absoluteMatch.index + absoluteMatch[0].length + 1,
-          );
+      }
+      if (settingIndex >= 0) {
+        const indentMatch = /^(\s*)/.exec(lines[settingIndex]);
+        const indent = indentMatch ? indentMatch[1] : "";
+        const settingWasEmpty =
+          /^\s*[^=]+=\s*$/.test(lines[settingIndex]);
+        if (
+          settingWasEmpty &&
+          settingIndex + 1 < sectionEnd &&
+          lines[settingIndex + 1].trim() ===
+            formatIniValue(value).trim()
+        ) {
+          lines.splice(settingIndex + 1, 1);
+          sectionEnd -= 1;
+        }
+        lines[settingIndex] =
+          `${indent}${key} = ${formatIniValue(value)}`;
       } else {
-        output = `${output.slice(0, sectionEnd).trimEnd()}\n${key} = ${formatIniValue(value)}\n\n${output.slice(sectionEnd)}`;
+        lines.splice(sectionEnd, 0, `${key} = ${formatIniValue(value)}`);
+        sectionEnd += 1;
       }
     }
+
+    output = lines.join("\n");
   }
   return `${output.replace(/\n{3,}/g, "\n\n").trimEnd()}\n`;
 }
@@ -895,7 +949,7 @@ function formatIniValue(value: string | number | boolean): string {
   return String(value);
 }
 
-function writeDirectWorldConfig(
+export function writeDirectWorldConfig(
   profilePath: string,
   options: LauncherOptions,
   role: DirectWorldRole,
@@ -914,7 +968,7 @@ function writeDirectWorldConfig(
   const isJoin = role === "client";
   const updated = updateIni(current, {
     DirectWorld: {
-      DirectWorldEnabled: true,
+      DirectWorldEnabled: !options.skipAutostart,
       DirectWorldName: role === "host" ? options.world : "",
       DirectWorldPassword: options.password,
       DirectWorldPlayerName: peer.character,
@@ -1330,11 +1384,37 @@ function prepareDedicatedProfile(options: LauncherOptions): void {
   const sourceProfile = path.join(options.profileRoot, options.profile);
   assertPathWithin(options.profileRoot, sourceProfile);
   disableQuickConnect(sourceProfile);
-  writeDirectWorldConfig(sourceProfile, options, "client", {
-    character: options.character || options.originalCharacter,
-    fake: false,
-    id: 0,
-  });
+  writeDirectWorldConfig(
+    sourceProfile,
+    options,
+    options.mode === "singleplayer" ? "host" : "client",
+    {
+      character: options.character || options.originalCharacter,
+      fake: false,
+      id: 0,
+    },
+  );
+}
+
+export function listWorldNames(saveRoot: string): string[] {
+  const names = new Set<string>();
+  for (const folder of ["worlds", "worlds_local"]) {
+    const directory = path.join(saveRoot, folder);
+    if (!fs.existsSync(directory)) {
+      continue;
+    }
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const worldDirectory = path.join(directory, entry.name);
+      const hasWorldSave = fs.readdirSync(worldDirectory, { recursive: true })
+        .some((name) =>
+          String(name).toLowerCase().endsWith(".db") ||
+          String(name).toLowerCase().endsWith(".db2") ||
+          String(name).toLowerCase().endsWith(".fwl"));
+      if (hasWorldSave) names.add(entry.name);
+    }
+  }
+  return [...names].sort((left, right) => left.localeCompare(right));
 }
 
 export function listCharacterNames(saveRoot: string): string[] {
@@ -1845,6 +1925,37 @@ function loadLedger(): ProcessLedgerEntry[] {
     return [];
   }
   return JSON.parse(fs.readFileSync(ledger, "utf8")) as ProcessLedgerEntry[];
+}
+
+export function printLogPaths(
+  entries: Array<
+    Pick<ProcessLedgerEntry, "role" | "character" | "logs">
+  >,
+): void {
+  if (entries.length === 0) {
+    return;
+  }
+
+  console.log("MultiPeer log paths (copy/paste for AI):");
+  const ordered = [...entries].sort((left, right) => {
+    if (left.role === "dedicated") return -1;
+    if (right.role === "dedicated") return 1;
+    const leftNumber = Number(left.role.match(/^peer-(\d+)$/)?.[1] ?? 0);
+    const rightNumber = Number(right.role.match(/^peer-(\d+)$/)?.[1] ?? 0);
+    return leftNumber - rightNumber || left.role.localeCompare(right.role);
+  });
+
+  for (const entry of ordered) {
+    const character = entry.character ? ` (${entry.character})` : "";
+    const label = `${entry.role}${character}`;
+    const logs = entry.logs || {};
+    if (logs.bepinex) {
+      console.log(`${label} BepInEx: ${logs.bepinex}`);
+    }
+    if (logs.player) {
+      console.log(`${label} Player: ${logs.player}`);
+    }
+  }
 }
 
 function saveLedger(entries: ProcessLedgerEntry[]): void {
@@ -2676,6 +2787,7 @@ export async function launch(
   const plan = createLaunchPlan(options);
   if (options.dryRun) {
     console.log(JSON.stringify(plan, null, 2));
+    printLogPaths(plan);
     return plan;
   }
 
@@ -2702,6 +2814,7 @@ export async function launch(
       {
         enabled: () =>
           options.mode === "multipeer" ||
+          options.mode === "singleplayer" ||
           ((options.mode === "dedicated" ||
             options.mode === "clientDedicated" ||
             options.mode === "clientServer") &&
@@ -2747,6 +2860,8 @@ export async function launch(
     },
   ).run();
 
+  printLogPaths(loadLedger().length > 0 ? loadLedger() : plan);
+
   if (options.followLogs && !options.noLaunch) {
     streamLogs(loadLedger());
   }
@@ -2771,15 +2886,21 @@ export async function main(args: string[]): Promise<void> {
     return;
   }
   if (options.command === "status") {
-    console.log(JSON.stringify(loadLedger(), null, 2));
+    const entries = loadLedger();
+    printLogPaths(entries);
+    console.log(JSON.stringify(entries, null, 2));
     return;
   }
   if (options.command === "logs") {
-    streamLogs(loadLedger());
+    const entries = loadLedger();
+    printLogPaths(entries);
+    streamLogs(entries);
     return;
   }
   if (options.command === "verify") {
-    verifyTopology(loadLedger());
+    const entries = loadLedger();
+    printLogPaths(entries);
+    verifyTopology(entries);
     return;
   }
   if (options.command === "snapshot") {

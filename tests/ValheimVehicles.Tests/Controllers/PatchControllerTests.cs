@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using HarmonyLib;
 using NUnit.Framework;
 using ValheimVehicles.Controllers;
+using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.Patches;
 using Zolantris.Shared;
 
@@ -32,8 +33,15 @@ public class PatchControllerTests
   {
     Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(Logistics_Patches)),
       "Logistics_Patches must be registered so ZNet.Start initializes LogisticsManager on dedicated servers and clients.");
+    Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(RailNetwork_Patches)),
+      "RailNetwork_Patches must be registered so ZNet.Start initializes RailNetworkController and ZNet.SaveWorld persists trip state.");
+    Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(ZSyncTransform_VehiclePatches)),
+      "ZSyncTransform_VehiclePatches must be registered so remote players and creatures sync in vehicle-local space without visual jitter.");
     Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(RPCManager_Patches)));
     Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(ZNet_WorldSession_Patches)));
+#if DEBUG
+    Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(RailJitterDebugMarkerPatches)));
+#endif
 
     var seen = new HashSet<Type>();
     foreach (var patchType in PatchController.CorePatchTypes)
@@ -51,9 +59,44 @@ public class PatchControllerTests
     Assert.That(_patchedTypes, Does.Contain(typeof(Logistics_Patches)));
   }
 
+  private static int DummyTarget() => 1;
+  private static bool DummyPrefix(ref int __result)
+  {
+    __result = 42;
+    return false;
+  }
+
   [Test]
   public void UnpatchSelf_WhenNotApplied_DoesNotThrow()
   {
     Assert.DoesNotThrow(PatchController.UnpatchSelf);
+  }
+
+  [Test]
+  public void UnpatchSelf_WhenHarmonyInstanceExists_UnpatchesTrackedMethods()
+  {
+    var harmonyField = typeof(PatchController).GetField("_harmonyInstance",
+      System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+    var harmony = new Harmony("com.valheimvehicles.tests.patchcontroller.unpatch");
+    var target = typeof(PatchControllerTests).GetMethod(nameof(DummyTarget),
+      System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+    var prefix = typeof(PatchControllerTests).GetMethod(nameof(DummyPrefix),
+      System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+
+    try
+    {
+      harmony.Patch(target, prefix: new HarmonyMethod(prefix));
+      Assert.That(DummyTarget(), Is.EqualTo(42));
+
+      harmonyField.SetValue(null, harmony);
+      PatchController.UnpatchSelf();
+
+      Assert.That(DummyTarget(), Is.EqualTo(1));
+    }
+    finally
+    {
+      harmony.UnpatchAll(harmony.Id);
+      harmonyField.SetValue(null, null);
+    }
   }
 }

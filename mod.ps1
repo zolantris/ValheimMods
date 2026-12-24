@@ -174,6 +174,7 @@ Commands:
                                 -World <name>, -ServerName <name>, -PeerCharacters <peer1,peer2,...>,
                                 -Peer1Character <name>, -Peer2Character <name>, -IncludeOriginal,
                                 -OriginalCharacter <name>, -AllowCreateWorld, -FollowLogs,
+                                -SkipAutostart,
                                 -Admins <peer1,...>, -PlatformId <steamId>,
                                 -ReadyTimeoutSeconds 60, -PeerLaunchDelaySeconds 5,
                                 -DryRun, -NoLaunch, -Recreate
@@ -197,9 +198,14 @@ Commands:
                                 -IncludeChangelog, -NoRepoBanner, -Copy
   changelog    <mod>   Update folder-scoped Git changelog in src/<mod>/CHANGELOG.md (or README.md)
                        Options: -Version <ver>, -TargetFile <path>, -MaxCommits <n>
+  commit               Generate an AI semantic commit message from staged changes and commit (alias: c)
+                       Options: -AllGPU / --all-gpu, -Verbose / --verbose, -DryRun / --dry-run (print message only)
   pr                   Create or update a GitHub PR with local AI summary & risk table
                        Options: --base <branch>, --target <branch>, -u / --update, --model <name>,
                                 --title <text>, --draft, --auto-merge, --squash, --skip-summary, --dry-run
+  egpu                 Start, restart, inspect, or stop the secondary Ollama server pinned to an AMD eGPU (port 11435)
+                       Subcommands: start (default), restart, status, stop, stats [reset]
+                       Options: -Status, -Stop, -Port <n>, -GpuFilter <regex>, -VulkanIndex <n>, -FlashAttention, -Foreground
   translations         Audit, prune, and sync mod translation JSON files via Ollama (aliases: i18n, l10n, sync-translations)
                        Options: --help (or help), --verbose (-v), --context, --only <lang1,lang2>, --fix, --verify, --fix-verify, --verify-file <file>,
                                 --prune-only, --no-prune, --model <name>, --languages <l1,l2>, --export-missing <file>, --import-file <file>, --batch-size <n>
@@ -295,6 +301,7 @@ Launch Options (optional — also builds/deploys DirectWorld and starts Valheim)
   -ServerName <name> / -Password <pw>
   -Config <path>                  Path to .valheim-launcher.json
   -FollowLogs / -NoLaunch / -Recreate / -IncludeOriginal / -AllowCreateWorld
+  -SkipAutostart               Skip DirectWorld automatic startup
 
 Examples:
   .\mod.ps1 build-deploy ValheimRAFT
@@ -413,7 +420,7 @@ switch ($cmd) {
         }
         $parsed = Parse-CliArgs -RawArgs $RemainingArgs -SwitchNames @(
             "Release", "Prod", "Production", "SkipCompile", "ShowBuildWarnings", "DryRun", "WhatIf", "Verbose", "Debug",
-            "NoLaunch", "Recreate"
+            "NoLaunch", "Recreate", "SkipAutostart"
         )
         $all = $parsed.Named
         $targets = Resolve-ModTargets -Named $all -Positional $parsed.Positional -ExampleCommand "build-deploy ValheimRAFT"
@@ -425,6 +432,7 @@ switch ($cmd) {
             "SaveSource", "ServerSaveDir", "Host", "Port", "World", "Character",
             "OriginalCharacter", "Characters", "PeerCharacters", "Password",
             "TimeoutSeconds", "ServerName", "Config", "IncludeOriginal", "AllowCreateWorld", "FollowLogs", "NoLaunch",
+            "SkipAutostart",
             "Admins", "PlatformId", "ReadyTimeoutSeconds",
             "PeerLaunchDelaySeconds",
             "Recreate", "DryRun"
@@ -674,6 +682,27 @@ switch ($cmd) {
         return
     }
 
+    { $_ -in @("commit", "c") } {
+        $commitScript = Join-Path $scriptsDir "ai-commit-msg.ts"
+        $isDryRun = $false
+        $forwardArgs = New-Object System.Collections.Generic.List[string]
+        foreach ($arg in @($RemainingArgs)) {
+            if ($null -eq $arg) { continue }
+            $s = [string]$arg
+            if ($s -ieq "--dry-run" -or $s -ieq "-DryRun") {
+                $isDryRun = $true
+                continue
+            }
+            $forwardArgs.Add($s)
+        }
+        if (-not $isDryRun) {
+            $forwardArgs.Add("--commit")
+        }
+        & node $commitScript @($forwardArgs.ToArray())
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        return
+    }
+
     "pr" {
         $prScript = Join-Path $scriptsDir "create-pr.ts"
         if ($RemainingArgs -and $RemainingArgs.Count -gt 0) {
@@ -682,6 +711,36 @@ switch ($cmd) {
         } else {
             & node $prScript
         }
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        return
+    }
+
+    "egpu" {
+        $parsed = Parse-CliArgs -RawArgs $RemainingArgs -SwitchNames @("Status", "Stop", "Foreground", "FlashAttention")
+        $params = $parsed.Named
+        $egpuScript = Join-Path $scriptsDir "start-ollama-egpu.ps1"
+        if ($parsed.Positional.Count -gt 0) {
+            $sub = [string]$parsed.Positional[0]
+            if ($sub -ieq "status") {
+                $params["Status"] = $true
+            } elseif ($sub -ieq "stop") {
+                $params["Stop"] = $true
+            } elseif ($sub -ieq "stats") {
+                $statsCmd = if ($parsed.Positional.Count -gt 1) { [string]$parsed.Positional[1] } else { "summary" }
+                & node (Join-Path $scriptsDir "ai-gpu-stats.ts") $statsCmd
+                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                return
+            } elseif ($sub -ieq "restart") {
+                $stopParams = @{}
+                if ($params.ContainsKey("Port")) { $stopParams["Port"] = $params["Port"] }
+                $stopParams["Stop"] = $true
+                & $egpuScript @stopParams
+                Start-Sleep -Milliseconds 400
+            } elseif ($sub -ine "start") {
+                throw "Unknown egpu subcommand '$sub'. Use: start, restart, status, stop, or stats."
+            }
+        }
+        & $egpuScript @params
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         return
     }

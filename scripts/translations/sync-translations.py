@@ -45,8 +45,10 @@ from translations.ollama_client import (  # noqa: E402
     DEFAULT_MODEL_TIERS,
     chunk_dict,
     detect_gpu_vram_bytes,
+    discover_secondary_ollama_url,
     fix_verified_translations,
     is_coder_model,
+    is_length_proportionate,
     list_ollama_models,
     select_ollama_model,
     translate_batch_ollama,
@@ -140,6 +142,11 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         "--ollama-url",
         default=os.environ.get("OLLAMA_HOST", "http://localhost:11434"),
         help="Ollama base URL (default: http://localhost:11434 or $OLLAMA_HOST).",
+    )
+    parser.add_argument(
+        "--secondary-ollama-url",
+        default="off",
+        help="Optional secondary Ollama URL (default: 'off' so everything runs on primary GPU / RTX 5080).",
     )
     parser.add_argument(
         "--batch-size",
@@ -288,12 +295,37 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"[ERROR] {exc}", file=sys.stderr)
             return 1
 
+        has_unresolved_verify = False
+        if args.fix_verify and verify_report:
+            for source_data, target_data, audit in all_audits:
+                rel = audit.target_path.relative_to(root).as_posix()
+                recorded = verify_report.get(rel)
+                if not recorded:
+                    continue
+                if any(
+                    k in source_data
+                    and k in target_data
+                    and target_data[k] == v.get("translation", target_data[k])
+                    for k, v in recorded.items()
+                ):
+                    has_unresolved_verify = True
+                    break
+
         needs_ollama = (
             args.verify
-            or (args.fix_verify and bool(verify_report))
+            or has_unresolved_verify
             or (args.fix and any(a.needs_translation for _, _, a in all_audits))
         )
+        verify_ollama_url = args.ollama_url
         if needs_ollama:
+            secondary_url = discover_secondary_ollama_url(
+                args.ollama_url, args.secondary_ollama_url
+            )
+            if secondary_url:
+                verify_ollama_url = secondary_url
+                print(
+                    f"Dual-GPU translations active: primary={args.ollama_url} (--fix), secondary={secondary_url} (--verify)"
+                )
             try:
                 installed = list_ollama_models(args.ollama_url)
                 vram_bytes = detect_gpu_vram_bytes()
@@ -323,6 +355,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
         for source_data, target_data, audit in all_audits:
             rel = audit.target_path.relative_to(root).as_posix()
+            original_target_data = dict(target_data)
             if args.fix and audit.needs_translation and model:
                 missing_map = {k: source_data[k] for k in audit.needs_translation}
                 key_contexts = index_csharp_key_usage(root, list(missing_map.keys()))
@@ -366,7 +399,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     source_lang=args.source_lang,
                     target_lang=audit.language,
                     model=model,
-                    ollama_url=args.ollama_url,
+                    ollama_url=verify_ollama_url,
                     batch_size=args.batch_size,
                     key_contexts=verify_contexts,
                     verbose=args.verbose,
@@ -392,6 +425,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                 args.fix
                                 and not is_coder_model(model)
                                 and extract_tokens(source_data[k]) == extract_tokens(suggestion)
+                                and is_length_proportionate(source_data[k], suggestion)
                             ):
                                 target_data[k] = suggestion
                                 applied_keys.append(k)
@@ -431,12 +465,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         key_contexts=index_csharp_key_usage(root, list(recorded.keys())),
                         timeout=args.timeout,
                     )
+                    total_recorded = len(recorded)
                     for k, value in fixed.items():
                         target_data[k] = value
                         if args.verbose:
                             print(f"  {k}: {value}")
                     remove_keys(verify_report, rel, fixed.keys())
-                    print(f"  Fixed {len(fixed)}/{len(recorded)} key(s) for {rel}")
+                    print(f"  Fixed {len(fixed)}/{total_recorded} key(s) for {rel}")
                     if unfixed:
                         any_failed = True
                         print(
@@ -449,7 +484,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
             if args.prune_only or args.fix or args.fix_verify:
                 aligned = align_dictionary(source_data, target_data, prune=prune)
-                if aligned != target_data or not audit.target_path.exists():
+                if aligned != original_target_data or not audit.target_path.exists():
                     save_json_dict(audit.target_path, aligned)
                     print(f"{colorize('[SYNC]', ANSI_CYAN)} {rel}")
 

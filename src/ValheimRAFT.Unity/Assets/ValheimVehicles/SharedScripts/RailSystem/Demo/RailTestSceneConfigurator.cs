@@ -78,6 +78,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem.Demo
     public float VehicleEitrCharge = 80f;
     public bool ShowPowerTransferBeams = true;
 
+    [Header("Real Piece & Live Convex Hull Testing")]
+    public bool EnableRealPieceHullTesting = true;
+    public GameObject? TestFloorPiecePrefab;
+    public GameObject? TestWallPiecePrefab;
+    public RailTestConvexHullPieceGenerator? ConvexHullPieceGenerator;
+
     [Header("HUD Overlay")]
     public bool ShowHudOverlay = true;
 
@@ -121,6 +127,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem.Demo
       DiscoverSceneReferences();
       EnsureRailVehicle();
       EnsureStandaloneHarnesses();
+      EnsureConvexHullPieceGenerator();
       Debug.Log(
         $"[RailTestScene] Started: stations={StationAnchors.Count}, vehicle={(RailVehicleRoot != null ? RailVehicleRoot.name : "none")}, " +
         $"power={(_standalonePowerHarness != null)}, rail={(_standaloneRailHarness != null)}",
@@ -237,6 +244,27 @@ namespace ValheimVehicles.SharedScripts.RailSystem.Demo
         RailVehicleRoot,
         _standalonePowerHarness,
         StationNames);
+    }
+
+    private void EnsureConvexHullPieceGenerator()
+    {
+      if (!EnableRealPieceHullTesting) return;
+
+      if (ConvexHullPieceGenerator == null)
+      {
+        ConvexHullPieceGenerator = GetComponent<RailTestConvexHullPieceGenerator>();
+      }
+
+      if (ConvexHullPieceGenerator == null)
+      {
+        ConvexHullPieceGenerator = gameObject.AddComponent<RailTestConvexHullPieceGenerator>();
+      }
+
+      ConvexHullPieceGenerator.Initialize(
+        RailVehicleRoot,
+        _standaloneRailHarness,
+        TestFloorPiecePrefab,
+        TestWallPiecePrefab);
     }
 
     private void LateUpdate()
@@ -862,6 +890,50 @@ namespace ValheimVehicles.SharedScripts.RailSystem.Demo
       if (GUILayout.Button("Rebuild Auto Pylons"))
       {
         RebuildAutomaticPylons();
+      }
+
+      if (ConvexHullPieceGenerator != null)
+      {
+        GUILayout.Space(6);
+        GUILayout.Label("<b>Live Convex Hull & Piece Sync</b>");
+        GUILayout.Label(
+          $"Pieces: {ConvexHullPieceGenerator.GeneratedPieceCount}/{ConvexHullPieceGenerator.maxPiecesToAdd} | " +
+          $"Hull Regens: {ConvexHullPieceGenerator.HullRegenerationCount}");
+        GUILayout.Label($"Bounds Size: {ConvexHullPieceGenerator.LastConvexHullBounds.size:F2}");
+        GUILayout.Label(
+          $"Δpos: {ConvexHullPieceGenerator.PieceRootPositionDelta:F4}m (max {ConvexHullPieceGenerator.MaxPieceRootPositionDelta:F4}m)");
+        GUILayout.Label(
+          $"Δrot: {ConvexHullPieceGenerator.PieceRootRotationDeltaDegrees:F3}° (max {ConvexHullPieceGenerator.MaxPieceRootRotationDeltaDegrees:F3}°)");
+        GUILayout.Label(
+          $"Hull Ctr Offset: {ConvexHullPieceGenerator.HullCenterOffsetFromRoot:F3}m | Jitter Warns: {ConvexHullPieceGenerator.JitterWarningCount}");
+
+        ConvexHullPieceGenerator.HasTestPieceGeneration = GUILayout.Toggle(
+          ConvexHullPieceGenerator.HasTestPieceGeneration,
+          "Live Piece Generation");
+        ConvexHullPieceGenerator.HasResyncFixedUpdate = GUILayout.Toggle(
+          ConvexHullPieceGenerator.HasResyncFixedUpdate,
+          "Live Hull Resync (FixedUpdate)");
+        ConvexHullPieceGenerator.UpdateRailCarBoundsOnRegenerate = GUILayout.Toggle(
+          ConvexHullPieceGenerator.UpdateRailCarBoundsOnRegenerate,
+          "Update Rail Car Bounds");
+        ConvexHullPieceGenerator.SyncPiecesInFixedUpdate = GUILayout.Toggle(
+          ConvexHullPieceGenerator.SyncPiecesInFixedUpdate,
+          "Sync Pieces In FixedUpdate (vs LateUpdate)");
+
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("Add Batch"))
+        {
+          ConvexHullPieceGenerator.AddPieceBatch();
+        }
+        if (GUILayout.Button("Gen Hull"))
+        {
+          ConvexHullPieceGenerator.Generate();
+        }
+        if (GUILayout.Button("Reset"))
+        {
+          ConvexHullPieceGenerator.ClearPiecesAndReset();
+        }
+        GUILayout.EndHorizontal();
       }
 
       GUILayout.EndScrollView();

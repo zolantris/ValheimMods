@@ -101,9 +101,9 @@ Migrates and expands `VehicleStorageController` save/spawn functionality into th
   - Re-validates the migrated JSON against the current schema before committing.
 
 #### 2D. JSON Schema, Validation & CI Breaking-Change Guard
-- **Schema File**: `src/ValheimVehicles/ValheimVehicles.Serialization/Schemas/vehicle-snapshot.schema.json` (versioned via `SchemaVersion: int`, starting at `1`).
+- **Schema File**: `vehicle-snapshots/vehicle-snapshot.schema.json` (versioned via `SchemaVersion: string` SemVer `MAJOR.MINOR.PATCH`, starting at `"1.0.0"`, with legacy integer fallback on read).
 - **Required Top-Level Metadata**:
-  - `SchemaVersion` (int)
+  - `SchemaVersion` (string, SemVer `MAJOR.MINOR.PATCH`)
   - `ModVersion` (string)
   - `VehicleName` (string)
   - `Origin` (`Local` | `GitHub` | `Thunderstore`, optional `SourceUrl`, `PackName`)

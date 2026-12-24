@@ -31,6 +31,7 @@ public class CannonPrefabConfig : BepInExBaseConfig<CannonPrefabConfig>
   public static ConfigEntry<float> Cannon_FiringDelayPerCannon = null!;
   public static ConfigEntry<float> CannonHandheld_AudioStartPosition = null!;
   public static ConfigEntry<float> Cannon_FireAudioVolume = null!;
+  public static ConfigEntry<float> CannonVolume = null!;
   public static ConfigEntry<float> CannonAutoAimSpeed = null!;
   public static ConfigEntry<float> CannonAutoAimYOffset = null!;
   public static ConfigEntry<float> CannonAimMaxYRotation = null!;
@@ -151,13 +152,19 @@ public class CannonPrefabConfig : BepInExBaseConfig<CannonPrefabConfig>
     CannonAutoTargetVehicleProtectionRange = config.BindUnique(VehicleCannonsSection, "CannonVehicleProtectionRange", new SerializableVector3(Vector3.one).ToVector3(), ConfigHelpers.CreateConfigDescription("Vehicle Protection Range of Cannons. This is added on top of the current vehicle Box bounds in X, Y, Z. NOT YET CONNECTED. ZONE SYSTEMS NEED TO BE SUPPORTED FOR THIS TO WORK.", true, false));
 
 
-    Cannon_ReloadAudioVolume = config.BindUnique(VehicleCannonsSection, "Cannon_ReloadAudioVolume", 1f, ConfigHelpers.CreateConfigDescription("Allows customizing cannon firing audio volume", false, false));
-    Cannon_FireAudioVolume = config.BindUnique(VehicleCannonsSection, "Cannon_FireAudioVolume", 1f, ConfigHelpers.CreateConfigDescription("Allows customizing cannon reload audio volume", false, false));
+    CannonVolume = config.BindUnique(VehicleCannonsSection, "CannonVolume", 1f, ConfigHelpers.CreateConfigDescription("Local master volume multiplier for all cannon, cannonball, and powder barrel audio. Effective volume is CannonVolume * EffectsVolume * MasterVolume.", false, false, new AcceptableValueRange<float>(0f, 1f)));
+    Cannon_ReloadAudioVolume = config.BindUnique(VehicleCannonsSection, "Cannon_ReloadAudioVolume", 1f, ConfigHelpers.CreateConfigDescription("Allows customizing cannon reload audio volume", false, false, new AcceptableValueRange<float>(0f, 1f)));
+    Cannon_FireAudioVolume = config.BindUnique(VehicleCannonsSection, "Cannon_FireAudioVolume", 1f, ConfigHelpers.CreateConfigDescription("Allows customizing cannon firing audio volume", false, false, new AcceptableValueRange<float>(0f, 1f)));
 
     // assignments
     TargetController.UpdateCannonTiltSpeedLerp();
     TargetController.CannonControlCenterDiscoveryRadius = CannonControlCenter_DiscoveryRadius.Value;
     CannonController.ReloadTimeOverride = Cannon_ReloadTime.Value;
+    CannonAudioVolume.CannonVolume = CannonVolume.Value;
+    CannonController.HasFireAudio = Cannon_HasFireAudio.Value;
+    CannonController.CannonFireAudioVolume = Cannon_FireAudioVolume.Value;
+    CannonController.HasReloadAudio = Cannon_HasReloadAudio.Value;
+    CannonController.CannonReloadAudioVolume = Cannon_ReloadAudioVolume.Value;
 
 
     //events.
@@ -178,6 +185,7 @@ public class CannonPrefabConfig : BepInExBaseConfig<CannonPrefabConfig>
     {
       CannonController.CannonAimingCenterOffsetY = CannonAutoAimYOffset.Value;
     };
+    CannonVolume.SettingChanged += (sender, args) => CannonAudioVolume.CannonVolume = CannonVolume.Value;
     Cannon_HasFireAudio.SettingChanged += (sender, args) => CannonController.HasFireAudio = Cannon_HasFireAudio.Value;
     Cannon_FireAudioVolume.SettingChanged += (sender, args) => CannonController.CannonFireAudioVolume = Cannon_FireAudioVolume.Value;
     Cannon_HasReloadAudio.SettingChanged += (sender, args) => CannonController.HasReloadAudio = Cannon_HasReloadAudio.Value;
@@ -239,6 +247,10 @@ public class CannonPrefabConfig : BepInExBaseConfig<CannonPrefabConfig>
     Cannonball.ExplosionShellRadius = Cannonball_ExplosiveRadius.Value;
     CannonballHitScheduler.BaseDamageSolidCannonball = Cannonball_SolidBaseDamage.Value;
     CannonballHitScheduler.BaseDamageExplosiveCannonball = Cannonball_ExplosiveBaseDamage.Value;
+    Cannonball.HasCannonballWindAudio = Cannonball_WindAudio_Enabled.Value;
+    Cannonball.CannonballWindAudioVolume = Cannonball_WindAudioVolume.Value;
+    Cannonball.HasExplosionAudio = Cannonball_ExplosionAudio_Enabled.Value;
+    Cannonball.ExplosionAudioVolume = Cannonball_ExplosionAudioVolume.Value;
 
     // events
     Cannonball_WindAudio_Enabled.SettingChanged += (sender, args) => Cannonball.HasCannonballWindAudio = Cannonball_WindAudio_Enabled.Value;

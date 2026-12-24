@@ -170,6 +170,32 @@ public class SharedPureUtilitiesTests
     }
   }
 
+  private sealed class HarmonyXShape
+  {
+    public readonly List<Type> Patched = new();
+    public void PatchAll(Type type) => Patched.Add(type);
+  }
+
+  private sealed class LibHarmonyShape
+  {
+  }
+
+  [Test]
+  public void HarmonyHelper_ResolveClassPatcher_PrefersPatchAllByType_SoUnannotatedPatchClassesAreNotSkipped()
+  {
+    var harmonyX = new HarmonyXShape();
+    var fallbackTypes = new List<Type>();
+
+    HarmonyHelper.ResolveClassPatcher<HarmonyXShape>((_, type) => fallbackTypes.Add(type))(harmonyX, typeof(HarmonyTarget));
+
+    Assert.That(harmonyX.Patched, Is.EqualTo(new[] { typeof(HarmonyTarget) }));
+    Assert.That(fallbackTypes, Is.Empty);
+
+    HarmonyHelper.ResolveClassPatcher<LibHarmonyShape>((_, type) => fallbackTypes.Add(type))(new LibHarmonyShape(), typeof(HarmonyTarget));
+
+    Assert.That(fallbackTypes, Is.EqualTo(new[] { typeof(HarmonyTarget) }));
+  }
+
   // -------------------- ConditionalImporter --------------------
 
   public sealed class DummyModIntegration : Zolantris.Shared.ModIntegrations.IModIntegrationApi

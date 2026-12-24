@@ -9,24 +9,33 @@ namespace ValheimVehicles.Serialization.Snapshots;
 
 public interface IVehicleSnapshotMigration
 {
-  int FromVersion { get; }
-  int ToVersion { get; }
+  VehicleSnapshotSchemaVersion FromVersion { get; }
+  VehicleSnapshotSchemaVersion ToVersion { get; }
   string Description { get; }
   JObject Migrate(JObject root);
 }
 
 public sealed class V1ToV2SnapshotMigration : IVehicleSnapshotMigration
 {
-  public int FromVersion => 1;
-  public int ToVersion => 2;
-  public string Description => "Add SchemaVersion=2, Origin metadata, RequiredMods list, and CreatedAtUtc timestamp.";
+  public VehicleSnapshotSchemaVersion FromVersion => new(1, 0, 0);
+  public VehicleSnapshotSchemaVersion ToVersion => new(2, 0, 0);
+  public string Description => "Migrate SchemaVersion to 2.0.0, add $schema reference, Origin metadata, RequiredMods list, and CreatedAtUtc timestamp.";
 
   public JObject Migrate(JObject root)
   {
     if (root == null) throw new ArgumentNullException(nameof(root));
 
     var migrated = (JObject)root.DeepClone();
-    migrated["SchemaVersion"] = 2;
+    migrated["SchemaVersion"] = ToVersion.ToString();
+
+    if (string.IsNullOrWhiteSpace(migrated["$schema"]?.ToString()))
+    {
+      var modVersion = migrated["ModVersion"]?.ToString()?.Trim();
+      migrated["$schema"] = VehicleSnapshotSchema.GetSchemaUrl(
+        modVersion,
+        global::ValheimVehicles.SharedScripts.BuildInfo.IsRelease,
+        global::ValheimVehicles.SharedScripts.BuildInfo.ReleaseChannel);
+    }
 
     if (migrated["Origin"] == null || migrated["Origin"]!.Type != JTokenType.Object)
     {
@@ -55,8 +64,8 @@ public sealed class V1ToV2SnapshotMigration : IVehicleSnapshotMigration
 public sealed class VehicleSnapshotMigrationResult
 {
   public bool Success { get; set; }
-  public int FromVersion { get; set; }
-  public int ToVersion { get; set; }
+  public string FromVersion { get; set; } = string.Empty;
+  public string ToVersion { get; set; } = string.Empty;
   public List<string> AppliedMigrations { get; } = new();
   public string? MigratedJson { get; set; }
   public string? BackupFilePath { get; set; }
@@ -82,11 +91,11 @@ public sealed class VehicleSnapshotMigrationRunner
     };
   }
 
-  public IReadOnlyList<IVehicleSnapshotMigration> GetPendingMigrations(int fromVersion)
+  public IReadOnlyList<IVehicleSnapshotMigration> GetPendingMigrations(VehicleSnapshotSchemaVersion fromVersion)
   {
     var pending = new List<IVehicleSnapshotMigration>();
     var cursor = fromVersion;
-    while (cursor < VehicleSnapshotSchema.CurrentVersion)
+    while (cursor < VehicleSnapshotSchema.CurrentSemVer)
     {
       var next = _migrations.FirstOrDefault(m => m.FromVersion == cursor);
       if (next == null) break;
@@ -117,33 +126,48 @@ public sealed class VehicleSnapshotMigrationRunner
       return result;
     }
 
-    var currentVersion = current.TryGetValue("SchemaVersion", StringComparison.OrdinalIgnoreCase, out var token) &&
-                         token.Type == JTokenType.Integer
-      ? token.Value<int>()
-      : 1;
+    VehicleSnapshotSchemaVersion currentVersion;
+    if (current.TryGetValue("SchemaVersion", StringComparison.OrdinalIgnoreCase, out var token))
+    {
+      if (!VehicleSnapshotSchemaVersion.TryParseToken(token, out currentVersion))
+      {
+        result.ErrorMessage = $"Invalid SchemaVersion '{token}'. Expected SemVer (MAJOR.MINOR.PATCH) with Major >= 1.";
+        return result;
+      }
+    }
+    else
+    {
+      currentVersion = VehicleSnapshotSchema.LegacyDefaultSemVer;
+    }
 
-    result.FromVersion = currentVersion;
-    result.ToVersion = currentVersion;
+    result.FromVersion = currentVersion.ToString();
+    result.ToVersion = currentVersion.ToString();
 
-    if (currentVersion > VehicleSnapshotSchema.CurrentVersion)
+    if (currentVersion > VehicleSnapshotSchema.CurrentSemVer)
     {
       result.ErrorMessage = $"Cannot migrate from future SchemaVersion {currentVersion}.";
       return result;
     }
 
-    while (currentVersion < VehicleSnapshotSchema.CurrentVersion)
+    while (currentVersion < VehicleSnapshotSchema.CurrentSemVer)
     {
       var migration = _migrations.FirstOrDefault(m => m.FromVersion == currentVersion);
       if (migration == null)
       {
-        result.ErrorMessage = $"No migration registered for SchemaVersion {currentVersion} -> {currentVersion + 1}.";
+        result.ErrorMessage = $"No migration registered from SchemaVersion {currentVersion} toward {VehicleSnapshotSchema.CurrentVersion}.";
         return result;
       }
 
       current = migration.Migrate(current);
       currentVersion = migration.ToVersion;
-      result.ToVersion = currentVersion;
+      result.ToVersion = currentVersion.ToString();
       result.AppliedMigrations.Add($"v{migration.FromVersion}->v{migration.ToVersion}: {migration.Description}");
+    }
+
+    if (string.IsNullOrWhiteSpace(current["VehicleName"]?.ToString()) &&
+        !string.IsNullOrWhiteSpace(fallbackVehicleName))
+    {
+      current["VehicleName"] = fallbackVehicleName.Trim();
     }
 
     var migratedJson = current.ToString(Formatting.Indented);

@@ -39,7 +39,7 @@ $manifest = [PSCustomObject]@{
     version_number = "5.1.4"
     website_url    = "https://github.com/zolantris/ValheimMods/tree/main/src/ValheimRAFT"
     description    = 'ValheimRAFT - "ships" and vehicles'
-    dependencies   = @("ValheimModding-Jotunn-2.30.0")
+    dependencies   = @("ValheimModding-Jotunn-2.30.3")
 }
 
 $cfgDefault = Resolve-ThunderstorePublishConfig -FallbackModName "FallbackName" -VersionNumber "5.1.4" -Manifest $manifest
@@ -49,7 +49,7 @@ Assert-Eq $cfgDefault.Repository "https://thunderstore.io" "Default repository i
 Assert-Eq ($cfgDefault.Communities -join ",") "valheim" "Default community is valheim"
 Assert-Eq ($cfgDefault.Categories -join ",") "mods" "Default category is mods"
 Assert-Eq $cfgDefault.ContainsNsfwContent $false "Default NSFW is false"
-Assert-Eq $cfgDefault.Dependencies["ValheimModding-Jotunn"] "2.30.0" "Parses manifest dependency key and version"
+Assert-Eq $cfgDefault.Dependencies["ValheimModding-Jotunn"] "2.30.3" "Parses manifest dependency key and version"
 
 # 2. Side-publish overrides via CLI take precedence over env and thunderstore.json
 $tsCfg = [PSCustomObject]@{
@@ -94,7 +94,7 @@ Assert-Contains $toml 'namespace = "zolantris"' "TOML includes namespace"
 Assert-Contains $toml 'name = "ValheimRAFT"' "TOML includes manifest name"
 Assert-Contains $toml 'versionNumber = "5.1.4"' "TOML includes versionNumber"
 Assert-Contains $toml 'description = "ValheimRAFT - \"ships\" and vehicles"' "TOML escapes quotes in description"
-Assert-Contains $toml '"ValheimModding-Jotunn" = "2.30.0"' "TOML includes parsed dependencies"
+Assert-Contains $toml '"ValheimModding-Jotunn" = "2.30.3"' "TOML includes parsed dependencies"
 Assert-Contains $toml 'repository = "https://thunderstore.io"' "TOML includes repository"
 Assert-Contains $toml 'communities = [ "valheim" ]' "TOML includes communities"
 Assert-Contains $toml '"valheim" = [ "mods" ]' "TOML includes community categories"

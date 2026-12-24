@@ -723,7 +723,15 @@
         points = ApplyBoundaryConstraints(points);
 
         // Keep the previous mesh while pieces are loading or cannot form a solid hull.
-        if (!m_convexHullCalculator.GenerateHull(points, false, ref verts, ref tris, ref normals, out _))
+        // Cap triangles to ConvexHullDataSerializer.MaxTrianglesPerCollider (255, matching Unity PhysX).
+        if (!m_convexHullCalculator.GenerateBoundedHull(
+              points,
+              false,
+              ConvexHullDataSerializer.MaxTrianglesPerCollider,
+              ref verts,
+              ref tris,
+              ref normals,
+              out _))
         {
           callback?.Invoke(false);
           return;

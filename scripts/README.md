@@ -55,6 +55,11 @@ Run everything from the repo root through **`.\mod.ps1`**:
 .\mod.ps1 pr
 .\mod.ps1 pr -u
 .\mod.ps1 pr --squash --dry-run
+
+# Start, inspect, or stop the secondary Ollama instance pinned to an AMD eGPU (port 11435)
+.\mod.ps1 egpu
+.\mod.ps1 egpu status
+.\mod.ps1 egpu stop
 ```
 
 ---
@@ -75,6 +80,7 @@ Run everything from the repo root through **`.\mod.ps1`**:
 | **`create-pr.ts`** | Creates or updates GitHub PRs via `gh` with local Ollama AI summaries & risk tables. |
 | **`ai-commit-msg.ps1`** | Generates Conventional Commit messages from staged diffs (invoked by `.githooks/prepare-commit-msg`). |
 | **`ai-ollama-tier.ps1`** | Shared VRAM-aware Ollama GPU/CPU routing helper used by `create-pr.ps1` and `ai-commit-msg.ps1`. |
+| **`start-ollama-egpu.ps1`** | Launches, checks (`-Status`), or stops (`-Stop`) a secondary Vulkan Ollama server on port `11435` pinned to a discrete AMD eGPU (e.g. Radeon VII 16GB) for dual-GPU parallel PR/commit summarization. |
 
 ---
 

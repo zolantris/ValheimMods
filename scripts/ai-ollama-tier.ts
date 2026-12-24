@@ -16,11 +16,22 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { Listr, ProcessOutput } from "listr2";
+import {
+  evaluateSecondaryGpuRouting,
+  loadGpuRoutingConfig,
+  recordGpuComboRun,
+  recordGpuRunStat,
+  resolveGpuSlotConfig,
+  summarizeFileTypes,
+} from "./ai-gpu-stats.ts";
 
 export type AnsiColor =
   "Default" | "Cyan" | "Green" | "Yellow" | "Red" | "DarkGray" | "Magenta";
 export type RoutingProfile = "Commit" | "Analysis" | "Translation";
 export type FileCategory = "Production" | "Tests" | "Other";
+export type GpuVendor = "NVIDIA" | "AMD" | "Intel" | "Integrated";
+export type SecondaryQueueMode = "auto" | "peer" | "simple-only";
 
 export interface RoutingTier {
   Name: string;
@@ -33,9 +44,15 @@ export interface RoutingTier {
 export interface GpuVramInfo {
   Index: number;
   Name: string;
-  Vendor: "NVIDIA" | "Integrated";
+  Vendor: GpuVendor;
+  IsDiscrete?: boolean;
   FreeGb: number;
   TotalGb: number;
+}
+
+export interface DetectedGpuInventory {
+  discreteGpus: GpuVramInfo[];
+  integratedGpus: GpuVramInfo[];
 }
 
 export interface FileDiff {
@@ -128,6 +145,109 @@ const ANSI_COLORS: Record<AnsiColor, string> = {
   Red: "\x1b[31m",
   Yellow: "\x1b[33m",
 };
+
+export function shouldUseListrUi(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (env.AI_NO_LISTR === "1" || env.AI_NO_LISTR?.toLowerCase() === "true") {
+    return false;
+  }
+  if (
+    env.AI_FORCE_LISTR === "1" ||
+    env.AI_FORCE_LISTR?.toLowerCase() === "true"
+  ) {
+    return true;
+  }
+  if (env.VITEST || env.NODE_ENV === "test") {
+    return false;
+  }
+  return Boolean(process.stderr.isTTY);
+}
+
+export const DEFAULT_AI_RUN_LOG_RETENTION_MS = 24 * 60 * 60 * 1000;
+
+export function resolveAiRunLogPath(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const raw = env.AI_RUN_LOG_PATH?.trim();
+  if (raw) {
+    if (DISABLED_HOST_VALUES.has(raw.toLowerCase())) return "";
+    return path.resolve(raw);
+  }
+  if (process.env.VITEST || env.VITEST || env.NODE_ENV === "test") {
+    return "";
+  }
+  const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+  return path.resolve(scriptDir, "..", ".pr-risks", "ai-runs.log");
+}
+
+function formatRunLogDetails(details?: Record<string, unknown>): string {
+  if (!details) return "";
+  const parts: string[] = [];
+  for (const [k, v] of Object.entries(details)) {
+    if (v === undefined || v === null || v === "") continue;
+    const str = String(v).replace(/\r?\n/g, " ").trim();
+    if (!str) continue;
+    parts.push(/\s/.test(str) ? `${k}="${str}"` : `${k}=${str}`);
+  }
+  return parts.join(" ");
+}
+
+export function appendAiRunLog(
+  entry: {
+    logPrefix: string;
+    event: string;
+    details?: Record<string, unknown>;
+  },
+  options: {
+    logPath?: string;
+    nowMs?: number;
+    retentionMs?: number;
+    env?: NodeJS.ProcessEnv;
+  } = {},
+): void {
+  const {
+    logPath = resolveAiRunLogPath(options.env ?? process.env),
+    nowMs = Date.now(),
+    retentionMs = DEFAULT_AI_RUN_LOG_RETENTION_MS,
+  } = options;
+  if (!logPath) return;
+
+  try {
+    const dir = path.dirname(logPath);
+    if (dir && !fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+
+    const cutoffMs = nowMs - Math.max(0, retentionMs);
+    const keptLines: string[] = [];
+    if (fs.existsSync(logPath)) {
+      const existing = fs.readFileSync(logPath, "utf8").split(/\r?\n/);
+      for (const line of existing) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        const tsMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2}T\S+)\s+/);
+        if (tsMatch) {
+          const parsedMs = Date.parse(tsMatch[1]);
+          if (Number.isFinite(parsedMs) && parsedMs < cutoffMs) {
+            continue;
+          }
+        }
+        keptLines.push(trimmed);
+      }
+    }
+
+    const iso = new Date(nowMs).toISOString();
+    const detailStr = formatRunLogDetails(entry.details);
+    const newLine = detailStr
+      ? `${iso} [${entry.logPrefix}] ${entry.event} ${detailStr}`
+      : `${iso} [${entry.logPrefix}] ${entry.event}`;
+    keptLines.push(newLine);
+    fs.writeFileSync(logPath, `${keptLines.join("\n")}\n`, "utf8");
+  } catch {
+    // Never fail a commit or PR if the local run log cannot be written
+  }
+}
 
 export function writeAiStderr(
   message: string,
@@ -315,12 +435,60 @@ export function getOllamaHost(env: NodeJS.ProcessEnv = process.env): string {
   return normalizeOllamaHost(env.OLLAMA_HOST, "http://127.0.0.1:11434");
 }
 
+const DISABLED_HOST_VALUES = new Set(["none", "off", "false", "0", "disabled"]);
+
 export function getSecondaryOllamaHost(
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   const raw = env.AI_SECONDARY_OLLAMA_HOST?.trim();
-  if (!raw) return "";
+  if (!raw || DISABLED_HOST_VALUES.has(raw.toLowerCase())) return "";
   return normalizeOllamaHost(raw, "");
+}
+
+export async function resolveSecondaryOllamaHost(options: {
+  env?: NodeJS.ProcessEnv;
+  primaryHost: string;
+  discreteGpuCount: number;
+  fetchImpl?: typeof fetch;
+  probeTimeoutMs?: number;
+}): Promise<{ host: string; autoDiscovered: boolean }> {
+  const {
+    env = process.env,
+    primaryHost,
+    discreteGpuCount,
+    fetchImpl = fetch,
+    probeTimeoutMs = 1500,
+  } = options;
+
+  const raw = env.AI_SECONDARY_OLLAMA_HOST?.trim();
+  if (raw) {
+    if (DISABLED_HOST_VALUES.has(raw.toLowerCase())) {
+      return { autoDiscovered: false, host: "" };
+    }
+    return { autoDiscovered: false, host: normalizeOllamaHost(raw, "") };
+  }
+
+  // When 2+ discrete GPUs are present (e.g. dedicated NVIDIA GPU + AMD eGPU) and primary
+  // is on the default local port 11434, auto-discover a running secondary Ollama on 11435.
+  if (
+    discreteGpuCount >= 2 &&
+    /^https?:\/\/(127\.0\.0\.1|localhost|0\.0\.0\.0):11434$/i.test(primaryHost)
+  ) {
+    const candidate = "http://127.0.0.1:11435";
+    try {
+      await fetchJson(
+        `${candidate}/api/tags`,
+        { method: "GET" },
+        probeTimeoutMs,
+        fetchImpl,
+      );
+      return { autoDiscovered: true, host: candidate };
+    } catch {
+      return { autoDiscovered: false, host: "" };
+    }
+  }
+
+  return { autoDiscovered: false, host: "" };
 }
 
 function findNvidiaSmi(): string | null {
@@ -371,6 +539,7 @@ export function getNvidiaGpuVramInfo(logPrefix = "ai"): GpuVramInfo[] {
         gpus.push({
           FreeGb: Math.round((freeMb / 1024) * 100) / 100,
           Index: idx,
+          IsDiscrete: true,
           Name: parts[1].trim(),
           TotalGb: Math.round((totalMb / 1024) * 100) / 100,
           Vendor: "NVIDIA",
@@ -387,35 +556,341 @@ export function getNvidiaGpuVramInfo(logPrefix = "ai"): GpuVramInfo[] {
   }
 }
 
-export function getIntegratedGpuVramInfo(): GpuVramInfo[] {
-  if (process.platform !== "win32") return [];
+const WINDOWS_GPU_QUERY_PS = [
+  "$code = @'",
+  "using System;",
+  "using System.Runtime.InteropServices;",
+  "using System.Collections.Generic;",
+  "public class VmDxgiGpuQuery {",
+  "  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]",
+  "  public struct DXGI_ADAPTER_DESC1 {",
+  "    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;",
+  "    public uint VendorId; public uint DeviceId; public uint SubSysId; public uint Revision;",
+  "    public UIntPtr DedicatedVideoMemory; public UIntPtr DedicatedSystemMemory; public UIntPtr SharedSystemMemory;",
+  "    public ulong AdapterLuid; public uint Flags;",
+  "  }",
+  "  [StructLayout(LayoutKind.Sequential)]",
+  "  public struct DXGI_QUERY_VIDEO_MEMORY_INFO {",
+  "    public ulong Budget; public ulong CurrentUsage; public ulong AvailableForReservation; public ulong CurrentReservation;",
+  "  }",
+  '  [ComImport, Guid("770aae78-f26f-4dba-a829-253c83d1b387"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  "  interface IDXGIFactory1 {",
+  "    int a(); int b(); int c(); int d(); int e(); int f(); int g(); int h(); int i();",
+  "    [PreserveSig] int EnumAdapters1(uint Adapter, out IntPtr ppAdapter);",
+  "  }",
+  '  [ComImport, Guid("29038f61-3839-4626-91fd-086879011a05"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  "  interface IDXGIAdapter1 {",
+  "    int a(); int b(); int c(); int d(); int e(); int f(); int g();",
+  "    [PreserveSig] int GetDesc1(out DXGI_ADAPTER_DESC1 pDesc);",
+  "  }",
+  '  [ComImport, Guid("645967A4-1392-4310-A798-8053CE3E93FD"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  "  interface IDXGIAdapter3 {",
+  "    int a(); int b(); int c(); int d(); int e(); int f(); int g(); int h(); int i(); int j(); int k();",
+  "    [PreserveSig] int QueryVideoMemoryInfo(uint NodeIndex, uint MemorySegmentGroup, out DXGI_QUERY_VIDEO_MEMORY_INFO pInfo);",
+  "  }",
+  '  [DllImport("dxgi.dll")] static extern int CreateDXGIFactory1(ref Guid riid, out IntPtr ppFactory);',
+  "  public static string QueryJson() {",
+  '    Guid g = new Guid("770aae78-f26f-4dba-a829-253c83d1b387"); IntPtr fp;',
+  '    if (CreateDXGIFactory1(ref g, out fp) != 0) return "";',
+  "    var f = (IDXGIFactory1)Marshal.GetObjectForIUnknown(fp);",
+  "    var items = new List<string>();",
+  "    try {",
+  "      for (uint i = 0; ; i++) {",
+  "        IntPtr ap; if (f.EnumAdapters1(i, out ap) != 0) break;",
+  "        try {",
+  "          var a1 = (IDXGIAdapter1)Marshal.GetObjectForIUnknown(ap);",
+  "          DXGI_ADAPTER_DESC1 d;",
+  "          if (a1.GetDesc1(out d) == 0 && (d.Flags & 2) == 0) {",
+  "            ulong total = d.DedicatedVideoMemory.ToUInt64(); ulong usage = 0; ulong budget = total;",
+  "            try {",
+  "              var a3 = (IDXGIAdapter3)Marshal.GetObjectForIUnknown(ap);",
+  "              DXGI_QUERY_VIDEO_MEMORY_INFO info;",
+  "              if (a3.QueryVideoMemoryInfo(0, 0, out info) == 0) { usage = info.CurrentUsage; budget = info.Budget; }",
+  "            } catch {}",
+  '            string n = (d.Description ?? "").Replace("\\\\", "\\\\\\\\").Replace("\\"", "\\\\\\"");',
+  '            items.Add(string.Format("{{\\"Name\\":\\"{0}\\",\\"VendorId\\":{1},\\"TotalBytes\\":{2},\\"UsageBytes\\":{3},\\"BudgetBytes\\":{4},\\"SharedBytes\\":{5}}}", n, d.VendorId, total, usage, budget, d.SharedSystemMemory.ToUInt64()));',
+  "          }",
+  "        } finally { Marshal.Release(ap); }",
+  "      }",
+  "    } finally { Marshal.Release(fp); }",
+  '    return "[" + string.Join(",", items) + "]";',
+  "  }",
+  "}",
+  "'@",
+  "$out = ''",
+  "try { Add-Type -TypeDefinition $code -ErrorAction Stop; $out = [VmDxgiGpuQuery]::QueryJson() } catch { $out = '' }",
+  "if ([string]::IsNullOrWhiteSpace($out) -or $out -eq '[]') {",
+  "  $reg = Get-ItemProperty 'HKLM:\\SYSTEM\\ControlSet001\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' -ErrorAction SilentlyContinue | Where-Object { $_.DriverDesc } | ForEach-Object {",
+  "    $qw = $_.'HardwareInformation.qwMemorySize'; $m = $_.'HardwareInformation.MemorySize';",
+  "    $bytes = if ($qw -and $qw -gt 0) { [uint64]$qw } elseif ($m -is [byte[]] -and $m.Length -ge 4) { [uint64][BitConverter]::ToUInt32($m, 0) } elseif ($m -and $m -gt 0) { [uint64]$m } else { 0 };",
+  "    [PSCustomObject]@{ Name = $_.DriverDesc; TotalBytes = $bytes; MatchingDeviceId = $_.MatchingDeviceId }",
+  "  }",
+  "  if ($reg) { $out = $reg | ConvertTo-Json -Compress }",
+  "}",
+  "if ($out) { Write-Output $out }",
+].join("\n");
+
+const INTEGRATED_GPU_NAME_PATTERNS: readonly RegExp[] = [
+  /\bAMD Radeon(?:\(TM\))? Graphics\b/i,
+  /\bRadeon(?:\(TM\))?\s+Vega\s+\d+\s+Graphics\b/i,
+  /\bIntel(?:\(R\))?\s+(?:UHD|HD|Iris)\b/i,
+  /\biGPU\b/i,
+  /\bIntegrated\b/i,
+];
+
+function inferGpuVendor(
+  name: string,
+  vendorId?: number,
+  matchingDeviceId?: string,
+): "NVIDIA" | "AMD" | "Intel" | "Integrated" {
+  if (vendorId === 0x10de) return "NVIDIA";
+  if (vendorId === 0x1002) return "AMD";
+  if (vendorId === 0x8086) return "Intel";
+  if (matchingDeviceId) {
+    if (/ven_10de/i.test(matchingDeviceId)) return "NVIDIA";
+    if (/ven_1002/i.test(matchingDeviceId)) return "AMD";
+    if (/ven_8086/i.test(matchingDeviceId)) return "Intel";
+  }
+  if (/\b(?:nvidia|geforce|rtx|gtx|quadro)\b/i.test(name)) return "NVIDIA";
+  if (/\b(?:amd|radeon)\b/i.test(name)) return "AMD";
+  if (/\bintel\b/i.test(name)) return "Intel";
+  return "Integrated";
+}
+
+export function parseWindowsGpuAdapters(rawOutput: string): {
+  nvidiaFallback: GpuVramInfo[];
+  discreteNonNvidia: GpuVramInfo[];
+  integrated: GpuVramInfo[];
+} {
+  const trimmed = String(rawOutput || "").trim();
+  if (!trimmed) {
+    return { discreteNonNvidia: [], integrated: [], nvidiaFallback: [] };
+  }
+
+  let parsed: unknown;
   try {
-    const psCmd =
-      "Get-CimInstance -ClassName Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -and $_.Name -notmatch 'NVIDIA' -and $_.AdapterRAM -gt 0 } | Select-Object Name, AdapterRAM | ConvertTo-Json -Compress";
-    const out = execFileSync("powershell", ["-NoProfile", "-Command", psCmd], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 5000,
-    }).trim();
-    if (!out) return [];
-    const raw = JSON.parse(out);
-    const list: Array<{ Name: string; AdapterRAM: number }> = Array.isArray(raw)
-      ? raw
-      : [raw];
-    return list.map((adapter, idx) => {
-      const totalGb =
-        Math.round((Number(adapter.AdapterRAM) / 1024 ** 3) * 100) / 100;
-      return {
-        FreeGb: totalGb,
-        Index: idx,
-        Name: String(adapter.Name).trim(),
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return { discreteNonNvidia: [], integrated: [], nvidiaFallback: [] };
+  }
+
+  const list = Array.isArray(parsed) ? parsed : [parsed];
+  const nvidiaFallback: GpuVramInfo[] = [];
+  const discreteNonNvidia: GpuVramInfo[] = [];
+  const integrated: GpuVramInfo[] = [];
+
+  for (const rawItem of list) {
+    if (!rawItem || typeof rawItem !== "object") continue;
+    const item = rawItem as Record<string, unknown>;
+    const name = String(item.Name ?? item.DriverDesc ?? "").trim();
+    if (!name || /microsoft basic render/i.test(name)) continue;
+
+    const totalBytes = Number(
+      item.TotalBytes ?? item.QwMemorySize ?? item.AdapterRAM ?? 0,
+    );
+    if (!Number.isFinite(totalBytes) || totalBytes <= 0) continue;
+
+    const budgetBytes = Number(item.BudgetBytes ?? 0);
+    const usageBytes = Number(item.UsageBytes ?? 0);
+    const sharedBytes = Number(item.SharedBytes ?? 0);
+    const vendorId = item.VendorId != null ? Number(item.VendorId) : undefined;
+    const matchingDeviceId = item.MatchingDeviceId
+      ? String(item.MatchingDeviceId)
+      : undefined;
+
+    const rawVendor = inferGpuVendor(name, vendorId, matchingDeviceId);
+    const isLegacyWmi =
+      item.AdapterRAM != null &&
+      item.TotalBytes == null &&
+      item.QwMemorySize == null;
+
+    // Classify integrated vs discrete:
+    // - Known iGPU names (e.g. "AMD Radeon(TM) Graphics", "Intel UHD")
+    // - DXGI UMA signal: WDDM local segment budget exceeds dedicated VRAM (shared system RAM)
+    // - Small non-NVIDIA VRAM (< 3.5 GiB) with large shared memory or legacy WMI AdapterRAM
+    const matchesIntegratedName = INTEGRATED_GPU_NAME_PATTERNS.some((re) =>
+      re.test(name),
+    );
+    const hasUmaBudgetSignal =
+      budgetBytes > 0 && budgetBytes > totalBytes * 1.25;
+    const hasSmallNonNvidiaVram =
+      rawVendor !== "NVIDIA" &&
+      totalBytes < 3.5 * 1024 ** 3 &&
+      (sharedBytes > totalBytes * 4 || sharedBytes === 0);
+
+    const isIntegrated =
+      rawVendor !== "NVIDIA" &&
+      (matchesIntegratedName ||
+        hasUmaBudgetSignal ||
+        hasSmallNonNvidiaVram ||
+        (isLegacyWmi && rawVendor === "Integrated"));
+
+    const totalGb = Math.round((totalBytes / 1024 ** 3) * 100) / 100;
+    let freeGb = totalGb;
+    if (!isIntegrated && budgetBytes > 0) {
+      const availBytes = Math.min(
+        totalBytes,
+        Math.max(0, budgetBytes - Math.max(0, usageBytes)),
+      );
+      freeGb = Math.round((availBytes / 1024 ** 3) * 100) / 100;
+    } else if (isIntegrated && budgetBytes > 0 && budgetBytes < totalBytes) {
+      freeGb = Math.round((budgetBytes / 1024 ** 3) * 100) / 100;
+    }
+
+    if (isIntegrated) {
+      integrated.push({
+        FreeGb: freeGb,
+        Index: integrated.length,
+        IsDiscrete: false,
+        Name: name,
         TotalGb: totalGb,
         Vendor: "Integrated",
-      };
-    });
-  } catch {
-    return [];
+      });
+    } else if (rawVendor === "NVIDIA") {
+      nvidiaFallback.push({
+        FreeGb: freeGb,
+        Index: nvidiaFallback.length,
+        IsDiscrete: true,
+        Name: name,
+        TotalGb: totalGb,
+        Vendor: "NVIDIA",
+      });
+    } else {
+      discreteNonNvidia.push({
+        FreeGb: freeGb,
+        Index: discreteNonNvidia.length,
+        IsDiscrete: true,
+        Name: name,
+        TotalGb: totalGb,
+        Vendor: rawVendor,
+      });
+    }
   }
+
+  return { discreteNonNvidia, integrated, nvidiaFallback };
+}
+
+function queryWindowsGpuInventory(): {
+  nvidiaFallback: GpuVramInfo[];
+  discreteNonNvidia: GpuVramInfo[];
+  integrated: GpuVramInfo[];
+} {
+  if (process.platform !== "win32") {
+    return { discreteNonNvidia: [], integrated: [], nvidiaFallback: [] };
+  }
+  try {
+    const out = execFileSync(
+      "powershell",
+      ["-NoProfile", "-Command", WINDOWS_GPU_QUERY_PS],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 8000,
+      },
+    ).trim();
+    return parseWindowsGpuAdapters(out);
+  } catch {
+    return { discreteNonNvidia: [], integrated: [], nvidiaFallback: [] };
+  }
+}
+
+export function getIntegratedGpuVramInfo(): GpuVramInfo[] {
+  return queryWindowsGpuInventory().integrated;
+}
+
+export function getDiscreteNonNvidiaGpuVramInfo(): GpuVramInfo[] {
+  return queryWindowsGpuInventory().discreteNonNvidia;
+}
+
+export function detectAllGpus(logPrefix = "ai"): DetectedGpuInventory {
+  const nvidiaGpus = getNvidiaGpuVramInfo(logPrefix);
+  const winInventory = queryWindowsGpuInventory();
+  const baseNvidia =
+    nvidiaGpus.length > 0 ? nvidiaGpus : winInventory.nvidiaFallback;
+  const discreteGpus: GpuVramInfo[] = [
+    ...baseNvidia,
+    ...winInventory.discreteNonNvidia,
+  ].map((gpu, idx) => ({
+    ...gpu,
+    Index: idx,
+    IsDiscrete: true,
+  }));
+  const integratedGpus: GpuVramInfo[] = winInventory.integrated.map(
+    (gpu, idx) => ({
+      ...gpu,
+      Index: idx,
+      IsDiscrete: false,
+    }),
+  );
+  return { discreteGpus, integratedGpus };
+}
+
+export function matchGpuBySelector(
+  gpus: GpuVramInfo[],
+  selector?: string,
+): GpuVramInfo | null {
+  const raw = String(selector || "").trim();
+  if (!raw || gpus.length === 0) return null;
+  const lower = raw.toLowerCase();
+
+  if (/^\d+$/.test(lower)) {
+    const idx = Number.parseInt(lower, 10);
+    return gpus.find((g) => g.Index === idx) ?? gpus[idx] ?? null;
+  }
+  if (lower === "egpu") {
+    return gpus.find((g) => g.IsDiscrete && g.Vendor !== "NVIDIA") ?? null;
+  }
+  if (lower === "igpu" || lower === "integrated") {
+    return (
+      gpus.find((g) => g.Vendor === "Integrated" || g.IsDiscrete === false) ??
+      null
+    );
+  }
+  if (lower === "nvidia" || lower === "amd" || lower === "intel") {
+    return gpus.find((g) => g.Vendor.toLowerCase() === lower) ?? null;
+  }
+  return gpus.find((g) => g.Name.toLowerCase().includes(lower)) ?? null;
+}
+
+export function assignPrimaryAndSecondaryGpus(options: {
+  discreteGpus: GpuVramInfo[];
+  integratedGpus: GpuVramInfo[];
+  env?: NodeJS.ProcessEnv;
+}): {
+  primaryGpu: GpuVramInfo | null;
+  secondaryGpu: GpuVramInfo | null;
+  integratedGpu: GpuVramInfo | null;
+} {
+  const { discreteGpus, integratedGpus, env = process.env } = options;
+  const allGpus = [...discreteGpus, ...integratedGpus];
+  const primarySelector =
+    env.AI_PRIMARY_GPU?.trim() || env.AI_PREFERRED_GPU?.trim() || "";
+  const secondarySelector = env.AI_SECONDARY_GPU?.trim() || "";
+
+  const primaryGpu =
+    matchGpuBySelector(allGpus, primarySelector) ?? discreteGpus[0] ?? null;
+  const secondaryGpu =
+    matchGpuBySelector(allGpus, secondarySelector) ??
+    discreteGpus.find((g) => g !== primaryGpu) ??
+    integratedGpus[0] ??
+    null;
+  const integratedGpu = integratedGpus[0] ?? null;
+
+  return { integratedGpu, primaryGpu, secondaryGpu };
+}
+
+export function isSecondaryPeerMode(
+  secondaryGpu: GpuVramInfo | null,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const mode = (env.AI_SECONDARY_MODE || "auto").trim().toLowerCase();
+  if (mode === "peer") return true;
+  if (mode === "simple-only" || mode === "igpu") return false;
+  return Boolean(
+    secondaryGpu &&
+      secondaryGpu.IsDiscrete === true &&
+      secondaryGpu.TotalGb >= 8,
+  );
 }
 
 export function selectRoutingTier(options: {
@@ -591,6 +1066,132 @@ export function isSimpleFileForSecondary(
   return chars <= Math.floor(maxSimpleChars * 0.5);
 }
 
+async function fetchOllamaChat(
+  url: string,
+  payload: Record<string, unknown>,
+  timeoutMs: number,
+  options: {
+    signal?: AbortSignal;
+    fetchImpl?: typeof fetch;
+    onProgress?: (progress: {
+      tokens: number;
+      elapsedSec: number;
+      tokPerSec: number;
+      filesEmitted: number;
+    }) => void;
+  } = {},
+): Promise<Record<string, unknown>> {
+  const { signal: externalSignal, fetchImpl = fetch, onProgress } = options;
+  if (!onProgress) {
+    return fetchJson(
+      url,
+      {
+        body: JSON.stringify(payload),
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        method: "POST",
+        signal: externalSignal,
+      },
+      timeoutMs,
+      fetchImpl,
+    );
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+
+  try {
+    const resp = await fetchImpl(url, {
+      body: JSON.stringify({ ...payload, stream: true }),
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      method: "POST",
+      signal: controller.signal,
+    });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
+    }
+    if (!resp.body) {
+      return (await resp.json()) as Record<string, unknown>;
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let fullContent = "";
+    let tokenChunks = 0;
+    let firstTokenMs = 0;
+    let lastChunk: Record<string, unknown> = {};
+    let lastEmitMs = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        let obj: Record<string, unknown>;
+        try {
+          obj = JSON.parse(trimmed) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+        lastChunk = obj;
+        const msgObj = obj.message as { content?: string } | undefined;
+        if (msgObj?.content) {
+          fullContent += msgObj.content;
+          tokenChunks += 1;
+          const now = Date.now();
+          if (!firstTokenMs) firstTokenMs = now;
+          if (now - lastEmitMs >= 250) {
+            lastEmitMs = now;
+            const genSec = Math.max(0.05, (now - firstTokenMs) / 1000);
+            const filesEmitted = (fullContent.match(/"path"\s*:/g) || [])
+              .length;
+            onProgress({
+              elapsedSec: genSec,
+              filesEmitted,
+              tokens: tokenChunks,
+              tokPerSec: tokenChunks / genSec,
+            });
+          }
+        }
+      }
+    }
+
+    const tail = buffer.trim();
+    if (tail) {
+      try {
+        const obj = JSON.parse(tail) as Record<string, unknown>;
+        lastChunk = obj;
+        const msgObj = obj.message as { content?: string } | undefined;
+        if (msgObj?.content) {
+          fullContent += msgObj.content;
+        }
+      } catch {
+        // ignore trailing partial line
+      }
+    }
+
+    return {
+      ...lastChunk,
+      message: { content: fullContent, role: "assistant" },
+    };
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
+  }
+}
+
 async function fetchJson(
   url: string,
   options: RequestInit = {},
@@ -729,6 +1330,36 @@ async function resolveOllamaModel(options: {
   };
 }
 
+function formatGpuTargetLabel(
+  gpu: GpuVramInfo | null,
+  useCpuOffload: boolean,
+  hostLabel?: string,
+): string {
+  const base = useCpuOffload
+    ? "CPU/iGPU fallback (num_gpu=0)"
+    : gpu
+      ? `GPU ${gpu.Index} (${gpu.Name})`
+      : "Default GPU";
+  return hostLabel ? `${base} @ ${hostLabel}` : base;
+}
+
+function logDetectedGpus(
+  logPrefix: string,
+  discreteGpus: GpuVramInfo[],
+  integratedGpus: GpuVramInfo[],
+): void {
+  for (const gpu of discreteGpus) {
+    process.stderr.write(
+      `[${logPrefix}] GPU ${gpu.Index} (${gpu.Name}, ${gpu.Vendor}): ${gpu.FreeGb.toFixed(2)} GB available / ${gpu.TotalGb.toFixed(2)} GB total\n`,
+    );
+  }
+  for (const igpu of integratedGpus) {
+    process.stderr.write(
+      `[${logPrefix}] iGPU ${igpu.Index} (${igpu.Name}): ${igpu.FreeGb.toFixed(2)} GB available / ${igpu.TotalGb.toFixed(2)} GB total\n`,
+    );
+  }
+}
+
 export async function invokeTieredChat(options: {
   systemPrompt: string;
   userPrompt: string;
@@ -743,7 +1374,11 @@ export async function invokeTieredChat(options: {
   keepAlive?: string | number;
   numCtxOverride?: number;
   verboseLog?: boolean;
+  env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
+  primaryGpuOverride?: GpuVramInfo | null;
+  secondaryGpuOverride?: GpuVramInfo | null;
+  preferSecondaryHost?: boolean;
 }): Promise<TieredChatResult> {
   const {
     systemPrompt,
@@ -759,66 +1394,194 @@ export async function invokeTieredChat(options: {
     keepAlive = 0,
     numCtxOverride = 0,
     verboseLog = false,
+    env = process.env,
     fetchImpl = fetch,
+    primaryGpuOverride = undefined,
+    secondaryGpuOverride = undefined,
+    preferSecondaryHost = false,
   } = options;
 
-  const ollamaHost = getOllamaHost();
-  const routingTiers = getRoutingTiers({ logPrefix, profile, tiersFile });
+  const primaryHost = getOllamaHost(env);
+  const routingTiers = getRoutingTiers({ env, logPrefix, profile, tiersFile });
 
-  const nvidiaGpus = getNvidiaGpuVramInfo(logPrefix);
-  const igpus = getIntegratedGpuVramInfo();
-  let primaryGpu: GpuVramInfo | null =
-    nvidiaGpus.length > 0 ? nvidiaGpus[0] : null;
-  const integratedGpu: GpuVramInfo | null = igpus.length > 0 ? igpus[0] : null;
+  let discreteGpus: GpuVramInfo[];
+  let integratedGpus: GpuVramInfo[];
+  if (primaryGpuOverride !== undefined || secondaryGpuOverride !== undefined) {
+    discreteGpus = [primaryGpuOverride, secondaryGpuOverride].filter(
+      (g): g is GpuVramInfo => Boolean(g),
+    );
+    integratedGpus = [];
+  } else {
+    const detected = detectAllGpus(logPrefix);
+    discreteGpus = detected.discreteGpus;
+    integratedGpus = detected.integratedGpus;
+  }
 
-  primaryGpu = await getEffectiveFreeVramGb(
-    primaryGpu,
-    ollamaHost,
+  const assigned =
+    primaryGpuOverride !== undefined || secondaryGpuOverride !== undefined
+      ? {
+          integratedGpu: null,
+          primaryGpu: primaryGpuOverride ?? null,
+          secondaryGpu: secondaryGpuOverride ?? null,
+        }
+      : assignPrimaryAndSecondaryGpus({ discreteGpus, env, integratedGpus });
+
+  const integratedGpu = assigned.integratedGpu;
+  const primaryGpu = await getEffectiveFreeVramGb(
+    assigned.primaryGpu,
+    primaryHost,
     logPrefix,
     fetchImpl,
   );
 
-  for (const gpu of nvidiaGpus) {
-    process.stderr.write(
-      `[${logPrefix}] GPU ${gpu.Index} (${gpu.Name}): ${gpu.FreeGb.toFixed(2)} GB available / ${gpu.TotalGb.toFixed(2)} GB total\n`,
-    );
-  }
-  for (const igpu of igpus) {
-    process.stderr.write(
-      `[${logPrefix}] iGPU ${igpu.Index} (${igpu.Name}): ${igpu.FreeGb.toFixed(2)} GB available / ${igpu.TotalGb.toFixed(2)} GB total\n`,
+  const secondaryHostInfo = await resolveSecondaryOllamaHost({
+    discreteGpuCount: discreteGpus.length,
+    env,
+    fetchImpl,
+    primaryHost,
+  });
+  const secondaryHost = secondaryHostInfo.host;
+  let secondaryGpu: GpuVramInfo | null = assigned.secondaryGpu;
+  if (secondaryHost && secondaryGpu) {
+    secondaryGpu = await getEffectiveFreeVramGb(
+      secondaryGpu,
+      secondaryHost,
+      `${logPrefix}:secondary`,
+      fetchImpl,
     );
   }
 
-  const selectedTier = selectRoutingTier({
+  logDetectedGpus(logPrefix, discreteGpus, integratedGpus);
+  if (secondaryHostInfo.autoDiscovered) {
+    process.stderr.write(
+      `[${logPrefix}] Auto-discovered secondary Ollama instance at ${secondaryHost}\n`,
+    );
+  } else if (
+    discreteGpus.length >= 2 &&
+    !secondaryHost &&
+    !DISABLED_HOST_VALUES.has(
+      (env.AI_SECONDARY_OLLAMA_HOST || "").trim().toLowerCase(),
+    )
+  ) {
+    process.stderr.write(
+      `[${logPrefix}] Tip: ${discreteGpus.length} discrete GPUs detected (${secondaryGpu?.Name ?? "secondary GPU"} idle); run '.\\mod.ps1 egpu' to start secondary Ollama on :11435 for dual-GPU mode.\n`,
+    );
+  }
+
+  const primaryTier = selectRoutingTier({
     integratedGpu,
     primaryGpu,
     tiers: routingTiers,
   });
-  const useCpuOffload = !selectedTier.UseGpu;
-  let model = modelOverride.trim() || selectedTier.Model;
-  const numCtx = numCtxOverride > 0 ? numCtxOverride : selectedTier.NumCtx;
-  const selectedTarget = useCpuOffload
-    ? "CPU/iGPU fallback (num_gpu=0)"
-    : primaryGpu
-      ? `GPU ${primaryGpu.Index} (${primaryGpu.Name})`
-      : "Default GPU";
 
-  try {
-    const resolved = await resolveOllamaModel({
-      desiredModel: model,
-      fetchImpl,
-      logPrefix,
-      ollamaHost,
-      profile,
-      tierName: selectedTier.Name,
-      useCpuOffload,
+  interface ChatCandidate {
+    host: string;
+    gpu: GpuVramInfo | null;
+    tier: RoutingTier;
+    isSecondary: boolean;
+  }
+
+  const primaryCandidate: ChatCandidate = {
+    gpu: primaryGpu,
+    host: primaryHost,
+    isSecondary: false,
+    tier: primaryTier,
+  };
+
+  const candidates: ChatCandidate[] = [primaryCandidate];
+  if (secondaryHost) {
+    const secondaryTier = selectRoutingTier({
+      integratedGpu,
+      primaryGpu: secondaryGpu,
+      tiers: routingTiers,
     });
-    model = resolved.model;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const secondaryCandidate: ChatCandidate = {
+      gpu: secondaryGpu,
+      host: secondaryHost,
+      isSecondary: true,
+      tier: secondaryTier,
+    };
+
+    const preferSecondaryByEnv =
+      env.AI_PREFER_SECONDARY === "1" ||
+      env.AI_PREFER_SECONDARY?.toLowerCase() === "true";
+    const primaryTierIdx = routingTiers.indexOf(primaryTier);
+    const secondaryTierIdx = routingTiers.indexOf(secondaryTier);
+    const secondaryHasBetterTier =
+      secondaryGpu != null &&
+      secondaryTier.UseGpu &&
+      (!primaryTier.UseGpu ||
+        (secondaryTierIdx >= 0 &&
+          primaryTierIdx >= 0 &&
+          secondaryTierIdx < primaryTierIdx));
+
+    if (preferSecondaryHost || preferSecondaryByEnv || secondaryHasBetterTier) {
+      candidates.unshift(secondaryCandidate);
+      if (
+        secondaryHasBetterTier &&
+        !preferSecondaryHost &&
+        !preferSecondaryByEnv
+      ) {
+        process.stderr.write(
+          `[${logPrefix}] Preferring secondary ${formatGpuTargetLabel(secondaryGpu, false)} at ${secondaryHost} (${secondaryGpu?.FreeGb.toFixed(2)} GB free -> ${secondaryTier.Name} tier vs primary ${primaryTier.Name})\n`,
+        );
+      }
+    } else {
+      candidates.push(secondaryCandidate);
+    }
+  }
+
+  let activeCandidate = candidates[0];
+  let model = modelOverride.trim() || activeCandidate.tier.Model;
+  let lastResolveError = "";
+  let resolvedOk = false;
+
+  for (const candidate of candidates) {
+    const candidateUseCpu = !candidate.tier.UseGpu;
+    const candidateDesiredModel =
+      (candidate.isSecondary && !modelOverride.trim()
+        ? env.AI_SECONDARY_MODEL?.trim()
+        : "") ||
+      modelOverride.trim() ||
+      candidate.tier.Model;
+    try {
+      const resolved = await resolveOllamaModel({
+        desiredModel: candidateDesiredModel,
+        fetchImpl,
+        logPrefix: candidate.isSecondary ? `${logPrefix}:secondary` : logPrefix,
+        ollamaHost: candidate.host,
+        profile,
+        tierName: candidate.tier.Name,
+        useCpuOffload: candidateUseCpu,
+      });
+      activeCandidate = candidate;
+      model = resolved.model;
+      resolvedOk = true;
+      break;
+    } catch (err) {
+      lastResolveError = err instanceof Error ? err.message : String(err);
+      if (candidates.length > 1) {
+        process.stderr.write(
+          `[${logPrefix}] Note: Ollama at ${candidate.host} not reachable (${lastResolveError}); trying next host.\n`,
+        );
+      }
+    }
+  }
+
+  const ollamaHost = activeCandidate.host;
+  const selectedTier = activeCandidate.tier;
+  const useCpuOffload = !selectedTier.UseGpu;
+  const numCtx = numCtxOverride > 0 ? numCtxOverride : selectedTier.NumCtx;
+  const selectedTarget = formatGpuTargetLabel(
+    activeCandidate.gpu,
+    useCpuOffload,
+    activeCandidate.isSecondary ? ollamaHost : undefined,
+  );
+
+  if (!resolvedOk) {
     return {
       Content: "",
-      Error: `Ollama not reachable at ${ollamaHost} (${msg})`,
+      Error: `Ollama not reachable at ${ollamaHost} (${lastResolveError})`,
       Model: model,
       RawContent: "",
       Success: false,
@@ -829,6 +1592,21 @@ export async function invokeTieredChat(options: {
 
   process.stderr.write(
     `[${logPrefix}] Selected tier: ${selectedTier.Name} | Target: ${selectedTarget} | Model: ${model}\n`,
+  );
+  appendAiRunLog(
+    {
+      details: {
+        host: ollamaHost,
+        model,
+        num_ctx: numCtx,
+        target: selectedTarget,
+        task: taskDescription,
+        tier: selectedTier.Name,
+      },
+      event: "chat:start",
+      logPrefix,
+    },
+    { env },
   );
 
   const ollamaOptions = {
@@ -859,69 +1637,177 @@ export async function invokeTieredChat(options: {
     );
   }
   const timeStr = () => new Date().toTimeString().slice(0, 8);
-  writeAiStderr(
-    `[${logPrefix}] ${taskDescription} with ${model}... (start ${timeStr()})`,
-    "Cyan",
-  );
+  const useListr = shouldUseListrUi(env);
 
-  const heartbeatIntervalMs = 10_000;
-  const heartbeat = setInterval(() => {
-    const elapsedSec = Math.round((Date.now() - startMs) / 1000);
-    writeAiStderr(
-      `[${logPrefix}] Still running '${taskDescription}' with ${model}... (${elapsedSec}s elapsed / ${timeoutSec}s timeout)`,
-      "DarkGray",
-    );
-  }, heartbeatIntervalMs);
-  if (typeof heartbeat.unref === "function") {
-    heartbeat.unref();
-  }
-
-  let response: Record<string, unknown>;
-  try {
-    response = await fetchJson(
-      `${ollamaHost}/api/chat`,
+  let response: Record<string, unknown> = {};
+  if (useListr) {
+    let chatError: unknown = null;
+    const listr = new Listr(
+      [
+        {
+          task: async (_ctx, task) => {
+            let liveStatus = "prefilling prompt...";
+            const tick = setInterval(() => {
+              const sec = Math.round((Date.now() - startMs) / 1000);
+              task.title = `[${selectedTarget} | ${model}] ${taskDescription} — ${liveStatus} (${sec}s)`;
+            }, 500);
+            if (typeof tick.unref === "function") tick.unref();
+            try {
+              response = await fetchOllamaChat(
+                `${ollamaHost}/api/chat`,
+                payload,
+                timeoutSec * 1000,
+                {
+                  fetchImpl,
+                  onProgress: ({ tokens, tokPerSec }) => {
+                    liveStatus = `generating ${tokens} tok (${tokPerSec.toFixed(1)} tok/s)`;
+                  },
+                },
+              );
+              const elapsedSec = (Date.now() - startMs) / 1000;
+              const eTok = Number(response?.eval_count || 0);
+              const eDurSec = Number(response?.eval_duration || 0) / 1e9;
+              const tpsTag =
+                eDurSec > 0 ? ` (${(eTok / eDurSec).toFixed(1)} tok/s)` : "";
+              task.title = `[${selectedTarget} | ${model}] Completed '${taskDescription}' in ${elapsedSec.toFixed(2)}s${tpsTag}`;
+            } catch (err) {
+              chatError = err;
+              throw err;
+            } finally {
+              clearInterval(tick);
+            }
+          },
+          title: `[${selectedTarget} | ${model}] ${taskDescription} — prefilling prompt...`,
+        },
+      ],
       {
-        body: JSON.stringify(payload),
-        headers: { "Content-Type": "application/json; charset=utf-8" },
-        method: "POST",
+        exitOnError: false,
+        renderer: "default",
+        rendererOptions: {
+          processOutput: new ProcessOutput(process.stderr, process.stderr),
+        },
       },
-      timeoutSec * 1000,
-      fetchImpl,
     );
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    await listr.run();
+    if (chatError) {
+      const msg =
+        chatError instanceof Error ? chatError.message : String(chatError);
+      return {
+        Content: "",
+        Error: `Failed to generate response (${msg})`,
+        Model: model,
+        RawContent: "",
+        Success: false,
+        Target: selectedTarget,
+        Tier: selectedTier.Name,
+      };
+    }
+  } else {
+    writeAiStderr(
+      `[${logPrefix}] ${taskDescription} with ${model}... (start ${timeStr()})`,
+      "Cyan",
+    );
+
+    const heartbeatIntervalMs = 10_000;
+    const heartbeat = setInterval(() => {
+      const elapsedSec = Math.round((Date.now() - startMs) / 1000);
+      writeAiStderr(
+        `[${logPrefix}] Still running '${taskDescription}' with ${model}... (${elapsedSec}s elapsed / ${timeoutSec}s timeout)`,
+        "DarkGray",
+      );
+    }, heartbeatIntervalMs);
+    if (typeof heartbeat.unref === "function") {
+      heartbeat.unref();
+    }
+
+    try {
+      response = await fetchJson(
+        `${ollamaHost}/api/chat`,
+        {
+          body: JSON.stringify(payload),
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+          method: "POST",
+        },
+        timeoutSec * 1000,
+        fetchImpl,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const elapsedSec = (Date.now() - startMs) / 1000;
+      process.stderr.write(
+        `[${logPrefix}] Failed '${taskDescription}' after ${elapsedSec.toFixed(2)}s\n`,
+      );
+      return {
+        Content: "",
+        Error: `Failed to generate response (${msg})`,
+        Model: model,
+        RawContent: "",
+        Success: false,
+        Target: selectedTarget,
+        Tier: selectedTier.Name,
+      };
+    } finally {
+      clearInterval(heartbeat);
+    }
+
     const elapsedSec = (Date.now() - startMs) / 1000;
-    process.stderr.write(
-      `[${logPrefix}] Failed '${taskDescription}' after ${elapsedSec.toFixed(2)}s\n`,
+    if (verboseLog && response) {
+      const pTok = Number(response.prompt_eval_count || 0);
+      const eTok = Number(response.eval_count || 0);
+      const eDurSec = Number(response.eval_duration || 0) / 1e9;
+      const lDurSec = Number(response.load_duration || 0) / 1e9;
+      const tps = eDurSec > 0 ? (eTok / eDurSec).toFixed(1) : "n/a";
+      writeAiStderr(
+        `[${logPrefix}][verbose] Metrics: prompt_tokens=${pTok} eval_tokens=${eTok} speed=${tps} tok/s load=${lDurSec.toFixed(2)}s`,
+        "Magenta",
+      );
+    }
+    writeAiStderr(
+      `[${logPrefix}] Completed '${taskDescription}' in ${elapsedSec.toFixed(2)}s (end ${timeStr()})`,
+      "Green",
     );
-    return {
-      Content: "",
-      Error: `Failed to generate response (${msg})`,
-      Model: model,
-      RawContent: "",
-      Success: false,
-      Target: selectedTarget,
-      Tier: selectedTier.Name,
-    };
-  } finally {
-    clearInterval(heartbeat);
   }
 
   const elapsedSec = (Date.now() - startMs) / 1000;
-  if (verboseLog && response) {
-    const pTok = Number(response.prompt_eval_count || 0);
-    const eTok = Number(response.eval_count || 0);
-    const eDurSec = Number(response.eval_duration || 0) / 1e9;
-    const lDurSec = Number(response.load_duration || 0) / 1e9;
-    const tps = eDurSec > 0 ? (eTok / eDurSec).toFixed(1) : "n/a";
-    writeAiStderr(
-      `[${logPrefix}][verbose] Metrics: prompt_tokens=${pTok} eval_tokens=${eTok} speed=${tps} tok/s load=${lDurSec.toFixed(2)}s`,
-      "Magenta",
-    );
-  }
-  writeAiStderr(
-    `[${logPrefix}] Completed '${taskDescription}' in ${elapsedSec.toFixed(2)}s (end ${timeStr()})`,
-    "Green",
+  const evalTok = Number(response?.eval_count || 0);
+  const promptTok = Number(response?.prompt_eval_count || 0);
+  const evalDurSec = Number(response?.eval_duration || 0) / 1e9;
+  const tokPerSec = evalDurSec > 0 ? (evalTok / evalDurSec).toFixed(1) : "n/a";
+  recordGpuRunStat(
+    {
+      diffChars: userPrompt.length,
+      diffLines: userPrompt.split("\n").length,
+      elapsedMs: Date.now() - startMs,
+      evalTokens: evalTok,
+      filesCount: 0,
+      gpuName: activeCandidate.gpu?.Name ?? selectedTarget,
+      gpuVendor: activeCandidate.gpu?.Vendor ?? "Unknown",
+      host: ollamaHost,
+      model,
+      outcome: "completed",
+      promptTokens: promptTok,
+      taskKind: "chat",
+      tokPerSec: evalDurSec > 0 ? evalTok / evalDurSec : 0,
+    },
+    { env },
+  );
+  appendAiRunLog(
+    {
+      details: {
+        elapsed_s: elapsedSec.toFixed(2),
+        eval_tok: evalTok || undefined,
+        host: ollamaHost,
+        model,
+        prompt_tok: promptTok || undefined,
+        target: selectedTarget,
+        task: taskDescription,
+        tier: selectedTier.Name,
+        tok_s: tokPerSec,
+      },
+      event: "chat:done",
+      logPrefix,
+    },
+    { env },
   );
 
   const messageObj = response?.message as { content?: string } | undefined;
@@ -1023,13 +1909,13 @@ const ALLOWED_CONNECTION_TYPES = new Set<CrossFileConnectionType>([
 ]);
 
 function normalizeConnectionType(raw: unknown): CrossFileConnectionType {
-  const val = String(raw || "other").trim().toLowerCase() as CrossFileConnectionType;
+  const val = String(raw || "other")
+    .trim()
+    .toLowerCase() as CrossFileConnectionType;
   return ALLOWED_CONNECTION_TYPES.has(val) ? val : "other";
 }
 
-function normalizeRiskLevel(
-  raw: unknown,
-): "None" | "Low" | "Medium" | "High" {
+function normalizeRiskLevel(raw: unknown): "None" | "Low" | "Medium" | "High" {
   const val = String(raw || "None").trim();
   if (val === "High" || val === "Medium" || val === "Low" || val === "None") {
     return val;
@@ -1109,7 +1995,15 @@ const BATCH_FILE_SCHEMA = {
         properties: {
           analysis: { type: "string" },
           change_type: {
-            enum: ["feat", "fix", "refactor", "test", "docs", "config", "chore"],
+            enum: [
+              "feat",
+              "fix",
+              "refactor",
+              "test",
+              "docs",
+              "config",
+              "chore",
+            ],
             type: "string",
           },
           path: { type: "string" },
@@ -1216,6 +2110,12 @@ async function summarizeSingleFile(options: {
   timeoutSec: number;
   signal: AbortSignal;
   fetchImpl?: typeof fetch;
+  onProgress?: (progress: {
+    tokens: number;
+    elapsedSec: number;
+    tokPerSec: number;
+    filesEmitted: number;
+  }) => void;
 }): Promise<SingleFileSummaryResult> {
   const {
     filePath,
@@ -1227,6 +2127,7 @@ async function summarizeSingleFile(options: {
     timeoutSec,
     signal,
     fetchImpl = fetch,
+    onProgress,
   } = options;
   const payload = {
     format: FILE_SCHEMA,
@@ -1239,6 +2140,7 @@ async function summarizeSingleFile(options: {
     options: {
       num_ctx: numCtx,
       num_gpu: useCpuOffload ? 0 : 999,
+      num_predict: 640,
       temperature: 0.2,
     },
     stream: false,
@@ -1246,16 +2148,11 @@ async function summarizeSingleFile(options: {
 
   const startMs = Date.now();
   try {
-    const resp = await fetchJson(
+    const resp = await fetchOllamaChat(
       `${ollamaHost}/api/chat`,
-      {
-        body: JSON.stringify(payload),
-        headers: { "Content-Type": "application/json; charset=utf-8" },
-        method: "POST",
-        signal,
-      },
+      payload,
       timeoutSec * 1000,
-      fetchImpl,
+      { fetchImpl, onProgress, signal },
     );
     const elapsedSec = (Date.now() - startMs) / 1000;
 
@@ -1306,7 +2203,10 @@ async function summarizeSingleFile(options: {
 }
 
 function normalizeBatchFilePath(p: string): string {
-  return p.trim().replace(/\\/g, "/").replace(/^[ab]\//, "");
+  return p
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/^[ab]\//, "");
 }
 
 function parseCrossFileConnectionsArray(
@@ -1320,7 +2220,9 @@ function parseCrossFileConnectionsArray(
     const files = Array.isArray(rec.files)
       ? rec.files.map((f) => String(f || "").trim()).filter(Boolean)
       : [];
-    const summary = String(rec.summary || "").replace(/\r?\n/g, " ").trim();
+    const summary = String(rec.summary || "")
+      .replace(/\r?\n/g, " ")
+      .trim();
     const implication = String(rec.implication || "")
       .replace(/\r?\n/g, " ")
       .trim();
@@ -1347,6 +2249,12 @@ async function summarizeFileBatch<
   timeoutSec: number;
   signal: AbortSignal;
   fetchImpl?: typeof fetch;
+  onProgress?: (progress: {
+    tokens: number;
+    elapsedSec: number;
+    tokPerSec: number;
+    filesEmitted: number;
+  }) => void;
 }): Promise<{
   resultsByPath: Map<string, SingleFileSummaryResult>;
   intraConnections: CrossFileConnection[];
@@ -1360,6 +2268,7 @@ async function summarizeFileBatch<
     timeoutSec,
     signal,
     fetchImpl = fetch,
+    onProgress,
   } = options;
 
   const resultsByPath = new Map<string, SingleFileSummaryResult>();
@@ -1375,6 +2284,7 @@ async function summarizeFileBatch<
       model,
       numCtx,
       ollamaHost,
+      onProgress,
       patch: item.Patch,
       signal,
       timeoutSec,
@@ -1386,10 +2296,7 @@ async function summarizeFileBatch<
 
   const fileListBlock = batch.map((item) => `- ${item.Path}`).join("\n");
   const diffsBlock = batch
-    .map(
-      (item, idx) =>
-        `=== FILE ${idx + 1}: ${item.Path} ===\n${item.Patch}`,
-    )
+    .map((item, idx) => `=== FILE ${idx + 1}: ${item.Path} ===\n${item.Patch}`)
     .join("\n\n");
   const userContent = `Files in batch (${batch.length}):\n${fileListBlock}\n\n${diffsBlock}`;
 
@@ -1404,6 +2311,7 @@ async function summarizeFileBatch<
     options: {
       num_ctx: numCtx,
       num_gpu: useCpuOffload ? 0 : 999,
+      num_predict: Math.min(2048, batch.length * 350 + 300),
       temperature: 0.2,
     },
     stream: false,
@@ -1411,16 +2319,11 @@ async function summarizeFileBatch<
 
   const startMs = Date.now();
   try {
-    const resp = await fetchJson(
+    const resp = await fetchOllamaChat(
       `${ollamaHost}/api/chat`,
-      {
-        body: JSON.stringify(payload),
-        headers: { "Content-Type": "application/json; charset=utf-8" },
-        method: "POST",
-        signal,
-      },
+      payload,
       timeoutSec * 1000,
-      fetchImpl,
+      { fetchImpl, onProgress, signal },
     );
     const elapsedSec = (Date.now() - startMs) / 1000;
     const messageObj = resp?.message as { content?: string } | undefined;
@@ -1449,7 +2352,9 @@ async function summarizeFileBatch<
         byNormalizedPath.get(norm) ??
         parsedFiles.find((f) => {
           const fp = normalizeBatchFilePath(String(f?.path || ""));
-          return Boolean(fp) && (norm.endsWith(`/${fp}`) || fp.endsWith(`/${norm}`));
+          return (
+            Boolean(fp) && (norm.endsWith(`/${fp}`) || fp.endsWith(`/${norm}`))
+          );
         });
       if (!match) {
         missingItems.push(item);
@@ -1526,6 +2431,7 @@ export async function invokeBatchedDiffSummary(options: {
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
   primaryGpuOverride?: GpuVramInfo | null;
+  secondaryGpuOverride?: GpuVramInfo | null;
 }): Promise<BatchedDiffSummaryResult | null> {
   const {
     diffText,
@@ -1544,6 +2450,7 @@ export async function invokeBatchedDiffSummary(options: {
     env = process.env,
     fetchImpl = fetch,
     primaryGpuOverride = undefined,
+    secondaryGpuOverride = undefined,
   } = options;
 
   if (!diffText || diffText.length <= maxSinglePassChars) {
@@ -1565,36 +2472,67 @@ export async function invokeBatchedDiffSummary(options: {
     return null;
   }
 
-  const ollamaHost = getOllamaHost(env);
+  let ollamaHost = getOllamaHost(env);
   const routingTiers = getRoutingTiers({ env, logPrefix, profile, tiersFile });
-  const nvidiaGpus =
-    primaryGpuOverride !== undefined
-      ? primaryGpuOverride
-        ? [primaryGpuOverride]
-        : []
-      : getNvidiaGpuVramInfo(logPrefix);
-  const igpus =
-    primaryGpuOverride !== undefined ? [] : getIntegratedGpuVramInfo();
-  let primaryGpu: GpuVramInfo | null =
-    nvidiaGpus.length > 0 ? nvidiaGpus[0] : null;
-  const integratedGpu: GpuVramInfo | null = igpus.length > 0 ? igpus[0] : null;
 
-  primaryGpu = await getEffectiveFreeVramGb(
-    primaryGpu,
+  let discreteGpus: GpuVramInfo[];
+  let integratedGpus: GpuVramInfo[];
+  if (primaryGpuOverride !== undefined || secondaryGpuOverride !== undefined) {
+    discreteGpus = [primaryGpuOverride, secondaryGpuOverride].filter(
+      (g): g is GpuVramInfo => Boolean(g),
+    );
+    integratedGpus = [];
+  } else {
+    const detected = detectAllGpus(logPrefix);
+    discreteGpus = detected.discreteGpus;
+    integratedGpus = detected.integratedGpus;
+  }
+
+  const assigned =
+    primaryGpuOverride !== undefined || secondaryGpuOverride !== undefined
+      ? {
+          integratedGpu: null,
+          primaryGpu: primaryGpuOverride ?? null,
+          secondaryGpu: secondaryGpuOverride ?? null,
+        }
+      : assignPrimaryAndSecondaryGpus({ discreteGpus, env, integratedGpus });
+
+  const integratedGpu = assigned.integratedGpu;
+  let primaryGpu = await getEffectiveFreeVramGb(
+    assigned.primaryGpu,
     ollamaHost,
     logPrefix,
     fetchImpl,
   );
+  let secondaryGpu: GpuVramInfo | null = assigned.secondaryGpu;
 
-  const selectedTier = selectRoutingTier({
+  if (primaryGpuOverride === undefined && secondaryGpuOverride === undefined) {
+    logDetectedGpus(logPrefix, discreteGpus, integratedGpus);
+  }
+
+  const secondaryHostInfo = await resolveSecondaryOllamaHost({
+    discreteGpuCount: discreteGpus.length,
+    env,
+    fetchImpl,
+    primaryHost: ollamaHost,
+  });
+  let secondaryHost = secondaryHostInfo.host;
+  if (secondaryHostInfo.autoDiscovered) {
+    process.stderr.write(
+      `[${logPrefix}] Auto-discovered secondary Ollama instance at ${secondaryHost}\n`,
+    );
+  }
+
+  let selectedTier = selectRoutingTier({
     integratedGpu,
     primaryGpu,
     tiers: routingTiers,
   });
-  const useCpuOffload = !selectedTier.UseGpu;
+  let useCpuOffload = !selectedTier.UseGpu;
   let model = modelOverride.trim() || selectedTier.Model;
   let modelSizeBytes = 0;
 
+  let primaryReachable = false;
   try {
     const resolved = await resolveOllamaModel({
       desiredModel: model,
@@ -1607,20 +2545,86 @@ export async function invokeBatchedDiffSummary(options: {
     });
     model = resolved.model;
     modelSizeBytes = resolved.sizeBytes;
+    primaryReachable = true;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    process.stderr.write(
-      `[${logPrefix}] Warning: Ollama not reachable for per-file map-reduce (${msg}).\n`,
-    );
+    if (secondaryHost) {
+      process.stderr.write(
+        `[${logPrefix}] Note: Primary Ollama at ${ollamaHost} not reachable (${msg}); falling back to secondary Ollama at ${secondaryHost}.\n`,
+      );
+      ollamaHost = secondaryHost;
+      secondaryHost = "";
+      primaryGpu = await getEffectiveFreeVramGb(
+        secondaryGpu,
+        ollamaHost,
+        logPrefix,
+        fetchImpl,
+      );
+      secondaryGpu = null;
+      selectedTier = selectRoutingTier({
+        integratedGpu,
+        primaryGpu,
+        tiers: routingTiers,
+      });
+      useCpuOffload = !selectedTier.UseGpu;
+      const fallbackDesired =
+        modelOverride.trim() ||
+        env.AI_SECONDARY_MODEL?.trim() ||
+        selectedTier.Model;
+      try {
+        const resolved = await resolveOllamaModel({
+          desiredModel: fallbackDesired,
+          fetchImpl,
+          logPrefix,
+          ollamaHost,
+          profile,
+          tierName: selectedTier.Name,
+          useCpuOffload,
+        });
+        model = resolved.model;
+        modelSizeBytes = resolved.sizeBytes;
+        primaryReachable = true;
+      } catch (secErr) {
+        const secMsg =
+          secErr instanceof Error ? secErr.message : String(secErr);
+        process.stderr.write(
+          `[${logPrefix}] Warning: Secondary Ollama also not reachable for per-file map-reduce (${secMsg}).\n`,
+        );
+      }
+    } else {
+      process.stderr.write(
+        `[${logPrefix}] Warning: Ollama not reachable for per-file map-reduce (${msg}).\n`,
+      );
+    }
+  }
+
+  if (!primaryReachable) {
     return null;
   }
 
-  const perFileNumCtx = 8192;
+  const routingConfig = loadGpuRoutingConfig({ env });
+  const slotConfig = resolveGpuSlotConfig(routingConfig);
+  const modelParamMatch = String(model || "").match(/:(\d+(?:\.\d+)?)b\b/i);
+  const modelParamsB = modelParamMatch
+    ? Number.parseFloat(modelParamMatch[1])
+    : 0;
+  const preferSingleMegaSlot =
+    !useCpuOffload &&
+    !env.AI_MAP_CONCURRENCY &&
+    maxConcurrency <= 0 &&
+    modelParamsB >= slotConfig.largeModelMinParamsB &&
+    primaryGpu != null &&
+    primaryGpu.TotalGb <= slotConfig.singleSlotMaxVramGb;
+
+  const perFileNumCtx = preferSingleMegaSlot
+    ? slotConfig.singleSlotNumCtx
+    : slotConfig.multiSlotNumCtx;
   const concurrencyInfo = computeVramSafeConcurrency({
     envConcurrency: env.AI_MAP_CONCURRENCY || "",
     freeVramGb: primaryGpu ? primaryGpu.FreeGb : 0,
     kvCacheType: env.OLLAMA_KV_CACHE_TYPE || "f16",
     maxConcurrencyOverride: maxConcurrency,
+    maxSlotsCap: preferSingleMegaSlot ? 1 : 4,
     modelName: model,
     modelSizeBytes,
     numCtx: perFileNumCtx,
@@ -1632,27 +2636,82 @@ export async function invokeBatchedDiffSummary(options: {
     Math.min(concurrencyInfo.concurrency, fileDiffs.length),
   );
 
-  // Optional secondary Ollama instance (e.g. builtin AMD iGPU on another port via AI_SECONDARY_OLLAMA_HOST)
-  const secondaryHost = getSecondaryOllamaHost(env);
+  // Optional secondary Ollama instance (either a discrete eGPU peer like Radeon VII 16GB
+  // or a builtin iGPU on another port via AI_SECONDARY_OLLAMA_HOST / auto-discovered :11435)
+  const secondaryPeerMode = isSecondaryPeerMode(secondaryGpu, env);
   let secondaryModel = "";
   let secondaryConcurrency = 0;
+  let secondaryUseCpuOffload = false;
+  let secondaryReason = "";
   if (secondaryHost) {
     try {
-      const desiredSecondary =
-        env.AI_SECONDARY_MODEL?.trim() || "qwen2.5-coder:3b";
-      const secResolved = await resolveOllamaModel({
-        desiredModel: desiredSecondary,
-        fetchImpl,
-        logPrefix: `${logPrefix}:secondary`,
-        ollamaHost: secondaryHost,
-        profile: "Commit",
-        tierName: "Compact",
-        useCpuOffload: false,
-      });
-      secondaryModel = secResolved.model;
-      const secConc = Number.parseInt(env.AI_SECONDARY_CONCURRENCY || "1", 10);
-      secondaryConcurrency =
-        Number.isFinite(secConc) && secConc > 0 ? secConc : 1;
+      if (secondaryGpu) {
+        secondaryGpu = await getEffectiveFreeVramGb(
+          secondaryGpu,
+          secondaryHost,
+          `${logPrefix}:secondary`,
+          fetchImpl,
+        );
+      }
+
+      if (secondaryPeerMode) {
+        const secondaryTier = selectRoutingTier({
+          integratedGpu,
+          primaryGpu: secondaryGpu,
+          tiers: routingTiers,
+        });
+        secondaryUseCpuOffload = !secondaryTier.UseGpu;
+        const desiredSecondary =
+          env.AI_SECONDARY_MODEL?.trim() ||
+          modelOverride.trim() ||
+          secondaryTier.Model;
+        const secResolved = await resolveOllamaModel({
+          desiredModel: desiredSecondary,
+          fetchImpl,
+          logPrefix: `${logPrefix}:secondary`,
+          ollamaHost: secondaryHost,
+          profile,
+          tierName: secondaryTier.Name,
+          useCpuOffload: secondaryUseCpuOffload,
+        });
+        secondaryModel = secResolved.model;
+        const secConcInfo = computeVramSafeConcurrency({
+          envConcurrency: env.AI_SECONDARY_CONCURRENCY || "",
+          freeVramGb: secondaryGpu ? secondaryGpu.FreeGb : 0,
+          kvCacheType: env.OLLAMA_KV_CACHE_TYPE || "f16",
+          maxSlotsCap: env.AI_SECONDARY_CONCURRENCY ? 4 : 1,
+          modelName: secondaryModel,
+          modelSizeBytes: secResolved.sizeBytes,
+          numCtx: perFileNumCtx,
+          ollamaNumParallel: env.OLLAMA_NUM_PARALLEL || "",
+          useCpuOffload: secondaryUseCpuOffload,
+        });
+        secondaryConcurrency = Math.max(
+          1,
+          Math.min(secConcInfo.concurrency, fileDiffs.length),
+        );
+        secondaryReason = `peer, ${secConcInfo.reason}`;
+      } else {
+        const desiredSecondary =
+          env.AI_SECONDARY_MODEL?.trim() || "qwen2.5-coder:3b";
+        const secResolved = await resolveOllamaModel({
+          desiredModel: desiredSecondary,
+          fetchImpl,
+          logPrefix: `${logPrefix}:secondary`,
+          ollamaHost: secondaryHost,
+          profile: "Commit",
+          tierName: "Compact",
+          useCpuOffload: false,
+        });
+        secondaryModel = secResolved.model;
+        const secConc = Number.parseInt(
+          env.AI_SECONDARY_CONCURRENCY || "1",
+          10,
+        );
+        secondaryConcurrency =
+          Number.isFinite(secConc) && secConc > 0 ? secConc : 1;
+        secondaryReason = "simple-only";
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       process.stderr.write(
@@ -1663,13 +2722,79 @@ export async function invokeBatchedDiffSummary(options: {
 
   const timeStr = () => new Date().toTimeString().slice(0, 8);
   const mapStartMs = Date.now();
+  const secGpuTag = secondaryGpu ? ` ${secondaryGpu.Name},` : "";
   const secTag =
     secondaryConcurrency > 0
-      ? ` + secondary=${secondaryHost} (${secondaryModel}, concurrency=${secondaryConcurrency})`
+      ? ` + secondary=${secondaryHost} (${secGpuTag} ${secondaryModel}, concurrency=${secondaryConcurrency}, ${secondaryReason})`
       : "";
+  if (
+    discreteGpus.length >= 2 &&
+    !secondaryHost &&
+    !DISABLED_HOST_VALUES.has(
+      (env.AI_SECONDARY_OLLAMA_HOST || "").trim().toLowerCase(),
+    )
+  ) {
+    process.stderr.write(
+      `[${logPrefix}] Tip: ${discreteGpus.length} discrete GPUs detected (${secondaryGpu?.Name ?? "secondary GPU"} idle); run '.\\mod.ps1 egpu' to start secondary Ollama on :11435 for dual-GPU parallel mode.\n`,
+    );
+  }
   writeAiStderr(
     `[${logPrefix}] Map-reduce: summarizing ${fileDiffs.length} files with ${model} (concurrency=${primaryConcurrency}, ${concurrencyInfo.reason}, num_ctx=${perFileNumCtx}, gpu=${!useCpuOffload})${secTag}... (start ${timeStr()})`,
     "Cyan",
+  );
+  appendAiRunLog(
+    {
+      details: {
+        files: fileDiffs.length,
+        primary_conc: primaryConcurrency,
+        primary_gpu: primaryGpu?.Name ?? "Default",
+        primary_host: ollamaHost,
+        primary_model: model,
+        secondary_conc: secondaryConcurrency || undefined,
+        secondary_gpu:
+          secondaryConcurrency > 0
+            ? (secondaryGpu?.Name ?? "Secondary")
+            : undefined,
+        secondary_host: secondaryConcurrency > 0 ? secondaryHost : undefined,
+        secondary_mode:
+          secondaryConcurrency > 0
+            ? secondaryPeerMode
+              ? "peer"
+              : "simple-only"
+            : undefined,
+        secondary_model: secondaryConcurrency > 0 ? secondaryModel : undefined,
+      },
+      event: "map-reduce:start",
+      logPrefix,
+    },
+    { env },
+  );
+  appendAiRunLog(
+    {
+      details: {
+        files: fileDiffs.length,
+        primary_conc: primaryConcurrency,
+        primary_gpu: primaryGpu?.Name ?? "Default",
+        primary_host: ollamaHost,
+        primary_model: model,
+        secondary_conc: secondaryConcurrency || undefined,
+        secondary_gpu:
+          secondaryConcurrency > 0
+            ? (secondaryGpu?.Name ?? "Secondary")
+            : undefined,
+        secondary_host: secondaryConcurrency > 0 ? secondaryHost : undefined,
+        secondary_mode:
+          secondaryConcurrency > 0
+            ? secondaryPeerMode
+              ? "peer"
+              : "simple-only"
+            : undefined,
+        secondary_model: secondaryConcurrency > 0 ? secondaryModel : undefined,
+      },
+      event: "map-reduce:start",
+      logPrefix,
+    },
+    { env },
   );
 
   interface WorkItem {
@@ -1706,32 +2831,73 @@ export async function invokeBatchedDiffSummary(options: {
     };
   });
 
+  const defaultBatchChars = preferSingleMegaSlot
+    ? slotConfig.singleSlotBatchChars
+    : slotConfig.multiSlotBatchChars;
   const effectiveBatchChars =
     maxCharsPerBatch > 0
       ? maxCharsPerBatch
-      : Number.parseInt(env.AI_MAP_BATCH_CHARS || "16000", 10) || 16000;
+      : Number.parseInt(env.AI_MAP_BATCH_CHARS || "", 10) || defaultBatchChars;
 
-  const primaryQueueItems: WorkItem[] = [];
-  const secondaryQueueItems: WorkItem[] = [];
-  for (const item of items) {
-    if (secondaryConcurrency > 0 && item.Simple) {
-      secondaryQueueItems.push(item);
-    } else {
-      primaryQueueItems.push(item);
+  let primaryQueue: WorkItem[][];
+  let secondaryQueue: WorkItem[][];
+  let totalBatches: number;
+
+  if (secondaryConcurrency > 0 && secondaryPeerMode) {
+    // Peer dual-GPU mode: use a single dynamic shared queue so faster GPUs (e.g. RTX 5080)
+    // pull batches as soon as they become free instead of sitting idle behind pre-assigned work.
+    const sharedQueue = packFileDiffsIntoBatches(
+      items,
+      effectiveBatchChars,
+      maxFilesPerBatch,
+    );
+    const totalDiffChars = items.reduce((acc, it) => acc + it.RawChars, 0);
+    const totalDiffLines = items.reduce((acc, it) => acc + it.TotalLines, 0);
+    const decision = evaluateSecondaryGpuRouting({
+      env,
+      filesCount: items.length,
+      primaryConcurrency,
+      primaryGpuName: primaryGpu?.Name ?? "Primary GPU",
+      secondaryGpuName: secondaryGpu?.Name ?? "Secondary GPU",
+      totalBatches: sharedQueue.length,
+      totalChars: totalDiffChars,
+      totalLines: totalDiffLines,
+    });
+    if (!decision.useSecondary) {
+      secondaryConcurrency = 0;
+      process.stderr.write(
+        `[${logPrefix}] Smart GPU routing: skipping ${secondaryGpu?.Name ?? "secondary GPU"} (${decision.reason}; set AI_FORCE_ALL_GPUS=1 to force all GPUs).\n`,
+      );
+    } else if (verboseLog || decision.mode === "force-all") {
+      process.stderr.write(
+        `[${logPrefix}] Smart GPU routing: using ${secondaryGpu?.Name ?? "secondary GPU"} (${decision.reason}).\n`,
+      );
     }
+    primaryQueue = sharedQueue;
+    secondaryQueue = sharedQueue;
+    totalBatches = sharedQueue.length;
+  } else {
+    const primaryQueueItems: WorkItem[] = [];
+    const secondaryQueueItems: WorkItem[] = [];
+    for (const item of items) {
+      if (secondaryConcurrency > 0 && item.Simple) {
+        secondaryQueueItems.push(item);
+      } else {
+        primaryQueueItems.push(item);
+      }
+    }
+    primaryQueue = packFileDiffsIntoBatches(
+      primaryQueueItems,
+      effectiveBatchChars,
+      maxFilesPerBatch,
+    );
+    secondaryQueue = packFileDiffsIntoBatches(
+      secondaryQueueItems,
+      effectiveBatchChars,
+      maxFilesPerBatch,
+    );
+    totalBatches = primaryQueue.length + secondaryQueue.length;
   }
-
-  const primaryQueue = packFileDiffsIntoBatches(
-    primaryQueueItems,
-    effectiveBatchChars,
-    maxFilesPerBatch,
-  );
-  const secondaryQueue = packFileDiffsIntoBatches(
-    secondaryQueueItems,
-    effectiveBatchChars,
-    maxFilesPerBatch,
-  );
-  const totalBatches = primaryQueue.length + secondaryQueue.length;
 
   const summaryByIndex: Array<FileSummaryEntry | undefined> = new Array(
     items.length,
@@ -1749,6 +2915,30 @@ export async function invokeBatchedDiffSummary(options: {
   const onSigInt = () => abortController.abort();
   process.once("SIGINT", onSigInt);
 
+  const useListr = shouldUseListrUi(env);
+  let batchSeq = 0;
+
+  interface WorkerTaskHooks {
+    setTitle: (title: string) => void;
+    setOutput: (output: string) => void;
+    onBatchDone?: (filesInBatch: number) => void;
+  }
+
+  interface InFlightBatch {
+    id: number;
+    batch: WorkItem[];
+    batchDesc: string;
+    host: string;
+    controller: AbortController;
+    raced: boolean;
+    done: boolean;
+  }
+
+  const inFlightBatches = new Map<number, InFlightBatch>();
+  let totalPrimaryBatches = 0;
+  let totalSecondaryBatches = 0;
+  let totalSecondaryCancelled = 0;
+
   const runWorker = async (
     queue: WorkItem[][],
     fallbackQueue: WorkItem[][] | null,
@@ -1756,35 +2946,215 @@ export async function invokeBatchedDiffSummary(options: {
     workerModel: string,
     workerUseCpuOffload: boolean,
     queueLabel: string,
+    workerDisplayName: string,
+    pullFromBack: boolean,
+    hooks?: WorkerTaskHooks,
   ) => {
-    while (!abortController.signal.aborted) {
-      const batch =
-        queue.shift() ?? (fallbackQueue ? fallbackQueue.shift() : undefined);
-      if (!batch || batch.length === 0) break;
+    let workerFilesDone = 0;
+    let workerBatchesDone = 0;
+    let workerSpecWins = 0;
+    let workerSpecCancelled = 0;
+    const workerStartMs = Date.now();
 
-      const batchOut = await summarizeFileBatch({
-        batch,
-        fetchImpl,
-        model: workerModel,
-        numCtx: perFileNumCtx,
-        ollamaHost: workerHost,
-        signal: abortController.signal,
-        timeoutSec,
-        useCpuOffload: workerUseCpuOffload,
+    while (!abortController.signal.aborted) {
+      const nextFrom = (q: WorkItem[][]) =>
+        pullFromBack ? q.pop() : q.shift();
+      let batch =
+        nextFrom(queue) ??
+        (fallbackQueue ? nextFrom(fallbackQueue) : undefined);
+      let speculativeTarget: InFlightBatch | null = null;
+
+      if (!batch || batch.length === 0) {
+        // Speculative straggler takeover: if this worker is idle and another host
+        // is still grinding on a batch, race it so a slower GPU can never bottleneck a faster GPU.
+        // In simple-only (iGPU) mode, only primary workers may speculatively take over.
+        const canSpeculate = queueLabel === "primary" || secondaryPeerMode;
+        if (canSpeculate) {
+          for (const candidate of inFlightBatches.values()) {
+            if (
+              !candidate.done &&
+              !candidate.raced &&
+              candidate.host !== workerHost
+            ) {
+              candidate.raced = true;
+              speculativeTarget = candidate;
+              batch = candidate.batch;
+              break;
+            }
+          }
+        }
+        if (!batch || batch.length === 0) break;
+      }
+
+      const myBatchNum = speculativeTarget ? speculativeTarget.id : ++batchSeq;
+      const batchStartMs = Date.now();
+      const previewNames = batch
+        .slice(0, 2)
+        .map((b) => path.posix.basename(b.Path.replace(/\\/g, "/")))
+        .join(", ");
+      const moreSuffix = batch.length > 2 ? ` +${batch.length - 2} more` : "";
+      const batchDesc = speculativeTarget
+        ? `Speculative ${speculativeTarget.batchDesc}`
+        : `Batch ${myBatchNum}/${totalBatches} (${batch.length} file${batch.length === 1 ? "" : "s"}: ${previewNames}${moreSuffix})`;
+
+      const batchController = new AbortController();
+      const onGlobalAbort = () => batchController.abort();
+      abortController.signal.addEventListener("abort", onGlobalAbort, {
+        once: true,
       });
 
+      let ownInFlight: InFlightBatch | null = null;
+      if (!speculativeTarget) {
+        ownInFlight = {
+          batch,
+          batchDesc,
+          controller: batchController,
+          done: false,
+          host: workerHost,
+          id: myBatchNum,
+          raced: false,
+        };
+        inFlightBatches.set(myBatchNum, ownInFlight);
+      }
+
+      let livePhase = "prefilling...";
+      let tick: ReturnType<typeof setInterval> | null = null;
+      if (hooks) {
+        hooks.setTitle(`${workerDisplayName} — ${batchDesc} [${livePhase}]`);
+        tick = setInterval(() => {
+          const sec = Math.round((Date.now() - batchStartMs) / 1000);
+          hooks.setTitle(
+            `${workerDisplayName} — ${batchDesc} [${livePhase}] (${sec}s)`,
+          );
+        }, 500);
+        if (typeof tick.unref === "function") tick.unref();
+      }
+
+      let batchOut: {
+        resultsByPath: Map<string, SingleFileSummaryResult>;
+        intraConnections: CrossFileConnection[];
+      };
+      try {
+        batchOut = await summarizeFileBatch({
+          batch,
+          fetchImpl,
+          model: workerModel,
+          numCtx: perFileNumCtx,
+          ollamaHost: workerHost,
+          onProgress: hooks
+            ? ({ tokens, tokPerSec, filesEmitted }) => {
+                const fileProg =
+                  batch.length > 1 && filesEmitted > 0
+                    ? `${Math.min(filesEmitted, batch.length)}/${batch.length} files, `
+                    : "";
+                livePhase = `${fileProg}${tokens} tok @ ${tokPerSec.toFixed(1)} tok/s`;
+              }
+            : undefined,
+          signal: batchController.signal,
+          timeoutSec,
+          useCpuOffload: workerUseCpuOffload,
+        });
+      } finally {
+        if (tick) clearInterval(tick);
+        abortController.signal.removeEventListener("abort", onGlobalAbort);
+        if (ownInFlight) {
+          inFlightBatches.delete(myBatchNum);
+        }
+      }
+
+      const tracked = speculativeTarget ?? ownInFlight;
+      const batchElapsedMs = Date.now() - batchStartMs;
+      const batchDiffLines = batch.reduce((acc, it) => acc + it.TotalLines, 0);
+      const batchDiffChars = batch.reduce((acc, it) => acc + it.RawChars, 0);
+      const batchFileTypes = summarizeFileTypes(batch.map((b) => b.Path));
+      const batchCatBreakdown = getChangedFileBreakdown(
+        batch.map((b) => b.Path),
+      );
+      const batchFileCategories = [
+        batchCatBreakdown.Production.length > 0
+          ? `Prod:${batchCatBreakdown.Production.length}`
+          : "",
+        batchCatBreakdown.Tests.length > 0
+          ? `Tests:${batchCatBreakdown.Tests.length}`
+          : "",
+        batchCatBreakdown.Other.length > 0
+          ? `Other:${batchCatBreakdown.Other.length}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(",");
+      const workerGpuInfo =
+        queueLabel === "secondary" ? secondaryGpu : primaryGpu;
+      if (tracked?.done || batchController.signal.aborted) {
+        workerSpecCancelled += 1;
+        if (queueLabel === "secondary") totalSecondaryCancelled += 1;
+        recordGpuRunStat(
+          {
+            diffChars: batchDiffChars,
+            diffLines: batchDiffLines,
+            elapsedMs: batchElapsedMs,
+            evalTokens: 0,
+            fileCategories: batchFileCategories,
+            filesCount: batch.length,
+            fileTypes: batchFileTypes,
+            gpuName: workerGpuInfo?.Name ?? workerDisplayName,
+            gpuVendor: workerGpuInfo?.Vendor ?? "Unknown",
+            host: workerHost,
+            model: workerModel,
+            outcome: "cancelled",
+            promptTokens: 0,
+            taskKind: "batch",
+            tokPerSec: 0,
+          },
+          { env },
+        );
+        appendAiRunLog(
+          {
+            details: {
+              batch: `${myBatchNum}/${totalBatches}`,
+              host: workerHost,
+              model: workerModel,
+              speculative: "cancelled",
+              worker: workerDisplayName,
+            },
+            event: "map-reduce:batch",
+            logPrefix,
+          },
+          { env },
+        );
+        continue;
+      }
+      let specOutcome: "won-takeover" | "won-original" | undefined;
+      if (tracked) {
+        tracked.done = true;
+        if (speculativeTarget) {
+          workerSpecWins += 1;
+          specOutcome = "won-takeover";
+          speculativeTarget.controller.abort();
+        } else if (tracked.raced) {
+          workerSpecWins += 1;
+          specOutcome = "won-original";
+        }
+      }
+
+      workerBatchesDone += 1;
+      if (queueLabel === "secondary") totalSecondaryBatches += 1;
+      else totalPrimaryBatches += 1;
       if (batchOut.intraConnections.length > 0) {
         intraConnections.push(...batchOut.intraConnections);
       }
 
       const labelTag = secondaryConcurrency > 0 ? ` [${queueLabel}]` : "";
       const batchTag = batch.length > 1 ? ` [batch:${batch.length}]` : "";
+      let lastTps = "";
 
       for (const item of batch) {
         const resObj = batchOut.resultsByPath.get(item.Path);
         if (!resObj) continue;
 
         doneCount += 1;
+        workerFilesDone += 1;
+        lastTps = resObj.TokensPerSec;
         summaryByIndex[item.Index] = resObj.Entry;
 
         if (
@@ -1799,57 +3169,297 @@ export async function invokeBatchedDiffSummary(options: {
           });
         }
 
-        if (verboseLog) {
-          const truncTag = item.Truncated
-            ? ` [TRUNCATED from ${item.RawChars} chars]`
-            : "";
-          const lineColor: AnsiColor = item.Truncated ? "Yellow" : "Green";
-          writeAiStderr(
-            `[${logPrefix}][verbose] (${doneCount}/${items.length})${labelTag}${batchTag} ${item.Path}: +${item.AddedLines}/-${item.RemovedLines} (${item.TotalLines} diff lines, ${item.RawChars} chars)${truncTag} | ${resObj.ElapsedSec.toFixed(2)}s | in=${resObj.PromptTokens} out=${resObj.EvalTokens} tok (${resObj.TokensPerSec} tok/s)`,
-            lineColor,
-          );
-        } else {
-          writeAiStderr(
-            `[${logPrefix}] Summarized (${doneCount}/${items.length})${labelTag}${batchTag}: ${item.Path} (${resObj.ElapsedSec.toFixed(1)}s)`,
-            "Green",
-          );
+        if (!hooks) {
+          if (verboseLog) {
+            const truncTag = item.Truncated
+              ? ` [TRUNCATED from ${item.RawChars} chars]`
+              : "";
+            const lineColor: AnsiColor = item.Truncated ? "Yellow" : "Green";
+            writeAiStderr(
+              `[${logPrefix}][verbose] (${doneCount}/${items.length})${labelTag}${batchTag} ${item.Path}: +${item.AddedLines}/-${item.RemovedLines} (${item.TotalLines} diff lines, ${item.RawChars} chars)${truncTag} | ${resObj.ElapsedSec.toFixed(2)}s | in=${resObj.PromptTokens} out=${resObj.EvalTokens} tok (${resObj.TokensPerSec} tok/s)`,
+              lineColor,
+            );
+          } else {
+            writeAiStderr(
+              `[${logPrefix}] Summarized (${doneCount}/${items.length})${labelTag}${batchTag}: ${item.Path} (${resObj.ElapsedSec.toFixed(1)}s)`,
+              "Green",
+            );
+          }
         }
       }
+
+      const batchSec = ((Date.now() - batchStartMs) / 1000).toFixed(1);
+      let batchPromptTok = 0;
+      let batchEvalTok = 0;
+      for (const item of batch) {
+        const resObj = batchOut.resultsByPath.get(item.Path);
+        if (resObj) {
+          batchPromptTok += resObj.PromptTokens;
+          batchEvalTok += resObj.EvalTokens;
+        }
+      }
+      const parsedTps = Number.parseFloat(lastTps);
+      recordGpuRunStat(
+        {
+          diffChars: batchDiffChars,
+          diffLines: batchDiffLines,
+          elapsedMs: batchElapsedMs,
+          evalTokens: batchEvalTok,
+          fileCategories: batchFileCategories,
+          filesCount: batch.length,
+          fileTypes: batchFileTypes,
+          gpuName: workerGpuInfo?.Name ?? workerDisplayName,
+          gpuVendor: workerGpuInfo?.Vendor ?? "Unknown",
+          host: workerHost,
+          model: workerModel,
+          outcome: specOutcome ?? "completed",
+          promptTokens: batchPromptTok,
+          taskKind: "batch",
+          tokPerSec: Number.isFinite(parsedTps) ? parsedTps : 0,
+        },
+        { env },
+      );
+      appendAiRunLog(
+        {
+          details: {
+            batch: `${myBatchNum}/${totalBatches}`,
+            elapsed_s: batchSec,
+            files: batch.length,
+            host: workerHost,
+            model: workerModel,
+            speculative: specOutcome,
+            tok_s: lastTps && lastTps !== "n/a" ? lastTps : undefined,
+            worker: workerDisplayName,
+          },
+          event: "map-reduce:batch",
+          logPrefix,
+        },
+        { env },
+      );
+
+      if (hooks) {
+        hooks.onBatchDone?.(batch.length);
+        const tpsSuffix =
+          lastTps && lastTps !== "n/a" ? `, ${lastTps} tok/s` : "";
+        const specSuffix = specOutcome ? ` [${specOutcome}]` : "";
+        hooks.setOutput(
+          `This GPU: ${workerBatchesDone} batch${workerBatchesDone === 1 ? "" : "es"} (${workerFilesDone} files) | Total: ${doneCount}/${items.length} — last: ${previewNames}${moreSuffix} (${batchSec}s${tpsSuffix})${specSuffix}`,
+        );
+      }
+    }
+
+    if (hooks) {
+      const workerSec = ((Date.now() - workerStartMs) / 1000).toFixed(1);
+      const specNotes: string[] = [];
+      if (workerSpecWins > 0) specNotes.push(`${workerSpecWins} race won`);
+      if (workerSpecCancelled > 0)
+        specNotes.push(`${workerSpecCancelled} cancelled — other GPU won`);
+      const specTag = specNotes.length > 0 ? ` [${specNotes.join(", ")}]` : "";
+      hooks.setTitle(
+        workerBatchesDone > 0
+          ? `${workerDisplayName} — ${workerFilesDone} file(s) in ${workerBatchesDone} batch(es) (${workerSec}s)${specTag}`
+          : `${workerDisplayName} — idle (${workerSec}s)${specTag}`,
+      );
     }
   };
 
-  try {
-    const workers: Array<Promise<void>> = [];
+  interface WorkerSpec {
+    queue: WorkItem[][];
+    fallbackQueue: WorkItem[][] | null;
+    host: string;
+    model: string;
+    useCpuOffload: boolean;
+    queueLabel: string;
+    displayName: string;
+    pullFromBack: boolean;
+  }
+
+  const primaryGpuLabel = primaryGpu
+    ? `GPU ${primaryGpu.Index}: ${primaryGpu.Name}`
+    : "Primary GPU";
+  const secondaryGpuLabel = secondaryGpu
+    ? `GPU ${secondaryGpu.Index}: ${secondaryGpu.Name}`
+    : "Secondary GPU";
+
+  interface GpuGroupSpec {
+    title: string;
+    workers: WorkerSpec[];
+  }
+
+  const gpuGroups: GpuGroupSpec[] = [];
+  if (primaryConcurrency > 0) {
+    const primaryWorkers: WorkerSpec[] = [];
     for (let i = 0; i < primaryConcurrency; i++) {
-      // Primary GPU workers can also steal remaining simple batches once primaryQueue is empty
-      workers.push(
-        runWorker(
-          primaryQueue,
-          secondaryQueue,
-          ollamaHost,
-          model,
-          useCpuOffload,
-          "primary",
-        ),
-      );
+      primaryWorkers.push({
+        displayName: `Slot ${i + 1}`,
+        fallbackQueue: primaryQueue === secondaryQueue ? null : secondaryQueue,
+        host: ollamaHost,
+        model,
+        pullFromBack: false,
+        queue: primaryQueue,
+        queueLabel: "primary",
+        useCpuOffload,
+      });
     }
+    const slotLabel =
+      primaryConcurrency === 1 ? "1 slot" : `${primaryConcurrency} slots`;
+    gpuGroups.push({
+      title: `${primaryGpuLabel} | ${model} (${slotLabel})`,
+      workers: primaryWorkers,
+    });
+  }
+  if (secondaryConcurrency > 0) {
+    const secondaryWorkers: WorkerSpec[] = [];
     for (let i = 0; i < secondaryConcurrency; i++) {
-      // Secondary (AMD iGPU) workers only pull from secondaryQueue (simpler files)
-      workers.push(
-        runWorker(
-          secondaryQueue,
-          null,
-          secondaryHost,
-          secondaryModel,
-          false,
-          "secondary",
+      secondaryWorkers.push({
+        displayName: `Slot ${i + 1}`,
+        fallbackQueue:
+          primaryQueue === secondaryQueue
+            ? null
+            : secondaryPeerMode
+              ? primaryQueue
+              : null,
+        host: secondaryHost,
+        model: secondaryModel,
+        pullFromBack: primaryQueue === secondaryQueue,
+        queue: secondaryQueue,
+        queueLabel: "secondary",
+        useCpuOffload: secondaryUseCpuOffload,
+      });
+    }
+    const slotLabel =
+      secondaryConcurrency === 1 ? "1 slot" : `${secondaryConcurrency} slots`;
+    gpuGroups.push({
+      title: `${secondaryGpuLabel} | ${secondaryModel} (${slotLabel})`,
+      workers: secondaryWorkers,
+    });
+  }
+
+  const workerSpecs: WorkerSpec[] = gpuGroups.flatMap((g) => g.workers);
+
+  try {
+    if (useListr) {
+      const listr = new Listr(
+        gpuGroups.map((group) => {
+          let groupBatchesDone = 0;
+          let groupFilesDone = 0;
+          return {
+            task: (_ctx, parentTask) =>
+              parentTask.newListr(
+                group.workers.map((spec) => ({
+                  task: async (_subCtx, task) => {
+                    await runWorker(
+                      spec.queue,
+                      spec.fallbackQueue,
+                      spec.host,
+                      spec.model,
+                      spec.useCpuOffload,
+                      spec.queueLabel,
+                      spec.displayName,
+                      spec.pullFromBack,
+                      {
+                        onBatchDone: (filesInBatch) => {
+                          groupBatchesDone += 1;
+                          groupFilesDone += filesInBatch;
+                          parentTask.title = `${group.title} — ${groupBatchesDone} batch${groupBatchesDone === 1 ? "" : "es"}, ${groupFilesDone} file${groupFilesDone === 1 ? "" : "s"} done`;
+                        },
+                        setOutput: (out) => {
+                          task.output = out;
+                        },
+                        setTitle: (title) => {
+                          task.title = title;
+                        },
+                      },
+                    );
+                  },
+                  title: `${spec.displayName} — starting...`,
+                })),
+                {
+                  concurrent: true,
+                  exitOnError: false,
+                  rendererOptions: {
+                    collapseSubtasks: false,
+                  },
+                },
+              ),
+            title: `${group.title} — 0 batches, 0 files done`,
+          };
+        }),
+        {
+          concurrent: true,
+          exitOnError: false,
+          renderer: "default",
+          rendererOptions: {
+            collapseSubtasks: false,
+            processOutput: new ProcessOutput(process.stderr, process.stderr),
+          },
+        },
+      );
+      await listr.run();
+    } else {
+      await Promise.all(
+        workerSpecs.map((spec) =>
+          runWorker(
+            spec.queue,
+            spec.fallbackQueue,
+            spec.host,
+            spec.model,
+            spec.useCpuOffload,
+            spec.queueLabel,
+            spec.displayName,
+            spec.pullFromBack,
+          ),
         ),
       );
     }
-    await Promise.all(workers);
   } finally {
     process.removeListener("SIGINT", onSigInt);
     const totalSec = (Date.now() - mapStartMs) / 1000;
+    const comboLabel =
+      secondaryConcurrency > 0
+        ? `${primaryGpu?.Name ?? "Primary"} + ${secondaryGpu?.Name ?? "Secondary"}`
+        : `${primaryGpu?.Name ?? "Primary"} (solo)`;
+    const allPaths = items.map((i) => i.Path);
+    const allBreakdown = getChangedFileBreakdown(allPaths);
+    const allCategories = [
+      allBreakdown.Production.length > 0
+        ? `Prod:${allBreakdown.Production.length}`
+        : "",
+      allBreakdown.Tests.length > 0 ? `Tests:${allBreakdown.Tests.length}` : "",
+      allBreakdown.Other.length > 0 ? `Other:${allBreakdown.Other.length}` : "",
+    ]
+      .filter(Boolean)
+      .join(",");
+    recordGpuComboRun(
+      {
+        batchesCount: totalBatches,
+        comboLabel,
+        diffChars: items.reduce((acc, it) => acc + it.RawChars, 0),
+        diffLines: items.reduce((acc, it) => acc + it.TotalLines, 0),
+        elapsedMs: Date.now() - mapStartMs,
+        fileCategories: allCategories,
+        filesCount: items.length,
+        fileTypes: summarizeFileTypes(allPaths),
+        logPrefix,
+        primaryBatches: totalPrimaryBatches,
+        secondaryBatches: totalSecondaryBatches,
+        secondaryCancelled: totalSecondaryCancelled,
+      },
+      { env },
+    );
+    appendAiRunLog(
+      {
+        details: {
+          batches: totalBatches,
+          elapsed_s: totalSec.toFixed(2),
+          files: fileDiffs.length,
+          risks: actionableRisks.length,
+        },
+        event: "map-reduce:done",
+        logPrefix,
+      },
+      { env },
+    );
     writeAiStderr(
       `[${logPrefix}] Map-reduce finished ${fileDiffs.length} files in ${totalBatches} batch(es) in ${totalSec.toFixed(2)}s (end ${timeStr()})`,
       "Cyan",
@@ -1929,6 +3539,7 @@ export async function invokePerFileDiffSummary(options: {
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
   primaryGpuOverride?: GpuVramInfo | null;
+  secondaryGpuOverride?: GpuVramInfo | null;
 }): Promise<string | null> {
   const res = await invokeBatchedDiffSummary(options);
   return res ? res.FormattedSummaries : null;
@@ -1956,9 +3567,7 @@ export function buildStaticCrossFileHints(filePaths: string[]): string[] {
 
   for (const [stem, group] of baseMap.entries()) {
     if (group.length >= 2) {
-      hints.push(
-        `Shared symbol/test pair (${stem}): ${group.join(" <-> ")}`,
-      );
+      hints.push(`Shared symbol/test pair (${stem}): ${group.join(" <-> ")}`);
     }
   }
 
@@ -2114,9 +3723,9 @@ export async function analyzeCrossFileConnections(options: {
       FormattedContext: formatCrossFileConnectionsContext(intraConnections, []),
       Model: "intra-batch",
       Success: true,
+      SystemImplications: [],
       Target: "local",
       Tier: "Batch",
-      SystemImplications: [],
     };
   }
 
@@ -2183,7 +3792,11 @@ export async function analyzeCrossFileConnections(options: {
     const connections = parseCrossFileConnectionsArray(parsed.connections);
     const systemImplications = Array.isArray(parsed.system_implications)
       ? parsed.system_implications
-          .map((s) => String(s || "").replace(/\r?\n/g, " ").trim())
+          .map((s) =>
+            String(s || "")
+              .replace(/\r?\n/g, " ")
+              .trim(),
+          )
           .filter(Boolean)
       : [];
 
@@ -2249,7 +3862,10 @@ export function resolveSummaryIgnoreFile(ignoreFile = ""): string {
   const envPath = String(process.env.AI_SUMMARY_IGNORE_FILE || "").trim();
   if (envPath) return path.resolve(envPath);
   const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-  return path.resolve(scriptDir, "..", ".aisummaryignore");
+  const repoRoot = path.resolve(scriptDir, "..");
+  const aiIgnore = path.resolve(repoRoot, ".ai-ignore");
+  if (fs.existsSync(aiIgnore)) return aiIgnore;
+  return path.resolve(repoRoot, ".aisummaryignore");
 }
 
 export function parseSummaryIgnoreContent(content: string): string[] {
@@ -2264,10 +3880,21 @@ export function parseSummaryIgnoreContent(content: string): string[] {
 }
 
 export function loadSummaryIgnorePatterns(ignoreFile = ""): string[] {
+  const explicit = Boolean(
+    String(ignoreFile || "").trim() ||
+      String(process.env.AI_SUMMARY_IGNORE_FILE || "").trim(),
+  );
   const resolved = resolveSummaryIgnoreFile(ignoreFile);
   if (fs.existsSync(resolved)) {
     try {
-      return parseSummaryIgnoreContent(fs.readFileSync(resolved, "utf8"));
+      const fromFile = parseSummaryIgnoreContent(
+        fs.readFileSync(resolved, "utf8"),
+      );
+      if (explicit) return fromFile;
+      // Merge repo .ai-ignore with built-in image/lockfile/bundle defaults
+      return Array.from(
+        new Set([...fromFile, ...DEFAULT_SUMMARY_IGNORE_PATTERNS]),
+      );
     } catch {
       // Fall back to defaults if unreadable
     }
@@ -2603,6 +4230,19 @@ export async function runCliBridge(
     process.stdout.write(
       JSON.stringify({
         Result: getSummaryIgnorePathspecs(String(input.IgnoreFile || "")),
+      }),
+    );
+  } else if (cmd === "gpu-info") {
+    const inventory = detectAllGpus(String(input.LogPrefix || "ai"));
+    const assigned = assignPrimaryAndSecondaryGpus({
+      discreteGpus: inventory.discreteGpus,
+      integratedGpus: inventory.integratedGpus,
+    });
+    process.stdout.write(
+      JSON.stringify({
+        ...inventory,
+        ...assigned,
+        secondaryPeerMode: isSecondaryPeerMode(assigned.secondaryGpu),
       }),
     );
   } else {

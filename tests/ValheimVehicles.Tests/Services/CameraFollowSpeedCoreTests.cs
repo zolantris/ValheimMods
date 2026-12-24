@@ -136,4 +136,46 @@ public class CameraFollowSpeedCoreTests
     var applied = _core.TryApplyHighSpeedFollow(ref normalPos, ref normalVel, new Vector3(25f * 0.016f, 0f, 0f), -1f, 0.016f, -5f);
     Assert.That(applied, Is.True);
   }
+
+  [TestCase(1f)]
+  [TestCase(12f)]
+  [TestCase(24f)]
+  [TestCase(35f)]
+  [TestCase(40f)]
+  public void ForceDirectFollow_ForKinematicRailVehicles_Eliminates1To35SpeedBandLag(float speed)
+  {
+    var camPos = Vector3.zero;
+    var camVel = Vector3.zero;
+    const float dt = 1f / 60f;
+
+    _core.TryApplyHighSpeedFollow(ref camPos, ref camVel, Vector3.zero, 0.2f, dt, 0f, forceDirectFollow: true);
+
+    for (var frame = 1; frame <= 60; frame++)
+    {
+      var targetPos = new Vector3(speed * frame * dt, 0f, 0f);
+      var applied = _core.TryApplyHighSpeedFollow(ref camPos, ref camVel, targetPos, 0.2f, dt, 0f, forceDirectFollow: true);
+      Assert.That(applied, Is.True);
+      Assert.That(Vector3.Distance(camPos, targetPos), Is.LessThan(0.0001f));
+      Assert.That(camVel.x, Is.EqualTo(speed).Within(0.01f));
+    }
+  }
+
+  [Test]
+  public void TransitionBand_ClampAlignsCameraVelocityToPreventSpringRecoil()
+  {
+    var camPos = new Vector3(-10f, 0f, 0f);
+    var camVel = new Vector3(-50f, 0f, 0f);
+    const float dt = 1f / 60f;
+    const float speed = 24f;
+
+    _core.TryApplyHighSpeedFollow(ref camPos, ref camVel, Vector3.zero, 0.2f, dt);
+
+    var targetPos = new Vector3(speed * dt, 0f, 0f);
+    var applied = _core.TryApplyHighSpeedFollow(ref camPos, ref camVel, targetPos, 0.2f, dt);
+
+    Assert.That(applied, Is.True);
+    Assert.That(Vector3.Distance(camPos, targetPos), Is.LessThanOrEqualTo(CameraFollowSpeedCore.MaxTransitionLagDistance + 0.001f));
+    Assert.That(camVel.x, Is.EqualTo(speed).Within(0.05f),
+      "Clamping lag distance must align camera velocity so SmoothDamp does not recoil backwards.");
+  }
 }

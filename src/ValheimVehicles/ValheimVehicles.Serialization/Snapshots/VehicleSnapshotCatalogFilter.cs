@@ -15,11 +15,11 @@ public sealed class VehicleSnapshotCatalogEntry
   public string OriginSource { get; set; } = string.Empty;
   public string PackName { get; set; } = string.Empty;
   public string ModVersion { get; set; } = string.Empty;
-  public int SchemaVersion { get; set; } = VehicleSnapshotSchema.CurrentVersion;
+  public string SchemaVersion { get; set; } = VehicleSnapshotSchema.CurrentVersion;
   public DateTime SavedAtUtc { get; set; }
   public bool HasParseError { get; set; }
   public string ParseErrorMessage { get; set; } = string.Empty;
-  public bool NeedsMigration => !HasParseError && SchemaVersion < VehicleSnapshotSchema.CurrentVersion;
+  public bool NeedsMigration => !HasParseError && VehicleSnapshotSchema.RequiresMigration(SchemaVersion);
   public List<MissingModDependency> MissingMods { get; set; } = new();
   public bool HasMissingMods => MissingMods.Count > 0;
 }
@@ -136,8 +136,8 @@ public static class VehicleSnapshotCatalogFilter
         ? filtered.OrderBy(e => e.VehicleName, StringComparer.OrdinalIgnoreCase)
         : filtered.OrderByDescending(e => e.VehicleName, StringComparer.OrdinalIgnoreCase),
       SnapshotSortField.Version => ascending
-        ? filtered.OrderBy(e => e.SchemaVersion).ThenBy(e => e.ModVersion, StringComparer.OrdinalIgnoreCase)
-        : filtered.OrderByDescending(e => e.SchemaVersion).ThenByDescending(e => e.ModVersion, StringComparer.OrdinalIgnoreCase),
+        ? filtered.OrderBy(e => ParseSortVersion(e.SchemaVersion)).ThenBy(e => e.ModVersion, StringComparer.OrdinalIgnoreCase)
+        : filtered.OrderByDescending(e => ParseSortVersion(e.SchemaVersion)).ThenByDescending(e => e.ModVersion, StringComparer.OrdinalIgnoreCase),
       SnapshotSortField.Pack => ascending
         ? filtered.OrderBy(e => e.PackName, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.VehicleName, StringComparer.OrdinalIgnoreCase)
         : filtered.OrderByDescending(e => e.PackName, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.VehicleName, StringComparer.OrdinalIgnoreCase),
@@ -147,6 +147,13 @@ public static class VehicleSnapshotCatalogFilter
     };
 
     return ordered.ToList();
+  }
+
+  private static VehicleSnapshotSchemaVersion ParseSortVersion(string? schemaVersion)
+  {
+    return VehicleSnapshotSchemaVersion.TryParse(schemaVersion, out var parsed)
+      ? parsed
+      : default;
   }
 
   private static bool ContainsIgnoreCase(string? source, string value)

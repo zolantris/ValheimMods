@@ -34,6 +34,42 @@ public class RailNetworkGraphTests
   }
 
   [Test]
+  public void TryGetNearestLine_FindsNearbyRouteAndForwardProgress()
+  {
+    _graph.MinPylonTowersPerLine = 1;
+    _graph.AddOrUpdateStation(
+      new VehicleStationData("A", "Alpha", Vector3.zero, dockOffset: Vector3.zero),
+      out _);
+    _graph.AddOrUpdateStation(
+      new VehicleStationData("B", "Beta", new Vector3(100f, 0f, 0f), dockOffset: Vector3.zero),
+      out _);
+    Assert.That(
+      _graph.AddOrUpdateLine("L1", "A", "B", new[] { new Vector3(50f, 0f, 0f) }, out _, out _),
+      Is.True);
+
+    Assert.That(
+      _graph.TryGetNearestLine(
+        new Vector3(60f, 0f, 20f),
+        25f,
+        out var line,
+        out var progress,
+        out var distance),
+      Is.True);
+    Assert.That(line?.LineId, Is.EqualTo("L1"));
+    Assert.That(progress, Is.InRange(55f, 65f));
+    Assert.That(distance, Is.EqualTo(20f).Within(0.5f));
+
+    Assert.That(
+      _graph.TryGetNearestLine(
+        new Vector3(500f, 0f, 0f),
+        25f,
+        out _,
+        out _,
+        out _),
+      Is.False);
+  }
+
+  [Test]
   public void MultiHopRouting_RoutesThroughIntermediateStationWhenNoDirectLineExists()
   {
     var p1 = new Vector3(0f, 0f, 0f);
