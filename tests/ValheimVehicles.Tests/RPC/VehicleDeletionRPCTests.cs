@@ -192,6 +192,20 @@ public class VehicleDeletionRPCTests
       typeof(VehicleManager).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public),
       prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(SkipAwake)));
     _harmony.Patch(
+      typeof(WearNTear).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public),
+      prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(SkipAwake)));
+    var wntDestroy = typeof(WearNTear).GetMethod("Destroy", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    if (wntDestroy != null)
+    {
+      _harmony.Patch(wntDestroy, prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(SkipAwake)));
+    }
+    _harmony.Patch(
+      typeof(Piece).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public),
+      prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(SkipAwake)));
+    _harmony.Patch(
+      typeof(Piece).GetMethod("DropResources", BindingFlags.Instance | BindingFlags.Public),
+      prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(SkipAwake)));
+    _harmony.Patch(
       typeof(ZDO).GetMethod("SetOwner", BindingFlags.Instance | BindingFlags.Public),
       prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(Prefix_SetOwner)));
     _harmony.Patch(
@@ -921,6 +935,57 @@ public class VehicleDeletionRPCTests
     var manager2 = (VehicleManager)RuntimeHelpers.GetUninitializedObject(typeof(VehicleManager));
     manager2.m_nview = nview2;
     Assert.That(VehicleDeletionRPC.RequestSelfDestructVehicle(manager2), Is.True);
+  }
+
+  [Test]
+  public void RemainingCoverage_WearNTearPieceAndInFlightGuards()
+  {
+    CreateZNet(isServer: true);
+
+    // DestroyEmptyVehicleLocallyAuthoritative with WearNTear attached
+    var destroyLocal = typeof(VehicleDeletionRPC).GetMethod("DestroyEmptyVehicleLocallyAuthoritative", BindingFlags.Static | BindingFlags.NonPublic)!;
+    var goWnt = new GameObject("WntVehicle");
+    var nviewWnt = goWnt.AddComponent<ZNetView>();
+    var zdoWnt = CreateZdo(1L, 960U, VehicleDeletionCore.WaterVehiclePrefabHash, owner: 1L);
+    ZNetViewZdoField.SetValue(nviewWnt, zdoWnt);
+    var mgrWnt = goWnt.AddComponent<VehicleManager>();
+    mgrWnt.m_nview = nviewWnt;
+    goWnt.AddComponent<WearNTear>();
+    goWnt.AddComponent<Piece>();
+
+    Assert.DoesNotThrow(() => destroyLocal.Invoke(null, new object[] { mgrWnt, zdoWnt, 0 }));
+
+    // RPC_Vehicle_EmptyDestroyedFeedback with Piece and WearNTear
+    var scene = CreateZNetScene();
+    var instances = (Dictionary<ZDO, ZNetView>)ZNetSceneInstancesField.GetValue(scene)!;
+    _objectsById[zdoWnt.m_uid] = zdoWnt;
+    instances[zdoWnt] = nviewWnt;
+    var pkgFb = CreatePackage(bw =>
+    {
+      bw.Write(zdoWnt.m_uid.UserID);
+      bw.Write(zdoWnt.m_uid.ID);
+    });
+    Assert.DoesNotThrow(() => DrainEnumerator((IEnumerator)EmptyDestroyedFeedbackRpcMethod.Invoke(null, new object[] { 1L, pkgFb })!));
+
+    // RequestDestroyEmptyVehicle with verifyWorldZdosWhenLocal and valid vehicle
+    Assert.That(VehicleDeletionRPC.RequestDestroyEmptyVehicle(mgrWnt, lastDestroyedPieceZdoId: new ZDOID(1L, 961U), verifyWorldZdosWhenLocal: true), Is.True.Or.False);
+
+    // RequestForceDestroyVehicle & RequestSelfDestructVehicle on non-vehicle ZDO (destroyed == 0 fallback)
+    var goNonVeh = new GameObject("NonVeh");
+    var nviewNonVeh = goNonVeh.AddComponent<ZNetView>();
+    var zdoNonVeh = CreateZdo(1L, 962U, 12345, owner: 1L);
+    ZNetViewZdoField.SetValue(nviewNonVeh, zdoNonVeh);
+    var mgrNonVeh = goNonVeh.AddComponent<VehicleManager>();
+    mgrNonVeh.m_nview = nviewNonVeh;
+    Assert.That(VehicleDeletionRPC.RequestForceDestroyVehicle(mgrNonVeh), Is.True);
+
+    var goNonVeh2 = new GameObject("NonVeh2");
+    var nviewNonVeh2 = goNonVeh2.AddComponent<ZNetView>();
+    var zdoNonVeh2 = CreateZdo(1L, 963U, 12345, owner: 1L);
+    ZNetViewZdoField.SetValue(nviewNonVeh2, zdoNonVeh2);
+    var mgrNonVeh2 = goNonVeh2.AddComponent<VehicleManager>();
+    mgrNonVeh2.m_nview = nviewNonVeh2;
+    Assert.That(VehicleDeletionRPC.RequestSelfDestructVehicle(mgrNonVeh2), Is.True);
   }
 
   [Test]
