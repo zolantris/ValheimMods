@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using HarmonyLib;
 using NUnit.Framework;
 using NUnity;
 using UnityEngine;
@@ -140,6 +141,24 @@ public class VehicleDeletionRPCTests
 
   private ZDOMan _zdoMan = null!;
   private Dictionary<ZDOID, ZDO> _objectsById = null!;
+  private Harmony? _harmony;
+
+  private static bool SkipAwake() => false;
+
+  private static bool Prefix_SetOwner(ZDO __instance, long uid)
+  {
+    __instance.SetOwnerInternal(uid);
+    return false;
+  }
+
+  private static bool Prefix_DestroyZDO(ZDOMan __instance, ZDO zdo)
+  {
+    if (zdo != null && ZdoManObjectsByIdField.GetValue(__instance) is Dictionary<ZDOID, ZDO> map)
+    {
+      map.Remove(zdo.m_uid);
+    }
+    return false;
+  }
 
   [SetUp]
   public void SetUp()
@@ -164,6 +183,17 @@ public class VehicleDeletionRPCTests
     }
     ZdoManSessionIdField.SetValue(_zdoMan, 1L);
     ZdoManInstanceField.SetValue(null, _zdoMan);
+
+    _harmony = new Harmony("ValheimVehicles.Tests.VehicleDeletionRPCTests");
+    _harmony.Patch(
+      typeof(ZNetView).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public),
+      prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(SkipAwake)));
+    _harmony.Patch(
+      typeof(ZDO).GetMethod("SetOwner", BindingFlags.Instance | BindingFlags.Public),
+      prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(Prefix_SetOwner)));
+    _harmony.Patch(
+      typeof(ZDOMan).GetMethod("DestroyZDO", BindingFlags.Instance | BindingFlags.Public),
+      prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(Prefix_DestroyZDO)));
 
     RequestDestroyRpcField.SetValue(null, null);
     QueryWorldVehiclesRpcField.SetValue(null, null);
@@ -190,6 +220,9 @@ public class VehicleDeletionRPCTests
     EmptyDestroyedFeedbackRpcField.SetValue(null, null);
     VehiclePiecesController.m_pendingPieces.Clear();
     VehiclePiecesController.m_allPieces.Clear();
+
+    _harmony?.UnpatchAll(_harmony.Id);
+    _harmony = null;
 
     _unity?.Dispose();
     _unity = null;
@@ -297,8 +330,44 @@ public class VehicleDeletionRPCTests
   {
     Assert.That(VehicleDeletionRPC.ClaimAndDestroyNetView(null), Is.False);
 
-    var nviewNoZdo = (ZNetView)RuntimeHelpers.GetUninitializedObject(typeof(ZNetView));
-    Assert.That(VehicleDeletionRPC.ClaimAndDestroyNetView(nviewNoZdo), Is.False);
+    var nviewUninitialized = (ZNetView)RuntimeHelpers.GetUninitializedObject(typeof(ZNetView));
+    Assert.That(VehicleDeletionRPC.ClaimAndDestroyNetView(nviewUninitialized), Is.False);
+
+    // Real GameObject + ZNetView without ZDO -> Destroy(gameObject)
+    var goNoZdo = new GameObject("NoZdo");
+    var nviewNoZdo = goNoZdo.AddComponent<ZNetView>();
+    Assert.That(VehicleDeletionRPC.ClaimAndDestroyNetView(nviewNoZdo), Is.True);
+
+    // Real GameObject + ZNetView with unowned ZDO and ZDOMan only (no ZNetScene)
+    var goWithZdo = new GameObject("WithZdo");
+    var nviewWithZdo = goWithZdo.AddComponent<ZNetView>();
+    var zdo = CreateZdo(1L, 2U, owner: 999L);
+    ZNetViewZdoField.SetValue(nviewWithZdo, zdo);
+    Assert.That(VehicleDeletionRPC.ClaimAndDestroyNetView(nviewWithZdo), Is.True);
+
+    // With ZNetScene set
+    var scene = CreateZNetScene();
+    var instances = (Dictionary<ZDO, ZNetView>)ZNetSceneInstancesField.GetValue(scene)!;
+    var goScene = new GameObject("WithScene");
+    var nviewScene = goScene.AddComponent<ZNetView>();
+    var zdoScene = CreateZdo(1L, 3U, owner: 1L);
+    ZNetViewZdoField.SetValue(nviewScene, zdoScene);
+    instances[zdoScene] = nviewScene;
+    Assert.That(VehicleDeletionRPC.ClaimAndDestroyNetView(nviewScene), Is.True);
+  }
+
+  [Test]
+  public void ClaimAndDestroyZdoInternal_WithZNetSceneInstance_DestroysInstance()
+  {
+    var scene = CreateZNetScene();
+    var instances = (Dictionary<ZDO, ZNetView>)ZNetSceneInstancesField.GetValue(scene)!;
+    var go = new GameObject("SceneInstance");
+    var nview = go.AddComponent<ZNetView>();
+    var zdo = CreateZdo(1L, 55U, owner: 999L);
+    ZNetViewZdoField.SetValue(nview, zdo);
+    instances[zdo] = nview;
+
+    Assert.That(ClaimAndDestroyZdoInternalMethod.Invoke(null, new object[] { zdo }), Is.True);
   }
 
   [Test]
@@ -322,9 +391,10 @@ public class VehicleDeletionRPCTests
     Assert.That(VehiclePiecesController.m_pendingPieces.ContainsKey(42), Is.False);
     Assert.That(VehiclePiecesController.m_allPieces.ContainsKey(42), Is.False);
 
-    // Valid ZDO unparent (already owned)
-    CreateZdo(1L, 42U, owner: 1L);
+    // Valid ZDO unparent (unowned -> SetOwner called)
+    CreateZdo(1L, 42U, owner: 999L);
     Assert.DoesNotThrow(() => host.UnparentDockedVehicle(new VehicleZdoKey(1L, 42U)));
+    Assert.That(host.ClaimAndDestroyZdo(new VehicleZdoKey(1L, 42U)), Is.True);
   }
 
   [Test]
@@ -635,6 +705,73 @@ public class VehicleDeletionRPCTests
     CreateZNet(isServer: true);
     var destroyed = (int)method.Invoke(null, new object[] { VehicleDeletionMode.ForceDestroy, zdo, 0, 999L, false })!;
     Assert.That(destroyed, Is.EqualTo(0));
+  }
+
+  [Test]
+  public void BuildPlanAndWorldEntries_CoverChildAndSwivelAndNamedPrefabBranches()
+  {
+    var scene = CreateZNetScene();
+    var namedPrefabs = (Dictionary<int, GameObject>)ZNetSceneNamedPrefabsField.GetValue(scene)!;
+    namedPrefabs[VehicleDeletionCore.WaterVehiclePrefabHash] = new GameObject("WaterVehiclePrefab");
+
+    var vehicleZdo = CreateZdo(1L, 800U, VehicleDeletionCore.WaterVehiclePrefabHash);
+    var childZdo = CreateZdo(1L, 801U, 12345);
+    var swivelZdo = CreateZdo(1L, 802U, 12346);
+    var zdoInts = typeof(ZDO).GetField("m_ints", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+    if (zdoInts != null)
+    {
+      zdoInts.SetValue(childZdo, new Dictionary<int, int> { { VehicleZdoVars.MBParentId, 777 } });
+      zdoInts.SetValue(swivelZdo, new Dictionary<int, int> { { StringExtensionMethods.GetStableHashCode(VehicleZdoVars.SwivelParentId), 777 } });
+    }
+
+    var buildPlan = typeof(VehicleDeletionRPC).GetMethod("BuildPlanFromServerZdos", BindingFlags.Static | BindingFlags.NonPublic)!;
+    var plan = (VehicleDeletionPlan)buildPlan.Invoke(null, new object[]
+    {
+      VehicleDeletionMode.ForceDestroy,
+      vehicleZdo,
+      777,
+      VehicleZdoKey.None
+    })!;
+    Assert.That(plan.CanProceed, Is.True);
+
+    var entries = (List<WorldVehicleEntry>)BuildWorldVehicleEntriesMethod.Invoke(null, new object[] { Vector3.zero })!;
+    Assert.That(entries, Is.Not.Null);
+  }
+
+  [Test]
+  public void RPC_Vehicle_RequestDestroy_DedicatedAndListenHostEmptyVehiclePaths()
+  {
+    CreateRoutedRpc(isServer: true, id: 1L);
+    VehicleDeletionRPC.RegisterAll();
+
+    // Dedicated server sends feedback RPC to non-zero sender
+    CreateZNet(isServer: true, isDedicated: true);
+    CreateZdo(1L, 810U, VehicleDeletionCore.WaterVehiclePrefabHash);
+    var pkgDed = CreatePackage(bw =>
+    {
+      bw.Write((int)VehicleDeletionMode.EmptyVehicle);
+      bw.Write(1L);
+      bw.Write(810U);
+      bw.Write(0);
+      bw.Write(0L);
+      bw.Write(0U);
+    });
+    DrainEnumerator((IEnumerator)RequestDestroyRpcMethod.Invoke(null, new object[] { 42L, pkgDed })!);
+
+    // Listen host with ZNetScene instance present
+    CreateZNet(isServer: true, isDedicated: false);
+    CreateZNetScene();
+    CreateZdo(1L, 811U, VehicleDeletionCore.WaterVehiclePrefabHash);
+    var pkgHost = CreatePackage(bw =>
+    {
+      bw.Write((int)VehicleDeletionMode.EmptyVehicle);
+      bw.Write(1L);
+      bw.Write(811U);
+      bw.Write(0);
+      bw.Write(0L);
+      bw.Write(0U);
+    });
+    DrainEnumerator((IEnumerator)RequestDestroyRpcMethod.Invoke(null, new object[] { 1L, pkgHost })!);
   }
 
   [Test]
