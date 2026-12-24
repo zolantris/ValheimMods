@@ -102,6 +102,13 @@ function Convert-InlineMarkdown {
         return "[img]$url[/img]"
     })
 
+    # 1b. HTML images: <img ... src="url" ...> -> [img]resolved_url[/img]
+    $s = [regex]::Replace($s, '(?i)<img\b[^>]*\bsrc=["'']([^"'']+)["''][^>]*/?>', {
+        param($m)
+        $url = Resolve-RepoUrl -Href $m.Groups[1].Value -IsImage
+        return "[img]$url[/img]"
+    })
+
     # 2. Links: [label](url) -> [url=resolved_url]label[/url]
     $s = [regex]::Replace($s, '\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)', {
         param($m)
@@ -230,6 +237,86 @@ function Convert-TableToBBCode {
     return $out.ToArray()
 }
 
+function Convert-HtmlCellToText {
+    param([string]$Html)
+    if ([string]::IsNullOrWhiteSpace($Html)) { return "" }
+
+    $s = $Html
+    # Convert line-break / block HTML tags cleanly
+    $s = [regex]::Replace($s, '(?i)<br\s*/?>', "`n")
+    $s = [regex]::Replace($s, '(?i)</p\s*>', "`n")
+    $s = [regex]::Replace($s, '(?i)<p\b[^>]*>', "")
+    $s = [regex]::Replace($s, '(?i)<(strong|b)\b[^>]*>(.*?)</\1>', '**$2**', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    $s = [regex]::Replace($s, '(?i)<(em|i)\b[^>]*>(.*?)</\1>', '*$2*', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    $s = [regex]::Replace($s, '(?i)<code\b[^>]*>(.*?)</code>', '`$1`', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    $s = [regex]::Replace($s, '(?i)<a\b[^>]*\bhref=["'']([^"'']+)["''][^>]*>(.*?)</a>', '[$2]($1)', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    $s = [regex]::Replace($s, '(?i)<img\b[^>]*\bsrc=["'']([^"'']+)["''][^>]*/?>', {
+        param($m)
+        $url = Resolve-RepoUrl -Href $m.Groups[1].Value -IsImage
+        return "[img]$url[/img]"
+    })
+    # Strip any remaining HTML tags
+    $s = [regex]::Replace($s, '<[^>]+>', '')
+
+    # Normalize lines and convert inline markdown per line
+    $cellLines = New-Object System.Collections.Generic.List[string]
+    foreach ($cl in ($s -split "\r?\n")) {
+        $trimmed = $cl.Trim()
+        if ($trimmed.Length -eq 0) {
+            if ($cellLines.Count -gt 0 -and $cellLines[$cellLines.Count - 1] -ne "") {
+                $cellLines.Add("")
+            }
+            continue
+        }
+        $cellLines.Add((Convert-InlineMarkdown $trimmed))
+    }
+    while ($cellLines.Count -gt 0 -and $cellLines[$cellLines.Count - 1] -eq "") {
+        $cellLines.RemoveAt($cellLines.Count - 1)
+    }
+    return ($cellLines -join "`n")
+}
+
+function Convert-HtmlTableToBBCode {
+    param([string]$TableHtml)
+    if ([string]::IsNullOrWhiteSpace($TableHtml)) { return @() }
+
+    $rowMatches = [regex]::Matches($TableHtml, '(?is)<tr\b[^>]*>(.*?)</tr>')
+    if ($rowMatches.Count -eq 0) { return @() }
+
+    $out = New-Object System.Collections.Generic.List[string]
+    $out.Add("[list]")
+
+    foreach ($rm in $rowMatches) {
+        $rowBody = $rm.Groups[1].Value
+        # Skip header rows (<th> only, no <td>)
+        if ($rowBody -notmatch '(?i)<td\b') { continue }
+
+        $tdMatches = [regex]::Matches($rowBody, '(?is)<td\b[^>]*>(.*?)</td>')
+        if ($tdMatches.Count -eq 0) { continue }
+
+        $cells = New-Object System.Collections.Generic.List[string]
+        foreach ($tm in $tdMatches) {
+            $cells.Add((Convert-HtmlCellToText $tm.Groups[1].Value))
+        }
+
+        $name = $cells[0]
+        if ($name -notmatch '^\[b\].*\[/b\]$') { $name = "[b]$name[/b]" }
+
+        $parts = New-Object System.Collections.Generic.List[string]
+        $parts.Add($name)
+        for ($c = 1; $c -lt $cells.Count; $c++) {
+            $val = $cells[$c]
+            if (-not [string]::IsNullOrWhiteSpace($val)) {
+                $parts.Add($val)
+            }
+        }
+        $out.Add("[*]$($parts -join "`n")[/*]")
+    }
+
+    $out.Add("[/list]")
+    return $out.ToArray()
+}
+
 # Read source markdown as UTF-8
 $rawMd = Get-Content -LiteralPath $InputPath -Raw -Encoding UTF8
 
@@ -306,6 +393,24 @@ while ($i -lt $lines.Count) {
     # Skip HTML comments
     if ($line -match '^\s*<!--.*-->\s*$') {
         $i++
+        continue
+    }
+
+    # HTML Table detection (<table> ... </table>)
+    if ($line -match '(?i)<table\b') {
+        Flush-List
+        $htmlTableLines = New-Object System.Collections.Generic.List[string]
+        while ($i -lt $lines.Count) {
+            $htmlTableLines.Add($lines[$i])
+            if ($lines[$i] -match '(?i)</table>') {
+                $i++
+                break
+            }
+            $i++
+        }
+        foreach ($tl in (Convert-HtmlTableToBBCode ($htmlTableLines -join "`n"))) {
+            $out.Add($tl)
+        }
         continue
     }
 
