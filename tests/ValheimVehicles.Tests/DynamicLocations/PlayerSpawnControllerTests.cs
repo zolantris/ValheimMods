@@ -26,6 +26,7 @@ namespace ValheimVehicles.Tests.DynamicLocations;
 public class PlayerSpawnControllerTests
 {
   private UnityTestHarness _unity = null!;
+  private Harmony? _loggerHarmony;
   private string _tempConfigPath = null!;
   private ConfigFile _configFile = null!;
 
@@ -63,6 +64,14 @@ public class PlayerSpawnControllerTests
   [SetUp]
   public void SetUp()
   {
+    _loggerHarmony = new Harmony($"com.valheimvehicles.tests.playerspawnlogger.{Guid.NewGuid():N}");
+    var jotunnLog = AccessTools.Method(typeof(Jotunn.Logger), "Log",
+      new[] { typeof(BepInEx.Logging.LogLevel), typeof(BepInEx.BepInPlugin), typeof(object) });
+    if (jotunnLog != null)
+    {
+      _loggerHarmony.Patch(jotunnLog, prefix: new HarmonyMethod(typeof(PlayerSpawnControllerTests), nameof(SkipJotunnLogPrefix)));
+    }
+
     _unity = new UnityTestHarness();
     _tempConfigPath = Path.Combine(Path.GetTempPath(), $"DynamicLocations_Tests_{Guid.NewGuid():N}.cfg");
     _configFile = new ConfigFile(_tempConfigPath, false);
@@ -142,11 +151,18 @@ public class PlayerSpawnControllerTests
     SetStaticPropOrField("DebugForceUpdatePositionDelay", _prevForceUpdateDelay);
 
     _unity.Dispose();
+    if (_loggerHarmony != null)
+    {
+      _loggerHarmony.UnpatchAll(_loggerHarmony.Id);
+      _loggerHarmony = null;
+    }
     if (File.Exists(_tempConfigPath))
     {
       try { File.Delete(_tempConfigPath); } catch { }
     }
   }
+
+  private static bool SkipJotunnLogPrefix() => false;
 
   private static T? GetStaticField<T>(string fieldName, Type type)
   {
