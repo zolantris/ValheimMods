@@ -1,0 +1,22 @@
+<Project>
+  <PropertyGroup>
+    <!-- Automatically strip native InternalCall methods from UnityEngine*.dll in $(TargetDir) on CoreCLR (.NET 5+/8+) -->
+    <NUnityAutoStub Condition="'$(NUnityAutoStub)' == '' And '$(TargetFrameworkIdentifier)' == '.NETCoreApp'">true</NUnityAutoStub>
+    <_NUnityStubGenDll>$(MSBuildThisFileDirectory)..\tools\net8.0\NUnity.StubGen.dll</_NUnityStubGenDll>
+  </PropertyGroup>
+
+  <Target Name="NUnityStripUnityInternalCalls"
+          AfterTargets="Build"
+          Condition="'$(NUnityAutoStub)' == 'true' And Exists('$(_NUnityStubGenDll)') And Exists('$(TargetDir)')">
+    <ItemGroup>
+      <_NUnityEngineAssemblies Include="$(TargetDir)UnityEngine*.dll" Exclude="$(TargetDir)*.resources.dll" />
+    </ItemGroup>
+
+    <Message Condition="'@(_NUnityEngineAssemblies)' != ''"
+             Importance="normal"
+             Text="NUnity: Stripping native InternalCall methods from @(_NUnityEngineAssemblies->Count()) UnityEngine assembly(ies) in '$(TargetDir)'." />
+
+    <Exec Condition="'@(_NUnityEngineAssemblies)' != ''"
+          Command="dotnet &quot;$(_NUnityStubGenDll)&quot; &quot;%(_NUnityEngineAssemblies.FullPath)&quot; &quot;%(_NUnityEngineAssemblies.FullPath)&quot;" />
+  </Target>
+</Project>

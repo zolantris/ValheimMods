@@ -13,10 +13,16 @@
     <PackageId>NUnity</PackageId>
     <Version>0.1.0</Version>
     <Authors>Zolantris</Authors>
-    <Description>Headless, Harmony-backed UnityEngine mock harness for NUnit/xUnit/MSTest. Simulates GameObject, Transform hierarchy, Component lookup, fake-null Object lifetime, MonoBehaviour lifecycles (Awake/OnEnable/Start/FixedUpdate/Update/LateUpdate/OnDisable/OnDestroy), Time, and coroutines without the Unity Editor.</Description>
-    <PackageTags>unity;testing;nunit;xunit;mstest;harmony;mock;headless;bepinex;valheim</PackageTags>
+    <Copyright>Copyright (c) Zolantris</Copyright>
+    <Description>Headless, Harmony-backed UnityEngine test harness for NUnit, xUnit, and MSTest. Run unit tests against real GameObject, Transform, RectTransform, Component, and MonoBehaviour code (including lifecycles, fake-null lifetimes, Time, and coroutines) in standard `dotnet test` without the Unity Editor or Player runtime—works for any Unity game, shared library, or mod.</Description>
+    <PackageTags>unity;testing;nunit;xunit;mstest;harmony;mock;headless;monobehaviour;gamedev;modding</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/Zolantris/ValheimMods/tree/main/src/NUnity</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Zolantris/ValheimMods.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>Initial release: headless GameObject/Transform/Component/MonoBehaviour harness, fake-null Object lifetime, deterministic lifecycle &amp; coroutine stepping, UnityMathAndHierarchyModule, UnityUiHarnessModule, RegisterProperty/IUnityHarnessModule extensibility, and automatic .NET 5+/8+ InternalCall stripping via buildTransitive/NUnity.targets.</PackageReleaseNotes>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <IncludeSymbols>true</IncludeSymbols>
@@ -33,7 +39,22 @@
 
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="buildTransitive\NUnity.targets" Pack="true" PackagePath="buildTransitive\" />
   </ItemGroup>
+
+  <Target Name="PackNUnityStubGenTools" BeforeTargets="_GetPackageFiles;GenerateNuspec">
+    <MSBuild Projects="..\NUnity.StubGen\NUnity.StubGen.csproj"
+             Targets="Build"
+             Properties="Configuration=$(Configuration);BuildProjectReferences=false" />
+    <ItemGroup>
+      <_StubGenToolFiles Include="..\NUnity.StubGen\bin\$(Configuration)\net8.0\*.dll" />
+      <_StubGenToolFiles Include="..\NUnity.StubGen\bin\$(Configuration)\net8.0\*.json" />
+      <_PackageFiles Include="@(_StubGenToolFiles)">
+        <BuildAction>None</BuildAction>
+        <PackagePath>tools\net8.0\%(Filename)%(Extension)</PackagePath>
+      </_PackageFiles>
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Lib.Harmony" Version="2.3.3" />
