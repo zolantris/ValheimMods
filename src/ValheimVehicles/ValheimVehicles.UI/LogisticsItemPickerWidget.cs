@@ -6,6 +6,7 @@ using Jotunn.Managers;
 using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.Integrations.Logistics;
+using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.UI;
@@ -16,7 +17,6 @@ namespace ValheimVehicles.UI;
 /// Provides inventory dropdown detection, collapsible inventory grid, ObjectDB catalog
 /// search, and quantity/threshold controls.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public static class LogisticsItemPickerWidget
 {
   public struct CatalogItemEntry
@@ -60,6 +60,10 @@ public static class LogisticsItemPickerWidget
   private static readonly List<CatalogItemEntry> CachedCatalog = new();
   private static bool _catalogBuilt;
 
+  internal static string ResolveText(string? localized, string fallback) =>
+    string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim ObjectDB runtime catalog population glue.")]
   public static void EnsureCatalogBuilt()
   {
     if (_catalogBuilt || ObjectDB.instance == null) return;
@@ -92,44 +96,49 @@ public static class LogisticsItemPickerWidget
     _catalogBuilt = true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager uGUI item picker widget builder glue.")]
   public static void Build(Transform parent, PickerState state, PickerOptions options)
   {
     if (parent == null || GUIManager.Instance == null) return;
     EnsureCatalogBuilt();
 
     var header = string.IsNullOrWhiteSpace(options.HeaderTitle)
-      ? "Item Selector (Inventory or Search)"
+      ? ResolveText(ModTranslations.LogisticsUI_PickerDefaultHeader, "Item Selector (Inventory or Search)")
       : options.HeaderTitle;
     CreateLabel(parent, header, 15, TextAnchor.MiddleLeft, Color.cyan, bold: true);
 
-    var qtyLabel = string.IsNullOrWhiteSpace(options.QuantityLabel) ? "Qty" : options.QuantityLabel;
+    var qtyLabel = string.IsNullOrWhiteSpace(options.QuantityLabel)
+      ? ResolveText(ModTranslations.LogisticsUI_Qty, "Qty")
+      : options.QuantityLabel;
     var minQty = Math.Max(0, options.MinQuantity);
 
     // Summary + quantity controls row
     var detectorRow = CreateHorizontalRow(parent, 36f);
     var itemDisplay = string.IsNullOrWhiteSpace(state.SelectedItemPrefab)
-      ? (options.AllowAnyItem ? "Any Item" : "(none)")
+      ? (options.AllowAnyItem
+        ? ResolveText(ModTranslations.LogisticsUI_PickerAnyItem, "Any Item")
+        : ResolveText(ModTranslations.LogisticsUI_PickerNone, "(none)"))
       : state.SelectedItemPrefab;
 
     string summaryText;
     if (!options.ShowQuantityControls)
     {
-      summaryText = $"Selected Item: {itemDisplay}";
+      summaryText = string.Format(ResolveText(ModTranslations.LogisticsUI_PickerSelectedItemFormat, "Selected Item: {0}"), itemDisplay);
     }
     else if (options.ShowReserve)
     {
-      summaryText = $"Selected: {itemDisplay} | {qtyLabel}: {state.Quantity} | Reserve: {state.Reserve}";
+      summaryText = string.Format(ResolveText(ModTranslations.LogisticsUI_PickerSelectedWithReserveFormat, "Selected: {0} | {1}: {2} | Reserve: {3}"), itemDisplay, qtyLabel, state.Quantity, state.Reserve);
     }
     else
     {
-      summaryText = $"Selected: {itemDisplay} | {qtyLabel}: {state.Quantity}";
+      summaryText = string.Format(ResolveText(ModTranslations.LogisticsUI_PickerSelectedWithQtyFormat, "Selected: {0} | {1}: {2}"), itemDisplay, qtyLabel, state.Quantity);
     }
 
     CreateLabel(detectorRow, summaryText, 14, TextAnchor.MiddleLeft, Color.white, bold: false);
 
     if (options.AllowAnyItem && !string.IsNullOrWhiteSpace(state.SelectedItemPrefab))
     {
-      CreateButton(detectorRow, "Any Item", () =>
+      CreateButton(detectorRow, ResolveText(ModTranslations.LogisticsUI_PickerAnyItem, "Any Item"), () =>
       {
         state.SelectedItemPrefab = string.Empty;
         options.OnChanged?.Invoke();
@@ -194,7 +203,7 @@ public static class LogisticsItemPickerWidget
         StyleDropdown(dropdown, uniqueInvItems.Count + 1);
         var dropOptions = new List<string>(uniqueInvItems.Count + 1)
         {
-          $"Select from Inventory ({uniqueInvItems.Count} items)..."
+          string.Format(ResolveText(ModTranslations.LogisticsUI_PickerSelectFromInventoryFormat, "Select from Inventory ({0} items)..."), uniqueInvItems.Count)
         };
         var selectedIdx = 0;
         for (var i = 0; i < uniqueInvItems.Count; i++)
@@ -225,8 +234,8 @@ public static class LogisticsItemPickerWidget
       }
 
       var toggleLabel = state.ShowAllInventoryItems
-        ? "Hide Inventory"
-        : $"Show All ({uniqueInvItems.Count})";
+        ? ResolveText(ModTranslations.LogisticsUI_PickerHideInventory, "Hide Inventory")
+        : string.Format(ResolveText(ModTranslations.LogisticsUI_PickerShowAllFormat, "Show All ({0})"), uniqueInvItems.Count);
       CreateButton(invControlRow, toggleLabel, () =>
       {
         state.ShowAllInventoryItems = !state.ShowAllInventoryItems;
@@ -235,7 +244,7 @@ public static class LogisticsItemPickerWidget
     }
     else
     {
-      CreateLabel(invControlRow, "Inventory is empty — use Search Items below.", 13, TextAnchor.MiddleLeft, Color.gray, bold: false);
+      CreateLabel(invControlRow, ResolveText(ModTranslations.LogisticsUI_PickerInventoryEmpty, "Inventory is empty — use Search Items below."), 13, TextAnchor.MiddleLeft, Color.gray, bold: false);
     }
 
     // Collapsible bounded scrollable inventory grid
@@ -246,8 +255,8 @@ public static class LogisticsItemPickerWidget
 
     // Search catalog
     var searchRow = CreateHorizontalRow(parent, 34f);
-    CreateLabel(searchRow, "Search Items:", 14, TextAnchor.MiddleLeft, Color.white, bold: false);
-    CreateInputField(searchRow, state.SearchQuery, "Type item name (e.g. Wood, Iron)...", val =>
+    CreateLabel(searchRow, ResolveText(ModTranslations.LogisticsUI_PickerSearchItemsLabel, "Search Items:"), 14, TextAnchor.MiddleLeft, Color.white, bold: false);
+    CreateInputField(searchRow, state.SearchQuery, ResolveText(ModTranslations.LogisticsUI_PickerSearchPlaceholder, "Type item name (e.g. Wood, Iron)..."), val =>
     {
       state.SearchQuery = val ?? string.Empty;
       options.OnChanged?.Invoke();
@@ -267,9 +276,9 @@ public static class LogisticsItemPickerWidget
         }
 
         var matchRow = CreateHorizontalRow(parent, 30f);
-        CreateLabel(matchRow, $"{entry.DisplayName} ({entry.PrefabName}) [MaxStack: {entry.MaxStackSize}]", 13, TextAnchor.MiddleLeft, Color.white, bold: false);
+        CreateLabel(matchRow, string.Format(ResolveText(ModTranslations.LogisticsUI_PickerSearchResultFormat, "{0} ({1}) [MaxStack: {2}]"), entry.DisplayName, entry.PrefabName, entry.MaxStackSize), 13, TextAnchor.MiddleLeft, Color.white, bold: false);
         var cap = entry;
-        CreateButton(matchRow, "Select", () =>
+        CreateButton(matchRow, ResolveText(ModTranslations.LogisticsUI_PickerSelect, "Select"), () =>
         {
           state.SelectedItemPrefab = cap.PrefabName;
           if (options.ShowQuantityControls && state.Quantity < minQty)
@@ -284,6 +293,7 @@ public static class LogisticsItemPickerWidget
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Player.m_localPlayer inventory inspection glue.")]
   private static List<CatalogItemEntry> CollectPlayerInventoryItems()
   {
     var uniqueInvItems = new List<CatalogItemEntry>();
@@ -314,6 +324,7 @@ public static class LogisticsItemPickerWidget
     return uniqueInvItems;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI inventory grid builder glue.")]
   private static void BuildInventoryGrid(
     Transform parent,
     List<CatalogItemEntry> uniqueInvItems,
@@ -388,6 +399,7 @@ public static class LogisticsItemPickerWidget
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI dropdown styling glue.")]
   private static void StyleDropdown(Dropdown dropdown, int optionCount)
   {
     if (dropdown.captionText != null)
@@ -425,6 +437,7 @@ public static class LogisticsItemPickerWidget
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "uGUI HorizontalLayoutGroup row builder glue.")]
   private static Transform CreateHorizontalRow(Transform parent, float height)
   {
     var go = new GameObject("PickerRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
@@ -443,6 +456,7 @@ public static class LogisticsItemPickerWidget
     return go.transform;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "uGUI Text label builder glue.")]
   private static Text CreateLabel(Transform parent, string text, int fontSize, TextAnchor alignment, Color color, bool bold)
   {
     var go = new GameObject("PickerLabel", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
@@ -463,6 +477,7 @@ public static class LogisticsItemPickerWidget
     return label;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI Button builder glue.")]
   private static Button CreateButton(Transform parent, string label, Action onClick, float preferredWidth = 0f)
   {
     var btnGo = GUIManager.Instance.CreateButton(
@@ -493,6 +508,7 @@ public static class LogisticsItemPickerWidget
     return btn;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI InputField builder glue.")]
   private static InputField CreateInputField(Transform parent, string initialValue, string placeholder, Action<string> onEndEdit, float preferredWidth = 0f)
   {
     var go = GUIManager.Instance.CreateInputField(

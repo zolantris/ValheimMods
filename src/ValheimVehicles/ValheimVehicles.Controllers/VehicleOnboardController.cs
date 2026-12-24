@@ -756,13 +756,12 @@
     public void RemoveLogoutPoint(
       KeyValuePair<ZDOID, Player> delayedExitSubscription)
     {
-      if (MovementController == null ||
-          MovementController?.m_nview == null) return;
-      var vehicleZdo = MovementController
-        .m_nview.GetZDO();
-      if (delayedExitSubscription.Value == Player.m_localPlayer &&
-          vehicleZdo != null && PlayerSpawnController.Instance != null)
-        PlayerSpawnController.Instance.SyncLogoutPoint(vehicleZdo, true);
+      if (delayedExitSubscription.Value != Player.m_localPlayer ||
+          PlayerSpawnController.Instance == null) return;
+      var vehicleZdo = MovementController != null && MovementController.m_nview != null
+        ? MovementController.m_nview.GetZDO()
+        : null;
+      PlayerSpawnController.Instance.SyncLogoutPoint(vehicleZdo, true);
     }
 
     public void DebounceExitVehicleBounds()

@@ -14,6 +14,7 @@ using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.RPC;
 using ValheimVehicles.Serialization.Snapshots;
 using ValheimVehicles.Services;
+using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Fabrication;
 using ValheimVehicles.UI.State;
 
@@ -27,7 +28,6 @@ namespace ValheimVehicles.UI;
 /// - Info sub-tab listing all prefabs and counts
 /// - Scrap sub-tab with container slot validation and Scrap button
 /// </summary>
-[ExcludeFromCodeCoverage]
 public static class VehicleStationBuilderTabView
 {
   private enum BuilderSubTab
@@ -53,13 +53,32 @@ public static class VehicleStationBuilderTabView
   private static int _selectedSaveVehicleId;
   private static readonly GuiListState _saveListState = new();
   private static readonly GuiListState _scrapListState = new();
-  private static readonly GuiListState _buildListState = new();
+  private static readonly GuiListState _buildListState = new(sortAscending: false);
+  private static SnapshotSortField _buildSortField = SnapshotSortField.Date;
   private static readonly RemotePackSourceRegistry _buildRemoteSources = new();
   private static readonly List<RemoteVehicleDescriptor> _buildPublicSnapshots = new();
   private static bool _buildRemoteSourcesLoaded;
   private static bool _isLoadingBuildPublicSnapshots;
   private static string _buildPublicLoadError = string.Empty;
 
+  private static string ResolveText(string? localized, string fallback) =>
+    string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
+
+  internal static SnapshotSortField ToggleBuildSortField(SnapshotSortField current)
+  {
+    return current == SnapshotSortField.Date
+      ? SnapshotSortField.Name
+      : SnapshotSortField.Date;
+  }
+
+  internal static string GetBuildSortLabel(SnapshotSortField field)
+  {
+    return string.Format(
+      ResolveText(ModTranslations.StationBuilder_SortFormat, "Sort: {0}"),
+      field);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   public static void Build(
     Transform contentRoot,
     string stationId,
@@ -81,10 +100,11 @@ public static class VehicleStationBuilderTabView
       _saveListState.Reset();
       _scrapListState.Reset();
       _activeBuildSnapshotSubTab = BuildSnapshotSubTab.Local;
-      _buildListState.Reset();
+      _buildSortField = SnapshotSortField.Date;
+      _buildListState.Reset(sortAscending: false);
       _buildPublicSnapshots.Clear();
       _buildPublicLoadError = string.Empty;
-      VehicleScrapController.ClearGuiScrapHighlight();
+      VehicleScrapHighlightController.ClearHighlight();
       FabricationRPC.RequestSync(stationId);
     }
 
@@ -94,32 +114,32 @@ public static class VehicleStationBuilderTabView
     // Sub-tab bar
     var subBar = CreateHorizontalRow(contentRoot, 30f);
     subBar.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleRight;
-    CreateButton(subBar, "Build", _activeSubTab == BuilderSubTab.Build, () =>
+    CreateButton(subBar, ResolveText(ModTranslations.StationBuilder_TabBuild, "Build"), _activeSubTab == BuilderSubTab.Build, () =>
     {
       _activeSubTab = BuilderSubTab.Build;
       _pendingScrapConfirmVehicleId = 0;
-      VehicleScrapController.ClearGuiScrapHighlight();
+      VehicleScrapHighlightController.ClearHighlight();
       requestRebuild();
     });
-    CreateButton(subBar, "Info (Prefabs)", _activeSubTab == BuilderSubTab.Info, () =>
+    CreateButton(subBar, ResolveText(ModTranslations.StationBuilder_TabInfoPrefabs, "Info (Prefabs)"), _activeSubTab == BuilderSubTab.Info, () =>
     {
       _activeSubTab = BuilderSubTab.Info;
       _pendingScrapConfirmVehicleId = 0;
-      VehicleScrapController.ClearGuiScrapHighlight();
+      VehicleScrapHighlightController.ClearHighlight();
       requestRebuild();
     });
-    CreateButton(subBar, "Save Vehicle", _activeSubTab == BuilderSubTab.Save, () =>
+    CreateButton(subBar, ResolveText(ModTranslations.StationBuilder_TabSaveVehicle, "Save Vehicle"), _activeSubTab == BuilderSubTab.Save, () =>
     {
       _activeSubTab = BuilderSubTab.Save;
       _pendingScrapConfirmVehicleId = 0;
-      VehicleScrapController.ClearGuiScrapHighlight();
+      VehicleScrapHighlightController.ClearHighlight();
       requestRebuild();
     });
-    CreateButton(subBar, "Scrap", _activeSubTab == BuilderSubTab.Scrap, () =>
+    CreateButton(subBar, ResolveText(ModTranslations.StationBuilder_TabScrap, "Scrap"), _activeSubTab == BuilderSubTab.Scrap, () =>
     {
       _activeSubTab = BuilderSubTab.Scrap;
       _pendingScrapConfirmVehicleId = 0;
-      VehicleScrapController.ClearGuiScrapHighlight();
+      VehicleScrapHighlightController.ClearHighlight();
       requestRebuild();
     });
 
@@ -149,6 +169,7 @@ public static class VehicleStationBuilderTabView
     BuildFabricateSubTab(contentRoot, stationId, stationComponent, snapshot, requestRebuild, setStatus);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static void BuildFabricateSubTab(
     Transform root,
     string stationId,
@@ -160,15 +181,22 @@ public static class VehicleStationBuilderTabView
     var plan = snapshot.PinnedPlan;
     if (plan != null)
     {
-      CreateText(root, $"Pinned Vehicle: {plan.VehicleName} ({plan.TotalPieceCount} pieces)", 15, Color.white);
+      CreateText(
+        root,
+        string.Format(
+          ResolveText(ModTranslations.StationBuilder_PinnedVehicleFormat, "Pinned Vehicle: {0} ({1} pieces)"),
+          plan.VehicleName,
+          plan.TotalPieceCount),
+        15,
+        Color.white);
 
       var isBusy = snapshot.State == FabricationState.Fabricating || snapshot.State == FabricationState.Scrapping;
       var actionRow = CreateHorizontalRow(root, 36f);
-      CreateButton(actionRow, "Unpin", false, () =>
+      CreateButton(actionRow, ResolveText(ModTranslations.StationBuilder_Unpin, "Unpin"), false, () =>
       {
         if (isBusy) return;
         FabricationRPC.RequestUnpinBlueprint(stationId);
-        setStatus("Unpinning blueprint...");
+        setStatus(ResolveText(ModTranslations.StationBuilder_StatusUnpinningBlueprint, "Unpinning blueprint..."));
       }, interactable: !isBusy);
 
       if (station != null)
@@ -186,65 +214,92 @@ public static class VehicleStationBuilderTabView
           projector.Mode = FabricationHologramMode.DockProjection;
         }
 
-        CreateButton(actionRow, $"Hologram: {projector.Mode}", false, () =>
-        {
-          _isEditingBuildZone = false;
-          projector.Mode = (FabricationHologramMode)(((int)projector.Mode + 1) % 3);
-          requestRebuild();
-        });
-
-        CreateButton(actionRow, _isEditingBuildZone ? "Done Build Zone" : "Edit Build Zone", _isEditingBuildZone, () =>
-        {
-          _isEditingBuildZone = !_isEditingBuildZone;
-          if (_isEditingBuildZone)
+        CreateButton(
+          actionRow,
+          string.Format(
+            ResolveText(ModTranslations.StationBuilder_HologramModeFormat, "Hologram: {0}"),
+            projector.Mode),
+          false,
+          () =>
           {
-            projector.Mode = FabricationHologramMode.DockProjection;
-          }
+            _isEditingBuildZone = false;
+            projector.Mode = (FabricationHologramMode)(((int)projector.Mode + 1) % 3);
+            requestRebuild();
+          });
 
-          requestRebuild();
-        });
+        CreateButton(
+          actionRow,
+          _isEditingBuildZone
+            ? ResolveText(ModTranslations.StationBuilder_DoneBuildZone, "Done Build Zone")
+            : ResolveText(ModTranslations.StationBuilder_EditBuildZone, "Edit Build Zone"),
+          _isEditingBuildZone,
+          () =>
+          {
+            _isEditingBuildZone = !_isEditingBuildZone;
+            if (_isEditingBuildZone)
+            {
+              projector.Mode = FabricationHologramMode.DockProjection;
+            }
+
+            requestRebuild();
+          });
       }
 
       if (_isEditingBuildZone)
       {
         CreateText(
           root,
-          $"Build Zone (Server-Owned): X={snapshot.BuildZoneOffsetX:0.#}  Y={snapshot.BuildZoneOffsetY:0.#}  Z={snapshot.BuildZoneOffsetZ:0.#}  Yaw={snapshot.BuildZoneYaw:0}°",
+          string.Format(
+            ResolveText(
+              ModTranslations.StationBuilder_BuildZoneCoordsFormat,
+              "Build Zone (Server-Owned): X={0:0.#}  Y={1:0.#}  Z={2:0.#}  Yaw={3:0}°"),
+            snapshot.BuildZoneOffsetX,
+            snapshot.BuildZoneOffsetY,
+            snapshot.BuildZoneOffsetZ,
+            snapshot.BuildZoneYaw),
           13,
           new Color(1f, 0.85f, 0.35f));
 
         var posRow = CreateHorizontalRow(root, 36f);
-        CreateButton(posRow, "X -2", false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX - 2f, snapshot.BuildZoneOffsetY, snapshot.BuildZoneOffsetZ, snapshot.BuildZoneYaw));
-        CreateButton(posRow, "X +2", false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX + 2f, snapshot.BuildZoneOffsetY, snapshot.BuildZoneOffsetZ, snapshot.BuildZoneYaw));
-        CreateButton(posRow, "Y -1", false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX, snapshot.BuildZoneOffsetY - 1f, snapshot.BuildZoneOffsetZ, snapshot.BuildZoneYaw));
-        CreateButton(posRow, "Y +1", false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX, snapshot.BuildZoneOffsetY + 1f, snapshot.BuildZoneOffsetZ, snapshot.BuildZoneYaw));
+        CreateButton(posRow, ResolveText(ModTranslations.StationBuilder_BuildZoneXMinus, "X -2"), false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX - 2f, snapshot.BuildZoneOffsetY, snapshot.BuildZoneOffsetZ, snapshot.BuildZoneYaw));
+        CreateButton(posRow, ResolveText(ModTranslations.StationBuilder_BuildZoneXPlus, "X +2"), false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX + 2f, snapshot.BuildZoneOffsetY, snapshot.BuildZoneOffsetZ, snapshot.BuildZoneYaw));
+        CreateButton(posRow, ResolveText(ModTranslations.StationBuilder_BuildZoneYMinus, "Y -1"), false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX, snapshot.BuildZoneOffsetY - 1f, snapshot.BuildZoneOffsetZ, snapshot.BuildZoneYaw));
+        CreateButton(posRow, ResolveText(ModTranslations.StationBuilder_BuildZoneYPlus, "Y +1"), false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX, snapshot.BuildZoneOffsetY + 1f, snapshot.BuildZoneOffsetZ, snapshot.BuildZoneYaw));
 
         var zYawRow = CreateHorizontalRow(root, 36f);
-        CreateButton(zYawRow, "Z -2", false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX, snapshot.BuildZoneOffsetY, snapshot.BuildZoneOffsetZ - 2f, snapshot.BuildZoneYaw));
-        CreateButton(zYawRow, "Z +2", false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX, snapshot.BuildZoneOffsetY, snapshot.BuildZoneOffsetZ + 2f, snapshot.BuildZoneYaw));
-        CreateButton(zYawRow, "Rot -15°", false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX, snapshot.BuildZoneOffsetY, snapshot.BuildZoneOffsetZ, snapshot.BuildZoneYaw - 15f));
-        CreateButton(zYawRow, "Rot +15°", false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX, snapshot.BuildZoneOffsetY, snapshot.BuildZoneOffsetZ, snapshot.BuildZoneYaw + 15f));
+        CreateButton(zYawRow, ResolveText(ModTranslations.StationBuilder_BuildZoneZMinus, "Z -2"), false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX, snapshot.BuildZoneOffsetY, snapshot.BuildZoneOffsetZ - 2f, snapshot.BuildZoneYaw));
+        CreateButton(zYawRow, ResolveText(ModTranslations.StationBuilder_BuildZoneZPlus, "Z +2"), false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX, snapshot.BuildZoneOffsetY, snapshot.BuildZoneOffsetZ + 2f, snapshot.BuildZoneYaw));
+        CreateButton(zYawRow, ResolveText(ModTranslations.StationBuilder_BuildZoneRotMinus, "Rot -15°"), false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX, snapshot.BuildZoneOffsetY, snapshot.BuildZoneOffsetZ, snapshot.BuildZoneYaw - 15f));
+        CreateButton(zYawRow, ResolveText(ModTranslations.StationBuilder_BuildZoneRotPlus, "Rot +15°"), false, () => FabricationRPC.RequestSetBuildZone(stationId, snapshot.BuildZoneOffsetX, snapshot.BuildZoneOffsetY, snapshot.BuildZoneOffsetZ, snapshot.BuildZoneYaw + 15f));
       }
 
       var spawnTypeLabel = snapshot.SpawnVehicleType switch
       {
-        SpawnVehicleTypeOverride.Water => "Water",
-        SpawnVehicleTypeOverride.Land => "Land",
-        SpawnVehicleTypeOverride.Rail => "Rail",
-        _ => "Inherit"
+        SpawnVehicleTypeOverride.Water => ResolveText(ModTranslations.StationBuilder_SpawnTypeWater, "Water"),
+        SpawnVehicleTypeOverride.Land => ResolveText(ModTranslations.StationBuilder_SpawnTypeLand, "Land"),
+        SpawnVehicleTypeOverride.Rail => ResolveText(ModTranslations.StationBuilder_SpawnTypeRail, "Rail"),
+        _ => ResolveText(ModTranslations.StationBuilder_SpawnTypeInherit, "Inherit")
       };
-      CreateButton(root, $"Spawn Vehicle Type: {spawnTypeLabel}", false, () =>
-      {
-        var nextType = snapshot.SpawnVehicleType switch
+      CreateButton(
+        root,
+        string.Format(
+          ResolveText(ModTranslations.StationBuilder_SpawnVehicleTypeFormat, "Spawn Vehicle Type: {0}"),
+          spawnTypeLabel),
+        false,
+        () =>
         {
-          SpawnVehicleTypeOverride.Inherit => SpawnVehicleTypeOverride.Water,
-          SpawnVehicleTypeOverride.Water => SpawnVehicleTypeOverride.Land,
-          SpawnVehicleTypeOverride.Land => SpawnVehicleTypeOverride.Rail,
-          _ => SpawnVehicleTypeOverride.Inherit
-        };
-        FabricationRPC.RequestSetSpawnVehicleType(stationId, nextType);
-        setStatus($"Spawn vehicle type: {nextType}");
-      });
+          var nextType = snapshot.SpawnVehicleType switch
+          {
+            SpawnVehicleTypeOverride.Inherit => SpawnVehicleTypeOverride.Water,
+            SpawnVehicleTypeOverride.Water => SpawnVehicleTypeOverride.Land,
+            SpawnVehicleTypeOverride.Land => SpawnVehicleTypeOverride.Rail,
+            _ => SpawnVehicleTypeOverride.Inherit
+          };
+          FabricationRPC.RequestSetSpawnVehicleType(stationId, nextType);
+          setStatus(string.Format(
+            ResolveText(ModTranslations.StationBuilder_StatusSpawnVehicleTypeFormat, "Spawn vehicle type: {0}"),
+            nextType));
+        });
 
       var available = station != null
         ? VehicleFabricationController.ScanAvailableResources(station, Player.m_localPlayer, out _)
@@ -259,42 +314,77 @@ public static class VehicleStationBuilderTabView
 
       var powerColor = hasPower ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.5f, 0.45f);
       var powerText = allowCoal && plan.RequiredCoalFallback > 0
-        ? $"Power: {availableEitr:0}/{plan.RequiredPowerEitr:0} Eitr (or {availableCoal}/{plan.RequiredCoalFallback} Coal)"
-        : $"Power: {availableEitr:0}/{plan.RequiredPowerEitr:0} Eitr";
+        ? string.Format(
+          ResolveText(ModTranslations.StationBuilder_PowerWithCoalFormat, "Power: {0:0}/{1:0} Eitr (or {2}/{3} Coal)"),
+          availableEitr,
+          plan.RequiredPowerEitr,
+          availableCoal,
+          plan.RequiredCoalFallback)
+        : string.Format(
+          ResolveText(ModTranslations.StationBuilder_PowerEitrFormat, "Power: {0:0}/{1:0} Eitr"),
+          availableEitr,
+          plan.RequiredPowerEitr);
       CreateText(root, powerText, 13, powerColor);
 
       if (snapshot.State == FabricationState.Fabricating)
       {
-        CreateText(root, $"Fabricating: {snapshot.BuiltPieceCount} / {snapshot.TotalPieceCount}", 14, Color.cyan);
+        CreateText(
+          root,
+          string.Format(
+            ResolveText(ModTranslations.StationBuilder_FabricatingProgressFormat, "Fabricating: {0} / {1}"),
+            snapshot.BuiltPieceCount,
+            snapshot.TotalPieceCount),
+          14,
+          Color.cyan);
       }
       else if (snapshot.State == FabricationState.Scrapping)
       {
         CreateText(
           root,
-          $"Scrapping in progress ({snapshot.ScrappedPieceCount} / {snapshot.TotalScrapPieceCount}) — wait before building.",
+          string.Format(
+            ResolveText(
+              ModTranslations.StationBuilder_ScrappingWaitBeforeBuildFormat,
+              "Scrapping in progress ({0} / {1}) — wait before building."),
+            snapshot.ScrappedPieceCount,
+            snapshot.TotalScrapPieceCount),
           14,
           new Color(1f, 0.85f, 0.35f));
-        CreateButton(root, "Build Disabled (Scrapping In Progress)", false, () => { }, interactable: false);
+        CreateButton(
+          root,
+          ResolveText(ModTranslations.StationBuilder_BuildDisabledScrapping, "Build Disabled (Scrapping In Progress)"),
+          false,
+          () => { },
+          interactable: false);
       }
       else
       {
         var canBuild = hasResources && hasPower;
         var buildLabel = canBuild
-          ? "Build Vehicle"
+          ? ResolveText(ModTranslations.StationBuilder_BuildVehicle, "Build Vehicle")
           : !hasResources && !hasPower
-            ? "Build Disabled (Missing Resources & Power)"
+            ? ResolveText(
+              ModTranslations.StationBuilder_BuildDisabledMissingResourcesAndPower,
+              "Build Disabled (Missing Resources & Power)")
             : !hasResources
-              ? "Build Disabled (Missing Resources)"
-              : "Build Disabled (Insufficient Power)";
+              ? ResolveText(
+                ModTranslations.StationBuilder_BuildDisabledMissingResources,
+                "Build Disabled (Missing Resources)")
+              : ResolveText(
+                ModTranslations.StationBuilder_BuildDisabledInsufficientPower,
+                "Build Disabled (Insufficient Power)");
         CreateButton(root, buildLabel, canBuild, () =>
         {
           if (!canBuild) return;
           FabricationRPC.RequestStartBuild(stationId);
-          setStatus("Starting vehicle fabrication...");
+          setStatus(ResolveText(ModTranslations.StationBuilder_StatusStartingFabrication, "Starting vehicle fabrication..."));
         }, interactable: canBuild);
       }
 
-      CreateText(root, "Required Resources (Current / Required):", 14, new Color(0.95f, 0.85f, 0.55f));
+      CreateText(
+        root,
+        ResolveText(ModTranslations.StationBuilder_RequiredResourcesHeader, "Required Resources (Current / Required):"),
+        14,
+        new Color(0.95f, 0.85f, 0.55f));
       foreach (var kvp in plan.ResourceCosts)
       {
         available.TryGetValue(kvp.Key, out var have);
@@ -308,10 +398,17 @@ public static class VehicleStationBuilderTabView
       return;
     }
 
-    CreateText(root, "Select a saved vehicle blueprint to pin for this Rail Station:", 14, Color.white);
+    CreateText(
+      root,
+      ResolveText(
+        ModTranslations.StationBuilder_SelectBlueprintPrompt,
+        "Select a saved vehicle blueprint to pin for this Rail Station:"),
+      14,
+      Color.white);
     BuildSnapshotCatalog(root, stationId, requestRebuild, setStatus);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static void BuildSnapshotCatalog(
     Transform root,
     string stationId,
@@ -320,13 +417,13 @@ public static class VehicleStationBuilderTabView
   {
     var categoryRow = CreateHorizontalRow(root, 34f);
     categoryRow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleRight;
-    CreateButton(categoryRow, "Local", _activeBuildSnapshotSubTab == BuildSnapshotSubTab.Local, () =>
+    CreateButton(categoryRow, ResolveText(ModTranslations.StationBuilder_CategoryLocal, "Local"), _activeBuildSnapshotSubTab == BuildSnapshotSubTab.Local, () =>
     {
       if (_activeBuildSnapshotSubTab == BuildSnapshotSubTab.Local) return;
       _activeBuildSnapshotSubTab = BuildSnapshotSubTab.Local;
       requestRebuild();
     });
-    CreateButton(categoryRow, "Public", _activeBuildSnapshotSubTab == BuildSnapshotSubTab.Public, () =>
+    CreateButton(categoryRow, ResolveText(ModTranslations.StationBuilder_CategoryPublic, "Public"), _activeBuildSnapshotSubTab == BuildSnapshotSubTab.Public, () =>
     {
       if (_activeBuildSnapshotSubTab == BuildSnapshotSubTab.Public) return;
       _activeBuildSnapshotSubTab = BuildSnapshotSubTab.Public;
@@ -336,7 +433,7 @@ public static class VehicleStationBuilderTabView
         _ = LoadBuildPublicSnapshotsAsync(requestRebuild, setStatus);
       }
     });
-    CreateButton(categoryRow, "Migrations", _activeBuildSnapshotSubTab == BuildSnapshotSubTab.Migrations, () =>
+    CreateButton(categoryRow, ResolveText(ModTranslations.StationBuilder_CategoryMigrations, "Migrations"), _activeBuildSnapshotSubTab == BuildSnapshotSubTab.Migrations, () =>
     {
       if (_activeBuildSnapshotSubTab == BuildSnapshotSubTab.Migrations) return;
       _activeBuildSnapshotSubTab = BuildSnapshotSubTab.Migrations;
@@ -346,9 +443,13 @@ public static class VehicleStationBuilderTabView
     VehicleGuiListComponent.CreateListControls(
       root,
       _buildListState,
-      "Sort: Name",
-      "Search snapshot name or source...",
-      requestRebuild);
+      GetBuildSortLabel(_buildSortField),
+      ResolveText(ModTranslations.StationBuilder_SearchSnapshotPlaceholder, "Search snapshot name or source..."),
+      requestRebuild,
+      () =>
+      {
+        _buildSortField = ToggleBuildSortField(_buildSortField);
+      });
 
     if (_activeBuildSnapshotSubTab == BuildSnapshotSubTab.Public)
     {
@@ -374,15 +475,15 @@ public static class VehicleStationBuilderTabView
     var filtered = VehicleSnapshotCatalogFilter.FilterAndSort(
       entries,
       _buildListState.SearchQuery,
-      SnapshotSortField.Name,
+      _buildSortField,
       _buildListState.SortAscending);
     if (filtered.Count == 0)
     {
       CreateText(
         root,
         _activeBuildSnapshotSubTab == BuildSnapshotSubTab.Migrations
-          ? "No snapshots require migration."
-          : "No saved vehicle snapshots found.",
+          ? ResolveText(ModTranslations.StationBuilder_NoSnapshotsRequireMigration, "No snapshots require migration.")
+          : ResolveText(ModTranslations.StationBuilder_NoSavedSnapshotsFound, "No saved vehicle snapshots found."),
         13,
         Color.gray);
       return;
@@ -397,7 +498,7 @@ public static class VehicleStationBuilderTabView
         : $"{entry.OriginType}:{entry.PackName}";
       var details = entry.NeedsMigration
         ? $"v{entry.SchemaVersion} → v{VehicleSnapshotSchema.CurrentVersion}"
-        : $"{entry.PieceCount} pieces";
+        : string.Format(ResolveText(ModTranslations.StationBuilder_PiecesCountFormat, "{0} pieces"), entry.PieceCount);
       CreateText(
         row,
         $"{entry.VehicleName}  |  {details}  |  {origin}",
@@ -409,13 +510,14 @@ public static class VehicleStationBuilderTabView
             : Color.white);
       VehicleGuiListComponent.AddActionSpacer(row);
       var canBuild = !entry.HasParseError && !entry.HasMissingMods;
-      CreateButton(row, "Build", canBuild, () =>
+      CreateButton(row, ResolveText(ModTranslations.StationBuilder_TabBuild, "Build"), canBuild, () =>
       {
         PinLocalSnapshot(entry, stationId, setStatus);
       }, interactable: canBuild);
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static void PinLocalSnapshot(
     VehicleSnapshotCatalogEntry entry,
     string stationId,
@@ -429,7 +531,9 @@ public static class VehicleStationBuilderTabView
         var migration = new VehicleSnapshotMigrationRunner().MigrateJson(json, entry.VehicleName);
         if (!migration.Success || string.IsNullOrWhiteSpace(migration.MigratedJson))
         {
-          setStatus($"Error: {migration.ErrorMessage ?? "Could not migrate snapshot."}");
+          setStatus(string.Format(
+            ResolveText(ModTranslations.StationBuilder_ErrorPrefixFormat, "Error: {0}"),
+            migration.ErrorMessage ?? ResolveText(ModTranslations.StationBuilder_ErrorCouldNotMigrateSnapshot, "Could not migrate snapshot.")));
           return;
         }
 
@@ -437,14 +541,20 @@ public static class VehicleStationBuilderTabView
       }
 
       FabricationRPC.RequestPinBlueprint(stationId, json);
-      setStatus($"Pinning {entry.VehicleName}...");
+      setStatus(string.Format(
+        ResolveText(ModTranslations.StationBuilder_StatusPinningFormat, "Pinning {0}..."),
+        entry.VehicleName));
     }
     catch (Exception ex)
     {
-      setStatus($"Error: Could not load {entry.VehicleName}: {ex.Message}");
+      setStatus(string.Format(
+        ResolveText(ModTranslations.StationBuilder_ErrorCouldNotLoadFormat, "Error: Could not load {0}: {1}"),
+        entry.VehicleName,
+        ex.Message));
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static void BuildPublicSnapshotRows(
     Transform root,
     string stationId,
@@ -453,18 +563,22 @@ public static class VehicleStationBuilderTabView
   {
     if (_isLoadingBuildPublicSnapshots)
     {
-      CreateText(root, "Loading public snapshots...", 13, Color.gray);
+      CreateText(root, ResolveText(ModTranslations.StationBuilder_LoadingPublicSnapshots, "Loading public snapshots..."), 13, Color.gray);
       return;
     }
 
     if (!string.IsNullOrWhiteSpace(_buildPublicLoadError))
     {
-      CreateText(root, $"Error: {_buildPublicLoadError}", 13, new Color(1f, 0.55f, 0.5f));
+      CreateText(
+        root,
+        string.Format(ResolveText(ModTranslations.StationBuilder_ErrorPrefixFormat, "Error: {0}"), _buildPublicLoadError),
+        13,
+        new Color(1f, 0.55f, 0.5f));
     }
 
     if (_buildPublicSnapshots.Count == 0)
     {
-      CreateButton(root, "Refresh Public Snapshots", false, () =>
+      CreateButton(root, ResolveText(ModTranslations.StationBuilder_RefreshPublicSnapshots, "Refresh Public Snapshots"), false, () =>
       {
         _ = LoadBuildPublicSnapshotsAsync(requestRebuild, setStatus);
       });
@@ -488,11 +602,15 @@ public static class VehicleStationBuilderTabView
     var filtered = VehicleSnapshotCatalogFilter.FilterAndSort(
       entries,
       _buildListState.SearchQuery,
-      SnapshotSortField.Name,
+      _buildSortField,
       _buildListState.SortAscending);
     if (filtered.Count == 0)
     {
-      CreateText(root, "No public snapshots match the current search.", 13, Color.gray);
+      CreateText(
+        root,
+        ResolveText(ModTranslations.StationBuilder_NoPublicSnapshotsMatchSearch, "No public snapshots match the current search."),
+        13,
+        Color.gray);
       return;
     }
 
@@ -509,13 +627,14 @@ public static class VehicleStationBuilderTabView
       var row = CreateHorizontalRow(root, 48f);
       CreateText(row, $"{entry.VehicleName}  |  {entry.PackName} ({entry.OriginSource})", 14, Color.white);
       VehicleGuiListComponent.AddActionSpacer(row);
-      CreateButton(row, "Build", false, () =>
+      CreateButton(row, ResolveText(ModTranslations.StationBuilder_TabBuild, "Build"), false, () =>
       {
         _ = DownloadAndPinPublicSnapshotAsync(descriptor, stationId, requestRebuild, setStatus);
       });
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static async Task LoadBuildPublicSnapshotsAsync(
     Action requestRebuild,
     Action<string> setStatus)
@@ -545,7 +664,11 @@ public static class VehicleStationBuilderTabView
     catch (Exception ex)
     {
       _buildPublicLoadError = ex.Message;
-      setStatus($"Error: Could not load public snapshots: {ex.Message}");
+      setStatus(string.Format(
+        ResolveText(
+          ModTranslations.StationBuilder_ErrorCouldNotLoadPublicSnapshotsFormat,
+          "Error: Could not load public snapshots: {0}"),
+        ex.Message));
     }
     finally
     {
@@ -554,6 +677,7 @@ public static class VehicleStationBuilderTabView
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static async Task DownloadAndPinPublicSnapshotAsync(
     RemoteVehicleDescriptor descriptor,
     string stationId,
@@ -566,7 +690,9 @@ public static class VehicleStationBuilderTabView
       var result = await service.DownloadAndSanitizeAsync(descriptor);
       if (!result.Success || string.IsNullOrWhiteSpace(result.SerializedJson))
       {
-        setStatus($"Error: {result.ErrorMessage ?? "Could not download snapshot."}");
+        setStatus(string.Format(
+          ResolveText(ModTranslations.StationBuilder_ErrorPrefixFormat, "Error: {0}"),
+          result.ErrorMessage ?? ResolveText(ModTranslations.StationBuilder_ErrorCouldNotDownloadSnapshot, "Could not download snapshot.")));
         return;
       }
 
@@ -575,16 +701,26 @@ public static class VehicleStationBuilderTabView
         BepInExInstalledModProvider.Instance);
       if (missingMods.Count > 0)
       {
-        setStatus($"Error: Missing {missingMods.Count} required mod(s) for {descriptor.Name}.");
+        setStatus(string.Format(
+          ResolveText(
+            ModTranslations.StationBuilder_ErrorMissingModsFormat,
+            "Error: Missing {0} required mod(s) for {1}."),
+          missingMods.Count,
+          descriptor.Name));
         return;
       }
 
       FabricationRPC.RequestPinBlueprint(stationId, result.SerializedJson);
-      setStatus($"Pinning {descriptor.Name}...");
+      setStatus(string.Format(
+        ResolveText(ModTranslations.StationBuilder_StatusPinningFormat, "Pinning {0}..."),
+        descriptor.Name));
     }
     catch (Exception ex)
     {
-      setStatus($"Error: Could not build {descriptor.Name}: {ex.Message}");
+      setStatus(string.Format(
+        ResolveText(ModTranslations.StationBuilder_ErrorCouldNotBuildFormat, "Error: Could not build {0}: {1}"),
+        descriptor.Name,
+        ex.Message));
     }
     finally
     {
@@ -592,6 +728,7 @@ public static class VehicleStationBuilderTabView
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static void EnsureBuildRemoteSourcesLoaded(Action<string> setStatus)
   {
     if (_buildRemoteSourcesLoaded)
@@ -615,7 +752,11 @@ public static class VehicleStationBuilderTabView
     }
     catch (Exception ex)
     {
-      setStatus($"Error: Could not load remote snapshot sources: {ex.Message}");
+      setStatus(string.Format(
+        ResolveText(
+          ModTranslations.StationBuilder_ErrorCouldNotLoadRemoteSourcesFormat,
+          "Error: Could not load remote snapshot sources: {0}"),
+        ex.Message));
     }
   }
 
@@ -623,6 +764,7 @@ public static class VehicleStationBuilderTabView
   {
     private static readonly HttpClient Client = CreateClient();
 
+    [ExcludeFromCodeCoverage(Justification = "System.Net.HttpClient network adapter.")]
     private static HttpClient CreateClient()
     {
       var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
@@ -630,11 +772,13 @@ public static class VehicleStationBuilderTabView
       return client;
     }
 
+    [ExcludeFromCodeCoverage(Justification = "System.Net.HttpClient network adapter.")]
     public Task<string> GetStringAsync(string url)
     {
       return Client.GetStringAsync(url);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "System.Net.HttpClient network adapter.")]
     public async Task<long?> GetContentLengthAsync(string url)
     {
       using var request = new HttpRequestMessage(HttpMethod.Head, url);
@@ -643,22 +787,37 @@ public static class VehicleStationBuilderTabView
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static void BuildInfoSubTab(Transform root, StationFabricationSnapshot snapshot)
   {
     var plan = snapshot.PinnedPlan;
     if (plan == null)
     {
-      CreateText(root, "Pin a vehicle blueprint in the Build tab to inspect its prefabs.", 13, Color.gray);
+      CreateText(
+        root,
+        ResolveText(
+          ModTranslations.StationBuilder_InfoPinBlueprintPrompt,
+          "Pin a vehicle blueprint in the Build tab to inspect its prefabs."),
+        13,
+        Color.gray);
       return;
     }
 
-    CreateText(root, $"Prefabs in {plan.VehicleName} ({plan.PrefabCounts.Count} unique types):", 14, Color.white);
+    CreateText(
+      root,
+      string.Format(
+        ResolveText(ModTranslations.StationBuilder_InfoPrefabsHeaderFormat, "Prefabs in {0} ({1} unique types):"),
+        plan.VehicleName,
+        plan.PrefabCounts.Count),
+      14,
+      Color.white);
     foreach (var kvp in plan.PrefabCounts)
     {
       CreateText(root, $"  {kvp.Key} x{kvp.Value}", 13, new Color(0.88f, 0.88f, 0.88f));
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static void BuildSaveSubTab(
     Transform root,
     VehicleStationComponent? station,
@@ -667,14 +826,18 @@ public static class VehicleStationBuilderTabView
   {
     if (station == null)
     {
-      CreateText(root, "Station instance not loaded.", 13, Color.gray);
+      CreateText(root, ResolveText(ModTranslations.StationBuilder_StationNotLoaded, "Station instance not loaded."), 13, Color.gray);
       return;
     }
 
     var vehicles = VehicleScrapController.FindVehiclesInStationRadius(station);
     if (vehicles.Count == 0)
     {
-      CreateText(root, "No vehicles within Rail Station save radius.", 13, Color.gray);
+      CreateText(
+        root,
+        ResolveText(ModTranslations.StationBuilder_NoVehiclesInSaveRadius, "No vehicles within Rail Station save radius."),
+        13,
+        Color.gray);
       _selectedSaveVehicleId = 0;
       return;
     }
@@ -694,8 +857,8 @@ public static class VehicleStationBuilderTabView
     VehicleGuiListComponent.CreateListControls(
       root,
       _saveListState,
-      "Sort: Distance",
-      "Search vehicle name or type...",
+      ResolveText(ModTranslations.StationBuilder_SortDistance, "Sort: Distance"),
+      ResolveText(ModTranslations.StationBuilder_SearchVehiclePlaceholder, "Search vehicle name or type..."),
       requestRebuild);
 
     var filtered = ScrapVehicleListCore.FilterAndSort(
@@ -705,7 +868,11 @@ public static class VehicleStationBuilderTabView
       _saveListState.SortAscending);
     if (filtered.Count == 0)
     {
-      CreateText(root, "No vehicles match the current search.", 13, Color.gray);
+      CreateText(
+        root,
+        ResolveText(ModTranslations.StationBuilder_NoVehiclesMatchSearch, "No vehicles match the current search."),
+        13,
+        Color.gray);
       return;
     }
 
@@ -722,20 +889,34 @@ public static class VehicleStationBuilderTabView
       var manifest = VehicleScrapController.BuildScrapManifest(station, vehicle);
       var isSelected = item.VehiclePersistentId == _selectedSaveVehicleId;
       var row = CreateHorizontalRow(root, 48f);
-      CreateText(row, $"{(isSelected ? "[SELECTED] " : "")}{item.VehicleName}", 14,
+      var selectedPrefix = isSelected
+        ? ResolveText(ModTranslations.StationBuilder_SelectedPrefix, "[SELECTED] ")
+        : string.Empty;
+      CreateText(row, $"{selectedPrefix}{item.VehicleName}", 14,
         isSelected ? new Color(0.55f, 0.95f, 0.55f) : Color.white);
-      CreateText(row, $"Type: {item.VehicleType}", 13,
+      CreateText(
+        row,
+        string.Format(ResolveText(ModTranslations.StationBuilder_VehicleTypeFormat, "Type: {0}"), item.VehicleType),
+        13,
         isSelected ? new Color(0.75f, 1f, 0.75f) : new Color(0.85f, 0.85f, 0.85f));
-      CreateText(row, $"{item.Distance:0}m from station", 13, Color.cyan);
-      CreateText(row, $"{manifest.PieceCount} pieces", 13, Color.white);
+      CreateText(
+        row,
+        string.Format(ResolveText(ModTranslations.StationBuilder_DistanceFromStationFormat, "{0:0}m from station"), item.Distance),
+        13,
+        Color.cyan);
+      CreateText(
+        row,
+        string.Format(ResolveText(ModTranslations.StationBuilder_PiecesCountFormat, "{0} pieces"), manifest.PieceCount),
+        13,
+        Color.white);
 
       var canSave = manifest.VehiclePersistentId != 0;
       VehicleGuiListComponent.AddActionSpacer(row);
-      CreateButton(row, "Save Snapshot", true, () =>
+      CreateButton(row, ResolveText(ModTranslations.StationBuilder_SaveSnapshot, "Save Snapshot"), true, () =>
       {
         if (!canSave)
         {
-          setStatus("Error: Vehicle ID is not synced.");
+          setStatus(ResolveText(ModTranslations.StationBuilder_ErrorVehicleIdNotSynced, "Error: Vehicle ID is not synced."));
           return;
         }
 
@@ -745,17 +926,22 @@ public static class VehicleStationBuilderTabView
           DateTime.UtcNow);
         if (VehicleStorageController.SaveVehicleSnapshot(vehicle, timestampName, null, out _))
         {
-          setStatus($"Saved {timestampName}");
+          setStatus(string.Format(
+            ResolveText(ModTranslations.StationBuilder_StatusSavedFormat, "Saved {0}"),
+            timestampName));
           requestRebuild();
         }
         else
         {
-          setStatus("Error: Could not save vehicle snapshot.");
+          setStatus(ResolveText(
+            ModTranslations.StationBuilder_ErrorCouldNotSaveSnapshot,
+            "Error: Could not save vehicle snapshot."));
         }
       }, interactable: canSave);
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static void BuildScrapSubTab(
     Transform root,
     string stationId,
@@ -766,7 +952,7 @@ public static class VehicleStationBuilderTabView
   {
     if (station == null)
     {
-      CreateText(root, "Station instance not loaded.", 13, Color.gray);
+      CreateText(root, ResolveText(ModTranslations.StationBuilder_StationNotLoaded, "Station instance not loaded."), 13, Color.gray);
       return;
     }
 
@@ -777,12 +963,20 @@ public static class VehicleStationBuilderTabView
         : 0;
       CreateText(
         root,
-        $"Scrapping in progress: {snapshot.ScrappedPieceCount} / {snapshot.TotalScrapPieceCount} pieces ({pct}%)",
+        string.Format(
+          ResolveText(
+            ModTranslations.StationBuilder_ScrappingProgressFormat,
+            "Scrapping in progress: {0} / {1} pieces ({2}%)"),
+          snapshot.ScrappedPieceCount,
+          snapshot.TotalScrapPieceCount,
+          pct),
         14,
         new Color(1f, 0.85f, 0.35f));
       CreateText(
         root,
-        "Please wait for the current vehicle scrap to finish before scrapping another vehicle.",
+        ResolveText(
+          ModTranslations.StationBuilder_ScrappingWaitBeforeAnother,
+          "Please wait for the current vehicle scrap to finish before scrapping another vehicle."),
         12,
         new Color(0.9f, 0.9f, 0.9f));
       return;
@@ -792,7 +986,12 @@ public static class VehicleStationBuilderTabView
     {
       CreateText(
         root,
-        $"Fabrication in progress ({snapshot.BuiltPieceCount} / {snapshot.TotalPieceCount}). Please wait before scrapping.",
+        string.Format(
+          ResolveText(
+            ModTranslations.StationBuilder_FabricationWaitBeforeScrapFormat,
+            "Fabrication in progress ({0} / {1}). Please wait before scrapping."),
+          snapshot.BuiltPieceCount,
+          snapshot.TotalPieceCount),
         13,
         Color.cyan);
       return;
@@ -801,8 +1000,12 @@ public static class VehicleStationBuilderTabView
     var vehicles = VehicleScrapController.FindVehiclesInStationRadius(station);
     if (vehicles.Count == 0)
     {
-      CreateText(root, "No vehicles within Rail Station scrapping radius.", 13, Color.gray);
-      VehicleScrapController.ClearGuiScrapHighlight();
+      CreateText(
+        root,
+        ResolveText(ModTranslations.StationBuilder_NoVehiclesInScrapRadius, "No vehicles within Rail Station scrapping radius."),
+        13,
+        Color.gray);
+      VehicleScrapHighlightController.ClearHighlight();
       return;
     }
 
@@ -823,8 +1026,8 @@ public static class VehicleStationBuilderTabView
     VehicleGuiListComponent.CreateListControls(
       root,
       _scrapListState,
-      "Sort: Distance",
-      "Search vehicle name or type...",
+      ResolveText(ModTranslations.StationBuilder_SortDistance, "Sort: Distance"),
+      ResolveText(ModTranslations.StationBuilder_SearchVehiclePlaceholder, "Search vehicle name or type..."),
       requestRebuild);
 
     var filtered = ScrapVehicleListCore.FilterAndSort(
@@ -834,8 +1037,12 @@ public static class VehicleStationBuilderTabView
       _scrapListState.SortAscending);
     if (filtered.Count == 0)
     {
-      CreateText(root, "No vehicles match the current search.", 13, Color.gray);
-      VehicleScrapController.ClearGuiScrapHighlight();
+      CreateText(
+        root,
+        ResolveText(ModTranslations.StationBuilder_NoVehiclesMatchSearch, "No vehicles match the current search."),
+        13,
+        Color.gray);
+      VehicleScrapHighlightController.ClearHighlight();
       return;
     }
 
@@ -844,7 +1051,7 @@ public static class VehicleStationBuilderTabView
     var selectedVehicle = highlightItemIsVisible
       ? vehicles.Find(v => VehicleScrapController.GetVehiclePersistentIdForGui(v) == _pendingScrapConfirmVehicleId)
       : null;
-    VehicleScrapController.SetGuiScrapHighlight(selectedVehicle);
+    VehicleScrapHighlightController.SetHighlight(selectedVehicle);
 
     for (var i = 0; i < filtered.Count; i++)
     {
@@ -858,17 +1065,43 @@ public static class VehicleStationBuilderTabView
 
       var manifest = VehicleScrapController.BuildScrapManifest(station, vehicle);
       var statusLine = manifest.CanSafelyScrap
-        ? $"Slots OK ({manifest.RequiredSlots} needed / {manifest.AvailableSlots} free)"
-        : $"Need {manifest.MissingSlots} more container slots ({manifest.RequiredSlots} needed / {manifest.AvailableSlots} free)";
+        ? string.Format(
+          ResolveText(ModTranslations.StationBuilder_ScrapSlotsOkFormat, "Slots OK ({0} needed / {1} free)"),
+          manifest.RequiredSlots,
+          manifest.AvailableSlots)
+        : string.Format(
+          ResolveText(
+            ModTranslations.StationBuilder_ScrapSlotsMissingFormat,
+            "Need {0} more container slots ({1} needed / {2} free)"),
+          manifest.MissingSlots,
+          manifest.RequiredSlots,
+          manifest.AvailableSlots);
 
       var isPending = item.VehiclePersistentId == _pendingScrapConfirmVehicleId;
       var row = CreateHorizontalRow(root, 48f);
-      CreateText(row, $"{(isPending ? "[SELECTED] " : "")}{item.VehicleName}", 14,
+      var pendingPrefix = isPending
+        ? ResolveText(ModTranslations.StationBuilder_SelectedPrefix, "[SELECTED] ")
+        : string.Empty;
+      CreateText(row, $"{pendingPrefix}{item.VehicleName}", 14,
         isPending ? new Color(1f, 0.55f, 0.45f) : Color.white);
-      CreateText(row, $"Type: {item.VehicleType}", 13,
+      CreateText(
+        row,
+        string.Format(ResolveText(ModTranslations.StationBuilder_VehicleTypeFormat, "Type: {0}"), item.VehicleType),
+        13,
         isPending ? new Color(1f, 0.75f, 0.55f) : new Color(0.85f, 0.85f, 0.85f));
-      CreateText(row, $"{item.Distance:0}m from station", 13, Color.cyan);
-      CreateText(row, $"{manifest.PieceCount} pieces, {manifest.OnboardContainerItems.Count} onboard stacks", 13, Color.white);
+      CreateText(
+        row,
+        string.Format(ResolveText(ModTranslations.StationBuilder_DistanceFromStationFormat, "{0:0}m from station"), item.Distance),
+        13,
+        Color.cyan);
+      CreateText(
+        row,
+        string.Format(
+          ResolveText(ModTranslations.StationBuilder_PiecesAndStacksFormat, "{0} pieces, {1} onboard stacks"),
+          manifest.PieceCount,
+          manifest.OnboardContainerItems.Count),
+        13,
+        Color.white);
       CreateText(root, statusLine, 12, manifest.CanSafelyScrap ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.55f, 0.5f));
 
       var pid = manifest.VehiclePersistentId;
@@ -876,23 +1109,27 @@ public static class VehicleStationBuilderTabView
       {
         CreateText(
           root,
-          $"Confirm scrapping {manifest.VehicleName}? A timestamped backup will be saved under SavedVehicles/Scrap before dismantling.",
+          string.Format(
+            ResolveText(
+              ModTranslations.StationBuilder_ConfirmScrapPromptFormat,
+              "Confirm scrapping {0}? A timestamped backup will be saved under SavedVehicles/Scrap before dismantling."),
+            manifest.VehicleName),
           12,
           new Color(1f, 0.85f, 0.35f));
 
         var confirmRow = CreateHorizontalRow(root, 30f);
         confirmRow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleRight;
-        CreateButton(confirmRow, "Confirm Scrap", true, () =>
+        CreateButton(confirmRow, ResolveText(ModTranslations.StationBuilder_ConfirmScrap, "Confirm Scrap"), true, () =>
         {
           _pendingScrapConfirmVehicleId = 0;
-          VehicleScrapController.ClearGuiScrapHighlight();
+          VehicleScrapHighlightController.ClearHighlight();
           FabricationRPC.RequestStartScrap(stationId, pid);
-          setStatus("Starting vehicle scrap...");
+          setStatus(ResolveText(ModTranslations.StationBuilder_StatusStartingScrap, "Starting vehicle scrap..."));
         });
-        CreateButton(confirmRow, "Cancel", false, () =>
+        CreateButton(confirmRow, ResolveText(ModTranslations.StationBuilder_Cancel, "Cancel"), false, () =>
         {
           _pendingScrapConfirmVehicleId = 0;
-          VehicleScrapController.ClearGuiScrapHighlight();
+          VehicleScrapHighlightController.ClearHighlight();
           requestRebuild();
         });
       }
@@ -900,22 +1137,24 @@ public static class VehicleStationBuilderTabView
       {
         var canScrap = manifest.CanSafelyScrap && pid != 0;
         VehicleGuiListComponent.AddActionSpacer(row);
-        CreateButton(row, "Scrap", canScrap, () =>
+        CreateButton(row, ResolveText(ModTranslations.StationBuilder_TabScrap, "Scrap"), canScrap, () =>
         {
           if (!canScrap) return;
           _pendingScrapConfirmVehicleId = pid;
-          VehicleScrapController.SetGuiScrapHighlight(vehicle);
+          VehicleScrapHighlightController.SetHighlight(vehicle);
           requestRebuild();
         }, interactable: canScrap);
       }
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static Transform CreateHorizontalRow(Transform parent, float height)
   {
     return VehicleGuiListComponent.CreateHorizontalRow(parent, height);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static void AddItemIcon(Transform parent, string prefabName)
   {
     var prefab = PrefabManager.Instance?.GetPrefab(prefabName);
@@ -936,6 +1175,7 @@ public static class VehicleStationBuilderTabView
     le.preferredHeight = 22f;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static Text CreateText(Transform parent, string content, int fontSize, Color color)
   {
     var go = new GameObject("Text", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
@@ -951,6 +1191,7 @@ public static class VehicleStationBuilderTabView
     return txt;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static Button CreateButton(
     Transform parent,
     string label,

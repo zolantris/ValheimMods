@@ -10,6 +10,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.Services;
 using ValheimVehicles.UI;
+using ValheimVehicles.UI.State;
 
 namespace ValheimVehicles.Tests.UI;
 
@@ -189,5 +190,95 @@ public class VehicleGuiListComponentTests
     sortButton.onClick.Invoke();
     Assert.That(state.SortAscending, Is.True);
     Assert.That(rebuildCount, Is.EqualTo(1));
+  }
+
+  [Test]
+  public void CreateListControls_CreatesClickableSortFieldButton_WhenCallbackProvided()
+  {
+    var parent = new GameObject("RightColumn", typeof(RectTransform), typeof(VerticalLayoutGroup));
+    var state = new GuiListState(sortAscending: false);
+    var rebuildCount = 0;
+    var sortFieldClicks = 0;
+
+    var search = VehicleGuiListComponent.CreateListControls(
+      parent.transform,
+      state,
+      "Sort: Date",
+      "Search snapshot name or source...",
+      () => rebuildCount++,
+      () => sortFieldClicks++);
+    SuppressInputFieldEventFinalize(search);
+
+    var rowTransform = search.transform.parent;
+    Assert.That(rowTransform != null, Is.True);
+
+    var buttons = rowTransform!.GetComponentsInChildren<Button>(true);
+    Assert.That(buttons.Length, Is.EqualTo(2));
+
+    var sortFieldButton = buttons[0];
+    Assert.That(sortFieldButton.gameObject.name, Is.EqualTo("SortFieldButton"));
+    var fieldLayout = sortFieldButton.GetComponent<LayoutElement>();
+    Assert.That(fieldLayout.minWidth, Is.EqualTo(110f));
+    Assert.That(fieldLayout.preferredWidth, Is.EqualTo(120f));
+    Assert.That(fieldLayout.minHeight, Is.EqualTo(36f));
+    Assert.That(fieldLayout.preferredHeight, Is.EqualTo(36f));
+    Assert.That(sortFieldButton.GetComponentInChildren<Text>(true).text, Is.EqualTo("Sort: Date"));
+
+    sortFieldButton.onClick.Invoke();
+    Assert.That(sortFieldClicks, Is.EqualTo(1));
+    Assert.That(rebuildCount, Is.EqualTo(1));
+  }
+
+  [Test]
+  public void CreateListControls_UsesJotunnSortFieldButton_WhenGuiManagerAvailable()
+  {
+    _mockGuiManager = (Jotunn.Managers.GUIManager)RuntimeHelpers.GetUninitializedObject(typeof(Jotunn.Managers.GUIManager));
+    var parent = new GameObject("RightColumn", typeof(RectTransform), typeof(VerticalLayoutGroup));
+    var state = new GuiListState(sortAscending: false);
+    var rebuildCount = 0;
+    var sortFieldClicks = 0;
+
+    var search = VehicleGuiListComponent.CreateListControls(
+      parent.transform,
+      state,
+      "Sort: Name",
+      "Search...",
+      () => rebuildCount++,
+      () => sortFieldClicks++);
+    SuppressInputFieldEventFinalize(search);
+
+    var rowTransform = search.transform.parent;
+    Assert.That(rowTransform != null, Is.True);
+
+    var buttons = rowTransform!.GetComponentsInChildren<Button>(true);
+    Assert.That(buttons.Length, Is.EqualTo(2));
+
+    var sortFieldButton = buttons[0];
+    Assert.That(sortFieldButton.gameObject.name, Is.EqualTo("JotunnButton"));
+    var fieldText = sortFieldButton.GetComponentInChildren<Text>(true);
+    Assert.That(fieldText.text, Is.EqualTo("Sort: Name"));
+    Assert.That(fieldText.fontSize, Is.EqualTo(14));
+    Assert.That(fieldText.color, Is.EqualTo(Color.white));
+
+    sortFieldButton.onClick.Invoke();
+    Assert.That(sortFieldClicks, Is.EqualTo(1));
+    Assert.That(rebuildCount, Is.EqualTo(1));
+  }
+
+  [Test]
+  public void VehicleStationBuilderTabView_ToggleBuildSortField_SwitchesBetweenDateAndName()
+  {
+    Assert.That(
+      VehicleStationBuilderTabView.ToggleBuildSortField(SnapshotSortField.Date),
+      Is.EqualTo(SnapshotSortField.Name));
+    Assert.That(
+      VehicleStationBuilderTabView.ToggleBuildSortField(SnapshotSortField.Name),
+      Is.EqualTo(SnapshotSortField.Date));
+    Assert.That(
+      VehicleStationBuilderTabView.GetBuildSortLabel(SnapshotSortField.Date),
+      Is.EqualTo("Sort: Date"));
+    Assert.That(
+      VehicleStationBuilderTabView.GetBuildSortLabel(SnapshotSortField.Name),
+      Is.EqualTo("Sort: Name"));
   }
 }

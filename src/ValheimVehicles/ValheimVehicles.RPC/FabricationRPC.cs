@@ -9,7 +9,6 @@ using Zolantris.Shared;
 
 namespace ValheimVehicles.RPC;
 
-[ExcludeFromCodeCoverage]
 public static class FabricationRPC
 {
   private static RPCEntity _requestPinBlueprintRpc = null!;
@@ -22,6 +21,7 @@ public static class FabricationRPC
   private static RPCEntity _broadcastStateRpc = null!;
   private static RPCEntity _playPieceVfxRpc = null!;
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC registration glue.")]
   public static void RegisterAll()
   {
     _requestPinBlueprintRpc = RPCManager.RegisterRPC(
@@ -44,6 +44,7 @@ public static class FabricationRPC
       nameof(RPC_Fabrication_PlayPieceVfx), RPC_Fabrication_PlayPieceVfx);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC client/server transport adapter.")]
   public static void RequestPinBlueprint(string stationId, string rawBlueprintJson)
   {
     if (string.IsNullOrWhiteSpace(stationId) || string.IsNullOrWhiteSpace(rawBlueprintJson))
@@ -64,6 +65,7 @@ public static class FabricationRPC
     _requestPinBlueprintRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC client/server transport adapter.")]
   public static void RequestUnpinBlueprint(string stationId)
   {
     if (string.IsNullOrWhiteSpace(stationId))
@@ -82,6 +84,7 @@ public static class FabricationRPC
     _requestUnpinBlueprintRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC client/server transport adapter.")]
   public static void RequestStartBuild(string stationId)
   {
     if (string.IsNullOrWhiteSpace(stationId))
@@ -100,6 +103,7 @@ public static class FabricationRPC
     _requestStartBuildRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC client/server transport adapter.")]
   public static void RequestStartScrap(string stationId, int vehiclePersistentId)
   {
     if (string.IsNullOrWhiteSpace(stationId) || vehiclePersistentId == 0)
@@ -119,6 +123,7 @@ public static class FabricationRPC
     _requestStartScrapRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC client/server transport adapter.")]
   public static void RequestSetBuildZone(string stationId, float x, float y, float z, float yaw)
   {
     if (string.IsNullOrWhiteSpace(stationId))
@@ -141,6 +146,7 @@ public static class FabricationRPC
     _requestSetBuildZoneRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC client/server transport adapter.")]
   public static void RequestSetSpawnVehicleType(string stationId, SpawnVehicleTypeOverride vehicleType)
   {
     if (string.IsNullOrWhiteSpace(stationId))
@@ -160,6 +166,7 @@ public static class FabricationRPC
     _requestSetSpawnVehicleTypeRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC client/server transport adapter.")]
   public static void RequestSync(string stationId)
   {
     if (string.IsNullOrWhiteSpace(stationId))
@@ -178,6 +185,7 @@ public static class FabricationRPC
     _requestSyncRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC server broadcast transport adapter.")]
   public static void BroadcastStationState(
     long targetPeer,
     StationFabricationSnapshot snapshot,
@@ -194,11 +202,13 @@ public static class FabricationRPC
     _broadcastStateRpc.Send(targetPeer, pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC VFX broadcast transport adapter.")]
   public static void BroadcastPieceLightningVfx(
     Vector3 stationOrigin,
     Vector3 startPos,
     Vector3 targetPos,
-    float duration)
+    float duration,
+    ZDOID pieceZdoId = default)
   {
     if (_playPieceVfxRpc == null)
     {
@@ -210,9 +220,11 @@ public static class FabricationRPC
     pkg.Write(startPos);
     pkg.Write(targetPos);
     pkg.Write(duration);
+    pkg.Write(pieceZdoId);
     _playPieceVfxRpc.Send(ZRoutedRpc.Everybody, pkg);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC receive handler glue.")]
   private static IEnumerator RPC_Fabrication_RequestPinBlueprint(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer())
@@ -235,6 +247,7 @@ public static class FabricationRPC
     yield break;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC receive handler glue.")]
   private static IEnumerator RPC_Fabrication_RequestUnpinBlueprint(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer())
@@ -247,6 +260,7 @@ public static class FabricationRPC
     yield break;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC receive handler glue.")]
   private static IEnumerator RPC_Fabrication_RequestStartBuild(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer())
@@ -259,6 +273,7 @@ public static class FabricationRPC
     yield break;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC receive handler glue.")]
   private static IEnumerator RPC_Fabrication_RequestStartScrap(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer())
@@ -272,6 +287,7 @@ public static class FabricationRPC
     yield break;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC receive handler glue.")]
   private static IEnumerator RPC_Fabrication_RequestSetBuildZone(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer())
@@ -288,6 +304,7 @@ public static class FabricationRPC
     yield break;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC receive handler glue.")]
   private static IEnumerator RPC_Fabrication_RequestSetSpawnVehicleType(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer())
@@ -301,6 +318,7 @@ public static class FabricationRPC
     yield break;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC receive handler glue.")]
   private static IEnumerator RPC_Fabrication_RequestSync(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer())
@@ -313,6 +331,7 @@ public static class FabricationRPC
     yield break;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC receive handler glue.")]
   private static IEnumerator RPC_Fabrication_BroadcastState(long sender, ZPackage pkg)
   {
     try
@@ -333,6 +352,7 @@ public static class FabricationRPC
     yield break;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC receive handler glue.")]
   private static IEnumerator RPC_Fabrication_PlayPieceVfx(long sender, ZPackage pkg)
   {
     // Avoid duplicating VFX on the server/host if it already renders the beam locally.
@@ -345,11 +365,16 @@ public static class FabricationRPC
     var startPos = pkg.ReadVector3();
     var targetPos = pkg.ReadVector3();
     var duration = Mathf.Clamp(pkg.ReadSingle(), 0.05f, 1.5f);
+    var pieceZdoId = pkg.GetPos() < pkg.Size() ? pkg.ReadZDOID() : ZDOID.None;
 
     var runner = Integrations.RailSystem.RailNetworkController.Instance;
     if (runner != null)
     {
       runner.StartCoroutine(VehicleScrapController.PlayClientLightningBeamCoroutine(stationOrigin, startPos, targetPos, duration));
+      if (pieceZdoId != ZDOID.None)
+      {
+        runner.StartCoroutine(VehicleScrapController.PlayClientPieceFlyInCoroutine(pieceZdoId, startPos, targetPos, duration));
+      }
     }
 
     yield break;

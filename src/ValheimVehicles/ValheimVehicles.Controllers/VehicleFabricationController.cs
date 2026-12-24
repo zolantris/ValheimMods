@@ -538,21 +538,22 @@ public static class VehicleFabricationController
       return;
     }
 
-    if (!VehicleStationComponent.ActiveById.TryGetValue(stationId, out var station) || station == null)
-    {
-      LoggerProvider.LogWarning($"[VehicleFabrication] Station {stationId} not found.");
-      return;
-    }
+    EnsureStationHydratedFromZdo(stationId);
+    var snapshot = StateMachine.GetOrCreateStation(stationId);
 
     if (!_stationPinnedBlueprints.TryGetValue(stationId, out var vehicleData) || vehicleData == null)
     {
+      snapshot.StatusMessage = "No pinned blueprint found on server for this station.";
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
       LoggerProvider.LogWarning($"[VehicleFabrication] No pinned blueprint on station {stationId}.");
       return;
     }
 
-    var snapshot = StateMachine.GetOrCreateStation(stationId);
     if (snapshot.PinnedPlan == null)
     {
+      snapshot.StatusMessage = "Pinned blueprint plan is not initialized on server.";
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      LoggerProvider.LogWarning($"[VehicleFabrication] PinnedPlan is null on station {stationId}.");
       return;
     }
 
@@ -566,8 +567,15 @@ public static class VehicleFabricationController
       return;
     }
 
+    var hasLoadedStation = VehicleStationComponent.ActiveById.TryGetValue(stationId, out var station) && station != null;
+    if (!hasLoadedStation || ZNet.instance.IsDedicated())
+    {
+      Server_StartFabricationZdo(stationId, vehicleData, snapshot);
+      return;
+    }
+
     var localPlayer = Player.m_localPlayer;
-    var available = ScanAvailableResources(station, localPlayer, out var nearbyContainers);
+    var available = ScanAvailableResources(station!, localPlayer, out var nearbyContainers);
     if (!FabricationCostCalculator.HasAllResources(snapshot.PinnedPlan.ResourceCosts, available))
     {
       snapshot.StatusMessage = "Missing required fabrication resources.";
@@ -575,7 +583,7 @@ public static class VehicleFabricationController
       return;
     }
 
-    var availableEitr = GetStationAvailableEitr(station);
+    var availableEitr = GetStationAvailableEitr(station!);
     available.TryGetValue("Coal", out var availableCoal);
     var allowCoal = FabricationConfig.AllowCoalFallback == null || FabricationConfig.AllowCoalFallback.Value;
 
@@ -588,13 +596,12 @@ public static class VehicleFabricationController
 
     // Combine resource costs + Coal fallback (if needed) into ONE atomic consumption call
     // so partial failure always rolls back 100% of items.
-    var totalCosts = new Dictionary<string, int>(snapshot.PinnedPlan.ResourceCosts, StringComparer.Ordinal);
-    if (availableEitr < snapshot.PinnedPlan.RequiredPowerEitr && allowCoal && snapshot.PinnedPlan.RequiredCoalFallback > 0)
-    {
-      totalCosts["Coal"] = totalCosts.TryGetValue("Coal", out var existingCoal)
-        ? existingCoal + snapshot.PinnedPlan.RequiredCoalFallback
-        : snapshot.PinnedPlan.RequiredCoalFallback;
-    }
+    var totalCosts = VehicleFabricationZdoCore.ComputeTotalResourceCosts(
+      snapshot.PinnedPlan.ResourceCosts,
+      availableEitr,
+      snapshot.PinnedPlan.RequiredPowerEitr,
+      snapshot.PinnedPlan.RequiredCoalFallback,
+      allowCoal);
 
     if (!TryConsumeResourcesAtomic(totalCosts, localPlayer, nearbyContainers))
     {
@@ -610,7 +617,399 @@ public static class VehicleFabricationController
     }
 
     Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
-    station.StartCoroutine(FabricateVehicleCoroutine(stationId, station, vehicleData));
+    station!.StartCoroutine(FabricateVehicleCoroutine(stationId, station!, vehicleData));
+  }
+
+  /// <summary>
+  /// Pure data-level ZDO fabrication path for dedicated servers and unloaded zones.
+  /// Consumes resources from nearby container ZDOs and spawns the vehicle hull + piece ZDOs
+  /// directly in ZDOMan while broadcasting Eitr Transfer beam VFX to connected clients.
+  /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Valheim dedicated-server ZDOMan/ZNetScene fabrication orchestration; pose and cost math are tested via VehicleFabricationZdoCoreTests.")]
+  private static void Server_StartFabricationZdo(
+    string stationId,
+    StoredVehicleData vehicleData,
+    StationFabricationSnapshot snapshot)
+  {
+    if (ZDOMan.instance == null || ZNetScene.instance == null)
+    {
+      snapshot.StatusMessage = "Fabrication failed: server ZDO manager unavailable.";
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      return;
+    }
+
+    if (!TryGetStationPose(stationId, out var stationPos, out var stationRot))
+    {
+      snapshot.StatusMessage = "Fabrication failed: station position not found on server.";
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      LoggerProvider.LogWarning($"[VehicleFabrication] Station {stationId} position not found for ZDO fabrication.");
+      return;
+    }
+
+    var containerZdos = FindEligibleContainerZdos(stationPos);
+    var available = ScanAvailableResourcesFromContainerZdos(containerZdos);
+    if (!FabricationCostCalculator.HasAllResources(snapshot.PinnedPlan!.ResourceCosts, available))
+    {
+      snapshot.StatusMessage = "Missing required fabrication resources in nearby containers.";
+      LoggerProvider.LogWarning($"[VehicleFabrication] ZDO fabrication rejected on {stationId}: missing resources ({containerZdos.Count} nearby containers scanned).");
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      return;
+    }
+
+    var availableEitr = GetStationAvailableEitrZdo(stationId);
+    available.TryGetValue("Coal", out var availableCoal);
+    var allowCoal = FabricationConfig.AllowCoalFallback == null || FabricationConfig.AllowCoalFallback.Value;
+
+    if (!FabricationCostCalculator.HasSufficientPower(snapshot.PinnedPlan, availableEitr, availableCoal, allowCoal))
+    {
+      snapshot.StatusMessage = "Insufficient Eitr power or Coal for fabrication.";
+      LoggerProvider.LogWarning($"[VehicleFabrication] ZDO fabrication rejected on {stationId}: insufficient power (Eitr={availableEitr:0.#}/{snapshot.PinnedPlan.RequiredPowerEitr:0.#}, Coal={availableCoal}/{snapshot.PinnedPlan.RequiredCoalFallback}).");
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      return;
+    }
+
+    var totalCosts = VehicleFabricationZdoCore.ComputeTotalResourceCosts(
+      snapshot.PinnedPlan.ResourceCosts,
+      availableEitr,
+      snapshot.PinnedPlan.RequiredPowerEitr,
+      snapshot.PinnedPlan.RequiredCoalFallback,
+      allowCoal);
+
+    if (!TryConsumeResourcesFromContainerZdos(totalCosts, containerZdos))
+    {
+      snapshot.StatusMessage = "Failed to consume resources from nearby containers.";
+      LoggerProvider.LogWarning($"[VehicleFabrication] ZDO fabrication rejected on {stationId}: failed to consume resources from {containerZdos.Count} containers.");
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      return;
+    }
+
+    if (!StateMachine.TryBeginFabrication(stationId, out var error))
+    {
+      snapshot.StatusMessage = $"Could not start fabrication: {error}";
+      LoggerProvider.LogWarning($"[VehicleFabrication] ZDO fabrication rejected on {stationId}: {error}");
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      return;
+    }
+
+    LoggerProvider.LogMessage($"[VehicleFabrication] Starting ZDO fabrication on station {stationId} at {stationPos} ({vehicleData.Pieces?.Count ?? 0} pieces).");
+    Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+
+    var runner = RailNetworkController.Instance;
+    if (runner != null)
+    {
+      runner.StartCoroutine(FabricateVehicleZdoCoroutine(stationId, stationPos, stationRot, vehicleData));
+    }
+    else
+    {
+      ExecuteFabricateVehicleZdoImmediate(stationId, stationPos, stationRot, vehicleData);
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim dedicated-server ZDO lookup adapter.")]
+  private static bool TryGetStationPose(string stationId, out Vector3 position, out Quaternion rotation)
+  {
+    if (VehicleStationComponent.ActiveById.TryGetValue(stationId, out var station) && station != null)
+    {
+      position = station.transform.position;
+      rotation = station.transform.rotation;
+      return true;
+    }
+
+    var stationZdo = TryGetStationZdo(stationId);
+    if (stationZdo != null && stationZdo.IsValid())
+    {
+      position = stationZdo.GetPosition();
+      rotation = stationZdo.GetRotation();
+      return true;
+    }
+
+    if (RailNetworkController.Instance != null &&
+        RailNetworkController.Instance.Simulation.Graph.TryGetStation(stationId, out var record) &&
+        record != null)
+    {
+      position = record.Position;
+      rotation = Quaternion.identity;
+      return true;
+    }
+
+    position = Vector3.zero;
+    rotation = Quaternion.identity;
+    return false;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim dedicated-server ZDO Eitr power lookup.")]
+  private static float GetStationAvailableEitrZdo(string stationId)
+  {
+    if (string.IsNullOrWhiteSpace(stationId) || RailNetworkController.Instance == null)
+    {
+      return 0f;
+    }
+
+    if (!RailNetworkController.Instance.Simulation.Graph.TryGetStation(stationId, out var record) || record == null)
+    {
+      return 0f;
+    }
+
+    var networkIds = RailNetworkController.Instance.GetStationConnectedPowerNetworkIds(stationId);
+    if (networkIds.Count == 0)
+    {
+      return 0f;
+    }
+
+    var total = 0f;
+    for (var i = 0; i < networkIds.Count; i++)
+    {
+      var networkId = networkIds[i];
+      if (Integrations.PowerSystemClusterManager.Networks.TryGetValue(networkId, out var zdos) && zdos != null)
+      {
+        total += zdos.Count * 100f;
+      }
+    }
+
+    return total;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim dedicated-server ZDOMan container scanner.")]
+  private static List<(ZDO Zdo, int Width, int Height)> FindEligibleContainerZdos(Vector3 stationPos)
+  {
+    var results = new List<(ZDO, int, int)>();
+    if (ZDOMan.instance == null || ZDOMan.instance.m_objectsByID == null || ZNetScene.instance == null)
+    {
+      return results;
+    }
+
+    var radius = FabricationConfig.StationContainerScanRadius != null
+      ? FabricationConfig.StationContainerScanRadius.Value
+      : 40f;
+    var radiusSqr = radius * radius;
+
+    foreach (var kvp in ZDOMan.instance.m_objectsByID)
+    {
+      var zdo = kvp.Value;
+      if (zdo == null || !zdo.IsValid())
+      {
+        continue;
+      }
+
+      if ((zdo.GetPosition() - stationPos).sqrMagnitude > radiusSqr)
+      {
+        continue;
+      }
+
+      var prefab = ZNetScene.instance.GetPrefab(zdo.GetPrefab());
+      if (prefab == null)
+      {
+        continue;
+      }
+
+      var container = prefab.GetComponent<Container>();
+      if (container == null)
+      {
+        continue;
+      }
+
+      results.Add((zdo, container.m_width, container.m_height));
+    }
+
+    return results;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO inventory decoder for dedicated server fabrication.")]
+  private static Dictionary<string, int> ScanAvailableResourcesFromContainerZdos(
+    List<(ZDO Zdo, int Width, int Height)> containerZdos)
+  {
+    var available = new Dictionary<string, int>(StringComparer.Ordinal);
+    for (var i = 0; i < containerZdos.Count; i++)
+    {
+      var (czdo, w, h) = containerZdos[i];
+      var inv = LogisticsZdoInventoryHelper.DecodeFromZdo(czdo, w, h);
+      var items = inv.GetAllItems();
+      for (var k = 0; k < items.Count; k++)
+      {
+        var item = items[k];
+        if (item == null || item.m_dropPrefab == null || item.m_stack <= 0)
+        {
+          continue;
+        }
+
+        var name = item.m_dropPrefab.name;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+          continue;
+        }
+
+        available[name] = available.TryGetValue(name, out var cur) ? cur + item.m_stack : item.m_stack;
+      }
+    }
+
+    return available;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDO inventory consumer with rollback for dedicated server fabrication.")]
+  private static bool TryConsumeResourcesFromContainerZdos(
+    Dictionary<string, int> totalCosts,
+    List<(ZDO Zdo, int Width, int Height)> containerZdos)
+  {
+    var decoded = new List<(ZDO Zdo, Inventory Inv, string OriginalData)>(containerZdos.Count);
+    for (var i = 0; i < containerZdos.Count; i++)
+    {
+      var (czdo, w, h) = containerZdos[i];
+      var originalData = czdo.GetString(ZDOVars.s_items);
+      var inv = LogisticsZdoInventoryHelper.DecodeFromZdo(czdo, w, h);
+      decoded.Add((czdo, inv, originalData));
+    }
+
+    var modified = new HashSet<int>();
+    foreach (var kvp in totalCosts)
+    {
+      var remaining = kvp.Value;
+      if (remaining <= 0)
+      {
+        continue;
+      }
+
+      for (var i = 0; i < decoded.Count && remaining > 0; i++)
+      {
+        var inv = decoded[i].Inv;
+        var items = inv.GetAllItems();
+        for (var k = items.Count - 1; k >= 0 && remaining > 0; k--)
+        {
+          var item = items[k];
+          if (item == null || item.m_dropPrefab == null ||
+              !string.Equals(item.m_dropPrefab.name, kvp.Key, StringComparison.Ordinal))
+          {
+            continue;
+          }
+
+          var take = Math.Min(remaining, item.m_stack);
+          item.m_stack -= take;
+          remaining -= take;
+          if (item.m_stack <= 0)
+          {
+            inv.RemoveItem(item);
+          }
+
+          modified.Add(i);
+        }
+      }
+
+      if (remaining > 0)
+      {
+        // Roll back: nothing has been written to ZDOs yet.
+        return false;
+      }
+    }
+
+    foreach (var idx in modified)
+    {
+      var (czdo, inv, _) = decoded[idx];
+      LogisticsZdoInventoryHelper.SaveToZdo(czdo, inv);
+    }
+
+    return true;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim dedicated-server ZDO fabrication coroutine.")]
+  private static IEnumerator FabricateVehicleZdoCoroutine(
+    string stationId,
+    Vector3 stationPos,
+    Quaternion stationRot,
+    StoredVehicleData vehicleData)
+  {
+    var descriptors = BuildPieceDescriptors(vehicleData);
+    var sorted = FabricationPieceSorter.SortForFabrication(descriptors);
+    var snap = StateMachine.GetOrCreateStation(stationId);
+    var spawnPose = VehicleFabricationZdoCore.ComputeSpawnPose(
+      stationPos,
+      stationRot,
+      snap.BuildZoneOffsetX,
+      snap.BuildZoneOffsetY,
+      snap.BuildZoneOffsetZ,
+      snap.BuildZoneYaw);
+
+    var effectiveVehicleData = VehicleStorageController.ApplySpawnVehicleTypeOverride(
+      vehicleData,
+      snap.SpawnVehicleType);
+    var hullPrefab = VehicleStorageController.GetVehicleTypeFromVehicleData(effectiveVehicleData);
+    if (hullPrefab == null)
+    {
+      StateMachine.AbortFabrication(stationId, "Vehicle hull prefab not found.");
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      yield break;
+    }
+
+    var hullHash = hullPrefab.name.GetStableHashCode();
+    var hullZdo = ZDOMan.instance.CreateNewZDO(spawnPose.Position, hullHash);
+    hullZdo.SetPrefab(hullHash);
+    hullZdo.SetRotation(spawnPose.Rotation);
+    var vehiclePersistentId = ZdoWatchController.Instance.GetOrCreatePersistentID(hullZdo);
+
+    var instant = FabricationConfig.InstantFabrication != null && FabricationConfig.InstantFabrication.Value;
+    var piecesPerSec = FabricationConfig.FabricationPiecesPerSecond != null
+      ? Mathf.Max(1f, FabricationConfig.FabricationPiecesPerSecond.Value)
+      : 12f;
+    var delayPerPiece = instant ? 0f : 1f / piecesPerSec;
+    var stationOrigin = stationPos + Vector3.up * 2.5f;
+
+    var builtCount = 0;
+    for (var i = 0; i < sorted.Count; i++)
+    {
+      var pieceData = vehicleData.Pieces[sorted[i].OriginalIndex];
+      var localPos = pieceData.Position.ToVector3();
+      var localRot = pieceData.Rotation.ToQuaternion();
+      var piecePose = VehicleFabricationZdoCore.ComputePieceWorldPose(
+        spawnPose.Position,
+        spawnPose.Rotation,
+        localPos,
+        localRot);
+
+      var prefabHash = pieceData.PrefabName.GetStableHashCode();
+      var pieceZdo = ZDOMan.instance.CreateNewZDO(piecePose.Position, prefabHash);
+      pieceZdo.SetPrefab(prefabHash);
+      pieceZdo.SetRotation(piecePose.Rotation);
+      pieceZdo.Set(VehicleZdoVars.MBParentId, vehiclePersistentId);
+      pieceZdo.Set(VehicleZdoVars.MBPositionHash, localPos);
+      pieceZdo.Set(VehicleZdoVars.MBRotationHash, localRot);
+      pieceZdo.Set(VehicleZdoVars.MBRotationVecHash, localRot.eulerAngles);
+
+      if (!instant)
+      {
+        FabricationRPC.BroadcastPieceLightningVfx(
+          stationOrigin,
+          stationOrigin,
+          piecePose.Position,
+          VehicleFabricationZdoCore.ComputeScrapBeamDuration(delayPerPiece),
+          pieceZdo.m_uid);
+      }
+
+      builtCount++;
+      StateMachine.UpdateFabricationProgress(stationId, builtCount);
+      if (builtCount % 5 == 0 || builtCount == sorted.Count)
+      {
+        Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      }
+
+      if (delayPerPiece > 0f)
+      {
+        yield return new WaitForSeconds(delayPerPiece);
+      }
+    }
+
+    StateMachine.CompleteFabrication(stationId);
+    Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim dedicated-server synchronous ZDO fabrication fallback.")]
+  private static void ExecuteFabricateVehicleZdoImmediate(
+    string stationId,
+    Vector3 stationPos,
+    Quaternion stationRot,
+    StoredVehicleData vehicleData)
+  {
+    var coroutine = FabricateVehicleZdoCoroutine(stationId, stationPos, stationRot, vehicleData);
+    while (coroutine.MoveNext())
+    {
+    }
   }
 
   [ExcludeFromCodeCoverage(Justification = "Valheim animated ZNetScene instantiation coroutine; sorting, rope remapping, and swivel/switch restoration are tested via FabricationPieceSorterTests, StoredRopeDataTests, and StoredMechanismSwitchDataTests.")]

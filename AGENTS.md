@@ -20,14 +20,11 @@ This monorepo contains modular **Unity / BepInEx C#** mods for *Valheim* (such a
    - **DO NOT ACTIVELY DUPLICATE CODE THAT IS PERFECTLY FINE SO YOU DO NOT HAVE TO TEST A FILE.** Reuse and extend existing working production logic through the smallest appropriate seam instead of creating parallel implementations to avoid changed-file coverage or test work.
 
 3. **All Tests & Changed-File Coverage Gate Must Pass Before Finishing**
-   - Before finishing any code change, run the centralized test runner and confirm **zero failures**:
+   - Before finishing any code change, run the CI-parity test command and confirm **zero failures** across both `Debug` and `Release` and across the entire branch diff vs `origin/main` + uncommitted edits:
      ```powershell
-     .\mod.ps1 test
+     .\mod.ps1 test -CI
      ```
-   - Inspect per-file uncovered line ranges whenever editing or adding logic:
-     ```powershell
-     .\mod.ps1 test -CoverageDetails
-     ```
+   - For faster inner-loop iteration, `.\mod.ps1 test -CoverageDetails` runs `Debug` while still automatically evaluating `origin/main...HEAD` plus local uncommitted changes on feature branches (pass `-UncommittedOnly` to inspect only uncommitted files). **Never treat a `-Filter` or `-Project` run as a final pass**—scoped runs do not validate the PR-wide changed-file coverage gate.
    - **Coverage Policy (`tests/test-coverage.json`)**:
      - **Hard minimum (physical guard): 90% line coverage** on every changed `.cs` file matching `includePatterns` (and not excluded by `excludePatterns`).
      - **Ideal target: 100% line coverage** on every new or modified file—including Unity `Component` / `MonoBehaviour` classes tested via `NUnity` (`src/NUnity/`). Bail above **95%** only when remaining lines are genuinely unreachable defensive guards (files between 90% and 95% emit a warning).
@@ -79,6 +76,7 @@ Valheim runs on Unity Mono; per-frame GC allocations and heavy physics scans cau
 - **Extend Reusable Helper Components Instead of Duplicating Logic**: Before writing new lifecycle, placement-ghost, or self-cleanup boilerplate on a `MonoBehaviour`, check for an existing helper component and extend it via virtual hooks (for example, subclass `DelayedSelfDeletingComponent` and override `OnGhostStart()` / `OnPlaced()` instead of attaching both `DelayedSelfDeletingComponent` and a separate component that duplicates `ZNetView` / `m_ghost` checks and `Destroy`).
 - **Wire New BepInEx Configs in `ValheimVehiclesPlugin.cs`**: Any new `BepInExBaseConfig<T>` class added to `ValheimVehicles` **must** call `<ConfigClass>.BindConfig(config, ModConfigSync)` in `src\ValheimVehicles\ValheimVehiclesPlugin.cs`.
 - **Reusable GUI Lists**: Before creating a data list, reuse `VehicleGuiListComponent`, `GuiListState`, and `GuiListFilterCore` under `src/ValheimVehicles/`. Use searchable rows, an explicit `ASC`/`DESC` sort control, and primary actions on the right unless the user explicitly requests otherwise. Default distance sorting is closest first (`ASC`).
+- **Localized User-Facing GUI Strings (`ModTranslations`, English JSON Only)**: All user-facing GUI labels, descriptions, button text, hover text, and status/toast messages must use `ModTranslations` (`ModTranslations.Shared.cs` + `ModTranslations.Integration.cs`) rather than hardcoded text. When adding or updating localization keys, update **only** the English source-of-truth file (`Translations/English/*.json`, e.g. `src/ValheimRAFT/Assets/Translations/English/valheimraft.json`); do not manually edit non-English language JSON files (sync them separately via `.\mod.ps1 translations --fix` when requested).
 - Use `.\mod.ps1` for testing, building, deploying, versioning, and releasing mods (`.\mod.ps1 help` for all commands).
 - **Workflow Scripts Rule**: Keep GitHub Actions workflows thin—put non-trivial logic in `scripts/` and add script tests under `scripts/tests/` (see `.agents/rules/github-workflows.md`).
 - Keep `tests/` strictly runnable via `dotnet test` (and `.\mod.ps1 test`) using the `libs/` submodule without requiring a running Valheim or Unity Editor instance.

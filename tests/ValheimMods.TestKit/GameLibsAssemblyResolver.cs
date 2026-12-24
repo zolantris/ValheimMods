@@ -24,6 +24,7 @@ public static class GameLibsAssemblyResolver
     AppDomain.CurrentDomain.AssemblyResolve += ResolveFromAppDomain;
 
     TrySilenceGameLogger();
+    TrySilenceJotunnLogger();
   }
 
   private static string[] DiscoverProbeDirectories()
@@ -143,4 +144,65 @@ public static class GameLibsAssemblyResolver
       // Non-fatal: Shared assembly may not be referenced by every test project.
     }
   }
+
+  /// <summary>
+  /// Silences Jotunn.Logger.Log via a dedicated Harmony prefix so headless tests never
+  /// throw NullReferenceException inside Jotunn.Logger.GetLogger() when BepInEx is not
+  /// initialized, regardless of test execution order or other fixtures unpatching Harmony.
+  /// </summary>
+  public static void TrySilenceJotunnLogger()
+  {
+    try
+    {
+      var jotunnLoggerType = Type.GetType("Jotunn.Logger, Jotunn", throwOnError: false);
+      var logLevelType = Type.GetType("BepInEx.Logging.LogLevel, BepInEx", throwOnError: false);
+      var bepInPluginType = Type.GetType("BepInEx.BepInPlugin, BepInEx", throwOnError: false);
+      if (jotunnLoggerType == null || logLevelType == null || bepInPluginType == null)
+      {
+        return;
+      }
+
+      var logMethod = jotunnLoggerType.GetMethod(
+        "Log",
+        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static,
+        binder: null,
+        types: new[] { logLevelType, bepInPluginType, typeof(object) },
+        modifiers: null);
+      if (logMethod == null)
+      {
+        return;
+      }
+
+      var harmonyType = Type.GetType("HarmonyLib.Harmony, 0Harmony", throwOnError: false);
+      var harmonyMethodType = Type.GetType("HarmonyLib.HarmonyMethod, 0Harmony", throwOnError: false);
+      if (harmonyType == null || harmonyMethodType == null)
+      {
+        return;
+      }
+
+      var harmony = Activator.CreateInstance(harmonyType, "com.valheimmods.testkit.jotunnlogger");
+      var skipMethod = typeof(GameLibsAssemblyResolver).GetMethod(
+        nameof(SkipJotunnLogPrefix),
+        BindingFlags.NonPublic | BindingFlags.Static);
+      var prefix = Activator.CreateInstance(harmonyMethodType, skipMethod);
+      var patchMethod = harmonyType.GetMethod(
+        "Patch",
+        new[]
+        {
+          typeof(MethodBase),
+          harmonyMethodType,
+          harmonyMethodType,
+          harmonyMethodType,
+          harmonyMethodType
+        });
+
+      patchMethod?.Invoke(harmony, new[] { (object)logMethod, prefix, null, null, null });
+    }
+    catch
+    {
+      // Non-fatal: Jotunn or Harmony may not be referenced by every test project.
+    }
+  }
+
+  private static bool SkipJotunnLogPrefix() => false;
 }

@@ -1,9 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Jotunn.Managers;
 using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.Components;
 using ValheimVehicles.Services;
+using ValheimVehicles.SharedScripts;
 
 namespace ValheimVehicles.UI;
 
@@ -18,6 +20,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
   private Text? _statusText;
   private HarnessMechanismComponent? _activeHarness;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity singleton lifecycle glue for Jotunn uGUI panel.")]
   public static HarnessConfiguratorPanel EnsureInstance()
   {
     if (_instance != null) return _instance;
@@ -27,6 +30,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     return _instance;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity lifecycle glue invoking Jotunn GUIManager.BlockInput.")]
   private void OnDestroy()
   {
     if (_instance == this) _instance = null;
@@ -36,6 +40,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity per-frame Input/ZInput polling glue for modal Escape/JoyButtonB close.")]
   private void Update()
   {
     if (_panelRoot == null || !_panelRoot.activeSelf) return;
@@ -46,6 +51,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager modal panel open glue; harness parsing rules live in HarnessCore.")]
   public void Open(HarnessMechanismComponent harness)
   {
     if (harness == null) return;
@@ -56,8 +62,14 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     if (_distanceLabel != null)
     {
       _distanceLabel.text = harness.IsOnVehicle
-        ? $"Additional Distance Beyond Vehicle ({HarnessCore.MinVehicleAdditionalDistance:0}-{HarnessCore.MaxHarnessDistanceLimit:0}m):"
-        : $"Max Harness Distance ({HarnessCore.MinHarnessDistance:0}-{HarnessCore.MaxHarnessDistanceLimit:0}m):";
+        ? string.Format(
+          ResolveText(ModTranslations.HarnessUI_VehicleDistanceLabelFormat, "Additional Distance Beyond Vehicle ({0:0}-{1:0}m):"),
+          HarnessCore.MinVehicleAdditionalDistance,
+          HarnessCore.MaxHarnessDistanceLimit)
+        : string.Format(
+          ResolveText(ModTranslations.HarnessUI_MaxDistanceLabelFormat, "Max Harness Distance ({0:0}-{1:0}m):"),
+          HarnessCore.MinHarnessDistance,
+          HarnessCore.MaxHarnessDistanceLimit);
     }
 
     if (_maxDistanceInput != null)
@@ -75,6 +87,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     GUIManager.BlockInput(true);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager modal panel close glue.")]
   public void Close()
   {
     if (_panelRoot != null)
@@ -85,6 +98,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     GUIManager.BlockInput(false);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager woodpanel and uGUI widget construction glue.")]
   private void EnsureBuilt()
   {
     if (_panelRoot != null || GUIManager.CustomGUIFront == null) return;
@@ -100,7 +114,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     _panelRoot.name = "ValheimVehicles_HarnessConfiguratorRoot";
 
     var title = GUIManager.Instance.CreateText(
-      "Harness Configurator",
+      ResolveText(ModTranslations.HarnessUI_Title, "Harness Configurator"),
       _panelRoot.transform,
       new Vector2(0.5f, 1f),
       new Vector2(0.5f, 1f),
@@ -116,7 +130,10 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     title.GetComponent<Text>().alignment = TextAnchor.MiddleCenter;
 
     var labelObj = GUIManager.Instance.CreateText(
-      $"Max Harness Distance ({HarnessCore.MinHarnessDistance:0}-{HarnessCore.MaxHarnessDistanceLimit:0}m):",
+      string.Format(
+        ResolveText(ModTranslations.HarnessUI_MaxDistanceLabelFormat, "Max Harness Distance ({0:0}-{1:0}m):"),
+        HarnessCore.MinHarnessDistance,
+        HarnessCore.MaxHarnessDistanceLimit),
       _panelRoot.transform,
       new Vector2(0.5f, 1f),
       new Vector2(0.5f, 1f),
@@ -155,7 +172,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     _bounceModeToggle = toggleObj.GetComponent<Toggle>();
 
     var toggleLabel = GUIManager.Instance.CreateText(
-      "Bounce at max distance (hang-glide mode)",
+      ResolveText(ModTranslations.HarnessUI_BounceToggleLabel, "Bounce at max distance (hang-glide mode)"),
       _panelRoot.transform,
       new Vector2(0.5f, 1f),
       new Vector2(0.5f, 1f),
@@ -171,7 +188,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     toggleLabel.GetComponent<Text>().alignment = TextAnchor.MiddleLeft;
 
     var saveBtn = GUIManager.Instance.CreateButton(
-      "Save",
+      ResolveText(ModTranslations.HarnessUI_Save, "Save"),
       _panelRoot.transform,
       new Vector2(0.5f, 0f),
       new Vector2(0.5f, 0f),
@@ -181,7 +198,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     saveBtn.GetComponent<Button>().onClick.AddListener(OnSaveClicked);
 
     var closeBtn = GUIManager.Instance.CreateButton(
-      "Close",
+      ResolveText(ModTranslations.HarnessUI_Close, "Close"),
       _panelRoot.transform,
       new Vector2(0.5f, 0f),
       new Vector2(0.5f, 0f),
@@ -210,11 +227,12 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     _panelRoot.SetActive(false);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI save button handler; distance parsing and validation live in HarnessCore.")]
   private void OnSaveClicked()
   {
     if (_activeHarness == null)
     {
-      SetStatus("Error: Harness is no longer available.", new Color(1f, 0.45f, 0.45f));
+      SetStatus(ResolveText(ModTranslations.HarnessUI_ErrorUnavailable, "Error: Harness is no longer available."), new Color(1f, 0.45f, 0.45f));
       return;
     }
 
@@ -238,10 +256,14 @@ public class HarnessConfiguratorPanel : MonoBehaviour
 #if DEBUG
     SetStatus($"Saved (maxDistance={_activeHarness.MaxHarnessDistance:0.##}m, bounce={_activeHarness.BounceAtMaxDistance})", new Color(0.45f, 1f, 0.55f));
 #else
-    SetStatus("Saved", new Color(0.45f, 1f, 0.55f));
+    SetStatus(ResolveText(ModTranslations.HarnessUI_StatusSaved, "Saved"), new Color(0.45f, 1f, 0.55f));
 #endif
   }
 
+  internal static string ResolveText(string? localized, string fallback) =>
+    string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
+
+  [ExcludeFromCodeCoverage(Justification = "uGUI Text status setter glue.")]
   private void SetStatus(string message, Color color)
   {
     if (_statusText == null) return;

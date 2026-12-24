@@ -7,6 +7,7 @@ using UnityEngine.UI;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Integrations.Logistics;
 using ValheimVehicles.RPC;
+using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Logistics;
 
 namespace ValheimVehicles.UI;
@@ -56,6 +57,9 @@ public class LogisticsUIPanel : MonoBehaviour
   private Transform? _contentRoot;
   private Text? _titleText;
   private Text? _statusText;
+
+  internal static string ResolveText(string? localized, string fallback) =>
+    string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
 
   [ExcludeFromCodeCoverage(Justification = "Unity lifecycle adapter; logistics rules live in shared Logistics cores.")]
   private void OnEnable()
@@ -183,14 +187,14 @@ public class LogisticsUIPanel : MonoBehaviour
     layout.childForceExpandWidth = true;
     layout.childForceExpandHeight = false;
 
-    _titleText = CreateLabel(_panelRoot.transform, "Logistics Crate", 22, TextAnchor.MiddleCenter, GUIManager.Instance.ValheimOrange, bold: true);
+    _titleText = CreateLabel(_panelRoot.transform, ResolveText(ModTranslations.LogisticsUI_Title, "Logistics Crate"), 22, TextAnchor.MiddleCenter, GUIManager.Instance.ValheimOrange, bold: true);
 
     // Tab bar
     var tabRow = CreateHorizontalRow(_panelRoot.transform, 38f);
-    CreateButton(tabRow, "Rules & Items", () => { _tab = ActiveTab.Rules; _needsRebuild = true; });
-    CreateButton(tabRow, "Presets (JSON)", () => { _tab = ActiveTab.Presets; _needsRebuild = true; });
-    CreateButton(tabRow, "Crate Settings", () => { _tab = ActiveTab.Settings; _needsRebuild = true; });
-    CreateButton(tabRow, "Close", Close);
+    CreateButton(tabRow, ResolveText(ModTranslations.LogisticsUI_TabRules, "Rules & Items"), () => { _tab = ActiveTab.Rules; _needsRebuild = true; });
+    CreateButton(tabRow, ResolveText(ModTranslations.LogisticsUI_TabPresets, "Presets (JSON)"), () => { _tab = ActiveTab.Presets; _needsRebuild = true; });
+    CreateButton(tabRow, ResolveText(ModTranslations.LogisticsUI_TabSettings, "Crate Settings"), () => { _tab = ActiveTab.Settings; _needsRebuild = true; });
+    CreateButton(tabRow, ResolveText(ModTranslations.LogisticsUI_Close, "Close"), Close);
 
     // ScrollView
     var scrollGo = new GameObject("ScrollView", typeof(RectTransform), typeof(ScrollRect), typeof(Image));
@@ -253,14 +257,18 @@ public class LogisticsUIPanel : MonoBehaviour
     }
 
     var presetBadge = string.IsNullOrEmpty(_workingSettings.PresetId)
-      ? "Preset: Unset"
+      ? ResolveText(ModTranslations.LogisticsUI_PresetUnset, "Preset: Unset")
       : _workingSettings.IsPresetForked
-        ? $"Preset: {_workingSettings.PresetId} (Modified)"
-        : $"Preset: {_workingSettings.PresetId}";
+        ? string.Format(ResolveText(ModTranslations.LogisticsUI_PresetModifiedFormat, "Preset: {0} (Modified)"), _workingSettings.PresetId)
+        : string.Format(ResolveText(ModTranslations.LogisticsUI_PresetFormat, "Preset: {0}"), _workingSettings.PresetId);
 
     if (_titleText != null)
     {
-      _titleText.text = $"Logistics {_workingSettings.Role} Crate [{_workingSettings.NormalizedChannelId}] — {presetBadge}";
+      _titleText.text = string.Format(
+        ResolveText(ModTranslations.LogisticsUI_CrateTitleFormat, "Logistics {0} Crate [{1}] — {2}"),
+        _workingSettings.Role,
+        _workingSettings.NormalizedChannelId,
+        presetBadge);
     }
 
     if (_statusText != null)
@@ -273,11 +281,11 @@ public class LogisticsUIPanel : MonoBehaviour
     if (loopStatus.IsLoopFlagged)
     {
       var warnRow = CreateHorizontalRow(_contentRoot, 36f);
-      CreateLabel(warnRow, $"LOOP FLAGGED: {loopStatus.Reason}", 14, TextAnchor.MiddleLeft, new Color(1f, 0.35f, 0.35f), bold: true);
-      CreateButton(warnRow, "Clear & Resume", () =>
+      CreateLabel(warnRow, string.Format(ResolveText(ModTranslations.LogisticsUI_LoopFlaggedFormat, "LOOP FLAGGED: {0}"), loopStatus.Reason), 14, TextAnchor.MiddleLeft, new Color(1f, 0.35f, 0.35f), bold: true);
+      CreateButton(warnRow, ResolveText(ModTranslations.LogisticsUI_ClearAndResume, "Clear & Resume"), () =>
       {
         _activeCrate.RequestClearLoopFlag();
-        _statusMessage = "Loop flag cleared.";
+        _statusMessage = ResolveText(ModTranslations.LogisticsUI_StatusLoopFlagCleared, "Loop flag cleared.");
         _needsRebuild = true;
       });
     }
@@ -305,11 +313,11 @@ public class LogisticsUIPanel : MonoBehaviour
     {
       var subTabRow = CreateHorizontalRow(_contentRoot, 34f);
       var pullLabel = _collectorSubTab == CollectorSubTab.PullFilters
-        ? $"[ Pull Filters ({_workingSettings.PullFilterItems.Count}) ]"
-        : $"Pull Filters ({_workingSettings.PullFilterItems.Count})";
+        ? string.Format(ResolveText(ModTranslations.LogisticsUI_SubTabPullFiltersActiveFormat, "[ Pull Filters ({0}) ]"), _workingSettings.PullFilterItems.Count)
+        : string.Format(ResolveText(ModTranslations.LogisticsUI_SubTabPullFiltersFormat, "Pull Filters ({0})"), _workingSettings.PullFilterItems.Count);
       var supplyLabel = _collectorSubTab == CollectorSubTab.SupplyFilters
-        ? $"[ Supply Filters ({_workingSettings.ItemRules.Count}) ]"
-        : $"Supply Filters ({_workingSettings.ItemRules.Count})";
+        ? string.Format(ResolveText(ModTranslations.LogisticsUI_SubTabSupplyFiltersActiveFormat, "[ Supply Filters ({0}) ]"), _workingSettings.ItemRules.Count)
+        : string.Format(ResolveText(ModTranslations.LogisticsUI_SubTabSupplyFiltersFormat, "Supply Filters ({0})"), _workingSettings.ItemRules.Count);
 
       CreateButton(subTabRow, pullLabel, () =>
       {
@@ -331,7 +339,7 @@ public class LogisticsUIPanel : MonoBehaviour
       BuildCollectorSupplyHeader();
       if (!_workingSettings.ActAsSupplyCrate)
       {
-        CreateLabel(_contentRoot, "Supply mode is OFF. Enable Supply above to let Demand and Buffer crates pull items from this collector.", 14, TextAnchor.MiddleLeft, Color.gray, bold: false);
+        CreateLabel(_contentRoot, ResolveText(ModTranslations.LogisticsUI_SupplyModeOffHint, "Supply mode is OFF. Enable Supply above to let Demand and Buffer crates pull items from this collector."), 14, TextAnchor.MiddleLeft, Color.gray, bold: false);
         return;
       }
     }
@@ -344,12 +352,12 @@ public class LogisticsUIPanel : MonoBehaviour
       {
         _workingSettings.SupplyAllItems = isChecked;
         CommitWorkingSettings(isChecked
-          ? "Supply All Items: ON (supplying all items in storage grid)."
-          : "Supply All Items: OFF (applying item filters below).");
+          ? ResolveText(ModTranslations.LogisticsUI_StatusSupplyAllOn, "Supply All Items: ON (supplying all items in storage grid).")
+          : ResolveText(ModTranslations.LogisticsUI_StatusSupplyAllOff, "Supply All Items: OFF (applying item filters below)."));
       });
       CreateLabel(
         supplyAllRow,
-        "Supply All Items in Storage Grid (uncheck to apply filters)",
+        ResolveText(ModTranslations.LogisticsUI_SupplyAllLabel, "Supply All Items in Storage Grid (uncheck to apply filters)"),
         14,
         TextAnchor.MiddleLeft,
         Color.white,
@@ -359,7 +367,7 @@ public class LogisticsUIPanel : MonoBehaviour
       {
         CreateLabel(
           _contentRoot,
-          "All items inside this crate's storage grid are supplied by default to nearby Demand/Buffer crates.",
+          ResolveText(ModTranslations.LogisticsUI_SupplyAllDescription, "All items inside this crate's storage grid are supplied by default to nearby Demand/Buffer crates."),
           14,
           TextAnchor.MiddleLeft,
           Color.gray,
@@ -368,7 +376,7 @@ public class LogisticsUIPanel : MonoBehaviour
         {
           CreateLabel(
             _contentRoot,
-            $"({_workingSettings.ItemRules.Count} saved filter rule(s) paused while Supply All Items is checked.)",
+            string.Format(ResolveText(ModTranslations.LogisticsUI_SupplyAllPausedRulesFormat, "({0} saved filter rule(s) paused while Supply All Items is checked.)"), _workingSettings.ItemRules.Count),
             13,
             TextAnchor.MiddleLeft,
             new Color(0.95f, 0.78f, 0.35f),
@@ -384,19 +392,23 @@ public class LogisticsUIPanel : MonoBehaviour
       new LogisticsItemPickerWidget.PickerOptions
       {
         HeaderTitle = isSupplyLike
-          ? "Supply / Export Item Rule (Select from Inventory or Search Below)"
-          : "Item Rule Picker (Select from Inventory or Search Below)",
-        QuantityLabel = isSupplyLike ? "ExportCap" : "Qty",
+          ? ResolveText(ModTranslations.LogisticsUI_PickerHeaderSupply, "Supply / Export Item Rule (Select from Inventory or Search Below)")
+          : ResolveText(ModTranslations.LogisticsUI_PickerHeaderRule, "Item Rule Picker (Select from Inventory or Search Below)"),
+        QuantityLabel = isSupplyLike
+          ? ResolveText(ModTranslations.LogisticsUI_ExportCap, "ExportCap")
+          : ResolveText(ModTranslations.LogisticsUI_Qty, "Qty"),
         MinQuantity = 0,
         ShowQuantityControls = true,
         ShowReserve = isSupplyLike,
         AllowAnyItem = false,
-        PrimaryActionLabel = isSupplyLike ? "Add / Update Supply Rule" : "Add / Update Rule",
+        PrimaryActionLabel = isSupplyLike
+          ? ResolveText(ModTranslations.LogisticsUI_AddUpdateSupplyRule, "Add / Update Supply Rule")
+          : ResolveText(ModTranslations.LogisticsUI_AddUpdateRule, "Add / Update Rule"),
         OnPrimaryAction = () =>
         {
           if (string.IsNullOrWhiteSpace(_pickerState.SelectedItemPrefab))
           {
-            _statusMessage = "Error: Select an item from inventory or search results first.";
+            _statusMessage = ResolveText(ModTranslations.LogisticsUI_ErrorSelectItemFirst, "Error: Select an item from inventory or search results first.");
             _needsRebuild = true;
             return;
           }
@@ -405,21 +417,21 @@ public class LogisticsUIPanel : MonoBehaviour
             _pickerState.SelectedItemPrefab,
             _pickerState.Quantity,
             _pickerState.Reserve));
-          CommitWorkingSettings($"Rule saved for {_pickerState.SelectedItemPrefab}.");
+          CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusRuleSavedFormat, "Rule saved for {0}."), _pickerState.SelectedItemPrefab));
         },
         OnChanged = () => _needsRebuild = true
       });
 
     // Active Rules List
     var rulesHeader = isSupplyLike
-      ? $"Active Supply Rules ({_workingSettings.ItemRules.Count})"
-      : $"Active Rules ({_workingSettings.ItemRules.Count})";
+      ? string.Format(ResolveText(ModTranslations.LogisticsUI_ActiveSupplyRulesFormat, "Active Supply Rules ({0})"), _workingSettings.ItemRules.Count)
+      : string.Format(ResolveText(ModTranslations.LogisticsUI_ActiveRulesFormat, "Active Rules ({0})"), _workingSettings.ItemRules.Count);
     CreateLabel(_contentRoot, rulesHeader, 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);
     if (_workingSettings.ItemRules.Count == 0)
     {
       var emptyMsg = isSupplyLike
-        ? "No filter rules configured. Add rules above or check 'Supply All Items' to export everything."
-        : "No item rules configured yet.";
+        ? ResolveText(ModTranslations.LogisticsUI_NoSupplyRulesHint, "No filter rules configured. Add rules above or check 'Supply All Items' to export everything.")
+        : ResolveText(ModTranslations.LogisticsUI_NoItemRulesHint, "No item rules configured yet.");
       CreateLabel(_contentRoot, emptyMsg, 14, TextAnchor.MiddleLeft, Color.gray, bold: false);
       return;
     }
@@ -428,9 +440,10 @@ public class LogisticsUIPanel : MonoBehaviour
     {
       var rule = _workingSettings.ItemRules[i];
       var row = CreateHorizontalRow(_contentRoot, 32f);
+      var exportCapText = rule.TargetQuantity == 0 ? ResolveText(ModTranslations.LogisticsUI_All, "All") : rule.TargetQuantity.ToString();
       var ruleText = isSupplyLike
-        ? $"{rule.ItemPrefabName} | ExportCap: {(rule.TargetQuantity == 0 ? "All" : rule.TargetQuantity.ToString())} | Reserve: {rule.MinReserve}"
-        : $"{rule.ItemPrefabName} | Target Qty: {rule.TargetQuantity}";
+        ? string.Format(ResolveText(ModTranslations.LogisticsUI_SupplyRuleRowFormat, "{0} | ExportCap: {1} | Reserve: {2}"), rule.ItemPrefabName, exportCapText, rule.MinReserve)
+        : string.Format(ResolveText(ModTranslations.LogisticsUI_RuleRowFormat, "{0} | Target Qty: {1}"), rule.ItemPrefabName, rule.TargetQuantity);
       CreateLabel(row, ruleText, 14, TextAnchor.MiddleLeft, Color.white, bold: false);
 
       var capturedRule = rule;
@@ -439,19 +452,19 @@ public class LogisticsUIPanel : MonoBehaviour
         var copy = capturedRule.Clone();
         copy.TargetQuantity = Math.Max(0, copy.TargetQuantity - 10);
         _workingSettings.UpsertRule(copy);
-        CommitWorkingSettings($"Updated {copy.ItemPrefabName} qty to {copy.TargetQuantity}.");
+        CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusRuleQtyUpdatedFormat, "Updated {0} qty to {1}."), copy.ItemPrefabName, copy.TargetQuantity));
       });
       CreateButton(row, "+10", () =>
       {
         var copy = capturedRule.Clone();
         copy.TargetQuantity += 10;
         _workingSettings.UpsertRule(copy);
-        CommitWorkingSettings($"Updated {copy.ItemPrefabName} qty to {copy.TargetQuantity}.");
+        CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusRuleQtyUpdatedFormat, "Updated {0} qty to {1}."), copy.ItemPrefabName, copy.TargetQuantity));
       });
-      CreateButton(row, "Remove", () =>
+      CreateButton(row, ResolveText(ModTranslations.LogisticsUI_Remove, "Remove"), () =>
       {
         _workingSettings.RemoveRule(capturedRule.ItemPrefabName, capturedRule.MatchExactQuality, capturedRule.Quality);
-        CommitWorkingSettings($"Removed {capturedRule.ItemPrefabName}.");
+        CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusRuleRemovedFormat, "Removed {0}."), capturedRule.ItemPrefabName));
       });
     }
   }
@@ -461,14 +474,22 @@ public class LogisticsUIPanel : MonoBehaviour
   {
     if (_contentRoot == null) return;
 
-    CreateLabel(_contentRoot, "Supply / Export Mode (What Demand & Buffer Crates Can Pull)", 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);
+    CreateLabel(_contentRoot, ResolveText(ModTranslations.LogisticsUI_CollectorSupplyHeader, "Supply / Export Mode (What Demand & Buffer Crates Can Pull)"), 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);
 
     var supplyRow = CreateHorizontalRow(_contentRoot, 32f);
-    CreateLabel(supplyRow, $"Act as Supply Crate: {(_workingSettings.ActAsSupplyCrate ? "ON (Exports Pulled Items)" : "OFF")}", 14, TextAnchor.MiddleLeft, Color.white, bold: false);
-    CreateButton(supplyRow, _workingSettings.ActAsSupplyCrate ? "Disable Supply" : "Enable Supply", () =>
+    var actAsSupplyState = _workingSettings.ActAsSupplyCrate
+      ? ResolveText(ModTranslations.LogisticsUI_OnExportsPulledItems, "ON (Exports Pulled Items)")
+      : ResolveText(ModTranslations.LogisticsUI_Off, "OFF");
+    CreateLabel(supplyRow, string.Format(ResolveText(ModTranslations.LogisticsUI_ActAsSupplyCrateFormat, "Act as Supply Crate: {0}"), actAsSupplyState), 14, TextAnchor.MiddleLeft, Color.white, bold: false);
+    CreateButton(supplyRow, _workingSettings.ActAsSupplyCrate
+      ? ResolveText(ModTranslations.LogisticsUI_DisableSupply, "Disable Supply")
+      : ResolveText(ModTranslations.LogisticsUI_EnableSupply, "Enable Supply"), () =>
     {
       _workingSettings.ActAsSupplyCrate = !_workingSettings.ActAsSupplyCrate;
-      CommitWorkingSettings($"Act as Supply Crate: {(_workingSettings.ActAsSupplyCrate ? "ON" : "OFF")}.");
+      var statusState = _workingSettings.ActAsSupplyCrate
+        ? ResolveText(ModTranslations.LogisticsUI_On, "ON")
+        : ResolveText(ModTranslations.LogisticsUI_Off, "OFF");
+      CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusActAsSupplyFormat, "Act as Supply Crate: {0}."), statusState));
     });
   }
 
@@ -477,43 +498,43 @@ public class LogisticsUIPanel : MonoBehaviour
   {
     if (_contentRoot == null) return;
 
-    CreateLabel(_contentRoot, "Ground-Pull Filter (Items Vacuumed From Ground)", 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);
+    CreateLabel(_contentRoot, ResolveText(ModTranslations.LogisticsUI_GroundPullFilterHeader, "Ground-Pull Filter (Items Vacuumed From Ground)"), 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);
 
     var modeRow = CreateHorizontalRow(_contentRoot, 32f);
-    CreateLabel(modeRow, $"Pull Mode: {_workingSettings.PullFilterMode}", 14, TextAnchor.MiddleLeft, Color.white, bold: false);
-    CreateButton(modeRow, "Allow All", () =>
+    CreateLabel(modeRow, string.Format(ResolveText(ModTranslations.LogisticsUI_PullModeFormat, "Pull Mode: {0}"), _workingSettings.PullFilterMode), 14, TextAnchor.MiddleLeft, Color.white, bold: false);
+    CreateButton(modeRow, ResolveText(ModTranslations.LogisticsUI_AllowAll, "Allow All"), () =>
     {
       _workingSettings.PullFilterMode = LogisticsPullFilterMode.AllowAll;
-      CommitWorkingSettings("Pull filter set to Allow All.");
+      CommitWorkingSettings(ResolveText(ModTranslations.LogisticsUI_StatusPullModeAllowAll, "Pull filter set to Allow All."));
     });
-    CreateButton(modeRow, "Allow List", () =>
+    CreateButton(modeRow, ResolveText(ModTranslations.LogisticsUI_AllowList, "Allow List"), () =>
     {
       _workingSettings.PullFilterMode = LogisticsPullFilterMode.AllowList;
-      CommitWorkingSettings("Pull filter set to Allow List.");
+      CommitWorkingSettings(ResolveText(ModTranslations.LogisticsUI_StatusPullModeAllowList, "Pull filter set to Allow List."));
     });
-    CreateButton(modeRow, "Exclude List", () =>
+    CreateButton(modeRow, ResolveText(ModTranslations.LogisticsUI_ExcludeList, "Exclude List"), () =>
     {
       _workingSettings.PullFilterMode = LogisticsPullFilterMode.ExcludeList;
-      CommitWorkingSettings("Pull filter set to Exclude List.");
+      CommitWorkingSettings(ResolveText(ModTranslations.LogisticsUI_StatusPullModeExcludeList, "Pull filter set to Exclude List."));
     });
 
     var populateRow = CreateHorizontalRow(_contentRoot, 32f);
-    CreateButton(populateRow, "+ From Crate", () =>
+    CreateButton(populateRow, ResolveText(ModTranslations.LogisticsUI_AddFromCrate, "+ From Crate"), () =>
     {
       var inv = _activeCrate?.NativeContainer?.GetInventory();
       var added = AddInventoryItemsToPullFilter(inv);
-      CommitWorkingSettings($"Added {added} item(s) from crate to pull filter.");
+      CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusAddedFromCrateFormat, "Added {0} item(s) from crate to pull filter."), added));
     });
-    CreateButton(populateRow, "+ From Player Inv", () =>
+    CreateButton(populateRow, ResolveText(ModTranslations.LogisticsUI_AddFromPlayerInv, "+ From Player Inv"), () =>
     {
       var inv = Player.m_localPlayer != null ? Player.m_localPlayer.GetInventory() : null;
       var added = AddInventoryItemsToPullFilter(inv);
-      CommitWorkingSettings($"Added {added} item(s) from player inventory to pull filter.");
+      CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusAddedFromPlayerInvFormat, "Added {0} item(s) from player inventory to pull filter."), added));
     });
-    CreateButton(populateRow, "Clear Filter", () =>
+    CreateButton(populateRow, ResolveText(ModTranslations.LogisticsUI_ClearFilter, "Clear Filter"), () =>
     {
       _workingSettings.ClearPullFilterItems();
-      CommitWorkingSettings("Cleared pull filter items.");
+      CommitWorkingSettings(ResolveText(ModTranslations.LogisticsUI_StatusClearedPullFilter, "Cleared pull filter items."));
     });
 
     LogisticsItemPickerWidget.Build(
@@ -521,27 +542,27 @@ public class LogisticsUIPanel : MonoBehaviour
       _pickerState,
       new LogisticsItemPickerWidget.PickerOptions
       {
-        HeaderTitle = "Add Item to Pull Filter (Select from Inventory or Search Below)",
+        HeaderTitle = ResolveText(ModTranslations.LogisticsUI_PickerHeaderPullFilter, "Add Item to Pull Filter (Select from Inventory or Search Below)"),
         ShowQuantityControls = false,
         ShowReserve = false,
         AllowAnyItem = false,
-        PrimaryActionLabel = "Add to Pull Filter",
+        PrimaryActionLabel = ResolveText(ModTranslations.LogisticsUI_AddToPullFilter, "Add to Pull Filter"),
         OnPrimaryAction = () =>
         {
           if (string.IsNullOrWhiteSpace(_pickerState.SelectedItemPrefab))
           {
-            _statusMessage = "Error: Select an item from inventory or search results first.";
+            _statusMessage = ResolveText(ModTranslations.LogisticsUI_ErrorSelectItemFirst, "Error: Select an item from inventory or search results first.");
             _needsRebuild = true;
             return;
           }
 
           if (_workingSettings.AddPullFilterItem(_pickerState.SelectedItemPrefab))
           {
-            CommitWorkingSettings($"Added {_pickerState.SelectedItemPrefab} to pull filter.");
+            CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusAddedPullFilterItemFormat, "Added {0} to pull filter."), _pickerState.SelectedItemPrefab));
           }
           else
           {
-            _statusMessage = $"{_pickerState.SelectedItemPrefab} is already in pull filter.";
+            _statusMessage = string.Format(ResolveText(ModTranslations.LogisticsUI_StatusAlreadyInPullFilterFormat, "{0} is already in pull filter."), _pickerState.SelectedItemPrefab);
             _needsRebuild = true;
           }
         },
@@ -552,27 +573,27 @@ public class LogisticsUIPanel : MonoBehaviour
     var presets = manager != null ? manager.Presets.GetAll(null) : null;
     if (presets != null && presets.Count > 0)
     {
-      CreateLabel(_contentRoot, "Add Item IDs from Preset (Ignores Quantities)", 14, TextAnchor.MiddleLeft, Color.cyan, bold: true);
+      CreateLabel(_contentRoot, ResolveText(ModTranslations.LogisticsUI_AddFromPresetHeader, "Add Item IDs from Preset (Ignores Quantities)"), 14, TextAnchor.MiddleLeft, Color.cyan, bold: true);
       for (var i = 0; i < presets.Count; i++)
       {
         var preset = presets[i];
         var presetRow = CreateHorizontalRow(_contentRoot, 28f);
-        CreateLabel(presetRow, $"{preset.Name} ({preset.Rules.Count} items)", 13, TextAnchor.MiddleLeft, Color.white, bold: false);
+        CreateLabel(presetRow, string.Format(ResolveText(ModTranslations.LogisticsUI_PresetItemCountFormat, "{0} ({1} items)"), preset.Name, preset.Rules.Count), 13, TextAnchor.MiddleLeft, Color.white, bold: false);
         var capturedPreset = preset;
-        CreateButton(presetRow, "+ Add to Pull Filter", () =>
+        CreateButton(presetRow, ResolveText(ModTranslations.LogisticsUI_AddPresetToPullFilter, "+ Add to Pull Filter"), () =>
         {
           var added = _workingSettings.AddPullFilterItemsFromPreset(capturedPreset);
-          CommitWorkingSettings($"Added {added} item(s) from preset '{capturedPreset.Name}' to pull filter.");
+          CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusAddedFromPresetFormat, "Added {0} item(s) from preset '{1}' to pull filter."), added, capturedPreset.Name));
         });
       }
     }
 
-    CreateLabel(_contentRoot, $"Pull Filter Items ({_workingSettings.PullFilterItems.Count})", 14, TextAnchor.MiddleLeft, Color.white, bold: true);
+    CreateLabel(_contentRoot, string.Format(ResolveText(ModTranslations.LogisticsUI_PullFilterItemsHeaderFormat, "Pull Filter Items ({0})"), _workingSettings.PullFilterItems.Count), 14, TextAnchor.MiddleLeft, Color.white, bold: true);
     if (_workingSettings.PullFilterItems.Count == 0)
     {
       var emptyHint = _workingSettings.PullFilterMode == LogisticsPullFilterMode.AllowList
-        ? "Allow List is empty — collector will not pick up any items until you add at least one."
-        : "No pull filter items configured.";
+        ? ResolveText(ModTranslations.LogisticsUI_AllowListEmptyHint, "Allow List is empty — collector will not pick up any items until you add at least one.")
+        : ResolveText(ModTranslations.LogisticsUI_NoPullFilterItemsHint, "No pull filter items configured.");
       CreateLabel(_contentRoot, emptyHint, 13, TextAnchor.MiddleLeft, Color.gray, bold: false);
       return;
     }
@@ -583,10 +604,10 @@ public class LogisticsUIPanel : MonoBehaviour
       var itemRow = CreateHorizontalRow(_contentRoot, 28f);
       CreateLabel(itemRow, itemName, 13, TextAnchor.MiddleLeft, Color.white, bold: false);
       var captured = itemName;
-      CreateButton(itemRow, "Remove", () =>
+      CreateButton(itemRow, ResolveText(ModTranslations.LogisticsUI_Remove, "Remove"), () =>
       {
         _workingSettings.RemovePullFilterItem(captured);
-        CommitWorkingSettings($"Removed {captured} from pull filter.");
+        CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusRemovedPullFilterItemFormat, "Removed {0} from pull filter."), captured));
       });
     }
   }
@@ -618,62 +639,68 @@ public class LogisticsUIPanel : MonoBehaviour
     var manager = LogisticsManager.EnsureInstance();
     if (manager == null) return;
 
-    CreateLabel(_contentRoot, "Save Current Crate Rules as Preset (JSON)", 16, TextAnchor.MiddleLeft, Color.cyan, bold: true);
+    CreateLabel(_contentRoot, ResolveText(ModTranslations.LogisticsUI_SavePresetHeader, "Save Current Crate Rules as Preset (JSON)"), 16, TextAnchor.MiddleLeft, Color.cyan, bold: true);
     var saveRow = CreateHorizontalRow(_contentRoot, 34f);
-    CreateInputField(saveRow, _presetNameInput, "Preset name...", val => _presetNameInput = val ?? string.Empty);
-    CreateButton(saveRow, _presetSaveScope == LogisticsPresetScope.Local ? "Scope: Local" : "Scope: World Synced", () =>
+    CreateInputField(saveRow, _presetNameInput, ResolveText(ModTranslations.LogisticsUI_PresetNamePlaceholder, "Preset name..."), val => _presetNameInput = val ?? string.Empty);
+    CreateButton(saveRow, _presetSaveScope == LogisticsPresetScope.Local
+      ? ResolveText(ModTranslations.LogisticsUI_ScopeLocal, "Scope: Local")
+      : ResolveText(ModTranslations.LogisticsUI_ScopeWorldSynced, "Scope: World Synced"), () =>
     {
       _presetSaveScope = _presetSaveScope == LogisticsPresetScope.Local
         ? LogisticsPresetScope.ServerSynced
         : LogisticsPresetScope.Local;
       _needsRebuild = true;
     });
-    CreateButton(saveRow, "Save New", () => SaveCurrentAsPreset(existingId: null));
+    CreateButton(saveRow, ResolveText(ModTranslations.LogisticsUI_SaveNew, "Save New"), () => SaveCurrentAsPreset(existingId: null));
 
     if (!string.IsNullOrEmpty(_workingSettings.PresetId) && _workingSettings.IsPresetForked)
     {
       var forkRow = CreateHorizontalRow(_contentRoot, 32f);
-      CreateLabel(forkRow, $"Forked from '{_workingSettings.PresetId}' — save changes back?", 14, TextAnchor.MiddleLeft, Color.yellow, bold: false);
-      CreateButton(forkRow, "Update Linked Preset", () => SaveCurrentAsPreset(existingId: _workingSettings.PresetId));
-      CreateButton(forkRow, "Detach", () =>
+      CreateLabel(forkRow, string.Format(ResolveText(ModTranslations.LogisticsUI_ForkedFromPresetFormat, "Forked from '{0}' — save changes back?"), _workingSettings.PresetId), 14, TextAnchor.MiddleLeft, Color.yellow, bold: false);
+      CreateButton(forkRow, ResolveText(ModTranslations.LogisticsUI_UpdateLinkedPreset, "Update Linked Preset"), () => SaveCurrentAsPreset(existingId: _workingSettings.PresetId));
+      CreateButton(forkRow, ResolveText(ModTranslations.LogisticsUI_Detach, "Detach"), () =>
       {
         _workingSettings.DetachPreset();
-        CommitWorkingSettings("Detached from preset.");
+        CommitWorkingSettings(ResolveText(ModTranslations.LogisticsUI_StatusDetachedPreset, "Detached from preset."));
       });
     }
 
     // Filter row
     var filterRow = CreateHorizontalRow(_contentRoot, 32f);
-    CreateButton(filterRow, "All", () => { _presetFilterScope = null; _needsRebuild = true; });
-    CreateButton(filterRow, "Local", () => { _presetFilterScope = LogisticsPresetScope.Local; _needsRebuild = true; });
-    CreateButton(filterRow, "World Synced", () => { _presetFilterScope = LogisticsPresetScope.ServerSynced; _needsRebuild = true; });
+    CreateButton(filterRow, ResolveText(ModTranslations.LogisticsUI_All, "All"), () => { _presetFilterScope = null; _needsRebuild = true; });
+    CreateButton(filterRow, ResolveText(ModTranslations.LogisticsUI_Local, "Local"), () => { _presetFilterScope = LogisticsPresetScope.Local; _needsRebuild = true; });
+    CreateButton(filterRow, ResolveText(ModTranslations.LogisticsUI_WorldSynced, "World Synced"), () => { _presetFilterScope = LogisticsPresetScope.ServerSynced; _needsRebuild = true; });
 
     var presets = manager.Presets.GetAll(_presetFilterScope);
-    CreateLabel(_contentRoot, $"Available Presets ({presets.Count})", 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);
+    CreateLabel(_contentRoot, string.Format(ResolveText(ModTranslations.LogisticsUI_AvailablePresetsFormat, "Available Presets ({0})"), presets.Count), 16, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange, bold: true);
 
     for (var i = 0; i < presets.Count; i++)
     {
       var p = presets[i];
       var row = CreateHorizontalRow(_contentRoot, 32f);
-      var scopeTag = p.Scope == LogisticsPresetScope.ServerSynced ? "[World]" : "[Local]";
-      CreateLabel(row, $"{scopeTag} {p.Name} (v{p.Version}, {p.Rules.Count} rules)", 14, TextAnchor.MiddleLeft, Color.white, bold: false);
+      var scopeTag = p.Scope == LogisticsPresetScope.ServerSynced
+        ? ResolveText(ModTranslations.LogisticsUI_ScopeTagWorld, "[World]")
+        : ResolveText(ModTranslations.LogisticsUI_ScopeTagLocal, "[Local]");
+      CreateLabel(row, string.Format(ResolveText(ModTranslations.LogisticsUI_PresetRowFormat, "{0} {1} (v{2}, {3} rules)"), scopeTag, p.Name, p.Version, p.Rules.Count), 14, TextAnchor.MiddleLeft, Color.white, bold: false);
 
       var captured = p;
-      var applyLabel = _workingSettings.Role == LogisticsCrateRole.Collector ? "Apply Supply" : "Apply";
+      var applyLabel = _workingSettings.Role == LogisticsCrateRole.Collector
+        ? ResolveText(ModTranslations.LogisticsUI_ApplySupply, "Apply Supply")
+        : ResolveText(ModTranslations.LogisticsUI_Apply, "Apply");
       CreateButton(row, applyLabel, () =>
       {
         _workingSettings.ApplyPreset(captured);
-        CommitWorkingSettings($"Applied preset '{captured.Name}'.");
+        CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusAppliedPresetFormat, "Applied preset '{0}'."), captured.Name));
       });
       if (_workingSettings.Role == LogisticsCrateRole.Collector)
       {
-        CreateButton(row, "+ Pull Filter", () =>
+        CreateButton(row, ResolveText(ModTranslations.LogisticsUI_AddPullFilterShort, "+ Pull Filter"), () =>
         {
           var added = _workingSettings.AddPullFilterItemsFromPreset(captured);
-          CommitWorkingSettings($"Added {added} item(s) from preset '{captured.Name}' to pull filter.");
+          CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusAddedFromPresetFormat, "Added {0} item(s) from preset '{1}' to pull filter."), added, captured.Name));
         });
       }
-      CreateButton(row, "Delete", () =>
+      CreateButton(row, ResolveText(ModTranslations.LogisticsUI_Delete, "Delete"), () =>
       {
         if (captured.Scope == LogisticsPresetScope.Local)
         {
@@ -687,7 +714,7 @@ public class LogisticsUIPanel : MonoBehaviour
         {
           LogisticsRPC.RequestDeletePreset(captured.Id);
         }
-        _statusMessage = $"Deleted preset '{captured.Name}'.";
+        _statusMessage = string.Format(ResolveText(ModTranslations.LogisticsUI_StatusDeletedPresetFormat, "Deleted preset '{0}'."), captured.Name);
         _needsRebuild = true;
       });
     }
@@ -699,48 +726,59 @@ public class LogisticsUIPanel : MonoBehaviour
     if (_contentRoot == null || _activeCrate == null) return;
     var defaults = LogisticsConfig.BuildGlobalDefaults();
 
-    CreateLabel(_contentRoot, "Per-Chest Overrides (Unset values inherit Global / Chest-Type Defaults)", 16, TextAnchor.MiddleLeft, Color.cyan, bold: true);
+    CreateLabel(_contentRoot, ResolveText(ModTranslations.LogisticsUI_SettingsHeader, "Per-Chest Overrides (Unset values inherit Global / Chest-Type Defaults)"), 16, TextAnchor.MiddleLeft, Color.cyan, bold: true);
 
     // Enabled toggle
     var enableRow = CreateHorizontalRow(_contentRoot, 34f);
-    CreateLabel(enableRow, $"Logistics Active: {(_workingSettings.Enabled ? "ON" : "OFF")}", 14, TextAnchor.MiddleLeft, Color.white, bold: false);
-    CreateButton(enableRow, _workingSettings.Enabled ? "Disable" : "Enable", () =>
+    var activeState = _workingSettings.Enabled
+      ? ResolveText(ModTranslations.LogisticsUI_On, "ON")
+      : ResolveText(ModTranslations.LogisticsUI_Off, "OFF");
+    CreateLabel(enableRow, string.Format(ResolveText(ModTranslations.LogisticsUI_LogisticsActiveFormat, "Logistics Active: {0}"), activeState), 14, TextAnchor.MiddleLeft, Color.white, bold: false);
+    CreateButton(enableRow, _workingSettings.Enabled
+      ? ResolveText(ModTranslations.LogisticsUI_Disable, "Disable")
+      : ResolveText(ModTranslations.LogisticsUI_Enable, "Enable"), () =>
     {
       _workingSettings.Enabled = !_workingSettings.Enabled;
-      CommitWorkingSettings($"Crate {(_workingSettings.Enabled ? "enabled" : "disabled")}.");
+      CommitWorkingSettings(_workingSettings.Enabled
+        ? ResolveText(ModTranslations.LogisticsUI_StatusCrateEnabled, "Crate enabled.")
+        : ResolveText(ModTranslations.LogisticsUI_StatusCrateDisabled, "Crate disabled."));
     });
 
     // Channel ID
     var chanRow = CreateHorizontalRow(_contentRoot, 34f);
-    CreateLabel(chanRow, "Channel ID:", 14, TextAnchor.MiddleLeft, Color.white, bold: false);
-    CreateInputField(chanRow, _channelInput, "default", val => _channelInput = val ?? string.Empty);
-    CreateButton(chanRow, "Apply Channel", () =>
+    CreateLabel(chanRow, ResolveText(ModTranslations.LogisticsUI_ChannelIdLabel, "Channel ID:"), 14, TextAnchor.MiddleLeft, Color.white, bold: false);
+    CreateInputField(chanRow, _channelInput, LogisticsCrateSettings.DefaultChannelId, val => _channelInput = val ?? string.Empty);
+    CreateButton(chanRow, ResolveText(ModTranslations.LogisticsUI_ApplyChannel, "Apply Channel"), () =>
     {
       _workingSettings.ChannelId = string.IsNullOrWhiteSpace(_channelInput) ? LogisticsCrateSettings.DefaultChannelId : _channelInput.Trim();
-      CommitWorkingSettings($"Channel set to '{_workingSettings.NormalizedChannelId}'.");
+      CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusChannelSetFormat, "Channel set to '{0}'."), _workingSettings.NormalizedChannelId));
     });
 
     // Transfer Radius + Preview Ring
     var effRadius = _workingSettings.ResolveTransferRadius(defaults);
-    var radiusTag = _workingSettings.TransferRadiusOverride.HasValue ? $"{effRadius:0.#}m (Custom)" : $"{effRadius:0.#}m (Default)";
+    var radiusTag = _workingSettings.TransferRadiusOverride.HasValue
+      ? string.Format(ResolveText(ModTranslations.LogisticsUI_RadiusCustomFormat, "{0:0.#}m (Custom)"), effRadius)
+      : string.Format(ResolveText(ModTranslations.LogisticsUI_RadiusDefaultFormat, "{0:0.#}m (Default)"), effRadius);
     var radiusRow = CreateHorizontalRow(_contentRoot, 34f);
-    CreateLabel(radiusRow, $"Transfer Radius: {radiusTag}", 14, TextAnchor.MiddleLeft, Color.white, bold: false);
+    CreateLabel(radiusRow, string.Format(ResolveText(ModTranslations.LogisticsUI_TransferRadiusFormat, "Transfer Radius: {0}"), radiusTag), 14, TextAnchor.MiddleLeft, Color.white, bold: false);
     CreateButton(radiusRow, "-2m", () =>
     {
       _workingSettings.TransferRadiusOverride = Mathf.Max(2f, effRadius - 2f);
-      CommitWorkingSettings($"Radius set to {_workingSettings.ResolveTransferRadius(defaults):0.#}m.");
+      CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusRadiusSetFormat, "Radius set to {0:0.#}m."), _workingSettings.ResolveTransferRadius(defaults)));
     });
     CreateButton(radiusRow, "+2m", () =>
     {
       _workingSettings.TransferRadiusOverride = Mathf.Min(defaults.MaxAllowedTransferRadius, effRadius + 2f);
-      CommitWorkingSettings($"Radius set to {_workingSettings.ResolveTransferRadius(defaults):0.#}m.");
+      CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusRadiusSetFormat, "Radius set to {0:0.#}m."), _workingSettings.ResolveTransferRadius(defaults)));
     });
-    CreateButton(radiusRow, "Default", () =>
+    CreateButton(radiusRow, ResolveText(ModTranslations.LogisticsUI_Default, "Default"), () =>
     {
       _workingSettings.TransferRadiusOverride = null;
-      CommitWorkingSettings("Radius reset to global default.");
+      CommitWorkingSettings(ResolveText(ModTranslations.LogisticsUI_StatusRadiusReset, "Radius reset to global default."));
     });
-    CreateButton(radiusRow, _activeCrate.IsRadiusRingVisible ? "Hide Ring" : "Show Ring", () =>
+    CreateButton(radiusRow, _activeCrate.IsRadiusRingVisible
+      ? ResolveText(ModTranslations.LogisticsUI_HideRing, "Hide Ring")
+      : ResolveText(ModTranslations.LogisticsUI_ShowRing, "Show Ring"), () =>
     {
       _activeCrate.SetRadiusRingVisible(!_activeCrate.IsRadiusRingVisible);
       _needsRebuild = true;
@@ -748,81 +786,90 @@ public class LogisticsUIPanel : MonoBehaviour
 
     // Require Docked at Station (3-state: Inherit / Proximity / Docked-Only)
     var effDocked = _workingSettings.ResolveRequireDockedAtStation(defaults);
+    var effDockedLabel = effDocked
+      ? ResolveText(ModTranslations.LogisticsUI_DockedOnly, "Docked-Only")
+      : ResolveText(ModTranslations.LogisticsUI_ProximitySync, "Proximity Sync");
     var dockedModeText = !_workingSettings.RequireDockedAtStation.HasValue
-      ? $"Inherit Default ({(effDocked ? "Docked-Only" : "Proximity Sync")})"
+      ? string.Format(ResolveText(ModTranslations.LogisticsUI_InheritDefaultFormat, "Inherit Default ({0})"), effDockedLabel)
       : _workingSettings.RequireDockedAtStation.Value
-        ? "Only When Docked at Station"
-        : "Proximity Sync (Always)";
+        ? ResolveText(ModTranslations.LogisticsUI_OnlyWhenDocked, "Only When Docked at Station")
+        : ResolveText(ModTranslations.LogisticsUI_ProximitySyncAlways, "Proximity Sync (Always)");
     var dockedRow = CreateHorizontalRow(_contentRoot, 34f);
-    CreateLabel(dockedRow, $"Vehicle Sync Mode: {dockedModeText}", 14, TextAnchor.MiddleLeft, Color.white, bold: false);
-    CreateButton(dockedRow, "Cycle Mode", () =>
+    CreateLabel(dockedRow, string.Format(ResolveText(ModTranslations.LogisticsUI_VehicleSyncModeFormat, "Vehicle Sync Mode: {0}"), dockedModeText), 14, TextAnchor.MiddleLeft, Color.white, bold: false);
+    CreateButton(dockedRow, ResolveText(ModTranslations.LogisticsUI_CycleMode, "Cycle Mode"), () =>
     {
       _workingSettings.RequireDockedAtStation = !_workingSettings.RequireDockedAtStation.HasValue
         ? true
         : _workingSettings.RequireDockedAtStation.Value
           ? false
           : (bool?)null;
-      CommitWorkingSettings("Updated vehicle docked/proximity sync mode.");
+      CommitWorkingSettings(ResolveText(ModTranslations.LogisticsUI_StatusSyncModeUpdated, "Updated vehicle docked/proximity sync mode."));
     });
 
     // Proximity Dwell Seconds
     var effDwell = _workingSettings.ResolveProximityDwellSeconds(defaults);
     var dwellRow = CreateHorizontalRow(_contentRoot, 34f);
-    CreateLabel(dwellRow, $"Proximity Dwell: {effDwell:0.#}s {(_workingSettings.ProximityDwellOverride.HasValue ? "(Custom)" : "(Default)")}", 14, TextAnchor.MiddleLeft, Color.white, bold: false);
+    var dwellTag = _workingSettings.ProximityDwellOverride.HasValue
+      ? ResolveText(ModTranslations.LogisticsUI_CustomTag, "(Custom)")
+      : ResolveText(ModTranslations.LogisticsUI_DefaultTag, "(Default)");
+    CreateLabel(dwellRow, string.Format(ResolveText(ModTranslations.LogisticsUI_ProximityDwellFormat, "Proximity Dwell: {0:0.#}s {1}"), effDwell, dwellTag), 14, TextAnchor.MiddleLeft, Color.white, bold: false);
     CreateButton(dwellRow, "-1s", () =>
     {
       _workingSettings.ProximityDwellOverride = Mathf.Max(0f, effDwell - 1f);
-      CommitWorkingSettings($"Proximity dwell set to {_workingSettings.ResolveProximityDwellSeconds(defaults):0.#}s.");
+      CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusDwellSetFormat, "Proximity dwell set to {0:0.#}s."), _workingSettings.ResolveProximityDwellSeconds(defaults)));
     });
     CreateButton(dwellRow, "+1s", () =>
     {
       _workingSettings.ProximityDwellOverride = Mathf.Min(60f, effDwell + 1f);
-      CommitWorkingSettings($"Proximity dwell set to {_workingSettings.ResolveProximityDwellSeconds(defaults):0.#}s.");
+      CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusDwellSetFormat, "Proximity dwell set to {0:0.#}s."), _workingSettings.ResolveProximityDwellSeconds(defaults)));
     });
-    CreateButton(dwellRow, "Default", () =>
+    CreateButton(dwellRow, ResolveText(ModTranslations.LogisticsUI_Default, "Default"), () =>
     {
       _workingSettings.ProximityDwellOverride = null;
-      CommitWorkingSettings("Dwell reset to default.");
+      CommitWorkingSettings(ResolveText(ModTranslations.LogisticsUI_StatusDwellReset, "Dwell reset to default."));
     });
 
     // Stack Rate (Stacks per Interval + Interval Seconds)
     var effStacks = _workingSettings.ResolveStacksPerTransfer(defaults);
     var effInterval = _workingSettings.ResolveTransferIntervalSeconds(defaults);
     var rateRow = CreateHorizontalRow(_contentRoot, 34f);
-    CreateLabel(rateRow, $"Transfer Rate: {effStacks} stack(s) / {effInterval:0.#}s", 14, TextAnchor.MiddleLeft, Color.white, bold: false);
-    CreateButton(rateRow, "-Stack", () =>
+    CreateLabel(rateRow, string.Format(ResolveText(ModTranslations.LogisticsUI_TransferRateFormat, "Transfer Rate: {0} stack(s) / {1:0.#}s"), effStacks, effInterval), 14, TextAnchor.MiddleLeft, Color.white, bold: false);
+    CreateButton(rateRow, ResolveText(ModTranslations.LogisticsUI_MinusStack, "-Stack"), () =>
     {
       _workingSettings.StacksPerTransferOverride = Math.Max(1, effStacks - 1);
-      CommitWorkingSettings($"Stacks/transfer set to {_workingSettings.ResolveStacksPerTransfer(defaults)}.");
+      CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusStacksSetFormat, "Stacks/transfer set to {0}."), _workingSettings.ResolveStacksPerTransfer(defaults)));
     });
-    CreateButton(rateRow, "+Stack", () =>
+    CreateButton(rateRow, ResolveText(ModTranslations.LogisticsUI_PlusStack, "+Stack"), () =>
     {
       _workingSettings.StacksPerTransferOverride = Math.Min(24, effStacks + 1);
-      CommitWorkingSettings($"Stacks/transfer set to {_workingSettings.ResolveStacksPerTransfer(defaults)}.");
+      CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusStacksSetFormat, "Stacks/transfer set to {0}."), _workingSettings.ResolveStacksPerTransfer(defaults)));
     });
     CreateButton(rateRow, "-1s", () =>
     {
       var minInterval = Mathf.Clamp(defaults.MinTransferIntervalSeconds, 0.25f, 10f);
       _workingSettings.TransferIntervalOverride = Mathf.Max(minInterval, effInterval - 1f);
-      CommitWorkingSettings($"Transfer interval set to {_workingSettings.ResolveTransferIntervalSeconds(defaults):0.#}s.");
+      CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusIntervalSetFormat, "Transfer interval set to {0:0.#}s."), _workingSettings.ResolveTransferIntervalSeconds(defaults)));
     });
     CreateButton(rateRow, "+1s", () =>
     {
       _workingSettings.TransferIntervalOverride = Mathf.Min(120f, effInterval + 1f);
-      CommitWorkingSettings($"Transfer interval set to {_workingSettings.ResolveTransferIntervalSeconds(defaults):0.#}s.");
+      CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusIntervalSetFormat, "Transfer interval set to {0:0.#}s."), _workingSettings.ResolveTransferIntervalSeconds(defaults)));
     });
 
     // Same-Vehicle Toggle & Reset All
     var miscRow = CreateHorizontalRow(_contentRoot, 34f);
-    CreateButton(miscRow, $"Same-Vehicle Sync: {(_workingSettings.AllowSameVehicleTransfer ? "ON" : "OFF")}", () =>
+    var sameVehicleState = _workingSettings.AllowSameVehicleTransfer
+      ? ResolveText(ModTranslations.LogisticsUI_On, "ON")
+      : ResolveText(ModTranslations.LogisticsUI_Off, "OFF");
+    CreateButton(miscRow, string.Format(ResolveText(ModTranslations.LogisticsUI_SameVehicleSyncFormat, "Same-Vehicle Sync: {0}"), sameVehicleState), () =>
     {
       _workingSettings.AllowSameVehicleTransfer = !_workingSettings.AllowSameVehicleTransfer;
-      CommitWorkingSettings("Updated same-vehicle transfer setting.");
+      CommitWorkingSettings(ResolveText(ModTranslations.LogisticsUI_StatusSameVehicleUpdated, "Updated same-vehicle transfer setting."));
     });
-    CreateButton(miscRow, "Reset All Overrides to Global Defaults", () =>
+    CreateButton(miscRow, ResolveText(ModTranslations.LogisticsUI_ResetAllOverrides, "Reset All Overrides to Global Defaults"), () =>
     {
       _workingSettings.ClearOverridesToDefaults();
-      CommitWorkingSettings("All per-chest overrides reset to global defaults.");
+      CommitWorkingSettings(ResolveText(ModTranslations.LogisticsUI_StatusOverridesReset, "All per-chest overrides reset to global defaults."));
     });
   }
 
@@ -833,7 +880,7 @@ public class LogisticsUIPanel : MonoBehaviour
     if (manager == null) return;
 
     var name = string.IsNullOrWhiteSpace(_presetNameInput)
-      ? (string.IsNullOrEmpty(existingId) ? $"{_workingSettings.Role} Preset" : existingId)
+      ? (string.IsNullOrEmpty(existingId) ? string.Format(ResolveText(ModTranslations.LogisticsUI_DefaultPresetNameFormat, "{0} Preset"), _workingSettings.Role) : existingId)
       : _presetNameInput.Trim();
     var author = Player.m_localPlayer != null ? Player.m_localPlayer.GetPlayerName() : string.Empty;
 
@@ -857,7 +904,7 @@ public class LogisticsUIPanel : MonoBehaviour
       LogisticsRPC.RequestUpsertPreset(saved);
     }
 
-    CommitWorkingSettings($"Saved preset '{saved.Name}' ({saved.Scope}).");
+    CommitWorkingSettings(string.Format(ResolveText(ModTranslations.LogisticsUI_StatusSavedPresetFormat, "Saved preset '{0}' ({1})."), saved.Name, saved.Scope));
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI adapter forwarding to the crate component.")]

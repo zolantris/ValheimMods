@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using Jotunn.Managers;
 using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.Components;
 using ValheimVehicles.ConsoleCommands;
 using ValheimVehicles.Services;
+using ValheimVehicles.SharedScripts;
 
 namespace ValheimVehicles.UI;
 
@@ -45,11 +47,13 @@ public sealed class WaterZoneEditorPanel
 
   public static bool IsOpen => _instance?._rootPanel != null && _instance._rootPanel.activeSelf;
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI modal panel show adapter.")]
   public static void Show(WaterZoneController target)
   {
     Instance.ShowInternal(target);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI modal configurator show adapter.")]
   public static void ShowConfigurator(WaterZoneController? preferredTarget = null)
   {
     Instance.ShowInternal(preferredTarget);
@@ -60,6 +64,7 @@ public sealed class WaterZoneEditorPanel
     _instance?.ClosePanel(hideMasks: false);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI modal panel open glue.")]
   private void ShowInternal(WaterZoneController? preferredTarget)
   {
     if (_rootPanel == null)
@@ -76,6 +81,7 @@ public sealed class WaterZoneEditorPanel
     GUIManager.BlockInput(true);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager and PanelUtil uGUI builder glue.")]
   private void BuildPanel()
   {
     if (GUIManager.CustomGUIFront == null) return;
@@ -101,12 +107,12 @@ public sealed class WaterZoneEditorPanel
     }
 
     // Header
-    CreateLabel(panel.transform, "Water Mask Configurator", 22, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, 34f);
+    CreateLabel(panel.transform, ResolveText(ModTranslations.WaterZoneUI_Title, "Water Mask Configurator"), 22, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, 34f);
 
     // Mask list section
     CreateLabel(
       panel.transform,
-      "Active Water Masks (click to edit):",
+      ResolveText(ModTranslations.WaterZoneUI_ActiveMasksHeader, "Active Water Masks (click to edit):"),
       15,
       FontStyle.Bold,
       new Color(0.78f, 0.86f, 0.94f, 1f),
@@ -175,7 +181,7 @@ public sealed class WaterZoneEditorPanel
 
     _selectedMaskHeaderText = CreateLabel(
       selectedHeaderRow.transform,
-      "Editing: Mask #1",
+      ResolveText(ModTranslations.WaterZoneUI_EditingPlaceholder, "Editing: Mask #1"),
       18,
       FontStyle.Bold,
       Color.white,
@@ -217,7 +223,7 @@ public sealed class WaterZoneEditorPanel
     // Delete button
     CreateActionButton(
       settingsObj.transform,
-      "Delete Selected Water Mask",
+      ResolveText(ModTranslations.WaterZoneUI_DeleteMask, "Delete Selected Water Mask"),
       42f,
       DeleteButtonColor,
       OnDeleteClicked);
@@ -235,8 +241,8 @@ public sealed class WaterZoneEditorPanel
     footerLe.minHeight = 42f;
     footerLe.preferredHeight = 42f;
 
-    CreateActionButton(footerRow.transform, "Close", 42f, NeutralButtonColor, () => ClosePanel(hideMasks: false));
-    CreateActionButton(footerRow.transform, "Close & Hide Masks", 42f, NeutralButtonColor, () => ClosePanel(hideMasks: true));
+    CreateActionButton(footerRow.transform, ResolveText(ModTranslations.WaterZoneUI_Close, "Close"), 42f, NeutralButtonColor, () => ClosePanel(hideMasks: false));
+    CreateActionButton(footerRow.transform, ResolveText(ModTranslations.WaterZoneUI_CloseAndHideMasks, "Close & Hide Masks"), 42f, NeutralButtonColor, () => ClosePanel(hideMasks: true));
 
     // Bottom status / toast bar
     _statusToastText = CreateLabel(
@@ -255,6 +261,7 @@ public sealed class WaterZoneEditorPanel
     _rootPanel = panel;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI mask list rebuild glue; mask selection rules live in WaterMaskConfiguratorCore.")]
   private void RebuildMaskList(WaterZoneController? preferredTarget)
   {
     _masks.Clear();
@@ -291,7 +298,7 @@ public sealed class WaterZoneEditorPanel
       {
         CreateLabel(
           _maskListContainer,
-          "No active water masks found nearby.",
+          ResolveText(ModTranslations.WaterZoneUI_NoActiveMasks, "No active water masks found nearby."),
           16,
           FontStyle.Italic,
           new Color(0.75f, 0.78f, 0.82f, 1f),
@@ -316,6 +323,7 @@ public sealed class WaterZoneEditorPanel
     RefreshSelectedMaskControls();
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI mask row click adapter.")]
   private void OnSelectMask(WaterZoneController mask)
   {
     _target = mask;
@@ -323,17 +331,18 @@ public sealed class WaterZoneEditorPanel
     RebuildMaskList(mask);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI mode button click adapter.")]
   private void OnSelectMode(WaterZoneMode mode)
   {
     if (_target == null)
     {
-      ShowErrorToast("Water mask no longer exists");
+      ShowErrorToast(ResolveText(ModTranslations.WaterZoneUI_ErrorMaskMissing, "Water mask no longer exists"));
       return;
     }
 
     if (!_target.SetWaterZoneMode(mode, out var error))
     {
-      ShowErrorToast(error ?? "Failed to update water zone mode");
+      ShowErrorToast(error ?? ResolveText(ModTranslations.WaterZoneUI_ErrorUpdateFailed, "Failed to update water zone mode"));
       return;
     }
 
@@ -345,25 +354,27 @@ public sealed class WaterZoneEditorPanel
 #endif
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI delete button click adapter.")]
   private void OnDeleteClicked()
   {
     if (_target == null)
     {
-      ShowErrorToast("Water mask no longer exists");
+      ShowErrorToast(ResolveText(ModTranslations.WaterZoneUI_ErrorMaskMissing, "Water mask no longer exists"));
       return;
     }
 
     if (!_target.DeleteWaterMask(out var error))
     {
-      ShowErrorToast(error ?? "Failed to delete water mask");
+      ShowErrorToast(error ?? ResolveText(ModTranslations.WaterZoneUI_ErrorDeleteFailed, "Failed to delete water mask"));
       return;
     }
 
     _target = null;
     RebuildMaskList(preferredTarget: null);
-    ShowSavedToast("Saved");
+    ShowSavedToast(ResolveText(ModTranslations.WaterZoneUI_StatusSaved, "Saved"));
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager modal close glue.")]
   private void ClosePanel(bool hideMasks)
   {
     if (_rootPanel != null)
@@ -383,6 +394,7 @@ public sealed class WaterZoneEditorPanel
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI selected mask control refresh glue.")]
   private void RefreshSelectedMaskControls()
   {
     var hasTarget = _target != null;
@@ -405,7 +417,9 @@ public sealed class WaterZoneEditorPanel
     if (_selectedMaskHeaderText != null)
     {
       var displayName = WaterMaskConfiguratorCore.FormatMaskDisplayName(safeIdx + 1, isCurrent);
-      _selectedMaskHeaderText.text = $"Editing: {displayName}";
+      _selectedMaskHeaderText.text = string.Format(
+        ResolveText(ModTranslations.WaterZoneUI_EditingFormat, "Editing: {0}"),
+        displayName);
     }
 
     var isHideWater = _target.Mode == WaterZoneMode.HideWater;
@@ -413,11 +427,14 @@ public sealed class WaterZoneEditorPanel
     UpdateModeButtonVisual(_waterZoneOnlyButton, _waterZoneOnlyButtonText, WaterZoneEditModeCore.WaterZoneOnlyLabel, !isHideWater);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "uGUI Button/Text mode highlight visual glue.")]
   private static void UpdateModeButtonVisual(Button? button, Text? label, string baseLabel, bool isActive)
   {
     if (label != null)
     {
-      label.text = isActive ? $"{baseLabel}  [Active]" : baseLabel;
+      label.text = isActive
+        ? string.Format(ResolveText(ModTranslations.WaterZoneUI_ActiveBadgeFormat, "{0}  [Active]"), baseLabel)
+        : baseLabel;
     }
 
     if (button != null && button.targetGraphic is Image image)
@@ -426,6 +443,7 @@ public sealed class WaterZoneEditorPanel
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "uGUI toast status text setter glue.")]
   private void ShowSavedToast(string message)
   {
     if (_statusToastText == null) return;
@@ -433,6 +451,7 @@ public sealed class WaterZoneEditorPanel
     _statusToastText.text = message;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "uGUI toast error text setter glue.")]
   private void ShowErrorToast(string reason)
   {
     if (_statusToastText == null) return;
@@ -440,12 +459,14 @@ public sealed class WaterZoneEditorPanel
     _statusToastText.text = WaterZoneEditModeCore.FormatErrorToast(reason);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "uGUI toast clear glue.")]
   private void ClearToast()
   {
     if (_statusToastText == null) return;
     _statusToastText.text = string.Empty;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "uGUI mask row button builder glue.")]
   private static void CreateMaskRowButton(
     Transform parent,
     string label,
@@ -499,6 +520,7 @@ public sealed class WaterZoneEditorPanel
     btn.onClick.AddListener(() => onClick());
   }
 
+  [ExcludeFromCodeCoverage(Justification = "uGUI Text label builder glue.")]
   private static Text CreateLabel(
     Transform parent,
     string text,
@@ -528,6 +550,7 @@ public sealed class WaterZoneEditorPanel
     return txt;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "uGUI action button builder glue.")]
   private static (Button, Text) CreateActionButton(
     Transform parent,
     string label,
@@ -569,10 +592,14 @@ public sealed class WaterZoneEditorPanel
     return (button, text!);
   }
 
+  internal static string ResolveText(string? localized, string fallback) =>
+    string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
+
   private sealed class WaterZoneEditorEscapeHandler : MonoBehaviour
   {
     public Action? OnEscape;
 
+    [ExcludeFromCodeCoverage(Justification = "Unity per-frame Input.GetKeyDown Escape handler glue.")]
     private void Update()
     {
       if (Input.GetKeyDown(KeyCode.Escape))

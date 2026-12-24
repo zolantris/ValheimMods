@@ -38,3 +38,7 @@ Every panel with editable fields or user actions must include a bottom status/to
 - Highlight the selected row with a clear `[SELECTED]` indicator and matching accent text. Reset selection/highlighting when the tab, station, or entity changes.
 - Each row should contain critical keys, fit the available window, and remain legible and easy to click.
 - Keep row and search behavior pure/testable where possible. Extract sorting/filtering to `GuiListFilterCore` or a named pure-C# list core and add NUnit tests for search, tie-breaking, and ASC/DESC behavior.
+
+## 5. Localization (`ModTranslations`)
+- **No hardcoded user-facing text**: All visible UI titles, section headers, labels, descriptions, button text, placeholders, toggle states, and status/toast messages must use `ModTranslations` (`ModTranslations.Shared.cs` + `ModTranslations.Integration.cs`) with safe fallbacks for uninitialized/headless contexts.
+- **Update English translations only**: Add or edit keys only in the English source-of-truth file (`src/ValheimRAFT/Assets/Translations/English/valheimraft.json`, or the corresponding mod's `Translations/English/*.json`). Do not manually edit non-English translation files; other languages are synced separately via `.\mod.ps1 translations --fix`.

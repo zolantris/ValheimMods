@@ -18,6 +18,7 @@ import {
   cleanupOrphanedRunDirs,
   convertGlobToRegex,
   convertToRepoRelativePath,
+  evaluateAbusiveCoverageExclusions,
   evaluateChangedFileCoverageGate,
   formatCoverageBar,
   formatLineRanges,
@@ -30,6 +31,7 @@ import {
   parseArgs,
   parseCoberturaCoverage,
   resolveConfigurations,
+  resolveDefaultBaseRef,
   resolveDotnetExe,
   resolvePathTestFilter,
   testGlobMatch,
@@ -754,7 +756,7 @@ describe("main() end-to-end execution with mocked dotnet & git", () => {
     );
     fs.writeFileSync(
       path.join(root, "src", "Alpha", "ExcludedFile.cs"),
-      "[ExcludeFromCodeCoverage]\npublic class ExcludedFile {}\n",
+      'using System.Diagnostics.CodeAnalysis;\npublic class ExcludedFile {\n  [ExcludeFromCodeCoverage(Justification = "Framework glue.")]\n  public void Glue() {}\n}\n',
       "utf8",
     );
     fs.writeFileSync(
@@ -1238,6 +1240,185 @@ describe("Multi-configuration & build-flag variants", () => {
       const joined = output.join("");
       assert.ok(joined.includes("100.00%"));
       assert.ok(joined.includes("[defines: BETA]"));
+    } finally {
+      stdoutSpy.mockRestore();
+      fs.rmSync(root, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("CI parity: auto base-ref detection, working-tree union, --ci, and exclusion policy", () => {
+  beforeEach(() => {
+    spawnSyncMock.mockReset();
+  });
+
+  it("resolveDefaultBaseRef returns empty on main/master and resolves origin/main on feature branches", () => {
+    spawnSyncMock.mockReturnValueOnce({ status: 0, stdout: "main\n" });
+    assert.equal(resolveDefaultBaseRef("C:/repo"), "");
+
+    spawnSyncMock.mockReturnValueOnce({ status: 0, stdout: "master\n" });
+    assert.equal(resolveDefaultBaseRef("C:/repo"), "");
+
+    spawnSyncMock
+      .mockReturnValueOnce({ status: 0, stdout: "feat/my-branch\n" })
+      .mockReturnValueOnce({
+        status: 0,
+        stdout: "0123456789abcdef0123456789abcdef01234567\n",
+      });
+    assert.equal(resolveDefaultBaseRef("C:/repo"), "origin/main");
+
+    // Falls back to local main if origin/main does not exist
+    spawnSyncMock
+      .mockReturnValueOnce({ status: 0, stdout: "fix/something\n" })
+      .mockReturnValueOnce({ status: 1, stdout: "" })
+      .mockReturnValueOnce({
+        status: 0,
+        stdout: "abcdef1234567890abcdef1234567890abcdef12\n",
+      });
+    assert.equal(resolveDefaultBaseRef("C:/repo"), "main");
+  });
+
+  it("getGitChangedCsFiles unions baseRef...HEAD with local changes when includeLocalChanges is true", () => {
+    spawnSyncMock
+      .mockReturnValueOnce({ status: 0, stdout: "src/Mod/Committed.cs\n" })
+      .mockReturnValueOnce({ status: 0, stdout: "src/Mod/Unstaged.cs\n" })
+      .mockReturnValueOnce({ status: 0, stdout: "src/Mod/Committed.cs\nsrc/Mod/Staged.cs\n" })
+      .mockReturnValueOnce({ status: 0, stdout: "src/Mod/Untracked.cs\nnotes.md\n" });
+
+    const files = getGitChangedCsFiles("C:/repo", "origin/main", {
+      includeLocalChanges: true,
+    });
+    assert.deepEqual(files, [
+      "src/Mod/Committed.cs",
+      "src/Mod/Staged.cs",
+      "src/Mod/Unstaged.cs",
+      "src/Mod/Untracked.cs",
+    ]);
+  });
+
+  it("parseArgs supports --ci, -CI, --uncommitted-only, and respects explicit -c override", () => {
+    const ci = parseArgs(["--ci"]);
+    assert.equal(ci.ci, true);
+    assert.equal(ci.coverageDetails, true);
+    assert.equal(ci.changedOnly, true);
+    assert.deepEqual(ci.configurations, ["Debug", "Release"]);
+
+    const ciDebug = parseArgs(["-CI", "-c", "Debug"]);
+    assert.deepEqual(ciDebug.configurations, ["Debug"]);
+
+    const uncommitted = parseArgs(["--uncommitted-only"]);
+    assert.equal(uncommitted.uncommittedOnly, true);
+  });
+
+  it("evaluateAbusiveCoverageExclusions flags missing Justification and class-level exclusions while ignoring tests/", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "valheim-excl-policy-"));
+    try {
+      fs.mkdirSync(path.join(tmp, "src", "Mod"), { recursive: true });
+      fs.mkdirSync(path.join(tmp, "tests", "Mod.Tests"), { recursive: true });
+
+      fs.writeFileSync(
+        path.join(tmp, "src", "Mod", "Good.cs"),
+        'public class Good {\n  [ExcludeFromCodeCoverage(Justification = "Unity glue.")]\n  public void Glue() {}\n}\n',
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(tmp, "src", "Mod", "BadNoJustification.cs"),
+        "public class BadNoJustification {\n  [ExcludeFromCodeCoverage]\n  public void Glue() {}\n}\n",
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(tmp, "src", "Mod", "BadClassLevel.cs"),
+        '[ExcludeFromCodeCoverage(Justification = "Not allowed on types")]\npublic class BadClassLevel {}\n',
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(tmp, "tests", "Mod.Tests", "Ignored.cs"),
+        "[ExcludeFromCodeCoverage]\npublic class Ignored {}\n",
+        "utf8",
+      );
+
+      const good = evaluateAbusiveCoverageExclusions(
+        ["src/Mod/Good.cs", "tests/Mod.Tests/Ignored.cs"],
+        tmp,
+      );
+      assert.equal(good.Passed, true);
+      assert.equal(good.Violations.length, 0);
+
+      const bad = evaluateAbusiveCoverageExclusions(
+        ["src/Mod/BadNoJustification.cs", "src/Mod/BadClassLevel.cs"],
+        tmp,
+      );
+      assert.equal(bad.Passed, false);
+      assert.equal(bad.Violations.length, 2);
+      assert.ok(bad.Violations.some((v) => v.includes("Justification")));
+      assert.ok(bad.Violations.some((v) => v.includes("entire type")));
+    } finally {
+      fs.rmSync(tmp, { force: true, recursive: true });
+    }
+  });
+
+  it("main() auto-detects origin/main on feature branches even when working tree is clean, and respects --uncommitted-only", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "valheim-autobase-"));
+    const projDir = path.join(root, "tests", "Sample.Tests");
+    const srcFile = path.join(root, "src", "Shared", "BranchFile.cs");
+    fs.mkdirSync(projDir, { recursive: true });
+    fs.mkdirSync(path.dirname(srcFile), { recursive: true });
+    fs.writeFileSync(path.join(projDir, "Sample.Tests.csproj"), "<Project />", "utf8");
+    fs.writeFileSync(srcFile, "public class BranchFile { public int X() => 1; }\n", "utf8");
+    fs.writeFileSync(
+      path.join(root, "tests", "test-coverage.json"),
+      JSON.stringify({
+        enforceChangedFilesMin: true,
+        enforceGlobalMin: false,
+        excludePatterns: [],
+        includePatterns: ["src/**/*.cs"],
+        minLineCoverage: 90,
+        targetLineCoverage: 95,
+      }),
+      "utf8",
+    );
+
+    const output: string[] = [];
+    const stdoutSpy = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation((chunk) => {
+        output.push(String(chunk));
+        return true;
+      });
+
+    const mockGitAndDotnet = () => {
+      spawnSyncMock.mockImplementation((cmd, args) => {
+        if (cmd === "dotnet" && args[0] === "--version") return { status: 0 };
+        if (cmd === "dotnet" && args[0] === "build") return { status: 0 };
+        if (cmd === "dotnet" && args[0] === "test") {
+          const resIdx = args.indexOf("--results-directory");
+          const resDir = args[resIdx + 1];
+          const xml = `<coverage><sources><source>${root}</source></sources><packages><package><classes><class filename="src/Shared/BranchFile.cs"><lines><line number="1" hits="1"/><line number="2" hits="0"/></lines></class></classes></package></packages></coverage>`;
+          fs.writeFileSync(path.join(resDir, "coverage.cobertura.xml"), xml, "utf8");
+          return { status: 0 };
+        }
+        if (cmd === "git") {
+          if (args.includes("--abbrev-ref")) return { status: 0, stdout: "feat/branch\n" };
+          if (args.includes("origin/main")) return { status: 0, stdout: "0123456789abcdef0123456789abcdef01234567\n" };
+          if (args.includes("origin/main...HEAD")) return { status: 0, stdout: "src/Shared/BranchFile.cs\n" };
+          return { status: 0, stdout: "" };
+        }
+        return { status: 0, stdout: "" };
+      });
+    };
+
+    try {
+      // 1. Default run on feature branch auto-detects origin/main and catches 50% committed file!
+      mockGitAndDotnet();
+      assert.throws(() => main([], root), /Changed-file coverage gate failed/);
+      assert.ok(output.join("").includes("auto diff vs origin/main + local changes"));
+
+      // 2. --uncommitted-only skips origin/main and passes when working tree is clean
+      output.length = 0;
+      mockGitAndDotnet();
+      main(["--uncommitted-only"], root);
+      assert.ok(output.join("").includes("Changed-File Coverage Gate (local git changes)"));
+      assert.ok(output.join("").includes("Changed-file coverage gate passed."));
     } finally {
       stdoutSpy.mockRestore();
       fs.rmSync(root, { force: true, recursive: true });

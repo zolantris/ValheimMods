@@ -23,17 +23,18 @@ namespace ValheimVehicles.Controllers;
 /// Computes full refunds + onboard container items, validates nearby container slot capacity,
 /// prevents double-scrapping, protects Characters, and destroys vehicle pieces via ZNetScene.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public static class VehicleScrapController
 {
   private static GameObject? _scrapHighlightRoot;
   private static LineRenderer? _scrapHighlightLine;
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim VehicleManager ZDO persistent ID lookup adapter.")]
   public static int GetVehiclePersistentIdForGui(VehicleManager vehicle)
   {
     return ResolveVehiclePersistentId(vehicle);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer GUI highlight VFX glue.")]
   public static void SetGuiScrapHighlight(VehicleManager? vehicle)
   {
     ClearGuiScrapHighlight();
@@ -80,6 +81,7 @@ public static class VehicleScrapController
     _scrapHighlightLine.SetPositions(points);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer GUI highlight cleanup glue.")]
   public static void ClearGuiScrapHighlight()
   {
     if (_scrapHighlightRoot != null)
@@ -91,6 +93,7 @@ public static class VehicleScrapController
     _scrapHighlightLine = null;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim scene VehicleManager radius scan adapter.")]
   public static List<VehicleManager> FindVehiclesInStationRadius(VehicleStationComponent station)
   {
     var results = new List<VehicleManager>();
@@ -123,6 +126,7 @@ public static class VehicleScrapController
     return results;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Piece/Recipe/Container scrap manifest builder adapter.")]
   public static ScrapManifest BuildScrapManifest(VehicleStationComponent station, VehicleManager vehicle)
   {
     var manifest = new ScrapManifest
@@ -206,6 +210,7 @@ public static class VehicleScrapController
     return manifest;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim server-authoritative scrap entry point using ZNet/ZNetScene.")]
   public static void Server_StartScrap(string stationId, int vehiclePersistentId)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer())
@@ -266,6 +271,7 @@ public static class VehicleScrapController
   /// Reads piece/container ZDOs directly from ZDOMan, updates nearby eligible container ZDOs
   /// via LogisticsZdoInventoryHelper, and destroys vehicle/piece ZDOs without requiring scene components.
   /// </summary>
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan unloaded-vehicle scrap adapter.")]
   private static void Server_StartScrapZdo(string stationId, int vehiclePersistentId)
   {
     if (ZDOMan.instance == null || ZNetScene.instance == null)
@@ -397,7 +403,7 @@ public static class VehicleScrapController
     if (runner != null)
     {
       runner.StartCoroutine(ScrapVehicleZdoCoroutine(
-        stationId, vehiclePersistentId, vehicleZdo, pieceZdos, onboardItems, refundResources, targetContainerZdos));
+        stationId, stationPos, vehiclePersistentId, vehicleZdo, pieceZdos, onboardItems, refundResources, targetContainerZdos));
     }
     else
     {
@@ -406,8 +412,40 @@ public static class VehicleScrapController
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan ownership claim and ZDO sanitization adapter.")]
+  private static void ClaimAndSanitizeScrapZdos(ZDO vehicleZdo, List<ZDO> pieceZdos)
+  {
+    var serverSessionId = ZDOMan.GetSessionID();
+    if (vehicleZdo != null && vehicleZdo.IsValid())
+    {
+      vehicleZdo.SetOwner(serverSessionId);
+    }
+
+    for (var i = 0; i < pieceZdos.Count; i++)
+    {
+      var pzdo = pieceZdos[i];
+      if (pzdo == null || !pzdo.IsValid())
+      {
+        continue;
+      }
+
+      // Claim ownership immediately on the server so clients stop running
+      // WearNTear.UpdateSupport / DropResources while pieces are dismantled.
+      pzdo.SetOwner(serverSessionId);
+
+      // Clear onboard container inventory ZDO data immediately so no client
+      // can drop or loot items that are being refunded into station containers.
+      if (!string.IsNullOrEmpty(pzdo.GetString(ZDOVars.s_items)))
+      {
+        pzdo.Set(ZDOVars.s_items, string.Empty);
+      }
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan scrap coroutine adapter.")]
   private static IEnumerator ScrapVehicleZdoCoroutine(
     string stationId,
+    Vector3 stationPos,
     int vehiclePersistentId,
     ZDO vehicleZdo,
     List<ZDO> pieceZdos,
@@ -415,6 +453,7 @@ public static class VehicleScrapController
     Dictionary<string, int> refundResources,
     List<(ZDO Zdo, int Width, int Height)> targetContainers)
   {
+    ClaimAndSanitizeScrapZdos(vehicleZdo, pieceZdos);
     DepositItemsIntoContainerZdos(onboardItems, targetContainers);
     DepositRefundResourcesIntoContainerZdos(refundResources, targetContainers);
 
@@ -423,11 +462,26 @@ public static class VehicleScrapController
       ? Mathf.Max(1f, FabricationConfig.ScrapPiecesPerSecond.Value)
       : 16f;
     var delayPerPiece = instant ? 0f : 1f / piecesPerSec;
+    var stationOrigin = stationPos + Vector3.up * 2.5f;
+    var vehicleFallbackPos = vehicleZdo.GetPosition();
+    var beamDuration = VehicleFabricationZdoCore.ComputeScrapBeamDuration(delayPerPiece);
 
     var scrapped = 0;
     for (var i = 0; i < pieceZdos.Count; i++)
     {
-      DestroyZdoSafe(pieceZdos[i]);
+      var pieceZdo = pieceZdos[i];
+      if (!instant && pieceZdo != null)
+      {
+        var piecePos = pieceZdo.GetPosition();
+        if (piecePos == Vector3.zero)
+        {
+          piecePos = vehicleFallbackPos;
+        }
+
+        FabricationRPC.BroadcastPieceLightningVfx(stationOrigin, piecePos, stationOrigin, beamDuration);
+      }
+
+      DestroyZdoSafe(pieceZdo);
       scrapped++;
       VehicleFabricationController.StateMachine.UpdateScrapProgress(stationId, scrapped);
       if (scrapped % 5 == 0 || scrapped == pieceZdos.Count)
@@ -446,6 +500,7 @@ public static class VehicleScrapController
     VehicleFabricationController.Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan immediate scrap execution adapter.")]
   private static void ExecuteZdoScrapImmediate(
     string stationId,
     int vehiclePersistentId,
@@ -455,6 +510,7 @@ public static class VehicleScrapController
     Dictionary<string, int> refundResources,
     List<(ZDO Zdo, int Width, int Height)> targetContainers)
   {
+    ClaimAndSanitizeScrapZdos(vehicleZdo, pieceZdos);
     DepositItemsIntoContainerZdos(onboardItems, targetContainers);
     DepositRefundResourcesIntoContainerZdos(refundResources, targetContainers);
     for (var i = 0; i < pieceZdos.Count; i++)
@@ -467,6 +523,7 @@ public static class VehicleScrapController
     VehicleFabricationController.Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim RailNetworkController station position lookup adapter.")]
   private static bool TryGetStationPosition(string stationId, out Vector3 position)
   {
     if (VehicleStationComponent.ActiveById.TryGetValue(stationId, out var station) && station != null)
@@ -487,6 +544,7 @@ public static class VehicleScrapController
     return false;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan vehicle piece ZDO query adapter.")]
   private static List<ZDO> FindVehiclePieceZdos(int vehiclePersistentId)
   {
     var results = new List<ZDO>();
@@ -541,6 +599,7 @@ public static class VehicleScrapController
     return results;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan eligible container ZDO query adapter.")]
   private static List<(ZDO Zdo, int Width, int Height)> FindEligibleContainerZdos(Vector3 stationPos)
   {
     var results = new List<(ZDO, int, int)>();
@@ -600,6 +659,7 @@ public static class VehicleScrapController
     return results;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan container item deposit adapter.")]
   private static void DepositItemsIntoContainerZdos(
     List<ItemDrop.ItemData> items,
     List<(ZDO Zdo, int Width, int Height)> containers)
@@ -620,6 +680,7 @@ public static class VehicleScrapController
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan refund resource deposit adapter.")]
   private static void DepositRefundResourcesIntoContainerZdos(
     Dictionary<string, int> refunds,
     List<(ZDO Zdo, int Width, int Height)> containers)
@@ -655,6 +716,7 @@ public static class VehicleScrapController
     DepositItemsIntoContainerZdos(itemsToDeposit, containers);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan safe ZDO destroy adapter.")]
   private static void DestroyZdoSafe(ZDO zdo)
   {
     if (zdo == null || !zdo.IsValid())
@@ -675,6 +737,7 @@ public static class VehicleScrapController
     ZDOMan.instance?.DestroyZDO(zdo);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNetScene loaded-vehicle scrap coroutine adapter.")]
   private static IEnumerator ScrapVehicleCoroutine(
     string stationId,
     VehicleStationComponent station,
@@ -872,6 +935,7 @@ public static class VehicleScrapController
     VehicleFabricationController.Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNetScene piece destruction adapter.")]
   private static void DestroyPieceNetView(ZNetView? pieceNv)
   {
     if (pieceNv == null || pieceNv.gameObject == null)
@@ -897,6 +961,7 @@ public static class VehicleScrapController
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Container position lookup adapter.")]
   private static Vector3 FindClosestContainerPosition(
     Vector3 fromPos,
     List<Container> containers,
@@ -924,6 +989,7 @@ public static class VehicleScrapController
     return bestPos;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer client lightning beam VFX coroutine.")]
   public static IEnumerator PlayClientLightningBeamCoroutine(
     Vector3 stationOrigin,
     Vector3 startPos,
@@ -953,6 +1019,83 @@ public static class VehicleScrapController
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity client piece fly-in VFX coroutine.")]
+  public static IEnumerator PlayClientPieceFlyInCoroutine(
+    ZDOID pieceZdoId,
+    Vector3 startPos,
+    Vector3 targetPos,
+    float duration)
+  {
+    if (pieceZdoId == ZDOID.None || ZNetScene.instance == null)
+    {
+      yield break;
+    }
+
+    GameObject? pieceGo = null;
+    var waitElapsed = 0f;
+    const float maxWaitSeconds = 1.5f;
+    while (pieceGo == null && waitElapsed < maxWaitSeconds)
+    {
+      pieceGo = ZNetScene.instance.FindInstance(pieceZdoId);
+      if (pieceGo != null)
+      {
+        break;
+      }
+
+      waitElapsed += Time.deltaTime;
+      yield return null;
+    }
+
+    if (pieceGo == null)
+    {
+      yield break;
+    }
+
+    var targetScale = pieceGo.transform.localScale;
+    var finalWorldPos = pieceGo.transform.position;
+    var cols = pieceGo.GetComponentsInChildren<Collider>(true);
+    var reenableCols = new List<Collider>(cols.Length);
+    for (var i = 0; i < cols.Length; i++)
+    {
+      if (cols[i] != null && cols[i].enabled)
+      {
+        cols[i].enabled = false;
+        reenableCols.Add(cols[i]);
+      }
+    }
+
+    var elapsed = 0f;
+    var safeDuration = Mathf.Max(0.05f, duration);
+    while (elapsed < safeDuration)
+    {
+      if (pieceGo == null)
+      {
+        yield break;
+      }
+
+      elapsed += Time.deltaTime;
+      var t = Mathf.Clamp01(elapsed / safeDuration);
+      var eased = 1f - (1f - t) * (1f - t);
+      pieceGo.transform.position = Vector3.Lerp(startPos, finalWorldPos, eased);
+      pieceGo.transform.localScale = Vector3.Lerp(targetScale * 0.05f, targetScale, eased);
+      yield return null;
+    }
+
+    if (pieceGo != null)
+    {
+      pieceGo.transform.position = finalWorldPos;
+      pieceGo.transform.localScale = targetScale;
+      for (var i = 0; i < reenableCols.Count; i++)
+      {
+        if (reenableCols[i] != null)
+        {
+          reenableCols[i].enabled = true;
+        }
+      }
+    }
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer creation VFX glue.")]
   private static LineRenderer CreateLightningBeam(Vector3 start, Vector3 end)
   {
     var go = new GameObject("ScrapLightningBeam");
@@ -974,6 +1117,7 @@ public static class VehicleScrapController
     return controller.Line;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer arc animation VFX glue.")]
   private static void UpdateLightningArc(LineRenderer lr, Vector3 start, Vector3 end)
   {
     if (lr == null) return;
@@ -1011,12 +1155,14 @@ public static class VehicleScrapController
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer lightning arc spawn VFX glue.")]
   private static void SpawnLightningArc(Vector3 start, Vector3 end, float duration)
   {
     var lr = CreateLightningBeam(start, end);
     UnityEngine.Object.Destroy(lr.gameObject, duration);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim VehicleManager piece ZNetView collection adapter.")]
   private static List<ZNetView> CollectAllVehiclePieceNetViews(VehicleManager vehicle)
   {
     var results = new List<ZNetView>();
@@ -1064,7 +1210,7 @@ public static class VehicleScrapController
     return results;
   }
 
-  private static int GetTransformDepth(Transform? t)
+  internal static int GetTransformDepth(Transform? t)
   {
     var depth = 0;
     while (t != null)
@@ -1076,6 +1222,7 @@ public static class VehicleScrapController
     return depth;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ZNetView/ZDO persistent ID lookup adapter.")]
   private static int ResolveVehiclePersistentId(VehicleManager vehicle)
   {
     if (vehicle == null)
@@ -1097,6 +1244,7 @@ public static class VehicleScrapController
     return 0;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim VehicleManager persistent ID search adapter.")]
   private static VehicleManager? FindVehicleByPersistentId(VehicleStationComponent station, int persistentId)
   {
     var vehicles = FindVehiclesInStationRadius(station);
@@ -1117,6 +1265,7 @@ public static class VehicleScrapController
     return null;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Container eligibility filter adapter.")]
   private static List<Container> FilterEligibleScrapContainers(List<Container> containers, VehicleManager? excludeVehicle)
   {
     var filtered = new List<Container>(containers.Count);
@@ -1162,6 +1311,7 @@ public static class VehicleScrapController
     return filtered;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Container free slot counter adapter.")]
   private static int CountFreeSlots(List<Container> containers, VehicleManager excludeVehicle)
   {
     var filtered = FilterEligibleScrapContainers(containers, excludeVehicle);
@@ -1178,6 +1328,7 @@ public static class VehicleScrapController
     return totalFree;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ObjectDB item max stack size lookup adapter.")]
   private static int LookupMaxStackSize(string prefabName)
   {
     if (string.IsNullOrWhiteSpace(prefabName) || PrefabManager.Instance == null)
@@ -1200,6 +1351,7 @@ public static class VehicleScrapController
     return Math.Max(1, drop.m_itemData.m_shared.m_maxStackSize);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Container item deposit adapter.")]
   private static void DepositItemsIntoContainers(List<ItemDrop.ItemData> items, List<Container> containers)
   {
     var remaining = items;
@@ -1215,6 +1367,7 @@ public static class VehicleScrapController
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Container refund resource deposit adapter.")]
   private static void DepositRefundResources(Dictionary<string, int> refunds, List<Container> containers)
   {
     if (PrefabManager.Instance == null)
