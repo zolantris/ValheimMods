@@ -1,7 +1,11 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.Serialization;
 using NUnit.Framework;
 using UnityEngine;
 using ValheimVehicles.SharedScripts.RailSystem;
+using ValheimVehicles.UI;
 
 namespace ValheimVehicles.Tests;
 
@@ -329,5 +333,126 @@ public class RailMapPinCoreTests
     Assert.That(pins, Has.Count.EqualTo(2));
     Assert.That(pins.Find(p => p.EntityId == "st-1").Label, Is.EqualTo("[Here] station-1"));
     Assert.That(pins.Find(p => p.EntityId == "st-2").Label, Is.EqualTo("Station 2a"));
+  }
+
+  [Test]
+  public void ResolveSourceMapMaterial_PrefersLargeImageMaterialThenFallbacks()
+  {
+    static Material CreateStubMaterial(int id)
+    {
+      var mat = (Material)FormatterServices.GetUninitializedObject(typeof(Material));
+      typeof(UnityEngine.Object)
+        .GetField("m_CachedPtr", BindingFlags.Instance | BindingFlags.NonPublic)
+        ?.SetValue(mat, new IntPtr(id));
+      return mat;
+    }
+
+    var largeImgMat = CreateStubMaterial(101);
+    var largeShaderMat = CreateStubMaterial(102);
+    var smallImgMat = CreateStubMaterial(103);
+    var smallShaderMat = CreateStubMaterial(104);
+
+    Assert.That(
+      RailInteractiveMapOverlay.ResolveSourceMapMaterial(largeImgMat, largeShaderMat, smallImgMat, smallShaderMat),
+      Is.SameAs(largeImgMat));
+    Assert.That(
+      RailInteractiveMapOverlay.ResolveSourceMapMaterial(null, largeShaderMat, smallImgMat, smallShaderMat),
+      Is.SameAs(largeShaderMat));
+    Assert.That(
+      RailInteractiveMapOverlay.ResolveSourceMapMaterial(null, null, smallImgMat, smallShaderMat),
+      Is.SameAs(smallImgMat));
+    Assert.That(
+      RailInteractiveMapOverlay.ResolveSourceMapMaterial(null, null, null, smallShaderMat),
+      Is.SameAs(smallShaderMat));
+    Assert.That(
+      RailInteractiveMapOverlay.ResolveSourceMapMaterial(null, null, null, null),
+      Is.Null);
+  }
+
+  [Test]
+  public void RailInteractiveMapOverlay_DefaultsToClosed()
+  {
+    var overlay = new RailInteractiveMapOverlay();
+    Assert.That(overlay.IsOpen, Is.False);
+  }
+
+  [Test]
+  public void ComputeUvRect_PreservesAspectRatioWithPaddingWhenFullyZoomedOut_AcrossWideSquareAndTallViewports()
+  {
+    // Wide rectangle (16:10) at max zoom: must NOT clamp width to 1.0 (which would pinch the map)
+    var wide = RailMapPinCore.ComputeUvRect(new Vector2(0.2f, 0.8f), RailMapPinCore.MaxMapZoom, 1600f, 1000f);
+    Assert.That(wide.width / wide.height, Is.EqualTo(1.6f).Within(1e-4f));
+    Assert.That(wide.height, Is.EqualTo(RailMapPinCore.MaxMapZoom).Within(1e-5f));
+    Assert.That(wide.center.x, Is.EqualTo(0.5f).Within(1e-5f));
+    Assert.That(wide.center.y, Is.EqualTo(0.5f).Within(1e-5f));
+    Assert.That(wide.xMin, Is.LessThan(0f));
+    Assert.That(wide.xMax, Is.GreaterThan(1f));
+    Assert.That(wide.yMin, Is.EqualTo(-RailMapPinCore.MapEdgePaddingUv).Within(1e-5f));
+    Assert.That(wide.yMax, Is.EqualTo(1f + RailMapPinCore.MapEdgePaddingUv).Within(1e-5f));
+
+    // Square viewport (760x760) at max zoom: equal padding on all 4 sides
+    var square = RailMapPinCore.ComputeUvRect(new Vector2(0.1f, 0.9f), RailMapPinCore.MaxMapZoom, 760f, 760f);
+    Assert.That(square.width, Is.EqualTo(square.height).Within(1e-5f));
+    Assert.That(square.xMin, Is.EqualTo(-RailMapPinCore.MapEdgePaddingUv).Within(1e-5f));
+    Assert.That(square.yMin, Is.EqualTo(-RailMapPinCore.MapEdgePaddingUv).Within(1e-5f));
+    Assert.That(square.center, Is.EqualTo(new Vector2(0.5f, 0.5f)));
+
+    // Tall portrait viewport (500x1000) at max zoom: width is minor axis, height scales by 1/aspect
+    var tall = RailMapPinCore.ComputeUvRect(new Vector2(0.9f, 0.1f), RailMapPinCore.MaxMapZoom, 500f, 1000f);
+    Assert.That(tall.width / tall.height, Is.EqualTo(0.5f).Within(1e-4f));
+    Assert.That(tall.width, Is.EqualTo(RailMapPinCore.MaxMapZoom).Within(1e-5f));
+    Assert.That(tall.center.x, Is.EqualTo(0.5f).Within(1e-5f));
+    Assert.That(tall.center.y, Is.EqualTo(0.5f).Within(1e-5f));
+  }
+
+  [Test]
+  public void PanCenterUv_CentersWideAxisAndAllowsPanningNonPaddedAxis()
+  {
+    // Wide 2:1 viewport at zoom 0.7 -> uvH = 0.7 (pan allowed in [0.35, 0.65]), uvW = 1.4 (centered at 0.5)
+    var uvRect = RailMapPinCore.ComputeUvRect(new Vector2(0.5f, 0.5f), 0.7f, 1000f, 500f);
+    Assert.That(uvRect.width, Is.EqualTo(1.4f).Within(1e-5f));
+    Assert.That(uvRect.height, Is.EqualTo(0.7f).Within(1e-5f));
+
+    var panned = RailMapPinCore.PanCenterUv(new Vector2(0.5f, 0.5f), new Vector2(200f, 100f), uvRect, 1000f, 500f);
+    Assert.That(panned.x, Is.EqualTo(0.5f).Within(1e-5f));
+    Assert.That(panned.y, Is.LessThan(0.5f));
+    Assert.That(panned.y, Is.GreaterThanOrEqualTo(0.35f));
+  }
+
+  [Test]
+  public void ResolveInitialPanelSize_MatchesStationPanelAndSupportsSquareResizing()
+  {
+    Assert.That(RailInteractiveMapOverlay.ResolveInitialPanelSize(null),
+      Is.EqualTo(RailInteractiveMapOverlay.DefaultPanelSize));
+    Assert.That(RailInteractiveMapOverlay.ResolveInitialPanelSize(new Vector2(0f, 700f)),
+      Is.EqualTo(RailInteractiveMapOverlay.DefaultPanelSize));
+    Assert.That(RailInteractiveMapOverlay.ResolveInitialPanelSize(new Vector2(float.NaN, 700f)),
+      Is.EqualTo(RailInteractiveMapOverlay.DefaultPanelSize));
+    Assert.That(RailInteractiveMapOverlay.ResolveInitialPanelSize(new Vector2(700f, float.PositiveInfinity)),
+      Is.EqualTo(RailInteractiveMapOverlay.DefaultPanelSize));
+
+    // Square size within bounds is preserved verbatim
+    Assert.That(RailInteractiveMapOverlay.ResolveInitialPanelSize(new Vector2(720f, 720f)),
+      Is.EqualTo(new Vector2(720f, 720f)));
+
+    // Below min clamps to square MinPanelSize; above max clamps to MaxPanelSize
+    Assert.That(RailInteractiveMapOverlay.ResolveInitialPanelSize(new Vector2(200f, 200f)),
+      Is.EqualTo(RailInteractiveMapOverlay.MinPanelSize));
+    Assert.That(RailInteractiveMapOverlay.ResolveInitialPanelSize(new Vector2(4000f, 4000f)),
+      Is.EqualTo(RailInteractiveMapOverlay.MaxPanelSize));
+
+    // SyncInitialPanelSize updates without throwing when UI has not been built yet
+    var overlay = new RailInteractiveMapOverlay();
+    overlay.SyncInitialPanelSize(new Vector2(820f, 760f));
+    Assert.That(overlay.IsOpen, Is.False);
+  }
+
+  [Test]
+  public void NeedsLargeMapWarmup_TriggersOnceWhenLargeMapHasNotBeenOpenedYet()
+  {
+    Assert.That(RailInteractiveMapOverlay.NeedsLargeMapWarmup(false, false), Is.True);
+    Assert.That(RailInteractiveMapOverlay.NeedsLargeMapWarmup(false, true), Is.False);
+    Assert.That(RailInteractiveMapOverlay.NeedsLargeMapWarmup(true, false), Is.False);
+    Assert.That(RailInteractiveMapOverlay.NeedsLargeMapWarmup(true, true), Is.False);
   }
 }
