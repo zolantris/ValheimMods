@@ -55,6 +55,8 @@ public sealed class SwivelPanelState
   public SwivelPanelTab ActiveTab { get; private set; } = SwivelPanelTab.Connection;
   public bool HasUnsavedConnectionChanges { get; private set; }
   public bool HasUnsavedConfigChanges { get; private set; }
+  public bool IsPositionSettingsExpanded { get; private set; }
+  public bool IsRotationSettingsExpanded { get; private set; }
   public string StatusMessage { get; private set; } = string.Empty;
   public bool StatusIsError { get; private set; }
 
@@ -63,8 +65,20 @@ public sealed class SwivelPanelState
     ActiveTab = tab;
     HasUnsavedConnectionChanges = false;
     HasUnsavedConfigChanges = false;
+    IsPositionSettingsExpanded = false;
+    IsRotationSettingsExpanded = false;
     StatusMessage = string.Empty;
     StatusIsError = false;
+  }
+
+  public void TogglePositionSettingsExpanded()
+  {
+    IsPositionSettingsExpanded = !IsPositionSettingsExpanded;
+  }
+
+  public void ToggleRotationSettingsExpanded()
+  {
+    IsRotationSettingsExpanded = !IsRotationSettingsExpanded;
   }
 
   public void SelectTab(SwivelPanelTab tab)
@@ -372,7 +386,7 @@ public sealed class SwivelPanelState
 
   public static bool ShowsActivationAndLoopSettings(SwivelMode mode)
   {
-    return mode is SwivelMode.Rotate or SwivelMode.Move;
+    return SwivelPoseCore.SupportsMotion(mode);
   }
 
   public static bool ShowsStartPoseSettings(SwivelMode mode)

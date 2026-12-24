@@ -102,6 +102,12 @@ public class RailUIPanel : MonoBehaviour
   private string _activePoleId = string.Empty;
   private string _stationNameInput = string.Empty;
   private string _carNameInput = string.Empty;
+  private string _stationDockOffsetXInput = "0";
+  private string _stationDockOffsetYInput = "0";
+  private string _stationDockOffsetZInput = "0";
+  private string _carDockOffsetXInput = "0";
+  private string _carDockOffsetYInput = "0";
+  private string _carDockOffsetZInput = "0";
 
   private enum StationDirectionChoice
   {
@@ -312,9 +318,17 @@ public class RailUIPanel : MonoBehaviour
 
     var controller = RailNetworkController.Instance;
     if (controller != null && controller.Simulation.Graph.TryGetStation(_activeStationId, out var st) && st != null)
+    {
       _stationNameInput = st.Name;
+      SyncDockOffsetInputs(st.DockOffset, ref _stationDockOffsetXInput, ref _stationDockOffsetYInput,
+        ref _stationDockOffsetZInput);
+    }
     else
+    {
       _stationNameInput = _activeStationId;
+      SyncDockOffsetInputs(RailConfig.GetDefaultStationDockOffset(), ref _stationDockOffsetXInput,
+        ref _stationDockOffsetYInput, ref _stationDockOffsetZInput);
+    }
 
     ShowPanel();
     RequestMissingStationSync();
@@ -333,9 +347,17 @@ public class RailUIPanel : MonoBehaviour
 
     var controller = RailNetworkController.Instance;
     if (controller != null && controller.Simulation.TryGetCar(_activeCarId, out var car) && car != null)
+    {
       _carNameInput = car.Name;
+      SyncDockOffsetInputs(car.StationDockOffset, ref _carDockOffsetXInput, ref _carDockOffsetYInput,
+        ref _carDockOffsetZInput);
+    }
     else
+    {
       _carNameInput = string.Empty;
+      SyncDockOffsetInputs(Vector3.zero, ref _carDockOffsetXInput, ref _carDockOffsetYInput,
+        ref _carDockOffsetZInput);
+    }
 
     ShowPanel();
   }
@@ -1133,30 +1155,25 @@ public class RailUIPanel : MonoBehaviour
       }, 110f));
 
       // Per-station customizable Dock Offset (local X/Y/Z alignment alongside boarding edge)
-      CreateLabel(_contentRoot,
-        $"Boarding Dock Offset (Local X:{station.DockOffset.x:F1}m, Y:{station.DockOffset.y:F1}m, Z:{station.DockOffset.z:F1}m):",
-        14, TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
-      var dockRow = CreateRow(_contentRoot);
-      RegisterFocusable(CreateButton(dockRow, "X-1",
-        () => ApplyStationDockOffset(controller, station.StationId, station.DockOffset + new Vector3(-1f, 0f, 0f)),
-        58f));
-      RegisterFocusable(CreateButton(dockRow, "X+1",
-        () => ApplyStationDockOffset(controller, station.StationId, station.DockOffset + new Vector3(1f, 0f, 0f)),
-        58f));
-      RegisterFocusable(CreateButton(dockRow, "Y-1",
-        () => ApplyStationDockOffset(controller, station.StationId, station.DockOffset + new Vector3(0f, -1f, 0f)),
-        58f));
-      RegisterFocusable(CreateButton(dockRow, "Y+1",
-        () => ApplyStationDockOffset(controller, station.StationId, station.DockOffset + new Vector3(0f, 1f, 0f)),
-        58f));
-      RegisterFocusable(CreateButton(dockRow, "Z-1",
-        () => ApplyStationDockOffset(controller, station.StationId, station.DockOffset + new Vector3(0f, 0f, -1f)),
-        58f));
-      RegisterFocusable(CreateButton(dockRow, "Z+1",
-        () => ApplyStationDockOffset(controller, station.StationId, station.DockOffset + new Vector3(0f, 0f, 1f)),
-        58f));
-      RegisterFocusable(CreateButton(dockRow, "Reset",
-        () => ApplyStationDockOffset(controller, station.StationId, RailConfig.GetDefaultStationDockOffset()), 75f));
+      BuildDockOffsetControls(
+        _contentRoot,
+        "Boarding Dock Offset",
+        GUIManager.Instance.ValheimOrange,
+        station.DockOffset,
+        RailConfig.GetDefaultStationDockOffset(),
+        () => _stationDockOffsetXInput,
+        v => _stationDockOffsetXInput = v,
+        () => _stationDockOffsetYInput,
+        v => _stationDockOffsetYInput = v,
+        () => _stationDockOffsetZInput,
+        v => _stationDockOffsetZInput = v,
+        nextOffset =>
+        {
+          SyncDockOffsetInputs(nextOffset, ref _stationDockOffsetXInput, ref _stationDockOffsetYInput,
+            ref _stationDockOffsetZInput);
+          ApplyStationDockOffset(controller, station.StationId, nextOffset);
+          SetSaved($"dockOffset={RailUIPanelLogic.FormatDockOffsetComponent(nextOffset.x)},{RailUIPanelLogic.FormatDockOffsetComponent(nextOffset.y)},{RailUIPanelLogic.FormatDockOffsetComponent(nextOffset.z)}");
+        });
 
       // Per-station customizable Dock Vehicle Y-Axis Rotation
       var normalizedYawOffset = VehicleStationData.NormalizeYawDegrees(station.DockYawOffsetDegrees);
@@ -2416,24 +2433,25 @@ public class RailUIPanel : MonoBehaviour
         () => ApplyCarSettings(controller, car.CarId, car.HeightOffset + 5f, car.UseMinHeight, car.MinHeight,
           car.DisableDamageColliders), 52f));
 
-      CreateLabel(_contentRoot,
-        $"Vehicle Station Offset (Local X:{car.StationDockOffset.x:F1} Y:{car.StationDockOffset.y:F1} Z:{car.StationDockOffset.z:F1}):",
-        14);
-      var carDockRow = CreateRow(_contentRoot);
-      RegisterFocusable(CreateButton(carDockRow, "X-1",
-        () => ApplyCarDockOffset(controller, car.CarId, car.StationDockOffset + new Vector3(-1f, 0f, 0f)), 48f));
-      RegisterFocusable(CreateButton(carDockRow, "X+1",
-        () => ApplyCarDockOffset(controller, car.CarId, car.StationDockOffset + new Vector3(1f, 0f, 0f)), 48f));
-      RegisterFocusable(CreateButton(carDockRow, "Y-1",
-        () => ApplyCarDockOffset(controller, car.CarId, car.StationDockOffset + new Vector3(0f, -1f, 0f)), 48f));
-      RegisterFocusable(CreateButton(carDockRow, "Y+1",
-        () => ApplyCarDockOffset(controller, car.CarId, car.StationDockOffset + new Vector3(0f, 1f, 0f)), 48f));
-      RegisterFocusable(CreateButton(carDockRow, "Z-1",
-        () => ApplyCarDockOffset(controller, car.CarId, car.StationDockOffset + new Vector3(0f, 0f, -1f)), 48f));
-      RegisterFocusable(CreateButton(carDockRow, "Z+1",
-        () => ApplyCarDockOffset(controller, car.CarId, car.StationDockOffset + new Vector3(0f, 0f, 1f)), 48f));
-      RegisterFocusable(CreateButton(carDockRow, "Reset", () => ApplyCarDockOffset(controller, car.CarId, Vector3.zero),
-        58f));
+      BuildDockOffsetControls(
+        _contentRoot,
+        "Vehicle Station Offset",
+        Color.white,
+        car.StationDockOffset,
+        Vector3.zero,
+        () => _carDockOffsetXInput,
+        v => _carDockOffsetXInput = v,
+        () => _carDockOffsetYInput,
+        v => _carDockOffsetYInput = v,
+        () => _carDockOffsetZInput,
+        v => _carDockOffsetZInput = v,
+        nextOffset =>
+        {
+          SyncDockOffsetInputs(nextOffset, ref _carDockOffsetXInput, ref _carDockOffsetYInput,
+            ref _carDockOffsetZInput);
+          ApplyCarDockOffset(controller, car.CarId, nextOffset);
+          SetSaved($"carDockOffset={RailUIPanelLogic.FormatDockOffsetComponent(nextOffset.x)},{RailUIPanelLogic.FormatDockOffsetComponent(nextOffset.y)},{RailUIPanelLogic.FormatDockOffsetComponent(nextOffset.z)}");
+        });
 
       var minHeightToggle = CreateToggle(_contentRoot, $"Use Minimum Height ({car.MinHeight:F1}m)", car.UseMinHeight,
         val =>
@@ -3559,6 +3577,83 @@ public class RailUIPanel : MonoBehaviour
     var txt = btn.GetComponentInChildren<Text>();
     if (txt != null && isActive) txt.color = new Color(0.92f, 1f, 0.92f, 1f);
     return btn;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
+  private static void SyncDockOffsetInputs(Vector3 offset, ref string xInput, ref string yInput, ref string zInput)
+  {
+    xInput = RailUIPanelLogic.FormatDockOffsetComponent(offset.x);
+    yInput = RailUIPanelLogic.FormatDockOffsetComponent(offset.y);
+    zInput = RailUIPanelLogic.FormatDockOffsetComponent(offset.z);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
+  private void BuildDockOffsetControls(
+    Transform parent,
+    string labelPrefix,
+    Color labelColor,
+    Vector3 currentOffset,
+    Vector3 defaultOffset,
+    Func<string> getX,
+    Action<string> setX,
+    Func<string> getY,
+    Action<string> setY,
+    Func<string> getZ,
+    Action<string> setZ,
+    Action<Vector3> onApply)
+  {
+    CreateLabel(parent, RailUIPanelLogic.FormatDockOffsetLabel(labelPrefix, currentOffset), 14, TextAnchor.MiddleLeft,
+      labelColor);
+
+    const float step = RailUIPanelLogic.DefaultDockOffsetStep;
+    var stepLabel = RailUIPanelLogic.FormatDockOffsetComponent(step);
+    var dockRow = CreateRow(parent);
+    RegisterFocusable(CreateButton(dockRow, $"X-{stepLabel}",
+      () => onApply(RailUIPanelLogic.StepDockOffset(currentOffset, Vector3.left, step)), 66f));
+    RegisterFocusable(CreateButton(dockRow, $"X+{stepLabel}",
+      () => onApply(RailUIPanelLogic.StepDockOffset(currentOffset, Vector3.right, step)), 66f));
+    RegisterFocusable(CreateButton(dockRow, $"Y-{stepLabel}",
+      () => onApply(RailUIPanelLogic.StepDockOffset(currentOffset, Vector3.down, step)), 66f));
+    RegisterFocusable(CreateButton(dockRow, $"Y+{stepLabel}",
+      () => onApply(RailUIPanelLogic.StepDockOffset(currentOffset, Vector3.up, step)), 66f));
+    RegisterFocusable(CreateButton(dockRow, $"Z-{stepLabel}",
+      () => onApply(RailUIPanelLogic.StepDockOffset(currentOffset, Vector3.back, step)), 66f));
+    RegisterFocusable(CreateButton(dockRow, $"Z+{stepLabel}",
+      () => onApply(RailUIPanelLogic.StepDockOffset(currentOffset, Vector3.forward, step)), 66f));
+    RegisterFocusable(CreateButton(dockRow, "Reset", () => onApply(defaultOffset), 75f));
+
+    var customRow = CreateRow(parent);
+    CreateCompactAxisLabel(customRow, "X:");
+    RegisterFocusable(CreateInputField(customRow, getX(), "X", val => setX(val ?? string.Empty)));
+    CreateCompactAxisLabel(customRow, "Y:");
+    RegisterFocusable(CreateInputField(customRow, getY(), "Y", val => setY(val ?? string.Empty)));
+    CreateCompactAxisLabel(customRow, "Z:");
+    RegisterFocusable(CreateInputField(customRow, getZ(), "Z", val => setZ(val ?? string.Empty)));
+    RegisterFocusable(CreateButton(customRow, "Apply", () =>
+    {
+      if (!RailUIPanelLogic.TryParseDockOffset(getX(), getY(), getZ(), out var parsed, out var error))
+      {
+        SetError(error);
+        return;
+      }
+
+      onApply(parsed);
+    }, 84f));
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
+  private static Text CreateCompactAxisLabel(Transform parent, string text)
+  {
+    var lbl = CreateLabel(parent, text, 14, TextAnchor.MiddleRight, Color.white);
+    var le = lbl.GetComponent<LayoutElement>();
+    if (le != null)
+    {
+      le.minWidth = 22f;
+      le.preferredWidth = 24f;
+      le.flexibleWidth = 0f;
+    }
+
+    return lbl;
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]

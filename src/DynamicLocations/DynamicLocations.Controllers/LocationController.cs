@@ -129,41 +129,6 @@ public class LocationController : MonoBehaviour
       : $"{GetFullPrefix()}_{SpawnZdoPrefix}_{CurrentWorldId}";
   }
 
-  /// <summary>
-  /// Todo see if this is needed
-  /// </summary>
-  /// <param name="zdoid"></param>
-  /// <returns></returns>
-  private static string ZDOIDToString(ZDOID zdoid)
-  {
-    var userId = zdoid.UserID;
-    var id = zdoid.ID;
-    return $"{userId},{id}";
-  }
-
-  /// <summary>
-  /// Todo see if this is needed
-  /// </summary>
-  /// <param name="zdoidString"></param>
-  /// <returns></returns>
-  private static ZDOID? StringToZDOID(string zdoidString)
-  {
-    var zdoIdStringArray = zdoidString.Split(',');
-    if (zdoIdStringArray.Length != 2) return null;
-
-    long.TryParse(zdoIdStringArray[0], out var userId);
-    uint.TryParse(zdoIdStringArray[1], out var objectId);
-
-    if (userId == 0 || objectId == 0)
-    {
-      Logger.LogDebug("failed to parse to ZDOID");
-      return null;
-    }
-
-    var zdoID = new ZDOID(userId, objectId);
-    return zdoID;
-  }
-
   private static string Vector3ToString(Vector3 val)
   {
     return $"{val.x},{val.y},{val.z}";
@@ -334,7 +299,7 @@ public class LocationController : MonoBehaviour
     player.m_customData.Remove(targetKey);
     player.m_customData.Remove(targetKeyOffset);
 
-    Game.instance.m_playerProfile.SavePlayerData(player);
+    Game.instance.GetPlayerProfile().SavePlayerData(player);
   }
 
   /// <summary>
@@ -467,7 +432,7 @@ public class LocationController : MonoBehaviour
       $"Setting key: {saveKey}, uid: {zdo.m_uid} for name: {player.GetPlayerName()} id: {player.GetPlayerID()}");
 
     // required to write to disk. unfortunately due to logout not actually triggering a save meaning the player customData is not mutated and logging in resets to the previous player state
-    Game.instance.m_playerProfile.SavePlayerData(player);
+    Game.instance.GetPlayerProfile().SavePlayerData(player);
 
     return zdo;
   }

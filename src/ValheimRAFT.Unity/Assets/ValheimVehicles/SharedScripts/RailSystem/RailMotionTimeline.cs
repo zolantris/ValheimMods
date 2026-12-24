@@ -49,6 +49,14 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return Mathf.Max(0f, rawExitMoveDist);
       }
 
+      if (car.Status == RailCarStatus.Transitioning)
+      {
+        var targetProg = float.IsNaN(car.TransitionTargetProgressDistance) || float.IsInfinity(car.TransitionTargetProgressDistance)
+          ? 0f
+          : Mathf.Clamp(car.TransitionTargetProgressDistance, 0f, lineLength);
+        return targetProg;
+      }
+
       if (car.Status != RailCarStatus.Moving)
       {
         var stopped = Mathf.Clamp(car.StopProgressDistance, 0f, lineLength);
@@ -160,7 +168,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (car == null || string.IsNullOrEmpty(stationId)) return false;
       if (car.Status == RailCarStatus.Moving ||
           car.Status == RailCarStatus.EnteringDock ||
-          car.Status == RailCarStatus.ExitingDock)
+          car.Status == RailCarStatus.ExitingDock ||
+          car.Status == RailCarStatus.Transitioning)
       {
         return false;
       }
@@ -258,6 +267,119 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return Mathf.Max(0f, duration - elapsedSeconds);
     }
 
+    public static float ComputeTransitionNormalizedProgress(RailCarState? car, long currentTicks, out bool isComplete)
+    {
+      if (car == null || car.Status != RailCarStatus.Transitioning)
+      {
+        isComplete = true;
+        return 1f;
+      }
+
+      var duration = car.TransitionDurationSeconds;
+      if (float.IsNaN(duration) || float.IsInfinity(duration) || duration <= 0.0001f)
+      {
+        isComplete = true;
+        return 1f;
+      }
+
+      var elapsedTicks = Math.Max(0L, currentTicks - car.TransitionStartTicks);
+      var elapsedSeconds = (float)(elapsedTicks / (double)TimeSpan.TicksPerSecond);
+      if (elapsedSeconds >= duration)
+      {
+        isComplete = true;
+        return 1f;
+      }
+
+      isComplete = false;
+      return Mathf.Clamp01(elapsedSeconds / duration);
+    }
+
+    public static float ComputeTransitionRemainingSeconds(RailCarState? car, long currentTicks)
+    {
+      if (car == null || car.Status != RailCarStatus.Transitioning) return 0f;
+      var duration = car.TransitionDurationSeconds;
+      if (float.IsNaN(duration) || float.IsInfinity(duration) || duration <= 0.0001f) return 0f;
+
+      var elapsedTicks = Math.Max(0L, currentTicks - car.TransitionStartTicks);
+      var elapsedSeconds = (float)(elapsedTicks / (double)TimeSpan.TicksPerSecond);
+      return Mathf.Max(0f, duration - elapsedSeconds);
+    }
+
+    public static float ComputeTransitionPhaseDurations(
+      Vector3 startPosition,
+      float startYawDegrees,
+      float startPitchDegrees,
+      Vector3 targetPosition,
+      float targetYawDegrees,
+      float targetPitchDegrees,
+      float linearSpeed,
+      float yawTurnSpeed,
+      out float turnDurationSeconds,
+      out float moveDurationSeconds)
+    {
+      turnDurationSeconds = 0f;
+      moveDurationSeconds = 0f;
+
+      var safeStartYaw = float.IsNaN(startYawDegrees) || float.IsInfinity(startYawDegrees) ? 0f : startYawDegrees;
+      var safeTargetYaw = float.IsNaN(targetYawDegrees) || float.IsInfinity(targetYawDegrees) ? 0f : targetYawDegrees;
+      var safeStartPitch = float.IsNaN(startPitchDegrees) || float.IsInfinity(startPitchDegrees) ? 0f : startPitchDegrees;
+      var safeTargetPitch = float.IsNaN(targetPitchDegrees) || float.IsInfinity(targetPitchDegrees) ? 0f : targetPitchDegrees;
+
+      var yawDelta = Mathf.Abs(Mathf.DeltaAngle(safeStartYaw, safeTargetYaw));
+      var pitchDelta = Mathf.Abs(Mathf.DeltaAngle(safeStartPitch, safeTargetPitch));
+      var posDelta = RailSplineEvaluator.IsFinite(startPosition) && RailSplineEvaluator.IsFinite(targetPosition)
+        ? Vector3.Distance(startPosition, targetPosition)
+        : 0f;
+
+      var needsTurn = yawDelta > 0.5f || pitchDelta > 0.5f;
+      var needsMove = posDelta > 0.05f;
+      if (!needsTurn && !needsMove)
+      {
+        return 0f;
+      }
+
+      var safeLinear = float.IsNaN(linearSpeed) || float.IsInfinity(linearSpeed) || linearSpeed <= 0.01f
+        ? RailCarMovementDriverCore.DefaultDockingLinearSpeed
+        : linearSpeed;
+      var safeTurn = float.IsNaN(yawTurnSpeed) || float.IsInfinity(yawTurnSpeed) || yawTurnSpeed <= 0.01f
+        ? RailCarMovementDriverCore.DefaultDockingYawTurnSpeed
+        : yawTurnSpeed;
+
+      const float smoothstepPeakFactor = 1.5f;
+      turnDurationSeconds = needsTurn
+        ? Mathf.Max((yawDelta * smoothstepPeakFactor) / safeTurn, (pitchDelta * smoothstepPeakFactor) / safeTurn)
+        : 0f;
+      moveDurationSeconds = needsMove
+        ? (posDelta * smoothstepPeakFactor) / safeLinear
+        : 0f;
+
+      var rawTotal = turnDurationSeconds + moveDurationSeconds;
+      if (rawTotal < 0.5f)
+      {
+        var scale = 0.5f / Mathf.Max(0.0001f, rawTotal);
+        turnDurationSeconds *= scale;
+        moveDurationSeconds *= scale;
+        return 0.5f;
+      }
+
+      return rawTotal;
+    }
+
+    public static void ClearTransitionState(RailCarState? car)
+    {
+      if (car == null) return;
+      car.TransitionStartTicks = 0L;
+      car.TransitionDurationSeconds = 0f;
+      car.TransitionTurnFraction = 0f;
+      car.TransitionTargetProgressDistance = 0f;
+    }
+
+    public static void ClearStoppedPose(RailCarState? car)
+    {
+      if (car == null) return;
+      car.HasStoppedPose = false;
+    }
+
     /// <summary>
     /// Computes a gentle, smoothstep-safe duration (seconds) for gliding out of a station dock
     /// to the departure clearance point without rotating in place.
@@ -284,19 +406,24 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     }
 
     /// <summary>
-    /// Computes a gentle, smoothstep-safe duration (seconds) for rotating and settling a vehicle
-    /// from its arrival pose into the station dock pose without smashing colliders.
-    /// Returns 0 when the vehicle is already aligned with the dock.
+    /// Computes the sequential turn-then-move phase durations (seconds) for docking a vehicle
+    /// from its arrival pose into the station dock pose so it finishes rotating outside the dock
+    /// before translating into the base.
     /// </summary>
-    public static float ComputeDockingDurationSeconds(
+    public static float ComputeDockingPhaseDurations(
       Vector3 startPosition,
       float startYawDegrees,
       float startPitchDegrees,
       Vector3 targetPosition,
       float targetYawDegrees,
       float dockingLinearSpeed,
-      float dockingYawTurnSpeed)
+      float dockingYawTurnSpeed,
+      out float turnDurationSeconds,
+      out float moveDurationSeconds)
     {
+      turnDurationSeconds = 0f;
+      moveDurationSeconds = 0f;
+
       var safeStartYaw = float.IsNaN(startYawDegrees) || float.IsInfinity(startYawDegrees) ? 0f : startYawDegrees;
       var safeTargetYaw = float.IsNaN(targetYawDegrees) || float.IsInfinity(targetYawDegrees) ? 0f : targetYawDegrees;
       var safeStartPitch = float.IsNaN(startPitchDegrees) || float.IsInfinity(startPitchDegrees) ? 0f : startPitchDegrees;
@@ -307,7 +434,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         ? Vector3.Distance(startPosition, targetPosition)
         : 0f;
 
-      if (yawDelta <= 0.5f && pitchDelta <= 0.5f && posDelta <= 0.05f)
+      var needsTurn = yawDelta > 0.5f || pitchDelta > 0.5f;
+      var needsMove = posDelta > 0.05f;
+      if (!needsTurn && !needsMove)
       {
         return 0f;
       }
@@ -322,11 +451,125 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       // Smoothstep peak derivative is 1.5x the average rate, so scaling by 1.5 guarantees
       // peak linear and angular velocities never exceed the gentle docking caps.
       const float smoothstepPeakFactor = 1.5f;
-      var yawTime = (yawDelta * smoothstepPeakFactor) / safeTurn;
-      var pitchTime = (pitchDelta * smoothstepPeakFactor) / safeTurn;
-      var posTime = (posDelta * smoothstepPeakFactor) / safeLinear;
+      turnDurationSeconds = needsTurn
+        ? Mathf.Max((yawDelta * smoothstepPeakFactor) / safeTurn, (pitchDelta * smoothstepPeakFactor) / safeTurn)
+        : 0f;
+      moveDurationSeconds = needsMove
+        ? (posDelta * smoothstepPeakFactor) / safeLinear
+        : 0f;
 
-      return Mathf.Max(0.5f, Mathf.Max(yawTime, Mathf.Max(pitchTime, posTime)));
+      var rawTotal = turnDurationSeconds + moveDurationSeconds;
+      if (rawTotal < 0.5f)
+      {
+        var scale = 0.5f / Mathf.Max(0.0001f, rawTotal);
+        turnDurationSeconds *= scale;
+        moveDurationSeconds *= scale;
+        return 0.5f;
+      }
+
+      return rawTotal;
+    }
+
+    /// <summary>
+    /// Computes a gentle, smoothstep-safe duration (seconds) for sequentially turning and then
+    /// moving a vehicle from its arrival pose into the station dock pose without whipping around
+    /// inside the base. Returns 0 when the vehicle is already aligned with the dock.
+    /// </summary>
+    public static float ComputeDockingDurationSeconds(
+      Vector3 startPosition,
+      float startYawDegrees,
+      float startPitchDegrees,
+      Vector3 targetPosition,
+      float targetYawDegrees,
+      float dockingLinearSpeed,
+      float dockingYawTurnSpeed)
+    {
+      return ComputeDockingPhaseDurations(
+        startPosition,
+        startYawDegrees,
+        startPitchDegrees,
+        targetPosition,
+        targetYawDegrees,
+        dockingLinearSpeed,
+        dockingYawTurnSpeed,
+        out _,
+        out _);
+    }
+
+    /// <summary>
+    /// Splits normalized docking progress [0..1] into sequential turn-then-move smoothstep
+    /// factors so rotation completes at the start position before translation into the dock begins.
+    /// </summary>
+    public static void ComputeDockingPhaseProgress(
+      Vector3 startPosition,
+      float startYawDegrees,
+      float startPitchDegrees,
+      Vector3 targetPosition,
+      float targetYawDegrees,
+      float normalizedProgress,
+      float explicitTurnFraction,
+      out float turnSmoothT,
+      out float moveSmoothT)
+    {
+      var t = float.IsNaN(normalizedProgress) || float.IsInfinity(normalizedProgress)
+        ? 1f
+        : Mathf.Clamp01(normalizedProgress);
+
+      float split;
+      if (!float.IsNaN(explicitTurnFraction) && !float.IsInfinity(explicitTurnFraction) &&
+          explicitTurnFraction > 0.0001f && explicitTurnFraction < 0.9999f)
+      {
+        split = explicitTurnFraction;
+      }
+      else
+      {
+        var total = ComputeDockingPhaseDurations(
+          startPosition,
+          startYawDegrees,
+          startPitchDegrees,
+          targetPosition,
+          targetYawDegrees,
+          RailCarMovementDriverCore.DefaultDockingLinearSpeed,
+          RailCarMovementDriverCore.DefaultDockingYawTurnSpeed,
+          out var turnDur,
+          out var moveDur);
+        if (total <= 0.0001f)
+        {
+          turnSmoothT = 1f;
+          moveSmoothT = 1f;
+          return;
+        }
+
+        if (turnDur <= 0.0001f)
+        {
+          turnSmoothT = 1f;
+          moveSmoothT = t * t * (3f - 2f * t);
+          return;
+        }
+
+        if (moveDur <= 0.0001f)
+        {
+          var smooth = t * t * (3f - 2f * t);
+          turnSmoothT = smooth;
+          moveSmoothT = smooth;
+          return;
+        }
+
+        split = Mathf.Clamp(turnDur / total, 0.0001f, 0.9999f);
+      }
+
+      if (t <= split)
+      {
+        var turnT = Mathf.Clamp01(t / split);
+        turnSmoothT = turnT * turnT * (3f - 2f * turnT);
+        moveSmoothT = 0f;
+      }
+      else
+      {
+        turnSmoothT = 1f;
+        var moveT = Mathf.Clamp01((t - split) / (1f - split));
+        moveSmoothT = moveT * moveT * (3f - 2f * moveT);
+      }
     }
 
     /// <summary>
@@ -358,6 +601,20 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           : Mathf.Clamp(car.ExitingTargetProgressDistance, 0f, Mathf.Max(0f, car.LineLength));
         var movingRemainingDist = Mathf.Max(0f, Mathf.Max(0f, car.LineLength) - targetProg);
         return exitingRemaining + movingRemainingDist / car.Speed;
+      }
+
+      if (car.Status == RailCarStatus.Transitioning)
+      {
+        var transitionRemaining = ComputeTransitionRemainingSeconds(car, currentTicks);
+        if (car.TransitionTargetStatus != RailCarStatus.Moving)
+        {
+          return transitionRemaining;
+        }
+        var targetProg = float.IsNaN(car.TransitionTargetProgressDistance) || float.IsInfinity(car.TransitionTargetProgressDistance)
+          ? 0f
+          : Mathf.Clamp(car.TransitionTargetProgressDistance, 0f, Mathf.Max(0f, car.LineLength));
+        var movingRemainingDist = Mathf.Max(0f, Mathf.Max(0f, car.LineLength) - targetProg);
+        return transitionRemaining + movingRemainingDist / car.Speed;
       }
 
       if (car.Status != RailCarStatus.Moving) return 0f;

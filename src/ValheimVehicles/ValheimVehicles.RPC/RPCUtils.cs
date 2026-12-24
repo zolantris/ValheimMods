@@ -27,7 +27,8 @@ public static class RPCUtils
   }
   public static string GetRPCPrefix(Action method)
   {
-    return $"{ValheimVehiclesPlugin.ModName}_{nameof(method)}";
+    if (method == null) throw new ArgumentNullException(nameof(method));
+    return $"{ValheimVehiclesPlugin.ModName}_{method.Method.Name}";
   }
 
   public static Coroutine WithSafeRPCRegister(this MonoBehaviour mb, Action action)
@@ -90,11 +91,14 @@ public static class RPCUtils
   /// </summary>
   public static bool HasNearbyPlayersOrPeers(ZDO node, float maxDistance = 50f)
   {
+    if (node == null) return false;
     var pos = node.GetPosition();
 
     if (Player.m_localPlayer != null &&
         DistanceXZ(pos, Player.m_localPlayer.transform.position) < maxDistance)
       return true;
+
+    if (!ZNet.instance) return false;
 
     var peers = ZNet.instance.GetPeers();
     foreach (var peer in peers)
@@ -109,20 +113,26 @@ public static class RPCUtils
   public static bool TryGetNearbyPeers(ZDO zdo, float maxDistance, out List<ZNetPeer> matchingPeers)
   {
     matchingPeers = new List<ZNetPeer>();
+    if (zdo == null) return false;
 
     var zdoPosition = zdo.GetPosition();
 
-    if (Player.m_localPlayer && DistanceXZ(zdoPosition, Player.m_localPlayer.transform.position) < maxDistance)
+    if (Player.m_localPlayer &&
+        ZRoutedRpc.instance != null &&
+        DistanceXZ(zdoPosition, Player.m_localPlayer.transform.position) < maxDistance)
     {
       var playerPeer = ZRoutedRpc.instance.GetPeer(Player.m_localPlayer.GetOwner());
       matchingPeers.Add(playerPeer);
     }
 
-    var peers = ZNet.instance.GetPeers();
-    foreach (var instanceMPeer in peers)
+    if (ZNet.instance != null)
     {
-      if (DistanceXZ(zdoPosition, instanceMPeer.m_refPos) < maxDistance)
-        matchingPeers.Add(instanceMPeer);
+      var peers = ZNet.instance.GetPeers();
+      foreach (var instanceMPeer in peers)
+      {
+        if (DistanceXZ(zdoPosition, instanceMPeer.m_refPos) < maxDistance)
+          matchingPeers.Add(instanceMPeer);
+      }
     }
 
     return matchingPeers.Count > 0;
@@ -136,7 +146,7 @@ public static class RPCUtils
   /// </summary>
   public static void RunIfNearby(ZDO zdo, float threshold, Action<long> action)
   {
-    if (!ZNet.instance.IsServer())
+    if (ZNet.instance == null || !ZNet.instance.IsServer())
     {
       LoggerProvider.LogError("This call is not supported on non server clients due to it not being able to decide which peers to run the request on.");
       return;

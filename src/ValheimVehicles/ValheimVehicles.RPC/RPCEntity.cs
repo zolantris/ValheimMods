@@ -39,30 +39,12 @@ public class RPCEntity(
   //   RPCManager.RegisterRPC(nameof(RPC_SendNearby), RPC_SendNearby);
   // }
 
-  private static void Request_SendNearby(ZDO zdo, ZPackage pkg)
-  {
-    var sendPackage = new ZPackage();
-    sendPackage.Write(zdo.m_uid);
-    sendPackage.Write(pkg);
-
-    ZRoutedRpc.instance.InvokeRoutedRPC(RPC_Nearby, sendPackage);
-  }
-
-  // private IEnumerator RPC_SendNearby(long peer, ZPackage passthroughPkg)
-  // {
-  //   var zdoId = passthroughPkg.ReadZDOID();
-  //   var zdo = ZDOMan.instance.GetZDO(zdoId);
-  //   var pkg = passthroughPkg.ReadPackage();
-  //
-  //   SendNearby(pkg, zdo, 150f);
-  // }
-
   /// <summary>
   /// Send to nearby peer only.
   /// </summary>
   public void SendNearby(ZPackage pkg, ZDO zdo, float distance, bool canRunOnClient = true)
   {
-    if (!ZNet.instance.IsServer())
+    if (ZNet.instance == null || !ZNet.instance.IsServer())
     {
       // todo this need a dedicated global coroutine that does a position diff then fires the coroutine from the string name DB we have locally.
       LoggerProvider.LogWarning("This call is not supported on non server clients due to it not being able to decide which peers to run the request on.");

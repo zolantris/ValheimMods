@@ -151,9 +151,14 @@ public class RailNetworkSimulationCoreTests
     Assert.That(_sim.StopCar("car_local", t4), Is.False); // already stopped
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Stopped));
 
-    // Continue resumes from stopped
+    // Continue resumes from stopped (smoothly transitions onto spline if stopped mid-exit)
     var t6 = t0 + TimeSpan.FromSeconds(6).Ticks;
     Assert.That(_sim.ContinueToNextStation("car_local", t6, 10f, 5f, in fuelCfg, out _), Is.True);
+    if (car.Status == RailCarStatus.Transitioning)
+    {
+      t6 += TimeSpan.FromSeconds(car.TransitionDurationSeconds + 0.05f).Ticks;
+      _sim.ServerStep(t6, 0.1f, 10f, 5f, in fuelCfg);
+    }
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
 
     // Simulate fuel exhaustion mid-trip

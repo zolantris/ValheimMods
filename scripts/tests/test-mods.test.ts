@@ -15,6 +15,7 @@ vi.mock("node:child_process", () => ({
 }));
 
 import {
+  cleanupOrphanedRunDirs,
   convertGlobToRegex,
   convertToRepoRelativePath,
   evaluateChangedFileCoverageGate,
@@ -25,12 +26,15 @@ import {
   getModuleGroupName,
   getRepoRoot,
   main,
+  normalizeDefineConstants,
   parseArgs,
   parseCoberturaCoverage,
+  resolveConfigurations,
   resolveDotnetExe,
   resolvePathTestFilter,
   testGlobMatch,
   testPathMatchesCoveragePolicy,
+  withBuildLock,
 } from "../test-mods.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1058,6 +1062,184 @@ describe("main() end-to-end execution with mocked dotnet & git", () => {
           .includes("No changed .cs files matched coverage patterns"),
       );
     } finally {
+      fs.rmSync(root, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("Concurrent build lock & orphaned run GC", () => {
+  it("withBuildLock acquires, releases, and breaks stale dead-PID locks", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "valheim-lock-test-"));
+    const lockPath = path.join(tmp, ".build.lock");
+    try {
+      // Seed a stale lock owned by a non-existent PID
+      fs.writeFileSync(
+        lockPath,
+        JSON.stringify({ pid: 99999999, createdAt: Date.now() }),
+        "utf8",
+      );
+
+      let ran = false;
+      withBuildLock(lockPath, () => {
+        ran = true;
+        assert.ok(fs.existsSync(lockPath));
+      });
+      assert.equal(ran, true);
+      assert.equal(fs.existsSync(lockPath), false);
+    } finally {
+      fs.rmSync(tmp, { force: true, recursive: true });
+    }
+  });
+
+  it("cleanupOrphanedRunDirs removes dead-PID run dirs and preserves live/custom dirs", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "valheim-gc-test-"));
+    try {
+      const deadDir = path.join(tmp, "run-99999999-1700000000000");
+      const liveDir = path.join(tmp, `run-${process.pid}-1700000000001`);
+      const customDir = path.join(tmp, "custom-results");
+      fs.mkdirSync(deadDir, { recursive: true });
+      fs.mkdirSync(liveDir, { recursive: true });
+      fs.mkdirSync(customDir, { recursive: true });
+
+      const removed = cleanupOrphanedRunDirs(tmp, process.pid);
+      assert.equal(removed, 1);
+      assert.equal(fs.existsSync(deadDir), false);
+      assert.equal(fs.existsSync(liveDir), true);
+      assert.equal(fs.existsSync(customDir), true);
+    } finally {
+      fs.rmSync(tmp, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("Multi-configuration & build-flag variants", () => {
+  it("resolveConfigurations handles Debug, Release, All, Both, comma-separated, and rejects invalid values", () => {
+    assert.deepEqual(resolveConfigurations("Debug"), ["Debug"]);
+    assert.deepEqual(resolveConfigurations("release"), ["Release"]);
+    assert.deepEqual(resolveConfigurations("All"), ["Debug", "Release"]);
+    assert.deepEqual(resolveConfigurations("both"), ["Debug", "Release"]);
+    assert.deepEqual(resolveConfigurations("Release,Debug,Release"), [
+      "Release",
+      "Debug",
+    ]);
+    assert.throws(
+      () => resolveConfigurations("Staging"),
+      /Invalid configuration 'Staging'/,
+    );
+  });
+
+  it("normalizeDefineConstants splits, deduplicates, and validates preprocessor symbols", () => {
+    assert.deepEqual(normalizeDefineConstants("BETA,CUSTOM_FLAG;BETA"), [
+      "BETA",
+      "CUSTOM_FLAG",
+    ]);
+    assert.deepEqual(normalizeDefineConstants(["BETA", "FOO BAR"]), [
+      "BETA",
+      "FOO",
+      "BAR",
+    ]);
+    assert.throws(
+      () => normalizeDefineConstants("123INVALID"),
+      /Invalid preprocessor symbol '123INVALID'/,
+    );
+  });
+
+  it("parseArgs supports --release, --all-configurations, -Configuration All, and --define-constants", () => {
+    const rel = parseArgs(["--release"]);
+    assert.equal(rel.configuration, "Release");
+    assert.deepEqual(rel.configurations, ["Release"]);
+
+    const all = parseArgs(["--all-configurations"]);
+    assert.equal(all.configuration, "Debug,Release");
+    assert.deepEqual(all.configurations, ["Debug", "Release"]);
+
+    const cfgAll = parseArgs([
+      "-Configuration",
+      "All",
+      "--define-constants",
+      "BETA,EXTRA_FLAG",
+    ]);
+    assert.deepEqual(cfgAll.configurations, ["Debug", "Release"]);
+    assert.deepEqual(cfgAll.defineConstants, ["BETA", "EXTRA_FLAG"]);
+  });
+
+  it("main() runs both Debug and Release with ExtraDefineConstants and merges coverage", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "valheim-multi-cfg-"));
+    const projDir = path.join(root, "tests", "Sample.Tests");
+    const srcFile = path.join(root, "src", "Shared", "Flagged.cs");
+    fs.mkdirSync(projDir, { recursive: true });
+    fs.mkdirSync(path.dirname(srcFile), { recursive: true });
+    fs.writeFileSync(
+      path.join(projDir, "Sample.Tests.csproj"),
+      "<Project />",
+      "utf8",
+    );
+    fs.writeFileSync(srcFile, "class Flagged {}", "utf8");
+    fs.writeFileSync(
+      path.join(root, "tests", "test-coverage.json"),
+      JSON.stringify({
+        enforceChangedFilesMin: false,
+        enforceGlobalMin: false,
+        excludePatterns: [],
+        includePatterns: ["src/Shared/**/*.cs"],
+        minLineCoverage: 90,
+        targetLineCoverage: 95,
+      }),
+      "utf8",
+    );
+
+    const buildCalls: string[][] = [];
+    const testCalls: string[][] = [];
+    const output: string[] = [];
+    const stdoutSpy = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation((chunk) => {
+        output.push(String(chunk));
+        return true;
+      });
+
+    try {
+      spawnSyncMock.mockImplementation((cmd, args) => {
+        if (cmd === "dotnet" && args[0] === "--version") return { status: 0 };
+        if (cmd === "dotnet" && args[0] === "build") {
+          buildCalls.push([...args]);
+          return { status: 0 };
+        }
+        if (cmd === "dotnet" && args[0] === "test") {
+          testCalls.push([...args]);
+          const cfgIdx = args.indexOf("-c");
+          const cfg = args[cfgIdx + 1];
+          const resIdx = args.indexOf("--results-directory");
+          const resDir = args[resIdx + 1];
+          // Debug hits line 10, Release hits line 20 -> merged coverage should be 2/2 (100%)
+          const xml = `<coverage><sources><source>${root}</source></sources><packages><package><classes><class filename="src/Shared/Flagged.cs"><lines><line number="10" hits="${cfg === "Debug" ? 1 : 0}"/><line number="20" hits="${cfg === "Release" ? 1 : 0}"/></lines></class></classes></package></packages></coverage>`;
+          fs.writeFileSync(
+            path.join(resDir, "coverage.cobertura.xml"),
+            xml,
+            "utf8",
+          );
+          return { status: 0 };
+        }
+        return { status: 0, stdout: "" };
+      });
+
+      main(
+        ["--configuration", "All", "--define-constants", "BETA"],
+        root,
+      );
+
+      assert.equal(buildCalls.length, 2);
+      assert.equal(testCalls.length, 2);
+      assert.ok(buildCalls[0].includes("Debug"));
+      assert.ok(buildCalls[1].includes("Release"));
+      assert.ok(buildCalls[0].includes("-p:ExtraDefineConstants=BETA"));
+      assert.ok(buildCalls[0].includes("--no-incremental"));
+      assert.ok(buildCalls[1].includes("-p:ExtraDefineConstants=BETA"));
+      const joined = output.join("");
+      assert.ok(joined.includes("100.00%"));
+      assert.ok(joined.includes("[defines: BETA]"));
+    } finally {
+      stdoutSpy.mockRestore();
       fs.rmSync(root, { force: true, recursive: true });
     }
   });

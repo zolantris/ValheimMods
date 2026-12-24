@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using UnityEngine;
 
@@ -62,6 +63,98 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public const int ButtonFontSize = 14;
     public const float LiveEitrRefreshIntervalSeconds = 0.25f;
     public const float LivePositionRefreshIntervalSeconds = 2.0f;
+    public const float DefaultDockOffsetStep = 0.5f;
+    public const float MaxAbsDockOffsetComponent = 1000f;
+
+    public static string FormatDockOffsetComponent(float value)
+    {
+      if (float.IsNaN(value) || float.IsInfinity(value) || Mathf.Abs(value) < 0.005f)
+      {
+        return "0";
+      }
+
+      return value.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    public static string FormatDockOffsetLabel(string? prefix, Vector3 offset)
+    {
+      var labelPrefix = string.IsNullOrWhiteSpace(prefix) ? "Dock Offset" : prefix!.Trim();
+      return $"{labelPrefix} (Local X:{FormatDockOffsetComponent(offset.x)}m, Y:{FormatDockOffsetComponent(offset.y)}m, Z:{FormatDockOffsetComponent(offset.z)}m):";
+    }
+
+    public static Vector3 StepDockOffset(Vector3 current, Vector3 axisDirection, float step = DefaultDockOffsetStep)
+    {
+      var safeStep = float.IsNaN(step) || float.IsInfinity(step) || step <= 0f
+        ? DefaultDockOffsetStep
+        : step;
+      var next = current + axisDirection * safeStep;
+      return new Vector3(
+        ClampDockOffsetComponent(next.x),
+        ClampDockOffsetComponent(next.y),
+        ClampDockOffsetComponent(next.z));
+    }
+
+    public static bool TryParseDockOffset(
+      string? xText,
+      string? yText,
+      string? zText,
+      out Vector3 offset,
+      out string error)
+    {
+      offset = Vector3.zero;
+      error = string.Empty;
+
+      if (!TryParseDockOffsetComponent(xText, "X", out var x, out error) ||
+          !TryParseDockOffsetComponent(yText, "Y", out var y, out error) ||
+          !TryParseDockOffsetComponent(zText, "Z", out var z, out error))
+      {
+        return false;
+      }
+
+      offset = new Vector3(x, y, z);
+      return true;
+    }
+
+    private static bool TryParseDockOffsetComponent(
+      string? text,
+      string axisName,
+      out float value,
+      out string error)
+    {
+      value = 0f;
+      error = string.Empty;
+
+      if (string.IsNullOrWhiteSpace(text))
+      {
+        error = $"Enter a numeric {axisName} offset.";
+        return false;
+      }
+
+      if (!float.TryParse(text!.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ||
+          float.IsNaN(parsed) ||
+          float.IsInfinity(parsed))
+      {
+        error = $"Invalid {axisName} offset '{text.Trim()}'.";
+        return false;
+      }
+
+      if (Mathf.Abs(parsed) > MaxAbsDockOffsetComponent)
+      {
+        error = $"{axisName} offset must be between -{MaxAbsDockOffsetComponent:F0} and {MaxAbsDockOffsetComponent:F0}.";
+        return false;
+      }
+
+      value = ClampDockOffsetComponent(parsed);
+      return true;
+    }
+
+    private static float ClampDockOffsetComponent(float value)
+    {
+      if (float.IsNaN(value) || float.IsInfinity(value)) return 0f;
+      var rounded = Mathf.Round(value * 100f) / 100f;
+      if (Mathf.Approximately(rounded, 0f)) return 0f;
+      return Mathf.Clamp(rounded, -MaxAbsDockOffsetComponent, MaxAbsDockOffsetComponent);
+    }
 
     public static float ComputeButtonWidth(string? label, float fixedWidth = 0f)
     {
@@ -554,7 +647,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
       if ((car.Status == RailCarStatus.Moving ||
            car.Status == RailCarStatus.EnteringDock ||
-           car.Status == RailCarStatus.ExitingDock) && graph != null)
+           car.Status == RailCarStatus.ExitingDock ||
+           car.Status == RailCarStatus.Transitioning) && graph != null)
       {
         var evaluator = poseEvaluator ?? new RailCarMovementDriverCore();
         if (evaluator.TryStep(car, graph, currentTicks, 0f, null, 0f, 0f, 0f, out var movingPose) &&
@@ -844,6 +938,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (car.Status == RailCarStatus.Moving) return "Moving";
       if (car.Status == RailCarStatus.EnteringDock) return "Entering Dock";
       if (car.Status == RailCarStatus.ExitingDock) return "Exiting Dock";
+      if (car.Status == RailCarStatus.Transitioning) return "Transitioning";
       if (car.Status == RailCarStatus.Stopped) return "Stopped";
       if (car.Status == RailCarStatus.OutOfFuel) return "Out of Fuel";
       if (car.Status == RailCarStatus.WaitingForPower) return "Waiting Power";
@@ -881,6 +976,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return destName != null ? $"Entering Dock ({destName})" : "Entering Dock";
       if (car.Status == RailCarStatus.ExitingDock)
         return destName != null ? $"Exiting Dock ({destName})" : "Exiting Dock";
+      if (car.Status == RailCarStatus.Transitioning)
+        return destName != null ? $"Transitioning ({destName})" : "Transitioning";
       if (car.Status == RailCarStatus.Stopped)
         return destName != null ? $"Stopped ({destName})" : "Stopped";
       if (car.Status == RailCarStatus.OutOfFuel)
@@ -959,6 +1056,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       if (car.Status == RailCarStatus.ExitingDock)
       {
         reason = "Vehicle is currently exiting dock.";
+        return false;
+      }
+
+      if (car.Status == RailCarStatus.Transitioning)
+      {
+        reason = "Vehicle is currently transitioning.";
         return false;
       }
 

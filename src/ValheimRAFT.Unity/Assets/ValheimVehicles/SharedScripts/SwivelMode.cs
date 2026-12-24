@@ -9,6 +9,7 @@ namespace ValheimVehicles.SharedScripts
     Rotate,
     Move,
     TargetWind,
+    RotateAndMove,
 #if DEBUG
     // not ready for prod.
     TargetEnemy,

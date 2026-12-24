@@ -14,7 +14,9 @@ public class SwivelStationTriggerCoreTests
 {
   [TestCase(RailCarStatus.Docked, "st_1", false, true)]
   [TestCase(RailCarStatus.Docked, "", false, false)]
-  [TestCase(RailCarStatus.EnteringDock, "st_1", true, false)]
+  [TestCase(RailCarStatus.EnteringDock, "st_1", true, true)]
+  [TestCase(RailCarStatus.EnteringDock, "st_1", false, true)]
+  [TestCase(RailCarStatus.EnteringDock, "", false, false)]
   [TestCase(RailCarStatus.ExitingDock, "st_1", true, false)]
   [TestCase(RailCarStatus.Moving, "st_1", true, false)]
   [TestCase(RailCarStatus.WaitingForPower, "st_1", true, true)]
@@ -221,7 +223,7 @@ public class SwivelStationTriggerCoreTests
 
     var stationA = new VehicleStationData("st_a", "Alpha", new Vector3(100f, 0f, 0f));
     var stationsById = new Dictionary<string, VehicleStationData> { ["st_a"] = stationA };
-    var car = new RailCarState { CarId = "car_1", CurrentStationId = "st_a", Status = RailCarStatus.EnteringDock };
+    var car = new RailCarState { CarId = "car_1", CurrentStationId = "st_a", Status = RailCarStatus.Moving };
 
     host.TryGetVehiclePersistentIdForCar("car_1", out Arg.Any<int>())
       .Returns(ci =>
@@ -244,13 +246,17 @@ public class SwivelStationTriggerCoreTests
     // No change -> 0 triggered.
     Assert.That(dispatcher.ProcessTransitions(new[] { car }, stationsById, host), Is.EqualTo(0));
 
-    // Car completes docking -> vehicle swivel AND near station swivel triggered (far ignored).
-    car.Status = RailCarStatus.Docked;
+    // Car begins entering dock -> vehicle swivel AND near station swivel triggered immediately (far ignored).
+    car.Status = RailCarStatus.EnteringDock;
     var arrivedTriggers = dispatcher.ProcessTransitions(new[] { car }, stationsById, host);
     Assert.That(arrivedTriggers, Is.EqualTo(2));
     host.Received(1).TriggerSwivelDockState(vehicleSwivelZdo, true);
     host.Received(1).TriggerSwivelDockState(nearStationSwivelZdo, true);
     host.DidNotReceive().TriggerSwivelDockState(farStationSwivelZdo, Arg.Any<bool>());
+
+    // Completing docking while already active -> no duplicate trigger.
+    car.Status = RailCarStatus.Docked;
+    Assert.That(dispatcher.ProcessTransitions(new[] { car }, stationsById, host), Is.EqualTo(0));
 
     // Car begins exiting dock -> both triggered with false!
     car.Status = RailCarStatus.ExitingDock;

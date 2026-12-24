@@ -629,7 +629,7 @@
       scrollViewLayoutElement.minHeight = 200f;
       scrollViewLayoutElement.minWidth = scrollWidth;
 
-      var scrollViewVerticalLayout = ConfigScrollView.GetComponentInChildren<VerticalLayoutGroup>();
+      var scrollViewVerticalLayout = ConfigScrollView.GetComponentInChildren<VerticalLayoutGroup>(true);
 
       if (!scrollViewVerticalLayout) return;
 

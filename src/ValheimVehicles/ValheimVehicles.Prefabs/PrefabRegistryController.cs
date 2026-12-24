@@ -45,7 +45,6 @@ namespace ValheimVehicles.Prefabs
   /// - Finalizes once to apply enables and emit a sorted, versioned JSON snapshot.
   /// - Preserves your original initialization flow and helpers.
   /// </summary>
-  [ExcludeFromCodeCoverage]
   public static class PrefabRegistryController
   {
 

@@ -56,6 +56,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     private float _monotonicStopProgress;
     private float _lastMonotonicProgress;
     private bool _hasMonotonicProgress;
+    private float _lastDockingMoveSmoothT = 1f;
 
     public float CurrentYawDegrees => _currentYawDegrees;
 
@@ -131,6 +132,100 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         return false;
       }
 
+      // Transitioning between any two poses/states (e.g. mid-line route change, resuming from
+      // a mid-exit stop, or aligning onto a new leg): smoothly turn and translate at gentle
+      // docking speeds so riders and items are never flung off the vehicle.
+      if (car.Status == RailCarStatus.Transitioning)
+      {
+        ResetMonotonicLegProgress();
+        var t = RailMotionTimeline.ComputeTransitionNormalizedProgress(car, currentTicks, out var isComplete);
+
+        var targetPos = RailSplineEvaluator.IsFinite(car.TransitionTargetPosition)
+          ? car.TransitionTargetPosition
+          : (RailSplineEvaluator.IsFinite(car.TransitionStartPosition) ? car.TransitionStartPosition : Vector3.zero);
+        var startPos = RailSplineEvaluator.IsFinite(car.TransitionStartPosition)
+          ? car.TransitionStartPosition
+          : targetPos;
+        var transitionTargetYaw = float.IsNaN(car.TransitionTargetYawDegrees) || float.IsInfinity(car.TransitionTargetYawDegrees)
+          ? 0f
+          : VehicleStationData.NormalizeYawDegrees(car.TransitionTargetYawDegrees);
+        var startYaw = float.IsNaN(car.TransitionStartYawDegrees) || float.IsInfinity(car.TransitionStartYawDegrees)
+          ? transitionTargetYaw
+          : VehicleStationData.NormalizeYawDegrees(car.TransitionStartYawDegrees);
+        var targetPitch = float.IsNaN(car.TransitionTargetPitchDegrees) || float.IsInfinity(car.TransitionTargetPitchDegrees)
+          ? 0f
+          : car.TransitionTargetPitchDegrees;
+        var startPitch = float.IsNaN(car.TransitionStartPitchDegrees) || float.IsInfinity(car.TransitionStartPitchDegrees)
+          ? targetPitch
+          : car.TransitionStartPitchDegrees;
+
+        RailMotionTimeline.ComputeDockingPhaseProgress(
+          startPos,
+          startYaw,
+          startPitch,
+          targetPos,
+          transitionTargetYaw,
+          t,
+          car.TransitionTurnFraction,
+          out var turnSmoothT,
+          out var moveSmoothT);
+
+        _currentYawDegrees = VehicleStationData.NormalizeYawDegrees(Mathf.LerpAngle(startYaw, transitionTargetYaw, turnSmoothT));
+        _currentPitchDegrees = Mathf.Lerp(startPitch, targetPitch, turnSmoothT);
+        _hasInitializedYaw = true;
+
+        var transitionRot = RailSplineEvaluator.CreateYawPitchQuaternion(_currentYawDegrees, _currentPitchDegrees);
+        var transitionPos = Vector3.Lerp(startPos, targetPos, moveSmoothT);
+        var transitionDelta = targetPos - startPos;
+        var transitionDir = !isComplete && transitionDelta.sqrMagnitude > 0.0001f
+          ? transitionDelta.normalized
+          : Vector3.zero;
+        output = new RailDriverStepOutput
+        {
+          HasValidPose = true,
+          Position = transitionPos,
+          Rotation = transitionRot,
+          YawDegrees = _currentYawDegrees,
+          ProgressDistance = Mathf.Max(0f, car.TransitionTargetProgressDistance),
+          VerticalOffset = 0f,
+          HasArrivedAtLegEnd = isComplete,
+          TravelDirection = transitionDir
+        };
+        return true;
+      }
+
+      // Stopped / OutOfFuel / WaitingForPower with a captured pose: hold exact stopped pose
+      // so stopping mid-exit, mid-dock, or mid-transition never jumps position or snaps yaw.
+      if ((car.Status == RailCarStatus.Stopped ||
+           car.Status == RailCarStatus.OutOfFuel ||
+           car.Status == RailCarStatus.WaitingForPower) &&
+          car.HasStoppedPose &&
+          RailSplineEvaluator.IsFinite(car.StoppedPosition))
+      {
+        ResetMonotonicLegProgress();
+        _currentYawDegrees = float.IsNaN(car.StoppedYawDegrees) || float.IsInfinity(car.StoppedYawDegrees)
+          ? 0f
+          : VehicleStationData.NormalizeYawDegrees(car.StoppedYawDegrees);
+        _currentPitchDegrees = float.IsNaN(car.StoppedPitchDegrees) || float.IsInfinity(car.StoppedPitchDegrees)
+          ? 0f
+          : car.StoppedPitchDegrees;
+        _hasInitializedYaw = true;
+
+        var stoppedRot = RailSplineEvaluator.CreateYawPitchQuaternion(_currentYawDegrees, _currentPitchDegrees);
+        output = new RailDriverStepOutput
+        {
+          HasValidPose = true,
+          Position = car.StoppedPosition,
+          Rotation = stoppedRot,
+          YawDegrees = _currentYawDegrees,
+          ProgressDistance = Mathf.Max(0f, car.StopProgressDistance),
+          VerticalOffset = 0f,
+          HasArrivedAtLegEnd = false,
+          TravelDirection = Vector3.zero
+        };
+        return true;
+      }
+
       // EnteringDock at a station: smoothly ease-in-out position, yaw, and pitch from the
       // arrival pose into the exact station dock pose so colliders never smash riders.
       if (car.Status == RailCarStatus.EnteringDock)
@@ -149,7 +244,6 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         targetDockPos = ApplyHullReferenceOffset(targetDockPos, targetDockRot, car);
 
         var t = RailMotionTimeline.ComputeDockingNormalizedProgress(car, currentTicks, out var isComplete);
-        var s = t * t * (3f - 2f * t);
 
         var startYaw = float.IsNaN(car.DockingStartYawDegrees) || float.IsInfinity(car.DockingStartYawDegrees)
           ? targetDockYaw
@@ -161,12 +255,24 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           ? car.DockingStartPosition
           : targetDockPos;
 
-        _currentYawDegrees = VehicleStationData.NormalizeYawDegrees(Mathf.LerpAngle(startYaw, targetDockYaw, s));
-        _currentPitchDegrees = Mathf.Lerp(startPitch, 0f, s);
+        RailMotionTimeline.ComputeDockingPhaseProgress(
+          startPos,
+          startYaw,
+          startPitch,
+          targetDockPos,
+          targetDockYaw,
+          t,
+          car.DockingTurnFraction,
+          out var turnSmoothT,
+          out var moveSmoothT);
+        _lastDockingMoveSmoothT = moveSmoothT;
+
+        _currentYawDegrees = VehicleStationData.NormalizeYawDegrees(Mathf.LerpAngle(startYaw, targetDockYaw, turnSmoothT));
+        _currentPitchDegrees = Mathf.Lerp(startPitch, 0f, turnSmoothT);
         _hasInitializedYaw = true;
 
         var dockingRot = RailSplineEvaluator.CreateYawPitchQuaternion(_currentYawDegrees, _currentPitchDegrees);
-        var dockingPos = Vector3.Lerp(startPos, targetDockPos, s);
+        var dockingPos = Vector3.Lerp(startPos, targetDockPos, moveSmoothT);
         output = new RailDriverStepOutput
         {
           HasValidPose = true,
@@ -446,8 +552,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
           var stackFactor = 1f;
           if (car.Status == RailCarStatus.EnteringDock)
           {
-            var t = RailMotionTimeline.ComputeDockingNormalizedProgress(car, currentTicks, out _);
-            stackFactor = t * t * (3f - 2f * t);
+            stackFactor = _lastDockingMoveSmoothT;
           }
 
           var appliedOffset = dockStackOffset * stackFactor;

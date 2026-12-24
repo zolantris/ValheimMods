@@ -57,7 +57,7 @@ public static class WaterZoneUtils
     {
       contactPoints.ForEach(x =>
       {
-        if (x.otherCollider == null || x.otherCollider == null) return;
+        if (x.thisCollider == null || x.otherCollider == null) return;
         Physics.IgnoreCollision(x.thisCollider, x.otherCollider, false);
       });
     }
@@ -84,6 +84,7 @@ public static class WaterZoneUtils
     if (allowList.Count == 0)
     {
       _underwaterAllowList = _waterZoneRegexDefault;
+      return;
     }
 
     var pattern =

@@ -620,6 +620,15 @@
           ? CalculateRotationTarget(1f)
           : CalculateRotationTarget(0f);
       }
+      else if (mode == SwivelMode.RotateAndMove)
+      {
+        _motionToLocalPos = Config.MotionState is MotionState.ToTarget or MotionState.AtTarget
+          ? SwivelPoseCore.GetTargetLocalPosition(startLocalPosition, movementOffset)
+          : startLocalPosition;
+        _motionToLocalRot = Config.MotionState is MotionState.ToTarget or MotionState.AtTarget
+          ? CalculateRotationTarget(1f)
+          : CalculateRotationTarget(0f);
+      }
 
       // Reset completion guard
       _hasArrivedAtDestination = false;

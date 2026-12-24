@@ -11,7 +11,7 @@
     <!-- NuGet Package Metadata -->
     <IsPackable>true</IsPackable>
     <PackageId>NUnity</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Authors>Zolantris</Authors>
     <Copyright>Copyright (c) Zolantris</Copyright>
     <Description>Headless, Harmony-backed UnityEngine test harness for NUnit, xUnit, and MSTest. Run unit tests against real GameObject, Transform, RectTransform, Component, and MonoBehaviour code (including lifecycles, fake-null lifetimes, Time, and coroutines) in standard `dotnet test` without the Unity Editor or Player runtime—works for any Unity game, shared library, or mod.</Description>

@@ -19,6 +19,21 @@ namespace ValheimVehicles.SharedScripts
     public const float RotateDurationMultiplier = 3f;
     public const int MaxSwivelNameLength = 48;
 
+    public static bool UsesMove(SwivelMode mode)
+    {
+      return mode is SwivelMode.Move or SwivelMode.RotateAndMove;
+    }
+
+    public static bool UsesRotate(SwivelMode mode)
+    {
+      return mode is SwivelMode.Rotate or SwivelMode.RotateAndMove;
+    }
+
+    public static bool SupportsMotion(SwivelMode mode)
+    {
+      return mode is SwivelMode.Rotate or SwivelMode.Move or SwivelMode.RotateAndMove;
+    }
+
     public static string NormalizeSwivelName(string? name)
     {
       if (string.IsNullOrWhiteSpace(name)) return string.Empty;
@@ -120,26 +135,32 @@ namespace ValheimVehicles.SharedScripts
     {
       if (config == null) return MinDurationSeconds;
 
-      var speed = Mathf.Max(
-        SwivelInterpolationCore.Normalize(config.InterpolationSpeed) *
-        (config.Mode == SwivelMode.Move ? MoveDurationMultiplier : RotateDurationMultiplier),
-        MinSpeedEpsilon);
+      var normalizedSpeed = SwivelInterpolationCore.Normalize(config.InterpolationSpeed);
+      var moveDuration = MinDurationSeconds;
+      var rotateDuration = MinDurationSeconds;
 
-      if (config.Mode == SwivelMode.Move)
+      if (UsesMove(config.Mode))
       {
+        var moveSpeed = Mathf.Max(normalizedSpeed * MoveDurationMultiplier, MinSpeedEpsilon);
         var startPos = GetStartLocalPosition(config.StartPosition);
         var targetPos = GetTargetLocalPosition(config.StartPosition, config.MovementOffset);
         var from = direction == MotionState.ToTarget ? startPos : targetPos;
         var to = direction == MotionState.ToTarget ? targetPos : startPos;
         var distance = Vector3.Distance(from, to);
-        return Mathf.Max(distance / speed, MinDurationSeconds);
+        moveDuration = Mathf.Max(distance / moveSpeed, MinDurationSeconds);
       }
 
-      if (config.Mode == SwivelMode.Rotate)
+      if (UsesRotate(config.Mode))
       {
+        var rotateSpeed = Mathf.Max(normalizedSpeed * RotateDurationMultiplier, MinSpeedEpsilon);
         var hingeDelta = ComputeHingeDeltaEuler(config.HingeAxes, config.MaxEuler);
         var angularTravelDegrees = hingeDelta.magnitude;
-        return Mathf.Max(angularTravelDegrees / speed, MinDurationSeconds);
+        rotateDuration = Mathf.Max(angularTravelDegrees / rotateSpeed, MinDurationSeconds);
+      }
+
+      if (UsesMove(config.Mode) || UsesRotate(config.Mode))
+      {
+        return Mathf.Max(moveDuration, rotateDuration);
       }
 
       return MinDurationSeconds;

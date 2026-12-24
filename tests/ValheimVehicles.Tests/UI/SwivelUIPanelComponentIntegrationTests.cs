@@ -284,12 +284,16 @@ public class SwivelUIPanelComponentIntegrationTests
     Assert.That(delaySlider, Is.Not.Null);
     delaySlider!.onValueChanged.Invoke(3.5f);
 
-    // 3. Position Settings: Start Position X/Y/Z sliders + Reset Start Pos button.
+    // 3. Position Settings: collapsed by default, expand to edit Start Position X/Y/Z sliders + Reset Start Pos button.
+    Assert.That(FindSliderByName(panelRoot, "Start X Position"), Is.Null);
+    panelRoot.GetComponentsInChildren<Button>(true).First(b => b.gameObject.name == "TogglePositionSettingsButton").onClick.Invoke();
     FindSliderByName(panelRoot, "Start X Position")!.onValueChanged.Invoke(2.5f);
     FindSliderByName(panelRoot, "Start Y Position")!.onValueChanged.Invoke(-1.5f);
     FindSliderByName(panelRoot, "Start Z Position")!.onValueChanged.Invoke(4f);
 
-    // 4. Rotation Settings: Start Rotation X/Y/Z sliders + Max Y Angle slider.
+    // 4. Rotation Settings: collapsed by default, expand to edit Start Rotation X/Y/Z sliders + Max Y Angle slider.
+    Assert.That(FindSliderByName(panelRoot, "Start X Rotation"), Is.Null);
+    panelRoot.GetComponentsInChildren<Button>(true).First(b => b.gameObject.name == "ToggleRotationSettingsButton").onClick.Invoke();
     FindSliderByName(panelRoot, "Start X Rotation")!.onValueChanged.Invoke(15f);
     FindSliderByName(panelRoot, "Start Y Rotation")!.onValueChanged.Invoke(90f);
     FindSliderByName(panelRoot, "Start Z Rotation")!.onValueChanged.Invoke(-30f);
@@ -427,14 +431,26 @@ public class SwivelUIPanelComponentIntegrationTests
     FindButtonByText(root, "Save Connection").onClick.Invoke();
     Assert.That(panel.State.StatusIsError, Is.True);
 
-    // Open directly to swivel via BindTo + HingeAxes toggle + TargetWind + None + slider +/- buttons.
+    // Open directly to swivel via BindTo + expand Rotation Settings + HingeAxes toggle + TargetWind + RotateAndMove + None + slider +/- buttons.
     panel.BindTo(swivel1);
+    // Verify Save Config is in the fixed StatusBar footer (not inside the scroll content).
+    var footerSaveBtn = root.GetComponentsInChildren<Button>(true).First(b => b.gameObject.name == "FooterSaveButton");
+    Assert.That(footerSaveBtn.transform.parent.name, Is.EqualTo("StatusBar"));
+    Assert.That(footerSaveBtn.gameObject.activeSelf, Is.True);
+
+    root.GetComponentsInChildren<Button>(true).First(b => b.gameObject.name == "ToggleRotationSettingsButton").onClick.Invoke();
     FindButtonByText(root, "X: OFF").onClick.Invoke();
     Assert.That(HasButtonByText(root, "X: ON"), Is.True);
 
     // Click + and - buttons on slider row.
     FindButtonByText(root, "+").onClick.Invoke();
     FindButtonByText(root, "-").onClick.Invoke();
+
+    // Switch to Rotate & Move mode and verify both Position and Rotation controls appear when expanded.
+    root.GetComponentsInChildren<Button>(true).First(b => b.gameObject.name == "TogglePositionSettingsButton").onClick.Invoke();
+    FindButtonByText(root, "Rotate & Move").onClick.Invoke();
+    Assert.That(FindSliderByName(root, "Target X Offset"), Is.Not.Null);
+    Assert.That(FindSliderByName(root, "Max X Angle"), Is.Not.Null);
 
     // Switch to TargetWind and None modes.
     FindButtonByText(root, "Target Wind").onClick.Invoke();
@@ -532,6 +548,10 @@ public class SwivelUIPanelComponentIntegrationTests
       panel.BindUnified(swivel);
       var root = panel.panelRoot!.transform;
 
+      // Expand Position and Rotation settings (collapsed by default).
+      root.GetComponentsInChildren<Button>(true).First(b => b.gameObject.name == "TogglePositionSettingsButton").onClick.Invoke();
+      root.GetComponentsInChildren<Button>(true).First(b => b.gameObject.name == "ToggleRotationSettingsButton").onClick.Invoke();
+
       // 1. Rotate mode: edit Start Rotation and Start Position and save.
       FindSliderByName(root, "Start X Rotation")!.onValueChanged.Invoke(25f);
       FindSliderByName(root, "Start Y Rotation")!.onValueChanged.Invoke(-45f);
@@ -574,6 +594,11 @@ public class SwivelUIPanelComponentIntegrationTests
 
       panel.HideUnified();
       panel.BindTo(swivel);
+      // Reopening resets Position and Rotation settings to collapsed; expand to inspect slider values.
+      Assert.That(FindSliderByName(root, "Start X Position"), Is.Null);
+      Assert.That(FindSliderByName(root, "Start X Rotation"), Is.Null);
+      root.GetComponentsInChildren<Button>(true).First(b => b.gameObject.name == "TogglePositionSettingsButton").onClick.Invoke();
+      root.GetComponentsInChildren<Button>(true).First(b => b.gameObject.name == "ToggleRotationSettingsButton").onClick.Invoke();
 
       var expectedPos2 = new Vector3(-4f, 2.5f, -1.5f);
       var expectedRot2 = new Vector3(10f, 90f, -30f);
@@ -620,6 +645,9 @@ public class SwivelUIPanelComponentIntegrationTests
 
       panel.HideUnified();
       panel.BindTo(bridge);
+      // Reopening resets Position and Rotation settings to collapsed; expand to inspect slider values.
+      root.GetComponentsInChildren<Button>(true).First(b => b.gameObject.name == "TogglePositionSettingsButton").onClick.Invoke();
+      root.GetComponentsInChildren<Button>(true).First(b => b.gameObject.name == "ToggleRotationSettingsButton").onClick.Invoke();
       Assert.Multiple(() =>
       {
         Assert.That(panel.CurrentSwivel, Is.SameAs(bridge));

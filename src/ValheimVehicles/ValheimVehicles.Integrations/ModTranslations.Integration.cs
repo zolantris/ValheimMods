@@ -428,6 +428,7 @@ public partial class ModTranslations
     SwivelMode_None = SafeLocalize("$valheim_vehicles_swivel_mode_none");
     SwivelMode_Rotate = SafeLocalize("$valheim_vehicles_swivel_mode_rotate");
     SwivelMode_Move = SafeLocalize("$valheim_vehicles_swivel_mode_move");
+    SwivelMode_RotateAndMove = SafeLocalize("$valheim_vehicles_swivel_mode_rotate_and_move");
     SwivelMode_TargetEnemy = SafeLocalize("$valheim_vehicles_swivel_mode_target_enemy");
     SwivelMode_TargetWind = SafeLocalize("$valheim_vehicles_swivel_mode_target_wind");
 
