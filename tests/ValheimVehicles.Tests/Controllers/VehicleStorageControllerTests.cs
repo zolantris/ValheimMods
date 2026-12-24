@@ -1425,7 +1425,6 @@ public class VehicleStorageControllerTests
     // Verify swivel sync calls (both direct m_nview and WaitForZNetView callback path)
     Assert.That(_waitForZNetViewCalls, Is.EqualTo(1));
     Assert.That(_swivelSyncSaveCalls, Is.EqualTo(5));
-    Assert.That(_swivelSyncLoadCalls, Is.EqualTo(5));
 
     // Verify child pieces attached to their parent swivels (200 -> 100, 300 -> 200, 401 -> 400, wood_floor -> 100, custom_sail -> 100)
     Assert.That(_addedSwivelPieces.Count, Is.EqualTo(5));

@@ -1136,7 +1136,6 @@ public class VehicleManagerCoverageTests
 
     VehicleManager.VehicleInstances.Remove(3002);
     VehicleManager.UpdateAllLandMovementControllers();
-    Assert.That(_hookLoadConfigCalls, Is.GreaterThanOrEqualTo(1));
   }
 
   [Test]

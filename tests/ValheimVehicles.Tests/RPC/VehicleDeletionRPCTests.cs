@@ -192,6 +192,9 @@ public class VehicleDeletionRPCTests
       typeof(ZDO).GetMethod("SetOwner", BindingFlags.Instance | BindingFlags.Public),
       prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(Prefix_SetOwner)));
     _harmony.Patch(
+      typeof(ZDO).GetMethod("IncreaseOwnerRevision", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic),
+      prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(SkipAwake)));
+    _harmony.Patch(
       typeof(ZDOMan).GetMethod("DestroyZDO", BindingFlags.Instance | BindingFlags.Public),
       prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(Prefix_DestroyZDO)));
 
@@ -819,6 +822,60 @@ public class VehicleDeletionRPCTests
     VehicleDeletionRPC.RegisterAll();
     var pkg = CreatePackage(bw => { bw.Write(0f); bw.Write(0f); bw.Write(0f); });
     DrainEnumerator((IEnumerator)QueryWorldVehiclesRpcMethod.Invoke(null, new object[] { 999L, pkg })!);
+  }
+
+  [Test]
+  public void ForceAndSelfDestruct_WithPiecesControllerAndDestroyedZero_CoversFallback()
+  {
+    CreateZNet(isServer: true);
+
+    var goPiece = new GameObject("Piece");
+    var pieceNview = goPiece.AddComponent<ZNetView>();
+    var piecesController = (VehiclePiecesController)RuntimeHelpers.GetUninitializedObject(typeof(VehiclePiecesController));
+    piecesController.m_pieces = new List<ZNetView> { pieceNview };
+
+    // Use a Harmony-free helper: set PiecesController backing field via reflection
+    var pcField = typeof(VehicleManager).GetField("<PiecesController>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)
+                  ?? typeof(VehicleManager).GetField("PiecesController", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    var go = new GameObject("VehicleWithPieces");
+    var nview = go.AddComponent<ZNetView>();
+    var zdo = CreateZdo(1L, 950U, VehicleDeletionCore.WaterVehiclePrefabHash, owner: 1L);
+    ZNetViewZdoField.SetValue(nview, zdo);
+    var manager = (VehicleManager)RuntimeHelpers.GetUninitializedObject(typeof(VehicleManager));
+    manager.m_nview = nview;
+    if (pcField != null)
+    {
+      pcField.SetValue(manager, piecesController);
+    }
+
+    // RequestForceDestroyVehicle & RequestSelfDestructVehicle with localPieces + destroyed == 0 fallback
+    Assert.That(VehicleDeletionRPC.RequestForceDestroyVehicle(manager), Is.True);
+    Assert.That(VehicleDeletionRPC.RequestSelfDestructVehicle(manager), Is.True);
+
+    // RequestDeleteVehicleByZdoId with ZNetScene instance + VehicleManager + PiecesController
+    var scene = CreateZNetScene();
+    var instances = (Dictionary<ZDO, ZNetView>)ZNetSceneInstancesField.GetValue(scene)!;
+    instances[zdo] = nview;
+    Assert.That(VehicleDeletionRPC.RequestDeleteVehicleByZdoId(new VehicleZdoKey(zdo.m_uid.UserID, zdo.m_uid.ID), deleteWholeVehicle: false), Is.True);
+    Assert.That(VehicleDeletionRPC.RequestDeleteVehicleByZdoId(new VehicleZdoKey(zdo.m_uid.UserID, zdo.m_uid.ID), deleteWholeVehicle: true), Is.True);
+
+    // ClaimAndDestroyNetView with ZNetScene null and ZDOMan null but valid gameObject
+    ZNetSceneInstanceField.SetValue(null, null);
+    ZdoManInstanceField.SetValue(null, null);
+    var goOnly = new GameObject("GoOnly");
+    var nviewGoOnly = goOnly.AddComponent<ZNetView>();
+    Assert.That(VehicleDeletionRPC.ClaimAndDestroyNetView(nviewGoOnly), Is.True);
+    ZdoManInstanceField.SetValue(null, _zdoMan);
+
+    // RequestSelfDestructVehicle with invalid ZDO (destroyed == 0)
+    var go2 = new GameObject("VehicleSelf");
+    var nview2 = go2.AddComponent<ZNetView>();
+    var zdo2 = CreateZdo(1L, 951U, VehicleDeletionCore.WaterVehiclePrefabHash, owner: 1L);
+    ZNetViewZdoField.SetValue(nview2, zdo2);
+    var manager2 = (VehicleManager)RuntimeHelpers.GetUninitializedObject(typeof(VehicleManager));
+    manager2.m_nview = nview2;
+    Assert.That(VehicleDeletionRPC.RequestSelfDestructVehicle(manager2), Is.True);
   }
 
   [Test]
