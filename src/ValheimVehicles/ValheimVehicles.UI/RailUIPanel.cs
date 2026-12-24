@@ -1438,9 +1438,6 @@ public class RailUIPanel : MonoBehaviour
   {
     var overlay = GetComponent<RailInteractiveMapOverlay>();
     if (overlay == null) overlay = gameObject.AddComponent<RailInteractiveMapOverlay>();
-    overlay.SetHostPanel(
-      _canvasRoot != null ? _canvasRoot.transform : null,
-      _panelRoot != null ? _panelRoot.GetComponent<RectTransform>() : null);
     return overlay;
   }
 
