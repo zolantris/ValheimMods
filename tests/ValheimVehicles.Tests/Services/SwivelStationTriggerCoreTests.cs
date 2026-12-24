@@ -223,7 +223,7 @@ public class SwivelStationTriggerCoreTests
 
     var stationA = new VehicleStationData("st_a", "Alpha", new Vector3(100f, 0f, 0f));
     var stationsById = new Dictionary<string, VehicleStationData> { ["st_a"] = stationA };
-    var car = new RailCarState { CarId = "car_1", CurrentStationId = "st_a", Status = RailCarStatus.EnteringDock };
+    var car = new RailCarState { CarId = "car_1", CurrentStationId = "st_a", Status = RailCarStatus.Moving };
 
     host.TryGetVehiclePersistentIdForCar("car_1", out Arg.Any<int>())
       .Returns(ci =>

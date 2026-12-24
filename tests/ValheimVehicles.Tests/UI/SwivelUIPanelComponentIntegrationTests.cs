@@ -645,6 +645,9 @@ public class SwivelUIPanelComponentIntegrationTests
 
       panel.HideUnified();
       panel.BindTo(bridge);
+      // Reopening resets Position and Rotation settings to collapsed; expand to inspect slider values.
+      root.GetComponentsInChildren<Button>(true).First(b => b.gameObject.name == "TogglePositionSettingsButton").onClick.Invoke();
+      root.GetComponentsInChildren<Button>(true).First(b => b.gameObject.name == "ToggleRotationSettingsButton").onClick.Invoke();
       Assert.Multiple(() =>
       {
         Assert.That(panel.CurrentSwivel, Is.SameAs(bridge));
