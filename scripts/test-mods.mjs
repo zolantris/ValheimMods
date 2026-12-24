@@ -333,7 +333,47 @@ function runGitLines(repoRoot, args) {
   };
 }
 
-export function getGitChangedCsFiles(repoRoot, baseRef = "") {
+export function resolveDefaultBaseRef(repoRoot) {
+  const branchRes = runGitLines(repoRoot, [
+    "rev-parse",
+    "--abbrev-ref",
+    "HEAD",
+  ]);
+  if (!branchRes.ok || branchRes.lines.length !== 1) return "";
+  const branch = branchRes.lines[0];
+  if (
+    !branch ||
+    branch === "HEAD" ||
+    branch === "main" ||
+    branch === "master"
+  ) {
+    return "";
+  }
+
+  for (const candidate of ["origin/main", "main", "origin/master", "master"]) {
+    const verifyRes = runGitLines(repoRoot, [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      candidate,
+    ]);
+    if (
+      verifyRes.ok &&
+      verifyRes.lines.length === 1 &&
+      /^[0-9a-f]{7,40}$/i.test(verifyRes.lines[0])
+    ) {
+      return candidate;
+    }
+  }
+  return "";
+}
+
+export function getGitChangedCsFiles(
+  repoRoot,
+  baseRef = "",
+  options = {},
+) {
+  const { includeLocalChanges = false } = options;
   const changed = new Map(); // lower -> rel
 
   const addLines = (lines) => {
@@ -345,23 +385,7 @@ export function getGitChangedCsFiles(repoRoot, baseRef = "") {
     }
   };
 
-  if (baseRef?.trim()) {
-    let res = runGitLines(repoRoot, [
-      "diff",
-      "--name-only",
-      "--diff-filter=ACMR",
-      `${baseRef}...HEAD`,
-    ]);
-    if (!res.ok) {
-      res = runGitLines(repoRoot, [
-        "diff",
-        "--name-only",
-        "--diff-filter=ACMR",
-        baseRef,
-      ]);
-    }
-    addLines(res.lines);
-  } else {
+  const addWorkingTreeChanges = () => {
     addLines(
       runGitLines(repoRoot, [
         "diff",
@@ -382,9 +406,82 @@ export function getGitChangedCsFiles(repoRoot, baseRef = "") {
       runGitLines(repoRoot, ["ls-files", "--others", "--exclude-standard"])
         .lines,
     );
+  };
+
+  if (baseRef?.trim()) {
+    let res = runGitLines(repoRoot, [
+      "diff",
+      "--name-only",
+      "--diff-filter=ACMR",
+      `${baseRef}...HEAD`,
+    ]);
+    if (!res.ok) {
+      res = runGitLines(repoRoot, [
+        "diff",
+        "--name-only",
+        "--diff-filter=ACMR",
+        baseRef,
+      ]);
+    }
+    addLines(res.lines);
+    if (includeLocalChanges) {
+      addWorkingTreeChanges();
+    }
+  } else {
+    addWorkingTreeChanges();
   }
 
   return [...changed.values()].sort((a, b) => a.localeCompare(b));
+}
+
+export function evaluateAbusiveCoverageExclusions(changedFiles = [], repoRoot = "") {
+  const violations = [];
+  if (!repoRoot) return { Passed: true, Violations: violations };
+
+  const uniqueFiles = [...new Set(changedFiles.filter((f) => f?.trim()))].sort(
+    (a, b) => a.localeCompare(b),
+  );
+
+  for (const file of uniqueFiles) {
+    const rel = file.replace(/\\/g, "/").replace(/^\/+/, "");
+    if (/^tests\//i.test(rel)) continue;
+    const fullPath = path.join(repoRoot, rel);
+    if (!fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) continue;
+
+    const lines = fs.readFileSync(fullPath, "utf8").split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const match = line.match(
+        /\[(?:System\.Diagnostics\.CodeAnalysis\.)?ExcludeFromCodeCoverage\b([^\]]*)\]/,
+      );
+      if (!match) continue;
+      const argsText = match[1] ?? "";
+
+      // Rule 1: Must include Justification = "..."
+      if (!/Justification\s*=\s*"[^"]+"/.test(argsText)) {
+        violations.push(
+          `${rel}:${i + 1} -> [ExcludeFromCodeCoverage] must specify Justification = "..."`,
+        );
+      }
+
+      // Rule 2: Must not be placed directly above a class, struct, or record declaration
+      for (let j = i + 1; j < Math.min(i + 5, lines.length); j++) {
+        const nextLine = lines[j].trim();
+        if (!nextLine || nextLine.startsWith("[")) continue;
+        if (/\b(class|struct|record)\b/.test(nextLine)) {
+          violations.push(
+            `${rel}:${i + 1} -> Do not apply [ExcludeFromCodeCoverage] to an entire type (${nextLine}). Apply only to isolated framework glue methods.`,
+          );
+        }
+        break;
+      }
+    }
+  }
+
+  return {
+    Passed: violations.length === 0,
+    Violations: violations,
+  };
 }
 
 // --- Changed-File Coverage Gate ---
@@ -788,6 +885,7 @@ export function parseArgs(argv) {
   const opts = {
     baseRef: "",
     changedOnly: false,
+    ci: false,
     configPath: "",
     configuration: "Debug",
     configurations: ["Debug"],
@@ -805,8 +903,10 @@ export function parseArgs(argv) {
     resultsDir: "",
     showBuildWarnings: false,
     targetCoverage: -1,
+    uncommittedOnly: false,
     verbose: false,
   };
+  let explicitConfig = false;
   const rawDefines = [];
 
   for (let i = 0; i < argv.length; i++) {
@@ -830,18 +930,31 @@ export function parseArgs(argv) {
       case "-Configuration":
       case "-c":
         opts.configuration = next();
+        explicitConfig = true;
         break;
       case "--release":
       case "-Release":
       case "--prod":
       case "-Prod":
         opts.configuration = "Release";
+        explicitConfig = true;
         break;
       case "--all-configurations":
       case "-AllConfigurations":
       case "--all-configs":
       case "-AllConfigs":
         opts.configuration = "All";
+        explicitConfig = true;
+        break;
+      case "--ci":
+      case "-CI":
+        opts.ci = true;
+        opts.coverageDetails = true;
+        opts.changedOnly = true;
+        break;
+      case "--uncommitted-only":
+      case "-UncommittedOnly":
+        opts.uncommittedOnly = true;
         break;
       case "--define-constants":
       case "-DefineConstants":
@@ -917,6 +1030,10 @@ export function parseArgs(argv) {
           throw new Error(`Unknown argument: '${arg}'`);
         }
     }
+  }
+
+  if (opts.ci && !explicitConfig) {
+    opts.configuration = "All";
   }
 
   opts.configurations = resolveConfigurations(opts.configuration);
@@ -1463,14 +1580,39 @@ const { spawn } = require("node:child_process");
 const payload = JSON.parse(process.env.VV_TEST_TASKS || "[]");
 const dotnetExe = process.env.VV_DOTNET_EXE;
 const maxConcurrency = Number(process.env.VV_TEST_CONCURRENCY || "2");
+const useColor = process.env.VV_USE_COLOR === "1";
 const env = { ...process.env };
 delete env.VV_TEST_TASKS;
 delete env.VV_DOTNET_EXE;
 delete env.VV_TEST_CONCURRENCY;
+delete env.VV_USE_COLOR;
+if (useColor) {
+  env.DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION = "1";
+  env.NO_COLOR = "";
+}
+
+const c = (code, s) => (useColor ? "\\x1b[" + code + "m" + s + "\\x1b[0m" : s);
+const green = (s) => c("32", s);
+const red = (s) => c("31", s);
+const yellow = (s) => c("33", s);
+const cyan = (s) => c("36", s);
+
+function colorizeOutput(text) {
+  if (!useColor || !text) return text;
+  return text
+    .replace(/(Passed!.*)/g, (m) => green(m))
+    .replace(/(Failed!.*|  Failed .*)/g, (m) => red(m))
+    .replace(/(No test matches .*)/g, (m) => yellow(m));
+}
 
 let nextIdx = 0;
 let active = 0;
 const failures = [];
+let totalPassed = 0;
+let totalFailed = 0;
+let totalSkipped = 0;
+let totalTests = 0;
+const summaryRe = /Failed:\\s*(\\d+),\\s*Passed:\\s*(\\d+),\\s*Skipped:\\s*(\\d+),\\s*Total:\\s*(\\d+)/;
 
 function runNext() {
   while (active < maxConcurrency && nextIdx < payload.length) {
@@ -1482,16 +1624,24 @@ function runNext() {
     child.stdout.on("data", (d) => { stdout += d.toString(); });
     child.stderr.on("data", (d) => { stderr += d.toString(); });
     child.on("error", (err) => {
-      process.stdout.write("\\n=== " + task.projBase + " (" + task.config + ") ===\\n");
-      process.stderr.write(String(err) + "\\n");
+      process.stdout.write("\\n" + cyan("=== " + task.projBase + " (" + task.config + ") ===") + "\\n");
+      process.stderr.write(red(String(err)) + "\\n");
       failures.push({ projBase: task.projBase, config: task.config, code: 1 });
       active--;
       runNext();
     });
     child.on("close", (code) => {
-      process.stdout.write("\\n=== " + task.projBase + " (" + task.config + ") ===\\n");
-      if (stdout) process.stdout.write(stdout);
-      if (stderr) process.stderr.write(stderr);
+      const m = summaryRe.exec(stdout);
+      if (m) {
+        totalFailed += Number(m[1]);
+        totalPassed += Number(m[2]);
+        totalSkipped += Number(m[3]);
+        totalTests += Number(m[4]);
+      }
+      const headerColor = code !== 0 ? red : cyan;
+      process.stdout.write("\\n" + headerColor("=== " + task.projBase + " (" + task.config + ") ===") + "\\n");
+      if (stdout) process.stdout.write(colorizeOutput(stdout));
+      if (stderr) process.stdout.write(colorizeOutput(stderr));
       if (code !== 0) {
         failures.push({ projBase: task.projBase, config: task.config, code: code ?? 1 });
       }
@@ -1500,6 +1650,10 @@ function runNext() {
     });
   }
   if (active === 0 && nextIdx >= payload.length) {
+    const summaryLine =
+      "\\n=== Total Test Summary (" + payload.length + " shard(s)/project(s)) ===\\n" +
+      "  Failed: " + totalFailed + ", Passed: " + totalPassed + ", Skipped: " + totalSkipped + ", Total: " + totalTests + "\\n";
+    process.stdout.write(failures.length > 0 ? red(summaryLine) : green(summaryLine));
     if (failures.length > 0) {
       const f = failures[0];
       process.stderr.write("VV_TEST_FAILURE:" + JSON.stringify(f) + "\\n");
@@ -1517,6 +1671,7 @@ runNext();
             VV_DOTNET_EXE: dotnetExe,
             VV_TEST_CONCURRENCY: String(concurrency),
             VV_TEST_TASKS: JSON.stringify(testTasks),
+            VV_USE_COLOR: process.stdout.isTTY ? "1" : "0",
           },
           stdio: "inherit",
         });
@@ -1769,7 +1924,19 @@ runNext();
 
     // Enforce changed-file coverage gate
     if (effEnforceChanged) {
-      const changedCs = getGitChangedCsFiles(repoRoot, opts.baseRef);
+      const explicitBaseRef = opts.baseRef?.trim() || "";
+      const isScopedRun = Boolean(opts.filter?.trim() || opts.project?.trim());
+      let effectiveBaseRef = explicitBaseRef;
+      let autoDetectedBaseRef = false;
+
+      if (!effectiveBaseRef && !opts.uncommittedOnly && !isScopedRun) {
+        effectiveBaseRef = resolveDefaultBaseRef(repoRoot);
+        autoDetectedBaseRef = Boolean(effectiveBaseRef);
+      }
+
+      const changedCs = getGitChangedCsFiles(repoRoot, effectiveBaseRef, {
+        includeLocalChanges: true,
+      });
       const gate = evaluateChangedFileCoverageGate({
         changedFiles: changedCs,
         coverageByFile: coverage.Files,
@@ -1781,10 +1948,19 @@ runNext();
       });
 
       writeLine("");
-      const scopeLabel = opts.baseRef?.trim()
-        ? `diff vs ${opts.baseRef}`
-        : "local git changes";
+      const scopeLabel = explicitBaseRef
+        ? `diff vs ${explicitBaseRef} + local changes`
+        : autoDetectedBaseRef
+          ? `auto diff vs ${effectiveBaseRef} + local changes`
+          : "local git changes";
       writeLine(`=== Changed-File Coverage Gate (${scopeLabel}) ===`, "cyan");
+
+      if (!explicitBaseRef && isScopedRun) {
+        writeLine(
+          "  [NOTE] Scoped/filtered run: branch diff vs origin/main was not evaluated. Run '.\\mod.ps1 test -CI' before committing/pushing.",
+          "yellow",
+        );
+      }
 
       if (gate.EvaluatedFiles.length === 0) {
         writeLine(
@@ -1832,9 +2008,29 @@ runNext();
         }
       }
 
+      const exclusionPolicy = evaluateAbusiveCoverageExclusions(
+        changedCs,
+        repoRoot,
+      );
+      if (!exclusionPolicy.Passed) {
+        writeLine("");
+        writeLine(
+          "[Coverage Policy Violation] Abusive [ExcludeFromCodeCoverage] usage detected:",
+          "red",
+        );
+        for (const v of exclusionPolicy.Violations) {
+          writeLine(`  - ${v}`, "red");
+        }
+      }
+
       if (!gate.Passed) {
         throw new Error(
           `Changed-file coverage gate failed (${gate.Failures} file(s) below ${effMin}% minimum).`,
+        );
+      }
+      if (!exclusionPolicy.Passed) {
+        throw new Error(
+          `Coverage exclusion policy failed (${exclusionPolicy.Violations.length} violation(s)).`,
         );
       }
       writeLine("Changed-file coverage gate passed.", "green");
