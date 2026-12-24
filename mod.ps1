@@ -372,10 +372,18 @@ switch ($cmd) {
 
     { $_ -in @("build", "b", "archive") } {
         $parsed = Parse-CliArgs -RawArgs $RemainingArgs -SwitchNames @(
-            "Prod", "Production", "SkipCompile", "NoArchive", "ShowBuildWarnings", "DryRun", "Verbose", "Debug"
+            "Prod", "Production", "SkipCompile", "SkipTests", "NoArchive", "NoRestore", "ShowBuildWarnings", "DryRun", "Verbose", "Debug"
         )
         $targets = Resolve-ModTargets -Named $parsed.Named -Positional $parsed.Positional -ExampleCommand "build ValheimRAFT"
         foreach ($modFolder in $targets) {
+            if ($modFolder -ieq "NUnity") {
+                $nunityParams = @{}
+                foreach ($k in @("Configuration", "ManagedDataPath", "OutputDir", "Version", "Bump", "SkipTests", "SkipCompile", "NoRestore", "DryRun")) {
+                    if ($parsed.Named.ContainsKey($k)) { $nunityParams[$k] = $parsed.Named[$k] }
+                }
+                & (Join-Path $scriptsDir "pack-nunity.ps1") @nunityParams
+                continue
+            }
             $params = @{}
             foreach ($k in $parsed.Named.Keys) { $params[$k] = $parsed.Named[$k] }
             $params["ModFolder"] = $modFolder
@@ -596,8 +604,8 @@ switch ($cmd) {
 
     { $_ -in @("release", "r", "publish") } {
         $parsed = Parse-CliArgs -RawArgs $RemainingArgs `
-            -SwitchNames @("ForceUpdate", "DryRun", "SkipBuild", "SkipCompile", "Verbose", "Debug") `
-            -PassThroughFlags @("--force-update", "-force-update", "--dry-run", "-dry-run", "--skip-build", "--skip-compile")
+            -SwitchNames @("ForceUpdate", "DryRun", "SkipBuild", "SkipCompile", "SkipTests", "Verbose", "Debug") `
+            -PassThroughFlags @("--force-update", "-force-update", "--dry-run", "-dry-run", "--skip-build", "--skip-compile", "--skip-tests")
         $params = $parsed.Named
         if (-not $params.ContainsKey("ModFolder")) {
             if ($parsed.Positional.Count -lt 1) {
@@ -606,6 +614,18 @@ switch ($cmd) {
             $params["ModFolder"] = [string]$parsed.Positional[0]
         }
         $extra = $parsed.PassThrough
+        if ([string]$params["ModFolder"] -ieq "NUnity") {
+            $nunityParams = @{}
+            foreach ($k in @("Version", "Bump", "OutputDir", "ForceUpdate", "DryRun", "SkipBuild", "SkipCompile", "SkipTests")) {
+                if ($params.ContainsKey($k)) { $nunityParams[$k] = $params[$k] }
+            }
+            if ($extra.Count -gt 0) {
+                & (Join-Path $scriptsDir "release-nunity.ps1") @nunityParams @extra
+            } else {
+                & (Join-Path $scriptsDir "release-nunity.ps1") @nunityParams
+            }
+            return
+        }
         if ($extra.Count -gt 0) {
             & (Join-Path $scriptsDir "publish-release.ps1") @params @extra
         } else {
