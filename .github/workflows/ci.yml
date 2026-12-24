@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   changes:
-    name: Detect Changes
+    name: PR Checks
     runs-on: ubuntu-latest
     outputs:
       dotnet: ${{ steps.detect.outputs.dotnet }}
@@ -75,8 +75,8 @@ jobs:
       contents: read
       pull-requests: write
 
-  pr-checks:
-    name: PR Checks
+  ci-gate:
+    name: CI Gate
     runs-on: ubuntu-latest
     needs: [changes, release-build, tests-and-coverage, check-translations]
     if: always()
