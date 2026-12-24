@@ -1438,6 +1438,10 @@ public class RailUIPanel : MonoBehaviour
   {
     var overlay = GetComponent<RailInteractiveMapOverlay>();
     if (overlay == null) overlay = gameObject.AddComponent<RailInteractiveMapOverlay>();
+    var stationPanelSize = _panelRoot != null
+      ? ((RectTransform)_panelRoot.transform).sizeDelta
+      : RailInteractiveMapOverlay.DefaultPanelSize;
+    overlay.SyncInitialPanelSize(stationPanelSize);
     return overlay;
   }
 

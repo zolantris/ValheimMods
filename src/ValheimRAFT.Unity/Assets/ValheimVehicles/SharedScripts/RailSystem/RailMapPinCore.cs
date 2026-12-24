@@ -59,7 +59,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public const string UnlinkedRouteColorHex = "#F39C12";
     public const string UnassignedPoleColorHex = "#95A5A6";
     public const float MinMapZoom = 0.0001f;
-    public const float MaxMapZoom = 1.0f;
+    public const float MapEdgePaddingUv = 0.08f;
+    public const float MaxMapZoom = 1.0f + MapEdgePaddingUv * 2f;
     private const float CoveredPoleMatchDistSq = 1.0f;
 
     public static List<RailMapPinDescriptor> BuildStationPins(
@@ -266,20 +267,32 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     }
 
     /// <summary>
-    /// Computes the clamped UV rect for a custom uGUI RawImage map viewport given center UV,
-    /// zoom factor (fraction of map height visible), and viewport aspect ratio.
+    /// Computes an aspect-preserving UV rect for a custom uGUI RawImage map viewport given center UV,
+    /// zoom factor (fraction of map along the viewport's minor axis), and viewport dimensions.
+    /// Never distorts the aspect ratio when zoomed out; instead pads beyond [0..1] (clamped by
+    /// Valheim's TextureWrapMode.Clamp map textures) and centers axes wider than the full map.
     /// </summary>
     public static Rect ComputeUvRect(Vector2 centerUv, float zoom, float viewportWidth, float viewportHeight)
     {
       var clampedZoom = ClampZoom(zoom);
       var aspect = (viewportHeight > 0f && viewportWidth > 0f) ? (viewportWidth / viewportHeight) : 1f;
-      var uvH = clampedZoom;
-      var uvW = Mathf.Min(1f, clampedZoom * aspect);
+      float uvW;
+      float uvH;
+      if (aspect >= 1f)
+      {
+        uvH = clampedZoom;
+        uvW = clampedZoom * aspect;
+      }
+      else
+      {
+        uvW = clampedZoom;
+        uvH = clampedZoom / aspect;
+      }
 
       var halfW = uvW * 0.5f;
       var halfH = uvH * 0.5f;
-      var cx = Mathf.Clamp(centerUv.x, halfW, 1f - halfW);
-      var cy = Mathf.Clamp(centerUv.y, halfH, 1f - halfH);
+      var cx = ClampCenterAxis(centerUv.x, halfW);
+      var cy = ClampCenterAxis(centerUv.y, halfH);
 
       return new Rect(cx - halfW, cy - halfH, uvW, uvH);
     }
@@ -314,8 +327,14 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       var halfW = uvRect.width * 0.5f;
       var halfH = uvRect.height * 0.5f;
       return new Vector2(
-        Mathf.Clamp(centerUv.x + du, halfW, 1f - halfW),
-        Mathf.Clamp(centerUv.y + dv, halfH, 1f - halfH));
+        ClampCenterAxis(centerUv.x + du, halfW),
+        ClampCenterAxis(centerUv.y + dv, halfH));
+    }
+
+    private static float ClampCenterAxis(float value, float halfSpan)
+    {
+      if (halfSpan >= 0.5f) return 0.5f;
+      return Mathf.Clamp(value, halfSpan, 1f - halfSpan);
     }
 
     public static float ClampZoom(float zoom)
