@@ -45,6 +45,7 @@ vi.mock("../ai-ollama-tier.ts", () => ({
 }));
 
 import {
+  buildCherryPickBranchName,
   buildSquashBackupBranchName,
   formatBulletLines,
   formatPrDescriptionMarkdown,
@@ -55,6 +56,8 @@ import {
   main,
   parsePrCliArgs,
   replaceMarkerOrHeadingSection,
+  resolveCommitSpecs,
+  resolvePrTitle,
   showUsage,
   updatePrBodySections,
 } from "../create-pr.ts";
@@ -738,7 +741,10 @@ describe("create-pr.ts main() workflow", () => {
         c[1][1] === "-D" &&
         c[1][2] === createBackupCall[1][1],
     );
-    assert.ok(deleteBackupCall, "expected backup branch cleanup after PR update");
+    assert.ok(
+      deleteBackupCall,
+      "expected backup branch cleanup after PR update",
+    );
   });
 
   it("formats sanitized backup branch names and preserves backup on failure", async () => {
@@ -880,7 +886,10 @@ describe("create-pr.ts main() workflow", () => {
     });
 
     await main();
-    assert.match(stdoutChunks.join(""), /Created PR: https:\/\/github\.com\/org\/repo\/pull\/100/);
+    assert.match(
+      stdoutChunks.join(""),
+      /Created PR: https:\/\/github\.com\/org\/repo\/pull\/100/,
+    );
   });
 
   it("supports --connections-only and passes cross-file connections into PR and squash prompts", async () => {
@@ -904,7 +913,8 @@ describe("create-pr.ts main() workflow", () => {
         },
       ],
       Error: "",
-      FormattedContext: "Cross-file connections & implications:\n- [api_contract | Medium] `src/A.cs` <-> `src/B.cs`: A calls B",
+      FormattedContext:
+        "Cross-file connections & implications:\n- [api_contract | Medium] `src/A.cs` <-> `src/B.cs`: A calls B",
       Model: "qwen2.5-coder:14b",
       Success: true,
       SystemImplications: [],
@@ -931,7 +941,8 @@ describe("create-pr.ts main() workflow", () => {
     analyzeCrossFileConnectionsMock.mockResolvedValueOnce({
       Connections: [],
       Error: "",
-      FormattedContext: "Cross-file connections & implications:\n- [data_zdo | High] `src/A.cs` <-> `src/B.cs`",
+      FormattedContext:
+        "Cross-file connections & implications:\n- [data_zdo | High] `src/A.cs` <-> `src/B.cs`",
       Model: "qwen2.5-coder:14b",
       Success: true,
       SystemImplications: [],
@@ -970,7 +981,371 @@ describe("create-pr.ts main() workflow", () => {
     const prCall = invokeTieredChatMock.mock.calls[1]?.[0] as {
       userPrompt: string;
     };
-    assert.match(squashCall.userPrompt, /Cross-file connections & implications:/);
+    assert.match(
+      squashCall.userPrompt,
+      /Cross-file connections & implications:/,
+    );
     assert.match(prCall.userPrompt, /Cross-file connections & implications:/);
+  });
+
+  it("parses --commits / --commit / --branch flags and rejects missing commit values", () => {
+    const opts = parsePrCliArgs([
+      "--base",
+      "main",
+      "--branch",
+      "feat/cherry-picked",
+      "--commits",
+      "abc1234",
+      "def5678,ghi9012",
+      "--commit",
+      "jkl3456..mno7890",
+      "--squash",
+    ]);
+    assert.equal(opts.base, "main");
+    assert.equal(opts.target, "feat/cherry-picked");
+    assert.deepEqual(opts.commits, [
+      "abc1234",
+      "def5678",
+      "ghi9012",
+      "jkl3456..mno7890",
+    ]);
+    assert.equal(opts.squash, true);
+
+    assert.throws(() => parsePrCliArgs(["--commits"]), /Missing value for/);
+    assert.throws(
+      () => parsePrCliArgs(["--commits", "--squash"]),
+      /Missing value for/,
+    );
+    assert.throws(() => parsePrCliArgs(["--branch"]), /Missing value for/);
+  });
+
+  it("builds deterministic <feat|fix|chore|epic>/<slug> branch names for cherry-pick PRs", () => {
+    assert.equal(
+      buildCherryPickBranchName(null, [
+        "fix(storage): prevent duplicate item sync!",
+      ]),
+      "fix/prevent-duplicate-item-sync",
+    );
+    assert.equal(
+      buildCherryPickBranchName(null, [
+        "feat(nunity): add nunity release automation and enhancements",
+      ]),
+      "feat/add-nunity-release-automation-and-enhancements",
+    );
+    assert.equal(
+      buildCherryPickBranchName(null, [
+        "feat: add super long branch name that exceeds forty eight characters cleanly",
+      ]),
+      "feat/add-super-long-branch-name-that-exceeds-forty",
+    );
+    assert.equal(
+      buildCherryPickBranchName(null, ["ci: update workflow cache"]),
+      "chore/update-workflow-cache",
+    );
+    assert.equal(
+      buildCherryPickBranchName("My Custom PR Title", ["feat: something"]),
+      "feat/my-custom-pr-title",
+    );
+    assert.equal(
+      buildCherryPickBranchName("epic: massive v6 overhaul", ["feat: a"]),
+      "epic/massive-v6-overhaul",
+    );
+    const massiveCommits = [
+      ...Array.from({ length: 5 }, (_, i) => `feat: feature ${i + 1}`),
+      ...Array.from({ length: 15 }, (_, i) => `chore: task ${i + 1}`),
+    ];
+    assert.equal(
+      buildCherryPickBranchName(null, massiveCommits),
+      "epic/feature-1",
+    );
+    assert.equal(
+      buildCherryPickBranchName(null, ["WIP untyped commit"], {
+        featureGroupCount: 6,
+      }),
+      "epic/wip-untyped-commit",
+    );
+    assert.equal(
+      buildCherryPickBranchName("fix(storage): prevent duplicate sync", [
+        "WIP untyped commit",
+      ]),
+      "fix/prevent-duplicate-sync",
+    );
+    assert.equal(buildCherryPickBranchName(null, ["!!!"]), "chore/changes");
+  });
+
+  it("resolves PR title from explicit --title, squash commit header, AI title, then fallback", () => {
+    assert.equal(
+      resolvePrTitle({
+        aiTitle: "feat(ai): ai title",
+        commitLines: ["wip 1", "wip 2"],
+        explicitTitle: "Explicit Title",
+        squashCommitMessage: "feat(squash): squash header\n\nBody",
+        targetBranch: "feat/some-branch",
+      }),
+      "Explicit Title",
+    );
+    assert.equal(
+      resolvePrTitle({
+        aiTitle: "feat(ai): ai title",
+        commitLines: ["wip 1", "wip 2"],
+        squashCommitMessage: "feat(squash): squash header\n\nBody",
+        targetBranch: "feat/some-branch",
+      }),
+      "feat(squash): squash header",
+    );
+    assert.equal(
+      resolvePrTitle({
+        aiTitle: "fix(ui): align labels.",
+        commitLines: ["wip 1", "wip 2"],
+        targetBranch: "feat/some-branch",
+      }),
+      "fix(ui): align labels",
+    );
+    assert.equal(
+      resolvePrTitle({
+        commitLines: ["wip 1", "wip 2"],
+        targetBranch: "epic/v6-overhaul",
+      }),
+      "V6 Overhaul",
+    );
+  });
+
+  it("resolves individual commit SHAs and commit ranges with deduplication", () => {
+    execFileSyncMock
+      .mockReturnValueOnce("1111111111111111111111111111111111111111\n") // rev-parse abc
+      .mockReturnValueOnce(
+        "1111111111111111111111111111111111111111\n2222222222222222222222222222222222222222\n",
+      ); // rev-list a..b
+
+    const shas = resolveCommitSpecs(["abc", "a..b"]);
+    assert.deepEqual(shas, [
+      "1111111111111111111111111111111111111111",
+      "2222222222222222222222222222222222222222",
+    ]);
+
+    execFileSyncMock.mockReturnValueOnce(""); // empty range
+    assert.throws(
+      () => resolveCommitSpecs(["main..main"]),
+      /matched no commits/,
+    );
+  });
+
+  it("rejects --commits when --target matches base or currently checked-out branch", async () => {
+    setArgs(["--commits", "abc123", "--base", "main", "--target", "main"]);
+    execFileSyncMock.mockReturnValueOnce("feat/wip\n");
+    await assert.rejects(() => main(), /equal to base branch/);
+
+    setArgs(["--commits", "abc123", "--target", "feat/wip"]);
+    execFileSyncMock.mockReturnValueOnce("feat/wip\n");
+    await assert.rejects(
+      () => main(),
+      /Cannot use currently checked-out branch/,
+    );
+  });
+
+  it("creates a squashed PR from specific commits in an isolated worktree without touching main tree", async () => {
+    setArgs([
+      "--base",
+      "main",
+      "--target",
+      "feat/isolated-pr",
+      "--commits",
+      "aaa1111",
+      "bbb2222",
+      "--squash",
+    ]);
+    execFileSyncMock
+      .mockReturnValueOnce("feat/agent-mid-flight\n") // rev-parse HEAD
+      .mockReturnValueOnce("") // git fetch origin main
+      .mockReturnValueOnce("aaa1111111111111111111111111111111111111\n") // rev-parse aaa1111
+      .mockReturnValueOnce("bbb2222222222222222222222222222222222222\n") // rev-parse bbb2222
+      .mockReturnValueOnce("") // git worktree add --detach <dir> origin/main
+      .mockReturnValueOnce("") // git cherry-pick aaa1111...
+      .mockReturnValueOnce("") // git cherry-pick bbb2222...
+      .mockReturnValueOnce("feat: part 1\nfix: part 2\n") // git log subjects
+      .mockReturnValueOnce(" src/A.cs | 10 +\n") // git diff --stat
+      .mockReturnValueOnce("small diff\n") // git diff
+      .mockReturnValueOnce("0000000000000000000000000000000000000000\n") // rev-parse origin/main (in worktree)
+      .mockReturnValueOnce("") // git reset --soft <baseCommit>
+      .mockReturnValueOnce("") // git commit --no-verify -F
+      .mockImplementationOnce(() => {
+        // git fetch origin feat/isolated-pr (remote branch does not exist yet)
+        throw Object.assign(new Error("no remote ref"), {
+          status: 128,
+          stderr: "couldn't find remote ref",
+        });
+      })
+      .mockReturnValueOnce("") // git push origin HEAD:refs/heads/feat/isolated-pr
+      .mockImplementationOnce(() => {
+        // gh pr view (no existing PR)
+        throw Object.assign(new Error("no PR"), {
+          status: 1,
+          stderr: "no pull requests found",
+        });
+      })
+      .mockReturnValueOnce("https://github.com/org/repo/pull/201\n") // gh pr create
+      .mockReturnValueOnce("") // git worktree remove --force
+      .mockReturnValueOnce(""); // git worktree prune
+
+    invokeTieredChatMock
+      .mockResolvedValueOnce({
+        Content: JSON.stringify({
+          breaking: false,
+          breaking_changes: [],
+          feature_groups: [{ area: "Storage", changes: ["Sync chest slots"] }],
+          new_prefabs: [],
+          scope: "valheimvehicles",
+          subject: "sync chest slots",
+          technical_changes: [],
+          type: "feat",
+        }),
+        Success: true,
+      })
+      .mockResolvedValueOnce({
+        Content: JSON.stringify({
+          breaking_changes: [],
+          feature_groups: [{ area: "Storage", changes: ["Sync chest slots"] }],
+          new_prefabs: [],
+          risks: [],
+          technical_changes: [],
+        }),
+        Success: true,
+      });
+
+    await main();
+
+    // Must NOT check git status --porcelain on main working tree
+    const statusCall = execFileSyncMock.mock.calls.find(
+      (c) => c[0] === "git" && Array.isArray(c[1]) && c[1][0] === "status",
+    );
+    assert.equal(statusCall, undefined);
+
+    // Must create and clean up isolated worktree
+    const worktreeAdd = execFileSyncMock.mock.calls.find(
+      (c) =>
+        c[0] === "git" &&
+        Array.isArray(c[1]) &&
+        c[1][0] === "worktree" &&
+        c[1][1] === "add",
+    );
+    assert.ok(worktreeAdd, "expected git worktree add --detach");
+    const worktreeDir = String(worktreeAdd[1][3]);
+
+    const worktreeRemove = execFileSyncMock.mock.calls.find(
+      (c) =>
+        c[0] === "git" &&
+        Array.isArray(c[1]) &&
+        c[1][0] === "worktree" &&
+        c[1][1] === "remove" &&
+        c[1][3] === worktreeDir,
+    );
+    assert.ok(worktreeRemove, "expected git worktree remove --force cleanup");
+
+    // Reset and commit must run inside the isolated worktree cwd
+    const resetCall = execFileSyncMock.mock.calls.find(
+      (c) => c[0] === "git" && Array.isArray(c[1]) && c[1][0] === "reset",
+    );
+    assert.equal(resetCall?.[2]?.cwd, worktreeDir);
+
+    const pushCall = execFileSyncMock.mock.calls.find(
+      (c) => c[0] === "git" && Array.isArray(c[1]) && c[1][0] === "push",
+    );
+    assert.deepEqual(pushCall?.[1], [
+      "push",
+      "origin",
+      "HEAD:refs/heads/feat/isolated-pr",
+    ]);
+    assert.equal(pushCall?.[2]?.cwd, worktreeDir);
+
+    assert.match(
+      stdoutChunks.join(""),
+      /Created PR: https:\/\/github\.com\/org\/repo\/pull\/201/,
+    );
+    const createCall = execFileSyncMock.mock.calls.find(
+      (c) => c[0] === "gh" && Array.isArray(c[1]) && c[1][1] === "create",
+    );
+    assert.ok(createCall, "expected gh pr create");
+    assert.ok(
+      (createCall[1] as string[]).includes(
+        "feat(valheimvehicles): sync chest slots",
+      ),
+      "expected PR title to use squash commit header instead of branch name",
+    );
+  });
+
+  it("auto-generates branch name and cleans up worktree on --commits --dry-run", async () => {
+    setArgs(["--commits", "aaa1111", "--dry-run", "--commits-only"]);
+    execFileSyncMock
+      .mockReturnValueOnce("feat/agent-mid-flight\n") // rev-parse HEAD
+      .mockReturnValueOnce("") // git fetch origin main
+      .mockReturnValueOnce("aaa1111111111111111111111111111111111111\n") // rev-parse
+      .mockReturnValueOnce("") // worktree add
+      .mockReturnValueOnce("") // cherry-pick
+      .mockReturnValueOnce("fix(ui): align button label\n") // log subjects
+      .mockReturnValueOnce(" 1 file changed\n") // diff --stat
+      .mockReturnValueOnce("- fix(ui): align button label\n") // log full
+      .mockReturnValueOnce("") // worktree remove
+      .mockReturnValueOnce(""); // worktree prune
+
+    invokeTieredChatMock.mockResolvedValueOnce({
+      Content: JSON.stringify({
+        breaking_changes: [],
+        feature_groups: [{ area: "UI", changes: ["Align button label"] }],
+        new_prefabs: [],
+        risks: [],
+        technical_changes: [],
+      }),
+      Success: true,
+    });
+
+    await main();
+    const out = stdoutChunks.join("");
+    assert.match(out, /Branch: fix\/align-button-label/);
+    assert.match(out, /Commits: aaa111111111/);
+    const pushCall = execFileSyncMock.mock.calls.find(
+      (c) => c[0] === "git" && Array.isArray(c[1]) && c[1][0] === "push",
+    );
+    assert.equal(pushCall, undefined);
+  });
+
+  it("aborts cherry-pick and cleans up isolated worktree when a commit conflicts", async () => {
+    setArgs(["--commits", "bad1234", "--skip-summary"]);
+    execFileSyncMock
+      .mockReturnValueOnce("feat/agent-mid-flight\n") // rev-parse HEAD
+      .mockReturnValueOnce("") // fetch
+      .mockReturnValueOnce("bad1234567890abcdef1234567890abcdef12345\n") // rev-parse
+      .mockReturnValueOnce("") // worktree add
+      .mockImplementationOnce(() => {
+        throw Object.assign(new Error("conflict"), {
+          status: 1,
+          stderr: "CONFLICT (content): Merge conflict in src/Foo.cs",
+        });
+      }) // cherry-pick fails
+      .mockReturnValueOnce("") // cherry-pick --abort
+      .mockReturnValueOnce("") // worktree remove --force
+      .mockReturnValueOnce(""); // worktree prune
+
+    await assert.rejects(
+      () => main(),
+      /Failed to cherry-pick commit bad123456789 onto origin\/main.*main working tree was NOT modified/s,
+    );
+
+    const abortCall = execFileSyncMock.mock.calls.find(
+      (c) =>
+        c[0] === "git" &&
+        Array.isArray(c[1]) &&
+        c[1][0] === "cherry-pick" &&
+        c[1][1] === "--abort",
+    );
+    assert.ok(abortCall, "expected git cherry-pick --abort");
+
+    const removeCall = execFileSyncMock.mock.calls.find(
+      (c) =>
+        c[0] === "git" &&
+        Array.isArray(c[1]) &&
+        c[1][0] === "worktree" &&
+        c[1][1] === "remove",
+    );
+    assert.ok(removeCall, "expected worktree cleanup on cherry-pick conflict");
   });
 });

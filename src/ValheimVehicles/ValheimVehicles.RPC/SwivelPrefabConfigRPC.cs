@@ -204,7 +204,7 @@ public static class SwivelPrefabConfigRPC
       yield break;
     }
 
-    if (swivelConfig.Mode is SwivelMode.Rotate or SwivelMode.Move &&
+    if (SwivelPoseCore.SupportsMotion(swivelConfig.Mode) &&
         SwivelLoopCore.NormalizeLoopMode(swivelConfig.LoopMode) != SwivelLoopMode.None)
     {
       var session = SwivelLoopSession.TryCreate(
@@ -226,7 +226,7 @@ public static class SwivelPrefabConfigRPC
   public static void Server_OnSwivelConfigLoaded(ZDO zdo, SwivelCustomConfig config)
   {
     if (zdo == null || !zdo.IsValid()) return;
-    if (config.Mode is not (SwivelMode.Rotate or SwivelMode.Move) ||
+    if (!SwivelPoseCore.SupportsMotion(config.Mode) ||
         SwivelLoopCore.NormalizeLoopMode(config.LoopMode) == SwivelLoopMode.None)
     {
       CancelLoop(zdo.m_uid);
@@ -420,7 +420,7 @@ public static class SwivelPrefabConfigRPC
 
     var latestConfig = new SwivelCustomConfig();
     latestConfig = latestConfig.Load(zdo, latestConfig);
-    if (latestConfig.Mode is not (SwivelMode.Rotate or SwivelMode.Move) ||
+    if (!SwivelPoseCore.SupportsMotion(latestConfig.Mode) ||
         SwivelLoopCore.NormalizeLoopMode(latestConfig.LoopMode) == SwivelLoopMode.None)
     {
       _activeLoopSessions.Remove(zdoid);
@@ -482,7 +482,7 @@ public static class SwivelPrefabConfigRPC
       var swivelConfig = new SwivelCustomConfig();
       swivelConfig = swivelConfig.Load(zdo, swivelConfig);
 
-      if (swivelConfig.Mode is SwivelMode.Rotate or SwivelMode.Move &&
+      if (SwivelPoseCore.SupportsMotion(swivelConfig.Mode) &&
           SwivelLoopCore.NormalizeLoopMode(swivelConfig.LoopMode) != SwivelLoopMode.None &&
           loopSession.TryAdvanceAfterLegCompleted(completedMotionState, out var nextLeg))
       {

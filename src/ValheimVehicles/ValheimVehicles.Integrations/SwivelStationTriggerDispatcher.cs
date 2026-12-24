@@ -160,7 +160,7 @@ public sealed class SwivelStationTriggerDispatcher
         var isDocked = SwivelStationTriggerCore.EvaluateRailCarDockCondition(
           car.Status,
           car.CurrentStationId,
-          previousIsDocked: car.Status == RailCarStatus.Docked);
+          previousIsDocked: car.Status is RailCarStatus.Docked or RailCarStatus.EnteringDock);
         return host.TriggerSwivelDockState(target.Zdo, isDocked);
       }
 
@@ -247,6 +247,22 @@ internal sealed class ValheimSwivelStationTriggerHost : ISwivelStationTriggerHos
 
       var parentId = zdo.GetInt(VehicleZdoVars.MBParentId);
       results.Add(new SwivelStationTriggerTarget(zdo, parentId, bridge.transform.position));
+    }
+
+    // Dedicated servers and unloaded zones do not instantiate SwivelComponentBridge MonoBehaviours.
+    // Scan ZDOMan's authoritative live world ZDO table so server-side dock triggers always find every swivel.
+    if (ZDOMan.instance != null && ZDOMan.instance.m_objectsByID != null)
+    {
+      var swivelPrefabHash = PrefabNameHashes.Mechanism_Power_Consumer_Swivel;
+      foreach (var zdo in ZDOMan.instance.m_objectsByID.Values)
+      {
+        if (zdo == null || !zdo.IsValid()) continue;
+        if (zdo.GetPrefab() != swivelPrefabHash) continue;
+        if (!_seenZdos.Add(zdo.m_uid)) continue;
+
+        var parentId = zdo.GetInt(VehicleZdoVars.MBParentId);
+        results.Add(new SwivelStationTriggerTarget(zdo, parentId, zdo.GetPosition()));
+      }
     }
   }
 

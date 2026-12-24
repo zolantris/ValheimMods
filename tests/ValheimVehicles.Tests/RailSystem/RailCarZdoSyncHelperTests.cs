@@ -864,7 +864,7 @@ public class RailCarZdoSyncHelperTests
 
     // Continue simulation through ExitingDock -> Moving -> EnteringDock -> Docked at C
     var t = reloadTicks;
-    for (var i = 0; i < 160 && !(reloadedCar.Status == RailCarStatus.Docked && reloadedCar.CurrentStationId == stationC); i++)
+    for (var i = 0; i < 240 && !(reloadedCar.Status == RailCarStatus.Docked && reloadedCar.CurrentStationId == stationC); i++)
     {
       t += TimeSpan.FromSeconds(0.25f).Ticks;
       reloadedSim.ServerStep(t, 0.25f, 10f, 0.5f, in fuelConfig, scheduleConfig: schedConfig);
@@ -1131,7 +1131,7 @@ public class RailCarZdoSyncHelperTests
     // Resume manually -> arrives at B, stays paused because ManualOverridePaused was preserved
     Assert.That(reloadedSim.ResumeCar(reloadedCar.CarId, 500L, in fuelConfig, out _), Is.True);
     var rt = 500L;
-    for (var i = 0; i < 80 && reloadedCar.Status != RailCarStatus.Docked; i++)
+    for (var i = 0; i < 160 && reloadedCar.Status != RailCarStatus.Docked; i++)
     {
       rt += TimeSpan.FromSeconds(0.25f).Ticks;
       reloadedSim.ServerStep(rt, 0.25f, 10f, 1f, in fuelConfig, scheduleConfig: schedConfig);

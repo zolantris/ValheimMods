@@ -288,6 +288,11 @@ namespace ValheimVehicles.SharedScripts
           animatedTransform.localPosition = startLocalPosition;
           animatedTransform.localRotation = CalculateRotationTarget(1f);
         }
+        else if (mode == SwivelMode.RotateAndMove)
+        {
+          animatedTransform.localPosition = SwivelPoseCore.GetTargetLocalPosition(startLocalPosition, movementOffset);
+          animatedTransform.localRotation = CalculateRotationTarget(1f);
+        }
         else
         {
           GuardSwivelValues();
@@ -353,7 +358,7 @@ namespace ValheimVehicles.SharedScripts
 
     protected virtual Quaternion GetCurrentTargetRotation()
     {
-      return mode == SwivelMode.Rotate
+      return SwivelPoseCore.UsesRotate(mode)
         ? CalculateRotationTarget(currentMotionState is MotionState.ToTarget or MotionState.AtTarget ? 1f : 0f)
         : startRotation;
     }
@@ -511,6 +516,36 @@ namespace ValheimVehicles.SharedScripts
       GuardSwivelValues();
     }
 
+    public virtual void SwivelRotateAndMoveUpdate()
+    {
+      var t = GetDeltaTime();
+
+      if (_isAuthoritativeMotionActive)
+      {
+        var progress = SwivelPoseCore.EvaluateProgress(_motionFromProgress, _motionToProgress, t);
+        _motionLerp = progress;
+        var targetPos = Vector3.Lerp(_motionFromLocalPos, _motionToLocalPos, t);
+        var targetRot = CalculateRotationTarget(progress);
+        ApplyAnimatedLocalPose(targetPos, targetRot);
+        return;
+      }
+
+      if (currentMotionState == MotionState.AtTarget)
+      {
+        _motionLerp = 1f;
+        SetPositionIfNotNear(ref animatedTransform, SwivelPoseCore.GetTargetLocalPosition(startLocalPosition, movementOffset));
+        SetRotationIfNotNear(ref animatedTransform, CalculateRotationTarget(1f));
+      }
+      else if (currentMotionState == MotionState.AtStart)
+      {
+        _motionLerp = 0f;
+        SetPositionIfNotNear(ref animatedTransform, startLocalPosition);
+        SetRotationIfNotNear(ref animatedTransform, CalculateRotationTarget(0f));
+      }
+
+      GuardSwivelValues();
+    }
+
     public virtual void SwivelTargetWindUpdate()
     {
       targetRotation = CalculateTargetWindDirectionRotation();
@@ -538,6 +573,9 @@ namespace ValheimVehicles.SharedScripts
 
         case SwivelMode.Move:
           SwivelMoveUpdate();
+          break;
+        case SwivelMode.RotateAndMove:
+          SwivelRotateAndMoveUpdate();
           break;
         case SwivelMode.TargetWind:
           SwivelTargetWindUpdate();
@@ -677,7 +715,7 @@ namespace ValheimVehicles.SharedScripts
         return;
       }
 
-      if (mode == SwivelMode.Rotate || mode == SwivelMode.Move)
+      if (SwivelPoseCore.SupportsMotion(mode))
       {
         if (currentMotionState == MotionState.ToStart || currentMotionState == MotionState.ToTarget)
         {

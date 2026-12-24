@@ -100,37 +100,37 @@ namespace ValheimVehicles.SharedScripts.UI
         CreateUI();
       }
 
-      modeDropdown.value = (int)_currentPanelConfig.Mode;
-      motionStateDropdown.value = (int)_currentPanelConfig.MotionState;
-      if (triggerDropdown != null) triggerDropdown.value = (int)_currentPanelConfig.ActivationTrigger;
-      if (stationDockedStateDropdown != null) stationDockedStateDropdown.value = (int)_currentPanelConfig.StationDockedState;
-      if (loopModeDropdown != null) loopModeDropdown.value = (int)_currentPanelConfig.LoopMode;
-      if (loopDelayModeDropdown != null) loopDelayModeDropdown.value = (int)_currentPanelConfig.LoopDelayMode;
-      if (maxLoopsRow != null) maxLoopsRow.GetComponentInChildren<Slider>().value = _currentPanelConfig.MaxLoops;
-      if (loopDelaySecondsRow != null) loopDelaySecondsRow.GetComponentInChildren<Slider>().value = _currentPanelConfig.LoopDelaySeconds;
+      modeDropdown.SetValueWithoutNotify((int)_currentPanelConfig.Mode);
+      motionStateDropdown.SetValueWithoutNotify((int)_currentPanelConfig.MotionState);
+      if (triggerDropdown != null) triggerDropdown.SetValueWithoutNotify((int)_currentPanelConfig.ActivationTrigger);
+      if (stationDockedStateDropdown != null) stationDockedStateDropdown.SetValueWithoutNotify((int)_currentPanelConfig.StationDockedState);
+      if (loopModeDropdown != null) loopModeDropdown.SetValueWithoutNotify((int)_currentPanelConfig.LoopMode);
+      if (loopDelayModeDropdown != null) loopDelayModeDropdown.SetValueWithoutNotify((int)_currentPanelConfig.LoopDelayMode);
+      if (maxLoopsRow != null) maxLoopsRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(_currentPanelConfig.MaxLoops);
+      if (loopDelaySecondsRow != null) loopDelaySecondsRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(_currentPanelConfig.LoopDelaySeconds);
 
       var startRot = _currentPanelConfig.StartEuler;
-      if (startRotXRow != null) startRotXRow.GetComponentInChildren<Slider>().value = startRot.x;
-      if (startRotYRow != null) startRotYRow.GetComponentInChildren<Slider>().value = startRot.y;
-      if (startRotZRow != null) startRotZRow.GetComponentInChildren<Slider>().value = startRot.z;
+      if (startRotXRow != null) startRotXRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(startRot.x);
+      if (startRotYRow != null) startRotYRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(startRot.y);
+      if (startRotZRow != null) startRotZRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(startRot.z);
 
       var startPos = _currentPanelConfig.StartPosition;
-      if (startPosXRow != null) startPosXRow.GetComponentInChildren<Slider>().value = startPos.x;
-      if (startPosYRow != null) startPosYRow.GetComponentInChildren<Slider>().value = startPos.y;
-      if (startPosZRow != null) startPosZRow.GetComponentInChildren<Slider>().value = startPos.z;
+      if (startPosXRow != null) startPosXRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(startPos.x);
+      if (startPosYRow != null) startPosYRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(startPos.y);
+      if (startPosZRow != null) startPosZRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(startPos.z);
 
       var max = _currentPanelConfig.MaxEuler;
 
-      maxXRow.GetComponentInChildren<Slider>().value = max.x;
-      maxYRow.GetComponentInChildren<Slider>().value = max.y;
-      maxZRow.GetComponentInChildren<Slider>().value = max.z;
+      maxXRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(max.x);
+      maxYRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(max.y);
+      maxZRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(max.z);
 
       var offset = _currentPanelConfig.MovementOffset;
-      targetDistanceXRow.GetComponentInChildren<Slider>().value = offset.x;
-      targetDistanceYRow.GetComponentInChildren<Slider>().value = offset.y;
-      targetDistanceZRow.GetComponentInChildren<Slider>().value = offset.z;
+      targetDistanceXRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(offset.x);
+      targetDistanceYRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(offset.y);
+      targetDistanceZRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(offset.z);
 
-      movementLerpRow.GetComponentInChildren<Slider>().value = _currentPanelConfig.InterpolationSpeed;
+      movementLerpRow.GetComponentInChildren<Slider>(true).SetValueWithoutNotify(_currentPanelConfig.InterpolationSpeed);
 
       RefreshUI();
       if (!isToggle)
@@ -481,10 +481,10 @@ namespace ValheimVehicles.SharedScripts.UI
     /// </summary>
     internal void RefreshUI()
     {
-      var isRotating = CurrentSwivel && _currentPanelConfig.Mode == SwivelMode.Rotate;
-      var isMoving = CurrentSwivel && _currentPanelConfig.Mode == SwivelMode.Move;
+      var isRotating = CurrentSwivel && SwivelPoseCore.UsesRotate(_currentPanelConfig.Mode);
+      var isMoving = CurrentSwivel && SwivelPoseCore.UsesMove(_currentPanelConfig.Mode);
       var isWindTarget = _currentPanelConfig.Mode == SwivelMode.TargetWind;
-      var showTriggerAndLoop = CurrentSwivel && (_currentPanelConfig.Mode is SwivelMode.Rotate or SwivelMode.Move);
+      var showTriggerAndLoop = CurrentSwivel && SwivelPoseCore.SupportsMotion(_currentPanelConfig.Mode);
       var showStartPose = CurrentSwivel && _currentPanelConfig.Mode != SwivelMode.None;
 
       motionStateDropdown.gameObject.SetActive(!isWindTarget);
@@ -576,6 +576,7 @@ namespace ValheimVehicles.SharedScripts.UI
     public static string SwivelMode_None => ModTranslations.SwivelMode_None ?? "None";
     public static string SwivelMode_Rotate => ModTranslations.SwivelMode_Rotate ?? "Rotate";
     public static string SwivelMode_Move => ModTranslations.SwivelMode_Move ?? "Move";
+    public static string SwivelMode_RotateAndMove => ModTranslations.SwivelMode_RotateAndMove ?? "Rotate & Move";
     public static string SwivelMode_TargetEnemy => ModTranslations.SwivelMode_TargetEnemy ?? "Target Enemy";
     public static string SwivelMode_TargetWind => ModTranslations.SwivelMode_TargetWind ?? "Target Wind";
   }

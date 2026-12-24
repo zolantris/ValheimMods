@@ -60,7 +60,7 @@ namespace ValheimVehicles.SharedScripts
       return status switch
       {
         RailCarStatus.Docked => hasStation,
-        RailCarStatus.EnteringDock => false,
+        RailCarStatus.EnteringDock => hasStation,
         RailCarStatus.ExitingDock => false,
         RailCarStatus.Moving => false,
         RailCarStatus.Stopped => hasStation && previousIsDocked,
@@ -129,7 +129,7 @@ namespace ValheimVehicles.SharedScripts
       action = SwivelStationAction.NoOp;
       if (config == null) return false;
       if (NormalizeTrigger(config.ActivationTrigger) != SwivelActivationTrigger.VehicleStationDock) return false;
-      if (config.Mode is not (SwivelMode.Rotate or SwivelMode.Move)) return false;
+      if (!SwivelPoseCore.SupportsMotion(config.Mode)) return false;
 
       var desiredEnd = ResolveDesiredEndState(isDocked, config.StationDockedState);
       var loopMode = SwivelLoopCore.NormalizeLoopMode(config.LoopMode);
@@ -179,7 +179,7 @@ namespace ValheimVehicles.SharedScripts
       foreach (var car in cars)
       {
         if (car == null) continue;
-        if (car.Status == RailCarStatus.Docked &&
+        if ((car.Status == RailCarStatus.Docked || car.Status == RailCarStatus.EnteringDock) &&
             string.Equals(car.CurrentStationId, stationId, StringComparison.Ordinal))
         {
           return true;
@@ -221,7 +221,7 @@ namespace ValheimVehicles.SharedScripts
           _carDockedStates[car.CarId] = SwivelStationTriggerCore.EvaluateRailCarDockCondition(
             car.Status,
             car.CurrentStationId,
-            previousIsDocked: car.Status == RailCarStatus.Docked);
+            previousIsDocked: car.Status is RailCarStatus.Docked or RailCarStatus.EnteringDock);
         }
       }
 

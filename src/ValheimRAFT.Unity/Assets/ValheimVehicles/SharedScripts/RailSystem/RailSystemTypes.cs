@@ -24,7 +24,8 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     OutOfFuel = 3,
     WaitingForPower = 4,
     EnteringDock = 5,
-    ExitingDock = 6
+    ExitingDock = 6,
+    Transitioning = 7
   }
 
   [Serializable]
@@ -257,6 +258,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
     public long DockingStartTicks;
     public float DockingDurationSeconds;
+    public float DockingTurnFraction;
     public Vector3 DockingStartPosition;
     public float DockingStartYawDegrees;
     public float DockingStartPitchDegrees;
@@ -267,6 +269,23 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public Vector3 ExitingStartPosition;
     public float ExitingStartYawDegrees;
     public float ExitingStartPitchDegrees;
+
+    public RailCarStatus TransitionTargetStatus = RailCarStatus.Moving;
+    public long TransitionStartTicks;
+    public float TransitionDurationSeconds;
+    public float TransitionTurnFraction;
+    public Vector3 TransitionStartPosition;
+    public float TransitionStartYawDegrees;
+    public float TransitionStartPitchDegrees;
+    public Vector3 TransitionTargetPosition;
+    public float TransitionTargetYawDegrees;
+    public float TransitionTargetPitchDegrees;
+    public float TransitionTargetProgressDistance;
+
+    public bool HasStoppedPose;
+    public Vector3 StoppedPosition;
+    public float StoppedYawDegrees;
+    public float StoppedPitchDegrees;
 
     public bool HasDepartureYaw;
     public float DepartureYawDegrees;

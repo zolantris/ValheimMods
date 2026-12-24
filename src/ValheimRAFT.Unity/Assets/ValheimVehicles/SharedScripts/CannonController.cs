@@ -946,7 +946,7 @@ namespace ValheimVehicles.SharedScripts
       }
 
       var pitch = -angle;
-      return pitch < BarrelPitchMaxAngle || pitch > BarrelPitchMinAngle;
+      return pitch < BarrelPitchMaxAngle && pitch > BarrelPitchMinAngle;
     }
 
     public void RotateTowardsOrigin()

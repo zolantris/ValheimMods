@@ -51,6 +51,10 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
 
+    <PropertyGroup Condition="'$(ExtraDefineConstants)' != ''">
+        <DefineConstants>$(DefineConstants);$(ExtraDefineConstants)</DefineConstants>
+    </PropertyGroup>
+
     <!--  Either it's Debug or Release for output bucket standardization.
           Evaluated AFTER DebugType blocks so SDK default 'portable' is already overridden to 'full'/'pdbonly'
           for normal builds, while global -p:DebugType=portable (e.g. Coverlet test runs) stays 'portable'

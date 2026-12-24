@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   changes:
-    name: PR Checks
+    name: PR Changes
     runs-on: ubuntu-latest
     outputs:
       dotnet: ${{ steps.detect.outputs.dotnet }}
@@ -50,7 +50,7 @@ jobs:
           echo "translations=$([ -n "$translations_changed" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   release-build:
-    name: ✅ Release Build
+    name: Release Build
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
     uses: ./.github/workflows/build-release.yml

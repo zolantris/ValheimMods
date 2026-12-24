@@ -715,13 +715,83 @@ function getProjectRefClosure(csprojPath, seen) {
 
 // --- CLI Argument Parsing ---
 
+export function resolveConfigurations(rawConfig) {
+  const raw = String(rawConfig ?? "").trim();
+  if (!raw) return ["Debug"];
+  const lower = raw.toLowerCase();
+  if (lower === "all" || lower === "both") {
+    return ["Debug", "Release"];
+  }
+  const parts = raw
+    .split(/[,;]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const resolved = [];
+  const seen = new Set();
+  for (const part of parts) {
+    const pLower = part.toLowerCase();
+    if (pLower === "all" || pLower === "both") {
+      for (const cfg of ["Debug", "Release"]) {
+        if (!seen.has(cfg)) {
+          seen.add(cfg);
+          resolved.push(cfg);
+        }
+      }
+      continue;
+    }
+    let normalized = null;
+    if (pLower === "debug") normalized = "Debug";
+    else if (pLower === "release") normalized = "Release";
+    if (!normalized) {
+      throw new Error(
+        `Invalid configuration '${part}'. Expected 'Debug', 'Release', 'All', 'Both', or a comma-separated list.`,
+      );
+    }
+    if (!seen.has(normalized)) {
+      seen.add(normalized);
+      resolved.push(normalized);
+    }
+  }
+  if (resolved.length === 0) {
+    throw new Error(
+      `Invalid configuration '${rawConfig}'. Expected 'Debug', 'Release', 'All', or 'Both'.`,
+    );
+  }
+  return resolved;
+}
+
+export function normalizeDefineConstants(rawDefines) {
+  if (!rawDefines) return [];
+  const rawList = Array.isArray(rawDefines) ? rawDefines : [rawDefines];
+  const seen = new Set();
+  const out = [];
+  for (const entry of rawList) {
+    for (const token of String(entry).split(/[,;\s]+/)) {
+      const trimmed = token.trim();
+      if (!trimmed) continue;
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(trimmed)) {
+        throw new Error(
+          `Invalid preprocessor symbol '${trimmed}'. Symbols must match [A-Za-z_][A-Za-z0-9_]*.`,
+        );
+      }
+      if (!seen.has(trimmed)) {
+        seen.add(trimmed);
+        out.push(trimmed);
+      }
+    }
+  }
+  return out;
+}
+
 export function parseArgs(argv) {
   const opts = {
     baseRef: "",
     changedOnly: false,
     configPath: "",
     configuration: "Debug",
+    configurations: ["Debug"],
     coverageDetails: false,
+    defineConstants: [],
     enforceGlobal: false,
     fileFilter: "",
     filter: "",
@@ -734,7 +804,9 @@ export function parseArgs(argv) {
     resultsDir: "",
     showBuildWarnings: false,
     targetCoverage: -1,
+    verbose: false,
   };
+  const rawDefines = [];
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -757,6 +829,24 @@ export function parseArgs(argv) {
       case "-Configuration":
       case "-c":
         opts.configuration = next();
+        break;
+      case "--release":
+      case "-Release":
+      case "--prod":
+      case "-Prod":
+        opts.configuration = "Release";
+        break;
+      case "--all-configurations":
+      case "-AllConfigurations":
+      case "--all-configs":
+      case "-AllConfigs":
+        opts.configuration = "All";
+        break;
+      case "--define-constants":
+      case "-DefineConstants":
+      case "--define":
+      case "-Define":
+        rawDefines.push(next());
         break;
       case "--changed-only":
       case "-ChangedOnly":
@@ -814,6 +904,11 @@ export function parseArgs(argv) {
       case "-ManagedDataPath":
         opts.managedDataPath = next();
         break;
+      case "--verbose":
+      case "-Verbose":
+      case "-v":
+        opts.verbose = true;
+        break;
       default:
         if (!arg.startsWith("-") && !opts.project) {
           opts.project = arg;
@@ -823,13 +918,118 @@ export function parseArgs(argv) {
     }
   }
 
-  if (opts.configuration !== "Debug" && opts.configuration !== "Release") {
-    throw new Error(
-      `Invalid configuration '${opts.configuration}'. Expected 'Debug' or 'Release'.`,
-    );
-  }
+  opts.configurations = resolveConfigurations(opts.configuration);
+  opts.configuration =
+    opts.configurations.length === 1
+      ? opts.configurations[0]
+      : opts.configurations.join(",");
+  opts.defineConstants = normalizeDefineConstants(rawDefines);
 
   return opts;
+}
+
+export function isProcessAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
+/**
+ * Garbage-collects orphaned per-run directories (`run-<pid>-<ts>`) left behind
+ * by hard-killed or crashed test runs, while leaving active runs untouched.
+ */
+export function cleanupOrphanedRunDirs(resultsRoot, currentPid = process.pid) {
+  if (!fs.existsSync(resultsRoot)) return 0;
+  let removed = 0;
+  let entries;
+  try {
+    entries = fs.readdirSync(resultsRoot, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const match = /^run-(\d+)-(\d+)$/.exec(entry.name);
+    if (!match) continue;
+    const pid = Number.parseInt(match[1], 10);
+    if (pid === currentPid || isProcessAlive(pid)) continue;
+    try {
+      fs.rmSync(path.join(resultsRoot, entry.name), {
+        force: true,
+        recursive: true,
+      });
+      removed++;
+    } catch {
+      // Ignore if still locked by OS/antivirus; next run will reap it
+    }
+  }
+  return removed;
+}
+
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Serializes dotnet build + shadow-copy across concurrent test runs on Windows
+ * so MSBuild never collides on bin/obj locks, while allowing testhost processes
+ * to execute concurrently from isolated shadow-copied directories.
+ */
+export function withBuildLock(lockPath, fn, timeoutMs = 180_000) {
+  const deadline = Date.now() + timeoutMs;
+  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+
+  while (true) {
+    try {
+      const fd = fs.openSync(lockPath, "wx");
+      try {
+        fs.writeFileSync(
+          fd,
+          JSON.stringify({ pid: process.pid, createdAt: Date.now() }),
+          "utf8",
+        );
+      } finally {
+        fs.closeSync(fd);
+      }
+      break;
+    } catch (err) {
+      if (err?.code !== "EEXIST") throw err;
+
+      // Break stale lock if owning process is gone or lock is excessively old
+      try {
+        const raw = fs.readFileSync(lockPath, "utf8");
+        const info = JSON.parse(raw);
+        const ageMs = Date.now() - (Number(info?.createdAt) || 0);
+        if (!isProcessAlive(info?.pid) || ageMs > 300_000) {
+          fs.rmSync(lockPath, { force: true });
+          continue;
+        }
+      } catch {
+        // Lock file may be mid-write or already removed; retry shortly
+      }
+
+      if (Date.now() >= deadline) {
+        throw new Error(
+          `Timed out waiting for build lock '${lockPath}' after ${timeoutMs}ms.`,
+        );
+      }
+      sleepSync(150);
+    }
+  }
+
+  try {
+    return fn();
+  } finally {
+    try {
+      fs.rmSync(lockPath, { force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
 }
 
 export function resolveDotnetExe() {
@@ -850,7 +1050,14 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
   const testsRoot = path.join(repoRoot, "tests");
   const configPath =
     opts.configPath || path.join(testsRoot, "test-coverage.json");
-  const resultsDir = opts.resultsDir || path.join(testsRoot, ".results");
+  const isDefaultResultsDir = !opts.resultsDir;
+  const resultsDir = opts.resultsDir
+    ? opts.resultsDir
+    : path.join(
+      testsRoot,
+      ".results",
+      `run-${process.pid}-${Date.now()}`,
+    );
   const managedDataPath = opts.managedDataPath || path.join(repoRoot, "libs");
 
   // Load coverage policy config
@@ -948,400 +1155,497 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
     );
   }
 
-  // Clean previous results directory
-  if (fs.existsSync(resultsDir)) {
+  // Clean previous results directory (only when caller passed an explicit dir)
+  if (!isDefaultResultsDir && fs.existsSync(resultsDir)) {
     fs.rmSync(resultsDir, { force: true, recursive: true });
+  } else if (isDefaultResultsDir) {
+    cleanupOrphanedRunDirs(path.join(testsRoot, ".results"));
   }
   fs.mkdirSync(resultsDir, { recursive: true });
 
+  const cleanupCurrentRun = () => {
+    if (isDefaultResultsDir && fs.existsSync(resultsDir)) {
+      try {
+        fs.rmSync(resultsDir, { force: true, recursive: true });
+      } catch {
+        // Ignore cleanup errors (e.g., transient antivirus/indexer handles on Windows)
+      }
+    }
+  };
+  const onSignal = (sig) => {
+    cleanupCurrentRun();
+    process.exit(sig === "SIGINT" ? 130 : 143);
+  };
+  if (isDefaultResultsDir) {
+    process.once("SIGINT", onSignal);
+    process.once("SIGTERM", onSignal);
+  }
+
   const dotnetExe = resolveDotnetExe();
   const runsettings = path.join(testsRoot, "coverlet.runsettings");
+  const buildLockPath = path.join(testsRoot, ".results", ".build.lock");
 
-  writeLine(
-    `Running ${testProjects.length} test project(s) with ${dotnetExe} (${opts.configuration})...`,
-    "cyan",
-  );
+  const configurations =
+    opts.configurations && opts.configurations.length > 0
+      ? opts.configurations
+      : resolveConfigurations(opts.configuration);
+  const extraDefines = opts.defineConstants ?? [];
+  const extraDefinesProp = extraDefines.join(";");
+  const definesSuffix =
+    extraDefines.length > 0 ? ` [defines: ${extraDefines.join(", ")}]` : "";
 
   let anyTestsExecuted = false;
   let scopeIsTestPath = false;
 
-  for (const projFull of testProjects) {
-    const projBase = path.basename(projFull, path.extname(projFull));
-    const projDir = path.dirname(projFull);
-    let effectiveFilter = opts.filter;
-
-    if (scopePath && !opts.filter.trim()) {
-      const resolved = resolvePathTestFilter(scopePath, repoRoot, projDir);
-      if (resolved.IsTestPath) scopeIsTestPath = true;
-      if (!resolved.Filter) {
-        const scopeRelDisplay = convertToRepoRelativePath(scopePath, repoRoot);
-        writeLine(
-          `  -> ${projBase}: no matching tests found for '${scopeRelDisplay}'`,
-          "yellow",
-        );
-        continue;
-      }
-      effectiveFilter = resolved.Filter;
+  try {
+    for (const config of configurations) {
       writeLine(
-        `  -> ${projBase} (matched ${resolved.MatchedTestFiles.length} test file(s))`,
-        "yellow",
-      );
-    } else {
-      writeLine(`  -> ${projBase}`, "yellow");
-    }
-
-    const projResults = path.join(resultsDir, projBase);
-    fs.mkdirSync(projResults, { recursive: true });
-
-    const slnDirProp = `${repoRoot.replace(/\\/g, "/").replace(/\/+$/, "")}/`;
-    const managedProp = managedDataPath.replace(/\\/g, "/").replace(/\/+$/, "");
-
-    const dotnetArgs = [
-      "test",
-      projFull,
-      "--nologo",
-      "-c",
-      opts.configuration,
-      "-m:1",
-      `-p:SolutionDir=${slnDirProp}`,
-      `-p:BepInExPath=${managedProp}`,
-      `-p:ManagedDataPath=${managedProp}`,
-      "-p:DebugType=portable",
-    ];
-    if (!opts.showBuildWarnings) dotnetArgs.push("-clp:ErrorsOnly");
-    if (opts.noRestore) dotnetArgs.push("--no-restore");
-    if (effectiveFilter?.trim()) {
-      dotnetArgs.push("--filter", effectiveFilter);
-    }
-    if (!opts.noCoverage) {
-      dotnetArgs.push("--collect:XPlat Code Coverage");
-      if (fs.existsSync(runsettings) && fs.statSync(runsettings).isFile()) {
-        dotnetArgs.push("--settings", runsettings);
-      }
-      dotnetArgs.push("--results-directory", projResults);
-    }
-
-    const res = spawnSync(dotnetExe, dotnetArgs, {
-      env: { ...process.env, VALHEIM_MANAGED_DATA_PATH: managedDataPath },
-      stdio: "inherit",
-    });
-    if (res.status !== 0) {
-      throw new Error(
-        `Test project '${projBase}' failed with exit code ${res.status ?? 1}.`,
-      );
-    }
-    anyTestsExecuted = true;
-  }
-
-  if (opts.noCoverage) {
-    writeLine("All tests passed (coverage collection skipped).", "green");
-    return;
-  }
-
-  // Parse Cobertura XML reports
-  const xmlFiles = walkFiles(
-    resultsDir,
-    (_full, name) => name.toLowerCase() === "coverage.cobertura.xml",
-  );
-  let coverage;
-  if (xmlFiles.length === 0) {
-    if (scopePath && !anyTestsExecuted) {
-      coverage = {
-        Files: new Map(),
-        TotalCovered: 0,
-        TotalLines: 0,
-        TotalPercent: 0.0,
-      };
-    } else {
-      throw new Error(
-        `No coverage.cobertura.xml reports were produced in '${resultsDir}'.`,
-      );
-    }
-  } else {
-    coverage = parseCoberturaCoverage(xmlFiles, repoRoot);
-  }
-
-  writeLine("");
-  writeLine("=== C# Line Coverage Summary ===", "cyan");
-
-  let showZero = opts.includeZero;
-  let allFiles = [...coverage.Files.values()];
-
-  if (scopePath && !scopeIsTestPath) {
-    const scopeRel = convertToRepoRelativePath(scopePath, repoRoot).replace(
-      /\/+$/,
-      "",
-    );
-    const scopeRelLower = scopeRel.toLowerCase();
-    const scoped = new Map();
-
-    for (const f of allFiles) {
-      const rel = f.File.replace(/\\/g, "/");
-      const relLower = rel.toLowerCase();
-      if (
-        relLower === scopeRelLower ||
-        relLower.startsWith(`${scopeRelLower}/`)
-      ) {
-        scoped.set(relLower, f);
-      }
-    }
-
-    const diskFiles = fs.statSync(scopePath).isFile()
-      ? [scopePath]
-      : walkFiles(scopePath, isSourceCsFile);
-
-    for (const d of diskFiles) {
-      const rel = convertToRepoRelativePath(d, repoRoot);
-      const key = rel.toLowerCase();
-      if (scoped.has(key)) continue;
-      const lines = fs.readFileSync(d, "utf8").split(/\r?\n/);
-      const code = lines.filter((l) => {
-        const t = l.trim();
-        return (
-          t && !/^(\{|\}|\};|\/\/.*|using .*|namespace .*|\[.*\])$/.test(t)
-        );
-      }).length;
-      scoped.set(key, {
-        CoveredLines: 0,
-        File: rel,
-        Percent: 0.0,
-        TotalLines: code,
-        UncoveredRanges: "",
-      });
-    }
-
-    allFiles = [...scoped.values()];
-    showZero = true;
-  }
-
-  if (opts.fileFilter?.trim()) {
-    const ff = opts.fileFilter.toLowerCase();
-    allFiles = allFiles.filter((f) => f.File.toLowerCase().includes(ff));
-  }
-
-  const coveredFiles = allFiles
-    .filter((f) => f.CoveredLines > 0)
-    .sort((a, b) => b.Percent - a.Percent || a.File.localeCompare(b.File));
-  const zeroFiles = allFiles
-    .filter((f) => f.CoveredLines === 0)
-    .sort((a, b) => a.File.localeCompare(b.File));
-
-  const displayFiles =
-    showZero || opts.fileFilter?.trim()
-      ? [...coveredFiles, ...zeroFiles]
-      : coveredFiles;
-
-  if (displayFiles.length > 0) {
-    writeLine(
-      `  ${"Status".padEnd(6)}  ${"Cover".padStart(7)}  ${"Lines".padStart(11)}  ${"Bar".padEnd(12)}  File`,
-      "darkCyan",
-    );
-    writeLine(`  ${"-".repeat(88)}`, "darkGray");
-
-    const maxRanges = opts.fileFilter?.trim() ? 0 : 8;
-    for (const f of displayFiles) {
-      const status =
-        f.Percent >= effTarget
-          ? "PASS"
-          : f.Percent >= effMin
-            ? "WARN"
-            : f.CoveredLines > 0
-              ? "LOW "
-              : "ZERO";
-      const color =
-        status === "PASS"
-          ? "green"
-          : status === "WARN"
-            ? "yellow"
-            : status === "LOW "
-              ? "darkYellow"
-              : "darkGray";
-      const bar = formatCoverageBar(f.Percent);
-      const counts = `${String(f.CoveredLines).padStart(4)}/${String(f.TotalLines).padEnd(4)}`;
-      writeLine(
-        `  [${status}]  ${f.Percent.toFixed(2).padStart(6)}%  ${counts.padStart(11)}  ${bar}  ${f.File}`,
-        color,
+        `Running ${testProjects.length} test project(s) with ${dotnetExe} (${config})${definesSuffix}...`,
+        "cyan",
       );
 
-      if (opts.coverageDetails && f.CoveredLines > 0 && f.UncoveredRanges) {
-        const missedCount = f.TotalLines - f.CoveredLines;
-        const rangeText = formatTruncatedRanges(f.UncoveredRanges, maxRanges);
-        writeLine(
-          `           missed (${missedCount}): ${rangeText}`,
-          "darkGray",
-        );
-      }
-    }
-  }
+      for (const projFull of testProjects) {
+        const projBase = path.basename(projFull, path.extname(projFull));
+        const projDir = path.dirname(projFull);
+        let effectiveFilter = opts.filter;
 
-  if (
-    !scopePath &&
-    !opts.includeZero &&
-    !opts.fileFilter.trim() &&
-    zeroFiles.length > 0
-  ) {
-    writeLine("");
-    writeLine("=== Untested Files Rollup (0.00%) ===", "darkCyan");
-    const groups = new Map();
-    for (const zf of zeroFiles) {
-      const gName = getModuleGroupName(zf.File);
-      const g = groups.get(gName) || { count: 0, lines: 0, name: gName };
-      g.count++;
-      g.lines += zf.TotalLines;
-      groups.set(gName, g);
-    }
-    for (const g of [...groups.values()].sort((a, b) => b.count - a.count)) {
-      writeLine(
-        `  ${g.name.padEnd(32)} ${String(g.count).padStart(4)} files  (${g.lines.toLocaleString("en-US").padStart(6)} lines)`,
-        "darkGray",
-      );
-    }
-    writeLine(
-      "  (use -FileFilter <name> to inspect a file, or -IncludeZero to list all 0.00% files)",
-      "darkGray",
-    );
-  }
-
-  if (!scopePath && !opts.fileFilter.trim() && coverage.Files.size > 0) {
-    writeLine("");
-    writeLine("=== Per-Library Coverage Summary ===", "cyan");
-    const groups = new Map();
-    for (const item of coverage.Files.values()) {
-      const gName = getModuleGroupName(item.File);
-      const g = groups.get(gName) || {
-        covered: 0,
-        name: gName,
-        testedFiles: 0,
-        total: 0,
-        totalFiles: 0,
-      };
-      g.covered += item.CoveredLines;
-      g.total += item.TotalLines;
-      g.totalFiles++;
-      if (item.CoveredLines > 0) g.testedFiles++;
-      groups.set(gName, g);
-    }
-    const summaries = [...groups.values()]
-      .map((g) => ({
-        ...g,
-        pct:
-          g.total > 0
-            ? Math.round((g.covered / g.total) * 100.0 * 100) / 100
-            : 100.0,
-        uncovered: g.total - g.covered,
-      }))
-      .sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name));
-
-    for (const ms of summaries) {
-      const color =
-        ms.pct >= effTarget ? "green" : ms.pct >= 50 ? "yellow" : "red";
-      writeLine(
-        `  ${ms.name.padEnd(32)} ${ms.pct.toFixed(2).padStart(6)}%  (${ms.covered.toLocaleString("en-US").padStart(6)}/${ms.total.toLocaleString("en-US").padEnd(6)} lines | ${ms.uncovered.toLocaleString("en-US").padStart(6)} uncovered | ${String(ms.testedFiles).padStart(3)}/${String(ms.totalFiles).padEnd(3)} files)`,
-        color,
-      );
-    }
-  }
-
-  if (scopePath && !scopeIsTestPath) {
-    let sc = 0;
-    let st = 0;
-    for (const f of allFiles) {
-      sc += f.CoveredLines;
-      st += f.TotalLines;
-    }
-    const sp = st > 0 ? (100.0 * sc) / st : 100.0;
-    writeLine("");
-    writeLine(
-      `  SCOPE TOTAL: ${sp.toFixed(2).padStart(6)}% (${sc.toLocaleString("en-US")}/${st.toLocaleString("en-US")} lines across ${allFiles.length} files)`,
-      "cyan",
-    );
-    return;
-  }
-
-  writeLine("");
-  writeLine(
-    `  TOTAL: ${coverage.TotalPercent.toFixed(2).padStart(6)}% (${coverage.TotalCovered.toLocaleString("en-US")}/${coverage.TotalLines.toLocaleString("en-US")} lines across ${coverage.Files.size} files)  [min: ${effMin}% | target: ${effTarget}%]`,
-    "cyan",
-  );
-
-  // Enforce global threshold if enabled
-  if (effEnforceGlobal && coverage.TotalPercent < effMin) {
-    throw new Error(
-      `Global line coverage ${coverage.TotalPercent.toFixed(2)}% is below the required minimum of ${effMin.toFixed(2)}%.`,
-    );
-  }
-
-  // Enforce changed-file coverage gate
-  if (effEnforceChanged) {
-    const changedCs = getGitChangedCsFiles(repoRoot, opts.baseRef);
-    const gate = evaluateChangedFileCoverageGate({
-      changedFiles: changedCs,
-      coverageByFile: coverage.Files,
-      excludePatterns: policy.excludePatterns,
-      includePatterns: policy.includePatterns,
-      minCoverage: effMin,
-      repoRoot,
-      targetCoverage: effTarget,
-    });
-
-    writeLine("");
-    const scopeLabel = opts.baseRef?.trim()
-      ? `diff vs ${opts.baseRef}`
-      : "local git changes";
-    writeLine(`=== Changed-File Coverage Gate (${scopeLabel}) ===`, "cyan");
-
-    if (gate.EvaluatedFiles.length === 0) {
-      writeLine(
-        `  No changed .cs files matched coverage patterns in '${configPath}'.`,
-        "darkGray",
-      );
-    } else {
-      for (const ev of gate.EvaluatedFiles) {
-        if (ev.Status === "PASS") {
+        if (scopePath && !opts.filter.trim()) {
+          const resolved = resolvePathTestFilter(scopePath, repoRoot, projDir);
+          if (resolved.IsTestPath) scopeIsTestPath = true;
+          if (!resolved.Filter) {
+            const scopeRelDisplay = convertToRepoRelativePath(
+              scopePath,
+              repoRoot,
+            );
+            writeLine(
+              `  -> ${projBase}: no matching tests found for '${scopeRelDisplay}'`,
+              "yellow",
+            );
+            continue;
+          }
+          effectiveFilter = resolved.Filter;
           writeLine(
-            `  [PASS] ${ev.Percent.toFixed(2).padStart(6)}% (${ev.CoveredLines}/${ev.TotalLines})  ${ev.File}`,
-            "green",
-          );
-        } else if (ev.Status === "EXCLUDED") {
-          writeLine(
-            `  [SKIP]  (excluded via [ExcludeFromCodeCoverage])  ${ev.File}`,
-            "darkGray",
-          );
-        } else if (ev.Status === "WARN_BELOW_TARGET") {
-          writeLine(
-            `  [WARN] ${ev.Percent.toFixed(2).padStart(6)}% (${ev.CoveredLines}/${ev.TotalLines})  ${ev.File}  (meets ${effMin}% min, below ${effTarget}% target)`,
+            `  -> ${projBase} (matched ${resolved.MatchedTestFiles.length} test file(s))`,
             "yellow",
           );
-          if (ev.UncoveredRanges)
-            writeLine(
-              `         missed: ${formatTruncatedRanges(ev.UncoveredRanges, 10)}`,
-              "darkGray",
+        } else {
+          writeLine(`  -> ${projBase}`, "yellow");
+        }
+
+        const projResults =
+          configurations.length > 1
+            ? path.join(resultsDir, config, projBase)
+            : path.join(resultsDir, projBase);
+        fs.mkdirSync(projResults, { recursive: true });
+
+        const slnDirProp = `${repoRoot.replace(/\\/g, "/").replace(/\/+$/, "")}/`;
+        const managedProp = managedDataPath
+          .replace(/\\/g, "/")
+          .replace(/\/+$/, "");
+
+        const buildArgs = [
+          "build",
+          projFull,
+          "--nologo",
+          "-c",
+          config,
+          "-m:1",
+          `-p:SolutionDir=${slnDirProp}`,
+          `-p:BepInExPath=${managedProp}`,
+          `-p:ManagedDataPath=${managedProp}`,
+          "-p:DebugType=portable",
+        ];
+        if (extraDefinesProp) {
+          buildArgs.push(`-p:ExtraDefineConstants=${extraDefinesProp}`);
+          buildArgs.push("--no-incremental");
+        }
+        if (!opts.showBuildWarnings) buildArgs.push("-clp:ErrorsOnly");
+        if (opts.noRestore) buildArgs.push("--no-restore");
+
+        const shadowBinDir = path.join(projResults, "shadow-bin");
+        let useShadowBin = false;
+
+        withBuildLock(buildLockPath, () => {
+          const buildRes = spawnSync(dotnetExe, buildArgs, {
+            env: { ...process.env, VALHEIM_MANAGED_DATA_PATH: managedDataPath },
+            stdio: "inherit",
+          });
+          if (buildRes.status !== 0) {
+            throw new Error(
+              `Build for test project '${projBase}' (${config}) failed with exit code ${buildRes.status ?? 1}.`,
             );
-        } else if (ev.Status === "FAIL_BELOW_MIN") {
-          writeLine(
-            `  [FAIL] ${ev.Percent.toFixed(2).padStart(6)}% (${ev.CoveredLines}/${ev.TotalLines})  ${ev.File}  (below ${effMin}% minimum!)`,
-            "red",
+          }
+
+          const srcBinDir = path.join(projDir, "bin", config, "net8.0");
+          if (fs.existsSync(path.join(srcBinDir, `${projBase}.dll`))) {
+            fs.cpSync(srcBinDir, shadowBinDir, { force: true, recursive: true });
+            useShadowBin = true;
+          }
+        });
+
+        const testArgs = [
+          "test",
+          projFull,
+          "--no-build",
+          "--nologo",
+          "-c",
+          config,
+          `-p:SolutionDir=${slnDirProp}`,
+          `-p:BepInExPath=${managedProp}`,
+          `-p:ManagedDataPath=${managedProp}`,
+        ];
+        if (extraDefinesProp) {
+          testArgs.push(`-p:ExtraDefineConstants=${extraDefinesProp}`);
+        }
+        if (useShadowBin) {
+          const shadowBinDirProp = `${shadowBinDir.replace(/\\/g, "/").replace(/\/+$/, "")}/`;
+          testArgs.push(`-p:OutDir=${shadowBinDirProp}`);
+        }
+        const isCi =
+          process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true";
+        if (opts.verbose || isCi) {
+          testArgs.push("--logger", "console;verbosity=normal");
+        }
+        if (effectiveFilter?.trim()) {
+          testArgs.push("--filter", effectiveFilter);
+        }
+        if (!opts.noCoverage) {
+          testArgs.push("--collect:XPlat Code Coverage");
+          if (fs.existsSync(runsettings) && fs.statSync(runsettings).isFile()) {
+            testArgs.push("--settings", runsettings);
+          }
+          testArgs.push("--results-directory", projResults);
+        }
+
+        const res = spawnSync(dotnetExe, testArgs, {
+          env: { ...process.env, VALHEIM_MANAGED_DATA_PATH: managedDataPath },
+          stdio: "inherit",
+        });
+        if (res.status !== 0) {
+          throw new Error(
+            `Test project '${projBase}' (${config}) failed with exit code ${res.status ?? 1}.`,
           );
-          if (ev.UncoveredRanges)
-            writeLine(
-              `         missed: ${formatTruncatedRanges(ev.UncoveredRanges, 10)}`,
-              "red",
-            );
-        } else if (ev.Status === "FAIL_UNCOVERED") {
+        }
+        anyTestsExecuted = true;
+      }
+    }
+
+    if (opts.noCoverage) {
+      writeLine("All tests passed (coverage collection skipped).", "green");
+      return;
+    }
+
+    // Parse Cobertura XML reports
+    const xmlFiles = walkFiles(
+      resultsDir,
+      (_full, name) => name.toLowerCase() === "coverage.cobertura.xml",
+    );
+    let coverage;
+    if (xmlFiles.length === 0) {
+      if (scopePath && !anyTestsExecuted) {
+        coverage = {
+          Files: new Map(),
+          TotalCovered: 0,
+          TotalLines: 0,
+          TotalPercent: 0.0,
+        };
+      } else {
+        throw new Error(
+          `No coverage.cobertura.xml reports were produced in '${resultsDir}'.`,
+        );
+      }
+    } else {
+      coverage = parseCoberturaCoverage(xmlFiles, repoRoot);
+    }
+
+    writeLine("");
+    writeLine("=== C# Line Coverage Summary ===", "cyan");
+
+    let showZero = opts.includeZero;
+    let allFiles = [...coverage.Files.values()];
+
+    if (scopePath && !scopeIsTestPath) {
+      const scopeRel = convertToRepoRelativePath(scopePath, repoRoot).replace(
+        /\/+$/,
+        "",
+      );
+      const scopeRelLower = scopeRel.toLowerCase();
+      const scoped = new Map();
+
+      for (const f of allFiles) {
+        const rel = f.File.replace(/\\/g, "/");
+        const relLower = rel.toLowerCase();
+        if (
+          relLower === scopeRelLower ||
+          relLower.startsWith(`${scopeRelLower}/`)
+        ) {
+          scoped.set(relLower, f);
+        }
+      }
+
+      const diskFiles = fs.statSync(scopePath).isFile()
+        ? [scopePath]
+        : walkFiles(scopePath, isSourceCsFile);
+
+      for (const d of diskFiles) {
+        const rel = convertToRepoRelativePath(d, repoRoot);
+        const key = rel.toLowerCase();
+        if (scoped.has(key)) continue;
+        const lines = fs.readFileSync(d, "utf8").split(/\r?\n/);
+        const code = lines.filter((l) => {
+          const t = l.trim();
+          return (
+            t && !/^(\{|\}|\};|\/\/.*|using .*|namespace .*|\[.*\])$/.test(t)
+          );
+        }).length;
+        scoped.set(key, {
+          CoveredLines: 0,
+          File: rel,
+          Percent: 0.0,
+          TotalLines: code,
+          UncoveredRanges: "",
+        });
+      }
+
+      allFiles = [...scoped.values()];
+      showZero = true;
+    }
+
+    if (opts.fileFilter?.trim()) {
+      const ff = opts.fileFilter.toLowerCase();
+      allFiles = allFiles.filter((f) => f.File.toLowerCase().includes(ff));
+    }
+
+    const coveredFiles = allFiles
+      .filter((f) => f.CoveredLines > 0)
+      .sort((a, b) => b.Percent - a.Percent || a.File.localeCompare(b.File));
+    const zeroFiles = allFiles
+      .filter((f) => f.CoveredLines === 0)
+      .sort((a, b) => a.File.localeCompare(b.File));
+
+    const displayFiles =
+      showZero || opts.fileFilter?.trim()
+        ? [...coveredFiles, ...zeroFiles]
+        : coveredFiles;
+
+    if (displayFiles.length > 0) {
+      writeLine(
+        `  ${"Status".padEnd(6)}  ${"Cover".padStart(7)}  ${"Lines".padStart(11)}  ${"Bar".padEnd(12)}  File`,
+        "darkCyan",
+      );
+      writeLine(`  ${"-".repeat(88)}`, "darkGray");
+
+      const maxRanges = opts.fileFilter?.trim() ? 0 : 8;
+      for (const f of displayFiles) {
+        const status =
+          f.Percent >= effTarget
+            ? "PASS"
+            : f.Percent >= effMin
+              ? "WARN"
+              : f.CoveredLines > 0
+                ? "LOW "
+                : "ZERO";
+        const color =
+          status === "PASS"
+            ? "green"
+            : status === "WARN"
+              ? "yellow"
+              : status === "LOW "
+                ? "darkYellow"
+                : "darkGray";
+        const bar = formatCoverageBar(f.Percent);
+        const counts = `${String(f.CoveredLines).padStart(4)}/${String(f.TotalLines).padEnd(4)}`;
+        writeLine(
+          `  [${status}]  ${f.Percent.toFixed(2).padStart(6)}%  ${counts.padStart(11)}  ${bar}  ${f.File}`,
+          color,
+        );
+
+        if (opts.coverageDetails && f.CoveredLines > 0 && f.UncoveredRanges) {
+          const missedCount = f.TotalLines - f.CoveredLines;
+          const rangeText = formatTruncatedRanges(f.UncoveredRanges, maxRanges);
           writeLine(
-            `  [FAIL]   0.00% (0/0)  ${ev.File}  (matched coverage pattern but has NO tests!)`,
-            "red",
+            `           missed (${missedCount}): ${rangeText}`,
+            "darkGray",
           );
         }
       }
     }
 
-    if (!gate.Passed) {
-      throw new Error(
-        `Changed-file coverage gate failed (${gate.Failures} file(s) below ${effMin}% minimum).`,
+    if (
+      !scopePath &&
+      !opts.includeZero &&
+      !opts.fileFilter.trim() &&
+      zeroFiles.length > 0
+    ) {
+      writeLine("");
+      writeLine("=== Untested Files Rollup (0.00%) ===", "darkCyan");
+      const groups = new Map();
+      for (const zf of zeroFiles) {
+        const gName = getModuleGroupName(zf.File);
+        const g = groups.get(gName) || { count: 0, lines: 0, name: gName };
+        g.count++;
+        g.lines += zf.TotalLines;
+        groups.set(gName, g);
+      }
+      for (const g of [...groups.values()].sort((a, b) => b.count - a.count)) {
+        writeLine(
+          `  ${g.name.padEnd(32)} ${String(g.count).padStart(4)} files  (${g.lines.toLocaleString("en-US").padStart(6)} lines)`,
+          "darkGray",
+        );
+      }
+      writeLine(
+        "  (use -FileFilter <name> to inspect a file, or -IncludeZero to list all 0.00% files)",
+        "darkGray",
       );
     }
-    writeLine("Changed-file coverage gate passed.", "green");
+
+    if (!scopePath && !opts.fileFilter.trim() && coverage.Files.size > 0) {
+      writeLine("");
+      writeLine("=== Per-Library Coverage Summary ===", "cyan");
+      const groups = new Map();
+      for (const item of coverage.Files.values()) {
+        const gName = getModuleGroupName(item.File);
+        const g = groups.get(gName) || {
+          covered: 0,
+          name: gName,
+          testedFiles: 0,
+          total: 0,
+          totalFiles: 0,
+        };
+        g.covered += item.CoveredLines;
+        g.total += item.TotalLines;
+        g.totalFiles++;
+        if (item.CoveredLines > 0) g.testedFiles++;
+        groups.set(gName, g);
+      }
+      const summaries = [...groups.values()]
+        .map((g) => ({
+          ...g,
+          pct:
+            g.total > 0
+              ? Math.round((g.covered / g.total) * 100.0 * 100) / 100
+              : 100.0,
+          uncovered: g.total - g.covered,
+        }))
+        .sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name));
+
+      for (const ms of summaries) {
+        const color =
+          ms.pct >= effTarget ? "green" : ms.pct >= 50 ? "yellow" : "red";
+        writeLine(
+          `  ${ms.name.padEnd(32)} ${ms.pct.toFixed(2).padStart(6)}%  (${ms.covered.toLocaleString("en-US").padStart(6)}/${ms.total.toLocaleString("en-US").padEnd(6)} lines | ${ms.uncovered.toLocaleString("en-US").padStart(6)} uncovered | ${String(ms.testedFiles).padStart(3)}/${String(ms.totalFiles).padEnd(3)} files)`,
+          color,
+        );
+      }
+    }
+
+    if (scopePath && !scopeIsTestPath) {
+      let sc = 0;
+      let st = 0;
+      for (const f of allFiles) {
+        sc += f.CoveredLines;
+        st += f.TotalLines;
+      }
+      const sp = st > 0 ? (100.0 * sc) / st : 100.0;
+      writeLine("");
+      writeLine(
+        `  SCOPE TOTAL: ${sp.toFixed(2).padStart(6)}% (${sc.toLocaleString("en-US")}/${st.toLocaleString("en-US")} lines across ${allFiles.length} files)`,
+        "cyan",
+      );
+      return;
+    }
+
+    writeLine("");
+    writeLine(
+      `  TOTAL: ${coverage.TotalPercent.toFixed(2).padStart(6)}% (${coverage.TotalCovered.toLocaleString("en-US")}/${coverage.TotalLines.toLocaleString("en-US")} lines across ${coverage.Files.size} files)  [min: ${effMin}% | target: ${effTarget}%]`,
+      "cyan",
+    );
+
+    // Enforce global threshold if enabled
+    if (effEnforceGlobal && coverage.TotalPercent < effMin) {
+      throw new Error(
+        `Global line coverage ${coverage.TotalPercent.toFixed(2)}% is below the required minimum of ${effMin.toFixed(2)}%.`,
+      );
+    }
+
+    // Enforce changed-file coverage gate
+    if (effEnforceChanged) {
+      const changedCs = getGitChangedCsFiles(repoRoot, opts.baseRef);
+      const gate = evaluateChangedFileCoverageGate({
+        changedFiles: changedCs,
+        coverageByFile: coverage.Files,
+        excludePatterns: policy.excludePatterns,
+        includePatterns: policy.includePatterns,
+        minCoverage: effMin,
+        repoRoot,
+        targetCoverage: effTarget,
+      });
+
+      writeLine("");
+      const scopeLabel = opts.baseRef?.trim()
+        ? `diff vs ${opts.baseRef}`
+        : "local git changes";
+      writeLine(`=== Changed-File Coverage Gate (${scopeLabel}) ===`, "cyan");
+
+      if (gate.EvaluatedFiles.length === 0) {
+        writeLine(
+          `  No changed .cs files matched coverage patterns in '${configPath}'.`,
+          "darkGray",
+        );
+      } else {
+        for (const ev of gate.EvaluatedFiles) {
+          if (ev.Status === "PASS") {
+            writeLine(
+              `  [PASS] ${ev.Percent.toFixed(2).padStart(6)}% (${ev.CoveredLines}/${ev.TotalLines})  ${ev.File}`,
+              "green",
+            );
+          } else if (ev.Status === "EXCLUDED") {
+            writeLine(
+              `  [SKIP]  (excluded via [ExcludeFromCodeCoverage])  ${ev.File}`,
+              "darkGray",
+            );
+          } else if (ev.Status === "WARN_BELOW_TARGET") {
+            writeLine(
+              `  [WARN] ${ev.Percent.toFixed(2).padStart(6)}% (${ev.CoveredLines}/${ev.TotalLines})  ${ev.File}  (meets ${effMin}% min, below ${effTarget}% target)`,
+              "yellow",
+            );
+            if (ev.UncoveredRanges)
+              writeLine(
+                `         missed: ${formatTruncatedRanges(ev.UncoveredRanges, 10)}`,
+                "darkGray",
+              );
+          } else if (ev.Status === "FAIL_BELOW_MIN") {
+            writeLine(
+              `  [FAIL] ${ev.Percent.toFixed(2).padStart(6)}% (${ev.CoveredLines}/${ev.TotalLines})  ${ev.File}  (below ${effMin}% minimum!)`,
+              "red",
+            );
+            if (ev.UncoveredRanges)
+              writeLine(
+                `         missed: ${formatTruncatedRanges(ev.UncoveredRanges, 10)}`,
+                "red",
+              );
+          } else if (ev.Status === "FAIL_UNCOVERED") {
+            writeLine(
+              `  [FAIL]   0.00% (0/0)  ${ev.File}  (matched coverage pattern but has NO tests!)`,
+              "red",
+            );
+          }
+        }
+      }
+
+      if (!gate.Passed) {
+        throw new Error(
+          `Changed-file coverage gate failed (${gate.Failures} file(s) below ${effMin}% minimum).`,
+        );
+      }
+      writeLine("Changed-file coverage gate passed.", "green");
+    }
+  } finally {
+    if (isDefaultResultsDir) {
+      process.off("SIGINT", onSignal);
+      process.off("SIGTERM", onSignal);
+    }
+    cleanupCurrentRun();
   }
 }
 

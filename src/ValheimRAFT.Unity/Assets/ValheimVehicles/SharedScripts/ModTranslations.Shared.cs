@@ -260,6 +260,7 @@ namespace ValheimVehicles.SharedScripts
     public static string SwivelMode_None = null!;
     public static string SwivelMode_Rotate = null!;
     public static string SwivelMode_Move = null!;
+    public static string SwivelMode_RotateAndMove = null!;
     public static string SwivelMode_TargetEnemy = null!;
     public static string SwivelMode_TargetWind = null!;
 

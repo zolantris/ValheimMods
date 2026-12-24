@@ -44,6 +44,7 @@ internal static class UnityHarmonyPatches
         Patch(harmony, AccessTools.Method(typeof(UnityEngine.Object), nameof(UnityEngine.Object.DestroyImmediate), new[] { typeof(UnityEngine.Object) }), nameof(Obj_DestroyImmediate1));
         Patch(harmony, AccessTools.Method(typeof(UnityEngine.Object), nameof(UnityEngine.Object.DontDestroyOnLoad), new[] { typeof(UnityEngine.Object) }), nameof(Obj_DontDestroyOnLoad));
         TryPatch(harmony, AccessTools.Method(typeof(UnityEngine.Object), nameof(UnityEngine.Object.FindObjectsOfType), new[] { typeof(Type), typeof(bool) }), nameof(Obj_FindObjectsOfType));
+        TryPatch(harmony, AccessTools.Method(typeof(UnityEngine.Object), nameof(UnityEngine.Object.FindObjectsByType), new[] { typeof(Type), typeof(FindObjectsInactive), typeof(FindObjectsSortMode) }), nameof(Obj_FindObjectsByType));
 
         // GameObject
         Patch(harmony, AccessTools.Constructor(typeof(GameObject)), nameof(GO_Ctor));
@@ -335,6 +336,11 @@ internal static class UnityHarmonyPatches
             Registry.MarkDontDestroyOnLoad(target);
         }
         return false;
+    }
+
+    private static bool Obj_FindObjectsByType(Type type, FindObjectsInactive findObjectsInactive, FindObjectsSortMode sortMode, ref UnityEngine.Object[] __result)
+    {
+        return Obj_FindObjectsOfType(type, findObjectsInactive == FindObjectsInactive.Include, ref __result);
     }
 
     private static bool Obj_FindObjectsOfType(Type type, bool includeInactive, ref UnityEngine.Object[] __result)

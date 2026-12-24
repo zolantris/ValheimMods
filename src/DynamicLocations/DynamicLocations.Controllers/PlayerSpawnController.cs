@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using DynamicLocations.Config;
 using DynamicLocations.Constants;
 using JetBrains.Annotations;
@@ -41,6 +42,29 @@ public class PlayerSpawnController : MonoBehaviour
   public static Coroutine? MoveToLogoutRoutine;
   public static Coroutine? MoveToSpawnRoutine;
 
+  private static readonly FieldInfo? CharacterBodyField =
+    typeof(Character).GetField("m_body", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+  private static readonly FieldInfo? CharacterNetViewField =
+    typeof(Character).GetField("m_nview", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+  private static readonly FieldInfo? PlayerTeleportingField =
+    typeof(Player).GetField("m_teleporting", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+  private static readonly FieldInfo? PlayerTeleportCooldownField =
+    typeof(Player).GetField("m_teleportCooldown", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+  private static readonly FieldInfo? PlayerTeleportTargetPosField =
+    typeof(Player).GetField("m_teleportTargetPos", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+  private static readonly MethodInfo? BedIsMineMethod =
+    typeof(Bed).GetMethod("IsMine", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+  private static readonly MethodInfo? ZoneSystemPokeLocalZoneMethod =
+    typeof(ZoneSystem).GetMethod("PokeLocalZone", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+  private static Rigidbody? GetPlayerBody(Player target) => CharacterBodyField?.GetValue(target) as Rigidbody;
+  private static ZNetView? GetPlayerNetView(Player target) => CharacterNetViewField?.GetValue(target) as ZNetView;
+  private static void SetPlayerTeleporting(Player target, bool value) => PlayerTeleportingField?.SetValue(target, value);
+  private static void SetPlayerTeleportCooldown(Player target, float value) => PlayerTeleportCooldownField?.SetValue(target, value);
+  private static void SetPlayerTeleportTargetPos(Player target, Vector3 value) => PlayerTeleportTargetPosField?.SetValue(target, value);
+  private static bool IsBedMine(Bed bed) => BedIsMineMethod != null && (bool)BedIsMineMethod.Invoke(bed, null)!;
+  private static void PokeLocalZone(ZoneSystem zoneSystem, object zone) => ZoneSystemPokeLocalZoneMethod?.Invoke(zoneSystem, [zone]);
+
   public sealed class UnityPlayerSpawnHost : IPlayerSpawnHost
   {
    
@@ -74,16 +98,17 @@ public class PlayerSpawnController : MonoBehaviour
       var localPlayer = Player.m_localPlayer;
       if (localPlayer == null) return;
 
-      if (localPlayer.m_body != null)
+      var body = GetPlayerBody(localPlayer);
+      if (body != null)
       {
-        if (localPlayer.m_body.isKinematic)
+        if (body.isKinematic)
         {
-          localPlayer.m_body.isKinematic = false;
+          body.isKinematic = false;
         }
 
-        localPlayer.m_body.position = position;
-        localPlayer.m_body.linearVelocity = Vector3.zero;
-        localPlayer.m_body.angularVelocity = Vector3.zero;
+        body.position = position;
+        body.linearVelocity = Vector3.zero;
+        body.angularVelocity = Vector3.zero;
       }
 
       localPlayer.transform.position = position;
@@ -94,8 +119,10 @@ public class PlayerSpawnController : MonoBehaviour
     public void SetPlayerZdoPosition(Vector3 position)
     {
       var localPlayer = Player.m_localPlayer;
-      if (localPlayer == null || localPlayer.m_nview == null) return;
-      var playerZdo = localPlayer.m_nview.GetZDO();
+      if (localPlayer == null) return;
+      var nview = GetPlayerNetView(localPlayer);
+      if (nview == null) return;
+      var playerZdo = nview.GetZDO();
       playerZdo?.SetPosition(position);
     }
 
@@ -104,7 +131,7 @@ public class PlayerSpawnController : MonoBehaviour
     {
       if (Player.m_localPlayer != null)
       {
-        Player.m_localPlayer.m_teleporting = false;
+        SetPlayerTeleporting(Player.m_localPlayer, false);
       }
     }
   }
@@ -289,7 +316,7 @@ public class PlayerSpawnController : MonoBehaviour
     // should sync the zdo just in case it doesn't match player
     if (player == null) return false;
 
-    if (!bed.IsMine())
+    if (!IsBedMine(bed))
     {
       // exit b/c this is another player's bed, this should not set as a spawn
       return false;
@@ -322,7 +349,7 @@ public class PlayerSpawnController : MonoBehaviour
     if (shouldRemove)
     {
       RemoveDynamicPoint(zdo, LocationVariation.Logout);
-      Game.instance.m_playerProfile.SavePlayerData(player);
+      Game.instance.GetPlayerProfile().SavePlayerData(player);
       return true;
     }
 
@@ -354,7 +381,7 @@ public class PlayerSpawnController : MonoBehaviour
     LocationController.SetZdo(LocationVariation.Logout, player, zdo);
 
 
-    Game.instance.m_playerProfile.SavePlayerData(player);
+    Game.instance.GetPlayerProfile().SavePlayerData(player);
     return true;
   }
 
@@ -370,8 +397,8 @@ public class PlayerSpawnController : MonoBehaviour
       player.transform.SetParent(null);
     }
 
-    player.m_teleportCooldown = 15;
-    player.m_teleporting = false;
+    SetPlayerTeleportCooldown(player, 15f);
+    SetPlayerTeleporting(player, false);
 
     return player.TeleportTo(
       position,
@@ -545,34 +572,6 @@ public class PlayerSpawnController : MonoBehaviour
   }
 
  
-  private void SyncPlayerPosition(Vector3 newPosition)
-  {
-    Logger.LogDebug("Running PlayerPosition Sync");
-    if (ZNetView.m_forceDisableInit || player == null) return;
-    var playerZdo = player.m_nview.GetZDO();
-    if (playerZdo == null)
-    {
-      Logger.LogDebug("Player zdo invalid exiting");
-      return;
-    }
-
-    Logger.LogDebug($"Syncing Player Position and sector, {newPosition}");
-    var isLoaded =
-      ZoneSystem.instance.IsZoneLoaded(
-        ZoneSystem.GetZone(newPosition));
-
-    if (!isLoaded)
-    {
-      Logger.LogDebug(
-        $"zone not loaded, exiting SyncPlayerPosition for position: {newPosition}");
-      return;
-    }
-
-    ZNet.instance.SetReferencePosition(newPosition);
-    playerZdo.SetPosition(newPosition);
-    player.transform.position = newPosition;
-  }
-
   public delegate TResult Func<in T, out TResult>(T arg);
 
   // Meant for being overridden by the ValheimRAFT mod
@@ -633,16 +632,17 @@ public class PlayerSpawnController : MonoBehaviour
   /// <returns></returns>
  
   internal static Action<Player, Vector3> SetTeleportTargetPosAction =
-    (p, pos) => p.m_teleportTargetPos = pos;
+    (p, pos) => SetPlayerTeleportTargetPos(p, pos);
 
   internal static Action<Player, Vector3, Quaternion> SetPlayerTransformAndBodyAction =
     (p, pos, rot) =>
     {
-      if (p.m_body != null)
+      var body = GetPlayerBody(p);
+      if (body != null)
       {
-        p.m_body.position = pos;
-        p.m_body.linearVelocity = Vector3.zero;
-        p.m_body.angularVelocity = Vector3.zero;
+        body.position = pos;
+        body.linearVelocity = Vector3.zero;
+        body.angularVelocity = Vector3.zero;
       }
 
       p.transform.position = pos;
@@ -676,7 +676,7 @@ public class PlayerSpawnController : MonoBehaviour
 
     if (ZoneSystem.instance != null)
     {
-      ZoneSystem.instance.PokeLocalZone(ZoneSystem.GetZone(liveTargetPosition));
+      PokeLocalZone(ZoneSystem.instance, ZoneSystem.GetZone(liveTargetPosition));
     }
   }
 
@@ -714,7 +714,7 @@ public class PlayerSpawnController : MonoBehaviour
       yield break;
     }
 
-    var timer = DebugSafeTimer.StartNew();
+    var timer = DebugSafeTimer.StartNew(Timers);
     var hasKinematicPlayerFreeze = CanFreezePlayer(freezePlayerOnTeleport);
     var hasKeepPlayerFrozen = CanFreezePlayer(shouldKeepPlayerFrozen);
     if (DynamicLocationsConfig.IsDebug)
@@ -729,9 +729,10 @@ public class PlayerSpawnController : MonoBehaviour
       DynamicLocationsConfig.RespawnHeightOffset.Value);
 
     var originPosition = player.transform.position;
-    if (hasKinematicPlayerFreeze && player.m_body != null)
+    var playerBody = GetPlayerBody(player);
+    if (hasKinematicPlayerFreeze && playerBody != null)
     {
-      player.m_body.isKinematic = true;
+      playerBody.isKinematic = true;
     }
 
     ForceSyncPlayerToLiveTarget(

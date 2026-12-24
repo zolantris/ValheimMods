@@ -1197,4 +1197,54 @@ public class RailUIPanelLogicTests
     Assert.That(disconnected, Does.Contain("Dedicated Station Power: Not Connected (0 Eitr)"));
     Assert.That(disconnected, Does.Contain("Rail Network Storage: Not Connected (0 Eitr)"));
   }
+
+  [Test]
+  public void DockOffset_DefaultStepIsHalfMeterAndStepRoundsAndClamps()
+  {
+    Assert.That(RailUIPanelLogic.DefaultDockOffsetStep, Is.EqualTo(0.5f));
+
+    var start = new Vector3(11.5f, 0f, 14f);
+    Assert.That(RailUIPanelLogic.StepDockOffset(start, Vector3.right), Is.EqualTo(new Vector3(12f, 0f, 14f)));
+    Assert.That(RailUIPanelLogic.StepDockOffset(start, Vector3.left), Is.EqualTo(new Vector3(11f, 0f, 14f)));
+    Assert.That(RailUIPanelLogic.StepDockOffset(start, Vector3.up, 0.25f), Is.EqualTo(new Vector3(11.5f, 0.25f, 14f)));
+    Assert.That(RailUIPanelLogic.StepDockOffset(start, Vector3.forward, -1f), Is.EqualTo(new Vector3(11.5f, 0f, 14.5f)));
+    Assert.That(RailUIPanelLogic.StepDockOffset(start, Vector3.forward, float.NaN), Is.EqualTo(new Vector3(11.5f, 0f, 14.5f)));
+    Assert.That(RailUIPanelLogic.StepDockOffset(new Vector3(999.9f, -999.9f, float.NaN), Vector3.right, 1f),
+      Is.EqualTo(new Vector3(1000f, -999.9f, 0f)));
+  }
+
+  [Test]
+  public void DockOffset_FormattingShowsFineDecimalsAndNormalizesZero()
+  {
+    Assert.That(RailUIPanelLogic.FormatDockOffsetComponent(0f), Is.EqualTo("0"));
+    Assert.That(RailUIPanelLogic.FormatDockOffsetComponent(-0.0000001f), Is.EqualTo("0"));
+    Assert.That(RailUIPanelLogic.FormatDockOffsetComponent(float.NaN), Is.EqualTo("0"));
+    Assert.That(RailUIPanelLogic.FormatDockOffsetComponent(0.5f), Is.EqualTo("0.5"));
+    Assert.That(RailUIPanelLogic.FormatDockOffsetComponent(-1.25f), Is.EqualTo("-1.25"));
+
+    var label = RailUIPanelLogic.FormatDockOffsetLabel("Boarding Dock Offset", new Vector3(11.25f, 0f, 14.5f));
+    Assert.That(label, Is.EqualTo("Boarding Dock Offset (Local X:11.25m, Y:0m, Z:14.5m):"));
+    Assert.That(RailUIPanelLogic.FormatDockOffsetLabel(" ", Vector3.zero),
+      Is.EqualTo("Dock Offset (Local X:0m, Y:0m, Z:0m):"));
+  }
+
+  [Test]
+  public void TryParseDockOffset_ParsesValidCustomValuesAndRejectsInvalidInputs()
+  {
+    Assert.That(RailUIPanelLogic.TryParseDockOffset(" 11.25 ", "-0.1", "14.5", out var parsed, out var error), Is.True);
+    Assert.That(error, Is.Empty);
+    Assert.That(parsed, Is.EqualTo(new Vector3(11.25f, -0.1f, 14.5f)));
+
+    Assert.That(RailUIPanelLogic.TryParseDockOffset("", "0", "0", out _, out error), Is.False);
+    Assert.That(error, Does.Contain("X"));
+
+    Assert.That(RailUIPanelLogic.TryParseDockOffset("0", "abc", "0", out _, out error), Is.False);
+    Assert.That(error, Does.Contain("Y"));
+
+    Assert.That(RailUIPanelLogic.TryParseDockOffset("0", "0", "NaN", out _, out error), Is.False);
+    Assert.That(error, Does.Contain("Z"));
+
+    Assert.That(RailUIPanelLogic.TryParseDockOffset("1001", "0", "0", out _, out error), Is.False);
+    Assert.That(error, Does.Contain("1000"));
+  }
 }

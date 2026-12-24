@@ -24,7 +24,7 @@ on:
 
 jobs:
   build:
-    name: ✅ Release Build
+    name: Release Build
     runs-on: windows-latest
 
     steps:

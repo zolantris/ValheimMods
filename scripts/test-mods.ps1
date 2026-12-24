@@ -6,8 +6,11 @@
 param(
     [string]$Project = "",
     [string]$Filter = "",
-    [ValidateSet("Debug", "Release")]
     [string]$Configuration = "Debug",
+    [switch]$Release,
+    [switch]$Prod,
+    [switch]$AllConfigurations,
+    [string]$DefineConstants = "",
     [switch]$ChangedOnly,
     [string]$BaseRef = "",
     [double]$MinCoverage = -1,
@@ -79,6 +82,9 @@ function Assert-NoAbusiveCoverageExclusions {
 if (-not [string]::IsNullOrWhiteSpace($Project))         { $nodeArgs += @("--project", $Project) }
 if (-not [string]::IsNullOrWhiteSpace($Filter))          { $nodeArgs += @("--filter", $Filter) }
 if (-not [string]::IsNullOrWhiteSpace($Configuration))   { $nodeArgs += @("--configuration", $Configuration) }
+if ($Release -or $Prod)                                  { $nodeArgs += "--release" }
+if ($AllConfigurations)                                  { $nodeArgs += "--all-configurations" }
+if (-not [string]::IsNullOrWhiteSpace($DefineConstants)) { $nodeArgs += @("--define-constants", $DefineConstants) }
 if ($ChangedOnly)                                        { $nodeArgs += "--changed-only" }
 if (-not [string]::IsNullOrWhiteSpace($BaseRef))         { $nodeArgs += @("--base-ref", $BaseRef) }
 if ($MinCoverage -ge 0)                                  { $nodeArgs += @("--min-coverage", "$MinCoverage") }
@@ -93,6 +99,7 @@ if ($NoRestore)                                          { $nodeArgs += "--no-re
 if (-not [string]::IsNullOrWhiteSpace($ConfigPath))      { $nodeArgs += @("--config-path", $ConfigPath) }
 if (-not [string]::IsNullOrWhiteSpace($ResultsDir))      { $nodeArgs += @("--results-dir", $ResultsDir) }
 if (-not [string]::IsNullOrWhiteSpace($ManagedDataPath)) { $nodeArgs += @("--managed-data-path", $ManagedDataPath) }
+if ($VerbosePreference -eq "Continue")                   { $nodeArgs += "--verbose" }
 
 & node @nodeArgs
 $testExitCode = $LASTEXITCODE

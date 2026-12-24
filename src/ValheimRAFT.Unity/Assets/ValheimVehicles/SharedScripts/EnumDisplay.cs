@@ -17,6 +17,7 @@ namespace ValheimVehicles.SharedScripts.Helpers
         SwivelUIPanelStrings.SwivelMode_Rotate,
         SwivelUIPanelStrings.SwivelMode_Move,
         SwivelUIPanelStrings.SwivelMode_TargetWind,
+        SwivelUIPanelStrings.SwivelMode_RotateAndMove,
 #if DEBUG
         SwivelUIPanelStrings.SwivelMode_TargetEnemy
 #endif

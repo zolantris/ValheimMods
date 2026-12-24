@@ -75,6 +75,8 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
   private Text? _swivelSelectionSummaryText;
   private Button? _clearConnectionButton;
   private Text? _statusText;
+  private Button? _footerSaveButton;
+  private Text? _footerSaveButtonText;
   private bool _isOpen;
   private bool _isBlockingInput;
   private int _openedFrame = -1;
@@ -493,16 +495,81 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
 
   private void BuildUnifiedStatusBar(Transform parent)
   {
-    var footer = new GameObject("StatusBar", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+    var footer = new GameObject("StatusBar", typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
     footer.transform.SetParent(parent, false);
     footer.GetComponent<Image>().color = StatusBarColor;
     var le = footer.GetComponent<LayoutElement>();
-    le.minHeight = 34f;
-    le.preferredHeight = 34f;
+    le.minHeight = 46f;
+    le.preferredHeight = 46f;
     le.flexibleHeight = 0f;
 
+    var layout = footer.GetComponent<HorizontalLayoutGroup>();
+    layout.padding = new RectOffset(10, 10, 4, 4);
+    layout.spacing = 10f;
+    layout.childAlignment = TextAnchor.MiddleLeft;
+    layout.childControlWidth = true;
+    layout.childControlHeight = true;
+    layout.childForceExpandWidth = false;
+    layout.childForceExpandHeight = false;
+
     _statusText = Widgets.CreateText(footer.transform, string.Empty, 16, VehicleGuiWidgets.SuccessColor);
-    VehicleGuiWidgets.StretchRect((RectTransform)_statusText.transform, 8f, 3f);
+    var statusLe = _statusText.gameObject.AddComponent<LayoutElement>();
+    statusLe.flexibleWidth = 1f;
+    statusLe.minHeight = 32f;
+    statusLe.preferredHeight = 34f;
+
+    _footerSaveButton = Widgets.CreateButton(
+      footer.transform,
+      ResolveText(ModTranslations.Swivel_SaveConfig, "Save Config"),
+      200f,
+      HandleFooterSaveClick,
+      true,
+      centerText: true);
+    _footerSaveButton.gameObject.name = "FooterSaveButton";
+    _footerSaveButton.GetComponent<Image>().color = VehicleGuiWidgets.TabActiveColor;
+    _footerSaveButtonText = _footerSaveButton.GetComponentInChildren<Text>();
+    _footerSaveButton.gameObject.SetActive(false);
+  }
+
+  private void HandleFooterSaveClick()
+  {
+    if (_state.ActiveTab == SwivelPanelTab.Connection)
+    {
+      SaveConnection();
+    }
+    else
+    {
+      SaveUnifiedConfig();
+    }
+  }
+
+  private void RefreshFooterSaveButton()
+  {
+    if (_footerSaveButton == null) return;
+
+    if (_state.ActiveTab == SwivelPanelTab.Connection)
+    {
+      var showConnectionSave = _mechanismSwitch != null;
+      _footerSaveButton.gameObject.SetActive(showConnectionSave);
+      if (showConnectionSave && _footerSaveButtonText != null)
+      {
+        _footerSaveButtonText.text = ResolveText(ModTranslations.Swivel_SaveConnection, "Save Connection");
+      }
+      if (showConnectionSave) _focusables.Add(_footerSaveButton.gameObject);
+      return;
+    }
+
+    var unavailable = SwivelPanelState.GetConfigUnavailableReason(
+      _mechanismSwitch != null,
+      _mechanismConfig.TargetSwivelId,
+      CurrentSwivel != null);
+    var showConfigSave = unavailable == SwivelConfigUnavailableReason.None;
+    _footerSaveButton.gameObject.SetActive(showConfigSave);
+    if (showConfigSave && _footerSaveButtonText != null)
+    {
+      _footerSaveButtonText.text = ResolveText(ModTranslations.Swivel_SaveConfig, "Save Config");
+    }
+    if (showConfigSave) _focusables.Add(_footerSaveButton.gameObject);
   }
 
   private void RebuildUnifiedContent()
@@ -528,6 +595,7 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       BuildConfigTab();
     }
 
+    RefreshFooterSaveButton();
     RefreshStatusBar();
   }
 
@@ -576,16 +644,6 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
         : VehicleGuiWidgets.TabInactiveColor;
       _focusables.Add(actionButton.gameObject);
     }
-
-    var saveButton = Widgets.CreateButton(
-      leftCol,
-      ResolveText(ModTranslations.Swivel_SaveConnection, "Save Connection"),
-      0f,
-      SaveConnection,
-      true,
-      centerText: true);
-    saveButton.GetComponent<Image>().color = VehicleGuiWidgets.TabActiveColor;
-    _focusables.Add(saveButton.gameObject);
 
     if (!SwivelPanelState.UsesSwivelConnection(_mechanismConfig.SelectedAction))
     {
@@ -866,17 +924,6 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       BuildPositionSettingsCard();
       BuildRotationSettingsCard();
     }
-
-    var saveRow = VehicleGuiWidgets.CreateRow(_contentRoot);
-    var saveBtn = Widgets.CreateButton(
-      saveRow,
-      ResolveText(ModTranslations.Swivel_SaveConfig, "Save Config"),
-      240f,
-      SaveUnifiedConfig,
-      true,
-      centerText: true);
-    saveBtn.GetComponent<Image>().color = VehicleGuiWidgets.TabActiveColor;
-    _focusables.Add(saveBtn.gameObject);
   }
 
   private void BuildActivationTriggerCard()
@@ -1068,6 +1115,7 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     if (_contentRoot == null) return;
     var positionCard = VehicleGuiWidgets.CreateColumnCard(_contentRoot, "PositionSettingsCard");
 
+    var isExpanded = _state.IsPositionSettingsExpanded;
     var headerRow = VehicleGuiWidgets.CreateRow(positionCard);
     var heading = Widgets.CreateText(
       headerRow,
@@ -1076,26 +1124,45 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       VehicleGuiWidgets.HeadingColor);
     heading.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-    var resetStartPosBtn = Widgets.CreateButton(
+    if (isExpanded)
+    {
+      var resetStartPosBtn = Widgets.CreateButton(
+        headerRow,
+        ResolveText(ModTranslations.Swivel_ResetStartPosition, "Reset Start Pos"),
+        180f,
+        () =>
+        {
+          _currentPanelConfig.StartPosition = Vector3.zero;
+          _state.MarkConfigEdited();
+          ShowUnsavedStatus();
+          RebuildUnifiedContent();
+        },
+        true,
+        centerText: true);
+      _focusables.Add(resetStartPosBtn.gameObject);
+    }
+
+    var toggleBtn = Widgets.CreateButton(
       headerRow,
-      ResolveText(ModTranslations.Swivel_ResetStartPosition, "Reset Start Pos"),
-      180f,
+      isExpanded ? "Hide" : "Show",
+      100f,
       () =>
       {
-        _currentPanelConfig.StartPosition = Vector3.zero;
-        _state.MarkConfigEdited();
-        ShowUnsavedStatus();
+        _state.TogglePositionSettingsExpanded();
         RebuildUnifiedContent();
       },
       true,
       centerText: true);
-    _focusables.Add(resetStartPosBtn.gameObject);
+    toggleBtn.gameObject.name = "TogglePositionSettingsButton";
+    _focusables.Add(toggleBtn.gameObject);
+
+    if (!isExpanded) return;
 
     AddStartPositionSlider(positionCard, ResolveText(ModTranslations.Swivel_StartXPosition, "Start X Position"), 0);
     AddStartPositionSlider(positionCard, ResolveText(ModTranslations.Swivel_StartYPosition, "Start Y Position"), 1);
     AddStartPositionSlider(positionCard, ResolveText(ModTranslations.Swivel_StartZPosition, "Start Z Position"), 2);
 
-    if (_currentPanelConfig.Mode == SwivelMode.Move)
+    if (SwivelPoseCore.UsesMove(_currentPanelConfig.Mode))
     {
       Widgets.CreateText(
         positionCard,
@@ -1113,6 +1180,7 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     if (_contentRoot == null) return;
     var rotationCard = VehicleGuiWidgets.CreateColumnCard(_contentRoot, "RotationSettingsCard");
 
+    var isExpanded = _state.IsRotationSettingsExpanded;
     var headerRow = VehicleGuiWidgets.CreateRow(rotationCard);
     var heading = Widgets.CreateText(
       headerRow,
@@ -1121,26 +1189,45 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       VehicleGuiWidgets.HeadingColor);
     heading.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-    var resetStartRotBtn = Widgets.CreateButton(
+    if (isExpanded)
+    {
+      var resetStartRotBtn = Widgets.CreateButton(
+        headerRow,
+        ResolveText(ModTranslations.Swivel_ResetStartRotation, "Reset Start Rot"),
+        180f,
+        () =>
+        {
+          _currentPanelConfig.StartEuler = Vector3.zero;
+          _state.MarkConfigEdited();
+          ShowUnsavedStatus();
+          RebuildUnifiedContent();
+        },
+        true,
+        centerText: true);
+      _focusables.Add(resetStartRotBtn.gameObject);
+    }
+
+    var toggleBtn = Widgets.CreateButton(
       headerRow,
-      ResolveText(ModTranslations.Swivel_ResetStartRotation, "Reset Start Rot"),
-      180f,
+      isExpanded ? "Hide" : "Show",
+      100f,
       () =>
       {
-        _currentPanelConfig.StartEuler = Vector3.zero;
-        _state.MarkConfigEdited();
-        ShowUnsavedStatus();
+        _state.ToggleRotationSettingsExpanded();
         RebuildUnifiedContent();
       },
       true,
       centerText: true);
-    _focusables.Add(resetStartRotBtn.gameObject);
+    toggleBtn.gameObject.name = "ToggleRotationSettingsButton";
+    _focusables.Add(toggleBtn.gameObject);
+
+    if (!isExpanded) return;
 
     AddStartRotationSlider(rotationCard, ResolveText(ModTranslations.Swivel_StartXRotation, "Start X Rotation"), 0);
     AddStartRotationSlider(rotationCard, ResolveText(ModTranslations.Swivel_StartYRotation, "Start Y Rotation"), 1);
     AddStartRotationSlider(rotationCard, ResolveText(ModTranslations.Swivel_StartZRotation, "Start Z Rotation"), 2);
 
-    if (_currentPanelConfig.Mode == SwivelMode.Rotate)
+    if (SwivelPoseCore.UsesRotate(_currentPanelConfig.Mode))
     {
       BuildHingeAxesRow(rotationCard);
       AddEulerSlider(rotationCard, ResolveText(ModTranslations.Swivel_MaxXAngle, "Max X Angle"), 0);

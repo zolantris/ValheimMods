@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Position = 0)]
     [string]$Command = "help",
     [Parameter(ValueFromRemainingArguments = $true)]
@@ -153,9 +153,10 @@ Commands:
   list                 List mods in src/, versions, ModSync targets, and Nexus config status (aliases: ls, status)
                        Options: -All (include non-mod/library folders under src/)
   test         [proj]  Run centralized NUnit tests with Coverlet coverage & changed-file coverage gate (aliases: t, tests)
-                       Options: -Filter <expr>, -Configuration <Debug|Release>, -ChangedOnly, -BaseRef <ref>,
-                                -MinCoverage <pct>, -TargetCoverage <pct>, -EnforceGlobal, -CoverageDetails,
-                                -FileFilter <name>, -IncludeZero, -ShowBuildWarnings, -NoCoverage, -NoRestore, -ManagedDataPath <dir>
+                       Options: -Filter <expr>, -Configuration <Debug|Release|All>, -Release (-Prod), -AllConfigurations,
+                                -DefineConstants <sym1,sym2>, -ChangedOnly, -BaseRef <ref>, -MinCoverage <pct>,
+                                -TargetCoverage <pct>, -EnforceGlobal, -CoverageDetails, -FileFilter <name>,
+                                -IncludeZero, -ShowBuildWarnings, -NoCoverage, -NoRestore, -ManagedDataPath <dir>
   build        <mod>   Compile mod & build release archive(s) via ModSync (aliases: b, archive)
                        Options: -Bump <patch|minor|major>, -Version <ver>, -Channel <ch>,
                                 -BuildType <All|Nexus|Thunderstore>, -Target <modSyncTarget>,
@@ -767,7 +768,7 @@ switch ($cmd) {
 
     { $_ -in @("test", "tests", "t") } {
         $parsed = Parse-CliArgs -RawArgs $RemainingArgs -SwitchNames @(
-            "ChangedOnly", "EnforceGlobal", "CoverageDetails", "IncludeZero", "ShowBuildWarnings", "NoCoverage", "NoRestore", "Verbose", "Debug"
+            "Release", "Prod", "AllConfigurations", "ChangedOnly", "EnforceGlobal", "CoverageDetails", "IncludeZero", "ShowBuildWarnings", "NoCoverage", "NoRestore", "Verbose", "Debug"
         )
         $params = $parsed.Named
         if (-not $params.ContainsKey("Project") -and $parsed.Positional.Count -gt 0) {

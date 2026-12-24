@@ -40,7 +40,7 @@ jobs:
           WORKSPACE: ${{ github.workspace }}
         run: |
           $baseRefArg = if ($env:BASE_REF) { "origin/$env:BASE_REF" } else { "HEAD~1" }
-          ./scripts/test-mods.ps1 -Configuration Release -CoverageDetails -BaseRef $baseRefArg -ManagedDataPath "$env:WORKSPACE\libs"
+          ./scripts/test-mods.ps1 -Configuration All -CoverageDetails -BaseRef $baseRefArg -ManagedDataPath "$env:WORKSPACE\libs"
 
       - name: Set up Node.js
         if: inputs.run_node != false

@@ -32,6 +32,7 @@ const MAX_DIFF_CHARS = 24000;
 export interface PrCliOptions {
   base: string;
   target: string | null;
+  commits: string[];
   update: boolean;
   model: string;
   title: string | null;
@@ -84,7 +85,8 @@ export function showUsage(): void {
 
 Options:
   --base <branch>      Base branch to target (default: main)
-  --target <branch>    Head branch to summarize (default: current branch)
+  --target <branch>    Head branch to summarize or create (alias: --branch; default: current branch, or auto-generated with --commits)
+  --commits <refs...>  Cherry-pick specific commit SHAs or ranges (e.g. a1b2c3 d4e5f6 or a1b2c3..d4e5f6) onto --base in an isolated temporary worktree (safe with dirty trees / mid-flight work; repeatable or comma-separated; alias: --commit)
   -u, --update         Update existing PR's Description and Risks (creates PR if none exists)
   --model <name>       Override local Ollama model (default: VRAM-aware tier, or $PR_AI_MODEL)
   --title <text>       Explicit PR title (create mode only)
@@ -113,6 +115,7 @@ export function parsePrCliArgs(argv: string[]): PrCliOptions {
     allGpu: false,
     autoMerge: false,
     base: DEFAULT_BASE,
+    commits: [],
     commitsFrom: null,
     commitsOnly: false,
     connectionsOnly: false,
@@ -231,8 +234,31 @@ export function parsePrCliArgs(argv: string[]): PrCliOptions {
           throw new Error(`Missing value for '${arg}'.`);
         opts.base = argv[++i];
         break;
+      case "--commits":
+      case "--commit":
+      case "-Commits":
+      case "-Commit": {
+        let added = 0;
+        while (i + 1 < argv.length && !argv[i + 1].startsWith("-")) {
+          const raw = argv[++i];
+          const parts = raw
+            .split(/[\s,]+/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+          for (const part of parts) {
+            opts.commits.push(part);
+            added++;
+          }
+        }
+        if (added === 0) {
+          throw new Error(`Missing value for '${arg}'.`);
+        }
+        break;
+      }
       case "--target":
       case "-Target":
+      case "--branch":
+      case "-Branch":
         if (i + 1 >= argv.length)
           throw new Error(`Missing value for '${arg}'.`);
         opts.target = argv[++i];
@@ -279,6 +305,146 @@ export function buildSquashBackupBranchName(
     pad(now.getSeconds()),
   ].join("");
   return `backup/pre-squash-${sanitized}-${stamp}`;
+}
+
+export function buildCherryPickBranchName(
+  title: string | null,
+  commitLines: string[],
+  options?: { featureGroupCount?: number },
+): string {
+  const firstCommitSubject = commitLines[0] || "";
+  const prefixRe =
+    /^(epic|feat|fix|bug|refactor|chore|docs|test|build|ci|perf|style)(?:\([^)]+\))?!?:\s*/i;
+
+  const extractType = (text: string): string => {
+    const match = text.trim().match(prefixRe);
+    return match ? match[1].toLowerCase() : "";
+  };
+
+  const titleType = title ? extractType(title) : "";
+  const commitTypes = commitLines.map(extractType).filter(Boolean);
+  const featCount = commitTypes.filter((t) => t === "feat").length;
+  const featureGroupCount = options?.featureGroupCount ?? 0;
+
+  let prefix: "feat" | "fix" | "chore" | "epic" = "chore";
+  if (
+    titleType === "epic" ||
+    commitTypes.includes("epic") ||
+    featureGroupCount >= 6 ||
+    (commitLines.length >= 20 && featCount >= 5)
+  ) {
+    prefix = "epic";
+  } else if (titleType === "feat" || (!titleType && featCount > 0)) {
+    prefix = "feat";
+  } else if (
+    titleType === "fix" ||
+    titleType === "bug" ||
+    (!titleType && (commitTypes.includes("fix") || commitTypes.includes("bug")))
+  ) {
+    prefix = "fix";
+  }
+
+  const rawSource = (title?.trim() || firstCommitSubject || "changes")
+    .replace(prefixRe, "")
+    .toLowerCase();
+  let slug = rawSource
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (slug.length > 48) {
+    const sliced = slug.slice(0, 48);
+    const lastDash = sliced.lastIndexOf("-");
+    slug = (lastDash > 20 ? sliced.slice(0, lastDash) : sliced).replace(
+      /-+$/,
+      "",
+    );
+  }
+  return `${prefix}/${slug || "changes"}`;
+}
+
+export function resolveCommitSpecs(specs: string[]): string[] {
+  const seen = new Set<string>();
+  const resolved: string[] = [];
+
+  for (const spec of specs) {
+    const trimmed = spec.trim();
+    if (!trimmed) continue;
+
+    if (trimmed.includes("..")) {
+      const shas = runCommand("git", ["rev-list", "--reverse", trimmed])
+        .stdout.split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (shas.length === 0) {
+        throw new Error(`Commit range '${trimmed}' matched no commits.`);
+      }
+      for (const sha of shas) {
+        if (!seen.has(sha)) {
+          seen.add(sha);
+          resolved.push(sha);
+        }
+      }
+    } else {
+      const sha = runCommand("git", [
+        "rev-parse",
+        "--verify",
+        `${trimmed}^{commit}`,
+      ]).stdout.trim();
+      if (!sha) {
+        throw new Error(`Failed to resolve commit '${trimmed}'.`);
+      }
+      if (!seen.has(sha)) {
+        seen.add(sha);
+        resolved.push(sha);
+      }
+    }
+  }
+
+  if (resolved.length === 0) {
+    throw new Error("No valid commits specified.");
+  }
+  return resolved;
+}
+
+function cleanupIsolatedWorktree(worktreeDir: string): void {
+  runCommand("git", ["worktree", "remove", "--force", worktreeDir], {
+    allowFailure: true,
+  });
+  try {
+    if (fs.existsSync(worktreeDir)) {
+      fs.rmSync(worktreeDir, { force: true, recursive: true });
+    }
+  } catch {
+    // Best-effort cleanup of temp worktree directory
+  }
+  runCommand("git", ["worktree", "prune"], { allowFailure: true });
+}
+
+function pushIsolatedBranch(
+  worktreeDir: string,
+  targetBranch: string,
+  allowForceWithLease: boolean,
+): void {
+  const refspec = `HEAD:refs/heads/${targetBranch}`;
+  if (allowForceWithLease) {
+    const fetchRes = runCommand("git", ["fetch", "origin", targetBranch], {
+      allowFailure: true,
+      cwd: worktreeDir,
+    });
+    if (fetchRes.exitCode === 0) {
+      process.stderr.write(
+        `Force-pushing isolated branch '${targetBranch}' with lease...\n`,
+      );
+      runCommand("git", ["push", "--force-with-lease", "origin", refspec], {
+        cwd: worktreeDir,
+      });
+      return;
+    }
+  }
+  process.stderr.write(
+    `Pushing isolated branch '${targetBranch}' to origin...\n`,
+  );
+  runCommand("git", ["push", "origin", refspec], { cwd: worktreeDir });
 }
 
 function runCommand(
@@ -614,12 +780,37 @@ export function getDefaultPrTitle(
     return commitLines[0].trim();
   }
   let clean = targetBranch.replace(
-    /^(?:feat|fix|chore|refactor|docs|ci|build)\//i,
+    /^(?:feat|fix|chore|epic|refactor|docs|ci|build)\//i,
     "",
   );
   clean = clean.replace(/[-_]+/g, " ").trim();
   if (!clean) return targetBranch;
   return clean.replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function resolvePrTitle(params: {
+  explicitTitle?: string | null;
+  squashCommitMessage?: string;
+  aiTitle?: string;
+  targetBranch: string;
+  commitLines: string[];
+}): string {
+  const explicit = params.explicitTitle?.trim();
+  if (explicit) return explicit;
+
+  const squashHeader = (params.squashCommitMessage || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean);
+  if (squashHeader) return squashHeader;
+
+  const aiTitle = (params.aiTitle || "")
+    .replace(/\r?\n/g, " ")
+    .trim()
+    .replace(/\.+$/, "");
+  if (aiTitle) return aiTitle;
+
+  return getDefaultPrTitle(params.targetBranch, params.commitLines);
 }
 
 async function generateSquashCommitMessage(params: {
@@ -732,9 +923,18 @@ async function generatePrSummary(params: {
   changesContext: string;
   crossFileConnections?: string;
   verbose: boolean;
-}): Promise<{ description: string; risks: PrRisk[] }> {
+}): Promise<{
+  title: string;
+  description: string;
+  featureGroupCount: number;
+  risks: PrRisk[];
+}> {
   const systemPrompt = `You are a senior software engineer writing a concise, accurate GitHub Pull Request summary and risk assessment based strictly on the provided git commits and diff.
 Return ONLY valid JSON matching the schema.
+
+Rules for title:
+- Single concise Conventional Commit style PR title (<= 72 chars, no trailing period) summarizing the net change, e.g. "feat(nunity): add release automation" or "fix(storage): prevent duplicate sync".
+- Prefix with the best type: feat, fix, chore, refactor, docs, test, build, ci, perf, or style.
 
 Rules for feature_groups:
 - FIRST read ALL commits/changes from top to bottom, identify the distinct subsystems/domains, and emit AT MOST ONE group per subsystem (1-8 groups total).
@@ -808,8 +1008,10 @@ ${params.changesContext}${connectionsBlock}`;
         maxItems: 6,
         type: "array",
       },
+      title: { type: "string" },
     },
     required: [
+      "title",
       "feature_groups",
       "new_prefabs",
       "breaking_changes",
@@ -839,6 +1041,7 @@ ${params.changesContext}${connectionsBlock}`;
   }
 
   const parsed = JSON.parse(aiResult.Content) as {
+    title?: string;
     feature_groups?: FeatureGroup[];
     new_prefabs?: string[];
     breaking_changes?: string[];
@@ -855,13 +1058,23 @@ ${params.changesContext}${connectionsBlock}`;
     userFacingChanges: parsed.user_facing_changes,
   });
 
-  return { description, risks: parsed.risks || [] };
+  const featureGroupCount = mergeFeatureGroups(parsed.feature_groups).length;
+  return {
+    description,
+    featureGroupCount,
+    risks: parsed.risks || [],
+    title: (parsed.title || "").trim(),
+  };
 }
 
-function getFilteredRemoteDiff(baseRef: string, targetRef: string): string {
+function getFilteredRemoteDiff(
+  baseRef: string,
+  targetRef: string,
+  cwd?: string,
+): string {
   const ignoreSpecs = getSummaryIgnorePathspecs();
   const args = ["diff", `${baseRef}...${targetRef}`, "--", ".", ...ignoreSpecs];
-  const raw = runCommand("git", args).stdout;
+  const raw = runCommand("git", args, cwd ? { cwd } : {}).stdout;
   return sortDiffByPriority(raw);
 }
 
@@ -882,155 +1095,242 @@ export async function main(): Promise<void> {
     );
   }
 
+  const isCherryPickMode = opts.commits.length > 0;
   const currentBranch = runCommand("git", [
     "rev-parse",
     "--abbrev-ref",
     "HEAD",
   ]).stdout.trim();
-  const targetBranch = opts.target || currentBranch;
-  const isCurrentBranch = targetBranch === currentBranch;
+  let targetBranch = opts.target || currentBranch;
+  const isCurrentBranch = !isCherryPickMode && targetBranch === currentBranch;
 
-  if (opts.squash && !isCurrentBranch) {
-    throw new Error(
-      `--squash only operates on the currently checked-out branch ('${currentBranch}').`,
-    );
-  }
-
-  if (opts.squash) {
-    const dirty = runCommand("git", ["status", "--porcelain"]).stdout.trim();
-    if (dirty && !opts.dryRun) {
+  if (isCherryPickMode) {
+    if (opts.target && opts.target === opts.base) {
       throw new Error(
-        "Cannot --squash with uncommitted local changes. Commit or stash your changes first.",
+        `Refusing to create a PR with head branch '${opts.target}' equal to base branch '${opts.base}'.`,
       );
+    }
+    if (opts.target && opts.target === currentBranch) {
+      throw new Error(
+        `Cannot use currently checked-out branch '${currentBranch}' as --target when using --commits (choose a different --target branch or omit --target to auto-generate one).`,
+      );
+    }
+  } else {
+    if (opts.squash && !isCurrentBranch) {
+      throw new Error(
+        `--squash only operates on the currently checked-out branch ('${currentBranch}').`,
+      );
+    }
+
+    if (opts.squash) {
+      const dirty = runCommand("git", ["status", "--porcelain"]).stdout.trim();
+      if (dirty && !opts.dryRun) {
+        throw new Error(
+          "Cannot --squash with uncommitted local changes. Commit or stash your changes first.",
+        );
+      }
     }
   }
 
   process.stderr.write(`Syncing origin/${opts.base}...\n`);
   runCommand("git", ["fetch", "origin", opts.base]);
 
-  if (!opts.squash && isCurrentBranch && !opts.dryRun) {
-    process.stderr.write(`Pushing '${targetBranch}' to origin...\n`);
-    runCommand("git", ["push", "-u", "origin", targetBranch]);
-  }
-
   const baseRef = `origin/${opts.base}`;
-  const targetRef =
-    opts.squash || opts.dryRun ? "HEAD" : `origin/${targetBranch}`;
-  const commitSourceRef = opts.commitsFrom || targetRef;
+  let isolatedWorktreeDir: string | null = null;
+  let resolvedCommits: string[] = [];
 
-  const commitLines = runCommand("git", [
-    "log",
-    `${baseRef}..${commitSourceRef}`,
-    "--pretty=format:%s",
-  ])
-    .stdout.split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  try {
+    if (isCherryPickMode) {
+      resolvedCommits = resolveCommitSpecs(opts.commits);
+      isolatedWorktreeDir = path.join(
+        os.tmpdir(),
+        `valheimmods-pr-worktree-${Date.now()}-${process.pid}`,
+      );
+      process.stderr.write(
+        `[pr] Creating isolated temporary worktree at '${isolatedWorktreeDir}' from ${baseRef} (main working tree untouched)...\n`,
+      );
+      runCommand("git", [
+        "worktree",
+        "add",
+        "--detach",
+        isolatedWorktreeDir,
+        baseRef,
+      ]);
 
-  if (commitLines.length === 0) {
-    throw new Error(
-      `No commits found between ${baseRef} and ${commitSourceRef}.`,
-    );
-  }
-
-  const diffStat = runCommand("git", [
-    "diff",
-    "--stat",
-    `${baseRef}...${targetRef}`,
-  ]).stdout.trim();
-  let changesContext = "";
-  let mapFileEntries: FileSummaryEntry[] = [];
-  let mapIntraConnections: CrossFileConnection[] = [];
-  let mapBatchCount = 0;
-
-  if (opts.commitsOnly) {
-    process.stderr.write(
-      `[pr] Summarizing from ${commitLines.length} semantic commit(s) on '${commitSourceRef}' (skipping per-file diff map phase)...\n`,
-    );
-    changesContext = runCommand("git", [
-      "log",
-      `${baseRef}..${commitSourceRef}`,
-      "--pretty=format:- %s%n%b",
-    ]).stdout.trim();
-    if (changesContext.length > MAX_DIFF_CHARS) {
-      changesContext = changesContext.slice(0, MAX_DIFF_CHARS);
-    }
-  } else if (opts.mapFile && fs.existsSync(opts.mapFile)) {
-    process.stderr.write(
-      `[pr] Loading pre-computed map summaries from '${opts.mapFile}'...\n`,
-    );
-    changesContext = fs.readFileSync(opts.mapFile, "utf8");
-  } else {
-    const fullDiff = getFilteredRemoteDiff(baseRef, targetRef);
-    if (fullDiff.length > MAX_DIFF_CHARS) {
-      const mapOut = await invokeBatchedDiffSummary({
-        diffText: fullDiff,
-        logPrefix: "pr",
-        maxSinglePassChars: MAX_DIFF_CHARS,
-        modelOverride: opts.model,
-        profile: "Analysis",
-        timeoutSec: 180,
-        verboseLog: opts.verbose,
-      });
-      if (mapOut) {
-        changesContext = mapOut.FormattedSummaries;
-        mapFileEntries = mapOut.FileEntries;
-        mapIntraConnections = mapOut.IntraConnections;
-        mapBatchCount = mapOut.BatchCount;
-      } else {
-        changesContext = fullDiff.slice(0, MAX_DIFF_CHARS);
+      process.stderr.write(
+        `[pr] Cherry-picking ${resolvedCommits.length} commit(s) onto ${baseRef}...\n`,
+      );
+      for (const sha of resolvedCommits) {
+        const cpRes = runCommand("git", ["cherry-pick", sha], {
+          allowFailure: true,
+          cwd: isolatedWorktreeDir,
+        });
+        if (cpRes.exitCode !== 0) {
+          runCommand("git", ["cherry-pick", "--abort"], {
+            allowFailure: true,
+            cwd: isolatedWorktreeDir,
+          });
+          throw new Error(
+            `Failed to cherry-pick commit ${sha.slice(0, 12)} onto ${baseRef}: ${(cpRes.stderr || cpRes.stdout).trim()}\nYour main working tree was NOT modified.`,
+          );
+        }
       }
-      const savePath =
-        opts.saveMap || path.join(REPO_ROOT, ".pr-risks", "latest-map.txt");
-      fs.mkdirSync(path.dirname(savePath), { recursive: true });
-      fs.writeFileSync(savePath, changesContext, "utf8");
-    } else {
-      changesContext = fullDiff;
+    } else if (!opts.squash && isCurrentBranch && !opts.dryRun) {
+      process.stderr.write(`Pushing '${targetBranch}' to origin...\n`);
+      runCommand("git", ["push", "-u", "origin", targetBranch]);
     }
-  }
 
-  let crossFileConnectionsContext = "";
-  if (
-    !opts.skipSummary &&
-    (!opts.skipConnections || opts.connectionsOnly) &&
-    changesContext.trim()
-  ) {
-    const changedFilePaths =
-      mapFileEntries.length > 0
-        ? mapFileEntries.map((e) => e.Path)
-        : diffStat
-            .split(/\r?\n/)
-            .map((line) => {
-              const m = line.match(/^\s*(.+?)\s+\|\s+/);
-              return m ? m[1].trim() : "";
-            })
-            .filter(Boolean);
+    const gitCwd = isolatedWorktreeDir ?? undefined;
+    const gitRunOpts = gitCwd ? { cwd: gitCwd } : {};
+    const targetRef =
+      isCherryPickMode || opts.squash || opts.dryRun
+        ? "HEAD"
+        : `origin/${targetBranch}`;
+    const commitSourceRef = opts.commitsFrom || targetRef;
 
-    if (changedFilePaths.length >= 2 || mapFileEntries.length >= 2) {
-      const connRes = await analyzeCrossFileConnections({
-        batchCount: mapBatchCount,
-        changesContext,
-        diffStat,
-        fileEntries: mapFileEntries,
-        filePaths: changedFilePaths,
-        intraConnections: mapIntraConnections,
-        logPrefix: "pr-connections",
-        modelOverride: opts.model,
-        profile: "Analysis",
-        skipIfSingleBatch: false,
-        timeoutSec: 180,
-        verboseLog: opts.verbose,
-      });
-      crossFileConnectionsContext = connRes.FormattedContext;
+    const commitLines = runCommand(
+      "git",
+      ["log", `${baseRef}..${commitSourceRef}`, "--pretty=format:%s"],
+      gitRunOpts,
+    )
+      .stdout.split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
 
-      const saveConnPath =
-        opts.saveConnections ||
-        path.join(REPO_ROOT, ".pr-risks", "latest-connections.json");
-      fs.mkdirSync(path.dirname(saveConnPath), { recursive: true });
-      fs.writeFileSync(saveConnPath, JSON.stringify(connRes, null, 2), "utf8");
+    if (commitLines.length === 0) {
+      throw new Error(
+        `No commits found between ${baseRef} and ${commitSourceRef}.`,
+      );
+    }
 
-      if (opts.connectionsOnly) {
-        process.stdout.write(`${JSON.stringify(connRes, null, 2)}\n`);
+    if (isCherryPickMode && !opts.target) {
+      targetBranch = buildCherryPickBranchName(opts.title, commitLines);
+      if (targetBranch === currentBranch || targetBranch === opts.base) {
+        targetBranch = `${targetBranch}-pr`;
+      }
+    }
+
+    const diffStat = runCommand(
+      "git",
+      ["diff", "--stat", `${baseRef}...${targetRef}`],
+      gitRunOpts,
+    ).stdout.trim();
+    let changesContext = "";
+    let mapFileEntries: FileSummaryEntry[] = [];
+    let mapIntraConnections: CrossFileConnection[] = [];
+    let mapBatchCount = 0;
+
+    if (opts.commitsOnly) {
+      process.stderr.write(
+        `[pr] Summarizing from ${commitLines.length} semantic commit(s) on '${commitSourceRef}' (skipping per-file diff map phase)...\n`,
+      );
+      changesContext = runCommand(
+        "git",
+        ["log", `${baseRef}..${commitSourceRef}`, "--pretty=format:- %s%n%b"],
+        gitRunOpts,
+      ).stdout.trim();
+      if (changesContext.length > MAX_DIFF_CHARS) {
+        changesContext = changesContext.slice(0, MAX_DIFF_CHARS);
+      }
+    } else if (opts.mapFile && fs.existsSync(opts.mapFile)) {
+      process.stderr.write(
+        `[pr] Loading pre-computed map summaries from '${opts.mapFile}'...\n`,
+      );
+      changesContext = fs.readFileSync(opts.mapFile, "utf8");
+    } else {
+      const fullDiff = getFilteredRemoteDiff(baseRef, targetRef, gitCwd);
+      if (fullDiff.length > MAX_DIFF_CHARS) {
+        const mapOut = await invokeBatchedDiffSummary({
+          diffText: fullDiff,
+          logPrefix: "pr",
+          maxSinglePassChars: MAX_DIFF_CHARS,
+          modelOverride: opts.model,
+          profile: "Analysis",
+          timeoutSec: 180,
+          verboseLog: opts.verbose,
+        });
+        if (mapOut) {
+          changesContext = mapOut.FormattedSummaries;
+          mapFileEntries = mapOut.FileEntries;
+          mapIntraConnections = mapOut.IntraConnections;
+          mapBatchCount = mapOut.BatchCount;
+        } else {
+          changesContext = fullDiff.slice(0, MAX_DIFF_CHARS);
+        }
+        const savePath =
+          opts.saveMap || path.join(REPO_ROOT, ".pr-risks", "latest-map.txt");
+        fs.mkdirSync(path.dirname(savePath), { recursive: true });
+        fs.writeFileSync(savePath, changesContext, "utf8");
+      } else {
+        changesContext = fullDiff;
+      }
+    }
+
+    let crossFileConnectionsContext = "";
+    if (
+      !opts.skipSummary &&
+      (!opts.skipConnections || opts.connectionsOnly) &&
+      changesContext.trim()
+    ) {
+      const changedFilePaths =
+        mapFileEntries.length > 0
+          ? mapFileEntries.map((e) => e.Path)
+          : diffStat
+              .split(/\r?\n/)
+              .map((line) => {
+                const m = line.match(/^\s*(.+?)\s+\|\s+/);
+                return m ? m[1].trim() : "";
+              })
+              .filter(Boolean);
+
+      if (changedFilePaths.length >= 2 || mapFileEntries.length >= 2) {
+        const connRes = await analyzeCrossFileConnections({
+          batchCount: mapBatchCount,
+          changesContext,
+          diffStat,
+          fileEntries: mapFileEntries,
+          filePaths: changedFilePaths,
+          intraConnections: mapIntraConnections,
+          logPrefix: "pr-connections",
+          modelOverride: opts.model,
+          profile: "Analysis",
+          skipIfSingleBatch: false,
+          timeoutSec: 180,
+          verboseLog: opts.verbose,
+        });
+        crossFileConnectionsContext = connRes.FormattedContext;
+
+        const saveConnPath =
+          opts.saveConnections ||
+          path.join(REPO_ROOT, ".pr-risks", "latest-connections.json");
+        fs.mkdirSync(path.dirname(saveConnPath), { recursive: true });
+        fs.writeFileSync(
+          saveConnPath,
+          JSON.stringify(connRes, null, 2),
+          "utf8",
+        );
+
+        if (opts.connectionsOnly) {
+          process.stdout.write(`${JSON.stringify(connRes, null, 2)}\n`);
+          return;
+        }
+      } else if (opts.connectionsOnly) {
+        process.stdout.write(
+          `${JSON.stringify(
+            {
+              Connections: [],
+              Error: "",
+              FormattedContext: "",
+              Model: "",
+              Success: true,
+              SystemImplications: [],
+              Target: "",
+              Tier: "",
+            },
+            null,
+            2,
+          )}\n`,
+        );
         return;
       }
     } else if (opts.connectionsOnly) {
@@ -1052,33 +1352,27 @@ export async function main(): Promise<void> {
       );
       return;
     }
-  } else if (opts.connectionsOnly) {
-    process.stdout.write(
-      `${JSON.stringify(
-        {
-          Connections: [],
-          Error: "",
-          FormattedContext: "",
-          Model: "",
-          Success: true,
-          SystemImplications: [],
-          Target: "",
-          Tier: "",
-        },
-        null,
-        2,
-      )}\n`,
-    );
-    return;
-  }
 
-  let squashCommitMessage = "";
-  let description = "";
-  let risksMarkdown = "No risks identified.";
+    let squashCommitMessage = "";
+    let aiPrTitle = "";
+    let aiFeatureGroupCount = 0;
+    let description = "";
+    let risksMarkdown = "No risks identified.";
 
-  if (!opts.skipSummary) {
-    if (opts.squash) {
-      squashCommitMessage = await generateSquashCommitMessage({
+    if (!opts.skipSummary) {
+      if (opts.squash) {
+        squashCommitMessage = await generateSquashCommitMessage({
+          baseBranch: opts.base,
+          changesContext,
+          crossFileConnections: crossFileConnectionsContext,
+          diffStat,
+          model: opts.model,
+          targetBranch,
+          verbose: opts.verbose,
+        });
+      }
+
+      const prSummary = await generatePrSummary({
         baseBranch: opts.base,
         changesContext,
         crossFileConnections: crossFileConnectionsContext,
@@ -1087,217 +1381,282 @@ export async function main(): Promise<void> {
         targetBranch,
         verbose: opts.verbose,
       });
+      aiPrTitle = prSummary.title;
+      aiFeatureGroupCount = prSummary.featureGroupCount;
+      description = prSummary.description;
+      risksMarkdown = formatRisksMarkdown(prSummary.risks);
     }
 
-    const prSummary = await generatePrSummary({
-      baseBranch: opts.base,
-      changesContext,
-      crossFileConnections: crossFileConnectionsContext,
-      diffStat,
-      model: opts.model,
+    const resolvedTitle = resolvePrTitle({
+      aiTitle: aiPrTitle,
+      commitLines,
+      explicitTitle: opts.title,
+      squashCommitMessage,
       targetBranch,
-      verbose: opts.verbose,
     });
-    description = prSummary.description;
-    risksMarkdown = formatRisksMarkdown(prSummary.risks);
-  }
 
-  if (opts.dryRun) {
-    process.stdout.write("\n--- DRY RUN OUTPUT ---\n");
-    process.stdout.write(`Base:   ${baseRef}\nTarget: ${targetRef}\n`);
-    if (opts.squash) {
-      process.stdout.write(
-        `\n## Squash Commit Message (${commitLines.length} commit(s) -> 1)\n${squashCommitMessage}\n`,
-      );
-    }
-    process.stdout.write(
-      `\n## Description\n${description}\n\n## Risks\n${risksMarkdown}\n`,
-    );
-    return;
-  }
-
-  let backupBranch: string | null = null;
-
-  if (opts.squash) {
-    if (!squashCommitMessage.trim()) {
-      throw new Error(
-        "Refusing to squash: generated squash commit message is empty.",
-      );
-    }
-    if (!opts.skipSummary && !description.trim()) {
-      throw new Error("Refusing to squash: generated PR description is empty.");
-    }
-
-    const mergeBase = runCommand("git", [
-      "merge-base",
-      baseRef,
-      "HEAD",
-    ]).stdout.trim();
-    if (!mergeBase) {
-      throw new Error(
-        `Refusing to squash: failed to resolve merge-base between ${baseRef} and HEAD.`,
-      );
-    }
-
-    backupBranch = buildSquashBackupBranchName(targetBranch);
-    runCommand("git", ["branch", backupBranch, "HEAD"]);
-    process.stderr.write(
-      `[pr] Created backup branch '${backupBranch}'. To restore: git reset --hard ${backupBranch}\n`,
-    );
-
-    try {
-      process.stderr.write(
-        `Squashing ${commitLines.length} commit(s) onto merge-base ${mergeBase}...\n`,
-      );
-      runCommand("git", ["reset", "--soft", mergeBase]);
-      const msgFile = path.join(
-        os.tmpdir(),
-        `valheimmods-squash-${Date.now()}.txt`,
-      );
-      try {
-        fs.writeFileSync(msgFile, squashCommitMessage, "utf8");
-        runCommand("git", ["commit", "--no-verify", "-F", msgFile], {
-          env: { AI_COMMIT_SKIP: "1" },
-        });
-      } finally {
-        if (fs.existsSync(msgFile)) fs.unlinkSync(msgFile);
+    if (isCherryPickMode && !opts.target && !opts.skipSummary) {
+      const branchTitleSource =
+        opts.title?.trim() ||
+        squashCommitMessage
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .find(Boolean) ||
+        aiPrTitle ||
+        null;
+      targetBranch = buildCherryPickBranchName(branchTitleSource, commitLines, {
+        featureGroupCount: aiFeatureGroupCount,
+      });
+      if (targetBranch === currentBranch || targetBranch === opts.base) {
+        targetBranch = `${targetBranch}-pr`;
       }
-      process.stderr.write(`Force-pushing '${targetBranch}' with lease...\n`);
-      runCommand("git", [
-        "push",
-        "--force-with-lease",
-        "-u",
-        "origin",
-        targetBranch,
-      ]);
-    } catch (err) {
-      process.stderr.write(
-        `[pr] Squash/push failed. Pre-squash commits are preserved on '${backupBranch}'.\n[pr] Restore with: git reset --hard ${backupBranch}\n`,
-      );
-      throw err;
     }
-  }
 
-  // Check for an existing OPEN PR on targetBranch (stdout only, ignoring gh stderr hints)
-  process.stderr.write(
-    `Checking for existing PR on branch '${targetBranch}'...\n`,
-  );
-  const viewRes = runCommand(
-    "gh",
-    ["pr", "view", targetBranch, "--json", "number,body,url,state"],
-    {
-      allowFailure: true,
-    },
-  );
-  let existingPr: {
-    number: number;
-    body?: string;
-    url: string;
-    state?: string;
-  } | null = null;
-  if (viewRes.exitCode === 0 && viewRes.stdout.trim()) {
-    const candidate = JSON.parse(viewRes.stdout) as {
+    if (opts.dryRun) {
+      process.stdout.write("\n--- DRY RUN OUTPUT ---\n");
+      process.stdout.write(
+        `Base:   ${baseRef}\nTarget: ${targetRef}\nTitle:  ${resolvedTitle}\n`,
+      );
+      if (isCherryPickMode) {
+        process.stdout.write(
+          `Branch: ${targetBranch}\nCommits: ${resolvedCommits.map((s) => s.slice(0, 12)).join(", ")}\n`,
+        );
+      }
+      if (opts.squash) {
+        process.stdout.write(
+          `\n## Squash Commit Message (${commitLines.length} commit(s) -> 1)\n${squashCommitMessage}\n`,
+        );
+      }
+      process.stdout.write(
+        `\n## Description\n${description}\n\n## Risks\n${risksMarkdown}\n`,
+      );
+      return;
+    }
+
+    let backupBranch: string | null = null;
+
+    if (opts.squash) {
+      if (!squashCommitMessage.trim()) {
+        throw new Error(
+          "Refusing to squash: generated squash commit message is empty.",
+        );
+      }
+      if (!opts.skipSummary && !description.trim()) {
+        throw new Error(
+          "Refusing to squash: generated PR description is empty.",
+        );
+      }
+
+      if (isCherryPickMode && isolatedWorktreeDir) {
+        const baseCommit = runCommand("git", ["rev-parse", baseRef], {
+          cwd: isolatedWorktreeDir,
+        }).stdout.trim();
+        if (!baseCommit) {
+          throw new Error(
+            `Refusing to squash: failed to resolve base commit for ${baseRef}.`,
+          );
+        }
+
+        process.stderr.write(
+          `Squashing ${commitLines.length} cherry-picked commit(s) onto ${baseCommit.slice(0, 12)} in isolated worktree...\n`,
+        );
+        runCommand("git", ["reset", "--soft", baseCommit], {
+          cwd: isolatedWorktreeDir,
+        });
+        const msgFile = path.join(
+          os.tmpdir(),
+          `valheimmods-squash-${Date.now()}.txt`,
+        );
+        try {
+          fs.writeFileSync(msgFile, squashCommitMessage, "utf8");
+          runCommand("git", ["commit", "--no-verify", "-F", msgFile], {
+            cwd: isolatedWorktreeDir,
+            env: { AI_COMMIT_SKIP: "1" },
+          });
+        } finally {
+          if (fs.existsSync(msgFile)) fs.unlinkSync(msgFile);
+        }
+        pushIsolatedBranch(isolatedWorktreeDir, targetBranch, true);
+      } else {
+        const mergeBase = runCommand("git", [
+          "merge-base",
+          baseRef,
+          "HEAD",
+        ]).stdout.trim();
+        if (!mergeBase) {
+          throw new Error(
+            `Refusing to squash: failed to resolve merge-base between ${baseRef} and HEAD.`,
+          );
+        }
+
+        backupBranch = buildSquashBackupBranchName(targetBranch);
+        runCommand("git", ["branch", backupBranch, "HEAD"]);
+        process.stderr.write(
+          `[pr] Created backup branch '${backupBranch}'. To restore: git reset --hard ${backupBranch}\n`,
+        );
+
+        try {
+          process.stderr.write(
+            `Squashing ${commitLines.length} commit(s) onto merge-base ${mergeBase}...\n`,
+          );
+          runCommand("git", ["reset", "--soft", mergeBase]);
+          const msgFile = path.join(
+            os.tmpdir(),
+            `valheimmods-squash-${Date.now()}.txt`,
+          );
+          try {
+            fs.writeFileSync(msgFile, squashCommitMessage, "utf8");
+            runCommand("git", ["commit", "--no-verify", "-F", msgFile], {
+              env: { AI_COMMIT_SKIP: "1" },
+            });
+          } finally {
+            if (fs.existsSync(msgFile)) fs.unlinkSync(msgFile);
+          }
+          process.stderr.write(
+            `Force-pushing '${targetBranch}' with lease...\n`,
+          );
+          runCommand("git", [
+            "push",
+            "--force-with-lease",
+            "-u",
+            "origin",
+            targetBranch,
+          ]);
+        } catch (err) {
+          process.stderr.write(
+            `[pr] Squash/push failed. Pre-squash commits are preserved on '${backupBranch}'.\n[pr] Restore with: git reset --hard ${backupBranch}\n`,
+          );
+          throw err;
+        }
+      }
+    } else if (isCherryPickMode && isolatedWorktreeDir) {
+      pushIsolatedBranch(isolatedWorktreeDir, targetBranch, opts.update);
+    }
+
+    // Check for an existing OPEN PR on targetBranch (stdout only, ignoring gh stderr hints)
+    process.stderr.write(
+      `Checking for existing PR on branch '${targetBranch}'...\n`,
+    );
+    const viewRes = runCommand(
+      "gh",
+      ["pr", "view", targetBranch, "--json", "number,body,url,state"],
+      {
+        allowFailure: true,
+      },
+    );
+    let existingPr: {
       number: number;
       body?: string;
       url: string;
       state?: string;
-    };
-    if (candidate && (candidate.state || "").toUpperCase() === "OPEN") {
-      existingPr = candidate;
-    }
-  }
-
-  const tempBodyFile = path.join(
-    os.tmpdir(),
-    `valheimmods-pr-body-${Date.now()}.md`,
-  );
-  try {
-    let prRef = "";
-    if (existingPr) {
-      const updatedBody = updatePrBodySections(
-        existingPr.body || "",
-        description,
-        risksMarkdown,
-      );
-      fs.writeFileSync(tempBodyFile, updatedBody, "utf8");
-      process.stderr.write(
-        `Updating PR #${existingPr.number} (${existingPr.url})...\n`,
-      );
-      runCommand("gh", [
-        "pr",
-        "edit",
-        String(existingPr.number),
-        "--body-file",
-        tempBodyFile,
-      ]);
-      process.stdout.write(
-        `Updated PR #${existingPr.number}: ${existingPr.url}\n`,
-      );
-      prRef = String(existingPr.number);
-    } else {
-      const templatePath = path.join(
-        REPO_ROOT,
-        ".github",
-        "pull_request_template.md",
-      );
-      const templateBody = fs.existsSync(templatePath)
-        ? fs.readFileSync(templatePath, "utf8")
-        : "## Description\n<!-- AI:DESCRIPTION:START -->\n<!-- AI:DESCRIPTION:END -->\n\n## Risks\n<!-- AI:RISKS:START -->\n<!-- AI:RISKS:END -->\n";
-      const prBody = opts.skipSummary
-        ? templateBody
-        : updatePrBodySections(templateBody, description, risksMarkdown);
-      fs.writeFileSync(tempBodyFile, prBody, "utf8");
-
-      const title = opts.title?.trim()
-        ? opts.title.trim()
-        : getDefaultPrTitle(targetBranch, commitLines);
-      const ghArgs = [
-        "pr",
-        "create",
-        "--base",
-        opts.base,
-        "--head",
-        targetBranch,
-        "--title",
-        title,
-        "--body-file",
-        tempBodyFile,
-      ];
-      if (opts.draft) ghArgs.push("--draft");
-      const createRes = runCommand("gh", ghArgs);
-      prRef = createRes.stdout.trim();
-      process.stdout.write(`Created PR: ${prRef}\n`);
+    } | null = null;
+    if (viewRes.exitCode === 0 && viewRes.stdout.trim()) {
+      const candidate = JSON.parse(viewRes.stdout) as {
+        number: number;
+        body?: string;
+        url: string;
+        state?: string;
+      };
+      if (candidate && (candidate.state || "").toUpperCase() === "OPEN") {
+        existingPr = candidate;
+      }
     }
 
-    if (opts.autoMerge && prRef) {
-      runCommand("gh", ["pr", "merge", prRef, "--auto", "--rebase"]);
+    const tempBodyFile = path.join(
+      os.tmpdir(),
+      `valheimmods-pr-body-${Date.now()}.md`,
+    );
+    try {
+      let prRef = "";
+      if (existingPr) {
+        const updatedBody = updatePrBodySections(
+          existingPr.body || "",
+          description,
+          risksMarkdown,
+        );
+        fs.writeFileSync(tempBodyFile, updatedBody, "utf8");
+        process.stderr.write(
+          `Updating PR #${existingPr.number} (${existingPr.url})...\n`,
+        );
+        runCommand("gh", [
+          "pr",
+          "edit",
+          String(existingPr.number),
+          "--body-file",
+          tempBodyFile,
+        ]);
+        process.stdout.write(
+          `Updated PR #${existingPr.number}: ${existingPr.url}\n`,
+        );
+        prRef = String(existingPr.number);
+      } else {
+        const templatePath = path.join(
+          REPO_ROOT,
+          ".github",
+          "pull_request_template.md",
+        );
+        const templateBody = fs.existsSync(templatePath)
+          ? fs.readFileSync(templatePath, "utf8")
+          : "## Description\n<!-- AI:DESCRIPTION:START -->\n<!-- AI:DESCRIPTION:END -->\n\n## Risks\n<!-- AI:RISKS:START -->\n<!-- AI:RISKS:END -->\n";
+        const prBody = opts.skipSummary
+          ? templateBody
+          : updatePrBodySections(templateBody, description, risksMarkdown);
+        fs.writeFileSync(tempBodyFile, prBody, "utf8");
+
+        const ghArgs = [
+          "pr",
+          "create",
+          "--base",
+          opts.base,
+          "--head",
+          targetBranch,
+          "--title",
+          resolvedTitle,
+          "--body-file",
+          tempBodyFile,
+        ];
+        if (opts.draft) ghArgs.push("--draft");
+        const createRes = runCommand("gh", ghArgs);
+        prRef = createRes.stdout.trim();
+        process.stdout.write(`Created PR: ${prRef}\n`);
+      }
+
+      if (opts.autoMerge && prRef) {
+        runCommand("gh", ["pr", "merge", prRef, "--auto", "--rebase"]);
+      }
+    } catch (err) {
+      if (backupBranch) {
+        process.stderr.write(
+          `[pr] PR update/creation failed. Pre-squash commits are preserved on '${backupBranch}'.\n[pr] Restore with: git reset --hard ${backupBranch}\n`,
+        );
+      }
+      throw err;
+    } finally {
+      if (fs.existsSync(tempBodyFile)) fs.unlinkSync(tempBodyFile);
     }
-  } catch (err) {
+
     if (backupBranch) {
-      process.stderr.write(
-        `[pr] PR update/creation failed. Pre-squash commits are preserved on '${backupBranch}'.\n[pr] Restore with: git reset --hard ${backupBranch}\n`,
-      );
+      if (opts.keepBackup) {
+        process.stderr.write(
+          `[pr] Keeping backup branch '${backupBranch}' (--keep-backup).\n`,
+        );
+      } else {
+        runCommand("git", ["branch", "-D", backupBranch], {
+          allowFailure: true,
+        });
+        process.stderr.write(
+          `[pr] Deleted temporary backup branch '${backupBranch}'.\n`,
+        );
+      }
     }
-    throw err;
+
+    const totalSec = ((Date.now() - startMs) / 1000).toFixed(2);
+    process.stderr.write(`[pr] Finished in ${totalSec}s\n`);
   } finally {
-    if (fs.existsSync(tempBodyFile)) fs.unlinkSync(tempBodyFile);
-  }
-
-  if (backupBranch) {
-    if (opts.keepBackup) {
-      process.stderr.write(
-        `[pr] Keeping backup branch '${backupBranch}' (--keep-backup).\n`,
-      );
-    } else {
-      runCommand("git", ["branch", "-D", backupBranch], { allowFailure: true });
-      process.stderr.write(
-        `[pr] Deleted temporary backup branch '${backupBranch}'.\n`,
-      );
+    if (isolatedWorktreeDir) {
+      cleanupIsolatedWorktree(isolatedWorktreeDir);
     }
   }
-
-  const totalSec = ((Date.now() - startMs) / 1000).toFixed(2);
-  process.stderr.write(`[pr] Finished in ${totalSec}s\n`);
 }
 
 if (

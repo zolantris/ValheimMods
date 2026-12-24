@@ -116,6 +116,13 @@ public class RailMidLineDispatchAndResumeTests
     var tReturn = tStop + 5L * TimeSpan.TicksPerSecond;
     Assert.That(sim.DispatchCarToStation("car1", "A", tReturn, false, 10f, 2f, in fuel, out var itin, out var err), Is.True, err);
 
+    var transitionDur = car.Status == RailCarStatus.Transitioning ? car.TransitionDurationSeconds : 0f;
+    if (car.Status == RailCarStatus.Transitioning)
+    {
+      tReturn += TimeSpan.FromSeconds(transitionDur + 0.05f).Ticks;
+      sim.ServerStep(tReturn, 0.1f, 10f, 2f, in fuel);
+    }
+
     Assert.That(car.Status, Is.EqualTo(RailCarStatus.Moving));
     Assert.That(car.Direction, Is.EqualTo(RailTravelDirection.Reverse));
     // Reversed progress is 1000 - 400 = 600m from B -> exact same 3D point on the spline!
