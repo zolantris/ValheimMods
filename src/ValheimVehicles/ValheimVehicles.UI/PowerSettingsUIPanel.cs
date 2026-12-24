@@ -22,7 +22,6 @@ namespace ValheimVehicles.UI
   /// Unified Power Settings &amp; Debugger GUI panel modeled after <see cref="LogisticsUIPanel"/>.
   /// Supports all power pieces (Eitr Storage, Eitr Source/Generator, Charge/Drain Plates, Pylons, Consumers).
   /// </summary>
-  [ExcludeFromCodeCoverage]
   public class PowerSettingsUIPanel : MonoBehaviour
   {
     private enum ActiveTab
@@ -52,6 +51,7 @@ namespace ValheimVehicles.UI
     private const float DebugRefreshInterval = 1f;
     private readonly List<PowerDemandHistoryEntry> _historyScratch = new();
 
+    [ExcludeFromCodeCoverage(Justification = "Unity singleton lifecycle glue for Jotunn uGUI panel.")]
     public static PowerSettingsUIPanel EnsureInstance()
     {
       if (_instance != null) return _instance;
@@ -61,16 +61,19 @@ namespace ValheimVehicles.UI
       return _instance;
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity lifecycle glue for PowerSettingsUIEvents subscription.")]
     private void OnEnable()
     {
       PowerUIEvents.OpenPowerPieceRequested += OpenForZdo;
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity lifecycle glue for PowerSettingsUIEvents unsubscription.")]
     private void OnDisable()
     {
       PowerUIEvents.OpenPowerPieceRequested -= OpenForZdo;
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity lifecycle glue clearing singleton and blocking input.")]
     private void OnDestroy()
     {
       if (_instance == this)
@@ -83,6 +86,7 @@ namespace ValheimVehicles.UI
       }
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity per-frame Input/ZInput polling and debug refresh timer glue.")]
     private void Update()
     {
       if (_panelRoot == null || !_panelRoot.activeSelf) return;
@@ -104,6 +108,7 @@ namespace ValheimVehicles.UI
       }
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Unity LateUpdate deferred uGUI rebuild glue.")]
     private void LateUpdate()
     {
       if (!_needsRebuild) return;
@@ -111,6 +116,7 @@ namespace ValheimVehicles.UI
       RebuildContent();
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI modal open glue reading ZDO power settings.")]
     public void OpenForZdo(ZDO zdo, string pieceLabel)
     {
       if (zdo == null || !zdo.IsValid()) return;
@@ -140,6 +146,7 @@ namespace ValheimVehicles.UI
       _needsRebuild = true;
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI modal close glue.")]
     public void Close()
     {
       if (_panelRoot != null)
@@ -151,6 +158,7 @@ namespace ValheimVehicles.UI
       GUIManager.BlockInput(false);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager uGUI panel creation glue.")]
     private void EnsurePanelCreated()
     {
       if (_panelRoot != null) return;
@@ -269,6 +277,7 @@ namespace ValheimVehicles.UI
       _panelRoot.SetActive(false);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI content rebuild glue.")]
     private void RebuildContent()
     {
       if (_contentRoot == null) return;
@@ -294,6 +303,7 @@ namespace ValheimVehicles.UI
       }
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI settings tab builder glue.")]
     private void BuildSettingsTab()
     {
       if (_contentRoot == null || _activeZdo == null) return;
@@ -357,6 +367,7 @@ namespace ValheimVehicles.UI
       saveBtn.GetComponent<Button>().onClick.AddListener(OnSaveClicked);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI debugger tab builder glue.")]
     private void BuildDebuggerTab()
     {
       if (_contentRoot == null || _activeZdo == null) return;
@@ -378,6 +389,7 @@ namespace ValheimVehicles.UI
       BuildDemandHistoryTable(networkId);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI demand history table builder glue.")]
     private void BuildDemandHistoryTable(string networkId)
     {
       if (_contentRoot == null) return;
@@ -426,6 +438,7 @@ namespace ValheimVehicles.UI
       }
     }
 
+    [ExcludeFromCodeCoverage(Justification = "uGUI table row builder glue.")]
     private static void CreateHistoryTableRow(
       Transform parent,
       string timeCol,
@@ -471,6 +484,7 @@ namespace ValheimVehicles.UI
       CreateTableCell(row.transform, statusCol, 80f, fontSize, isHeader ? FontStyle.Bold : FontStyle.Bold, statusColor);
     }
 
+    [ExcludeFromCodeCoverage(Justification = "uGUI table cell builder glue.")]
     private static void CreateTableCell(Transform parent, string text, float width, int fontSize, FontStyle style, Color color)
     {
       var go = new GameObject("Cell", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
@@ -489,6 +503,7 @@ namespace ValheimVehicles.UI
       le.preferredWidth = width;
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI save button handler invoking PowerSettingsRPC.")]
     private void OnSaveClicked()
     {
       if (_activeZdo == null || !_activeZdo.IsValid())
@@ -521,9 +536,10 @@ namespace ValheimVehicles.UI
       }
     }
 
-    private static string ResolveText(string? localized, string fallback) =>
+    internal static string ResolveText(string? localized, string fallback) =>
       string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
 
+    [ExcludeFromCodeCoverage(Justification = "uGUI Text status setter glue.")]
     private void SetStatus(string message, Color color)
     {
       if (_statusText == null) return;
@@ -531,6 +547,7 @@ namespace ValheimVehicles.UI
       _statusText.color = color;
     }
 
+    [ExcludeFromCodeCoverage(Justification = "uGUI HorizontalLayoutGroup row builder glue.")]
     private static GameObject CreateHorizontalRow(Transform parent, float height)
     {
       var row = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
@@ -548,6 +565,7 @@ namespace ValheimVehicles.UI
       return row;
     }
 
+    [ExcludeFromCodeCoverage(Justification = "uGUI Text label builder glue.")]
     private static Text CreateLabel(Transform parent, string text, int fontSize, FontStyle style, Color color)
     {
       var go = new GameObject("Label", typeof(RectTransform), typeof(Text), typeof(LayoutElement));

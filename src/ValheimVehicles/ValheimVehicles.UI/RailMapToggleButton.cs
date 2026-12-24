@@ -13,12 +13,12 @@ namespace ValheimVehicles.UI;
 /// (Minimap.m_largeRoot) allowing players to toggle rail pylon/route pins
 /// directly from the world map without leaving the map view.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public class RailMapToggleButton : MonoBehaviour
 {
   private Button? _button;
   private Text? _label;
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager button creation glue attached to Valheim Minimap.m_largeRoot.")]
   public static void AttachToMinimap(Minimap minimap)
   {
     if (minimap == null || minimap.m_largeRoot == null || GUIManager.Instance == null) return;
@@ -54,10 +54,10 @@ public class RailMapToggleButton : MonoBehaviour
       : ResolveText(ModTranslations.RailMap_TogglePylonsOff, "Rail Pylons: Off");
   }
 
-  private static string ResolveText(string? localized, string fallback) =>
+  internal static string ResolveText(string? localized, string fallback) =>
     string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
 
-  private void Initialize(Button? button, Text? label)
+  internal void Initialize(Button? button, Text? label)
   {
     _button = button;
     _label = label;
@@ -66,25 +66,25 @@ public class RailMapToggleButton : MonoBehaviour
     RefreshVisual();
   }
 
-  private void OnDestroy()
+  internal void OnDestroy()
   {
     if (_button != null) _button.onClick.RemoveListener(OnToggleClicked);
     if (RailConfig.ShowRoutesOnMap != null) RailConfig.ShowRoutesOnMap.SettingChanged -= HandleConfigChanged;
   }
 
-  private void OnToggleClicked()
+  internal void OnToggleClicked()
   {
     if (RailConfig.ShowRoutesOnMap == null) return;
     RailConfig.ShowRoutesOnMap.Value = !RailConfig.ShowRoutesOnMap.Value;
     RefreshVisual();
   }
 
-  private void HandleConfigChanged(object sender, EventArgs e)
+  internal void HandleConfigChanged(object sender, EventArgs e)
   {
     RefreshVisual();
   }
 
-  private void RefreshVisual()
+  internal void RefreshVisual()
   {
     var isOn = RailConfig.ShowRoutesOnMap?.Value ?? false;
     if (_label != null) _label.text = GetButtonLabel(isOn);

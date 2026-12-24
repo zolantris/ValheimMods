@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Jotunn.Managers;
 using UnityEngine;
@@ -19,6 +20,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
   private Text? _statusText;
   private HarnessMechanismComponent? _activeHarness;
 
+  [ExcludeFromCodeCoverage(Justification = "Unity singleton lifecycle glue for Jotunn uGUI panel.")]
   public static HarnessConfiguratorPanel EnsureInstance()
   {
     if (_instance != null) return _instance;
@@ -28,6 +30,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     return _instance;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity lifecycle glue invoking Jotunn GUIManager.BlockInput.")]
   private void OnDestroy()
   {
     if (_instance == this) _instance = null;
@@ -37,6 +40,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Unity per-frame Input/ZInput polling glue for modal Escape/JoyButtonB close.")]
   private void Update()
   {
     if (_panelRoot == null || !_panelRoot.activeSelf) return;
@@ -47,6 +51,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager modal panel open glue; harness parsing rules live in HarnessCore.")]
   public void Open(HarnessMechanismComponent harness)
   {
     if (harness == null) return;
@@ -82,6 +87,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     GUIManager.BlockInput(true);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager modal panel close glue.")]
   public void Close()
   {
     if (_panelRoot != null)
@@ -92,6 +98,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     GUIManager.BlockInput(false);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager woodpanel and uGUI widget construction glue.")]
   private void EnsureBuilt()
   {
     if (_panelRoot != null || GUIManager.CustomGUIFront == null) return;
@@ -220,6 +227,7 @@ public class HarnessConfiguratorPanel : MonoBehaviour
     _panelRoot.SetActive(false);
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI save button handler; distance parsing and validation live in HarnessCore.")]
   private void OnSaveClicked()
   {
     if (_activeHarness == null)
@@ -252,9 +260,10 @@ public class HarnessConfiguratorPanel : MonoBehaviour
 #endif
   }
 
-  private static string ResolveText(string? localized, string fallback) =>
+  internal static string ResolveText(string? localized, string fallback) =>
     string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
 
+  [ExcludeFromCodeCoverage(Justification = "uGUI Text status setter glue.")]
   private void SetStatus(string message, Color color)
   {
     if (_statusText == null) return;

@@ -17,7 +17,6 @@ namespace ValheimVehicles.UI;
 /// Provides inventory dropdown detection, collapsible inventory grid, ObjectDB catalog
 /// search, and quantity/threshold controls.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public static class LogisticsItemPickerWidget
 {
   public struct CatalogItemEntry
@@ -61,9 +60,10 @@ public static class LogisticsItemPickerWidget
   private static readonly List<CatalogItemEntry> CachedCatalog = new();
   private static bool _catalogBuilt;
 
-  private static string ResolveText(string? localized, string fallback) =>
+  internal static string ResolveText(string? localized, string fallback) =>
     string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim ObjectDB runtime catalog population glue.")]
   public static void EnsureCatalogBuilt()
   {
     if (_catalogBuilt || ObjectDB.instance == null) return;
@@ -96,6 +96,7 @@ public static class LogisticsItemPickerWidget
     _catalogBuilt = true;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager uGUI item picker widget builder glue.")]
   public static void Build(Transform parent, PickerState state, PickerOptions options)
   {
     if (parent == null || GUIManager.Instance == null) return;
@@ -292,6 +293,7 @@ public static class LogisticsItemPickerWidget
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Valheim Player.m_localPlayer inventory inspection glue.")]
   private static List<CatalogItemEntry> CollectPlayerInventoryItems()
   {
     var uniqueInvItems = new List<CatalogItemEntry>();
@@ -322,6 +324,7 @@ public static class LogisticsItemPickerWidget
     return uniqueInvItems;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI inventory grid builder glue.")]
   private static void BuildInventoryGrid(
     Transform parent,
     List<CatalogItemEntry> uniqueInvItems,
@@ -396,6 +399,7 @@ public static class LogisticsItemPickerWidget
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI dropdown styling glue.")]
   private static void StyleDropdown(Dropdown dropdown, int optionCount)
   {
     if (dropdown.captionText != null)
@@ -433,6 +437,7 @@ public static class LogisticsItemPickerWidget
     }
   }
 
+  [ExcludeFromCodeCoverage(Justification = "uGUI HorizontalLayoutGroup row builder glue.")]
   private static Transform CreateHorizontalRow(Transform parent, float height)
   {
     var go = new GameObject("PickerRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
@@ -451,6 +456,7 @@ public static class LogisticsItemPickerWidget
     return go.transform;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "uGUI Text label builder glue.")]
   private static Text CreateLabel(Transform parent, string text, int fontSize, TextAnchor alignment, Color color, bool bold)
   {
     var go = new GameObject("PickerLabel", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
@@ -471,6 +477,7 @@ public static class LogisticsItemPickerWidget
     return label;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI Button builder glue.")]
   private static Button CreateButton(Transform parent, string label, Action onClick, float preferredWidth = 0f)
   {
     var btnGo = GUIManager.Instance.CreateButton(
@@ -501,6 +508,7 @@ public static class LogisticsItemPickerWidget
     return btn;
   }
 
+  [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI InputField builder glue.")]
   private static InputField CreateInputField(Transform parent, string initialValue, string placeholder, Action<string> onEndEdit, float preferredWidth = 0f)
   {
     var go = GUIManager.Instance.CreateInputField(

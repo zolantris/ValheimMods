@@ -58,7 +58,7 @@ public class LogisticsUIPanel : MonoBehaviour
   private Text? _titleText;
   private Text? _statusText;
 
-  private static string ResolveText(string? localized, string fallback) =>
+  internal static string ResolveText(string? localized, string fallback) =>
     string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
 
   [ExcludeFromCodeCoverage(Justification = "Unity lifecycle adapter; logistics rules live in shared Logistics cores.")]
