@@ -1,0 +1,69 @@
+name: Publish NUnity to NuGet
+
+on:
+  push:
+    tags:
+      - 'NUnity-v*'
+      - 'nunity-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional package version override (e.g. 0.1.0). Defaults to NUnity.csproj <Version>.'
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: 'Run tests and pack .nupkg without pushing to NuGet.org'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  publish:
+    name: Test, Pack, and Publish NUnity
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout repository and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.REPO_TOKEN }}
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0"
+
+      - name: Test and pack NUnity
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_REF_TYPE: ${{ github.ref_type }}
+        run: ./scripts/pack-nunity.ps1 -ManagedDataPath "${{ github.workspace }}\libs" -OutputDir "${{ github.workspace }}\artifacts\nuget"
+
+      - name: Upload NuGet package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nunity-nuget-packages
+          path: artifacts/nuget/*.*nupkg
+
+      - name: Log in to NuGet.org (Trusted Publishing)
+        if: ${{ inputs.dry_run != true }}
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER || 'zolantris' }}
+
+      - name: Push package to NuGet.org
+        if: ${{ inputs.dry_run != true }}
+        shell: pwsh
+        run: |
+          dotnet nuget push "${{ github.workspace }}\artifacts\nuget\*.nupkg" `
+            --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" `
+            --source https://api.nuget.org/v3/index.json `
+            --skip-duplicate
