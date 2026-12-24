@@ -20,14 +20,11 @@ This monorepo contains modular **Unity / BepInEx C#** mods for *Valheim* (such a
    - **DO NOT ACTIVELY DUPLICATE CODE THAT IS PERFECTLY FINE SO YOU DO NOT HAVE TO TEST A FILE.** Reuse and extend existing working production logic through the smallest appropriate seam instead of creating parallel implementations to avoid changed-file coverage or test work.
 
 3. **All Tests & Changed-File Coverage Gate Must Pass Before Finishing**
-   - Before finishing any code change, run the centralized test runner and confirm **zero failures**:
+   - Before finishing any code change, run the CI-parity test command and confirm **zero failures** across both `Debug` and `Release` and across the entire branch diff vs `origin/main` + uncommitted edits:
      ```powershell
-     .\mod.ps1 test
+     .\mod.ps1 test -CI
      ```
-   - Inspect per-file uncovered line ranges whenever editing or adding logic:
-     ```powershell
-     .\mod.ps1 test -CoverageDetails
-     ```
+   - For faster inner-loop iteration, `.\mod.ps1 test -CoverageDetails` runs `Debug` while still automatically evaluating `origin/main...HEAD` plus local uncommitted changes on feature branches (pass `-UncommittedOnly` to inspect only uncommitted files). **Never treat a `-Filter` or `-Project` run as a final pass**—scoped runs do not validate the PR-wide changed-file coverage gate.
    - **Coverage Policy (`tests/test-coverage.json`)**:
      - **Hard minimum (physical guard): 90% line coverage** on every changed `.cs` file matching `includePatterns` (and not excluded by `excludePatterns`).
      - **Ideal target: 100% line coverage** on every new or modified file—including Unity `Component` / `MonoBehaviour` classes tested via `NUnity` (`src/NUnity/`). Bail above **95%** only when remaining lines are genuinely unreachable defensive guards (files between 90% and 95% emit a warning).

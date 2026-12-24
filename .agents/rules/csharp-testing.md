@@ -25,23 +25,28 @@ Never use `[ExcludeFromCodeCoverage]` to bypass the 90% changed-file coverage ga
 Always run the centralized test suite and changed-file coverage gate from the repo root:
 
 ```powershell
-# Default: run all tests under tests/, print coverage table, enforce changed-file gate (90% min / 95% target)
+# CI-parity (MANDATORY before finishing/pushing): runs Debug + Release, prints uncovered lines,
+# and enforces the changed-file gate + [ExcludeFromCodeCoverage] policy across origin/main...HEAD + local edits
+.\mod.ps1 test -CI
+
+# Default inner-loop: runs Debug across all tests/, prints coverage table, and auto-gates
+# origin/main...HEAD + local changes on feature branches (use -UncommittedOnly to opt out)
 .\mod.ps1 test
 
 # Show uncovered line ranges for every instrumented source file
 .\mod.ps1 test -CoverageDetails
 
-# Run a single test project or NUnit filter
+# Run a single test project or NUnit filter (does NOT validate the full PR changed-file gate!)
 .\mod.ps1 test ValheimVehicles.Tests -Filter "FullyQualifiedName~ConvexHull"
 
-# Run changed-file coverage gate against a specific git base branch (matches GitHub Actions CI)
+# Run changed-file coverage gate against an explicit git base branch (+ local uncommitted edits)
 .\mod.ps1 test -CoverageDetails -BaseRef origin/main
 
 # Enforce global 90% minimum across all instrumented files (opt-in)
 .\mod.ps1 test -EnforceGlobal -MinCoverage 90
 
-# Verify the coverage gate PowerShell script itself
-powershell -File scripts/tests/test-coverage-gate.ps1
+# Verify the test runner & coverage gate unit tests
+npx vitest run scripts/tests/test-mods.test.ts
 ```
 
 ## Centralized Test Architecture (`tests/`)
@@ -99,4 +104,4 @@ For true scene/physics integration tests (e.g., `MeshCollider` cooking, `Rigidbo
 - [ ] **Isolation & determinism**: No shared mutable static state across tests; fixed `Random` seeds; no `Thread.Sleep`.
 - [ ] **No mock-of-SUT**: Mock external boundaries/interfaces with `NSubstitute` only—call real production classes under test.
 - [ ] **No bug-cementing assertions**: Never write tests that assert buggy or unexpected behavior just to hit 90–95% coverage. Follow the `.agents/skills/csharp-coverage-audit/SKILL.md` skill to flag and fix unexpected behaviors instead of locking them in.
-- [ ] **Changed-file coverage verified**: Run `.\mod.ps1 test -CoverageDetails` and confirm every modified file matching `tests/test-coverage.json` meets the **90% hard minimum**, striving for **100% line coverage** (including Unity Components tested via `NUnity`, improving `NUnity` whenever a required Unity API is missing).
+- [ ] **CI-parity changed-file coverage verified**: Run `.\mod.ps1 test -CI` (Debug + Release + full `origin/main...HEAD` + local changes + exclusion policy) and confirm every modified file matching `tests/test-coverage.json` meets the **90% hard minimum**, striving for **100% line coverage** (including Unity Components tested via `NUnity`, improving `NUnity` whenever a required Unity API is missing). Never rely on a `-Filter` or `-Project` run alone as final verification.
