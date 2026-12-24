@@ -189,6 +189,9 @@ public class VehicleDeletionRPCTests
       typeof(ZNetView).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public),
       prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(SkipAwake)));
     _harmony.Patch(
+      typeof(VehicleManager).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public),
+      prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(SkipAwake)));
+    _harmony.Patch(
       typeof(ZDO).GetMethod("SetOwner", BindingFlags.Instance | BindingFlags.Public),
       prefix: new HarmonyMethod(typeof(VehicleDeletionRPCTests), nameof(Prefix_SetOwner)));
     _harmony.Patch(
@@ -357,6 +360,11 @@ public class VehicleDeletionRPCTests
     ZNetViewZdoField.SetValue(nviewScene, zdoScene);
     instances[zdoScene] = nviewScene;
     Assert.That(VehicleDeletionRPC.ClaimAndDestroyNetView(nviewScene), Is.True);
+
+    // With ZNetScene set and null ZDO -> ZNetScene.Destroy(gameObject)
+    var goSceneNoZdo = new GameObject("WithSceneNoZdo");
+    var nviewSceneNoZdo = goSceneNoZdo.AddComponent<ZNetView>();
+    Assert.That(VehicleDeletionRPC.ClaimAndDestroyNetView(nviewSceneNoZdo), Is.True);
   }
 
   [Test]
@@ -853,12 +861,49 @@ public class VehicleDeletionRPCTests
     Assert.That(VehicleDeletionRPC.RequestForceDestroyVehicle(manager), Is.True);
     Assert.That(VehicleDeletionRPC.RequestSelfDestructVehicle(manager), Is.True);
 
-    // RequestDeleteVehicleByZdoId with ZNetScene instance + VehicleManager + PiecesController
+    // Fresh GameObject + ZNetView + VehicleManager so FindInstance returns a live object
+    var goLive = new GameObject("LiveVehicle");
+    var nviewLive = goLive.AddComponent<ZNetView>();
+    var zdoLive = CreateZdo(1L, 955U, VehicleDeletionCore.WaterVehiclePrefabHash, owner: 1L);
+    ZNetViewZdoField.SetValue(nviewLive, zdoLive);
+    var realManager = goLive.AddComponent<VehicleManager>();
+    realManager.m_nview = nviewLive;
+    if (pcField != null)
+    {
+      pcField.SetValue(realManager, piecesController);
+    }
     var scene = CreateZNetScene();
     var instances = (Dictionary<ZDO, ZNetView>)ZNetSceneInstancesField.GetValue(scene)!;
-    instances[zdo] = nview;
-    Assert.That(VehicleDeletionRPC.RequestDeleteVehicleByZdoId(new VehicleZdoKey(zdo.m_uid.UserID, zdo.m_uid.ID), deleteWholeVehicle: false), Is.True);
-    Assert.That(VehicleDeletionRPC.RequestDeleteVehicleByZdoId(new VehicleZdoKey(zdo.m_uid.UserID, zdo.m_uid.ID), deleteWholeVehicle: true), Is.True);
+    instances[zdoLive] = nviewLive;
+    Assert.That(VehicleDeletionRPC.RequestDeleteVehicleByZdoId(new VehicleZdoKey(zdoLive.m_uid.UserID, zdoLive.m_uid.ID), deleteWholeVehicle: false), Is.True);
+    _objectsById[zdoLive.m_uid] = zdoLive;
+    instances[zdoLive] = nviewLive;
+    Assert.That(VehicleDeletionRPC.RequestDeleteVehicleByZdoId(new VehicleZdoKey(zdoLive.m_uid.UserID, zdoLive.m_uid.ID), deleteWholeVehicle: true), Is.True);
+
+    // RPC_Vehicle_RequestDestroy listen-host branch with real VehicleManager instance
+    _objectsById[zdoLive.m_uid] = zdoLive;
+    instances[zdoLive] = nviewLive;
+    CreateZNet(isServer: true, isDedicated: false);
+    var pkgHost = CreatePackage(bw =>
+    {
+      bw.Write((int)VehicleDeletionMode.EmptyVehicle);
+      bw.Write(zdoLive.m_uid.UserID);
+      bw.Write(zdoLive.m_uid.ID);
+      bw.Write(0);
+      bw.Write(0L);
+      bw.Write(0U);
+    });
+    DrainEnumerator((IEnumerator)RequestDestroyRpcMethod.Invoke(null, new object[] { 1L, pkgHost })!);
+
+    // RPC_Vehicle_EmptyDestroyedFeedback with real VehicleManager + PiecesController
+    _objectsById[zdoLive.m_uid] = zdoLive;
+    instances[zdoLive] = nviewLive;
+    var pkgFeedback = CreatePackage(bw =>
+    {
+      bw.Write(zdoLive.m_uid.UserID);
+      bw.Write(zdoLive.m_uid.ID);
+    });
+    DrainEnumerator((IEnumerator)EmptyDestroyedFeedbackRpcMethod.Invoke(null, new object[] { 1L, pkgFeedback })!);
 
     // ClaimAndDestroyNetView with ZNetScene null and ZDOMan null but valid gameObject
     ZNetSceneInstanceField.SetValue(null, null);
