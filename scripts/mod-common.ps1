@@ -820,6 +820,8 @@ function Get-PreviousModTag {
         $tVerStr = $t.Substring("$ModName-v".Length)
         $tSemVer = Parse-SemVer $tVerStr
         if ($tSemVer -and (Compare-SemVer $tSemVer $targetSemVer) -lt 0) {
+            # Public/stable releases should delta against the previous stable release, not a prerelease/beta tag
+            if ($targetSemVer.IsStable -and -not $tSemVer.IsStable) { continue }
             $lowerTags += [PSCustomObject]@{ Tag = $t; SemVer = $tSemVer }
         }
     }
