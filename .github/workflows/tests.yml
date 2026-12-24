@@ -1,10 +1,16 @@
 name: Tests & Coverage Gate
 
 on:
-  push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+  workflow_call:
+    inputs:
+      run_dotnet:
+        required: false
+        type: boolean
+        default: true
+      run_node:
+        required: false
+        type: boolean
+        default: true
   workflow_dispatch:
 
 jobs:
@@ -20,32 +26,14 @@ jobs:
           submodules: recursive
           token: ${{ secrets.REPO_TOKEN }}
 
-      - name: Detect Changes
-        id: changes
-        shell: pwsh
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          if ($env:EVENT_NAME -eq 'workflow_dispatch') {
-            "dotnet=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-            "node=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-            exit 0
-          }
-          $baseRefArg = if ($env:BASE_REF) { "origin/$env:BASE_REF" } else { "HEAD~1" }
-          $dotnetChanged = git diff --name-only "$baseRefArg...HEAD" -- '*.cs' '*.csproj' '*.sln' '*.props' '*.targets' 'tests/**' 'scripts/test-mods.ps1' 'scripts/tests/test-coverage-gate.ps1' '.github/workflows/tests.yml'
-          $nodeChanged = git diff --name-only "$baseRefArg...HEAD" -- '*.ts' '*.mjs' 'package.json' 'package-lock.json' 'vitest.config.ts' 'tsconfig.json' '.node-version' '.github/workflows/tests.yml'
-          "dotnet=$(if ($dotnetChanged) { 'true' } else { 'false' })" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "node=$(if ($nodeChanged) { 'true' } else { 'false' })" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-
       - name: Set up .NET
-        if: steps.changes.outputs.dotnet == 'true'
+        if: inputs.run_dotnet != false
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0"
 
       - name: Run NUnit Tests & Coverage Gate
-        if: steps.changes.outputs.dotnet == 'true'
+        if: inputs.run_dotnet != false
         shell: pwsh
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -55,21 +43,21 @@ jobs:
           ./scripts/test-mods.ps1 -Configuration Release -CoverageDetails -BaseRef $baseRefArg -ManagedDataPath "$env:WORKSPACE\libs"
 
       - name: Set up Node.js
-        if: steps.changes.outputs.node == 'true'
+        if: inputs.run_node != false
         uses: actions/setup-node@v4
         with:
           node-version-file: ".node-version"
           cache: "npm"
 
       - name: Run Node.js Tests
-        if: steps.changes.outputs.node == 'true'
+        if: inputs.run_node != false
         shell: pwsh
         run: |
           npm ci
           npm test
 
       - name: Upload Coverage Reports
-        if: always() && steps.changes.outputs.dotnet == 'true'
+        if: always() && inputs.run_dotnet != false
         uses: actions/upload-artifact@v4
         with:
           name: cobertura-coverage

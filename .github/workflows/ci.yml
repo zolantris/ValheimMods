@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  changes:
+    name: PR Checks
+    runs-on: ubuntu-latest
+    outputs:
+      dotnet: ${{ steps.detect.outputs.dotnet }}
+      node: ${{ steps.detect.outputs.node }}
+      translations: ${{ steps.detect.outputs.translations }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed paths
+        id: detect
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "dotnet=true" >> "$GITHUB_OUTPUT"
+            echo "node=true" >> "$GITHUB_OUTPUT"
+            echo "translations=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          base_ref="${BASE_REF:+origin/$BASE_REF}"
+          base_ref="${base_ref:-HEAD~1}"
+
+          dotnet_changed=$(git diff --name-only "$base_ref...HEAD" -- '*.cs' '*.csproj' '*.sln' '*.props' '*.targets' 'tests/**' 'scripts/test-mods.ps1' 'scripts/tests/test-coverage-gate.ps1' '.github/workflows/tests.yml' '.github/workflows/build-release.yml' '.github/workflows/ci.yml')
+          node_changed=$(git diff --name-only "$base_ref...HEAD" -- '*.ts' '*.mjs' 'package.json' 'package-lock.json' 'vitest.config.ts' 'tsconfig.json' '.node-version' '.github/workflows/tests.yml' '.github/workflows/ci.yml')
+          translations_changed=$(git diff --name-only "$base_ref...HEAD" -- ':(glob)**/Translations/**' 'scripts/translations/**' 'scripts/tests/test_sync_translations.py' '.github/workflows/translations-check.yml' '.github/workflows/ci.yml')
+
+          echo "dotnet=$([ -n "$dotnet_changed" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "node=$([ -n "$node_changed" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "translations=$([ -n "$translations_changed" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  release-build:
+    name: ✅ Release Build
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
+    uses: ./.github/workflows/build-release.yml
+    secrets: inherit
+
+  tests-and-coverage:
+    name: Tests & Changed-File Coverage Gate
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true' || needs.changes.outputs.node == 'true'
+    uses: ./.github/workflows/tests.yml
+    with:
+      run_dotnet: ${{ needs.changes.outputs.dotnet == 'true' }}
+      run_node: ${{ needs.changes.outputs.node == 'true' }}
+    secrets: inherit
+
+  check-translations:
+    name: check-translations
+    needs: changes
+    if: needs.changes.outputs.translations == 'true'
+    uses: ./.github/workflows/translations-check.yml
+    permissions:
+      contents: read
+      pull-requests: write
+
+  ci-gate:
+    name: CI Gate
+    runs-on: ubuntu-latest
+    needs: [changes, release-build, tests-and-coverage, check-translations]
+    if: always()
+    steps:
+      - name: Verify all required checks passed or skipped
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RELEASE_BUILD_RESULT: ${{ needs.release-build.result }}
+          TESTS_RESULT: ${{ needs.tests-and-coverage.result }}
+          TRANSLATIONS_RESULT: ${{ needs.check-translations.result }}
+        run: |
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "Detect Changes failed: $CHANGES_RESULT"
+            exit 1
+          fi
+          if [ "$RELEASE_BUILD_RESULT" != "success" ] && [ "$RELEASE_BUILD_RESULT" != "skipped" ]; then
+            echo "Release Build failed: $RELEASE_BUILD_RESULT"
+            exit 1
+          fi
+          if [ "$TESTS_RESULT" != "success" ] && [ "$TESTS_RESULT" != "skipped" ]; then
+            echo "Tests & Changed-File Coverage Gate failed: $TESTS_RESULT"
+            exit 1
+          fi
+          if [ "$TRANSLATIONS_RESULT" != "success" ] && [ "$TRANSLATIONS_RESULT" != "skipped" ]; then
+            echo "check-translations failed: $TRANSLATIONS_RESULT"
+            exit 1
+          fi
+          echo "All CI checks passed or were cleanly skipped."

@@ -1794,7 +1794,15 @@ describe("process management, log streaming, launch, and main", () => {
       () => main(["verify"]),
       /No active MultiPeer process ledger/,
     );
-    await main(["launch", "singleplayer", "-DryRun"]);
+    await main([
+      "launch",
+      "singleplayer",
+      "-World",
+      "TestWorld",
+      "-Character",
+      "Tester",
+      "-DryRun",
+    ]);
   });
 
   it("verifies plugin DLL hashes match between dedicated server, client, and multipeer clones", async () => {
