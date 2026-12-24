@@ -34,9 +34,21 @@ For the full player-facing release guide — including why each major feature wa
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -126,9 +138,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -177,9 +201,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -230,9 +266,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -282,9 +330,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -334,9 +394,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -386,9 +458,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -438,9 +522,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -489,9 +585,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -551,9 +659,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -603,9 +723,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -654,9 +786,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -705,9 +849,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -756,9 +912,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -811,9 +979,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -870,9 +1050,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -921,9 +1113,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -973,9 +1177,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1030,9 +1246,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1083,9 +1311,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1136,9 +1376,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1191,9 +1443,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1242,9 +1506,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1303,9 +1579,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1355,9 +1643,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1410,9 +1710,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1465,9 +1777,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1520,9 +1844,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1575,9 +1911,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1628,9 +1976,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1680,9 +2040,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1732,9 +2104,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1788,9 +2172,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1841,9 +2237,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1895,9 +2303,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -1954,9 +2374,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -2007,9 +2439,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -2074,9 +2518,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -2125,9 +2581,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -2176,9 +2644,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -2227,9 +2707,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -2284,9 +2776,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -2336,9 +2840,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -2392,9 +2908,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -2444,9 +2972,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -2496,9 +3036,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
@@ -2547,9 +3099,21 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 <!-- CHANGELOG:START -->
 ### v6.0.4 ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4/src/ValheimRAFT/README.md))
-_Changes since [ValheimRAFT-v6.0.4-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.4-beta)_
+_Changes since [ValheimRAFT-v5.1.4](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v5.1.4)_
 
-- **2026-12-24** - Release v6.0.4
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+- **2026-12-20** - feat(valheimmods): multipeer package, 2x1 wall prefab, and fix server ownership issues (#378) ([43d067a8](https://github.com/zolantris/ValheimMods/commit/43d067a86b4af2d80ccac0f2c1f1ce3fb656f489))
+- **2026-12-19** - feat(valheimvehicles): added support for vehicle rope and sail serialization (#376) ([d251238b](https://github.com/zolantris/ValheimMods/commit/d251238bff26f7c594db6aaed3cd72369df474e6))
+- **2026-12-18** - fix(scripts): ensure assetbundle presence during build and publish ([1b21c0c7](https://github.com/zolantris/ValheimMods/commit/1b21c0c71bb4feda272807c70f77b12306362d87))
+- **2026-12-18** - refactor(major)!: valheimvehicles: refactor harness system and add new tests (#377) ([b8640d72](https://github.com/zolantris/ValheimMods/commit/b8640d720ceb1300b650f6bcc54e224b473b238a))
+- **2026-12-12** - refactor(valheimvehicles): refactor ammo controller and add null checks (#374) ([1241e399](https://github.com/zolantris/ValheimMods/commit/1241e399fe4fd1467a270a82ffc835f4eb8f60d2))
+- **2026-12-12** - feat(valheimvehicles): add dedicated server ownership handling for vehicles (#373) ([f95d4a6a](https://github.com/zolantris/ValheimMods/commit/f95d4a6a7d0f07fa29f58e52755f6783f78b48ef))
+- **2026-12-11** - feat: Valheim/Unity C# Mod Repo Updates ([3955f4b7](https://github.com/zolantris/ValheimMods/commit/3955f4b794dc435b93b8f8d019c6e7cd8880943e))
 
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
