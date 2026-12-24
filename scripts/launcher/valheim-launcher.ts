@@ -713,32 +713,6 @@ function validateOptions(options: LauncherOptions): LauncherOptions {
   if (options.character && !options.originalCharacter) {
     options.originalCharacter = options.character;
   }
-  if (
-    options.mode === "singleplayer" &&
-    !options.skipAutostart
-  ) {
-    if (!options.world) {
-      const worlds = listWorldNames(options.saveSource);
-      if (worlds.length > 0) {
-        options.world = worlds[0];
-      } else {
-        throw new Error(
-          "No Valheim world found for singleplayer DirectWorld autostart. Use -World.",
-        );
-      }
-    }
-    if (!options.character && !options.originalCharacter) {
-      const characters = listCharacterNames(options.saveSource);
-      if (characters.length === 1) {
-        options.character = characters[0];
-        options.originalCharacter = characters[0];
-      } else if (characters.length > 1) {
-        throw new Error(
-          "-Character is required when multiple Valheim characters exist.",
-        );
-      }
-    }
-  }
   if (options.adminCharacters.length > 0 && !options.platformId) {
     throw new Error(
       "-Admins requires -PlatformId to bind the policy to a real platform identity.",
@@ -802,22 +776,41 @@ function validateOptions(options: LauncherOptions): LauncherOptions {
     throw new Error("LAN multipeer mode requires -World.");
   }
   if (
+    options.command === "launch" &&
     options.mode === "singleplayer" &&
-    !options.skipAutostart &&
-    !options.world
+    !options.skipAutostart
   ) {
-    throw new Error(
-      "-World is required for singleplayer DirectWorld autostart.",
-    );
-  }
-  if (
-    options.mode === "singleplayer" &&
-    !options.skipAutostart &&
-    !(options.character || options.originalCharacter)
-  ) {
-    throw new Error(
-      "-Character is required for singleplayer DirectWorld autostart.",
-    );
+    if (!options.world) {
+      const worlds = listWorldNames(options.saveSource);
+      if (worlds.length > 0) {
+        options.world = worlds[0];
+      } else {
+        throw new Error(
+          "No Valheim world found for singleplayer DirectWorld autostart. Use -World.",
+        );
+      }
+    }
+    if (!options.character && !options.originalCharacter) {
+      const characters = listCharacterNames(options.saveSource);
+      if (characters.length === 1) {
+        options.character = characters[0];
+        options.originalCharacter = characters[0];
+      } else if (characters.length > 1) {
+        throw new Error(
+          "-Character is required when multiple Valheim characters exist.",
+        );
+      }
+    }
+    if (!options.world) {
+      throw new Error(
+        "-World is required for singleplayer DirectWorld autostart.",
+      );
+    }
+    if (!(options.character || options.originalCharacter)) {
+      throw new Error(
+        "-Character is required for singleplayer DirectWorld autostart.",
+      );
+    }
   }
   if (
     options.mode === "dedicated" ||
