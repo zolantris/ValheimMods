@@ -4,6 +4,7 @@
   using Unity.Collections;
   using Unity.Jobs;
   using UnityEngine;
+  using ValheimVehicles.Serialization;
 
 #endregion
 
@@ -39,7 +40,14 @@
           var tris = new List<int>();
           var normals = new List<Vector3>();
 
-          calculator.GenerateHull(verts, false, ref verts, ref tris, ref normals, out var hasBailed);
+          calculator.GenerateBoundedHull(
+            verts,
+            false,
+            ConvexHullDataSerializer.MaxTrianglesPerCollider,
+            ref verts,
+            ref tris,
+            ref normals,
+            out var hasBailed);
 
           if (verts.Count == 0 || tris.Count == 0)
             continue;

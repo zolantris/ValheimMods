@@ -1,4 +1,4 @@
-﻿// ReSharper disable ArrangeNamespaceBody
+// ReSharper disable ArrangeNamespaceBody
 // ReSharper disable NamespaceStyle
 
 #region
@@ -29,6 +29,15 @@ namespace ValheimVehicles.SharedScripts
     public const string Key_OffsetX = "swivel_offsetX";
     public const string Key_OffsetY = "swivel_offsetY";
     public const string Key_OffsetZ = "swivel_offsetZ";
+    public const string Key_StartPosition = "ValheimVehicles_Swivel_StartPosition";
+    public const string Key_StartEuler = "ValheimVehicles_Swivel_StartEuler";
+    public const string Key_ActivationTrigger = "ValheimVehicles_Swivel_ActivationTrigger";
+    public const string Key_StationDockedState = "ValheimVehicles_Swivel_StationDockedState";
+    public const string Key_LoopMode = "ValheimVehicles_Swivel_LoopMode";
+    public const string Key_MaxLoops = "ValheimVehicles_Swivel_MaxLoops";
+    public const string Key_LoopDelayMode = "ValheimVehicles_Swivel_LoopDelayMode";
+    public const string Key_LoopDelaySeconds = "ValheimVehicles_Swivel_LoopDelaySeconds";
+    public const string Key_SwivelName = "ValheimVehicles_Swivel_Name";
 
     public int GetStableHashCode()
     {
@@ -46,7 +55,20 @@ namespace ValheimVehicles.SharedScripts
         hash = hash * 31 + MovementOffset.x.GetHashCode();
         hash = hash * 31 + MovementOffset.y.GetHashCode();
         hash = hash * 31 + MovementOffset.z.GetHashCode();
+        hash = hash * 31 + StartPosition.x.GetHashCode();
+        hash = hash * 31 + StartPosition.y.GetHashCode();
+        hash = hash * 31 + StartPosition.z.GetHashCode();
+        hash = hash * 31 + StartEuler.x.GetHashCode();
+        hash = hash * 31 + StartEuler.y.GetHashCode();
+        hash = hash * 31 + StartEuler.z.GetHashCode();
         hash = hash * 31 + MotionState.GetHashCode();
+        hash = hash * 31 + ActivationTrigger.GetHashCode();
+        hash = hash * 31 + StationDockedState.GetHashCode();
+        hash = hash * 31 + LoopMode.GetHashCode();
+        hash = hash * 31 + MaxLoops.GetHashCode();
+        hash = hash * 31 + LoopDelayMode.GetHashCode();
+        hash = hash * 31 + LoopDelaySeconds.GetHashCode();
+        hash = hash * 31 + SwivelName.GetHashCode();
         return hash;
       }
     }
@@ -54,39 +76,83 @@ namespace ValheimVehicles.SharedScripts
     public void Serialize(ZPackage pkg)
     {
       pkg.Write((int)Mode);
-      pkg.Write(InterpolationSpeed);
+      pkg.Write(SwivelInterpolationCore.Normalize(InterpolationSpeed));
       pkg.Write(MinTrackingRange);
       pkg.Write(MaxTrackingRange);
       pkg.Write((int)HingeAxes);
-      pkg.Write(MaxEuler);
-      pkg.Write(MovementOffset);
+      pkg.Write(SwivelPoseCore.SanitizeVector(MaxEuler));
+      pkg.Write(SwivelPoseCore.SanitizeVector(MovementOffset));
       pkg.Write((int)MotionState);
+      pkg.Write(SwivelPoseCore.SanitizeVector(StartPosition));
+      pkg.Write(SwivelPoseCore.SanitizeVector(StartEuler));
+      pkg.Write((int)SwivelStationTriggerCore.NormalizeTrigger(ActivationTrigger));
+      pkg.Write((int)SwivelStationTriggerCore.NormalizeDockedState(StationDockedState));
+      pkg.Write((int)SwivelLoopCore.NormalizeLoopMode(LoopMode));
+      pkg.Write(SwivelLoopCore.NormalizeMaxLoops(MaxLoops));
+      pkg.Write((int)SwivelLoopCore.NormalizeDelayMode(LoopDelayMode));
+      pkg.Write(SwivelLoopCore.NormalizeDelaySeconds(LoopDelaySeconds));
+      pkg.Write(SwivelName);
     }
 
     public SwivelCustomConfig Deserialize(ZPackage pkg)
     {
       pkg.SetPos(0); // Always reset read pointer otherwise we start at end and fail.
 
-      return new SwivelCustomConfig
+      var config = new SwivelCustomConfig
       {
         Mode = (SwivelMode)pkg.ReadInt(),
-        InterpolationSpeed = pkg.ReadSingle(),
+        InterpolationSpeed = SwivelInterpolationCore.Normalize(pkg.ReadSingle()),
         MinTrackingRange = pkg.ReadSingle(),
         MaxTrackingRange = pkg.ReadSingle(),
         HingeAxes = (HingeAxis)pkg.ReadInt(),
-        MaxEuler = pkg.ReadVector3(),
-        MovementOffset = pkg.ReadVector3(),
+        MaxEuler = SwivelPoseCore.SanitizeVector(pkg.ReadVector3()),
+        MovementOffset = SwivelPoseCore.SanitizeVector(pkg.ReadVector3()),
         MotionState = (MotionState)pkg.ReadInt()
       };
+
+      if (pkg.GetPos() < pkg.Size())
+      {
+        config.StartPosition = SwivelPoseCore.SanitizeVector(pkg.ReadVector3());
+      }
+      if (pkg.GetPos() < pkg.Size())
+      {
+        config.StartEuler = SwivelPoseCore.SanitizeVector(pkg.ReadVector3());
+      }
+      if (pkg.GetPos() < pkg.Size())
+      {
+        config.ActivationTrigger = SwivelStationTriggerCore.NormalizeTrigger((SwivelActivationTrigger)pkg.ReadInt());
+      }
+      if (pkg.GetPos() < pkg.Size())
+      {
+        config.StationDockedState = SwivelStationTriggerCore.NormalizeDockedState((SwivelStationDockedState)pkg.ReadInt());
+      }
+      if (pkg.GetPos() < pkg.Size())
+      {
+        config.LoopMode = SwivelLoopCore.NormalizeLoopMode((SwivelLoopMode)pkg.ReadInt());
+      }
+      if (pkg.GetPos() < pkg.Size())
+      {
+        config.MaxLoops = SwivelLoopCore.NormalizeMaxLoops(pkg.ReadInt());
+      }
+      if (pkg.GetPos() < pkg.Size())
+      {
+        config.LoopDelayMode = SwivelLoopCore.NormalizeDelayMode((SwivelLoopDelayMode)pkg.ReadInt());
+      }
+      if (pkg.GetPos() < pkg.Size())
+      {
+        config.LoopDelaySeconds = SwivelLoopCore.NormalizeDelaySeconds(pkg.ReadSingle());
+      }
+      if (pkg.GetPos() < pkg.Size())
+      {
+        config.SwivelName = SwivelPoseCore.NormalizeSwivelName(pkg.ReadString());
+      }
+
+      return config;
     }
 
     public Vector3 CreateVector3(float x, float y, float z)
     {
-      return new Vector3(
-        x,
-        y,
-        x
-      );
+      return new Vector3(x, y, z);
     }
 
     public void LoadByKey(ZDO zdo, ISwivelConfig config, string key)
@@ -113,28 +179,63 @@ namespace ValheimVehicles.SharedScripts
           config.MaxEuler = CreateVector3(zdo.GetFloat(Key_MaxX, config.MaxEuler.x), config.MaxEuler.y, config.MaxEuler.z);
           break;
         case Key_MaxY:
-          config.MaxEuler = CreateVector3(config.MaxEuler.z, zdo.GetFloat(Key_MaxY, config.MaxEuler.y), config.MaxEuler.z);
+          config.MaxEuler = CreateVector3(config.MaxEuler.x, zdo.GetFloat(Key_MaxY, config.MaxEuler.y), config.MaxEuler.z);
           break;
         case Key_MaxZ:
-          config.MaxEuler = CreateVector3(config.MaxEuler.z, config.MaxEuler.y, zdo.GetFloat(Key_MaxZ, config.MaxEuler.z));
+          config.MaxEuler = CreateVector3(config.MaxEuler.x, config.MaxEuler.y, zdo.GetFloat(Key_MaxZ, config.MaxEuler.z));
           break;
         case Key_OffsetX:
           config.MovementOffset = CreateVector3(zdo.GetFloat(Key_OffsetX, config.MovementOffset.x), config.MovementOffset.y, config.MovementOffset.z);
           break;
         case Key_OffsetY:
-          config.MovementOffset = CreateVector3(config.MovementOffset.z, zdo.GetFloat(Key_OffsetY, config.MovementOffset.y), config.MovementOffset.z);
+          config.MovementOffset = CreateVector3(config.MovementOffset.x, zdo.GetFloat(Key_OffsetY, config.MovementOffset.y), config.MovementOffset.z);
           break;
         case Key_OffsetZ:
-          config.MovementOffset = CreateVector3(config.MovementOffset.z, config.MovementOffset.y, zdo.GetFloat(Key_OffsetZ, config.MovementOffset.z));
+          config.MovementOffset = CreateVector3(config.MovementOffset.x, config.MovementOffset.y, zdo.GetFloat(Key_OffsetZ, config.MovementOffset.z));
+          break;
+        case Key_StartPosition:
+          config.StartPosition = SwivelPoseCore.SanitizeVector(zdo.GetVec3(Key_StartPosition, config.StartPosition));
+          break;
+        case Key_StartEuler:
+          config.StartEuler = SwivelPoseCore.SanitizeVector(zdo.GetVec3(Key_StartEuler, config.StartEuler));
           break;
         case Key_MotionState:
           config.MotionState = (MotionState)zdo.GetInt(Key_MotionState, (int)config.MotionState);
+          break;
+        case Key_ActivationTrigger:
+          config.ActivationTrigger = SwivelStationTriggerCore.NormalizeTrigger(
+            (SwivelActivationTrigger)zdo.GetInt(Key_ActivationTrigger, (int)config.ActivationTrigger));
+          break;
+        case Key_StationDockedState:
+          config.StationDockedState = SwivelStationTriggerCore.NormalizeDockedState(
+            (SwivelStationDockedState)zdo.GetInt(Key_StationDockedState, (int)config.StationDockedState));
+          break;
+        case Key_LoopMode:
+          config.LoopMode = SwivelLoopCore.NormalizeLoopMode(
+            (SwivelLoopMode)zdo.GetInt(Key_LoopMode, (int)config.LoopMode));
+          break;
+        case Key_MaxLoops:
+          config.MaxLoops = SwivelLoopCore.NormalizeMaxLoops(
+            zdo.GetInt(Key_MaxLoops, config.MaxLoops));
+          break;
+        case Key_LoopDelayMode:
+          config.LoopDelayMode = SwivelLoopCore.NormalizeDelayMode(
+            (SwivelLoopDelayMode)zdo.GetInt(Key_LoopDelayMode, (int)config.LoopDelayMode));
+          break;
+        case Key_LoopDelaySeconds:
+          config.LoopDelaySeconds = SwivelLoopCore.NormalizeDelaySeconds(
+            zdo.GetFloat(Key_LoopDelaySeconds, config.LoopDelaySeconds));
+          break;
+        case Key_SwivelName:
+          config.SwivelName = SwivelPoseCore.NormalizeSwivelName(
+            zdo.GetString(Key_SwivelName, config.SwivelName));
           break;
         default:
           LoggerProvider.LogDebug($"SwivelConfig: Unknown key: {key}");
           break;
       }
     }
+
     public void Save(ZDO zdo, SwivelCustomConfig config, string[]? filterKeys)
     {
       if (filterKeys == null || filterKeys.Length == 0)
@@ -151,18 +252,27 @@ namespace ValheimVehicles.SharedScripts
 
     public void SaveAll(ZDO zdo, SwivelCustomConfig config)
     {
-      zdo.SetDelta(Key_Mode, (int)config.Mode);
-      zdo.SetDelta(Key_LerpSpeed, config.InterpolationSpeed);
-      zdo.SetDelta(Key_TrackMin, config.MinTrackingRange);
-      zdo.SetDelta(Key_TrackMax, config.MaxTrackingRange);
-      zdo.SetDelta(Key_HingeAxes, (int)config.HingeAxes);
-      zdo.SetDelta(Key_MaxX, config.MaxEuler.x);
-      zdo.SetDelta(Key_MaxY, config.MaxEuler.y);
-      zdo.SetDelta(Key_MaxZ, config.MaxEuler.z);
-      zdo.SetDelta(Key_OffsetX, config.MovementOffset.x);
-      zdo.SetDelta(Key_OffsetY, config.MovementOffset.y);
-      zdo.SetDelta(Key_OffsetZ, config.MovementOffset.z);
-      zdo.SetDelta(Key_MotionState, (int)config.MotionState);
+      zdo.Set(Key_Mode, (int)config.Mode);
+      zdo.Set(Key_LerpSpeed, SwivelInterpolationCore.Normalize(config.InterpolationSpeed));
+      zdo.Set(Key_TrackMin, config.MinTrackingRange);
+      zdo.Set(Key_TrackMax, config.MaxTrackingRange);
+      zdo.Set(Key_HingeAxes, (int)config.HingeAxes);
+      zdo.Set(Key_MaxX, config.MaxEuler.x);
+      zdo.Set(Key_MaxY, config.MaxEuler.y);
+      zdo.Set(Key_MaxZ, config.MaxEuler.z);
+      zdo.Set(Key_OffsetX, config.MovementOffset.x);
+      zdo.Set(Key_OffsetY, config.MovementOffset.y);
+      zdo.Set(Key_OffsetZ, config.MovementOffset.z);
+      zdo.Set(Key_StartPosition, SwivelPoseCore.SanitizeVector(config.StartPosition));
+      zdo.Set(Key_StartEuler, SwivelPoseCore.SanitizeVector(config.StartEuler));
+      zdo.Set(Key_MotionState, (int)config.MotionState);
+      zdo.Set(Key_ActivationTrigger, (int)SwivelStationTriggerCore.NormalizeTrigger(config.ActivationTrigger));
+      zdo.Set(Key_StationDockedState, (int)SwivelStationTriggerCore.NormalizeDockedState(config.StationDockedState));
+      zdo.Set(Key_LoopMode, (int)SwivelLoopCore.NormalizeLoopMode(config.LoopMode));
+      zdo.Set(Key_MaxLoops, SwivelLoopCore.NormalizeMaxLoops(config.MaxLoops));
+      zdo.Set(Key_LoopDelayMode, (int)SwivelLoopCore.NormalizeDelayMode(config.LoopDelayMode));
+      zdo.Set(Key_LoopDelaySeconds, SwivelLoopCore.NormalizeDelaySeconds(config.LoopDelaySeconds));
+      zdo.Set(Key_SwivelName, SwivelPoseCore.NormalizeSwivelName(config.SwivelName));
     }
 
     public void SaveByKey(ZDO zdo, ISwivelConfig config, string key)
@@ -173,7 +283,7 @@ namespace ValheimVehicles.SharedScripts
           zdo.Set(Key_Mode, (int)config.Mode);
           break;
         case Key_LerpSpeed:
-          zdo.Set(Key_LerpSpeed, config.InterpolationSpeed);
+          zdo.Set(Key_LerpSpeed, SwivelInterpolationCore.Normalize(config.InterpolationSpeed));
           break;
         case Key_TrackMin:
           zdo.Set(Key_TrackMin, config.MinTrackingRange);
@@ -202,8 +312,35 @@ namespace ValheimVehicles.SharedScripts
         case Key_OffsetZ:
           zdo.Set(Key_OffsetZ, config.MovementOffset.z);
           break;
+        case Key_StartPosition:
+          zdo.Set(Key_StartPosition, SwivelPoseCore.SanitizeVector(config.StartPosition));
+          break;
+        case Key_StartEuler:
+          zdo.Set(Key_StartEuler, SwivelPoseCore.SanitizeVector(config.StartEuler));
+          break;
         case Key_MotionState:
           zdo.Set(Key_MotionState, (int)config.MotionState);
+          break;
+        case Key_ActivationTrigger:
+          zdo.Set(Key_ActivationTrigger, (int)SwivelStationTriggerCore.NormalizeTrigger(config.ActivationTrigger));
+          break;
+        case Key_StationDockedState:
+          zdo.Set(Key_StationDockedState, (int)SwivelStationTriggerCore.NormalizeDockedState(config.StationDockedState));
+          break;
+        case Key_LoopMode:
+          zdo.Set(Key_LoopMode, (int)SwivelLoopCore.NormalizeLoopMode(config.LoopMode));
+          break;
+        case Key_MaxLoops:
+          zdo.Set(Key_MaxLoops, SwivelLoopCore.NormalizeMaxLoops(config.MaxLoops));
+          break;
+        case Key_LoopDelayMode:
+          zdo.Set(Key_LoopDelayMode, (int)SwivelLoopCore.NormalizeDelayMode(config.LoopDelayMode));
+          break;
+        case Key_LoopDelaySeconds:
+          zdo.Set(Key_LoopDelaySeconds, SwivelLoopCore.NormalizeDelaySeconds(config.LoopDelaySeconds));
+          break;
+        case Key_SwivelName:
+          zdo.Set(Key_SwivelName, SwivelPoseCore.NormalizeSwivelName(config.SwivelName));
           break;
         default:
           LoggerProvider.LogDebug($"SwivelConfig: Unknown key: {key}");
@@ -231,7 +368,25 @@ namespace ValheimVehicles.SharedScripts
           zdo.GetFloat(Key_OffsetY, configFromComponent.MovementOffset.y),
           zdo.GetFloat(Key_OffsetZ, configFromComponent.MovementOffset.z)
         ),
-        MotionState = (MotionState)zdo.GetInt(Key_MotionState, (int)configFromComponent.MotionState)
+        StartPosition = SwivelPoseCore.SanitizeVector(
+          zdo.GetVec3(Key_StartPosition, configFromComponent.StartPosition)),
+        StartEuler = SwivelPoseCore.SanitizeVector(
+          zdo.GetVec3(Key_StartEuler, configFromComponent.StartEuler)),
+        MotionState = (MotionState)zdo.GetInt(Key_MotionState, (int)configFromComponent.MotionState),
+        ActivationTrigger = SwivelStationTriggerCore.NormalizeTrigger(
+          (SwivelActivationTrigger)zdo.GetInt(Key_ActivationTrigger, (int)configFromComponent.ActivationTrigger)),
+        StationDockedState = SwivelStationTriggerCore.NormalizeDockedState(
+          (SwivelStationDockedState)zdo.GetInt(Key_StationDockedState, (int)configFromComponent.StationDockedState)),
+        LoopMode = SwivelLoopCore.NormalizeLoopMode(
+          (SwivelLoopMode)zdo.GetInt(Key_LoopMode, (int)configFromComponent.LoopMode)),
+        MaxLoops = SwivelLoopCore.NormalizeMaxLoops(
+          zdo.GetInt(Key_MaxLoops, configFromComponent.MaxLoops)),
+        LoopDelayMode = SwivelLoopCore.NormalizeDelayMode(
+          (SwivelLoopDelayMode)zdo.GetInt(Key_LoopDelayMode, (int)configFromComponent.LoopDelayMode)),
+        LoopDelaySeconds = SwivelLoopCore.NormalizeDelaySeconds(
+          zdo.GetFloat(Key_LoopDelaySeconds, configFromComponent.LoopDelaySeconds)),
+        SwivelName = SwivelPoseCore.NormalizeSwivelName(
+          zdo.GetString(Key_SwivelName, configFromComponent.SwivelName))
       };
       return newConfig;
     }
@@ -264,13 +419,27 @@ namespace ValheimVehicles.SharedScripts
     /// <returns></returns>
     public StoredSwivelCustomConfig SerializeToJson()
     {
+      var maxEuler = SwivelPoseCore.SanitizeVector(MaxEuler);
+      var offset = SwivelPoseCore.SanitizeVector(MovementOffset);
+      var startPos = SwivelPoseCore.SanitizeVector(StartPosition);
+      var startEuler = SwivelPoseCore.SanitizeVector(StartEuler);
+
       var data = new StoredSwivelCustomConfig
       {
+        SwivelName = SwivelName,
         Mode = Mode,
-        InterpolationSpeed = InterpolationSpeed,
+        InterpolationSpeed = SwivelInterpolationCore.Normalize(InterpolationSpeed),
         HingeAxes = HingeAxes,
-        MaxEuler = new SerializableVector3(MaxEuler.x, MaxEuler.y, MaxEuler.z),
-        MovementOffset = new SerializableVector3(MovementOffset.x, MovementOffset.y, MovementOffset.z)
+        MaxEuler = new SerializableVector3(maxEuler.x, maxEuler.y, maxEuler.z),
+        MovementOffset = new SerializableVector3(offset.x, offset.y, offset.z),
+        StartPosition = new SerializableVector3(startPos.x, startPos.y, startPos.z),
+        StartEuler = new SerializableVector3(startEuler.x, startEuler.y, startEuler.z),
+        ActivationTrigger = SwivelStationTriggerCore.NormalizeTrigger(ActivationTrigger),
+        StationDockedState = SwivelStationTriggerCore.NormalizeDockedState(StationDockedState),
+        LoopMode = SwivelLoopCore.NormalizeLoopMode(LoopMode),
+        MaxLoops = SwivelLoopCore.NormalizeMaxLoops(MaxLoops),
+        LoopDelayMode = SwivelLoopCore.NormalizeDelayMode(LoopDelayMode),
+        LoopDelaySeconds = SwivelLoopCore.NormalizeDelaySeconds(LoopDelaySeconds)
       };
 
       return data;
@@ -282,11 +451,20 @@ namespace ValheimVehicles.SharedScripts
     /// <param name="data"></param>
     public void DeserializeFromJson(StoredSwivelCustomConfig data)
     {
+      SwivelName = SwivelPoseCore.NormalizeSwivelName(data.SwivelName);
       Mode = data.Mode;
-      InterpolationSpeed = data.InterpolationSpeed;
+      InterpolationSpeed = SwivelInterpolationCore.Normalize(data.InterpolationSpeed);
       HingeAxes = data.HingeAxes;
-      MaxEuler = data.MaxEuler.ToVector3();
-      MovementOffset = data.MovementOffset.ToVector3();
+      MaxEuler = SwivelPoseCore.SanitizeVector(data.MaxEuler.ToVector3());
+      MovementOffset = SwivelPoseCore.SanitizeVector(data.MovementOffset.ToVector3());
+      StartPosition = SwivelPoseCore.SanitizeVector(data.StartPosition.ToVector3());
+      StartEuler = SwivelPoseCore.SanitizeVector(data.StartEuler.ToVector3());
+      ActivationTrigger = SwivelStationTriggerCore.NormalizeTrigger(data.ActivationTrigger);
+      StationDockedState = SwivelStationTriggerCore.NormalizeDockedState(data.StationDockedState);
+      LoopMode = SwivelLoopCore.NormalizeLoopMode(data.LoopMode);
+      MaxLoops = SwivelLoopCore.NormalizeMaxLoops(data.MaxLoops);
+      LoopDelayMode = SwivelLoopCore.NormalizeDelayMode(data.LoopDelayMode);
+      LoopDelaySeconds = SwivelLoopCore.NormalizeDelaySeconds(data.LoopDelaySeconds);
     }
   }
 }

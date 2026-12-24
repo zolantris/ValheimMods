@@ -201,6 +201,17 @@ namespace ValheimVehicles.SharedScripts.RailSystem
             existing.Status = RailCarStatus.Docked;
             changed = true;
           }
+          else if (RailSplineEvaluator.IsFinite(snapshot.Position) &&
+                   simulation.TryReconnectCarToNearbyLine(
+                     existing.CarId,
+                     snapshot.Position,
+                     maxDockingDistance,
+                     out _,
+                     out _,
+                     out _))
+          {
+            changed = true;
+          }
         }
 
         if (onboardEitrCapacity >= 0f && !float.IsNaN(onboardEitrCapacity) && !float.IsInfinity(onboardEitrCapacity))
@@ -273,7 +284,21 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         ZdoId = snapshot.ZdoId
       };
 
-      return simulation.RegisterOrUpdateCar(carState);
+      var registered = simulation.RegisterOrUpdateCar(carState);
+      if (string.IsNullOrEmpty(stationId) &&
+          RailSplineEvaluator.IsFinite(snapshot.Position) &&
+          simulation.TryReconnectCarToNearbyLine(
+            carId,
+            snapshot.Position,
+            maxDockingDistance,
+            out _,
+            out _,
+            out _))
+      {
+        registered = true;
+      }
+
+      return registered;
     }
 
     /// <summary>
@@ -532,7 +557,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       RailNetworkSimulationCore? simulation,
       RailCarState? car,
       RailCarTripPersistenceData? trip,
-      long currentTicks)
+      long currentTicks,
+      Vector3? worldPosition = null,
+      float maxRecoveryDistance = 50f)
     {
       if (simulation == null || car == null || trip == null) return false;
 
@@ -543,8 +570,25 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       {
         if (!simulation.Graph.TryGetLine(trip.ActiveLineId, out var line) || line == null)
         {
-          // Route was removed before reload: keep the vehicle stopped/orphaned at its saved ZDO position
-          // instead of rushing back to its previous departure station.
+          // Route was removed or graph order arrived before this ZDO. Prefer re-attaching
+          // to a nearby existing route at the saved world position; otherwise keep the
+          // vehicle stopped/orphaned instead of rushing back to a station.
+          if (worldPosition.HasValue &&
+              RailSplineEvaluator.IsFinite(worldPosition.Value) &&
+              simulation.TryReconnectCarToNearbyLine(
+                car.CarId,
+                worldPosition.Value,
+                maxRecoveryDistance,
+                out _,
+                out _,
+                out _))
+          {
+            RestoreItinerary(simulation, car, trip);
+            car.IsAutoDispatch = trip.IsAutoDispatch;
+            simulation.IsDirty = true;
+            return true;
+          }
+
           car.Status = RailCarStatus.Stopped;
           car.ActiveLineId = string.Empty;
           car.CurrentStationId = string.Empty;

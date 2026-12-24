@@ -992,6 +992,103 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return string.Equals(carNet, stationNet, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Re-attaches an unlinked or stopped rail vehicle to the nearest existing route spline.
+    /// The vehicle remains stopped at its current saved position until a destination is selected.
+    /// </summary>
+    public bool TryReconnectCarToNearbyLine(
+      string carId,
+      Vector3 currentPosition,
+      float maxDistance,
+      out RailLineData? line,
+      out float progressDistance,
+      out string error)
+    {
+      line = null;
+      progressDistance = 0f;
+      error = "Rail car not found.";
+      if (!TryGetCar(carId, out var car) || car == null)
+      {
+        return false;
+      }
+
+      if (car.Status == RailCarStatus.Moving ||
+          car.Status == RailCarStatus.EnteringDock ||
+          car.Status == RailCarStatus.ExitingDock)
+      {
+        error = "Moving or docking rail vehicles must be stopped before reconnecting.";
+        return false;
+      }
+
+      if (!Graph.TryGetNearestLine(currentPosition, maxDistance, out line, out progressDistance, out var nearestDistance))
+      {
+        error = $"No rail route line is within {maxDistance:F0}m of the vehicle.";
+        return false;
+      }
+
+      if (line == null ||
+          !Graph.TryGetStation(line.StationAId, out var stationA) ||
+          stationA == null ||
+          !Graph.TryGetStation(line.StationBId, out var stationB) ||
+          stationB == null)
+      {
+        error = "The nearest rail route is missing one or both station endpoints.";
+        return false;
+      }
+
+      var forwardProgress = Mathf.Clamp(progressDistance, 0f, Mathf.Max(0f, line.CachedArcLength));
+      var lineLength = Mathf.Max(0f, line.CachedArcLength);
+      if (lineLength <= 0.0001f)
+      {
+        lineLength = RailSplineEvaluator.ComputeTotalLength(
+          RailSplineEvaluator.BuildControlPoints(
+            stationA.GetDockWorldPosition(),
+            stationB.GetDockWorldPosition(),
+            line.PylonTowers,
+            RailTravelDirection.Forward),
+          Graph.SplineSubdivisions);
+        forwardProgress = Mathf.Clamp(progressDistance, 0f, lineLength);
+      }
+
+      var stationADistanceSq = (stationA.GetDockWorldPosition() - currentPosition).sqrMagnitude;
+      var stationBDistanceSq = (stationB.GetDockWorldPosition() - currentPosition).sqrMagnitude;
+      if (stationADistanceSq <= stationBDistanceSq)
+      {
+        car.Direction = RailTravelDirection.Forward;
+        car.CurrentStationId = line.StationAId;
+        car.StopProgressDistance = forwardProgress;
+      }
+      else
+      {
+        car.Direction = RailTravelDirection.Reverse;
+        car.CurrentStationId = line.StationBId;
+        car.StopProgressDistance = Mathf.Max(0f, lineLength - forwardProgress);
+      }
+
+      var networkId = string.IsNullOrWhiteSpace(stationA.RailNetworkId)
+        ? "default"
+        : stationA.RailNetworkId;
+      car.SubscribedNetworkId = networkId;
+      car.Status = RailCarStatus.Stopped;
+      car.ActiveLineId = line.LineId;
+      car.LineLength = lineLength;
+      car.ConsumedDistance = car.StopProgressDistance;
+      car.DockingStartTicks = 0L;
+      car.DockingDurationSeconds = 0f;
+      car.ExitingStartTicks = 0L;
+      car.ExitingDurationSeconds = 0f;
+      car.ExitingTargetProgressDistance = 0f;
+      car.ItineraryStationIds.Clear();
+      car.CurrentLegIndex = 0;
+      car.HasDepartureYaw = false;
+      car.TravelYawOffsetDegrees = 0f;
+      _dwellUntilTicks.Remove(carId);
+      _lastConsumedDistance[carId] = car.ConsumedDistance;
+      IsDirty = true;
+      error = string.Empty;
+      return true;
+    }
+
     private void UnbindAndResetCarPath(RailCarState car, long currentTicks, bool clearCurrentStation)
     {
       if (car.Status == RailCarStatus.Moving)
@@ -1064,12 +1161,6 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       var originStationId = car.CurrentStationId;
-      if (string.IsNullOrEmpty(originStationId))
-      {
-        error = "Rail car must be at a known station to start a new itinerary.";
-        return false;
-      }
-
       if (car.Status == RailCarStatus.EnteringDock &&
           string.Equals(car.CurrentStationId, targetStationId, StringComparison.Ordinal))
       {
@@ -1137,6 +1228,12 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       }
 
       var isMidLine = RailMotionTimeline.IsMidLine(car, currentTicks, out _);
+      if (string.IsNullOrEmpty(originStationId) && !isMidLine)
+      {
+        error = "Rail car must be at a known station or on a nearby rail route to start a new itinerary.";
+        return false;
+      }
+
       var firstLegStartProgress = 0f;
       if (isMidLine)
       {
@@ -1974,30 +2071,60 @@ namespace ValheimVehicles.SharedScripts.RailSystem
 
     public void ImportSnapshot(RailNetworkSnapshot? snapshot)
     {
-      if (snapshot == null) return;
+      ImportSnapshot(snapshot, out _);
+    }
 
-      Graph.Clear();
+    /// <summary>
+    /// Imports a server snapshot and reports whether static network topology
+    /// (stations, lines, or pylon towers) actually changed. Telemetry-only updates
+    /// (such as moving-car fuel drain every 2 seconds) skip clearing and rebuilding
+    /// every spline in <see cref="Graph"/> to avoid per-broadcast CPU hitches.
+    /// </summary>
+    public bool ImportSnapshot(RailNetworkSnapshot? snapshot, out bool topologyChanged)
+    {
+      topologyChanged = false;
+      if (snapshot == null) return false;
+
+      topologyChanged = HasTopologyChanged(snapshot);
+
+      if (topologyChanged)
+      {
+        Graph.Clear();
+        _pylonTowers.Clear();
+
+        if (snapshot.Stations != null)
+        {
+          for (var i = 0; i < snapshot.Stations.Count; i++)
+          {
+            Graph.AddOrUpdateStation(snapshot.Stations[i], out _);
+          }
+        }
+
+        if (snapshot.Lines != null)
+        {
+          for (var i = 0; i < snapshot.Lines.Count; i++)
+          {
+            var line = snapshot.Lines[i];
+            Graph.AddOrUpdateLine(line.LineId, line.StationAId, line.StationBId, line.PylonTowers, out _, out _, line.ColorHex, line.IsRemoteBuilt, line.DirectionMode);
+          }
+        }
+
+        if (snapshot.PylonTowers != null)
+        {
+          for (var i = 0; i < snapshot.PylonTowers.Count; i++)
+          {
+            var pole = snapshot.PylonTowers[i];
+            if (pole != null && !string.IsNullOrWhiteSpace(pole.PoleId))
+            {
+              _pylonTowers[pole.PoleId] = pole;
+            }
+          }
+        }
+      }
+
       _cars.Clear();
-      _pylonTowers.Clear();
       _lastConsumedDistance.Clear();
       _dwellUntilTicks.Clear();
-
-      if (snapshot.Stations != null)
-      {
-        for (var i = 0; i < snapshot.Stations.Count; i++)
-        {
-          Graph.AddOrUpdateStation(snapshot.Stations[i], out _);
-        }
-      }
-
-      if (snapshot.Lines != null)
-      {
-        for (var i = 0; i < snapshot.Lines.Count; i++)
-        {
-          var line = snapshot.Lines[i];
-          Graph.AddOrUpdateLine(line.LineId, line.StationAId, line.StationBId, line.PylonTowers, out _, out _, line.ColorHex, line.IsRemoteBuilt, line.DirectionMode);
-        }
-      }
 
       if (snapshot.Cars != null)
       {
@@ -2018,19 +2145,76 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         }
       }
 
-      if (snapshot.PylonTowers != null)
+      IsDirty = false;
+      return true;
+    }
+
+    private bool HasTopologyChanged(RailNetworkSnapshot snapshot)
+    {
+      var nextStations = snapshot.Stations;
+      var nextStationCount = nextStations?.Count ?? 0;
+      if (nextStationCount != Graph.Stations.Count) return true;
+      for (var i = 0; i < nextStationCount; i++)
       {
-        for (var i = 0; i < snapshot.PylonTowers.Count; i++)
+        var st = nextStations![i];
+        if (st == null || !Graph.TryGetStation(st.StationId, out var existing) || existing == null)
+          return true;
+        if (!string.Equals(existing.Name, st.Name, StringComparison.Ordinal) ||
+            !string.Equals(existing.PowerNetworkId, st.PowerNetworkId, StringComparison.Ordinal) ||
+            !string.Equals(existing.RailNetworkId, st.RailNetworkId, StringComparison.Ordinal) ||
+            (existing.Position - st.Position).sqrMagnitude > 0.0001f ||
+            (existing.DockOffset - st.DockOffset).sqrMagnitude > 0.0001f ||
+            Mathf.Abs(existing.DockYawDegrees - st.DockYawDegrees) > 0.01f ||
+            Mathf.Abs(existing.DockYawOffsetDegrees - st.DockYawOffsetDegrees) > 0.01f)
         {
-          var pole = snapshot.PylonTowers[i];
-          if (pole != null && !string.IsNullOrWhiteSpace(pole.PoleId))
-          {
-            _pylonTowers[pole.PoleId] = pole;
-          }
+          return true;
         }
       }
 
-      IsDirty = false;
+      var nextLines = snapshot.Lines;
+      var nextLineCount = nextLines?.Count ?? 0;
+      if (nextLineCount != Graph.Lines.Count) return true;
+      for (var i = 0; i < nextLineCount; i++)
+      {
+        var line = nextLines![i];
+        if (line == null || !Graph.TryGetLine(line.LineId, out var existing) || existing == null)
+          return true;
+        if (!string.Equals(existing.StationAId, line.StationAId, StringComparison.Ordinal) ||
+            !string.Equals(existing.StationBId, line.StationBId, StringComparison.Ordinal) ||
+            !string.Equals(existing.ColorHex, line.ColorHex, StringComparison.Ordinal) ||
+            existing.IsRemoteBuilt != line.IsRemoteBuilt ||
+            existing.DirectionMode != line.DirectionMode)
+        {
+          return true;
+        }
+
+        var existingPoles = existing.PylonTowers;
+        var nextLinePoles = line.PylonTowers;
+        var poleCount = nextLinePoles?.Count ?? 0;
+        if ((existingPoles?.Count ?? 0) != poleCount) return true;
+        for (var p = 0; p < poleCount; p++)
+        {
+          if ((existingPoles![p] - nextLinePoles![p]).sqrMagnitude > 0.0001f) return true;
+        }
+      }
+
+      var nextPoles = snapshot.PylonTowers;
+      var nextPoleCount = nextPoles?.Count ?? 0;
+      if (nextPoleCount != _pylonTowers.Count) return true;
+      for (var i = 0; i < nextPoleCount; i++)
+      {
+        var pole = nextPoles![i];
+        if (pole == null || string.IsNullOrWhiteSpace(pole.PoleId) ||
+            !_pylonTowers.TryGetValue(pole.PoleId, out var existing) || existing == null)
+          return true;
+        if (!string.Equals(existing.AssignedLineId, pole.AssignedLineId, StringComparison.Ordinal) ||
+            (existing.Position - pole.Position).sqrMagnitude > 0.0001f)
+        {
+          return true;
+        }
+      }
+
+      return false;
     }
 
     private void StartExitingDockLeg(

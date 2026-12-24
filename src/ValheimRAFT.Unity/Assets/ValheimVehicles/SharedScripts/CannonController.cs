@@ -1297,7 +1297,6 @@ namespace ValheimVehicles.SharedScripts
     {
       if (!HasReloadAudio) return;
       if (!_cannonReloadAudioSource) return;
-      _cannonReloadAudioSource.volume = CannonReloadAudioVolume;
 
       // do nothing on reload if it's already playing.
       if (_cannonReloadAudioSource.isPlaying)
@@ -1305,6 +1304,12 @@ namespace ValheimVehicles.SharedScripts
         return;
       }
 
+      if (!CannonAudioVolume.TryAcquirePlaySlot(CannonAudioCategory.Reload, CannonReloadAudioVolume, out var effectiveVolume))
+      {
+        return;
+      }
+
+      _cannonReloadAudioSource.volume = effectiveVolume;
       _cannonReloadAudioSource.pitch = reloadClipPitch;
       _cannonReloadAudioSource.Play();
     }
@@ -1313,7 +1318,12 @@ namespace ValheimVehicles.SharedScripts
     private void PlayFireClip()
     {
       if (!HasFireAudio || !_cannonFireAudioSource) return;
-      _cannonFireAudioSource.volume = CannonFireAudioVolume;
+      if (!CannonAudioVolume.TryAcquirePlaySlot(CannonAudioCategory.Fire, CannonFireAudioVolume, out var effectiveVolume))
+      {
+        return;
+      }
+
+      _cannonFireAudioSource.volume = effectiveVolume;
 
       if (_cannonFireAudioSource.isPlaying)
       {

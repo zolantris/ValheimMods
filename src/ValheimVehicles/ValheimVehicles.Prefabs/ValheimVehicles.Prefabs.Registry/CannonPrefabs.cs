@@ -90,36 +90,7 @@ public class CannonPrefabs : RegisterPrefab<CannonPrefabs>
       Requirements = PrefabRecipeConfig.GetRequirements(prefab.name)
     }));
   }
-
-  private static void LogPrefabNetworkIdentity(
-    string label,
-    GameObject prefab)
-  {
-    if (!prefab)
-    {
-      LoggerProvider.LogError($"{label}: NULL");
-      return;
-    }
-
-    var views = prefab.GetComponentsInChildren<ZNetView>(true);
-
-    LoggerProvider.LogWarning(
-      $"{label}: " +
-      $"GO={prefab.GetInstanceID()} " +
-      $"name={prefab.name} " +
-      $"hash={prefab.name.GetStableHashCode()} " +
-      $"ZNetViews={views.Length}");
-
-    foreach (var view in views)
-    {
-      LoggerProvider.LogWarning(
-        $"{label}: " +
-        $"ZNetView={view.GetInstanceID()} " +
-        $"GO={view.gameObject.GetInstanceID()} " +
-        $"path={GetPath(view.transform)}");
-    }
-  }
-
+  
   private static string GetPath(Transform transform)
   {
     var path = transform.name;
@@ -163,21 +134,14 @@ public class CannonPrefabs : RegisterPrefab<CannonPrefabs>
       LoggerProvider.LogError("cannon_ball_bronze projectile not found!");
       return;
     }
-
-    LogPrefabNetworkIdentity(
-      "SOLID PROJECTILE BEFORE NETVIEW",
-      prefab);
-
+    
     var nv = PrefabRegistryHelpers.AddTempNetView(prefab, true);
-
-    LogPrefabNetworkIdentity(
-      "SOLID PROJECTILE AFTER NETVIEW",
-      prefab);
-
     nv.m_distant = true;
 
     var cannonBall = prefab.AddComponent<Cannonball>();
     cannonBall.cannonballVariant = CannonballVariant.Solid;
+
+    PrefabRegistryController.AddPrefab(prefab);
 
     CannonController.CannonballSolidPrefab = prefab;
     CannonballSolidProjectile = prefab;
@@ -194,7 +158,7 @@ public class CannonPrefabs : RegisterPrefab<CannonPrefabs>
 
     if (CannonController.CannonballExplosivePrefab)
     {
-      Object.Destroy(CannonController.CannonballSolidPrefab);
+      Object.Destroy(CannonController.CannonballExplosivePrefab);
     }
 
     if (CannonballExplosiveProjectile)
@@ -212,7 +176,7 @@ public class CannonPrefabs : RegisterPrefab<CannonPrefabs>
     var prefab = PrefabManager.Instance.CreateClonedPrefab(PrefabNames.CannonballExplosiveProjectile, prefabAsset);
     if (!prefab)
     {
-      LoggerProvider.LogError("VehicleHammerPrefab not found!");
+      LoggerProvider.LogError("cannon_ball_blackmetal projectile not found!");
       return;
     }
 
@@ -221,6 +185,8 @@ public class CannonPrefabs : RegisterPrefab<CannonPrefabs>
 
     var cannonBall = prefab.AddComponent<Cannonball>();
     cannonBall.cannonballVariant = CannonballVariant.Explosive;
+
+    PrefabRegistryController.AddPrefab(prefab);
 
     CannonController.CannonballExplosivePrefab = prefab;
     CannonballExplosiveProjectile = prefab;
@@ -239,6 +205,46 @@ public class CannonPrefabs : RegisterPrefab<CannonPrefabs>
     }
   }
 
+  /// <summary>
+  /// Configures a cloned cannonball prefab for use as a dropped Valheim <see cref="ItemDrop"/>
+  /// so it uses the <c>item</c> layer instead of the projectile's <c>Default</c> layer and
+  /// <c>includeLayers</c> collision overrides (which otherwise cause dropped cannonballs on deck
+  /// to continuously collide with and push a vehicle's solid convex hull).
+  /// </summary>
+  public static void ConfigureDroppedItemPhysics(GameObject? prefab)
+  {
+    if (prefab == null) return;
+
+    var itemLayer = LayerHelpers.ItemLayer >= 0 ? LayerHelpers.ItemLayer : 12;
+    var transforms = prefab.GetComponentsInChildren<Transform>(true);
+    for (var i = 0; i < transforms.Length; i++)
+    {
+      if (transforms[i] != null)
+      {
+        transforms[i].gameObject.layer = itemLayer;
+      }
+    }
+
+    var colliders = prefab.GetComponentsInChildren<Collider>(true);
+    for (var i = 0; i < colliders.Length; i++)
+    {
+      var col = colliders[i];
+      if (col == null) continue;
+      col.includeLayers = 0;
+      col.excludeLayers = 0;
+    }
+
+    var rigidbodies = prefab.GetComponentsInChildren<Rigidbody>(true);
+    for (var i = 0; i < rigidbodies.Length; i++)
+    {
+      var rb = rigidbodies[i];
+      if (rb == null) continue;
+      rb.includeLayers = 0;
+      rb.excludeLayers = 0;
+      rb.mass = 1f;
+    }
+  }
+
   private void RegisterCannonballSolidItemPrefab()
   {
     var prefabAsset = LoadValheimVehicleAssets._bundle.LoadAsset<GameObject>("cannon_ball_bronze");
@@ -249,6 +255,8 @@ public class CannonPrefabs : RegisterPrefab<CannonPrefabs>
       LoggerProvider.LogError("cannon_ball_bronze not found!");
       return;
     }
+
+    ConfigureDroppedItemPhysics(prefab);
 
     var nv = PrefabRegistryHelpers.AddNetViewWithPersistence(prefab);
     var zSyncTransform = prefab.AddComponent<ZSyncTransform>();
@@ -320,6 +328,8 @@ public class CannonPrefabs : RegisterPrefab<CannonPrefabs>
       LoggerProvider.LogError("VehicleHammerPrefab not found!");
       return;
     }
+
+    ConfigureDroppedItemPhysics(prefab);
 
     var nv = PrefabRegistryHelpers.AddNetViewWithPersistence(prefab);
     var zSyncTransform = prefab.AddComponent<ZSyncTransform>();

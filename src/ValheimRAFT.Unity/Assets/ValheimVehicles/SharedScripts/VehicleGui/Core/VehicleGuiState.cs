@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using ValheimVehicles.Services;
 
-namespace ValheimVehicles.UI.State;
+// ReSharper disable ArrangeNamespaceBody
+// ReSharper disable NamespaceStyle
+#nullable enable
+namespace ValheimVehicles.UI.State
+{
 
 public enum VehicleGuiTab
 {
@@ -24,7 +28,9 @@ public enum ModInfoSubTab
 {
   Docs = 0,
   Changelog = 1,
-  AdditionalInfo = 2
+  Validation = 2,
+  Announcements = 3,
+  UpcomingChanges = 4
 }
 
 public enum SnapshotSortField
@@ -58,18 +64,31 @@ public sealed class VehicleGuiState
   public bool StatusIsError { get; private set; }
   public GuiListState WorldVehiclesListState { get; } = new(sortAscending: true);
   private readonly HashSet<VehicleZdoKey> _expandedWorldVehicleKeys = new();
+  private readonly Dictionary<int, bool> _changelogMajorOverrides = new();
 
   public event Action? StateChanged;
 
-  public void Open(VehicleGuiTab? targetTab = null, int? vehicleNetId = null)
+  public void Open(
+    VehicleGuiTab? targetTab = null,
+    int? vehicleNetId = null,
+    ModInfoSubTab? modInfoSubTab = null,
+    bool hasTargetVehicle = true)
   {
     IsOpen = true;
     BoundVehicleNetId = vehicleNetId;
+    if (modInfoSubTab.HasValue)
+    {
+      ActiveModInfoSubTab = modInfoSubTab.Value;
+    }
 
     if (targetTab.HasValue)
     {
       ActiveTab = targetTab.Value;
       LastActiveTab = targetTab.Value;
+    }
+    else if (LastActiveTab == VehicleGuiTab.LocalSettings && !hasTargetVehicle)
+    {
+      ActiveTab = VehicleGuiTab.Snapshots;
     }
     else
     {
@@ -139,6 +158,30 @@ public sealed class VehicleGuiState
     return added;
   }
 
+  /// <summary>Only the newest major is expanded until the user toggles a section.</summary>
+  public bool IsChangelogMajorExpanded(int major, int latestMajor)
+  {
+    return _changelogMajorOverrides.TryGetValue(major, out var expanded)
+      ? expanded
+      : major == latestMajor;
+  }
+
+  public void ToggleChangelogMajor(int major, int latestMajor)
+  {
+    _changelogMajorOverrides[major] = !IsChangelogMajorExpanded(major, latestMajor);
+    StateChanged?.Invoke();
+  }
+
+  public void SetAllChangelogMajors(IEnumerable<int> majors, bool expanded)
+  {
+    foreach (var major in majors)
+    {
+      _changelogMajorOverrides[major] = expanded;
+    }
+
+    StateChanged?.Invoke();
+  }
+
   public void SetSavedStatus(string? debugDetails = null)
   {
     StatusIsError = false;
@@ -188,5 +231,7 @@ public sealed class VehicleGuiState
     StatusIsError = false;
     WorldVehiclesListState.Reset(sortAscending: true);
     _expandedWorldVehicleKeys.Clear();
+    _changelogMajorOverrides.Clear();
   }
+}
 }

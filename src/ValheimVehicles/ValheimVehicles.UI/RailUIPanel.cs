@@ -671,8 +671,15 @@ public class RailUIPanel : MonoBehaviour
           var sendNowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
           var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
           var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
+          var hasSendVehiclePos = TryGetVehicleWorldPosition(sendCar, graph, sendNowTicks, out var sendVehiclePos);
           var sendOptions = RailUIPanelLogic.BuildStationSendDestinationOptions(
-            controller.Simulation, sendCar, sendNowTicks, speed, dwell);
+            controller.Simulation,
+            sendCar,
+            sendNowTicks,
+            speed,
+            dwell,
+            hasSendVehiclePos ? sendVehiclePos : Vector3.zero,
+            RailConfig.MaxDockingDistance?.Value ?? 50f);
           var reachableIds = new List<string>(sendOptions.Count);
           for (var i = 0; i < sendOptions.Count; i++) reachableIds.Add(sendOptions[i].StationId);
           return RailUIPanelLogic.ComputeStationSendPanelFingerprint(
@@ -2462,12 +2469,34 @@ public class RailUIPanel : MonoBehaviour
     if (!hasStation)
     {
       var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
-      var refPos = Player.m_localPlayer != null ? Player.m_localPlayer.transform.position : Vector3.zero;
-      var hasRefPos = Player.m_localPlayer != null;
+      var hasNearbyVehiclePos = TryGetVehicleWorldPosition(car, graph, out var nearbyVehiclePos);
+      var refPos = hasNearbyVehiclePos
+        ? nearbyVehiclePos
+        : Player.m_localPlayer != null
+          ? Player.m_localPlayer.transform.position
+          : Vector3.zero;
+      var hasRefPos = hasNearbyVehiclePos || Player.m_localPlayer != null;
 
       CreateLabel(_contentRoot,
         $"Link / Dock to Nearby Station (Network '{car.SubscribedNetworkId}', max {maxDockDist:F0}m):", 15,
         TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+
+      if (hasNearbyVehiclePos &&
+          graph.TryGetNearestLine(
+            nearbyVehiclePos,
+            maxDockDist,
+            out var nearbyLine,
+            out _,
+            out var nearbyLineDistance))
+      {
+        var lineName = nearbyLine != null ? nearbyLine.LineId : "unknown";
+        CreateLabel(_contentRoot,
+          $"Nearby rail route detected: {lineName} ({nearbyLineDistance:F0}m) - this vehicle can reconnect and send.",
+          14,
+          TextAnchor.MiddleLeft,
+          new Color(0.55f, 1f, 0.65f, 1f));
+      }
+
       var shownAny = false;
       foreach (var st in graph.Stations.Values)
       {
@@ -2489,7 +2518,56 @@ public class RailUIPanel : MonoBehaviour
             TextAnchor.MiddleLeft, new Color(0.75f, 0.75f, 0.75f, 1f));
       }
 
-      if (!shownAny) CreateLabel(_contentRoot, "  (No stations on this subscribed network)", 14);
+      if (!shownAny) CreateLabel(_contentRoot, "  (No stations within direct docking range)", 14);
+
+      var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+      var recoverySpeed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
+      var recoveryDwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
+      var recoveryOptions = RailUIPanelLogic.BuildVehicleDestinationOptions(
+        controller.Simulation,
+        car,
+        nowTicks,
+        recoverySpeed,
+        recoveryDwell,
+        hasNearbyVehiclePos ? nearbyVehiclePos : Vector3.zero,
+        maxDockDist);
+
+      if (recoveryOptions.Count > 0)
+      {
+        CreateLabel(_contentRoot, "Reconnect + Send to Nearby Route Station:", 15,
+          TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
+        foreach (var option in recoveryOptions)
+        {
+          if (!option.CanDispatch) continue;
+          var row = CreateRow(_contentRoot);
+          CreateLabel(row, option.SummaryLabel, 13);
+          var destId = option.StationId;
+          var destName = option.StationName;
+          RegisterFocusable(CreateButton(row, "Send", () =>
+          {
+            if (ZNet.instance != null && ZNet.instance.IsServer())
+            {
+              if (!controller.Server_DispatchCar(car.CarId, destId, false, out var err))
+                SetStatus(err);
+              else
+                SetStatus($"Reconnected and dispatched to {destName}.");
+            }
+            else
+            {
+              RailSystemRPC.RequestDispatch(car.CarId, destId, false);
+              SetStatus($"Reconnecting and dispatching to {destName}.");
+            }
+          }, 90f));
+        }
+      }
+      else
+      {
+        CreateLabel(_contentRoot,
+          "  (No rail route line or route-connected station is nearby)",
+          14,
+          TextAnchor.MiddleLeft,
+          new Color(1f, 0.45f, 0.45f, 1f));
+      }
       return;
     }
 
@@ -2537,12 +2615,15 @@ public class RailUIPanel : MonoBehaviour
     var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
     var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
     var currentTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
+    var hasVehiclePos = TryGetVehicleWorldPosition(car, graph, currentTicks, out var vehiclePos);
     var destinationOptions = RailUIPanelLogic.BuildVehicleDestinationOptions(
       controller.Simulation,
       car,
       currentTicks,
       speed,
-      dwell);
+      dwell,
+      hasVehiclePos ? vehiclePos : Vector3.zero,
+      RailConfig.MaxDockingDistance?.Value ?? 50f);
 
     var anyRoute = false;
     for (var i = 0; i < destinationOptions.Count; i++)
@@ -3962,8 +4043,15 @@ public class RailUIPanel : MonoBehaviour
     var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : 0L;
     var speed = RailConfig.DefaultRailSpeed?.Value ?? 12f;
     var dwell = RailConfig.StationDwellSeconds?.Value ?? 5f;
+    var hasVehiclePos = TryGetVehicleWorldPosition(car, controller.Simulation.Graph, nowTicks, out var vehiclePos);
     var sendOptions = RailUIPanelLogic.BuildStationSendDestinationOptions(
-      controller.Simulation, car, nowTicks, speed, dwell);
+      controller.Simulation,
+      car,
+      nowTicks,
+      speed,
+      dwell,
+      hasVehiclePos ? vehiclePos : Vector3.zero,
+      RailConfig.MaxDockingDistance?.Value ?? 50f);
 
     Transform? listRoot = null;
     void RenderDestinationRows()

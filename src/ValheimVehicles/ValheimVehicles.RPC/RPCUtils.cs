@@ -37,7 +37,8 @@ public static class RPCUtils
   public static IEnumerator SafeRPCRegister(Action action)
   {
     var debugSafeTimer = Stopwatch.StartNew();
-    while (debugSafeTimer.ElapsedMilliseconds < 10000f && (!ZNet.instance || ZRoutedRpc.instance != null || !ZNetScene.instance))
+    while (debugSafeTimer.ElapsedMilliseconds < 10000f &&
+           (ZNet.instance == null || ZRoutedRpc.instance == null || ZNetScene.instance == null))
     {
       yield return null;
     }

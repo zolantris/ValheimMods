@@ -30,6 +30,12 @@ namespace ValheimVehicles.SharedScripts.UI
     public GameObject maxXRow;
     public GameObject maxYRow;
     public GameObject maxZRow;
+    public GameObject startRotXRow;
+    public GameObject startRotYRow;
+    public GameObject startRotZRow;
+    public GameObject startPosXRow;
+    public GameObject startPosYRow;
+    public GameObject startPosZRow;
     public bool IsEditing;
 
     internal SwivelCustomConfig _currentPanelConfig = new();
@@ -44,6 +50,12 @@ namespace ValheimVehicles.SharedScripts.UI
 
     internal TMP_Dropdown modeDropdown;
     internal TMP_Dropdown motionStateDropdown;
+    internal TMP_Dropdown triggerDropdown;
+    internal TMP_Dropdown stationDockedStateDropdown;
+    internal TMP_Dropdown loopModeDropdown;
+    internal TMP_Dropdown loopDelayModeDropdown;
+    internal GameObject maxLoopsRow;
+    internal GameObject loopDelaySecondsRow;
 
     internal GameObject movementLerpRow;
     internal GameObject movementSectionLabel;
@@ -90,6 +102,22 @@ namespace ValheimVehicles.SharedScripts.UI
 
       modeDropdown.value = (int)_currentPanelConfig.Mode;
       motionStateDropdown.value = (int)_currentPanelConfig.MotionState;
+      if (triggerDropdown != null) triggerDropdown.value = (int)_currentPanelConfig.ActivationTrigger;
+      if (stationDockedStateDropdown != null) stationDockedStateDropdown.value = (int)_currentPanelConfig.StationDockedState;
+      if (loopModeDropdown != null) loopModeDropdown.value = (int)_currentPanelConfig.LoopMode;
+      if (loopDelayModeDropdown != null) loopDelayModeDropdown.value = (int)_currentPanelConfig.LoopDelayMode;
+      if (maxLoopsRow != null) maxLoopsRow.GetComponentInChildren<Slider>().value = _currentPanelConfig.MaxLoops;
+      if (loopDelaySecondsRow != null) loopDelaySecondsRow.GetComponentInChildren<Slider>().value = _currentPanelConfig.LoopDelaySeconds;
+
+      var startRot = _currentPanelConfig.StartEuler;
+      if (startRotXRow != null) startRotXRow.GetComponentInChildren<Slider>().value = startRot.x;
+      if (startRotYRow != null) startRotYRow.GetComponentInChildren<Slider>().value = startRot.y;
+      if (startRotZRow != null) startRotZRow.GetComponentInChildren<Slider>().value = startRot.z;
+
+      var startPos = _currentPanelConfig.StartPosition;
+      if (startPosXRow != null) startPosXRow.GetComponentInChildren<Slider>().value = startPos.x;
+      if (startPosYRow != null) startPosYRow.GetComponentInChildren<Slider>().value = startPos.y;
+      if (startPosZRow != null) startPosZRow.GetComponentInChildren<Slider>().value = startPos.z;
 
       var max = _currentPanelConfig.MaxEuler;
 
@@ -247,7 +275,105 @@ namespace ValheimVehicles.SharedScripts.UI
         UnsetSavedState();
       });
 
+      triggerDropdown = SwivelUIHelpers.AddDropdownRow(
+        layoutParent,
+        viewStyles,
+        SwivelUIPanelStrings.ActivationTrigger,
+        new[] { SwivelUIPanelStrings.TriggerManual, SwivelUIPanelStrings.TriggerVehicleStation },
+        _currentPanelConfig.ActivationTrigger == SwivelActivationTrigger.VehicleStationDock
+          ? SwivelUIPanelStrings.TriggerVehicleStation
+          : SwivelUIPanelStrings.TriggerManual,
+        i =>
+        {
+          _currentPanelConfig.ActivationTrigger = (SwivelActivationTrigger)i;
+          RefreshUI();
+          UnsetSavedState();
+        });
+
+      stationDockedStateDropdown = SwivelUIHelpers.AddDropdownRow(
+        layoutParent,
+        viewStyles,
+        SwivelUIPanelStrings.StationDockCondition,
+        new[] { SwivelUIPanelStrings.StationDockedAtTarget, SwivelUIPanelStrings.StationDockedAtStart },
+        _currentPanelConfig.StationDockedState == SwivelStationDockedState.AtStart
+          ? SwivelUIPanelStrings.StationDockedAtStart
+          : SwivelUIPanelStrings.StationDockedAtTarget,
+        i =>
+        {
+          _currentPanelConfig.StationDockedState = (SwivelStationDockedState)i;
+          UnsetSavedState();
+        });
+
+      loopModeDropdown = SwivelUIHelpers.AddDropdownRow(
+        layoutParent,
+        viewStyles,
+        SwivelUIPanelStrings.LoopSettings,
+        new[] { SwivelUIPanelStrings.LoopModeOff, SwivelUIPanelStrings.LoopModeInfinite, SwivelUIPanelStrings.LoopModeMaxLoops },
+        _currentPanelConfig.LoopMode switch
+        {
+          SwivelLoopMode.Infinite => SwivelUIPanelStrings.LoopModeInfinite,
+          SwivelLoopMode.MaxLoops => SwivelUIPanelStrings.LoopModeMaxLoops,
+          _ => SwivelUIPanelStrings.LoopModeOff
+        },
+        i =>
+        {
+          _currentPanelConfig.LoopMode = (SwivelLoopMode)i;
+          RefreshUI();
+          UnsetSavedState();
+        });
+
+      maxLoopsRow = SwivelUIHelpers.AddSliderRow(layoutParent, viewStyles, SwivelUIPanelStrings.MaxLoops, SwivelLoopCore.MinMaxLoops, SwivelLoopCore.MaxMaxLoops, _currentPanelConfig.MaxLoops, v =>
+      {
+        _currentPanelConfig.MaxLoops = SwivelLoopCore.NormalizeMaxLoops(Mathf.RoundToInt(v));
+        UnsetSavedState();
+      });
+
+      loopDelayModeDropdown = SwivelUIHelpers.AddDropdownRow(
+        layoutParent,
+        viewStyles,
+        SwivelUIPanelStrings.LoopDelayMode,
+        new[] { SwivelUIPanelStrings.LoopDelayInstant, SwivelUIPanelStrings.LoopDelayDelayed },
+        _currentPanelConfig.LoopDelayMode == SwivelLoopDelayMode.Delayed
+          ? SwivelUIPanelStrings.LoopDelayDelayed
+          : SwivelUIPanelStrings.LoopDelayInstant,
+        i =>
+        {
+          _currentPanelConfig.LoopDelayMode = (SwivelLoopDelayMode)i;
+          RefreshUI();
+          UnsetSavedState();
+        });
+
+      loopDelaySecondsRow = SwivelUIHelpers.AddSliderRow(layoutParent, viewStyles, SwivelUIPanelStrings.LoopDelaySeconds, 0.5f, SwivelLoopCore.MaxDelaySeconds, _currentPanelConfig.LoopDelaySeconds, v =>
+      {
+        _currentPanelConfig.LoopDelaySeconds = SwivelLoopCore.NormalizeDelaySeconds(v);
+        UnsetSavedState();
+      });
+
       rotationSectionLabel = SwivelUIHelpers.AddSectionLabel(layoutParent, viewStyles, SwivelUIPanelStrings.RotationSettings);
+
+      startRotXRow = SwivelUIHelpers.AddSliderRow(layoutParent, viewStyles, SwivelUIPanelStrings.StartXRotation, -180f, 180f, _currentPanelConfig.StartEuler.x, v =>
+      {
+        var e = _currentPanelConfig.StartEuler;
+        e.x = v;
+        _currentPanelConfig.StartEuler = e;
+        UnsetSavedState();
+      });
+
+      startRotYRow = SwivelUIHelpers.AddSliderRow(layoutParent, viewStyles, SwivelUIPanelStrings.StartYRotation, -180f, 180f, _currentPanelConfig.StartEuler.y, v =>
+      {
+        var e = _currentPanelConfig.StartEuler;
+        e.y = v;
+        _currentPanelConfig.StartEuler = e;
+        UnsetSavedState();
+      });
+
+      startRotZRow = SwivelUIHelpers.AddSliderRow(layoutParent, viewStyles, SwivelUIPanelStrings.StartZRotation, -180f, 180f, _currentPanelConfig.StartEuler.z, v =>
+      {
+        var e = _currentPanelConfig.StartEuler;
+        e.z = v;
+        _currentPanelConfig.StartEuler = e;
+        UnsetSavedState();
+      });
 
       hingeAxisRow = SwivelUIHelpers.AddMultiToggleRow(layoutParent, viewStyles, SwivelUIPanelStrings.HingeAxes,
         new[] { "X", "Y", "Z" },
@@ -293,6 +419,30 @@ namespace ValheimVehicles.SharedScripts.UI
 
       movementSectionLabel = SwivelUIHelpers.AddSectionLabel(layoutParent, viewStyles, SwivelUIPanelStrings.MovementSettings);
 
+      startPosXRow = SwivelUIHelpers.AddSliderRow(layoutParent, viewStyles, SwivelUIPanelStrings.StartXPosition, MinTargetOffset, MaxTargetOffset, _currentPanelConfig.StartPosition.x, v =>
+      {
+        var p = _currentPanelConfig.StartPosition;
+        p.x = v;
+        _currentPanelConfig.StartPosition = p;
+        UnsetSavedState();
+      });
+
+      startPosYRow = SwivelUIHelpers.AddSliderRow(layoutParent, viewStyles, SwivelUIPanelStrings.StartYPosition, MinTargetOffset, MaxTargetOffset, _currentPanelConfig.StartPosition.y, v =>
+      {
+        var p = _currentPanelConfig.StartPosition;
+        p.y = v;
+        _currentPanelConfig.StartPosition = p;
+        UnsetSavedState();
+      });
+
+      startPosZRow = SwivelUIHelpers.AddSliderRow(layoutParent, viewStyles, SwivelUIPanelStrings.StartZPosition, MinTargetOffset, MaxTargetOffset, _currentPanelConfig.StartPosition.z, v =>
+      {
+        var p = _currentPanelConfig.StartPosition;
+        p.z = v;
+        _currentPanelConfig.StartPosition = p;
+        UnsetSavedState();
+      });
+
       targetDistanceXRow = SwivelUIHelpers.AddSliderRow(layoutParent, viewStyles, SwivelUIPanelStrings.TargetXOffset, MinTargetOffset, MaxTargetOffset, _currentPanelConfig.MovementOffset.x, v =>
       {
         var o = _currentPanelConfig.MovementOffset;
@@ -334,10 +484,30 @@ namespace ValheimVehicles.SharedScripts.UI
       var isRotating = CurrentSwivel && _currentPanelConfig.Mode == SwivelMode.Rotate;
       var isMoving = CurrentSwivel && _currentPanelConfig.Mode == SwivelMode.Move;
       var isWindTarget = _currentPanelConfig.Mode == SwivelMode.TargetWind;
+      var showTriggerAndLoop = CurrentSwivel && (_currentPanelConfig.Mode is SwivelMode.Rotate or SwivelMode.Move);
+      var showStartPose = CurrentSwivel && _currentPanelConfig.Mode != SwivelMode.None;
 
       motionStateDropdown.gameObject.SetActive(!isWindTarget);
+      if (triggerDropdown != null) triggerDropdown.transform.parent.gameObject.SetActive(showTriggerAndLoop);
+      if (stationDockedStateDropdown != null)
+        stationDockedStateDropdown.transform.parent.gameObject.SetActive(
+          showTriggerAndLoop && _currentPanelConfig.ActivationTrigger == SwivelActivationTrigger.VehicleStationDock);
+      if (loopModeDropdown != null) loopModeDropdown.transform.parent.gameObject.SetActive(showTriggerAndLoop);
+      if (maxLoopsRow != null)
+        maxLoopsRow.SetActive(showTriggerAndLoop && _currentPanelConfig.LoopMode == SwivelLoopMode.MaxLoops);
+      if (loopDelayModeDropdown != null)
+        loopDelayModeDropdown.transform.parent.gameObject.SetActive(
+          showTriggerAndLoop && _currentPanelConfig.LoopMode != SwivelLoopMode.None);
+      if (loopDelaySecondsRow != null)
+        loopDelaySecondsRow.SetActive(
+          showTriggerAndLoop &&
+          _currentPanelConfig.LoopMode != SwivelLoopMode.None &&
+          _currentPanelConfig.LoopDelayMode == SwivelLoopDelayMode.Delayed);
 
-      rotationSectionLabel.SetActive(isRotating);
+      rotationSectionLabel.SetActive(showStartPose);
+      if (startRotXRow != null) startRotXRow.SetActive(showStartPose);
+      if (startRotYRow != null) startRotYRow.SetActive(showStartPose);
+      if (startRotZRow != null) startRotZRow.SetActive(showStartPose);
       hingeAxisRow.SetActive(isRotating);
 
       maxYRow.SetActive(isRotating || isWindTarget);
@@ -345,10 +515,13 @@ namespace ValheimVehicles.SharedScripts.UI
       maxXRow.SetActive(isRotating);
       maxZRow.SetActive(isRotating);
 
+      movementSectionLabel.SetActive(showStartPose);
+      if (startPosXRow != null) startPosXRow.SetActive(showStartPose);
+      if (startPosYRow != null) startPosYRow.SetActive(showStartPose);
+      if (startPosZRow != null) startPosZRow.SetActive(showStartPose);
       targetDistanceXRow.SetActive(isMoving);
       targetDistanceYRow.SetActive(isMoving);
       targetDistanceZRow.SetActive(isMoving);
-      movementSectionLabel.SetActive(isMoving);
     }
 
     private string[] EnumNames<T>() where T : Enum
@@ -378,6 +551,27 @@ namespace ValheimVehicles.SharedScripts.UI
     public static string TargetXOffset => ModTranslations.Swivel_TargetXOffset ?? "Target X Offset";
     public static string TargetYOffset => ModTranslations.Swivel_TargetYOffset ?? "Target Y Offset";
     public static string TargetZOffset => ModTranslations.Swivel_TargetZOffset ?? "Target Z Offset";
+    public static string StartXPosition => ModTranslations.Swivel_StartXPosition ?? "Start X Position";
+    public static string StartYPosition => ModTranslations.Swivel_StartYPosition ?? "Start Y Position";
+    public static string StartZPosition => ModTranslations.Swivel_StartZPosition ?? "Start Z Position";
+    public static string StartXRotation => ModTranslations.Swivel_StartXRotation ?? "Start X Rotation";
+    public static string StartYRotation => ModTranslations.Swivel_StartYRotation ?? "Start Y Rotation";
+    public static string StartZRotation => ModTranslations.Swivel_StartZRotation ?? "Start Z Rotation";
+    public static string ActivationTrigger => ModTranslations.Swivel_ActivationTrigger ?? "Activation Trigger";
+    public static string TriggerManual => ModTranslations.Swivel_TriggerManual ?? "Manual";
+    public static string TriggerVehicleStation => ModTranslations.Swivel_TriggerVehicleStation ?? "Vehicle Station";
+    public static string StationDockCondition => ModTranslations.Swivel_StationDockCondition ?? "Dock Condition";
+    public static string StationDockedAtTarget => ModTranslations.Swivel_StationDockedAtTarget ?? "Docked = Target (Exit = Start)";
+    public static string StationDockedAtStart => ModTranslations.Swivel_StationDockedAtStart ?? "Docked = Start (Exit = Target)";
+    public static string LoopSettings => ModTranslations.Swivel_LoopSettings ?? "Loop Settings";
+    public static string LoopModeOff => ModTranslations.Swivel_LoopModeOff ?? "Off";
+    public static string LoopModeInfinite => ModTranslations.Swivel_LoopModeInfinite ?? "Infinite";
+    public static string LoopModeMaxLoops => ModTranslations.Swivel_LoopModeMaxLoops ?? "Max Loops";
+    public static string MaxLoops => ModTranslations.Swivel_MaxLoops ?? "Max Loops";
+    public static string LoopDelayMode => ModTranslations.Swivel_LoopDelayMode ?? "Loop Turnaround";
+    public static string LoopDelayInstant => ModTranslations.Swivel_LoopDelayInstant ?? "Instant";
+    public static string LoopDelayDelayed => ModTranslations.Swivel_LoopDelayDelayed ?? "Delayed";
+    public static string LoopDelaySeconds => ModTranslations.Swivel_LoopDelaySeconds ?? "Loop Delay";
 
     public static string SwivelMode_None => ModTranslations.SwivelMode_None ?? "None";
     public static string SwivelMode_Rotate => ModTranslations.SwivelMode_Rotate ?? "Rotate";

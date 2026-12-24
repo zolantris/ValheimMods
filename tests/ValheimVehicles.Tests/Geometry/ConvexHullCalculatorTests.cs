@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
+using ValheimVehicles.Serialization;
 using ValheimVehicles.SharedScripts;
 
 namespace ValheimVehicles.Tests.Geometry;
@@ -244,5 +248,196 @@ public class ConvexHullCalculatorTests
     }
 
     AssertValidHull(CreateCube());
+  }
+
+  private static List<Vector3> CreateFibonacciSphere(int pointCount, float radius = 10f)
+  {
+    return Enumerable.Range(0, pointCount).Select(i =>
+    {
+      var y = 1.0 - 2.0 * (i + 0.5) / pointCount;
+      var r = Math.Sqrt(1.0 - y * y);
+      var angle = i * Math.PI * (3.0 - Math.Sqrt(5.0));
+      return new Vector3((float)(r * Math.Cos(angle)), (float)y, (float)(r * Math.Sin(angle))) * radius;
+    }).ToList();
+  }
+
+  [Test]
+  public void GenerateBoundedHull_WithinLimit_PreservesExactHull()
+  {
+    var cube = CreateCube(2f);
+    var generated = _calculator.GenerateBoundedHull(
+      cube,
+      false,
+      ConvexHullDataSerializer.MaxTrianglesPerCollider,
+      ref _vertices,
+      ref _triangles,
+      ref _normals,
+      out var bailed);
+
+    Assert.That(generated, Is.True);
+    Assert.That(bailed, Is.False);
+    Assert.That(_triangles.Count / 3, Is.EqualTo(12));
+  }
+
+  [Test]
+  public void GenerateBoundedHull_InvalidInput_ReturnsFalse()
+  {
+    var generated = _calculator.GenerateBoundedHull(
+      CreateCube().Take(3).ToList(),
+      false,
+      ConvexHullDataSerializer.MaxTrianglesPerCollider,
+      ref _vertices,
+      ref _triangles,
+      ref _normals,
+      out var bailed);
+
+    Assert.That(generated, Is.False);
+    Assert.That(bailed, Is.True);
+  }
+
+  [TestCase(160, false)]
+  [TestCase(160, true)]
+  [TestCase(512, false)]
+  public void GenerateBoundedHull_Exceeding255Triangles_SimplifiesWithinPhysXAndSerializerLimit(
+    int pointCount,
+    bool splitVerts)
+  {
+    var shell = CreateFibonacciSphere(pointCount, 12f);
+
+    // Confirm unconstrained hull actually exceeds 255 triangles (reproduces the 280-triangle bug).
+    var rawVerts = new List<Vector3>();
+    var rawTris = new List<int>();
+    var rawNormals = new List<Vector3>();
+    Assert.That(_calculator.GenerateHull(shell, false, ref rawVerts, ref rawTris, ref rawNormals, out _), Is.True);
+    Assert.That(rawTris.Count / 3, Is.GreaterThan(ConvexHullDataSerializer.MaxTrianglesPerCollider));
+
+    var expectedMin = shell.Aggregate(shell[0], Vector3.Min);
+    var expectedMax = shell.Aggregate(shell[0], Vector3.Max);
+
+    var generated = _calculator.GenerateBoundedHull(
+      shell,
+      splitVerts,
+      ConvexHullDataSerializer.MaxTrianglesPerCollider,
+      ref _vertices,
+      ref _triangles,
+      ref _normals,
+      out var bailed);
+
+    Assert.That(generated, Is.True);
+    Assert.That(bailed, Is.False);
+    Assert.That(_triangles.Count % 3, Is.EqualTo(0));
+    Assert.That(_triangles.Count / 3, Is.InRange(4, ConvexHullDataSerializer.MaxTrianglesPerCollider));
+    Assert.That(_vertices.Count, Is.LessThanOrEqualTo(ConvexHullDataSerializer.MaxVerticesPerCollider));
+
+    // Axis-aligned extremes must be preserved so vehicle bounds do not shrink.
+    var actualMin = _vertices.Aggregate(_vertices[0], Vector3.Min);
+    var actualMax = _vertices.Aggregate(_vertices[0], Vector3.Max);
+    Assert.That(actualMin.x, Is.EqualTo(expectedMin.x).Within(0.01f));
+    Assert.That(actualMax.x, Is.EqualTo(expectedMax.x).Within(0.01f));
+    Assert.That(actualMin.y, Is.EqualTo(expectedMin.y).Within(0.01f));
+    Assert.That(actualMax.y, Is.EqualTo(expectedMax.y).Within(0.01f));
+    Assert.That(actualMin.z, Is.EqualTo(expectedMin.z).Within(0.01f));
+    Assert.That(actualMax.z, Is.EqualTo(expectedMax.z).Within(0.01f));
+  }
+
+  [Test]
+  public void GenerateBoundedHull_VerySmallLimit_FallsBackCleanlyWithinLimit()
+  {
+    var shell = CreateFibonacciSphere(80, 5f);
+    var generated = _calculator.GenerateBoundedHull(
+      shell,
+      false,
+      12,
+      ref _vertices,
+      ref _triangles,
+      ref _normals,
+      out var bailed);
+
+    Assert.That(generated, Is.True);
+    Assert.That(bailed, Is.False);
+    Assert.That(_triangles.Count / 3, Is.InRange(4, 12));
+  }
+
+  [Test]
+  public void SimplifyHullPoints_HandlesNullEmptyNoOpAndLimits()
+  {
+    var output = new List<Vector3> { Vector3.one };
+    ConvexHullCalculator.SimplifyHullPoints(null, 10, output);
+    Assert.That(output, Is.Empty);
+
+    ConvexHullCalculator.SimplifyHullPoints(Array.Empty<Vector3>(), 10, output);
+    Assert.That(output, Is.Empty);
+
+    var cube = CreateCube();
+    ConvexHullCalculator.SimplifyHullPoints(cube, 0, output);
+    Assert.That(output, Has.Count.EqualTo(8));
+
+    ConvexHullCalculator.SimplifyHullPoints(cube, 16, output);
+    Assert.That(output, Has.Count.EqualTo(8));
+
+    ConvexHullCalculator.SimplifyHullPoints(cube, 4, output);
+    Assert.That(output, Has.Count.EqualTo(4));
+
+    var medium = CreateFibonacciSphere(180);
+    ConvexHullCalculator.SimplifyHullPoints(medium, 128, output);
+    Assert.That(output, Has.Count.EqualTo(128));
+
+    var large = CreateFibonacciSphere(420);
+    ConvexHullCalculator.SimplifyHullPoints(large, 128, output);
+    Assert.That(output, Has.Count.EqualTo(128));
+  }
+
+  [Test]
+  public void GenerateBoundedHull_CoplanarExtremesUnderTinyLimit_FallsBackToAabbBox()
+  {
+    // Diamond in the XY plane (minX, maxX, minY, maxY all have z = 0) plus Z apexes.
+    // Under maxTriangles = 4 (targetVertexCount = 4), the 4 locked extremes are coplanar,
+    // exercising the retry break and guaranteed 8-corner AABB fallback (12 triangles).
+    var points = new List<Vector3>
+    {
+      new(-10f, 0f, 0f),
+      new(10f, 0f, 0f),
+      new(0f, -10f, 0f),
+      new(0f, 10f, 0f),
+      new(0f, 0f, -5f),
+      new(0f, 0f, 5f)
+    };
+
+    var generated = _calculator.GenerateBoundedHull(
+      points,
+      false,
+      4,
+      ref _vertices,
+      ref _triangles,
+      ref _normals,
+      out var bailed);
+
+    Assert.That(generated, Is.True);
+    Assert.That(bailed, Is.False);
+    Assert.That(_triangles.Count / 3, Is.EqualTo(12));
+  }
+
+  [Test]
+  public void GenerateHull_IterationLimitWithPointDumpingEnabled_FormatsTruncatedDumpAndRecovers()
+  {
+    var prevLimit = ConvexHullCalculator.maxLoopDepthMultiplier;
+    var prevDump = ConvexHullCalculator.hasPointDumpingEnabled;
+    var prevMaxLog = ConvexHullCalculator.maxPointsToLog;
+    try
+    {
+      ConvexHullCalculator.maxLoopDepthMultiplier = 0;
+      ConvexHullCalculator.hasPointDumpingEnabled = true;
+      ConvexHullCalculator.maxPointsToLog = 4;
+
+      var generated = _calculator.GenerateHull(CreateCube(), false, ref _vertices, ref _triangles, ref _normals, out var bailed);
+      Assert.That(generated, Is.False);
+      Assert.That(bailed, Is.True);
+    }
+    finally
+    {
+      ConvexHullCalculator.maxLoopDepthMultiplier = prevLimit;
+      ConvexHullCalculator.hasPointDumpingEnabled = prevDump;
+      ConvexHullCalculator.maxPointsToLog = prevMaxLog;
+    }
   }
 }

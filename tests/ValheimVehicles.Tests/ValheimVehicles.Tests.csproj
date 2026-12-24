@@ -16,6 +16,21 @@
 
   <ItemGroup>
     <Reference Remove="0Harmony" />
+    <Reference Include="UnityEngine.UI">
+      <HintPath>$(ManagedDataPath)\UnityEngine.UI.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.UIModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.TextRenderingModule.dll</HintPath>
+    </Reference>
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>$(ManagedDataPath)\Unity.TextMeshPro.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.AssetBundleModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.AssetBundleModule.dll</HintPath>
+    </Reference>
     <ProjectReference Include="..\ValheimMods.TestKit\ValheimMods.TestKit.csproj" />
     <ProjectReference Include="..\..\src\NUnity\NUnity.csproj" SetTargetFramework="TargetFramework=net8.0" />
     <ProjectReference Include="..\..\src\DirectWorld\DirectWorld.csproj" />
@@ -31,5 +46,9 @@
     <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.CoreModule.dll&quot; &quot;$(TargetDir)UnityEngine.CoreModule.dll&quot;" />
     <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.PhysicsModule.dll&quot; &quot;$(TargetDir)UnityEngine.PhysicsModule.dll&quot;" />
     <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.AnimationModule.dll&quot; &quot;$(TargetDir)UnityEngine.AnimationModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.UIModule.dll&quot; &quot;$(TargetDir)UnityEngine.UIModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.TextRenderingModule.dll&quot; &quot;$(TargetDir)UnityEngine.TextRenderingModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.InputLegacyModule.dll&quot; &quot;$(TargetDir)UnityEngine.InputLegacyModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.IMGUIModule.dll&quot; &quot;$(TargetDir)UnityEngine.IMGUIModule.dll&quot;" />
   </Target>
 </Project>

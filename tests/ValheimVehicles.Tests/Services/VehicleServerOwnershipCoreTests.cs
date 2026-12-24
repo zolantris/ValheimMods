@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using ValheimVehicles.Services;
+using ValheimVehicles.SharedScripts;
 
 namespace ValheimVehicles.Tests.Services;
 
@@ -289,6 +290,21 @@ public class VehicleServerOwnershipCoreTests
   {
     Assert.That(VehicleServerOwnershipCore.ShouldAllowZSyncTransformSync(isRailVehicle: true), Is.False);
     Assert.That(VehicleServerOwnershipCore.ShouldAllowZSyncTransformSync(isRailVehicle: false), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldRunPiecesKinematicSync(isRailVehicle: true), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldRunPiecesKinematicSync(isRailVehicle: false), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowClientUpdateAllPieces(isRailVehicle: true), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowClientUpdateAllPieces(isRailVehicle: false), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldSyncPhysicsBeforePieceUpdate(isRailVehicle: true), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldSyncPhysicsBeforePieceUpdate(isRailVehicle: false), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowForceUpdateVehicleZdo(isRailVehicle: true, isServer: false, isZdoOwner: false), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowForceUpdateVehicleZdo(isRailVehicle: true, isServer: true, isZdoOwner: false), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowForceUpdateVehicleZdo(isRailVehicle: true, isServer: false, isZdoOwner: true), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowForceUpdateVehicleZdo(isRailVehicle: false, isServer: false, isZdoOwner: false), Is.True);
+    Assert.That(VehicleServerOwnershipCore.IsRailVehiclePrefabHash(12345, 12345), Is.True);
+    Assert.That(VehicleServerOwnershipCore.IsRailVehiclePrefabHash(12345, 67890), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldSyncRailPieceZdoPositions(1f, 0f, 0.25f), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldSyncRailPieceZdoPositions(0.2f, 0f, 0.25f), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldSyncRailPieceZdoPositions(float.NaN, 0f, 0.25f), Is.False);
 
     Assert.That(
       VehicleServerOwnershipCore.ShouldHandOffDedicatedOwnershipForVehicle(
@@ -307,5 +323,26 @@ public class VehicleServerOwnershipCoreTests
         currentTime: 100f,
         lastAttemptTime: 0f),
       Is.True);
+
+    // Non-owner Water/Land vehicle kinematic & ZDO-write guards
+    Assert.That(VehicleServerOwnershipCore.ShouldRunPiecesKinematicSync(isRailVehicle: false, isNonOwnerManagedByZSync: true), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldRunPiecesKinematicSync(isRailVehicle: false, isNonOwnerManagedByZSync: false), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldRunPiecesKinematicSync(isRailVehicle: true, isNonOwnerManagedByZSync: false), Is.False);
+
+    Assert.That(VehicleServerOwnershipCore.ShouldNonOwnerVehicleBeKinematic(false, false, hasOwner: true, isOwner: false, syncPhysicsOnAllClients: false), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldNonOwnerVehicleBeKinematic(false, false, hasOwner: true, isOwner: true, syncPhysicsOnAllClients: false), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldNonOwnerVehicleBeKinematic(false, false, hasOwner: true, isOwner: false, syncPhysicsOnAllClients: true), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldNonOwnerVehicleBeKinematic(true, false, hasOwner: true, isOwner: true, syncPhysicsOnAllClients: true), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldNonOwnerVehicleBeKinematic(false, true, hasOwner: true, isOwner: true, syncPhysicsOnAllClients: true), Is.True);
+
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowClientUpdateAllPieces(isRailVehicle: false, isZdoOwner: true), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowClientUpdateAllPieces(isRailVehicle: false, isZdoOwner: false), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowClientUpdateAllPieces(isRailVehicle: true, isZdoOwner: true), Is.False);
+
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowForceUpdateVehicleZdoForPeer(false, isServer: false, isZdoOwner: false, hasZdoOwner: true), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowForceUpdateVehicleZdoForPeer(false, isServer: false, isZdoOwner: true, hasZdoOwner: true), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowForceUpdateVehicleZdoForPeer(false, isServer: false, isZdoOwner: false, hasZdoOwner: false), Is.True);
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowForceUpdateVehicleZdoForPeer(true, isServer: false, isZdoOwner: false, hasZdoOwner: false), Is.False);
+    Assert.That(VehicleServerOwnershipCore.ShouldAllowForceUpdateVehicleZdoForPeer(true, isServer: true, isZdoOwner: false, hasZdoOwner: true), Is.True);
   }
 }

@@ -1,8 +1,11 @@
 ﻿using System;
+using System.Diagnostics;
 using UnityEngine;
+using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
 using ValheimVehicles.Helpers;
 using ValheimVehicles.Services;
+using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using Zolantris.Shared;
 using Object = UnityEngine.Object;
@@ -10,7 +13,15 @@ using Object = UnityEngine.Object;
 namespace ValheimVehicles.Controllers;
 
 /// <summary>
-/// A replacement class for ZSyncTransform which causes a bunch of jitters
+/// Network transform synchronizer for WaterVehicles and LandVehicles.
+/// <para>
+/// The authoritative owner runs dynamic physics (<c>isKinematic = false</c>) and stamps
+/// timestamped pose + velocity snapshots into the ZDO. Non-owner clients run strictly
+/// kinematically (<c>isKinematic = true</c>, <c>RigidbodyInterpolation.Interpolate</c>) via
+/// <see cref="VehicleClientSyncCore"/> (buffered Cubic Hermite interpolation) and move both
+/// root and pieces Rigidbodies atomically via <c>Rigidbody.Move</c> with zero direct position
+/// setters and zero <c>Physics.SyncTransforms()</c> flushes.
+/// </para>
 /// </summary>
 public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
 {
@@ -22,6 +33,7 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
   public bool m_useGravity = true;
   public float m_targetPosTimer;
   public uint m_posRevision = uint.MaxValue;
+  private ushort _lastOwnerRevision = ushort.MaxValue;
   public int m_lastUpdateFrame = -1;
   public bool m_wasOwner;
   public ZNetView m_nview;
@@ -32,12 +44,47 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
   private bool _isReady = false;
   private float _lastDedicatedHandoffAttemptTime = -1f;
   private VehicleManager? _vehicleManager;
+  private bool _railZsyncFallbackLogged;
+  private readonly VehicleClientSyncCore _clientSyncCore = new();
+
+  /// <summary>
+  /// True while this <see cref="VehicleZSyncTransform"/> is atomically moving both the root
+  /// <c>m_syncRigidbody</c> and <c>VehiclePiecesController.m_localRigidbody</c> on a non-owner
+  /// peer, so <c>VehiclePiecesController.KinematicSync()</c> does not overwrite pieces with a
+  /// stale previous-tick root pose.
+  /// </summary>
+  public bool IsManagingNonOwnerPiecesSync { get; private set; }
+
+  internal VehicleClientSyncCore ClientSyncCore => _clientSyncCore;
+
+  /// <summary>
+  /// Optional monotonic tick provider (100ns ticks) for deterministic tests.
+  /// Defaults to hardware-monotonic <see cref="Stopwatch"/> ticks so owner snapshot
+  /// timestamps are 100% immune to Valheim's 2.0s <c>ZNet.RPC_NetTime</c> jumps.
+  /// </summary>
+  internal Func<long>? OwnerClockTicksProvider;
+
+  private long GetMonotonicOwnerTicks()
+  {
+    if (OwnerClockTicksProvider != null)
+    {
+      return OwnerClockTicksProvider();
+    }
+
+    return (long)(Stopwatch.GetTimestamp() * ((double)TimeSpan.TicksPerSecond / Stopwatch.Frequency));
+  }
 
   private static bool IsDedicatedServer()
   {
     return VehicleServerOwnershipCore.IsDedicatedServer(
       ZNet.instance != null,
       ZNet.instance != null && ZNet.instance.IsDedicated());
+  }
+
+  private static bool ShouldSyncPhysicsOnAllClients()
+  {
+    return VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients != null &&
+           VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients.Value;
   }
 
   public void Awake()
@@ -60,10 +107,18 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
         return false;
       }
 
-      if (IsDedicatedServer())
+      var zdo = m_nview.GetZDO();
+      var isOwner = zdo.IsOwner();
+      var shouldBeKinematic = VehicleServerOwnershipCore.ShouldNonOwnerVehicleBeKinematic(
+        IsDedicatedServer(),
+        IsRailVehicle(),
+        zdo.HasOwner(),
+        isOwner,
+        ShouldSyncPhysicsOnAllClients());
+
+      if (shouldBeKinematic)
       {
-        m_body.isKinematic = true;
-        m_body.useGravity = false;
+        MakeBodyKinematicSafe(m_body, RigidbodyInterpolation.Interpolate);
         m_isKinematicBody = true;
         m_useGravity = false;
       }
@@ -73,7 +128,7 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
         m_useGravity = m_body.useGravity;
       }
 
-      m_wasOwner = m_nview.GetZDO().IsOwner();
+      m_wasOwner = isOwner;
       _isReady = true;
 
       return _isReady;
@@ -97,6 +152,10 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
   public void OnDisable()
   {
     _isReady = false;
+    IsManagingNonOwnerPiecesSync = false;
+    m_posRevision = uint.MaxValue;
+    _lastOwnerRevision = ushort.MaxValue;
+    _clientSyncCore.Reset();
     ZSyncTransform.Instances.Remove(this);
   }
 
@@ -114,7 +173,47 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
 
   private bool IsRailVehicle()
   {
-    return _vehicleManager != null && _vehicleManager.IsRailVehicle;
+    if (_vehicleManager != null && _vehicleManager.IsRailVehicle)
+      return true;
+
+    if (m_nview == null || !m_nview.IsValid())
+      return false;
+
+    var zdo = m_nview.GetZDO();
+    if (zdo == null)
+      return false;
+
+    return VehicleServerOwnershipCore.IsRailVehiclePrefabHash(
+      zdo.GetPrefab(),
+      PrefabNames.RailVehicle.GetStableHashCode());
+  }
+
+  private void LogRailZsyncFallback()
+  {
+    if (_railZsyncFallbackLogged) return;
+    _railZsyncFallbackLogged = true;
+    LoggerProvider.LogWarning(
+      "[RailJitter] VehicleZSyncTransform sync bypassed for RailVehicle prefab; rail simulation owns transform position.");
+  }
+
+  private static void MakeBodyKinematicSafe(Rigidbody body, RigidbodyInterpolation interpolation)
+  {
+    if (!body.isKinematic)
+    {
+      body.linearVelocity = Vector3.zero;
+      body.angularVelocity = Vector3.zero;
+      body.isKinematic = true;
+    }
+
+    if (body.useGravity)
+    {
+      body.useGravity = false;
+    }
+
+    if (body.interpolation != interpolation)
+    {
+      body.interpolation = interpolation;
+    }
   }
 
   public void OwnerSync()
@@ -126,10 +225,11 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
 
     if (!VehicleServerOwnershipCore.ShouldAllowZSyncTransformSync(IsRailVehicle()))
     {
+      LogRailZsyncFallback();
+      IsManagingNonOwnerPiecesSync = false;
       if (m_body != null)
       {
-        if (!m_body.isKinematic) m_body.isKinematic = true;
-        if (m_body.useGravity) m_body.useGravity = false;
+        MakeBodyKinematicSafe(m_body, m_body.interpolation);
       }
       m_isKinematicBody = true;
       m_useGravity = false;
@@ -138,95 +238,104 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
 
     if (IsDedicatedServer())
     {
+      IsManagingNonOwnerPiecesSync = false;
       HandleDedicatedServerOwnerSync(zdo);
       return;
     }
 
-    // force updates kinematic body.
+    var isOwner = zdo.IsOwner();
+    if (!isOwner)
+    {
+      m_wasOwner = false;
+      return;
+    }
+
+    IsManagingNonOwnerPiecesSync = false;
+    ApplyOwnershipHandoffIfNeeded(zdo);
     m_isKinematicBody = m_body.isKinematic;
 
-    var flag1 = zdo.IsOwner();
-    var flag2 = !m_wasOwner & flag1;
-    m_wasOwner = flag1;
-    if (!flag1)
-      return;
-    if (flag2)
-    {
-      var flag3 = false;
-      if (m_syncPosition)
-      {
-        transform.position = zdo.GetPosition();
-        flag3 = true;
-      }
-      if (m_syncRotation)
-      {
-        transform.rotation = zdo.GetRotation();
-        flag3 = true;
-      }
-      if (!m_isKinematicBody && m_syncBodyVelocity && (bool)(Object)m_body)
-      {
-        m_body.linearVelocity = zdo.GetVec3(ZDOVars.s_bodyVelHash, Vector3.zero);
-        m_body.angularVelocity = zdo.GetVec3(ZDOVars.s_bodyAVelHash, Vector3.zero);
-      }
-      if (flag3 && (bool)(Object)m_body)
-        Physics.SyncTransforms();
-    }
     if (transform.position.y < -5000.0)
     {
-      if (!m_isKinematicBody && (bool)(Object)m_body)
+      if (!m_body.isKinematic && (bool)(Object)m_body)
         m_body.linearVelocity = Vector3.zero;
       LoggerProvider.LogInfo("Object fell out of world:" + gameObject.name);
       var groundHeight = ZoneSystem.instance.GetGroundHeight(transform.position);
-      transform.position = transform.position with
-      {
-        y = groundHeight + 1f
-      };
-      if (!(bool)(Object)m_body)
-        return;
-      Physics.SyncTransforms();
-    }
-    else
-    {
-      if (m_syncPosition)
-      {
-        var position = GetPosition();
-        if (!m_positionCached.Equals(position))
-          zdo.SetPosition(position);
-        var velocity = GetVelocity();
-        if (!m_velocityCached.Equals(velocity))
-          zdo.Set(ZDOVars.s_velHash, velocity);
-        m_positionCached = position;
-        m_velocityCached = velocity;
-      }
-      if (m_syncRotation && transform.hasChanged)
-      {
-        var rot = (bool)(Object)m_body ? m_body.rotation : transform.rotation;
-        zdo.SetRotation(rot);
-      }
-      if (m_syncScale && transform.hasChanged)
-      {
-        if (Mathf.Approximately(transform.localScale.x, transform.localScale.y) && Mathf.Approximately(transform.localScale.x, transform.localScale.z))
-        {
-          zdo.RemoveVec3(ZDOVars.s_scaleHash);
-          zdo.Set(ZDOVars.s_scaleScalarHash, transform.localScale.x);
-        }
-        else
-        {
-          zdo.RemoveFloat(ZDOVars.s_scaleScalarHash);
-          zdo.Set(ZDOVars.s_scaleHash, transform.localScale);
-        }
-      }
+      var recoveredPos = transform.position with { y = groundHeight + 1f };
       if ((bool)(Object)m_body)
       {
-        if (m_syncBodyVelocity)
+        m_body.Move(recoveredPos, m_body.rotation);
+      }
+      else
+      {
+        transform.position = recoveredPos;
+      }
+      return;
+    }
+
+    var wrotePoseOrVelocity = false;
+    if (m_syncPosition)
+    {
+      var position = GetPosition();
+      if (!m_positionCached.Equals(position))
+      {
+        zdo.SetPosition(position);
+        wrotePoseOrVelocity = true;
+      }
+      var velocity = GetVelocity();
+      if (!m_velocityCached.Equals(velocity))
+      {
+        zdo.Set(ZDOVars.s_velHash, velocity);
+        wrotePoseOrVelocity = true;
+      }
+      m_positionCached = position;
+      m_velocityCached = velocity;
+    }
+
+    if (m_syncRotation && transform.hasChanged)
+    {
+      var rot = (bool)(Object)m_body ? m_body.rotation : transform.rotation;
+      zdo.SetRotation(rot);
+      wrotePoseOrVelocity = true;
+    }
+
+    if (m_syncScale && transform.hasChanged)
+    {
+      if (Mathf.Approximately(transform.localScale.x, transform.localScale.y) &&
+          Mathf.Approximately(transform.localScale.x, transform.localScale.z))
+      {
+        zdo.RemoveVec3(ZDOVars.s_scaleHash);
+        zdo.Set(ZDOVars.s_scaleScalarHash, transform.localScale.x);
+      }
+      else
+      {
+        zdo.RemoveFloat(ZDOVars.s_scaleScalarHash);
+        zdo.Set(ZDOVars.s_scaleHash, transform.localScale);
+      }
+    }
+
+    if ((bool)(Object)m_body)
+    {
+      if (m_syncBodyVelocity)
+      {
+        zdo.Set(ZDOVars.s_bodyVelHash, m_body.linearVelocity);
+        zdo.Set(ZDOVars.s_bodyAVelHash, m_body.angularVelocity);
+        if (m_body.linearVelocity.sqrMagnitude > 0.0001f || m_body.angularVelocity.sqrMagnitude > 0.0001f)
         {
-          m_nview.GetZDO().Set(ZDOVars.s_bodyVelHash, m_body.linearVelocity);
-          m_nview.GetZDO().Set(ZDOVars.s_bodyAVelHash, m_body.angularVelocity);
+          wrotePoseOrVelocity = true;
         }
+      }
+      if (!m_body.isKinematic)
+      {
         m_body.useGravity = m_useGravity;
       }
-      transform.hasChanged = false;
     }
+
+    if (wrotePoseOrVelocity)
+    {
+      zdo.Set(VehicleZdoVars.VehicleSyncTimeTicks, GetMonotonicOwnerTicks());
+    }
+
+    transform.hasChanged = false;
   }
 
   public bool GetRelativePosition(
@@ -239,7 +348,7 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
   {
     if ((bool)(Object)transform.parent)
     {
-      var component = (bool)(Object)transform.parent ? transform.parent.GetComponent<ZNetView>() : null;
+      var component = transform.parent.GetComponent<ZNetView>();
       if ((bool)(Object)component && component.IsValid())
       {
         parent = component.GetZDO().m_uid;
@@ -262,7 +371,7 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
   {
     usedLocalRotation = false;
     var position = zdo.GetPosition();
-    if ((int)zdo.DataRevision != (int)m_posRevision)
+    if (zdo.DataRevision != m_posRevision)
     {
       m_posRevision = zdo.DataRevision;
       m_targetPosTimer = 0.0f;
@@ -270,50 +379,111 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
     if (zdo.HasOwner())
     {
       m_targetPosTimer += dt;
-      m_targetPosTimer = Mathf.Min(m_targetPosTimer, 2f);
+      m_targetPosTimer = Mathf.Min(m_targetPosTimer, (float)VehicleClientSyncCore.DefaultMaxExtrapolationSeconds);
       var vec3 = zdo.GetVec3(ZDOVars.s_velHash, Vector3.zero);
       position += vec3 * m_targetPosTimer;
     }
     var num = Vector3.Distance(transform.position, position);
-    if (num <= 1.0 / 1000.0)
+    if (num <= 1.0f / 1000.0f)
       return;
-    transform.position = num < 5.0 ? Vector3.Lerp(transform.position, position, Mathf.Max(dt, m_targetPosTimer)) : position;
-    if (!(bool)(Object)m_body)
-      return;
-    Physics.SyncTransforms();
+    var alpha = 1f - Mathf.Exp(-12f * Mathf.Max(0f, dt));
+    var nextPos = num < VehicleClientSyncCore.DefaultTeleportSnapDistance
+      ? Vector3.Lerp(transform.position, position, alpha)
+      : position;
+    if ((bool)(Object)m_body)
+    {
+      m_body.MovePosition(nextPos);
+    }
+    else
+    {
+      transform.position = nextPos;
+    }
   }
 
-  public static float smoothTime = 0.5f;
+  public static float smoothTime = 12f;
+
+  private void ApplyOwnershipHandoffIfNeeded(ZDO zdo)
+  {
+    if (m_wasOwner) return;
+    m_wasOwner = true;
+
+    var handoffLinVel = _clientSyncCore.SnapshotCount > 0
+      ? _clientSyncCore.CurrentLinearVelocity
+      : zdo.GetVec3(ZDOVars.s_bodyVelHash, Vector3.zero);
+    var handoffAngVel = _clientSyncCore.SnapshotCount > 0
+      ? _clientSyncCore.CurrentAngularVelocity
+      : zdo.GetVec3(ZDOVars.s_bodyAVelHash, Vector3.zero);
+    _clientSyncCore.Reset();
+
+    var zdoPos = zdo.GetPosition();
+    var zdoRot = zdo.GetRotation();
+    var needsFarResync = m_syncPosition && Vector3.Distance(GetPosition(), zdoPos) > 5.0f;
+
+    if (needsFarResync && (bool)(Object)m_body)
+    {
+      m_body.Move(zdoPos, m_syncRotation ? zdoRot : m_body.rotation);
+    }
+
+    if ((bool)(Object)m_body && !m_body.isKinematic && m_syncBodyVelocity)
+    {
+      m_body.linearVelocity = handoffLinVel;
+      m_body.angularVelocity = handoffAngVel;
+    }
+  }
 
   public void KinematicClientSync(ZDO zdo, float dt)
   {
-    if (m_syncPosition)
+    if (zdo.DataRevision != m_posRevision ||
+        zdo.OwnerRevision != _lastOwnerRevision ||
+        _clientSyncCore.SnapshotCount == 0)
     {
-      var vector3 = zdo.GetPosition();
-      if (Vector3.Distance(m_body.position, vector3) > 5.0)
+      m_posRevision = zdo.DataRevision;
+      _lastOwnerRevision = zdo.OwnerRevision;
+      var ownerTicks = zdo.GetLong(VehicleZdoVars.VehicleSyncTimeTicks, 0L);
+      var zdoPos = zdo.GetPosition();
+      var zdoRot = zdo.GetRotation();
+      var zdoLinVel = zdo.GetVec3(ZDOVars.s_bodyVelHash, zdo.GetVec3(ZDOVars.s_velHash, Vector3.zero));
+      var zdoAngVel = zdo.GetVec3(ZDOVars.s_bodyAVelHash, Vector3.zero);
+      _clientSyncCore.IngestSnapshot(ownerTicks, zdoPos, zdoRot, zdoLinVel, zdoAngVel);
+    }
+
+    if (!_clientSyncCore.Step(
+          dt,
+          m_body.position,
+          m_body.rotation,
+          out var nextPos,
+          out var nextRot,
+          out _))
+    {
+      return;
+    }
+
+    var targetPos = m_syncPosition ? nextPos : m_body.position;
+    var targetRot = m_syncRotation ? nextRot : m_body.rotation;
+
+    m_body.Move(targetPos, targetRot);
+
+    // Atomically move VehiclePiecesController.m_localRigidbody to the exact same target pose
+    // so pieces and onboard passengers never trail 1 FixedUpdate tick behind root.
+    if (_vehicleManager != null && _vehicleManager.PiecesController != null)
+    {
+      var piecesBody = _vehicleManager.PiecesController.m_localRigidbody;
+      if (piecesBody != null && piecesBody != m_body)
       {
-        m_body.position = vector3;
-      }
-      else
-      {
-        if (Vector3.Distance(m_body.position, vector3) > 0.009999999776482582)
-          vector3 = Vector3.Lerp(m_body.position, vector3, dt);
-        m_body.MovePosition(vector3);
+        MakeBodyKinematicSafe(piecesBody, RigidbodyInterpolation.Interpolate);
+        piecesBody.Move(targetPos, targetRot);
       }
     }
-    if (m_syncRotation)
+
+    if (m_syncScale)
     {
-      var rotation = zdo.GetRotation();
-      if (Quaternion.Angle(m_body.rotation, rotation) > 45.0)
-        m_body.rotation = rotation;
-      else
-        m_body.MoveRotation(rotation);
+      SyncScaleFromZdo(zdo);
     }
   }
 
   public void NonKinematicSync(ZDO zdo, float dt)
   {
-    if (m_isKinematicBody)
+    if (m_isKinematicBody || (m_body != null && m_body.isKinematic))
     {
       LoggerProvider.LogDebugDebounced("Somehow called nonkinematic sync when rigidbody is kinematic. Bailing...");
       return;
@@ -325,17 +495,28 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
     if (m_syncRotation && !usedLocalRotation)
     {
       var rotation = zdo.GetRotation();
-      if (Quaternion.Angle(transform.rotation, rotation) > 1.0 / 1000.0)
-        transform.rotation = Quaternion.Slerp(transform.rotation, rotation, dt * smoothTime);
+      if (Quaternion.Angle(transform.rotation, rotation) > 1.0f / 1000.0f)
+      {
+        var rotAlpha = 1f - Mathf.Exp(-Mathf.Max(0.1f, smoothTime) * Mathf.Max(0f, dt));
+        var nextRot = CharacterVehicleSyncCore.SlerpQuaternion(transform.rotation, rotation, rotAlpha);
+        if ((bool)(Object)m_body)
+        {
+          m_body.MoveRotation(nextRot);
+        }
+        else
+        {
+          transform.rotation = nextRot;
+        }
+      }
     }
-    if ((bool)(Object)m_body)
+    if ((bool)(Object)m_body && !m_body.isKinematic)
     {
       m_body.useGravity = false;
       if (m_syncBodyVelocity && m_nview.HasOwner())
       {
         var vec3_1 = zdo.GetVec3(ZDOVars.s_bodyVelHash, Vector3.zero);
         var vec3_2 = zdo.GetVec3(ZDOVars.s_bodyAVelHash, Vector3.zero);
-        if (vec3_1.magnitude > 0.009999999776482582 || vec3_2.magnitude > 0.009999999776482582)
+        if (vec3_1.magnitude > 0.01f || vec3_2.magnitude > 0.01f)
         {
           m_body.linearVelocity = vec3_1;
           m_body.angularVelocity = vec3_2;
@@ -350,8 +531,14 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
         m_body.Sleep();
       }
     }
-    if (!m_syncScale)
-      return;
+    if (m_syncScale)
+    {
+      SyncScaleFromZdo(zdo);
+    }
+  }
+
+  private void SyncScaleFromZdo(ZDO zdo)
+  {
     var vec3 = zdo.GetVec3(ZDOVars.s_scaleHash, Vector3.zero);
     if (vec3 != Vector3.zero)
     {
@@ -360,9 +547,10 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
     else
     {
       var num = zdo.GetFloat(ZDOVars.s_scaleScalarHash, transform.localScale.x);
-      if (transform.localScale.x.Equals(num))
-        return;
-      transform.localScale = new Vector3(num, num, num);
+      if (!transform.localScale.x.Equals(num))
+      {
+        transform.localScale = new Vector3(num, num, num);
+      }
     }
   }
 
@@ -370,14 +558,7 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
   {
     if (m_body != null)
     {
-      if (!m_body.isKinematic)
-      {
-        m_body.isKinematic = true;
-      }
-      if (m_body.useGravity)
-      {
-        m_body.useGravity = false;
-      }
+      MakeBodyKinematicSafe(m_body, m_body.interpolation);
     }
 
     m_isKinematicBody = true;
@@ -498,18 +679,34 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
   public void SetKinematic(bool val, bool shouldSetDirectly = true)
   {
     if (m_body == null) return;
-    if (IsDedicatedServer() || IsRailVehicle())
+    var zdo = m_nview != null && m_nview.IsValid() ? m_nview.GetZDO() : null;
+    var hasOwner = zdo != null && zdo.HasOwner();
+    var isOwner = zdo != null && zdo.IsOwner();
+
+    if (VehicleServerOwnershipCore.ShouldNonOwnerVehicleBeKinematic(
+          IsDedicatedServer(),
+          IsRailVehicle(),
+          hasOwner,
+          isOwner,
+          ShouldSyncPhysicsOnAllClients()))
     {
+      MakeBodyKinematicSafe(m_body, RigidbodyInterpolation.Interpolate);
       m_isKinematicBody = true;
-      m_body.isKinematic = true;
       return;
     }
 
     m_isKinematicBody = val;
 
-    if (m_nview != null && m_nview.IsOwner())
+    if (isOwner)
     {
-      m_body.isKinematic = val;
+      if (val)
+      {
+        MakeBodyKinematicSafe(m_body, m_body.interpolation);
+      }
+      else
+      {
+        m_body.isKinematic = false;
+      }
     }
     else
     {
@@ -528,7 +725,7 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
     }
 
     m_useGravity = val;
-    if (m_nview != null && m_nview.IsOwner())
+    if (m_nview != null && m_nview.IsOwner() && !m_body.isKinematic)
     {
       m_body.useGravity = val;
     }
@@ -543,20 +740,52 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
     if (!_isReady) return;
     if (!VehicleServerOwnershipCore.ShouldAllowZSyncTransformSync(IsRailVehicle()))
     {
+      LogRailZsyncFallback();
+      IsManagingNonOwnerPiecesSync = false;
       if (m_body != null)
       {
-        if (!m_body.isKinematic) m_body.isKinematic = true;
-        if (m_body.useGravity) m_body.useGravity = false;
+        MakeBodyKinematicSafe(m_body, m_body.interpolation);
       }
       return;
     }
     var zdo = m_nview.GetZDO();
+    if (zdo == null)
+    {
+      IsManagingNonOwnerPiecesSync = false;
+      return;
+    }
+
     if (zdo.IsOwner())
+    {
+      IsManagingNonOwnerPiecesSync = false;
+      if (!IsDedicatedServer())
+      {
+        ApplyOwnershipHandoffIfNeeded(zdo);
+      }
       return;
-    var frameCount = Time.frameCount;
-    if (m_lastUpdateFrame == frameCount)
+    }
+
+    m_wasOwner = false;
+    m_lastUpdateFrame = Time.frameCount;
+
+    var shouldBeKinematic = VehicleServerOwnershipCore.ShouldNonOwnerVehicleBeKinematic(
+      IsDedicatedServer(),
+      IsRailVehicle(),
+      zdo.HasOwner(),
+      isOwner: false,
+      ShouldSyncPhysicsOnAllClients());
+
+    if (shouldBeKinematic)
+    {
+      MakeBodyKinematicSafe(m_body, RigidbodyInterpolation.Interpolate);
+      m_isKinematicBody = true;
+      m_useGravity = false;
+      IsManagingNonOwnerPiecesSync = true;
+      KinematicClientSync(zdo, dt);
       return;
-    m_lastUpdateFrame = frameCount;
+    }
+
+    IsManagingNonOwnerPiecesSync = false;
     m_isKinematicBody = m_body.isKinematic;
 
     if (m_isKinematicBody)

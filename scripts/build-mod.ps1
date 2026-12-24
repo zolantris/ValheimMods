@@ -76,7 +76,18 @@ if (-not $SkipCompile) {
     } else {
         $dotnetExe = Resolve-DotnetExe
         $slnDirArg = "-p:SolutionDir=$($repoRoot.Replace('\', '/'))/"
-        $buildArgs = @("build", $mod.CsprojPath, "-c", $Configuration, $slnDirArg, "-v", "minimal")
+        $isPublishedBuild = $Prod -or $Production -or $Configuration -match "(?i)release"
+        $buildArgs = @(
+            "build",
+            $mod.CsprojPath,
+            "-c",
+            $Configuration,
+            $slnDirArg,
+            "-p:VehicleSnapshotIsRelease=$($isPublishedBuild.ToString().ToLowerInvariant())",
+            "-p:ReleaseChannel=$effChannel",
+            "-v",
+            "minimal"
+        )
         if (-not $ShowBuildWarnings) {
             $buildArgs += "-clp:ErrorsOnly"
         }

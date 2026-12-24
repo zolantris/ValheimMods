@@ -494,4 +494,105 @@ public class SharedUnityHelpersTests
       instanceProp.SetValue(null, null);
     }
   }
+
+  // -------------------- LayerHelpers --------------------
+
+  [Test]
+  public void LayerHelpers_InitializeLayerMasks_ExcludesItemLayerFromBlockingCollider()
+  {
+    var origNameToLayer = LayerHelpers.NameToLayerProvider;
+    var origLayerToName = LayerHelpers.LayerToNameProvider;
+    var origGetMask = LayerHelpers.GetMaskProvider;
+
+    var layerMap = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+      ["Default"] = 0,
+      ["Ignore Raycast"] = 2,
+      ["UI"] = 5,
+      ["character"] = 9,
+      ["piece"] = 10,
+      ["terrain"] = 11,
+      ["item"] = 12,
+      ["character_net"] = 13,
+      ["character_trigger"] = 14,
+      ["static_solid"] = 15,
+      ["Default_small"] = 16,
+      ["hitbox"] = 17,
+      ["piece_nonsolid"] = 18,
+      ["character_nonenv"] = 19,
+      ["character_noenv"] = 20,
+      ["character_ghost"] = 21,
+      ["viewbox"] = 22,
+      ["effect"] = 23,
+      ["ghost"] = 24,
+      ["Water"] = 25,
+      ["WaterVolume"] = 26,
+      ["vehicle"] = 27,
+      ["skybox"] = 28,
+      ["custom_raft"] = 29,
+      ["smoke"] = 31
+    };
+
+    var reverseMap = new Dictionary<int, string>();
+    foreach (var kvp in layerMap) reverseMap[kvp.Value] = kvp.Key;
+
+    try
+    {
+      LayerHelpers.NameToLayerProvider = name => layerMap.TryGetValue(name, out var l) ? l : -1;
+      LayerHelpers.LayerToNameProvider = layer => reverseMap.TryGetValue(layer, out var n) ? n : string.Empty;
+      LayerHelpers.GetMaskProvider = names =>
+      {
+        var mask = 0;
+        foreach (var n in names)
+        {
+          if (!string.IsNullOrEmpty(n) && layerMap.TryGetValue(n, out var l) && l >= 0)
+          {
+            mask |= 1 << l;
+          }
+        }
+        return mask;
+      };
+
+      LayerHelpers.InitializeLayerMasks();
+
+      Assert.That(LayerHelpers.ItemLayer, Is.EqualTo(12));
+      Assert.That(LayerHelpers.IsItemLayer(12), Is.True);
+      Assert.That(LayerHelpers.IsItemLayer(0), Is.False);
+      Assert.That(
+        LayerHelpers.IsContainedWithinLayerMask(LayerHelpers.ItemLayer, LayerHelpers.BlockingColliderExcludeLayers),
+        Is.True,
+        "item layer must be excluded from BlockingColliderExcludeLayers so dropped items on deck never push the convex hull.");
+      Assert.That(
+        LayerHelpers.IsContainedWithinLayerMask(LayerHelpers.DefaultLayer, LayerHelpers.PhysicalLayerMask),
+        Is.True);
+
+      var combined = LayerHelpers.CombineLayerMask(LayerHelpers.PieceLayerMask, LayerHelpers.ItemLayer);
+      Assert.That(LayerHelpers.IsContainedWithinLayerMask(LayerHelpers.ItemLayer, combined), Is.True);
+      Assert.That(LayerHelpers.IsContainedWithinLayerMask(LayerHelpers.PieceLayer, combined), Is.True);
+
+      var active = LayerHelpers.GetActiveLayers(combined, "combined");
+      Assert.That(active, Is.EquivalentTo(new[] { 10, 12 }));
+
+      Assert.DoesNotThrow(LayerHelpers.PrintAllLayers);
+
+      // Predicate with null collider returns false
+      var predicate = LayerHelpers.IsContainedWithinLayerMaskPredicate(combined);
+      Assert.That(predicate(null!), Is.False);
+
+      // SecurityException fallback paths
+      LayerHelpers.NameToLayerProvider = _ => throw new System.Security.SecurityException("headless");
+      LayerHelpers.LayerToNameProvider = _ => throw new System.Security.SecurityException("headless");
+      LayerHelpers.GetMaskProvider = _ => throw new System.Security.SecurityException("headless");
+      Assert.DoesNotThrow(LayerHelpers.InitializeLayerMasks);
+      Assert.That(LayerHelpers.ItemLayer, Is.EqualTo(-1));
+      Assert.That(LayerHelpers.BlockingColliderExcludeLayers.value, Is.EqualTo(0));
+    }
+    finally
+    {
+      LayerHelpers.NameToLayerProvider = origNameToLayer;
+      LayerHelpers.LayerToNameProvider = origLayerToName;
+      LayerHelpers.GetMaskProvider = origGetMask;
+      LayerHelpers.InitializeLayerMasks();
+    }
+  }
 }

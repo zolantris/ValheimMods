@@ -80,18 +80,20 @@ public class SerializablePrimitivesTests
     Assert.That(sail.SailFlags, Is.EqualTo(7));
 
     var swivel = new StoredSwivelCustomConfig();
-    Assert.That(swivel.Mode, Is.EqualTo(SwivelMode.Move));
+    Assert.That(swivel.Mode, Is.EqualTo(SwivelCustomConfig.DefaultMode));
+    Assert.That(swivel.HingeAxes, Is.EqualTo(SwivelCustomConfig.DefaultHingeAxes));
+    Assert.That(swivel.MaxEuler.ToVector3(), Is.EqualTo(SwivelCustomConfig.DefaultMaxEuler));
     Assert.That(swivel.InterpolationSpeed, Is.EqualTo(10f));
 
     swivel.MaxEuler = new SerializableVector3(0f, 90f, 0f);
     swivel.MovementOffset = new SerializableVector3(1f, 0f, -1f);
-    swivel.Mode = SwivelMode.Rotate;
+    swivel.Mode = SwivelMode.Move;
     swivel.InterpolationSpeed = 5f;
     swivel.HingeAxes = default;
 
     Assert.That(swivel.MaxEuler.ToVector3(), Is.EqualTo(new Vector3(0f, 90f, 0f)));
     Assert.That(swivel.MovementOffset.ToVector3(), Is.EqualTo(new Vector3(1f, 0f, -1f)));
-    Assert.That(swivel.Mode, Is.EqualTo(SwivelMode.Rotate));
+    Assert.That(swivel.Mode, Is.EqualTo(SwivelMode.Move));
     Assert.That(swivel.InterpolationSpeed, Is.EqualTo(5f));
   }
 }

@@ -1173,10 +1173,12 @@
       }
 
       var pieceCount = PiecesController.GetPieceCount();
+      var isGhost = m_nview != null && m_nview.m_ghost;
       if (!VehicleStarterPieceCore.ShouldInitStarterPieces(
             CanInitHullPiece,
             hasValidNetView,
             isOwner,
+            isGhost,
             pieceCount,
             PiecesController.BaseVehicleInitState))
       {

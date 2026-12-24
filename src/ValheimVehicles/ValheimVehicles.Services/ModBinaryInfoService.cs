@@ -38,7 +38,6 @@ public static class ModBinaryInfoService
     return new[]
     {
       new RequiredBinarySpec("ValheimVehicles", ver),
-      new RequiredBinarySpec("ValheimVehicles.SharedScripts", ver),
       new RequiredBinarySpec("ZdoWatcher", "1.0.0"),
       new RequiredBinarySpec("DynamicLocations", "1.0.0"),
       new RequiredBinarySpec("Jotunn", "2.20.0")

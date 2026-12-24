@@ -21,8 +21,8 @@
   using ValheimVehicles.SharedScripts;
   using ValheimVehicles.Structs;
   using ValheimVehicles.Controllers;
-using ValheimVehicles.Services;
-using Zolantris.Shared;
+  using ValheimVehicles.Services;
+  using Zolantris.Shared;
   using Logger = Jotunn.Logger;
 
 #endregion
@@ -129,7 +129,9 @@ using Zolantris.Shared;
     public bool shouldUpdateLandInputs = true;
 
     public float localCenterOfMassOffset;
-    public RigidbodyConstraints FreezeXZRotation = RigidbodyConstraints.FreezeRotationZ | RigidbodyConstraints.FreezeRotationX;
+
+    public RigidbodyConstraints FreezeXZRotation =
+      RigidbodyConstraints.FreezeRotationZ | RigidbodyConstraints.FreezeRotationX;
 
     public bool isPlayerHaulingVehicle;
     public Player? HaulingPlayer;
@@ -296,7 +298,7 @@ using Zolantris.Shared;
       ZInput.GetButton("Crouch") || ZInput.GetButton("JoyCrouch");
 
     public bool CanDescend =>
-      WaterConfig.WaterBallastEnabled.Value && IsNotFlying || IsFlying();
+      (WaterConfig.WaterBallastEnabled.Value && IsNotFlying) || IsFlying();
 
     public FrozenRigidbodySync? m_frozenSync;
 
@@ -338,10 +340,7 @@ using Zolantris.Shared;
         var parentZdoId = nv.GetZDO().GetInt(VehicleZdoVars.MBParentId);
         isWaitingForParentVehicleToBeReady = parentZdoId != 0;
 
-        if (isWaitingForParentVehicleToBeReady)
-        {
-          parentPositionTimerCheck = Stopwatch.StartNew();
-        }
+        if (isWaitingForParentVehicleToBeReady) parentPositionTimerCheck = Stopwatch.StartNew();
       });
     }
 
@@ -358,10 +357,7 @@ using Zolantris.Shared;
     {
       if (Manager == null || PiecesController == null) return;
       var nextAnchorState = Manager.IsLandVehicle || IsFlying();
-      if (!nextAnchorState)
-      {
-        nextAnchorState = PiecesController.m_anchorPieces.Count > 0;
-      }
+      if (!nextAnchorState) nextAnchorState = PiecesController.m_anchorPieces.Count > 0;
       CanAnchor = nextAnchorState;
     }
 
@@ -425,20 +421,16 @@ using Zolantris.Shared;
       var isVehicleCollider = PrefabNames.IsVehicleCollider(collision.transform.name);
 
       if (isVehicleCollider || PrefabNames.IsVehiclePiecesContainer(collision.transform.name))
-      {
         foreach (var c in collision.contacts)
         {
-          if (c.thisCollider.GetComponentInParent<Character>() || c.thisCollider.GetComponentInParent<Character>())
-          {
-            continue;
-          }
+          if (c.thisCollider.GetComponentInParent<Character>() ||
+              c.thisCollider.GetComponentInParent<Character>()) continue;
           if (PrefabNames.IsVehicleCollider(c.thisCollider.name) || PrefabNames.IsVehicleCollider(c.otherCollider.name))
           {
             Physics.IgnoreCollision(c.otherCollider, c.thisCollider, true);
             handled = true;
           }
         }
-      }
 
       if (!Manager.IsLandVehicle && collision.transform.name.Contains(PrefabNames.LandVehicle))
       {
@@ -455,11 +447,20 @@ using Zolantris.Shared;
 
         handled = true;
 
-        if (otherManager == null || otherManager.PiecesController == null || otherManager.MovementController == null || Manager.PiecesController == null || PiecesController == null) return false;
+        if (otherManager == null || otherManager.PiecesController == null || otherManager.MovementController == null ||
+            Manager.PiecesController == null || PiecesController == null) return false;
         otherManager.MovementController.isWaitingForParentVehicleToBeReady = true;
-        otherManager.MovementController.m_body.isKinematic = true;
-        m_body.linearVelocity = Vector3.zero;
-        m_body.angularVelocity = Vector3.zero;
+        if (!otherManager.MovementController.m_body.isKinematic)
+        {
+          otherManager.MovementController.m_body.linearVelocity = Vector3.zero;
+          otherManager.MovementController.m_body.angularVelocity = Vector3.zero;
+          otherManager.MovementController.m_body.isKinematic = true;
+        }
+        if (!m_body.isKinematic)
+        {
+          m_body.linearVelocity = Vector3.zero;
+          m_body.angularVelocity = Vector3.zero;
+        }
         // nest the vehicle. This will not parent it, but it will bind the piece to the parent position, ensuring things are accurately synced.
         // Manager.PiecesController.AddNewPiece(otherManager.Manager.m_nview);
 
@@ -475,13 +476,12 @@ using Zolantris.Shared;
           foreach (var otherPieceCollider in otherPieceData.AllColliders)
           {
             if (!thisPieceCollider || !otherPieceCollider) continue;
-            if (otherPieceCollider.GetComponentInParent<Character>() || thisPieceCollider.GetComponentInParent<Character>())
-            {
-              continue;
-            }
+            if (otherPieceCollider.GetComponentInParent<Character>() ||
+                thisPieceCollider.GetComponentInParent<Character>()) continue;
             Physics.IgnoreCollision(thisPieceCollider, otherPieceCollider, true);
           }
         }
+
         m_body.linearVelocity = Vector3.zero;
         m_body.angularVelocity = Vector3.zero;
         foreach (var disabledCollider in disabledColliders)
@@ -489,6 +489,7 @@ using Zolantris.Shared;
           if (disabledCollider.enabled) continue;
           disabledCollider.enabled = true;
         }
+
         otherManager.MovementController.OnParentReady(Manager);
       }
 
@@ -520,14 +521,13 @@ using Zolantris.Shared;
       if (TryBailOnCollisionOfDifferentVehicleType(collision)) return;
 
       if (LayerHelpers.IsContainedWithinLayerMask(collision.collider.gameObject.layer, LayerHelpers.PhysicalLayerMask))
-      {
         vehicleRam.OnCollisionEnterHandler(collision);
-      }
     }
 
     public bool IsSwivelCollision(Collision collision)
     {
-      return collision.rigidbody && collision.rigidbody.name.StartsWith("animated") && collision.rigidbody.transform.parent.name.StartsWith(PrefabNames.SwivelPrefabName);
+      return collision.rigidbody && collision.rigidbody.name.StartsWith("animated") &&
+             collision.rigidbody.transform.parent.name.StartsWith(PrefabNames.SwivelPrefabName);
     }
 
     private void OnCollisionStay(Collision other)
@@ -539,6 +539,11 @@ using Zolantris.Shared;
       {
         LoggerProvider.LogDebugDebounced(contactPoint.thisCollider.name);
         LoggerProvider.LogDebugDebounced(contactPoint.otherCollider.name);
+      }
+
+      if (m_body != null && !m_body.isKinematic)
+      {
+        ClampVehicleAcceleration();
       }
     }
 
@@ -606,10 +611,7 @@ using Zolantris.Shared;
 
     public void OnParentReady(VehicleManager vehicleParent)
     {
-      if (parentPositionTimerCheck != null && parentPositionTimerCheck.IsRunning)
-      {
-        parentPositionTimerCheck.Reset();
-      }
+      if (parentPositionTimerCheck != null && parentPositionTimerCheck.IsRunning) parentPositionTimerCheck.Reset();
       if (_parentSyncRoutine.IsRunning) return;
       _parentSyncRoutine.Start(SyncToParentPosition(vehicleParent));
     }
@@ -631,7 +633,8 @@ using Zolantris.Shared;
 
     public bool IsVehicleParentWithinDockDistance()
     {
-      if (Manager == null || Manager.VehicleParent == null || Manager.OnboardCollider == null || Manager.VehicleParent.OnboardCollider == null) return false;
+      if (Manager == null || Manager.VehicleParent == null || Manager.OnboardCollider == null ||
+          Manager.VehicleParent.OnboardCollider == null) return false;
 
       var parentClosestPoint = Manager.VehicleParent.OnboardCollider.ClosestPoint(Manager.transform.position);
       var currentClosesPoint = Manager.OnboardCollider.ClosestPoint(Manager.VehicleParent.transform.position);
@@ -651,6 +654,7 @@ using Zolantris.Shared;
           VehicleManager.RemoveVehicleParent(Manager);
           return false;
         }
+
         var isWithinDockDistance = IsVehicleParentWithinDockDistance();
         if (!isWithinDockDistance)
         {
@@ -658,6 +662,7 @@ using Zolantris.Shared;
           VehicleManager.RemoveVehicleParent(Manager);
           return false;
         }
+
         return true;
       }
       catch (Exception e)
@@ -674,7 +679,8 @@ using Zolantris.Shared;
 
       if (vehicleParent == null)
       {
-        LoggerProvider.LogMessage("The parent is null. This is likely a bug or the vehicle is detached. Skipping sync to prevent bad state.");
+        LoggerProvider.LogMessage(
+          "The parent is null. This is likely a bug or the vehicle is detached. Skipping sync to prevent bad state.");
 
         VehicleManager.RemoveVehicleParent(Manager);
 
@@ -694,10 +700,7 @@ using Zolantris.Shared;
       if (netView == null) yield break;
 
       // this is relative to parent. But our rigidbody is not within the parent, just synced in same world + local position.
-      if (!TrySyncVehicleToParent(netView))
-      {
-        yield break;
-      }
+      if (!TrySyncVehicleToParent(netView)) yield break;
 
       if (!TrySyncVehicleToParent(netView)) yield break;
 
@@ -712,12 +715,15 @@ using Zolantris.Shared;
 
       bool IsActivatedThis()
       {
-        return PiecesController != null && ((BasePiecesController)PiecesController).IsInitialPieceActivationComplete && PiecesController.m_convexHullAPI.convexHullMeshColliders.Count > 0;
+        return PiecesController != null && ((BasePiecesController)PiecesController).IsInitialPieceActivationComplete &&
+               PiecesController.m_convexHullAPI.convexHullMeshColliders.Count > 0;
       }
 
       bool IsActivatedOther()
       {
-        return Manager.VehicleParent != null && Manager.VehicleParent.PiecesController != null && ((BasePiecesController)Manager.VehicleParent.PiecesController).IsInitialPieceActivationComplete && Manager.VehicleParent.PiecesController.m_convexHullAPI.convexHullMeshColliders.Count > 0;
+        return Manager.VehicleParent != null && Manager.VehicleParent.PiecesController != null &&
+               ((BasePiecesController)Manager.VehicleParent.PiecesController).IsInitialPieceActivationComplete &&
+               Manager.VehicleParent.PiecesController.m_convexHullAPI.convexHullMeshColliders.Count > 0;
       }
 
       while (!IsExpired())
@@ -743,7 +749,8 @@ using Zolantris.Shared;
       parentPositionTimerCheck?.Reset();
 
       // additional call in case add dockpoint was not ready before.
-      if (Manager.PiecesController == null || Manager.VehicleParent == null || Manager.VehicleParent.Manager.PiecesController == null) yield break;
+      if (Manager.PiecesController == null || Manager.VehicleParent == null ||
+          Manager.VehicleParent.Manager.PiecesController == null) yield break;
 
 
       // TODO re-evaluate this logic. This is calling to add a vehicle positional point during a sync but it's likely not needed. 
@@ -756,6 +763,7 @@ using Zolantris.Shared;
     public static float velocityFreezeTarget = 2f;
 
     public static float ForceDockRotationSpeed = 2.5f;
+
     // public static float ForceDockPositionSpeed = 2.5f;
     public static float ForceDockOffsetMultiplier = 1.0f;
 
@@ -782,7 +790,8 @@ using Zolantris.Shared;
       var targetAnchorTransform = parentPieceController.m_dockAnchor.m_attachpoint;
 
       // --- Rotation: we want our anchor to face into the target anchor (opposite direction)
-      var targetAnchorFacing = QuaternionExtensions.LookRotationSafe(-targetAnchorTransform.forward, targetAnchorTransform.up);
+      var targetAnchorFacing =
+        QuaternionExtensions.LookRotationSafe(-targetAnchorTransform.forward, targetAnchorTransform.up);
       var localAnchorRotation = ourAnchorTransform.rotation;
       var rotationDelta = targetAnchorFacing * Quaternion.Inverse(localAnchorRotation);
 
@@ -803,22 +812,21 @@ using Zolantris.Shared;
       var deltaDistance = Vector3.Distance(position, desiredWorldPosition);
 
       // frozen sync will handle this instead.
-      if (deltaDistance < dockUpdateDelta)
-      {
-        return false;
-      }
+      if (deltaDistance < dockUpdateDelta) return false;
 
       var maxLerpFactor = 1f; // full movement
       var minLerpFactor = 0.01f; // minimum lerp per frame
       var distanceFalloff = 2.5f; // how quickly we slow near the target
 
-      var lerpT = Mathf.Clamp01(Time.fixedDeltaTime * distanceFalloff / deltaDistance / PrefabConfig.VehicleDockPositionChangeSpeed.Value);
+      var lerpT = Mathf.Clamp01(Time.fixedDeltaTime * distanceFalloff / deltaDistance /
+                                PrefabConfig.VehicleDockPositionChangeSpeed.Value);
       lerpT = Mathf.Clamp(lerpT, minLerpFactor, maxLerpFactor);
 
 
       var newPosition = Vector3.Lerp(m_body.position, desiredWorldPosition, lerpT);
 
-      var newRotation = Quaternion.Slerp(m_body.rotation, desiredWorldRotation, Time.fixedDeltaTime * ForceDockRotationSpeed);
+      var newRotation =
+        Quaternion.Slerp(m_body.rotation, desiredWorldRotation, Time.fixedDeltaTime * ForceDockRotationSpeed);
 
       m_body.Move(newPosition, newRotation);
 
@@ -859,17 +867,11 @@ using Zolantris.Shared;
       {
         // run fixedUpdate if we are nearby the frozen point already. Otherwise, run the dock update until it's synced.
         if (isAboveKinematicThreshold)
-        {
           m_frozenSync?.FixedUpdate();
-        }
         else if (Manager.ForceDocked && TryUpdateVehicleDockPosition())
-        {
           m_frozenSync.SyncFrozenPosition();
-        }
         else
-        {
           m_frozenSync?.FixedUpdate();
-        }
       }
 
       return false;
@@ -879,22 +881,13 @@ using Zolantris.Shared;
 
     public void ParentDistanceCheck()
     {
-      if (parentPositionTimerCheck == null)
-      {
-        parentPositionTimerCheck = Stopwatch.StartNew();
-      }
-      if (parentPositionTimerCheck.ElapsedMilliseconds < 5000)
-      {
-        return;
-      }
+      if (parentPositionTimerCheck == null) parentPositionTimerCheck = Stopwatch.StartNew();
+      if (parentPositionTimerCheck.ElapsedMilliseconds < 5000) return;
       if (!isActiveAndEnabled) return;
       if (!this.IsNetViewValid()) return;
 
       var isWithinRange = IsVehicleParentWithinDockDistance();
-      if (!isWithinRange)
-      {
-        VehicleManager.RemoveVehicleParent(Manager);
-      }
+      if (!isWithinRange) VehicleManager.RemoveVehicleParent(Manager);
     }
 
     private static bool IsDedicatedServer()
@@ -913,6 +906,7 @@ using Zolantris.Shared;
           if (!m_body.isKinematic) m_body.isKinematic = true;
           if (m_body.useGravity) m_body.useGravity = false;
         }
+
         return;
       }
 
@@ -929,10 +923,7 @@ using Zolantris.Shared;
 
       if (Manager.IsDocked())
       {
-        if (!m_body.isKinematic)
-        {
-          m_body.isKinematic = true;
-        }
+        if (!m_body.isKinematic) m_body.isKinematic = true;
 
         // todo for gizmo this could be forced to rotate to Quaternion.identity.
 
@@ -944,10 +935,7 @@ using Zolantris.Shared;
 
       if (_isControlHandoffInProgress)
       {
-        if (!m_body.isKinematic)
-        {
-          m_body.isKinematic = true;
-        }
+        if (!m_body.isKinematic) m_body.isKinematic = true;
 
         return;
       }
@@ -969,7 +957,8 @@ using Zolantris.Shared;
       }
 
       // if the vehicle has not generated a convex hull collider. We do not want to use physics.
-      if (Manager!.PiecesController!.convexHullComponent.convexHullMeshes.Count < 1 || Manager!.PiecesController!.convexHullComponent.convexHullMeshColliders.Count < 1)
+      if (Manager!.PiecesController!.convexHullComponent.convexHullMeshes.Count < 1 ||
+          Manager!.PiecesController!.convexHullComponent.convexHullMeshColliders.Count < 1)
       {
         m_body.isKinematic = true;
         return;
@@ -993,10 +982,7 @@ using Zolantris.Shared;
         return;
       }
 
-      if (m_frozenSync != null && m_frozenSync.isFrozen)
-      {
-        return;
-      }
+      if (m_frozenSync != null && m_frozenSync.isFrozen) return;
 
       if (PropulsionConfig.AllowFlight.Value ||
           WaterConfig.WaterBallastEnabled.Value)
@@ -1017,14 +1003,12 @@ using Zolantris.Shared;
       // (RailCarMovementDriver) and bypass all vehicle buoyancy/wheel/wind physics.
       if (Manager.IsRailVehicle)
       {
-        if (m_body != null && !m_body.isKinematic)
-        {
-          m_body.isKinematic = true;
-          m_body.linearVelocity = Vector3.zero;
-          m_body.angularVelocity = Vector3.zero;
-        }
+        if (m_body != null && !m_body.isKinematic) m_body.isKinematic = true;
+        // m_body.linearVelocity = Vector3.zero;
+        // m_body.angularVelocity = Vector3.zero;
         return;
       }
+
       // Block all physics while a far-zone teleport is in progress.
       // The ZDO value is synced to all clients via RPC_SetIsTeleporting so
       // every client sees the same frozen state. Without this guard the
@@ -1034,9 +1018,9 @@ using Zolantris.Shared;
       {
         if (!m_body.isKinematic)
         {
-          m_body.isKinematic = true;
           m_body.linearVelocity = Vector3.zero;
           m_body.angularVelocity = Vector3.zero;
+          m_body.isKinematic = true;
         }
 
         // Start the stuck-watchdog the first time we see IsTeleporting == true
@@ -1047,7 +1031,29 @@ using Zolantris.Shared;
         return;
       }
 
-      if (!isPlayerHaulingVehicle && m_body.isKinematic || isPlayerHaulingVehicle && HaulingPlayer != null && HaulingPlayer.transform.root == PiecesController!.transform.root)
+      var syncAllClientsPhysics = VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients != null &&
+                                  VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients.Value;
+      var keepKinematicForNonOwner = m_nview != null && m_nview.IsValid() &&
+                                     VehicleServerOwnershipCore.ShouldNonOwnerVehicleBeKinematic(
+                                       IsDedicatedServer(),
+                                       Manager.IsRailVehicle,
+                                       m_nview.HasOwner(),
+                                       m_nview.IsOwner(),
+                                       syncAllClientsPhysics);
+
+      if (keepKinematicForNonOwner)
+      {
+        if (!m_body.isKinematic)
+        {
+          m_body.linearVelocity = Vector3.zero;
+          m_body.angularVelocity = Vector3.zero;
+          m_body.isKinematic = true;
+        }
+        m_body.useGravity = false;
+      }
+      else if ((!isPlayerHaulingVehicle && m_body.isKinematic) || (isPlayerHaulingVehicle && HaulingPlayer != null &&
+                                                                   HaulingPlayer.transform.root ==
+                                                                   PiecesController!.transform.root))
       {
         m_body.isKinematic = false;
       }
@@ -1065,11 +1071,13 @@ using Zolantris.Shared;
           m_body.isKinematic = true;
           m_body.useGravity = false;
         }
+
         if (zsyncTransform != null)
         {
           zsyncTransform.SetKinematic(true);
           zsyncTransform.SetGravity(false);
         }
+
         return;
       }
 
@@ -1081,26 +1089,16 @@ using Zolantris.Shared;
         // secondary check.
         if (!m_nview.HasOwner())
         {
-          if (m_body)
-          {
-            m_body.isKinematic = true;
-          }
+          if (m_body) m_body.isKinematic = true;
           // if there is still no owner / the is something major happening, force disable zsyncTransform kinematic to prevent errors. This prevents all clients from attempting to run physics on the ship that is bugged out.
-          if (zsyncTransform && m_body)
-          {
-            zsyncTransform.SetKinematic(true);
-          }
+          if (zsyncTransform && m_body) zsyncTransform.SetKinematic(true);
         }
       }
       else
       {
         if (wasError)
-        {
           if (m_body)
-          {
             m_body.isKinematic = true;
-          }
-        }
       }
     }
 
@@ -1111,6 +1109,7 @@ using Zolantris.Shared;
         GuardClientOwnershipAndVehiclePhysics(true);
         return;
       }
+
       try
       {
         GuardedFixedUpdate(deltaTime);
@@ -1277,10 +1276,7 @@ using Zolantris.Shared;
       if (IsTeleporting) return;
 
       var wasOwner = m_nview.IsOwner();
-      if (!m_nview.HasOwner())
-      {
-        m_nview.ClaimOwnership();
-      }
+      if (!m_nview.HasOwner()) m_nview.ClaimOwnership();
 
       if (m_nview.IsOwner())
       {
@@ -1289,20 +1285,15 @@ using Zolantris.Shared;
       }
 
       // do not run other non-owner tasks in fixed update if we were the owner.
-      if (wasOwner)
-      {
-        return;
-      }
+      if (wasOwner) return;
 
       // non owner tasks.
 
-      if (OnboardController && vehicleRam && (vehicleRam.m_owner == null || vehicleRam.m_owner.m_nview.GetZDO().GetOwner() != m_nview.GetZDO().GetOwner()))
-      {
+      if (OnboardController && vehicleRam && (vehicleRam.m_owner == null ||
+                                              vehicleRam.m_owner.m_nview.GetZDO().GetOwner() !=
+                                              m_nview.GetZDO().GetOwner()))
         foreach (var onboardControllerMLocalPlayer in OnboardController.m_localPlayers)
-        {
           vehicleRam.m_owner = onboardControllerMLocalPlayer;
-        }
-      }
 
       if (Time.time - m_sendRudderTime > 1f)
       {
@@ -1329,7 +1320,6 @@ using Zolantris.Shared;
     /// <param name="dir"></param>
     public void ApplyControls(Vector3 dir)
     {
-
       var isForward = dir.z > 0.5;
       var isBackward = dir.z < -0.5;
 
@@ -1431,16 +1421,15 @@ using Zolantris.Shared;
 
     public void StartPlayerCollisionAfterTeleport(Collider collider, Character character)
     {
-      StartCoroutine(EnableCollisionAfterTeleport(PiecesController.m_convexHullAPI.convexHullMeshColliders, collider, character));
+      StartCoroutine(EnableCollisionAfterTeleport(PiecesController.m_convexHullAPI.convexHullMeshColliders, collider,
+        character));
     }
 
-    public IEnumerator EnableCollisionAfterTeleport(List<MeshCollider> IgnoredColliders, Collider collisionCollider, Character? character)
+    public IEnumerator EnableCollisionAfterTeleport(List<MeshCollider> IgnoredColliders, Collider collisionCollider,
+      Character? character)
 
     {
-      foreach (var collider in IgnoredColliders)
-      {
-        Physics.IgnoreCollision(collider, collisionCollider, true);
-      }
+      foreach (var collider in IgnoredColliders) Physics.IgnoreCollision(collider, collisionCollider, true);
       var isTeleporting = true;
       while (isTeleporting)
       {
@@ -1448,14 +1437,11 @@ using Zolantris.Shared;
         if (!isTeleporting) break;
         yield return new WaitForFixedUpdate();
       }
+
       var isCharacterOnboard = !WaterZoneUtils.IsOnboard(character);
       if (isCharacterOnboard)
-      {
         foreach (var collider in IgnoredColliders)
-        {
           Physics.IgnoreCollision(collider, collisionCollider, false);
-        }
-      }
     }
 
     public static bool GetIsAnchoredSafe(IVehicleControllers? controller)
@@ -1579,30 +1565,32 @@ using Zolantris.Shared;
     /// </summary>
     public void UpdateVehicleSpeedThrottle()
     {
-      if (!Manager) return;
+      if (!Manager || m_body == null) return;
       maxYLinearVelocity = PhysicsConfig.MaxLinearYVelocity.Value;
       m_body.maxLinearVelocity = PhysicsConfig.MaxLinearVelocity.Value;
       m_body.maxAngularVelocity = Mathf.Clamp(PhysicsConfig.MaxAngularVelocity.Value, 0.3f, 2f);
+      m_body.maxDepenetrationVelocity = 2f;
     }
 
     /// <summary>
     /// Meant to be called for the owner's physics so the velocity never exceeds a specific value.
-    ///
-    /// This will only update the Y velocity if it exceeds the values 
+    /// Clamps total 3D linear velocity (including while flying) and Y velocity when not flying.
     /// </summary>
     public void ClampVehicleAcceleration()
     {
+      if (m_body == null) return;
       var currentVelocity = m_body.linearVelocity;
+      var clampedVelocity = VehicleMovementPhysicsMath.ClampLinearVelocity(
+        currentVelocity,
+        PhysicsConfig.MaxLinearVelocity.Value,
+        maxYLinearVelocity,
+        IsFlying(),
+        isAnchored);
 
-      // if anchored the vehicle will not raise/lower as much.
-      var dynamicYLinearVelocity =
-        isAnchored ? maxYLinearVelocity * 0.1f : maxYLinearVelocity;
-
-      if (IsFlying() || !(Mathf.Abs(currentVelocity.y) > dynamicYLinearVelocity)) return;
-      // Clamp Y velocity while keeping X and Z unaffected
-      currentVelocity.y = Mathf.Sign(currentVelocity.y) * dynamicYLinearVelocity;
-
-      m_body.linearVelocity = currentVelocity;
+      if (clampedVelocity != currentVelocity)
+      {
+        m_body.linearVelocity = clampedVelocity;
+      }
     }
 
     /// <summary>
@@ -1723,6 +1711,7 @@ using Zolantris.Shared;
             modifiedKinematicPlayers.Add(onboardPlayer);
           }
       }
+
       transform.rotation =
         Quaternion.Euler(transformedX, eulerY, transformedZ);
       m_body.linearVelocity = Vector3.zero;
@@ -1792,13 +1781,11 @@ using Zolantris.Shared;
       }
 
       if (shouldUpdate && OnboardController != null)
-      {
         yield return VehicleCommands.SafeMovePlayer(OnboardController, false, () =>
         {
           ForceUpdateVehicleRotation(transformedX, eulerZ, transformedZ);
           return Vector3.zero;
         }, null);
-      }
 
       yield return null;
     }
@@ -1828,12 +1815,10 @@ using Zolantris.Shared;
 
     public void TryAddOrRemoveFrozenSync()
     {
-      if (Manager.VehicleParent != null && Manager.VehicleParent.MovementController != null && Manager.VehicleParent.MovementController.m_body)
+      if (Manager.VehicleParent != null && Manager.VehicleParent.MovementController != null &&
+          Manager.VehicleParent.MovementController.m_body)
       {
-        if (m_frozenSync == null)
-        {
-          m_frozenSync = new FrozenRigidbodySync();
-        }
+        if (m_frozenSync == null) m_frozenSync = new FrozenRigidbodySync();
         m_frozenSync.Init(m_body, Manager.VehicleParent.MovementController.m_body);
       }
       else
@@ -1903,10 +1888,12 @@ using Zolantris.Shared;
         ShipDirection = transform;
         return;
       }
+
       if (ShipDirection.localRotation.Equals(rotation)) return;
       // for some reason we have to rotate these parent colliders by half and the child again by half.
       ShipDirection.localRotation = rotation;
     }
+
     private Vector3 CalculateAnchorStopVelocity(Vector3 currentVelocity, float smoothTime = 2f)
     {
       return Vector3.SmoothDamp(currentVelocity, Vector3.zero,
@@ -1936,13 +1923,11 @@ using Zolantris.Shared;
       // var isRotated90Degrees = Mathf.Approximately(Mathf.Abs(ShipDirection.localRotation.eulerAngles.y), 90f) || Mathf.Approximately(Mathf.Abs(ShipDirection.localRotation.eulerAngles.y), 270f);
 
       if (direction == Vector3.right)
-      {
         // if (isRotated90Degrees)
         // {
         //   return bounds.extents.z;
         // }
         return bounds.extents.x;
-      }
 
       // if (isRotated90Degrees)
       // {
@@ -2109,10 +2094,7 @@ using Zolantris.Shared;
 
       m_body.WakeUp();
 
-      if (!FLIGHT_SkipBalancingForce)
-      {
-        Flying_UpdateShipBalancingForce();
-      }
+      if (!FLIGHT_SkipBalancingForce) Flying_UpdateShipBalancingForce();
 
       if (!PropulsionConfig.FlightHasRudderOnly.Value)
         ApplySailForce(this, true);
@@ -2120,10 +2102,7 @@ using Zolantris.Shared;
 
     public float GetLandVehicleSpeedInput()
     {
-      if (isAnchored)
-      {
-        return 0;
-      }
+      if (isAnchored) return 0;
 
       const int reverseDirectionSpeed = -1;
 
@@ -2140,15 +2119,9 @@ using Zolantris.Shared;
 
     public VehicleLandMovementController.AccelerationType GetLandVehicleSpeed()
     {
-      if (isAnchored)
-      {
-        return 0;
-      }
+      if (isAnchored) return 0;
 
-      if (isAnchored)
-      {
-        return VehicleLandMovementController.AccelerationType.Stop;
-      }
+      if (isAnchored) return VehicleLandMovementController.AccelerationType.Stop;
 
       return vehicleSpeed switch
       {
@@ -2164,7 +2137,8 @@ using Zolantris.Shared;
     public void InitLandVehicleWheels()
     {
       if (LandMovementController == null || PiecesController == null) return;
-      if (LandMovementController.treadsLeftMovingComponent == null | LandMovementController.treadsRightMovingComponent == null)
+      if ((LandMovementController.treadsLeftMovingComponent == null) |
+          (LandMovementController.treadsRightMovingComponent == null))
       {
         m_body.Sleep();
         m_body.isKinematic = true;
@@ -2173,6 +2147,7 @@ using Zolantris.Shared;
         LandMovementController.Initialize(bounds);
       }
     }
+
     public void UpdateCenterOfMass()
     {
       if (PiecesController == null) return;
@@ -2189,10 +2164,7 @@ using Zolantris.Shared;
       var offset = PhysicsConfig.VehicleCenterOfMassOffset.Value * convexHullBounds.size.y;
 
       // adds a fake offset until bounds are larger to stabilize a new vehicle
-      if (convexHullBounds.size.y < 4f)
-      {
-        offset = 4f;
-      }
+      if (convexHullBounds.size.y < 4f) offset = 4f;
 
       localCenterOfMassOffset = offset;
 
@@ -2201,6 +2173,7 @@ using Zolantris.Shared;
       m_body.centerOfMass = centerOfMass;
       m_body.automaticCenterOfMass = false;
     }
+
     public void UpdateLandVehicleStats()
     {
       m_body.angularDrag = PhysicsConfig.landAngularDrag.Value;
@@ -2234,12 +2207,8 @@ using Zolantris.Shared;
       UpdateVehicleStats(VehiclePhysicsState.Land);
       if (LandMovementController == null) return;
       if (UpdateAnchorVelocity())
-      {
         if (!LandMovementController.IsBraking)
-        {
           LandMovementController.SetBrake(true);
-        }
-      }
 
       var isOwner = m_nview.IsOwner();
       if (!isOwner) return;
@@ -2322,15 +2291,9 @@ using Zolantris.Shared;
       Manager.GetOnboardPowerStorageTotals(out var storageEitr, out _);
       var result = LandVehiclePowerModel.ConsumeEitr(stepCost, internalEitr, storageEitr, in config);
 
-      if (result.ConsumedFromStorage > 0f)
-      {
-        Manager.ConsumeOnboardPowerStorageEnergy(result.ConsumedFromStorage);
-      }
+      if (result.ConsumedFromStorage > 0f) Manager.ConsumeOnboardPowerStorageEnergy(result.ConsumedFromStorage);
 
-      if (result.ConsumedFromInternal > 0f)
-      {
-        Manager.SetLandVehicleInternalEitr(result.RemainingInternalEitr);
-      }
+      if (result.ConsumedFromInternal > 0f) Manager.SetLandVehicleInternalEitr(result.RemainingInternalEitr);
     }
 
     public void UpdateLandVehicleStatsIfNecessary()
@@ -2408,7 +2371,6 @@ using Zolantris.Shared;
     {
       if (!forceUpdate)
       {
-
         if (vehicleStatSyncTimer is > 0f and < 30f &&
             _previousVehiclePhysicsState == currentPhysicsState)
         {
@@ -2426,7 +2388,6 @@ using Zolantris.Shared;
 
       switch (currentPhysicsState)
       {
-
         case VehiclePhysicsState.Land:
           UpdateLandVehicleStats();
           break;
@@ -2466,10 +2427,7 @@ using Zolantris.Shared;
 
       if (IsSubmerged()) return directionalForceSubmarine;
 
-      if (!isAnchored)
-      {
-        return directionalForceUnanchored;
-      }
+      if (!isAnchored) return directionalForceUnanchored;
 
       return directionalForceAnchored;
     }
@@ -2569,14 +2527,12 @@ using Zolantris.Shared;
           shipRight - centerOffMassDifference,
           ForceMode.Acceleration);
 
-      if (CanApplyRightingForce)
-      {
-        ApplyRightingForce();
-      }
+      if (CanApplyRightingForce) ApplyRightingForce();
     }
 
     public static bool CanApplyRightingForce = true;
     public static float rightingStrength = 0.2f;
+
     /// <summary>
     /// For righting the ship when it tilts too far or while anchored.
     /// </summary>
@@ -2833,10 +2789,7 @@ using Zolantris.Shared;
       var worldCenter = rootTransform.TransformPoint(localPosition);
       var worldPoints = new Vector3[localOffsets.Length];
 
-      for (var i = 0; i < localOffsets.Length; i++)
-      {
-        worldPoints[i] = worldCenter + shipRotation * localOffsets[i];
-      }
+      for (var i = 0; i < localOffsets.Length; i++) worldPoints[i] = worldCenter + shipRotation * localOffsets[i];
 
       return (worldPoints[0], worldPoints[1], worldPoints[2], worldPoints[3]);
     }
@@ -2901,8 +2854,10 @@ using Zolantris.Shared;
         (waterLevelCenter + waterLevelLeft + waterLevelRight + waterLevelForward +
          waterLevelBack) /
         5f;
-      var lowestWaterHeight = Mathf.Min(waterLevelCenter, waterLevelLeft, waterLevelRight, waterLevelForward, waterLevelBack);
-      var maxWaterHeight = Mathf.Max(waterLevelCenter, waterLevelLeft, waterLevelRight, waterLevelForward, waterLevelBack, 30f);
+      var lowestWaterHeight =
+        Mathf.Min(waterLevelCenter, waterLevelLeft, waterLevelRight, waterLevelForward, waterLevelBack);
+      var maxWaterHeight = Mathf.Max(waterLevelCenter, waterLevelLeft, waterLevelRight, waterLevelForward, waterLevelBack,
+        30f);
 
       var groundLevelCenter =
         ZoneSystem.instance.GetGroundHeight(worldCenterOfMass);
@@ -2915,8 +2870,10 @@ using Zolantris.Shared;
       var groundLevelBack =
         ZoneSystem.instance.GetGroundHeight(shipBackward);
 
-      var averageGroundLevel = (groundLevelCenter + groundLevelLeft + groundLevelRight + groundLevelForward + groundLevelBack) / 5f;
-      var maxGroundLevel = Mathf.Max(groundLevelCenter, groundLevelLeft, groundLevelRight, groundLevelForward, groundLevelBack);
+      var averageGroundLevel =
+        (groundLevelCenter + groundLevelLeft + groundLevelRight + groundLevelForward + groundLevelBack) / 5f;
+      var maxGroundLevel = Mathf.Max(groundLevelCenter, groundLevelLeft, groundLevelRight, groundLevelForward,
+        groundLevelBack);
       // floatation point, does not need to be collider, could just be a value in MovementController 
       // todo possibly add target height so it will not apply upward force if the target height is already considered in the normal zone
       // a negative will have no upward force. A positive will have upward force.
@@ -2938,10 +2895,7 @@ using Zolantris.Shared;
       // var isAboveBuoyantLevel = currentDepth > m_disableLevel || isInvalid;
       var isAboveBuoyantLevel = currentDepth < buoyancyThreshold || isInvalid;
 
-      if (isInvalid)
-      {
-        buoyancySpeedMultiplier = 0f;
-      }
+      if (isInvalid) buoyancySpeedMultiplier = 0f;
 
       return new ShipFloatation
       {
@@ -3016,13 +2970,11 @@ using Zolantris.Shared;
 
     public bool IsInvalid()
     {
-      if (!_isInvalid)
-      {
-        return false;
-      }
+      if (!_isInvalid) return false;
 
       _isInvalid = !isActiveAndEnabled || m_body == null || m_floatcollider == null ||
-                   FloatCollider == null || !Manager || !Manager.IsInitialized || !PiecesController || !OnboardController || m_nview == null ||
+                   FloatCollider == null || !Manager || !Manager.IsInitialized || !PiecesController ||
+                   !OnboardController || m_nview == null ||
                    m_nview.m_zdo == null ||
                    !ShipDirection;
       return _isInvalid;
@@ -3030,16 +2982,14 @@ using Zolantris.Shared;
 
     public void UpdateValidComponentChecks()
     {
-      if (_isLandMovementControllerInvalid)
-      {
-        _isLandMovementControllerInvalid = LandMovementController == null;
-      }
+      if (_isLandMovementControllerInvalid) _isLandMovementControllerInvalid = LandMovementController == null;
     }
 
     public void OnValidationFailure(Exception e)
     {
 #if DEBUG
-      LoggerProvider.LogDebugDebounced($"Error occurred after isInvalid return false. This means validation will need to be re-run. \nErrorMessage:\n{e}");
+      LoggerProvider.LogDebugDebounced(
+        $"Error occurred after isInvalid return false. This means validation will need to be re-run. \nErrorMessage:\n{e}");
 #endif
       _isInvalid = true;
       _isLandMovementControllerInvalid = true;
@@ -3073,10 +3023,7 @@ using Zolantris.Shared;
         // raft pieces transforms
         SyncVehicleRotationDependentItems();
 
-        if (!_isLandMovementControllerInvalid)
-        {
-          LandMovementController!.VehicleMovementFixedUpdateAllClients();
-        }
+        if (!_isLandMovementControllerInvalid) LandMovementController!.VehicleMovementFixedUpdateAllClients();
       }
       catch (Exception e)
       {
@@ -3086,20 +3033,14 @@ using Zolantris.Shared;
 
     public void ForceStopHauling(bool shouldCallComponent = false)
     {
-      if (shouldCallComponent && HaulingRopeComponent != null)
-      {
-        HaulingRopeComponent.StopHauling();
-      }
+      if (shouldCallComponent && HaulingRopeComponent != null) HaulingRopeComponent.StopHauling();
 
       HaulingRopeComponent = null;
       HaulingPlayer = null;
       isPlayerHaulingVehicle = false;
       distanceMovedSinceHaulTick = 0f;
 
-      if (m_body.isKinematic)
-      {
-        m_body.isKinematic = false;
-      }
+      if (m_body.isKinematic) m_body.isKinematic = false;
     }
 
     private static float HaulingBreakPushForce = 30f;
@@ -3113,7 +3054,8 @@ using Zolantris.Shared;
         return;
       }
 
-      var shouldSkipSnappingLeash = HaulingPlayer.InGhostMode() || HaulingPlayer.InGodMode() || HaulingPlayer.IsDebugFlying();
+      var shouldSkipSnappingLeash =
+        HaulingPlayer.InGhostMode() || HaulingPlayer.InGodMode() || HaulingPlayer.IsDebugFlying();
 
 #if DEBUG
       shouldSkipSnappingLeash = false;
@@ -3144,7 +3086,8 @@ using Zolantris.Shared;
       var distanceToPlayerVehicleCollider = Vector3.Distance(playerClosestPointToVehicle, haulingPlayerPosition);
       if (distanceToPlayerVehicleCollider < minHaulFollowDistance) return;
 
-      var direction = (new Vector3(haulingPlayerPosition.x, m_body.position.y, haulingPlayerPosition.z) - position).normalized;
+      var direction = (new Vector3(haulingPlayerPosition.x, m_body.position.y, haulingPlayerPosition.z) - position)
+        .normalized;
       var directionFromPlayerToAnchor = (HaulingRopeComponent.transform.position - haulingPlayerPosition).normalized;
 
       // Force drops the vehicle if you run out of stamina.
@@ -3186,10 +3129,7 @@ using Zolantris.Shared;
           distanceMovedSinceHaulTick = 0f;
         }
 
-        if (ShouldHaulingLineSnapOnZeroStamina && HaulingPlayer.m_stamina < 1)
-        {
-          ForceStopHauling(true);
-        }
+        if (ShouldHaulingLineSnapOnZeroStamina && HaulingPlayer.m_stamina < 1) ForceStopHauling(true);
       }
 
       // Move the rigidbody in that direction
@@ -3201,13 +3141,9 @@ using Zolantris.Shared;
       float deltaLowestPoint;
 
       if (ShipFloatationObj.MaxWaterHeight > ShipFloatationObj.MaxGroundLevel)
-      {
         deltaLowestPoint = ShipFloatationObj.MaxWaterHeight - FloatCollider!.bounds.min.y;
-      }
       else
-      {
         deltaLowestPoint = ShipFloatationObj.MaxGroundLevel - OnboardCollider.bounds.min.y;
-      }
       // directly updates this to prevent accidents.
       newPosition.y += bodyOffsetBetweenLowestPoint + deltaLowestPoint + HaulingOffsetLowestPointBuffer;
 
@@ -3215,10 +3151,8 @@ using Zolantris.Shared;
       var deltaDistanceFromAnchorPoint = Vector3.Distance(haulingPlayerPosition, haulingRopePosition);
 
       if (deltaDistanceFromAnchorPoint < minHaulFollowDistance)
-      {
         // do nothing. We do not allow hauling vehicle within this distance.
         return;
-      }
 
       if (deltaDistanceFromAnchorPoint > maxHaulFollowDistance)
       {
@@ -3251,14 +3185,15 @@ using Zolantris.Shared;
 
       var hasOwner = m_nview.HasOwner();
       var owner = m_nview.IsOwner();
-      if (!VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients.Value && !owner && hasOwner ||
+      if ((!VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients.Value && !owner && hasOwner) ||
           isBeached) return;
 
       _currentShipFloatation = GetShipFloatationObj();
 
       UpdateAnchorCapabilities();
 
-      if (isPlayerHaulingVehicle && HaulingPlayer != null && HaulingPlayer.transform.root != PiecesController.transform.root)
+      if (isPlayerHaulingVehicle && HaulingPlayer != null &&
+          HaulingPlayer.transform.root != PiecesController.transform.root)
       {
         UpdateVehicleFromHaulPosition();
         return;
@@ -3287,13 +3222,9 @@ using Zolantris.Shared;
       else if (PrefabConfig.EnableLandVehicles.Value && Manager.IsLandVehicle)
         UpdateVehicleLandSpeed();
 
-      if (isAnchored)
-      {
-        ApplyAnchorAngularBrake();
-        // You can early-out here if you want *no* steering while anchored:
-        // return;
-      }
-
+      if (isAnchored) ApplyAnchorAngularBrake();
+      // You can early-out here if you want *no* steering while anchored:
+      // return;
       // both flying and floatation use this
       ApplyRudderRotationForce();
       ApplyTurnStability();
@@ -3443,7 +3374,8 @@ using Zolantris.Shared;
         case Ship.Speed.Slow:
         case Ship.Speed.Stop:
         {
-          m_mastObject.transform.localRotation = Quaternion.Lerp(m_mastObject.transform.localRotation, Quaternion.identity, Time.fixedDeltaTime);
+          m_mastObject.transform.localRotation = Quaternion.Lerp(m_mastObject.transform.localRotation,
+            Quaternion.identity, Time.fixedDeltaTime);
           // var from =
           //   QuaternionExtensions.LookRotationSafe(-ShipDirection.forward, ShipDirection.up);
           // var to2 = QuaternionExtensions.LookRotationSafe(-windDir, ShipDirection.up);
@@ -3460,9 +3392,8 @@ using Zolantris.Shared;
     {
       if (!isCreative) return;
       if (m_mastObject)
-      {
-        m_mastObject.transform.localRotation = Quaternion.Lerp(m_mastObject.transform.localRotation, Quaternion.identity, Time.fixedDeltaTime);
-      }
+        m_mastObject.transform.localRotation = Quaternion.Lerp(m_mastObject.transform.localRotation, Quaternion.identity,
+          Time.fixedDeltaTime);
 
       SyncVehicleRotationDependentItems();
     }
@@ -3491,13 +3422,13 @@ using Zolantris.Shared;
           var isWindSync = vehicleSpeed == Ship.Speed.Full || vehicleSpeed == Ship.Speed.Half;
           var newRotation = m_mastObject.transform.localRotation;
           if (mast.m_rotationTransform != null)
-          {
-            mast.m_rotationTransform.localRotation = isWindSync ? newRotation : Quaternion.Lerp(mast.m_rotationTransform.localRotation, Quaternion.identity, Time.fixedDeltaTime);
-          }
+            mast.m_rotationTransform.localRotation = isWindSync
+              ? newRotation
+              : Quaternion.Lerp(mast.m_rotationTransform.localRotation, Quaternion.identity, Time.fixedDeltaTime);
           else
-          {
-            mast.transform.localRotation = isWindSync ? newRotation : Quaternion.Lerp(mast.transform.localRotation, Quaternion.identity, Time.fixedDeltaTime);
-          }
+            mast.transform.localRotation = isWindSync
+              ? newRotation
+              : Quaternion.Lerp(mast.transform.localRotation, Quaternion.identity, Time.fixedDeltaTime);
         }
 
         mast.UpdateSail(_vanillaSailPosition,
@@ -3625,10 +3556,7 @@ using Zolantris.Shared;
         ref m_windChangeVelocity, 1f, 99f);
 
       // add a buoyancy force multiplier for when near stuck to slow down velocity.
-      if (!isFlying)
-      {
-        m_sailForce *= ShipFloatationObj.BuoyancySpeedMultiplier;
-      }
+      if (!isFlying) m_sailForce *= ShipFloatationObj.BuoyancySpeedMultiplier;
 
       return Vector3.ClampMagnitude(m_sailForce, 20f);
     }
@@ -3688,7 +3616,8 @@ using Zolantris.Shared;
       if (vehicleRam == null) return;
       if (vehicleRam.m_nview == null) vehicleRam.m_nview = m_nview;
 
-      vehicleRam.m_RamType = isLandVehicle ? RamPrefabRegistry.RamType.LandVehicle : RamPrefabRegistry.RamType.WaterVehicle;
+      vehicleRam.m_RamType =
+        isLandVehicle ? RamPrefabRegistry.RamType.LandVehicle : RamPrefabRegistry.RamType.WaterVehicle;
       vehicleRam.m_vehicle = Manager;
     }
 
@@ -3982,13 +3911,9 @@ using Zolantris.Shared;
       if (vehicleRam != null)
       {
         if (!RamConfig.AllowVehicleCollisionBelowFullSpeed.Value)
-        {
           vehicleRam.CanDamage = vehicleSpeed == Ship.Speed.Full;
-        }
         else
-        {
           vehicleRam.CanDamage = true;
-        }
       }
     }
 
@@ -4070,6 +3995,7 @@ using Zolantris.Shared;
         rpcRegisterDelayCount++;
         return;
       }
+
       rpcRegisterDelayCount = 0;
       if (_hasRegister) return;
 
@@ -4241,13 +4167,9 @@ using Zolantris.Shared;
             if (resolvedOwnerUid != 0L)
             {
               if (PiecesController != null)
-              {
                 PiecesController.ClaimOwnershipAllPieces(resolvedOwnerUid);
-              }
               else
-              {
                 zdo.SetOwner(resolvedOwnerUid);
-              }
             }
           }
         }
@@ -4513,6 +4435,7 @@ using Zolantris.Shared;
           _isAscendToggled = !isDescendKeyPressed && isAscendKeyPressed;
           _isDescendToggled = false;
         }
+
         if (isDescendKeyPressed)
         {
           _isDescendToggled = !isAscendKeyPressed && isDescendKeyPressed;
@@ -4645,13 +4568,8 @@ using Zolantris.Shared;
         if (_isHoldingAnchor) _isHoldingAnchor = false;
 
         if (CanAnchor && isLocalPlayerAttachedToHelm && GetAnchorKeyDown())
-        {
           _anchorHelmInputQueue.Queue(Time.unscaledTime);
-        }
-        else if (!isLocalPlayerAttachedToHelm || !CanAnchor)
-        {
-          _anchorHelmInputQueue.Clear();
-        }
+        else if (!isLocalPlayerAttachedToHelm || !CanAnchor) _anchorHelmInputQueue.Clear();
 
         return;
       }
@@ -4681,10 +4599,7 @@ using Zolantris.Shared;
       if (IsFlying() || Manager.IsLandVehicle)
       {
         SendSetAnchor(!isAnchored ? AnchorState.Anchored : AnchorState.Recovered);
-        if (LandMovementController != null)
-        {
-          LandMovementController.SetBrake(isAnchored);
-        }
+        if (LandMovementController != null) LandMovementController.SetBrake(isAnchored);
         return;
       }
 
@@ -4725,10 +4640,7 @@ using Zolantris.Shared;
     internal void RPC_Rudder(long sender, float value)
     {
       m_rudderValue = value;
-      if (LandMovementController != null)
-      {
-        LandMovementController.SetTurnInput(Mathf.Clamp(m_rudderValue, -1, 1));
-      }
+      if (LandMovementController != null) LandMovementController.SetTurnInput(Mathf.Clamp(m_rudderValue, -1, 1));
     }
 
     /// <summary>
@@ -4822,21 +4734,32 @@ using Zolantris.Shared;
       {
         m_body.isKinematic = true;
         m_body.useGravity = false;
-        if (!isTeleporting)
-        {
-          _teleportWatchdogCoroutine.Stop();
-        }
+        if (!isTeleporting) _teleportWatchdogCoroutine.Stop();
         return;
       }
 
-      m_body.isKinematic = isTeleporting;
       if (isTeleporting)
       {
-        m_body.linearVelocity = Vector3.zero;
-        m_body.angularVelocity = Vector3.zero;
+        if (!m_body.isKinematic)
+        {
+          m_body.linearVelocity = Vector3.zero;
+          m_body.angularVelocity = Vector3.zero;
+          m_body.isKinematic = true;
+        }
       }
       else
       {
+        var syncAllClientsPhysics = VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients != null &&
+                                    VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients.Value;
+        var keepKinematicForNonOwner = m_nview != null && m_nview.IsValid() &&
+                                       VehicleServerOwnershipCore.ShouldNonOwnerVehicleBeKinematic(
+                                         IsDedicatedServer(),
+                                         Manager != null && Manager.IsRailVehicle,
+                                         m_nview.HasOwner(),
+                                         m_nview.IsOwner(),
+                                         syncAllClientsPhysics);
+        m_body.isKinematic = keepKinematicForNonOwner;
+
         // Teleport finished normally — stop the watchdog so it doesn't fire
         // late and null the ref so GuardedFixedUpdate can start a fresh one
         // for the next teleport.
@@ -4873,18 +4796,12 @@ using Zolantris.Shared;
         elapsed += 1f;
 
         // Teleport cleared normally before timeout — nothing to do.
-        if (!IsTeleporting)
-        {
-          yield break;
-        }
+        if (!IsTeleporting) yield break;
       }
 
       // --- Timeout reached — flag is stuck ---
 
-      if (m_nview == null || !m_nview.IsValid())
-      {
-        yield break;
-      }
+      if (m_nview == null || !m_nview.IsValid()) yield break;
 
       if (IsDedicatedServer())
       {
@@ -4893,6 +4810,7 @@ using Zolantris.Shared;
           m_body.isKinematic = true;
           m_body.useGravity = false;
         }
+
         yield break;
       }
 
@@ -4910,9 +4828,20 @@ using Zolantris.Shared;
 
         if (m_body != null && m_body.isKinematic)
         {
-          m_body.isKinematic = false;
-          m_body.linearVelocity = Vector3.zero;
-          m_body.angularVelocity = Vector3.zero;
+          var syncAllClientsPhysics = VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients != null &&
+                                      VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients.Value;
+          var keepKinematicForNonOwner = VehicleServerOwnershipCore.ShouldNonOwnerVehicleBeKinematic(
+            IsDedicatedServer(),
+            Manager != null && Manager.IsRailVehicle,
+            m_nview.HasOwner(),
+            isOwner,
+            syncAllClientsPhysics);
+          if (!keepKinematicForNonOwner)
+          {
+            m_body.isKinematic = false;
+            m_body.linearVelocity = Vector3.zero;
+            m_body.angularVelocity = Vector3.zero;
+          }
         }
       }
       else
@@ -4944,10 +4873,7 @@ using Zolantris.Shared;
       {
         var isInitComplete = PiecesController == null ||
                              PiecesController.BaseVehicleInitState != InitializationState.Pending;
-        if (!AnchorStateHelper.ShouldSuppressAnchorWriteDuringInit(isInitComplete))
-        {
-          vehicleAnchorState = AnchorState.Idle;
-        }
+        if (!AnchorStateHelper.ShouldSuppressAnchorWriteDuringInit(isInitComplete)) vehicleAnchorState = AnchorState.Idle;
         return;
       }
 
@@ -5035,10 +4961,7 @@ using Zolantris.Shared;
         if (ownerPeerUid != 0L && vehicleRam.m_nview != null)
         {
           var ramZdo = vehicleRam.m_nview.GetZDO();
-          if (ramZdo != null)
-          {
-            ramZdo.SetOwner(ownerPeerUid);
-          }
+          if (ramZdo != null) ramZdo.SetOwner(ownerPeerUid);
         }
       }
     }
@@ -5050,9 +4973,7 @@ using Zolantris.Shared;
           PiecesController == null ||
           m_nview == null ||
           m_nview.m_zdo == null)
-      {
         return;
-      }
 
       var targetPlayerId = targetPlayer.GetPlayerID();
       var previousUserId = previousPlayer != null ? previousPlayer.GetPlayerID() : 0L;
@@ -5075,9 +4996,7 @@ using Zolantris.Shared;
         }
 
         if (m_nview.IsOwner() && (previousUserId != targetPlayerId || previousUserId == 0L))
-        {
           m_nview.GetZDO().Set(ZDOVars.s_user, targetPlayerId);
-        }
 
         if (resolvedOwnerUid != 0L)
         {
@@ -5088,10 +5007,7 @@ using Zolantris.Shared;
         return;
       }
 
-      if (previousPlayer != targetPlayer)
-      {
-        EjectPreviousPlayerFromControls(previousPlayer);
-      }
+      if (previousPlayer != targetPlayer) EjectPreviousPlayerFromControls(previousPlayer);
 
       // Freeze BEFORE changing ownership.
       BeginControlHandoffPhysics();
@@ -5103,20 +5019,11 @@ using Zolantris.Shared;
       var isLocalPlayer = targetPlayer == Player.m_localPlayer;
 
       PiecesController.UpdateOwnerSwitchTime();
-      if (resolvedOwnerUid != 0L)
-      {
-        PiecesController.ClaimOwnershipAllPieces(resolvedOwnerUid);
-      }
+      if (resolvedOwnerUid != 0L) PiecesController.ClaimOwnershipAllPieces(resolvedOwnerUid);
 
-      if (previousUserId != targetPlayerId || previousUserId == 0L)
-      {
-        m_nview.GetZDO().Set(ZDOVars.s_user, targetPlayerId);
-      }
+      if (previousUserId != targetPlayerId || previousUserId == 0L) m_nview.GetZDO().Set(ZDOVars.s_user, targetPlayerId);
 
-      if (isLocalPlayer)
-      {
-        PiecesController.ForceRebuildBounds();
-      }
+      if (isLocalPlayer) PiecesController.ForceRebuildBounds();
 
       // ------------------------------------------------------------------
       // End ownership critical update
@@ -5142,10 +5049,7 @@ using Zolantris.Shared;
         "Changing ship owner to " + playerOwner +
         $", name: {targetPlayer.GetPlayerName()}");
 
-      if (VehicleConfigSync != null)
-      {
-        VehicleConfigSync.SyncVehicleBounds();
-      }
+      if (VehicleConfigSync != null) VehicleConfigSync.SyncVehicleBounds();
 
       /*
        * Start the physics settle period here rather than at the end of the method.
@@ -5155,10 +5059,7 @@ using Zolantris.Shared;
       StartControlHandoffPhysicsRelease();
 
       // TODO swap away from lastUsedWheelComponent and use VehiclePiecesController to get the wheel component of the vehicle. Otherwise this might be inaccurate if there was a race-condition with multiple vehicles.
-      if (lastUsedWheelComponent == null)
-      {
-        lastUsedWheelComponent = PiecesController._steeringWheelPiece;
-      }
+      if (lastUsedWheelComponent == null) lastUsedWheelComponent = PiecesController._steeringWheelPiece;
 
       if (lastUsedWheelComponent == null)
       {
@@ -5170,10 +5071,7 @@ using Zolantris.Shared;
 
       if (attachTransform == null) return;
 
-      if (isLocalPlayer)
-      {
-        targetPlayer.StartDoodadControl(lastUsedWheelComponent);
-      }
+      if (isLocalPlayer) targetPlayer.StartDoodadControl(lastUsedWheelComponent);
 
       targetPlayer.AttachStart(
         attachTransform,
@@ -5184,17 +5082,12 @@ using Zolantris.Shared;
         m_attachAnimation,
         detachOffset);
 
-      if (OnboardController)
-      {
-        OnboardController.SetControlling(targetPlayerId, true);
-      }
+      if (OnboardController) OnboardController.SetControlling(targetPlayerId, true);
 
       if (Manager != null &&
           lastUsedWheelComponent.wheelTransform != null)
-      {
         Manager.m_controlGuiPos =
           lastUsedWheelComponent.wheelTransform;
-      }
     }
 
     private void EjectPreviousPlayerFromControls(Player? player)
@@ -5214,10 +5107,8 @@ using Zolantris.Shared;
       if (!Manager) return;
 
       if (granted)
-      {
         OnControlsHandOff(Player.GetPlayer(targetPlayerId),
           Player.GetPlayer(previousPlayerId));
-      }
 
       var localPlayer = Player.m_localPlayer;
       var hasLocalPlayer = localPlayer != null;
@@ -5230,14 +5121,10 @@ using Zolantris.Shared;
         previousPlayerId);
 
       if (notification == ControlRequestNotification.EjectedFromWheel)
-      {
         localPlayer!.Message(MessageHud.MessageType.Center,
           "$valheim_vehicles_wheel_ejected");
-      }
       else if (notification == ControlRequestNotification.WheelInUse)
-      {
         localPlayer!.Message(MessageHud.MessageType.Center, InUseMessage);
-      }
     }
 
 
@@ -5283,10 +5170,7 @@ using Zolantris.Shared;
             (int)Ship.Speed.Stop))
       {
         SetAnchor(AnchorState.Reeling);
-        if (PiecesController != null)
-        {
-          PiecesController.UpdateAnchorState(AnchorState.Reeling);
-        }
+        if (PiecesController != null) PiecesController.UpdateAnchorState(AnchorState.Reeling);
       }
 
       vehicleSpeed = (Ship.Speed)speed;
@@ -5324,10 +5208,7 @@ using Zolantris.Shared;
           break;
       }
 
-      if (vehicleRam)
-      {
-        vehicleRam.CanDamage = vehicleSpeed == Ship.Speed.Full;
-      }
+      if (vehicleRam) vehicleRam.CanDamage = vehicleSpeed == Ship.Speed.Full;
     }
 
     private void SetBackward()
@@ -5386,10 +5267,20 @@ using Zolantris.Shared;
         _controlHandoffPhysicsRoutine = null;
       }
 
+      var syncPhysicsAll = VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients != null &&
+                           VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients.Value;
+      var wasKinematicDueToNonOwnerSync =
+        (zsyncTransform != null && zsyncTransform.IsManagingNonOwnerPiecesSync) ||
+        (m_nview != null && m_nview.IsValid() &&
+         VehicleServerOwnershipCore.ShouldNonOwnerVehicleBeKinematic(
+           IsDedicatedServer(),
+           Manager != null && Manager.IsRailVehicle,
+           m_nview.HasOwner(),
+           m_nview.IsOwner(),
+           syncPhysicsAll));
+
       if (!_isControlHandoffInProgress)
-      {
-        _controlHandoffWasKinematic = m_body.isKinematic;
-      }
+        _controlHandoffWasKinematic = m_body.isKinematic && !wasKinematicDueToNonOwnerSync;
 
       _isControlHandoffInProgress = true;
 
@@ -5402,8 +5293,14 @@ using Zolantris.Shared;
        * network replica. Its linear/angular velocity cannot be trusted as the
        * vehicle's actual physical velocity.
        */
-      m_body.isKinematic = true;
+      if (!m_body.isKinematic)
+      {
+        m_body.linearVelocity = Vector3.zero;
+        m_body.angularVelocity = Vector3.zero;
+        m_body.isKinematic = true;
+      }
     }
+
     private void StartControlHandoffPhysicsRelease()
     {
       if (!isActiveAndEnabled)
@@ -5412,10 +5309,7 @@ using Zolantris.Shared;
         return;
       }
 
-      if (_controlHandoffPhysicsRoutine != null)
-      {
-        StopCoroutine(_controlHandoffPhysicsRoutine);
-      }
+      if (_controlHandoffPhysicsRoutine != null) StopCoroutine(_controlHandoffPhysicsRoutine);
 
       _controlHandoffPhysicsRoutine =
         StartCoroutine(ControlHandoffPhysicsReleaseRoutine());
@@ -5460,9 +5354,7 @@ using Zolantris.Shared;
             !Manager.IsLandVehicle &&
             FloatCollider != null &&
             OnboardCollider != null)
-        {
           _currentShipFloatation = GetShipFloatationObj();
-        }
 
         yield return new WaitForFixedUpdate();
       }
@@ -5500,6 +5392,21 @@ using Zolantris.Shared;
           m_frozenSync is { isFrozen: true })
       {
         m_body.isKinematic = true;
+        yield break;
+      }
+
+      var syncPhysicsAll = VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients != null &&
+                           VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients.Value;
+      if (m_nview != null && m_nview.IsValid() &&
+          VehicleServerOwnershipCore.ShouldNonOwnerVehicleBeKinematic(
+            IsDedicatedServer(),
+            Manager != null && Manager.IsRailVehicle,
+            m_nview.HasOwner(),
+            m_nview.IsOwner(),
+            syncPhysicsAll))
+      {
+        m_body.isKinematic = true;
+        m_body.useGravity = false;
         yield break;
       }
 
@@ -5557,47 +5464,15 @@ using Zolantris.Shared;
 
   #region IVehicleSharedProperties
 
-    public VehiclePiecesController? PiecesController
-    {
-      get;
-      set;
-    }
-    public VehicleMovementController? MovementController
-    {
-      get;
-      set;
-    }
-    public VehicleConfigSyncComponent? VehicleConfigSync
-    {
-      get;
-      set;
-    }
-    public VehicleOnboardController? OnboardController
-    {
-      get;
-      set;
-    }
-    public VehicleLandMovementController? LandMovementController
-    {
-      get;
-      set;
-    }
-    public VehicleManager Manager
-    {
-      get;
-      set;
-    }
+    public VehiclePiecesController? PiecesController { get; set; }
+    public VehicleMovementController? MovementController { get; set; }
+    public VehicleConfigSyncComponent? VehicleConfigSync { get; set; }
+    public VehicleOnboardController? OnboardController { get; set; }
+    public VehicleLandMovementController? LandMovementController { get; set; }
+    public VehicleManager Manager { get; set; }
 
-    public ZNetView? m_nview
-    {
-      get;
-      set;
-    }
-    public ZDO? m_zdo
-    {
-      get;
-      set;
-    }
+    public ZNetView? m_nview { get; set; }
+    public ZDO? m_zdo { get; set; }
     public bool IsControllerValid => Manager.IsControllerValid;
 
     public bool IsInitialized => Manager.IsInitialized;
@@ -5605,6 +5480,4 @@ using Zolantris.Shared;
     public bool IsDestroying => Manager.IsDestroying;
 
   #endregion
-
-
   }

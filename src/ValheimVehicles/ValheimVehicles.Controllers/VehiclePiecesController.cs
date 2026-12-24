@@ -4,6 +4,7 @@
   using System.Collections;
   using System.Collections.Generic;
   using System.Diagnostics;
+  using System.Diagnostics.CodeAnalysis;
   using System.IO;
   using System.Linq;
   using System.Text.RegularExpressions;
@@ -29,6 +30,7 @@
   using ValheimVehicles.SharedScripts;
   using ValheimVehicles.SharedScripts.Enums;
   using ValheimVehicles.SharedScripts.Helpers;
+  using ValheimVehicles.SharedScripts.RailSystem;
   using ValheimVehicles.Serialization;
   using ValheimVehicles.Structs;
   using ValheimVehicles.ValheimVehicles.Components;
@@ -84,6 +86,9 @@
     // public static Dictionary<ZDOID, ZNetView> temporaryMaterials = new();
 
     public static List<IMonoUpdater> MonoUpdaterInstances = [];
+    private static readonly RailJitterRecorderCore VehicleJitterRecorder = new(1200);
+    private static RailJitterDetection _latestVehicleJitterDetection;
+    private static int _recordingVehiclePersistentId;
     private static string _ComponentName => PrefabNames.VehiclePiecesContainer;
     public string ComponentName => _ComponentName;
 
@@ -231,7 +236,7 @@
 
     private Bounds BaseControllerHullBounds;
 
-    private Bounds BaseControllerPieceBounds;
+    internal Bounds BaseControllerPieceBounds;
     private Transform floatColliderTransform;
 
     public ConvexHullBoundaryConstraint HullBoundaryConstraint = new();
@@ -685,6 +690,7 @@
       var vehiclePosition = Vector3.zero;
       var vehicleRotation = Quaternion.identity;
       var isVehicleOwnedByServer = false;
+      var isRailVehicle = false;
       foreach (var zdoId in zdoPieceIds)
       {
         // ensure we never run for too long in one frame to avoid holding FPS. This can happen if there are a lot of pieces to update and the position updates are heavy.
@@ -704,6 +710,7 @@
           if (!ZdoWatchController.Instance) yield break;
           var vehicleZdo = ZdoWatchController.Instance.GetZdo(vehiclePersistentId);
           if (vehicleZdo == null || !vehicleZdo.IsValid()) yield break;
+          isRailVehicle = VehicleDeletionCore.IsRailVehiclePrefabHash(vehicleZdo.GetPrefab());
           HydratePieceManifestFromVehicleZdo(vehiclePersistentId, vehicleZdo);
           // Vehicle prefab may be unloaded on the server, so fall back to the vehicle ZDO position.
           Vector3? livePosition = null;
@@ -754,7 +761,8 @@
           zdo.IsOwner(),
           zdo.HasOwner(),
           isVehicleOwnedByServer,
-          ZNet.IsSinglePlayer);
+          ZNet.IsSinglePlayer,
+          isRailVehicle);
 
         if (!decision.ShouldUpdatePosition) continue;
 
@@ -804,6 +812,7 @@
 
       RemoveForeignZdoIds(vehiclePersistentId, zdoPieces, foreignZdoIds);
     }
+
 
     /// <summary>
     /// Drops registry entries whose ZDO no longer belongs to the vehicle. Must be called after iteration completes.
@@ -980,8 +989,7 @@
       m_lastOwnerSwitch = Time.fixedTime;
     }
 
-    public override void CustomFixedUpdate(float deltaTime)
-    {
+    public void FixedUpdate(){
       if (!CanSync()) return;
 
       // ensures that the last owner time is matching fixed time.
@@ -999,6 +1007,28 @@
       {
         _canSyncCached = false;
       }
+    }
+
+    public override void CustomFixedUpdate(float deltaTime)
+    {
+      // valheim's aggregation of these might be fighting us.
+      // if (!CanSync()) return;
+
+      // // ensures that the last owner time is matching fixed time.
+      // if (m_lastOwnerSwitch == 0f)
+      // {
+      //   m_lastOwnerSwitch = Time.fixedTime;
+      // }
+
+      // try
+      // {
+      //   Sync();
+      //   AllClientsSync();
+      // }
+      // catch (Exception ex)
+      // {
+      //   _canSyncCached = false;
+      // }
     }
 
     /// <summary>
@@ -2053,13 +2083,86 @@
     public void KinematicSync()
     {
       if (IsInvalid()) return;
+      var isNonOwnerManagedByZSync = MovementController != null &&
+                                     MovementController.zsyncTransform != null &&
+                                     MovementController.zsyncTransform.IsManagingNonOwnerPiecesSync;
+      if (Manager != null && !VehicleServerOwnershipCore.ShouldRunPiecesKinematicSync(Manager.IsRailVehicle, isNonOwnerManagedByZSync))
+      {
+        return;
+      }
 
       var rotation = GetRotationWithLean();
       m_localRigidbody.Move(
         m_syncRigidbody.position,
         rotation
       );
+
+#if DEBUG
+      RecordVehicleJitterSnapshot();
+#endif
     }
+
+#if DEBUG
+    [ExcludeFromCodeCoverage(Justification = "Unity Rigidbody and fixed-update debug instrumentation adapter.")]
+    public static void StartVehicleJitterRecording(int persistentVehicleId)
+    {
+      _recordingVehiclePersistentId = persistentVehicleId;
+      _latestVehicleJitterDetection = RailJitterDetection.None;
+      VehicleJitterRecorder.Start();
+      LoggerProvider.LogWarning(
+        $"[VehicleJitterRecorder] Recording started for vehicle persistentId={persistentVehicleId}.");
+    }
+
+    [ExcludeFromCodeCoverage(Justification = "Unity Rigidbody and fixed-update debug instrumentation adapter.")]
+    public static void StopVehicleJitterRecording()
+    {
+      VehicleJitterRecorder.Stop();
+      LoggerProvider.LogWarning(VehicleJitterRecorder.BuildReport(_latestVehicleJitterDetection));
+    }
+
+    [ExcludeFromCodeCoverage(Justification = "Unity Rigidbody and fixed-update debug instrumentation adapter.")]
+    private void RecordVehicleJitterSnapshot()
+    {
+      if (!VehicleJitterRecorder.IsRecording || Manager == null) return;
+      if (_recordingVehiclePersistentId != 0 &&
+          Manager.PersistentZdoId != _recordingVehiclePersistentId)
+        return;
+
+      var zdoPos = m_syncRigidbody.position;
+      var zdoRot = m_syncRigidbody.rotation;
+      if (m_zdo != null)
+      {
+        zdoPos = m_zdo.GetPosition();
+        zdoRot = m_zdo.GetRotation();
+      }
+
+      var snapshot = new RailJitterSnapshot(
+        Time.frameCount,
+        Time.unscaledTime,
+        m_syncRigidbody.position,
+        m_localRigidbody.position,
+        m_syncRigidbody.position,
+        zdoPos,
+        m_syncRigidbody.rotation,
+        m_localRigidbody.rotation,
+        m_syncRigidbody.rotation);
+
+      var detection = VehicleJitterRecorder.Record(snapshot);
+      if (detection.IsDetected)
+      {
+        _latestVehicleJitterDetection = detection;
+        LoggerProvider.LogWarning(
+          $"[VehicleJitter] {detection.Reason}; frame={Time.frameCount}; " +
+          $"movementReversal={detection.MovementReversalDistance:F3}; " +
+          $"piecesReversal={detection.PiecesReversalDistance:F3}; " +
+          $"rbDivergence={detection.RigidbodyDivergence:F3}; " +
+          $"movementTarget={detection.MovementTargetDivergence:F3}; " +
+          $"piecesTarget={detection.PiecesTargetDivergence:F3}; " +
+          $"movement={m_syncRigidbody.position:F3}; " +
+          $"pieces={m_localRigidbody.position:F3}; zdo={zdoPos:F3}");
+      }
+    }
+#endif
 
     public void NonOwnerSync()
     {
@@ -2239,7 +2342,8 @@
       if (zdo == null || !zdo.IsValid() || zdo.m_uid == ZDOID.None) return;
       if (CanUseActualPiecePosition)
       {
-        var zdoRelativePosition = vehiclePosition + zdo.GetVec3(VehicleZdoVars.MBPositionHash, Vector3.zero);
+        var zdoRelativePosition = vehiclePosition +
+                                  zdo.GetVec3(VehicleZdoVars.MBPositionHash, Vector3.zero);
         zdo.SetPosition(zdoRelativePosition);
       }
       else
@@ -2258,7 +2362,20 @@
       if (m_zdo == null || !isActiveAndEnabled) return;
       if (ZDOMan.instance == null) return;
 
-      Physics.SyncTransforms();
+      var isServer = ZNet.instance != null && ZNet.instance.IsServer();
+      if (!VehicleServerOwnershipCore.ShouldAllowForceUpdateVehicleZdoForPeer(
+            Manager.IsRailVehicle,
+            isServer,
+            m_zdo.IsOwner(),
+            m_zdo.HasOwner()))
+      {
+        return;
+      }
+
+      if (VehicleServerOwnershipCore.ShouldSyncPhysicsBeforePieceUpdate(Manager.IsRailVehicle))
+      {
+        Physics.SyncTransforms();
+      }
 
       // use center of rigidbody to set position.
       m_zdo.SetPosition(vehiclePosition);
@@ -2367,6 +2484,7 @@
             continue;
           }
         }
+
         SetPrefabWorldPosition(zdo, vehiclePosition);
       }
 
@@ -2780,6 +2898,12 @@
      */
     private void Client_UpdateAllPieces()
     {
+      var isZdoOwner = IsPlayerOwner(m_zdo);
+      if (Manager != null && !VehicleServerOwnershipCore.ShouldAllowClientUpdateAllPieces(Manager.IsRailVehicle, isZdoOwner))
+      {
+        return;
+      }
+
       var zdoPosition = m_zdo!.GetPosition();
       var zdoSector = ZoneSystem.GetZone(zdoPosition);
 
@@ -4218,9 +4342,12 @@
             var character = nv.GetComponent<Character>();
             if (character != null && character.m_body != null)
             {
-              character.m_body.isKinematic = true;
-              character.m_body.linearVelocity = Vector3.zero;
-              character.m_body.angularVelocity = Vector3.zero;
+              if (!character.m_body.isKinematic)
+              {
+                character.m_body.linearVelocity = Vector3.zero;
+                character.m_body.angularVelocity = Vector3.zero;
+                character.m_body.isKinematic = true;
+              }
               characterDestinations[nv] = destPos;
             }
           }
@@ -4253,9 +4380,12 @@
           var character = nv.GetComponent<Character>();
           if (character != null && character.m_body != null)
           {
-            character.m_body.isKinematic = true;
-            character.m_body.linearVelocity = Vector3.zero;
-            character.m_body.angularVelocity = Vector3.zero;
+            if (!character.m_body.isKinematic)
+            {
+              character.m_body.linearVelocity = Vector3.zero;
+              character.m_body.angularVelocity = Vector3.zero;
+              character.m_body.isKinematic = true;
+            }
             characterDestinations[nv] = destPos;
           }
 

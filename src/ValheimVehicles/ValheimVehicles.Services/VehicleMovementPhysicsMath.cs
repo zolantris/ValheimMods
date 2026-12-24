@@ -75,4 +75,38 @@ public static class VehicleMovementPhysicsMath
   {
     return windAngleFactor * sailForceFactor * sailSize;
   }
+
+  public static Vector3 ClampLinearVelocity(
+    Vector3 currentVelocity,
+    float maxLinearVelocity,
+    float maxYLinearVelocity,
+    bool isFlying,
+    bool isAnchored)
+  {
+    if (float.IsNaN(currentVelocity.x) || float.IsInfinity(currentVelocity.x) ||
+        float.IsNaN(currentVelocity.y) || float.IsInfinity(currentVelocity.y) ||
+        float.IsNaN(currentVelocity.z) || float.IsInfinity(currentVelocity.z))
+    {
+      return Vector3.zero;
+    }
+
+    var clamped = currentVelocity;
+    var maxSpeed = Mathf.Max(0f, maxLinearVelocity);
+    if (clamped.sqrMagnitude > maxSpeed * maxSpeed)
+    {
+      clamped = clamped.normalized * maxSpeed;
+    }
+
+    if (!isFlying)
+    {
+      var dynamicYLinearVelocity = Mathf.Max(0f,
+        isAnchored ? maxYLinearVelocity * 0.1f : maxYLinearVelocity);
+      if (Mathf.Abs(clamped.y) > dynamicYLinearVelocity)
+      {
+        clamped.y = Mathf.Sign(clamped.y) * dynamicYLinearVelocity;
+      }
+    }
+
+    return clamped;
+  }
 }

@@ -136,6 +136,23 @@ public class WaterZoneAccessCoreTests
   }
 
   [Test]
+  public void ResolveVehicleBoundsLiquidDepth_NormalizesInvalidAndZeroDepth()
+  {
+    Assert.That(
+      WaterZoneAccessCore.ResolveVehicleBoundsLiquidDepth(-1f, 31f),
+      Is.EqualTo(0f));
+    Assert.That(
+      WaterZoneAccessCore.ResolveVehicleBoundsLiquidDepth(0f, 31f),
+      Is.EqualTo(0f));
+    Assert.That(
+      WaterZoneAccessCore.ResolveVehicleBoundsLiquidDepth(float.NaN, 31f),
+      Is.EqualTo(31f));
+    Assert.That(
+      WaterZoneAccessCore.ResolveVehicleBoundsLiquidDepth(12.5f, 31f),
+      Is.EqualTo(12.5f));
+  }
+
+  [Test]
   public void ShouldEnforceNoInWater_WhenPieceAllowsWater_AlwaysReturnsFalse()
   {
     Assert.That(

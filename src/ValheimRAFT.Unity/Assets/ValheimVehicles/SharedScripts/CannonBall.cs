@@ -1,4 +1,4 @@
-﻿// ReSharper disable ArrangeNamespaceBody
+// ReSharper disable ArrangeNamespaceBody
 // ReSharper disable NamespaceStyle
 
 #region
@@ -225,7 +225,8 @@ namespace ValheimVehicles.SharedScripts
     {
       if (!HasCannonballWindAudio) return;
       if (!_windAudioSource) return;
-      _windAudioSource.volume = CannonballWindAudioVolume;
+      if (!CannonAudioVolume.TryAcquirePlaySlot(CannonAudioCategory.Wind, CannonballWindAudioVolume, out var effectiveVolume)) return;
+      _windAudioSource.volume = effectiveVolume;
       var clipLength = _windAudioSource.clip.length;
       _windAudioSource.time = Mathf.Max(0, clipLength / 2f);
       _windAudioSource.Play((long)0.1f);
@@ -235,12 +236,13 @@ namespace ValheimVehicles.SharedScripts
     {
       if (!HasExplosionAudio) return;
       if (!_explosionAudioSource) return;
+      if (!CannonAudioVolume.TryAcquirePlaySlot(CannonAudioCategory.Explosion, ExplosionAudioVolume, out var effectiveVolume)) return;
       if (_explosionAudioSource.isPlaying)
       {
         _explosionAudioSource.Stop();
       }
 
-      _explosionAudioSource.volume = ExplosionAudioVolume;
+      _explosionAudioSource.volume = effectiveVolume;
       _explosionAudioSource.time = _explosionClipStartPosition;
       _explosionAudioSource.Play();
     }
@@ -466,11 +468,20 @@ namespace ValheimVehicles.SharedScripts
     {
       var timer = _impactSoundStartTime;
       var lerpedVolume = Mathf.Lerp(0f, 0.3f, impactVelocity / 90f);
+      if (!CannonAudioVolume.TryAcquirePlaySlot(CannonAudioCategory.Impact, lerpedVolume, out var effectiveVolume))
+      {
+        if (shouldResetOnComplete)
+        {
+          ResetCannonball();
+        }
+        yield break;
+      }
+
       var lerpedPitch = Mathf.Lerp(1f, 1.2f, impactVelocity / 90f);
 
       _explosionAudioSource.time = _impactSoundStartTime;
       _explosionAudioSource.pitch = lerpedPitch;
-      _explosionAudioSource.volume = lerpedVolume;
+      _explosionAudioSource.volume = effectiveVolume;
       _explosionAudioSource.PlayOneShot(_impactSound);
       while (timer < _impactSoundEndTime)
       {

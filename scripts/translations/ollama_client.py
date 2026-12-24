@@ -69,7 +69,9 @@ DEFAULT_FIX_PROMPT = (
     "2. Do NOT add, remove, or rename keys.\n"
     "3. Preserve all formatting placeholders and tags verbatim "
     "(e.g. {{0}}, <color=...>, </color>, \\n, \\t, %s).\n"
-    "4. Resolve the reviewer's `reason`; keep UI labels concise and keep unrelated wording unchanged."
+    "4. Resolve the reviewer's `reason`; keep UI labels concise and keep unrelated wording unchanged.\n"
+    "5. Match the length and type of `source`: short item/piece names and UI titles must remain short names—"
+    "NEVER expand a short name into a full sentence or copy a neighboring `_desc` description."
 )
 
 DEFAULT_VERIFY_PROMPT = (
@@ -86,13 +88,88 @@ DEFAULT_VERIFY_PROMPT = (
     '{{"reason": "<short reason>", "suggestion": "<corrected translation>"}}. '
     "If every entry in the batch is accurate and natural, return an empty JSON object {{}}.\n"
     "Only flag an entry when your `suggestion` is a genuinely different and better translation than the current one; "
-    "never flag a term that is already correctly translated in the sentence."
+    "never flag a term that is already correctly translated in the sentence. "
+    "Keep each `suggestion` proportionate in length and type to `source`—short item/piece names must remain short titles, "
+    "never full sentences or descriptions from neighboring `_desc` keys."
 )
+
+
+def is_length_proportionate(source: str, candidate: str) -> bool:
+    """Reject candidates that blow up a short label/name into a sentence or description."""
+    src = source.strip()
+    cand = candidate.strip()
+    if not cand:
+        return False
+    if not src:
+        return True
+    if len(src) <= 40 and "\n" not in src:
+        src_has_sentence_break = any(sep in src for sep in (". ", "! ", "? ")) or (
+            "。" in src and not src.endswith("。")
+        )
+        cand_has_sentence_break = any(sep in cand for sep in (". ", "! ", "? ")) or (
+            "。" in cand and not cand.endswith("。")
+        )
+        if not src_has_sentence_break and cand_has_sentence_break:
+            return False
+        if len(cand) > max(len(src) * 3, len(src) + 24):
+            return False
+    elif len(cand) > max(len(src) * 3, len(src) + 80):
+        return False
+    return True
+
+
+def find_overlong_title_issues(
+    source_data: Dict[str, str],
+    target_data: Dict[str, str],
+) -> Dict[str, Dict[str, str]]:
+    """Deterministically flag non-_desc title keys whose translation is too long for a piece/UI label."""
+    issues: Dict[str, Dict[str, str]] = {}
+    for k, src in source_data.items():
+        if k.endswith("_desc") or f"{k}_desc" not in source_data:
+            continue
+        tgt = target_data.get(k, "")
+        if tgt.strip() and not is_length_proportionate(src, tgt):
+            issues[k] = {
+                "reason": (
+                    f"Title key has sibling '{k}_desc', but translation ({len(tgt.strip())} chars) "
+                    f"is too long or sentence-like for an in-game piece/UI name (source is {len(src.strip())} chars)."
+                ),
+                "suggestion": "",
+            }
+    return issues
 
 
 def is_coder_model(model: str) -> bool:
     """Code-tuned models are poor at natural-language translation QA."""
     return "coder" in model.lower()
+
+
+def discover_secondary_ollama_url(
+    primary_url: str,
+    explicit_secondary: Optional[str] = None,
+    timeout: float = 0.8,
+) -> Optional[str]:
+    """Return a reachable secondary Ollama URL (e.g. eGPU on 127.0.0.1:11435), or None."""
+    import os
+
+    raw = (explicit_secondary if explicit_secondary is not None else os.environ.get("AI_SECONDARY_OLLAMA_HOST", "")).strip()
+    if raw.lower() in {"none", "off", "false", "0", "disabled"}:
+        return None
+    if raw:
+        candidate = raw if raw.startswith(("http://", "https://")) else f"http://{raw}"
+        candidate = candidate.rstrip("/")
+    else:
+        norm_primary = primary_url.strip().rstrip("/").lower()
+        if norm_primary not in {"http://127.0.0.1:11434", "http://localhost:11434"}:
+            return None
+        candidate = "http://127.0.0.1:11435"
+
+    try:
+        req = urllib.request.Request(f"{candidate}/api/tags", method="GET")
+        with urllib.request.urlopen(req, timeout=timeout):
+            return candidate
+    except OLLAMA_REQUEST_ERRORS:
+        return None
 
 
 def list_ollama_models(ollama_url: str, timeout: float = 10.0) -> List[Tuple[str, int]]:
@@ -110,8 +187,62 @@ def list_ollama_models(ollama_url: str, timeout: float = 10.0) -> List[Tuple[str
     return result
 
 
+def _detect_windows_registry_vram_bytes() -> Optional[int]:
+    """Read 64-bit dedicated VRAM sizes from Windows display adapter registry keys.
+
+    Avoids Win32_VideoController.AdapterRAM's 32-bit (~4 GB) cap so 16 GB+ AMD/eGPU
+    adapters (e.g. Radeon VII) are reported accurately alongside NVIDIA GPUs.
+    """
+    if sys.platform != "win32":
+        return None
+    try:
+        import winreg  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+
+    class_path = r"SYSTEM\ControlSet001\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+    max_bytes = 0
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, class_path) as root:
+            idx = 0
+            while True:
+                try:
+                    sub_name = winreg.EnumKey(root, idx)
+                except OSError:
+                    break
+                idx += 1
+                if not sub_name.isdigit():
+                    continue
+                try:
+                    with winreg.OpenKey(root, sub_name) as sub:
+                        val_bytes = 0
+                        for key_name in (
+                            "HardwareInformation.qwMemorySize",
+                            "HardwareInformation.MemorySize",
+                        ):
+                            try:
+                                raw_val, _ = winreg.QueryValueEx(sub, key_name)
+                            except OSError:
+                                continue
+                            if isinstance(raw_val, int) and raw_val > 0:
+                                val_bytes = raw_val
+                                break
+                            if isinstance(raw_val, (bytes, bytearray)) and len(raw_val) >= 4:
+                                val_bytes = int.from_bytes(raw_val[:8] if len(raw_val) >= 8 else raw_val[:4], "little")
+                                if val_bytes > 0:
+                                    break
+                        if val_bytes > max_bytes:
+                            max_bytes = val_bytes
+                except OSError:
+                    continue
+    except OSError:
+        return None
+    return max_bytes if max_bytes > 0 else None
+
+
 def detect_gpu_vram_bytes() -> Optional[int]:
     """Best-effort cross-platform detection of dedicated GPU VRAM (in bytes)."""
+    candidates: List[int] = []
     try:
         proc = subprocess.run(
             ["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
@@ -127,9 +258,16 @@ def detect_gpu_vram_bytes() -> Optional[int]:
                 if line.strip().isdigit()
             ]
             if mib_values:
-                return max(mib_values) * 1024 * 1024
+                candidates.append(max(mib_values) * 1024 * 1024)
     except (OSError, subprocess.SubprocessError):
         pass
+
+    win_reg_bytes = _detect_windows_registry_vram_bytes()
+    if win_reg_bytes:
+        candidates.append(win_reg_bytes)
+
+    if candidates:
+        return max(candidates)
 
     if sys.platform == "darwin":
         try:
@@ -493,13 +631,15 @@ def verify_translations_with_ollama(
     for k in source_data:
         if k in target_data and target_data[k].strip():
             entry: Dict[str, str] = {"source": source_data[k], "translation": target_data[k]}
+            if not k.endswith("_desc") and f"{k}_desc" in source_data:
+                entry["key_role"] = "piece/item title (has sibling _desc key; must stay concise)"
             if key_contexts and k in key_contexts:
                 hint = key_contexts[k].format_hint()
                 if hint:
                     entry["code_context"] = hint
             pairs[k] = entry
 
-    all_issues: Dict[str, Dict[str, str]] = {}
+    all_issues: Dict[str, Dict[str, str]] = find_overlong_title_issues(source_data, target_data)
     keys = list(pairs.keys())
     total_keys = len(keys)
     batches = [keys[i : i + batch_size] for i in range(0, total_keys, batch_size)]
@@ -695,10 +835,12 @@ def fix_verified_translations(
 
     def is_valid(k: str, candidate: Optional[str]) -> bool:
         entry = entries[k]
+        source = entry.get("source", "")
         return (
             bool(candidate)
             and candidate.strip() != entry.get("translation", "").strip()
-            and extract_tokens(entry.get("source", "")) == extract_tokens(candidate)
+            and extract_tokens(source) == extract_tokens(candidate)
+            and is_length_proportionate(source, candidate)
         )
 
     for _ in range(max_retries + 1):

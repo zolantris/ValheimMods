@@ -86,4 +86,55 @@ public class VehicleMovementPhysicsMathTests
 
     Assert.That(VehicleMovementPhysicsMath.ComputeSailForceEnergy(4f, 0.75f, 2f), Is.EqualTo(6f).Within(0.0001f));
   }
+
+  [Test]
+  public void ClampLinearVelocity_FlyingCollisionSpike_ClampsToMaxLinearVelocity()
+  {
+    var launchVelocity = new Vector3(-2063.5f, 30f, -688.6f);
+    var clamped = VehicleMovementPhysicsMath.ClampLinearVelocity(
+      launchVelocity,
+      maxLinearVelocity: 100f,
+      maxYLinearVelocity: 10f,
+      isFlying: true,
+      isAnchored: false);
+
+    Assert.That(clamped.magnitude, Is.EqualTo(100f).Within(0.01f));
+    Assert.That(Vector3.Dot(clamped.normalized, launchVelocity.normalized), Is.EqualTo(1f).Within(0.0001f));
+  }
+
+  [Test]
+  public void ClampLinearVelocity_NonFlying_ClampsYVelocityAndRespectsAnchor()
+  {
+    var rising = new Vector3(5f, 25f, 0f);
+    var clampedUnanchored = VehicleMovementPhysicsMath.ClampLinearVelocity(
+      rising, maxLinearVelocity: 100f, maxYLinearVelocity: 10f, isFlying: false, isAnchored: false);
+    Assert.That(clampedUnanchored, Is.EqualTo(new Vector3(5f, 10f, 0f)));
+
+    var clampedAnchored = VehicleMovementPhysicsMath.ClampLinearVelocity(
+      new Vector3(5f, -5f, 0f), maxLinearVelocity: 100f, maxYLinearVelocity: 10f, isFlying: false, isAnchored: true);
+    Assert.That(clampedAnchored, Is.EqualTo(new Vector3(5f, -1f, 0f)));
+  }
+
+  [Test]
+  public void ClampLinearVelocity_NonFiniteValues_ReturnsZero()
+  {
+    Assert.That(
+      VehicleMovementPhysicsMath.ClampLinearVelocity(new Vector3(float.NaN, 0f, 0f), 100f, 10f, true, false),
+      Is.EqualTo(Vector3.zero));
+    Assert.That(
+      VehicleMovementPhysicsMath.ClampLinearVelocity(new Vector3(0f, float.PositiveInfinity, 0f), 100f, 10f, false, false),
+      Is.EqualTo(Vector3.zero));
+    Assert.That(
+      VehicleMovementPhysicsMath.ClampLinearVelocity(new Vector3(0f, 0f, float.NegativeInfinity), 100f, 10f, true, false),
+      Is.EqualTo(Vector3.zero));
+  }
+
+  [Test]
+  public void ClampLinearVelocity_WithinLimits_ReturnsUnchanged()
+  {
+    var normal = new Vector3(10f, 15f, -5f);
+    var result = VehicleMovementPhysicsMath.ClampLinearVelocity(
+      normal, maxLinearVelocity: 100f, maxYLinearVelocity: 10f, isFlying: true, isAnchored: false);
+    Assert.That(result, Is.EqualTo(normal));
+  }
 }

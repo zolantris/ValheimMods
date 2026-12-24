@@ -83,6 +83,121 @@ public static class VehicleServerOwnershipCore
   }
 
   /// <summary>
+  /// RailCarMovementDriver is the sole kinematic pose authority for rail vehicles and
+  /// atomically moves both root and pieces Rigidbodies via <c>Rigidbody.Move</c>.
+  /// Running VehiclePiecesController.KinematicSync afterwards would read the deferred
+  /// previous-tick root pose and overwrite pieces back by one fixed step every frame.
+  /// </summary>
+  public static bool ShouldRunPiecesKinematicSync(bool isRailVehicle)
+  {
+    return !isRailVehicle;
+  }
+
+  /// <summary>
+  /// Returns true when <c>VehiclePiecesController.KinematicSync</c> should copy the root
+  /// Rigidbody pose to <c>m_localRigidbody</c>. Skips when either a RailVehicle driver OR
+  /// non-owner <c>VehicleZSyncTransform</c> already committed both Rigidbodies atomically.
+  /// </summary>
+  public static bool ShouldRunPiecesKinematicSync(bool isRailVehicle, bool isNonOwnerManagedByZSync)
+  {
+    return !isRailVehicle && !isNonOwnerManagedByZSync;
+  }
+
+  /// <summary>
+  /// Returns true when a WaterVehicle or LandVehicle should stay kinematic on the current peer:
+  /// always true on dedicated servers, rail vehicles, and non-owner clients (unless the
+  /// experimental <c>SyncShipPhysicsOnAllClients</c> override is enabled).
+  /// </summary>
+  public static bool ShouldNonOwnerVehicleBeKinematic(
+    bool isDedicatedServer,
+    bool isRailVehicle,
+    bool hasOwner,
+    bool isOwner,
+    bool syncPhysicsOnAllClients)
+  {
+    return isDedicatedServer || isRailVehicle || (!syncPhysicsOnAllClients && hasOwner && !isOwner);
+  }
+
+  /// <summary>
+  /// Rail vehicle ZDOs and piece sectors are owned and updated by the server
+  /// (RailNetworkController + Server_SyncAllVehiclePiecesToVehiclePosition).
+  /// Running Client_UpdateAllPieces on clients causes Physics.SyncTransforms() mid-Update
+  /// interpolation yanks and non-owner ZDO sector thrashing across 64m zone boundaries.
+  /// </summary>
+  public static bool ShouldAllowClientUpdateAllPieces(bool isRailVehicle)
+  {
+    return !isRailVehicle;
+  }
+
+  /// <summary>
+  /// Only the authoritative vehicle owner should run <c>Client_UpdateAllPieces</c> on Water
+  /// and Land vehicles. Non-owners must never call <c>Physics.SyncTransforms()</c> mid-Update
+  /// or overwrite the owner's ZDO position across 64m sector boundaries.
+  /// </summary>
+  public static bool ShouldAllowClientUpdateAllPieces(bool isRailVehicle, bool isZdoOwner)
+  {
+    return !isRailVehicle && isZdoOwner;
+  }
+
+  /// <summary>
+  /// Calling Physics.SyncTransforms() during an Update() render frame flushes interpolated
+  /// kinematic Transform poses back into PhysX, snapping moving RailVehicle Rigidbodies backwards.
+  /// </summary>
+  public static bool ShouldSyncPhysicsBeforePieceUpdate(bool isRailVehicle)
+  {
+    return !isRailVehicle;
+  }
+
+  /// <summary>
+  /// Only the authoritative server (or ZDO owner) may stamp RailVehicle ZDO positions during
+  /// forced piece updates; non-owner clients must never overwrite server-owned rail ZDOs.
+  /// </summary>
+  public static bool ShouldAllowForceUpdateVehicleZdo(bool isRailVehicle, bool isServer, bool isZdoOwner)
+  {
+    return !isRailVehicle || isServer || isZdoOwner;
+  }
+
+  /// <summary>
+  /// Returns true when a client is allowed to execute <c>ForceUpdateAllPiecePositions</c> on a vehicle.
+  /// Non-owner clients must never overwrite the driver's authoritative ZDO or flush PhysX mid-frame.
+  /// </summary>
+  public static bool ShouldAllowForceUpdateVehicleZdoForPeer(
+    bool isRailVehicle,
+    bool isServer,
+    bool isZdoOwner,
+    bool hasZdoOwner)
+  {
+    if (isRailVehicle)
+    {
+      return isServer || isZdoOwner;
+    }
+
+    return isServer || isZdoOwner || !hasZdoOwner;
+  }
+
+  public static bool IsRailVehiclePrefabHash(int prefabHash, int railVehiclePrefabHash)
+  {
+    return prefabHash != 0 && railVehiclePrefabHash != 0 && prefabHash == railVehiclePrefabHash;
+  }
+
+  public static bool ShouldSyncRailPieceZdoPositions(
+    float currentTime,
+    float lastSyncTime,
+    float intervalSeconds)
+  {
+    if (float.IsNaN(currentTime) || float.IsInfinity(currentTime) ||
+        float.IsNaN(lastSyncTime) || float.IsInfinity(lastSyncTime))
+    {
+      return false;
+    }
+
+    var interval = float.IsNaN(intervalSeconds) || float.IsInfinity(intervalSeconds)
+      ? 0.25f
+      : Mathf.Clamp(intervalSeconds, 0.05f, 5f);
+    return currentTime >= lastSyncTime + interval;
+  }
+
+  /// <summary>
   /// Returns true when a dedicated server that currently owns a vehicle ZDO
   /// should attempt to hand ownership off to a nearby client peer.
   /// Rail vehicles must remain exclusively server/host-owned with no exceptions.

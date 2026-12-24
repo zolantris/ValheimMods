@@ -841,4 +841,131 @@ public class RailNetworkSimulationCoreTests
     Assert.That(sim.Cars["car_1"].OnboardEitrCapacity, Is.EqualTo(RailCarState.DefaultOnboardEitrCapacity));
     Assert.That(sim.Cars["car_1"].LocalWoodCapacity, Is.EqualTo(200f));
   }
+
+  [Test]
+  public void ImportSnapshot_TelemetryOnlySkipsTopologyRebuild_TopologyMutationsTriggerRebuild()
+  {
+    var server = new RailNetworkSimulationCore();
+    server.Graph.MinPylonTowersPerLine = 2;
+    server.Graph.MaxPoleSpacing = 120f;
+    server.Graph.AddOrUpdateStation(new VehicleStationData("s1", "Alpha", Vector3.zero, 0f, "p1", "net1"), out _);
+    server.Graph.AddOrUpdateStation(new VehicleStationData("s2", "Beta", new Vector3(100f, 0f, 0f), 90f, "p2", "net1"), out _);
+    server.Graph.AddOrUpdateLine("l1", "s1", "s2", new[] { new Vector3(33f, 0f, 0f), new Vector3(66f, 0f, 0f) }, out _, out _, "#112233");
+    server.RegisterOrUpdatePylonTower(new RailPylonTowerData("pole_1", new Vector3(33f, 0f, 0f), "l1"));
+    server.RegisterOrUpdateCar(new RailCarState { CarId = "c1", CurrentStationId = "s1", OnboardEitr = 100f });
+
+    var client = new RailNetworkSimulationCore();
+    client.Graph.MinPylonTowersPerLine = 2;
+    client.Graph.MaxPoleSpacing = 120f;
+
+    static RailNetworkSnapshot WireRoundTrip(RailNetworkSimulationCore src)
+    {
+      var json = RailJsonSerializer.Serialize(src.ExportSnapshot());
+      return RailJsonSerializer.Deserialize<RailNetworkSnapshot>(json)!;
+    }
+
+    // Null snapshot returns false
+    Assert.That(client.ImportSnapshot(null, out var nullTopo), Is.False);
+    Assert.That(nullTopo, Is.False);
+
+    // Initial import changes topology
+    Assert.That(client.ImportSnapshot(WireRoundTrip(server), out var firstTopo), Is.True);
+    Assert.That(firstTopo, Is.True);
+    var originalLineRef = client.Graph.Lines["l1"];
+
+    // Pure car telemetry change (fuel drain) -> topologyChanged == false, Graph line instance preserved!
+    server.Cars["c1"].OnboardEitr = 75f;
+    Assert.That(client.ImportSnapshot(WireRoundTrip(server), out var telemetryTopo), Is.True);
+    Assert.That(telemetryTopo, Is.False);
+    Assert.That(client.Cars["c1"].OnboardEitr, Is.EqualTo(75f));
+    Assert.That(client.Graph.Lines["l1"], Is.SameAs(originalLineRef));
+
+    // Station rename -> topologyChanged == true
+    server.Graph.Stations["s1"].Name = "Alpha Prime";
+    Assert.That(client.ImportSnapshot(WireRoundTrip(server), out var stationRenameTopo), Is.True);
+    Assert.That(stationRenameTopo, Is.True);
+
+    // Station count change -> topologyChanged == true
+    server.Graph.AddOrUpdateStation(new VehicleStationData("s3", "Gamma", new Vector3(200f, 0f, 0f), 0f), out _);
+    Assert.That(client.ImportSnapshot(WireRoundTrip(server), out var stationAddTopo), Is.True);
+    Assert.That(stationAddTopo, Is.True);
+
+    // Line color change -> topologyChanged == true
+    server.Graph.Lines["l1"].ColorHex = "#445566";
+    Assert.That(client.ImportSnapshot(WireRoundTrip(server), out var lineColorTopo), Is.True);
+    Assert.That(lineColorTopo, Is.True);
+
+    // Line pole position change -> topologyChanged == true
+    server.Graph.Lines["l1"].PylonTowers[0] = new Vector3(34f, 0f, 0f);
+    Assert.That(client.ImportSnapshot(WireRoundTrip(server), out var linePolePosTopo), Is.True);
+    Assert.That(linePolePosTopo, Is.True);
+
+    // Line pole count change -> topologyChanged == true
+    server.Graph.Lines["l1"].PylonTowers.Add(new Vector3(80f, 0f, 0f));
+    Assert.That(client.ImportSnapshot(WireRoundTrip(server), out var linePoleCountTopo), Is.True);
+    Assert.That(linePoleCountTopo, Is.True);
+
+    // Pylon assignment change -> topologyChanged == true
+    server.PylonTowers["pole_1"].AssignedLineId = string.Empty;
+    Assert.That(client.ImportSnapshot(WireRoundTrip(server), out var poleAssignTopo), Is.True);
+    Assert.That(poleAssignTopo, Is.True);
+
+    // Pylon added -> topologyChanged == true
+    server.RegisterOrUpdatePylonTower(new RailPylonTowerData("pole_2", new Vector3(66f, 0f, 0f), "l1"));
+    Assert.That(client.ImportSnapshot(WireRoundTrip(server), out var poleAddTopo), Is.True);
+    Assert.That(poleAddTopo, Is.True);
+
+    // Line count change -> topologyChanged == true
+    server.Graph.RemoveLine("l1");
+    Assert.That(client.ImportSnapshot(WireRoundTrip(server), out var lineRemoveTopo), Is.True);
+    Assert.That(lineRemoveTopo, Is.True);
+
+    // Missing/null station entry in snapshot triggers topology change safely
+    var snapWithMissingStation = WireRoundTrip(server);
+    snapWithMissingStation.Stations[0] = new VehicleStationData("s_new", "New", Vector3.one);
+    Assert.That(client.ImportSnapshot(snapWithMissingStation, out var missingStationTopo), Is.True);
+    Assert.That(missingStationTopo, Is.True);
+
+    // Missing line/pole ids trigger topology change safely
+    var snapWithNewPoleId = WireRoundTrip(server);
+    snapWithNewPoleId.PylonTowers[0] = new RailPylonTowerData("pole_other", Vector3.zero, string.Empty);
+    Assert.That(client.ImportSnapshot(snapWithNewPoleId, out var missingPoleTopo), Is.True);
+    Assert.That(missingPoleTopo, Is.True);
+
+    // Identical follow-up snapshot -> topologyChanged == false
+    Assert.That(client.ImportSnapshot(snapWithNewPoleId, out var sameAgainTopo), Is.True);
+    Assert.That(sameAgainTopo, Is.False);
+  }
+
+  [Test]
+  public void BuildRailIdTable_AndBuildStationRoutesTable_ReportDirectionsActiveCarsAndRange()
+  {
+    var sim = new RailNetworkSimulationCore();
+    sim.Graph.MinPylonTowersPerLine = 2;
+    sim.Graph.MaxPoleSpacing = 120f;
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("s1", "Alpha", Vector3.zero, 0f), out _);
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("s2", "Beta", new Vector3(100f, 0f, 0f), 0f), out _);
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("s3", "Gamma", new Vector3(0f, 0f, 100f), 0f), out _);
+    sim.Graph.AddOrUpdateStation(new VehicleStationData("s4", "Delta", new Vector3(500f, 0f, 0f), 0f), out _);
+    sim.Graph.AddOrUpdateLine("l_bi", "s1", "s2", new[] { new Vector3(33f, 0f, 0f), new Vector3(66f, 0f, 0f) }, out _, out _, directionMode: RailLineDirectionMode.BiDirectional);
+    sim.Graph.AddOrUpdateLine("l_one", "s1", "s3", new[] { new Vector3(0f, 0f, 33f), new Vector3(0f, 0f, 66f) }, out _, out _, directionMode: RailLineDirectionMode.OneWay);
+    sim.RegisterOrUpdatePylonTower(new RailPylonTowerData("p1", new Vector3(33f, 0f, 0f), "l_bi"));
+    sim.RegisterOrUpdatePylonTower(new RailPylonTowerData("p_far", new Vector3(500f, 0f, 0f), "custom_far"));
+    sim.RegisterOrUpdateCar(new RailCarState { CarId = "c1", CurrentStationId = "s1", ActiveLineId = "l_bi", Status = RailCarStatus.Moving });
+
+    var nearTable = sim.BuildRailIdTable(new Vector3(30f, 0f, 0f), includeOutOfRange: false);
+    Assert.That(nearTable.Exists(e => e.RailId == "l_bi" && e.ActiveVehicleCount == 1 && e.PoleCount == 1), Is.True);
+    Assert.That(nearTable.Exists(e => e.RailId == "custom_far"), Is.False);
+
+    var fullTable = sim.BuildRailIdTable(new Vector3(30f, 0f, 0f), includeOutOfRange: true);
+    Assert.That(fullTable.Exists(e => e.RailId == "custom_far" && !e.IsWithinRange), Is.True);
+
+    Assert.That(sim.BuildStationRoutesTable(string.Empty), Is.Empty);
+    var s1Routes = sim.BuildStationRoutesTable("s1");
+    Assert.That(s1Routes.Exists(r => r.RailId == "l_bi" && r.DirectionType == "Bi-Dir" && r.StatusLabel == "In Use (1)"), Is.True);
+    Assert.That(s1Routes.Exists(r => r.RailId == "l_one" && r.DirectionType == "Outbound" && r.StatusLabel == "Connected"), Is.True);
+
+    var s3Routes = sim.BuildStationRoutesTable("s3");
+    Assert.That(s3Routes.Exists(r => r.RailId == "l_one" && r.DirectionType == "Inbound"), Is.True);
+  }
 }

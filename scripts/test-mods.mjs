@@ -388,6 +388,41 @@ export function getGitChangedCsFiles(repoRoot, baseRef = "") {
 
 // --- Changed-File Coverage Gate ---
 
+/**
+ * Returns true when a C# source file contains only declarations that produce no
+ * Coverlet sequence points (pure interfaces, enums, or field-only DTOs).
+ */
+export function isNonExecutableCSharpFile(src) {
+  if (!src || typeof src !== "string") return false;
+  const stripped = src
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/[^\r\n]*/g, "")
+    .replace(/^\s*#[^\r\n]*/gm, "");
+
+  const hasInterfaceOrEnum = /\b(?:interface|enum)\s+[A-Za-z_]\w*/.test(stripped);
+  const hasClassOrStruct = /\b(?:class|struct|record)\s+[A-Za-z_]\w*/.test(stripped);
+
+  if (hasInterfaceOrEnum && !hasClassOrStruct) {
+    return true;
+  }
+
+  if (hasClassOrStruct) {
+    // Only treat [Serializable] field-only DTOs as non-executable; regular classes must be tested.
+    if (!/\[\s*(?:System\.)?Serializable\s*\]/.test(stripped)) {
+      return false;
+    }
+    // Remove attribute blocks [...] before checking for method/constructor parens or lambdas
+    const withoutAttrs = stripped.replace(/\[[^\]]*\]/g, "");
+    const hasExecutableMember =
+      /\([^)]*\)\s*(?:\{|=>|:)/.test(withoutAttrs) ||
+      /=>/.test(withoutAttrs) ||
+      /\b(?:get|set|init|add|remove)\s*(?:\{|=>)/.test(withoutAttrs);
+    return !hasExecutableMember;
+  }
+
+  return false;
+}
+
 export function evaluateChangedFileCoverageGate({
   changedFiles = [],
   coverageByFile,
@@ -431,7 +466,8 @@ export function evaluateChangedFileCoverageGate({
           if (
             /\[(?:System\.Diagnostics\.CodeAnalysis\.)?ExcludeFromCodeCoverage(?:\s*\([^)]*\))?\]/.test(
               src,
-            )
+            ) ||
+            isNonExecutableCSharpFile(src)
           ) {
             evaluatedFiles.push({
               CoveredLines: 0,

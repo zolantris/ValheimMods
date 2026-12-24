@@ -1,12 +1,152 @@
+using System;
+using System.Linq;
 using NSubstitute;
 using NUnit.Framework;
+using ValheimVehicles.Services;
 using ValheimVehicles.UI.State;
+using ValheimVehicles.ConsoleCommands;
 
 namespace ValheimVehicles.Tests;
 
 [TestFixture]
 public class VehicleGuiStateTests
 {
+  [Test]
+  public void VehicleCommandCatalog_ListsSortsAndRejectsUnknownGuiCommands()
+  {
+    var definitions = VehicleCommands.GetCommandDefinitions(includeDebugOnly: true);
+    Assert.That(definitions.Count, Is.GreaterThan(10));
+    Assert.That(definitions.Select(x => x.CommandName), Does.Contain("rotate"));
+    Assert.That(definitions.Select(x => x.CommandName), Does.Contain("fixNearbyVehiclePositions"));
+#if DEBUG
+    Assert.That(definitions.Select(x => x.CommandName), Does.Contain("debug-jitter"));
+    Assert.That(definitions.First(x => x.CommandName == "debug-jitter").ArgumentHint,
+      Is.EqualTo("<start|stop>"));
+#else
+    Assert.That(definitions.Select(x => x.CommandName), Does.Not.Contain("debug-jitter"));
+#endif
+    Assert.That(definitions.First(x => x.CommandName == "rotate").ArgumentHint,
+      Is.EqualTo("<x y z>"));
+
+    var ascending = VehicleCommands.FilterAndSortCommandDefinitions("", true);
+    var descending = VehicleCommands.FilterAndSortCommandDefinitions("", false);
+    Assert.That(ascending.Count, Is.GreaterThan(0));
+    Assert.That(ascending.Select(x => x.CommandName),
+      Is.Ordered.Ascending);
+    Assert.That(descending.Select(x => x.CommandName),
+      Is.Ordered.Descending);
+
+    var search = VehicleCommands.FilterAndSortCommandDefinitions("radius", true);
+    Assert.That(search.Count, Is.EqualTo(1));
+    Assert.That(search[0].CommandName, Is.EqualTo("fixNearbyVehiclePositions"));
+
+    var unknown = VehicleCommands.TryRunFromGui(new[] { "not-a-real-command" });
+    Assert.That(unknown.Success, Is.False);
+    Assert.That(unknown.Message, Does.Contain("Unknown vehicle command"));
+
+    var missing = VehicleCommands.TryRunFromGui(Array.Empty<string>());
+    Assert.That(missing.Success, Is.False);
+    Assert.That(missing.Message, Does.Contain("required"));
+  }
+
+  [Test]
+  public void VehicleCommandDescription_FormatsCollapsedAndExpandedText()
+  {
+    Assert.That(
+      VehicleCommands.GuiCommandDescriptionNeedsExpansion("short", 150),
+      Is.False);
+    Assert.That(
+      VehicleCommands.GuiCommandDescriptionNeedsExpansion("line one\nline two", 150),
+      Is.True);
+
+    var longDescription = new string('x', 151);
+    Assert.That(
+      VehicleCommands.GuiCommandDescriptionNeedsExpansion(longDescription, 150),
+      Is.True);
+    Assert.That(
+      VehicleCommands.FormatGuiCommandDescription(longDescription, false, 150),
+      Is.EqualTo(new string('x', 150) + "..."));
+    Assert.That(
+      VehicleCommands.FormatGuiCommandDescription(longDescription, true, 150),
+      Is.EqualTo(longDescription));
+  }
+
+  [Test]
+  public void Open_WithModInfoSubTab_SelectsItAndKeepsItWhenOmitted()
+  {
+    var state = new VehicleGuiState();
+    state.Open(VehicleGuiTab.ModInfo, modInfoSubTab: ModInfoSubTab.Announcements);
+
+    Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.ModInfo));
+    Assert.That(state.ActiveModInfoSubTab, Is.EqualTo(ModInfoSubTab.Announcements));
+
+    state.Open(VehicleGuiTab.ModInfo);
+    Assert.That(state.ActiveModInfoSubTab, Is.EqualTo(ModInfoSubTab.Announcements));
+  }
+
+  [Test]
+  public void ModInfoSubTabLabels_UseAnnouncementsAndValidation()
+  {
+    Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.LocalSettings, 0), Is.EqualTo("Local Settings"));
+    Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.Snapshots, 0), Is.EqualTo("Snapshots"));
+    Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.ModInfo, 2), Is.EqualTo("Mod Info (2)"));
+    Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.Debugger, 0), Is.EqualTo("Debugger"));
+    Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.Commands, 0), Is.EqualTo("Commands"));
+    Assert.That(VehicleGuiLabels.GetTabLabel((VehicleGuiTab)999, 0), Is.EqualTo("999"));
+
+    Assert.That(VehicleGuiLabels.GetModInfoSubTabLabel(ModInfoSubTab.Docs, 0), Is.EqualTo("Docs"));
+    Assert.That(VehicleGuiLabels.GetModInfoSubTabLabel(ModInfoSubTab.Changelog, 0), Is.EqualTo("Changelog"));
+    Assert.That(VehicleGuiLabels.GetModInfoSubTabLabel(ModInfoSubTab.Announcements, 0),
+      Is.EqualTo("Announcements"));
+    Assert.That(VehicleGuiLabels.GetModInfoSubTabLabel(ModInfoSubTab.Announcements, 3),
+      Is.EqualTo("Announcements (3)"));
+    Assert.That(VehicleGuiLabels.GetModInfoSubTabLabel(ModInfoSubTab.UpcomingChanges, 0),
+      Is.EqualTo("Upcoming Changes"));
+    Assert.That(VehicleGuiLabels.GetModInfoSubTabLabel(ModInfoSubTab.Validation, 0),
+      Is.EqualTo("Validation"));
+    Assert.That(VehicleGuiLabels.GetModInfoSubTabLabel((ModInfoSubTab)999, 0), Is.EqualTo("999"));
+
+    Assert.That(VehicleGuiLabels.GetSnapshotsSubTabLabel(SnapshotsSubTab.Local), Is.EqualTo("Local"));
+    Assert.That(VehicleGuiLabels.GetSnapshotsSubTabLabel(SnapshotsSubTab.Public), Is.EqualTo("Public"));
+    Assert.That(VehicleGuiLabels.GetSnapshotsSubTabLabel(SnapshotsSubTab.Migrations), Is.EqualTo("Migrations"));
+
+    Assert.That(VehicleGuiLabels.ModInfoSubTabOrder.Count, Is.EqualTo(5));
+    Assert.That(VehicleGuiLabels.TabOrder.Count, Is.EqualTo(5));
+  }
+
+  [Test]
+  public void ChangelogMajors_OnlyLatestExpandedByDefault_AndToggleOverrides()
+  {
+    var state = new VehicleGuiState();
+    var changes = 0;
+    state.StateChanged += () => changes++;
+
+    Assert.That(state.IsChangelogMajorExpanded(6, 6), Is.True);
+    Assert.That(state.IsChangelogMajorExpanded(5, 6), Is.False);
+
+    state.ToggleChangelogMajor(5, 6);
+    state.ToggleChangelogMajor(6, 6);
+
+    Assert.That(state.IsChangelogMajorExpanded(5, 6), Is.True);
+    Assert.That(state.IsChangelogMajorExpanded(6, 6), Is.False);
+    Assert.That(changes, Is.EqualTo(2));
+  }
+
+  [Test]
+  public void ChangelogMajors_SetAllAndResetOnReopen()
+  {
+    var state = new VehicleGuiState();
+    state.SetAllChangelogMajors(new[] { 4, 5, 6 }, true);
+    Assert.That(state.IsChangelogMajorExpanded(4, 6), Is.True);
+
+    state.SetAllChangelogMajors(new[] { 4, 5, 6 }, false);
+    Assert.That(state.IsChangelogMajorExpanded(6, 6), Is.False);
+
+    state.Open();
+    Assert.That(state.IsChangelogMajorExpanded(6, 6), Is.True);
+    Assert.That(state.IsChangelogMajorExpanded(4, 6), Is.False);
+  }
+
   [Test]
   public void Open_WithoutTargetTab_RestoresLastActiveTab()
   {
@@ -36,6 +176,36 @@ public class VehicleGuiStateTests
     Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.LocalSettings));
     Assert.That(state.LastActiveTab, Is.EqualTo(VehicleGuiTab.LocalSettings));
     Assert.That(state.BoundVehicleNetId, Is.EqualTo(7));
+  }
+
+  [Test]
+  public void Open_WithoutVehicleAndNoTargetTab_FallsBackToSnapshotsWithoutOverwritingLastActiveTab()
+  {
+    var state = new VehicleGuiState();
+    Assert.That(state.LastActiveTab, Is.EqualTo(VehicleGuiTab.LocalSettings));
+
+    // Opening away from a vehicle should land on a vehicle-independent tab instead of LocalSettings.
+    state.Open(targetTab: null, hasTargetVehicle: false);
+    Assert.That(state.IsOpen, Is.True);
+    Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.Snapshots));
+    Assert.That(state.LastActiveTab, Is.EqualTo(VehicleGuiTab.LocalSettings));
+
+    // Later opening while targeting a vehicle still resumes LocalSettings.
+    state.Close();
+    state.Open(targetTab: null, hasTargetVehicle: true);
+    Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.LocalSettings));
+
+    // Non-LocalSettings LastActiveTab is preserved even without a target vehicle.
+    state.SelectTab(VehicleGuiTab.Commands);
+    state.Close();
+    state.Open(targetTab: null, hasTargetVehicle: false);
+    Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.Commands));
+
+    // Explicit targetTab still opens LocalSettings even without a vehicle (e.g. `vehicle config`).
+    state.Close();
+    state.Open(targetTab: VehicleGuiTab.LocalSettings, hasTargetVehicle: false);
+    Assert.That(state.ActiveTab, Is.EqualTo(VehicleGuiTab.LocalSettings));
+    Assert.That(state.LastActiveTab, Is.EqualTo(VehicleGuiTab.LocalSettings));
   }
 
   [Test]
@@ -72,8 +242,8 @@ public class VehicleGuiStateTests
     Assert.That(state.PendingConfirmationAction, Is.Null);
 
     state.RequestConfirmation("rebuild");
-    state.SelectModInfoSubTab(ModInfoSubTab.AdditionalInfo);
-    Assert.That(state.ActiveModInfoSubTab, Is.EqualTo(ModInfoSubTab.AdditionalInfo));
+    state.SelectModInfoSubTab(ModInfoSubTab.Validation);
+    Assert.That(state.ActiveModInfoSubTab, Is.EqualTo(ModInfoSubTab.Validation));
     Assert.That(state.PendingConfirmationAction, Is.Null);
 
     state.RequestConfirmation("x");
@@ -130,6 +300,30 @@ public class VehicleGuiStateTests
     Assert.That(nullBadge.IsInteractable, Is.False);
     Assert.That(nullBadge.BadgeText, Is.EqualTo("[Admin Only]"));
     Assert.That(SynchronizationManagerAdminProvider.Instance, Is.Not.Null);
+  }
+
+  [Test]
+  public void LocalAdminPermission_FakeOverride_OverridesGuiAndResetsWithoutChangingRealStatus()
+  {
+    try
+    {
+      Assert.That(LocalAdminPermission.IsAdmin(true), Is.True);
+
+      LocalAdminPermission.SetFakeAdmin(false);
+      Assert.That(LocalAdminPermission.IsAdmin(true), Is.False);
+      Assert.That(LocalAdminPermission.FakeAdminOverride, Is.False);
+
+      LocalAdminPermission.SetFakeAdmin(true);
+      Assert.That(LocalAdminPermission.IsAdmin(false), Is.True);
+
+      LocalAdminPermission.SetFakeAdmin(null);
+      Assert.That(LocalAdminPermission.IsAdmin(false), Is.False);
+      Assert.That(LocalAdminPermission.FakeAdminOverride, Is.Null);
+    }
+    finally
+    {
+      LocalAdminPermission.SetFakeAdmin(null);
+    }
   }
 
   [Test]

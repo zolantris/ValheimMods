@@ -1,4 +1,4 @@
-﻿// ReSharper disable ArrangeNamespaceBody
+// ReSharper disable ArrangeNamespaceBody
 // ReSharper disable NamespaceStyle
 
 #region
@@ -223,7 +223,11 @@ namespace ValheimVehicles.SharedScripts
     private IEnumerator Explode()
     {
       explosionFx.Play();
-      explosionAudio.Play();
+      if (explosionAudio != null && CannonAudioVolume.TryAcquirePlaySlot(CannonAudioCategory.Explosion, Cannonball.ExplosionAudioVolume, out var effectiveVolume))
+      {
+        explosionAudio.volume = effectiveVolume;
+        explosionAudio.Play();
+      }
 
       var timer = Stopwatch.StartNew();
 

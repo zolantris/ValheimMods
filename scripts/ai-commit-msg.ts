@@ -25,11 +25,13 @@ export function parseArgs(argv: string[]): {
   commitSource: string;
   commit: boolean;
   verbose: boolean;
+  allGpu: boolean;
 } {
   let commitMsgFile = "";
   let commitSource = "";
   let commit = false;
   let verbose = false;
+  let allGpu = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -41,10 +43,18 @@ export function parseArgs(argv: string[]): {
       commit = true;
     } else if (arg === "--verbose" || arg === "-Verbose") {
       verbose = true;
+    } else if (
+      arg === "--all-gpu" ||
+      arg === "--all-gpus" ||
+      arg === "-AllGPU" ||
+      arg === "-AllGpu" ||
+      arg === "-AllGpus"
+    ) {
+      allGpu = true;
     }
   }
 
-  return { commit, commitMsgFile, commitSource, verbose };
+  return { allGpu, commit, commitMsgFile, commitSource, verbose };
 }
 
 export function runGit(args: string[]): string {
@@ -62,7 +72,10 @@ export function runGit(args: string[]): string {
 export async function main(
   argv: string[] = process.argv.slice(2),
 ): Promise<void> {
-  const { commitMsgFile, commit, verbose } = parseArgs(argv);
+  const { allGpu, commitMsgFile, commit, verbose } = parseArgs(argv);
+  if (allGpu) {
+    process.env.AI_FORCE_ALL_GPUS = "1";
+  }
   const isHookMode = Boolean(commitMsgFile.trim());
   if (isHookMode && !fs.existsSync(commitMsgFile)) {
     process.exit(0);

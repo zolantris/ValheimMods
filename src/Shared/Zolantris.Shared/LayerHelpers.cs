@@ -98,7 +98,7 @@
 
         BlockingColliderExcludeLayers = SafeGetMask(
           "character", "character_net", "character_trigger", "viewbox",
-          "character_nonenv", "vehicle",
+          "character_nonenv", "vehicle", "item",
           SafeLayerToName(CustomRaftLayer), SmokeLayerString);
 
         CannonHitLayers = SafeGetMask("character", "character_net", "character_ghost", "character_noenv", "Default", "Default_small", "hitbox", "piece", "static_solid", "terrain", "vehicle");

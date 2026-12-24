@@ -35,8 +35,10 @@
 
   public static class VehicleStorageController
   {
-    private static readonly string BaseFolderPath = Path.Combine(Paths.ConfigPath, $"{ValheimVehiclesPlugin.Author}-{ValheimVehiclesPlugin.ModName}");
-    private static readonly string SavedVehiclesFolderPath = Path.Combine(BaseFolderPath, "SavedVehicles");
+    private static readonly string BaseFolderPath = Path.Combine(
+      string.IsNullOrEmpty(Paths.ConfigPath) ? Path.GetTempPath() : Paths.ConfigPath,
+      $"{ValheimVehiclesPlugin.Author}-{ValheimVehiclesPlugin.ModName}");
+    internal static string SavedVehiclesFolderPath = Path.Combine(BaseFolderPath, "SavedVehicles");
 
     static VehicleStorageController()
     {
@@ -55,7 +57,12 @@
     [Serializable]
     public class StoredVehicleData
     {
-      public int SchemaVersion = global::ValheimVehicles.Serialization.Snapshots.VehicleSnapshotSchema.CurrentVersion;
+      [JsonProperty("$schema")]
+      public string SchemaUrl = VehicleSnapshotSchema.GetSchemaUrl(
+        ValheimRAFT_API.GetPluginVersion(),
+        global::ValheimVehicles.SharedScripts.BuildInfo.IsRelease,
+        global::ValheimVehicles.SharedScripts.BuildInfo.ReleaseChannel);
+      public string SchemaVersion = global::ValheimVehicles.Serialization.Snapshots.VehicleSnapshotSchema.CurrentVersion;
       public string ModVersion;
       public string VehicleName;
       public VehicleSettings Settings;
@@ -81,6 +88,7 @@
       public int? PrefabSwivelParentId;
       public int? PersistentId;
       public StoredSwivelCustomConfig? SwivelConfigData;
+      public StoredMechanismSwitchData? MechanismSwitchData;
       public StoredSailData? SailData; // Optional component data
       public StoredRopeData? RopeData; // Optional rope anchor connections
     }
@@ -172,6 +180,8 @@
           pieces.Add(storedPieceData);
         }
 
+        StoredMechanismSwitchDataSerializer.PopulateSwivelConnectionLinks(pieces);
+
         var vehicleType = GetVehicleType(vehicle);
         var data = new StoredVehicleData
         {
@@ -241,7 +251,7 @@
             continue;
           }
 
-          pieces.Add(new StoredPieceData
+          var storedPieceData = new StoredPieceData
           {
             PrefabId = pieceZdo.GetPrefab(),
             PrefabName = prefabName,
@@ -249,8 +259,13 @@
               pieceZdo.GetVec3(VehicleZdoVars.MBPositionHash, Vector3.zero)),
             Rotation = new SerializableQuaternion(
               Quaternion.Euler(pieceZdo.GetVec3(VehicleZdoVars.MBRotationVecHash, Vector3.zero)))
-          });
+          };
+
+          StoredMechanismSwitchDataSerializer.PopulateCustomPieceDataFromZdo(storedPieceData, pieceZdo, prefabName);
+          pieces.Add(storedPieceData);
         }
+
+        StoredMechanismSwitchDataSerializer.PopulateSwivelConnectionLinks(pieces);
 
         var timestampName = VehicleSnapshotFileNameUtility.BuildTimestampedName(
           preferredName,
@@ -358,6 +373,12 @@
         storedPieceData.RopeData = StoredRopeDataSerializer.FromTargets(ropeAnchor.GetSerializedRopeTargets());
       }
 
+      var mechanismSwitch = piecePrefabInstance.GetComponent<MechanismSwitch>();
+      if (mechanismSwitch != null)
+      {
+        storedPieceData.MechanismSwitchData = StoredMechanismSwitchDataSerializer.FromMechanismSwitch(mechanismSwitch, zdo);
+      }
+
       if (!storedPieceData.PersistentId.HasValue && ZdoWatchController.GetPersistentID(zdo, out var persistentId))
       {
         storedPieceData.PersistentId = persistentId;
@@ -418,11 +439,19 @@
       }
 
       // 2. Add all root swivels first
-      result.AddRange(rootSwivels);
+      var processed = new HashSet<int>();
+      foreach (var root in rootSwivels)
+      {
+        result.Add(root);
+        if (root.PersistentId.HasValue)
+        {
+          processed.Add(root.PersistentId.Value);
+        }
+      }
 
       // 3. Build a dependency graph for child swivels
       var graph = new Dictionary<int, List<int>>();
-      var processed = new HashSet<int>();
+      var visiting = new HashSet<int>();
 
       // Initialize graph with all child swivel IDs
       foreach (var swivel in childSwivels)
@@ -450,19 +479,28 @@
       }
 
       // 4. Topological sort for child swivels
-      void AddSwivel(int swivelId)
+      bool AddSwivel(int swivelId)
       {
         // If already processed, skip
-        if (processed.Contains(swivelId)) return;
+        if (processed.Contains(swivelId)) return true;
+
+        // Detect circular reference before recursing infinitely
+        if (!visiting.Add(swivelId)) return false;
 
         // Process dependencies first (parents)
         if (graph.TryGetValue(swivelId, out var dependencies))
         {
           foreach (var depId in dependencies)
           {
-            AddSwivel(depId);
+            if (!AddSwivel(depId))
+            {
+              visiting.Remove(swivelId);
+              return false;
+            }
           }
         }
+
+        visiting.Remove(swivelId);
 
         // Add this swivel if not already processed
         if (!processed.Contains(swivelId) && swivelIdToData.TryGetValue(swivelId, out var swivelData))
@@ -470,6 +508,8 @@
           result.Add(swivelData);
           processed.Add(swivelId);
         }
+
+        return true;
       }
 
       // Process all child swivels
@@ -520,14 +560,15 @@
       {
         VehicleManager.CanInitHullPiece = false;
         vehiclePrefabInstance = Object.Instantiate(vehiclePrefab, position, Quaternion.identity);
-        if (!vehiclePrefabInstance) return;
       }
-      catch (Exception e)
+      catch (Exception)
       {
-        VehicleManager.CanInitHullPiece = true;
         return;
       }
-      VehicleManager.CanInitHullPiece = true;
+      finally
+      {
+        VehicleManager.CanInitHullPiece = true;
+      }
 
       if (vehiclePrefabInstance == null) return;
 
@@ -558,6 +599,8 @@
       // old persistentId to new persistentId for remapping intra-vehicle references (e.g. ropes).
       var oldToNewPersistentIdMap = new Dictionary<int, int>();
       var pendingRopeRestores = new List<(RopeAnchorComponent Anchor, StoredRopeData RopeData, int SelfNewPersistentId)>();
+      var pendingSwitchRestores = new List<(MechanismSwitch Switch, StoredMechanismSwitchData? SwitchData, int OldPersistentId)>();
+      var switchToSwivelReverseIndex = StoredMechanismSwitchDataSerializer.BuildSwitchToSwivelReverseIndex(vehicleData.Pieces);
 
       foreach (var pieceWithSwivelParent in piecesWithSwivelParents)
       {
@@ -606,17 +649,20 @@
             }
             // todo might have to deserialize async/after a couple frames. See below for coroutine.
             swivel.Config.DeserializeFromJson(vehicleDataPiece.SwivelConfigData);
+            swivel.Config.ApplyTo(swivel);
 
             if (swivel.m_nview == null)
             {
               swivel.WaitForZNetView((nv) =>
               {
                 swivel.prefabConfigSync.Save(nv.GetZDO());
+                swivel.prefabConfigSync.Load();
               });
             }
             else
             {
               swivel.prefabConfigSync.Save(swivel.m_nview.GetZDO());
+              swivel.prefabConfigSync.Load();
             }
             instantiatedSwivelPieces.Add(vehicleDataPiece.PersistentId.Value, swivel);
           }
@@ -647,6 +693,14 @@
             {
               pendingRopeRestores.Add((ropeAnchor, vehicleDataPiece.RopeData, newPersistentId));
             }
+          }
+
+          var spawnedSwitch = piecePrefabInstance.GetComponent<MechanismSwitch>();
+          if (spawnedSwitch != null &&
+              (vehicleDataPiece.MechanismSwitchData != null ||
+               (vehicleDataPiece.PersistentId.HasValue && switchToSwivelReverseIndex.ContainsKey(vehicleDataPiece.PersistentId.Value))))
+          {
+            pendingSwitchRestores.Add((spawnedSwitch, vehicleDataPiece.MechanismSwitchData, vehicleDataPiece.PersistentId ?? 0));
           }
 
           if (vehicleDataPiece.PrefabSwivelParentId.HasValue && swivelComponentInstance != null)
@@ -685,6 +739,12 @@
           anchor.ApplySerializedRopes(remappedTargets);
         }
       }
+
+      StoredMechanismSwitchDataSerializer.RestorePendingMechanismSwitches(
+        pendingSwitchRestores,
+        oldToNewPersistentIdMap,
+        instantiatedSwivelPieces,
+        switchToSwivelReverseIndex);
 
       vehicleShip.PiecesController.StartActivatePendingPieces();
     }

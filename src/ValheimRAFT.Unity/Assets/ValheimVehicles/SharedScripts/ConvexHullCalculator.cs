@@ -152,6 +152,263 @@ namespace ValheimVehicles.SharedScripts
       return true;
     }
 
+    /// <summary>
+    /// Generates a convex hull and simplifies its exterior vertices when the triangle count
+    /// exceeds <paramref name="maxTriangles"/> (for example Unity PhysX and ZDO serialization's
+    /// 255-triangle convex mesh limit). Preserves axis-aligned extremes so overall bounds stay intact.
+    /// </summary>
+    public bool GenerateBoundedHull(
+      List<Vector3> points,
+      bool splitVerts,
+      int maxTriangles,
+      ref List<Vector3> verts,
+      ref List<int> tris,
+      ref List<Vector3> normals,
+      out bool hasBailed)
+    {
+      if (!GenerateHull(points, splitVerts, ref verts, ref tris, ref normals, out hasBailed))
+      {
+        return false;
+      }
+
+      if (maxTriangles <= 0 || tris.Count / 3 <= maxTriangles)
+      {
+        return true;
+      }
+
+      var maxTriangleLimit = Math.Max(4, maxTriangles);
+      var uniqueHullVerts = new List<Vector3>(verts.Count);
+      if (splitVerts)
+      {
+        SanitizePointsFast(verts, SANITIZE_TOLERANCE, uniqueHullVerts);
+      }
+      else
+      {
+        uniqueHullVerts.AddRange(verts);
+      }
+
+      // Euler's formula for a triangulated convex polyhedron: F <= 2V - 4.
+      // Capping vertices at (maxTriangles + 4) / 2 guarantees F <= maxTriangles.
+      var targetVertexCount = Math.Max(4, (maxTriangleLimit + 4) / 2);
+      var simplifiedPoints = new List<Vector3>(targetVertexCount);
+
+      for (var attempt = 0; attempt < 4; attempt++)
+      {
+        SimplifyHullPoints(uniqueHullVerts, targetVertexCount, simplifiedPoints);
+        if (GenerateHull(simplifiedPoints, splitVerts, ref verts, ref tris, ref normals, out hasBailed) &&
+            tris.Count / 3 <= maxTriangleLimit)
+        {
+          return true;
+        }
+
+        if (targetVertexCount <= 4)
+        {
+          break;
+        }
+
+        targetVertexCount = Math.Max(4, targetVertexCount - 4);
+      }
+
+      // Guaranteed convex fallback enclosing the entire hull AABB (12 triangles).
+      var min = uniqueHullVerts[0];
+      var max = uniqueHullVerts[0];
+      for (var i = 1; i < uniqueHullVerts.Count; i++)
+      {
+        min = Vector3.Min(min, uniqueHullVerts[i]);
+        max = Vector3.Max(max, uniqueHullVerts[i]);
+      }
+
+      var aabbCorners = new List<Vector3>(8)
+      {
+        new(min.x, min.y, min.z),
+        new(min.x, min.y, max.z),
+        new(min.x, max.y, min.z),
+        new(min.x, max.y, max.z),
+        new(max.x, min.y, min.z),
+        new(max.x, min.y, max.z),
+        new(max.x, max.y, min.z),
+        new(max.x, max.y, max.z)
+      };
+
+      return GenerateHull(aabbCorners, splitVerts, ref verts, ref tris, ref normals, out hasBailed);
+    }
+
+    /// <summary>
+    /// Reduces an exterior convex hull vertex set to at most <paramref name="maxVertices"/> points
+    /// while preserving the 6 axis-aligned extreme vertices (min/max X, Y, Z).
+    /// </summary>
+    public static void SimplifyHullPoints(
+      IReadOnlyList<Vector3>? hullVertices,
+      int maxVertices,
+      List<Vector3> output)
+    {
+      output.Clear();
+      if (hullVertices == null || hullVertices.Count == 0)
+      {
+        return;
+      }
+
+      var count = hullVertices.Count;
+      if (maxVertices <= 0 || count <= maxVertices)
+      {
+        for (var i = 0; i < count; i++)
+        {
+          output.Add(hullVertices[i]);
+        }
+        return;
+      }
+
+      var centroid = Vector3.zero;
+      int minX = 0, maxX = 0, minY = 0, maxY = 0, minZ = 0, maxZ = 0;
+      for (var i = 0; i < count; i++)
+      {
+        var p = hullVertices[i];
+        centroid += p;
+        if (p.x < hullVertices[minX].x) minX = i;
+        if (p.x > hullVertices[maxX].x) maxX = i;
+        if (p.y < hullVertices[minY].y) minY = i;
+        if (p.y > hullVertices[maxY].y) maxY = i;
+        if (p.z < hullVertices[minZ].z) minZ = i;
+        if (p.z > hullVertices[maxZ].z) maxZ = i;
+      }
+      centroid /= count;
+
+      var locked = new bool[count];
+      var extremeIndices = new[] { minX, maxX, minY, maxY, minZ, maxZ };
+      var lockedCount = 0;
+      for (var i = 0; i < extremeIndices.Length; i++)
+      {
+        var idx = extremeIndices[i];
+        if (!locked[idx] && lockedCount < maxVertices)
+        {
+          locked[idx] = true;
+          lockedCount++;
+        }
+      }
+
+      if (count <= 384)
+      {
+        var removed = new bool[count];
+        var remaining = count;
+
+        while (remaining > maxVertices)
+        {
+          var bestDistSq = float.MaxValue;
+          var bestA = -1;
+          var bestB = -1;
+
+          for (var i = 0; i < count; i++)
+          {
+            if (removed[i]) continue;
+            var pi = hullVertices[i];
+            for (var j = i + 1; j < count; j++)
+            {
+              if (removed[j]) continue;
+              if (locked[i] && locked[j]) continue;
+
+              var distSq = (pi - hullVertices[j]).sqrMagnitude;
+              if (distSq < bestDistSq)
+              {
+                bestDistSq = distSq;
+                bestA = i;
+                bestB = j;
+              }
+            }
+          }
+
+          if (bestA < 0)
+          {
+            break;
+          }
+
+          int dropIndex;
+          if (locked[bestA])
+          {
+            dropIndex = bestB;
+          }
+          else if (locked[bestB])
+          {
+            dropIndex = bestA;
+          }
+          else
+          {
+            var distASq = (hullVertices[bestA] - centroid).sqrMagnitude;
+            var distBSq = (hullVertices[bestB] - centroid).sqrMagnitude;
+            dropIndex = distASq <= distBSq ? bestA : bestB;
+          }
+
+          removed[dropIndex] = true;
+          remaining--;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+          if (!removed[i])
+          {
+            output.Add(hullVertices[i]);
+          }
+        }
+        return;
+      }
+
+      // Greedy farthest-point sampling for large exterior point sets: O(N * maxVertices).
+      var selected = new bool[count];
+      var minDistSq = new float[count];
+      for (var i = 0; i < count; i++)
+      {
+        minDistSq[i] = float.MaxValue;
+      }
+
+      for (var i = 0; i < count; i++)
+      {
+        if (!locked[i]) continue;
+        selected[i] = true;
+        output.Add(hullVertices[i]);
+      }
+
+      for (var s = 0; s < output.Count; s++)
+      {
+        var sp = output[s];
+        for (var i = 0; i < count; i++)
+        {
+          if (selected[i]) continue;
+          var d = (hullVertices[i] - sp).sqrMagnitude;
+          if (d < minDistSq[i]) minDistSq[i] = d;
+        }
+      }
+
+      while (output.Count < maxVertices)
+      {
+        var farthestIdx = -1;
+        var farthestDistSq = -1f;
+        for (var i = 0; i < count; i++)
+        {
+          if (selected[i]) continue;
+          if (minDistSq[i] > farthestDistSq)
+          {
+            farthestDistSq = minDistSq[i];
+            farthestIdx = i;
+          }
+        }
+
+        if (farthestIdx < 0)
+        {
+          break;
+        }
+
+        selected[farthestIdx] = true;
+        var chosen = hullVertices[farthestIdx];
+        output.Add(chosen);
+
+        for (var i = 0; i < count; i++)
+        {
+          if (selected[i]) continue;
+          var d = (hullVertices[i] - chosen).sqrMagnitude;
+          if (d < minDistSq[i]) minDistSq[i] = d;
+        }
+      }
+    }
+
 
     private void Initialize(List<Vector3> points, bool splitVerts)
     {

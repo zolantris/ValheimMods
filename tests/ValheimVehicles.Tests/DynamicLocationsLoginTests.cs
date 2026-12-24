@@ -125,6 +125,17 @@ public class DynamicLocationsLoginTests
   }
 
   [Test]
+  public void DynamicLocationsPatches_ShouldRedirectToSpawn_RequiresDeathAndStoredKey()
+  {
+    Assert.That(DynamicLocationsPatches.ShouldRedirectToSpawn(false, true, true, true, false), Is.True);
+    Assert.That(DynamicLocationsPatches.ShouldRedirectToSpawn(false, false, true, true, false), Is.False);
+    Assert.That(DynamicLocationsPatches.ShouldRedirectToSpawn(false, true, false, true, false), Is.False);
+    Assert.That(DynamicLocationsPatches.ShouldRedirectToSpawn(true, true, true, true, false), Is.False);
+    Assert.That(DynamicLocationsPatches.ShouldRedirectToSpawn(false, true, true, false, false), Is.False);
+    Assert.That(DynamicLocationsPatches.ShouldRedirectToSpawn(false, true, true, true, true), Is.False);
+  }
+
+  [Test]
   public void DynamicLoginIntegration_ClampMovementTimeoutMs_RespectsBounds()
   {
     Assert.That(DynamicLoginIntegration.ClampMovementTimeoutMs(0), Is.EqualTo(5000));
@@ -227,6 +238,18 @@ public class DynamicLocationsLoginTests
       null,
       2f);
     Assert.That(nanVehicleResult, Is.EqualTo(Vector3.up * 2f));
+
+    // Rail login must not trust a stale live bed transform. Resolve the bed from
+    // the live rail vehicle pose plus the persisted rotated local offset.
+    var staleBedPos = new Vector3(1000f, 100f, 1000f);
+    var railResult = DynamicLocationsLoginCore.ResolveBedWorldPosition(
+      staleBedPos,
+      vehiclePos,
+      vehicleRot,
+      localOffset,
+      preferVehicleLocalOffset: true);
+    var expectedRailResult = vehiclePos + (vehicleRot * localOffset) + Vector3.up * 1.5f;
+    Assert.That(Vector3.Distance(railResult, expectedRailResult), Is.LessThan(0.001f));
   }
 
   [Test]

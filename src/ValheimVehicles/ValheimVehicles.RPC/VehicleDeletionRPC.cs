@@ -455,6 +455,15 @@ public static class VehicleDeletionRPC
       return true;
     }
 
+    // A world query can run before ZRoutedRpc finishes its first Awake/Start cycle.
+    // Re-register entities and bind to the live routed-RPC instance instead of
+    // permanently returning the GUI's unavailable state.
+    if (_queryWorldVehiclesRpc == null)
+    {
+      RegisterAll();
+      RPCManager.RegisterAllRPCs();
+    }
+
     if (ZRoutedRpc.instance == null || _queryWorldVehiclesRpc == null)
     {
       return false;

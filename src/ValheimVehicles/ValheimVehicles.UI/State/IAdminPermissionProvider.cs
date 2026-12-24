@@ -29,7 +29,7 @@ public static class VehicleAdminGate
 
   public static AdminGateBadge Evaluate(IAdminPermissionProvider? provider)
   {
-    var isAdmin = provider != null && provider.IsLocalPlayerAdmin();
+    var isAdmin = LocalAdminPermission.IsLocalPlayerAdmin(provider);
     return isAdmin
       ? new AdminGateBadge(true, true, AdminBadgeText)
       : new AdminGateBadge(false, false, AdminOnlyBadgeText);
@@ -56,6 +56,29 @@ public static class VehicleAdminGate
   }
 }
 
+public static class LocalAdminPermission
+{
+  private static bool? _fakeAdminOverride;
+
+  public static bool? FakeAdminOverride => _fakeAdminOverride;
+
+  public static void SetFakeAdmin(bool? isAdmin)
+  {
+    _fakeAdminOverride = isAdmin;
+  }
+
+  public static bool IsAdmin(bool synchronizedIsAdmin)
+  {
+    return _fakeAdminOverride ?? synchronizedIsAdmin;
+  }
+
+  public static bool IsLocalPlayerAdmin(IAdminPermissionProvider? provider)
+  {
+    var synchronizedIsAdmin = provider != null && provider.IsLocalPlayerAdmin();
+    return IsAdmin(synchronizedIsAdmin);
+  }
+}
+
 public sealed class SynchronizationManagerAdminProvider : IAdminPermissionProvider
 {
   public static readonly SynchronizationManagerAdminProvider Instance = new();
@@ -63,6 +86,7 @@ public sealed class SynchronizationManagerAdminProvider : IAdminPermissionProvid
   [ExcludeFromCodeCoverage(Justification = "Runtime-only Jotunn SynchronizationManager singleton adapter.")]
   public bool IsLocalPlayerAdmin()
   {
-    return SynchronizationManager.Instance != null && SynchronizationManager.Instance.PlayerIsAdmin;
+    return SynchronizationManager.Instance != null &&
+           SynchronizationManager.Instance.PlayerIsAdmin;
   }
 }

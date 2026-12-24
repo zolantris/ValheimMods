@@ -90,6 +90,7 @@ describe("ai-commit-msg.ts", () => {
         "--verbose",
       ]),
     ).toEqual({
+      allGpu: false,
       commit: true,
       commitMsgFile: ".git/COMMIT_EDITMSG",
       commitSource: "message",
@@ -104,8 +105,10 @@ describe("ai-commit-msg.ts", () => {
         "template",
         "-Commit",
         "-Verbose",
+        "-AllGPU",
       ]),
     ).toEqual({
+      allGpu: true,
       commit: true,
       commitMsgFile: "msg.txt",
       commitSource: "template",

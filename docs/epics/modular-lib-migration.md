@@ -1,10 +1,107 @@
 # Modular Migration Plan: Splitting `ValheimVehicles` / `ValheimRAFT` into Standalone Mods
 
-This plan migrates the current ~155k LOC monolith (`ValheimVehicles` + `SharedScripts` + `ValheimRAFT` wrapper + 66.7 MB AssetBundle) into **8 standalone Thunderstore mods** with clean dependency boundaries, optional cross-mod integrations, and zero save-game breakage.
+This plan migrates the current ~155k LOC monolith (`ValheimVehicles` + `SharedScripts` + `ValheimRAFT` wrapper + 66.7 MB AssetBundle) into **modular assemblies** (published as a smaller set of Thunderstore packages — see Section 0) with clean dependency boundaries, optional cross-mod integrations, and zero save-game breakage.
+
+---
+
+## 0. Packaging & Distribution Strategy (v7 Revision — supersedes package counts below)
+
+> [!NOTE]
+> Sections 1–6 describe the **code/assembly** split. This section decides what is actually **published on Thunderstore**. Code modularity and package count are deliberately decoupled: many internal assemblies, few user-facing packages.
+
+### 0.1 Principles
+1. **Users install one package** (`ValheimRAFT` for lite, `ValheimVehicles` for complete). Thunderstore/r2modman/Thunderstore App resolve `dependencies` automatically, so a deep dependency chain is invisible to the player. The real cost of many packages is *release coordination*, not install friction.
+2. **Publish only what has an independent audience or an independent release cadence.** Everything else is bundled inside a package as an extra DLL/AssetBundle until a second consumer exists.
+3. **Lockstep versioning.** All ValheimVehicles-family packages ship the same `MAJOR.MINOR.PATCH` from a single `.\mod.ps1 release` run, published in dependency order. Thunderstore dependency strings are exact (`Author-Name-X.Y.Z`), so independent versions create diamond/mismatch problems. Lockstep is also what keeps **betas** feasible (see 0.4).
+4. **Keep `ValheimVehicles_*` prefab names and ZDO keys unchanged** (Section 5 still applies).
+
+### 0.2 Proposed Thunderstore Packages (v7)
+
+| Package | Role | Depends on | Contains (bundled DLLs/bundles) |
+|---|---|---|---|
+| **`zolantris-ValheimRAFT`** | **Lite raft/water-vehicle package** (sails, masts, rudders, anchors, hulls, steering). Matches the "keep it simple" requests: no cannons, power, logistics, rails, or land. | `VehicleCore` only | Raft/sail/mast/rudder/anchor/hull code + `valheim-vehicles-raft` bundle |
+| **`zolantris-ValheimVehicles`** | **Metapackage (no code).** "Complete" install = today's full feature set. | `ValheimRAFT`, `VehicleLand`, `Cannons`, `PowerSystem`, `Logistics`, `VehicleRails`, `VehicleTools`, `VehicleUnderwater` | Manifest, icon, README only |
+| **`zolantris-VehicleCore`** | Auto-pulled library mod. Not marketed as something to install directly. | `ModUtils` (and `ServerSync`/Jötunn as today) | `ValheimVehicles` core, `DynamicLocations.dll`, `ZdoWatcher.dll`, **`ConvexHullLib.dll`** (bundled for now), core bundles, `LegacyZdoKeyMapper`, legacy prefab catalog |
+| **`zolantris-Cannons`** | Standalone feature package (cannons, handheld cannon, targeting, firing hotkeys). Also usable by non-vehicle mods. | `VehicleCore` only if it needs vehicle velocity/ownership; otherwise `ModUtils` + soft-bind to vehicles | Cannon code/prefabs/config + `valheim-vehicles-cannons` bundle |
+| **`zolantris-PowerSystem`** | Standalone Eitr/power network. Zero dependency on vehicles. | `ModUtils` | Power code/prefabs + bundle |
+| **`zolantris-Logistics`** | Logistics storage/routing. | `VehicleCore`, soft `PowerSystem` | Logistics code/prefabs + bundle |
+| **`zolantris-ModUtils`** *(renamed from `Zolantris.Shared`)* | Shared utilities + cross-mod interface contracts (`IPowerService`, `ILogisticsBridge`, ...). Also used by Eldritch / YggdrasilTerrain. | — | `Zolantris.ModUtils.dll` |
+| **`zolantris-VehicleLand`** | Land vehicles (treads, wheels). Mix-and-match add-on. | `VehicleCore` (soft `PowerSystem`) | Land code/prefabs + bundle |
+| **`zolantris-VehicleRails`** | Rails/trains. Mix-and-match add-on. | `VehicleCore` (soft `PowerSystem`, `Logistics`) | Rail code/prefabs + bundle |
+| **`zolantris-VehicleTools`** | Harness, ropes/ladders, fabrication/scrap. Mix-and-match add-on. | `VehicleCore` (soft `Logistics`) | Tools code/prefabs + bundle |
+| **`zolantris-VehicleUnderwater`** | Submarines + underwater terrain. | `VehicleCore` (hard) | Underwater code/prefabs/patches |
+
+**Decided:** `ValheimRAFT` stays as the base package users already have, now the lite experience (raft only); `ValheimVehicles` is the everything install; users can also mix and match any add-ons on top of `VehicleCore`. `ValheimRAFTBETA` is deprecated only after `ValheimVehicles-Beta` and v7 are published.
+
+**Not published as separate packages in v7 (bundled/folded in):** `ConvexHullLib` (inside `VehicleCore`), `DynamicLocations` / `ZdoWatcher` (inside `VehicleCore`).
+
+> [!IMPORTANT]
+> **Open decisions (need your call):**
+> 1. **Cannons → `VehicleCore` dependency:** cannons are currently coupled to swivels/mechanisms (`MechanismSwitch`, `TargetControlsInteractive`, `SwivelUIPanelComponentIntegration`, `VehiclePiecesController` refs). Decide whether swivel/mechanism code lives in `VehicleCore` (Cannons depends on it) or moves into `Cannons`.
+> 2. **`ModUtils` rename:** `Zolantris.Shared` → `Zolantris.ModUtils` changes the assembly name; do the rename as its own phase (Phase 0.6) with a type-forwarding stub or a coordinated rebuild of Eldritch/YggdrasilTerrain so no mod hits `TypeLoadException`.
+
+### 0.3 `ConvexHullLib`
+- Create `ConvexHullLib` as its **own assembly + `.csproj` + `tests/ConvexHullLib.Tests/`** now (clean API: `ConvexHullAPI`, `ConvexHullCalculator`, `ConvexHullJob*`, `ConvexHullResultData`, serialization). It may reference `Zolantris.ModUtils` but **must not** reference `ValheimVehicles`, Valheim, or BepInEx types.
+- Keep `ConvexHullComponent` and `ConvexHullBoundaryConstraint` (vehicle/Valheim-specific) in `VehicleCore`; only generic geometry moves to the lib.
+- **Ship inside `VehicleCore`'s zip** until a second Thunderstore package needs it. Promoting to its own package later is then only a manifest change (assembly name and namespace do not change).
+
+### 0.4 Betas & Release Workflow
+- **Betas are monolith-only:** publish a single `ValheimVehicles-Beta` package (all DLLs and bundles in one zip, built from the same sources) and **never** publish `-Beta` versions of library/add-on packages. Thunderstore versions must be plain `MAJOR.MINOR.PATCH` (no `-beta` suffix) and there is no pre-release flag, so beta versions live only on the beta listing. Deprecate `ValheimRAFTBETA` **after** `ValheimVehicles-Beta` is published.
+- `.\mod.ps1 release` iterates a **package manifest list** (see Section 6) and: builds all → stamps one version → rewrites each `manifest.json` dependency string to that exact version → publishes in dependency order (`ModUtils` → `VehicleCore`/`PowerSystem` → `Cannons`/`Logistics`/`Underwater` → `ValheimRAFT`).
+- Keep the logic in `scripts/` with tests under `scripts/tests/` (per `.agents/rules/github-workflows.md`); the workflow YAML stays thin.
+- **Stable releases are lockstep:** every stable package ships the same version on every update, even if its own code didn't change.
+
+### 0.5 "Keep ValheimRAFT all-in-one?" — Recommendation
+Do **not** maintain two codebases. Keep one modular source tree with two **packaging outputs**:
+- **Stable (modular):** the Thunderstore set in 0.2.
+- **All-in-one flavor (optional, for betas / manual installs):** a build target that zips every DLL and bundle together with no inter-package dependencies except `ModUtils`-style shared libs. Do not publish both flavors to the same listing, so users never get duplicate plugins.
+
+### 0.6 Existing v6 Users & Lite vs Complete
+Users asked for a simple raft-only install, so v7 uses **`ValheimRAFT` = lite** and a code-free **`ValheimVehicles` metapackage = complete** (supersedes the earlier "no metapackage" idea; a manifest-only package is cheap and has no versioning/DLL risk).
+- Players who want everything install `ValheimVehicles`; players who want a raft install `ValheimRAFT`; players who want to mix install `ValheimRAFT` + any add-ons (`VehicleLand`, `Cannons`, `PowerSystem`, ...).
+- **Risk:** v6 users auto-updating `ValheimRAFT` to a lite v7 silently lose cannons/power/logistics/rails/land. Mitigations: major version bump (v7) with a prominent changelog on the Thunderstore page, Section 5 preservation stubs (pieces and ZDO state are kept and hover text names the package to install), and a one-time in-game warning when stubs are detected pointing to `ValheimVehicles`. The warning is delivered through the VehicleGUI **Mod Info > Mod Messages** tab (`ModMessageCatalog`), auto-opened on first hammer equip and remembered per client in `ClientState.json` (not a server-synced BepInEx config); register new warnings there with a stable message ID.
+- `ValheimRAFT` and a separate "WaterVehicles" package would be the same thing, so do **not** publish both; the raft package is the water-vehicle package.
+- **Third-party dependents:** keep the BepInEx GUID `zolantris.ValheimRAFT` on the water plugin, and keep public types that other mods reference loadable (type forwarders from the old assembly if they moved into `VehicleCore`), so mods that list `zolantris-ValheimRAFT` as a dependency keep working and only pull in `ValheimRAFT` + `VehicleCore`.
+
+### 0.7 `VehicleUnderwater`
+Depends on `VehicleCore` for vehicle-aware features (submarines, water zones) and also hosts underwater terrain features. Terrain-only users still pull `VehicleCore`; revisit splitting terrain into its own package only if that becomes a complaint.
+
+### 0.8 Dependency Rules (Invariants)
+1. **Add-ons never depend on `ValheimRAFT` or on the `ValheimVehicles` metapackage** (not in Thunderstore `dependencies`, `[BepInDependency]`, or `<ProjectReference>`). `ValheimRAFT` is just one peer add-on (the water vehicle); depending on it would drag in everything it pulls and break lite installs.
+2. **Allowed hard dependencies only point down:** add-on → `VehicleCore` (or `ModUtils`/`PowerSystem` where listed in 0.2). No add-on → add-on hard dependencies; cross-add-on features (e.g. Rails ↔ Logistics, anything ↔ PowerSystem) use soft-dep interface bridges in `ModUtils` with graceful fallback.
+3. **Only the `ValheimVehicles` metapackage may list add-ons**, and it contains no code.
+4. **Enforcement (scripted, not by convention):** a `scripts/` validator (with tests under `scripts/tests/`) run in `.\mod.ps1 test` and the release workflow fails when any `manifest.json` or `.csproj` violates rules 1–3.
+
+### 0.9 `ValheimRAFT.Unity` & `SharedScripts` Layout (per-module folders)
+
+**Today:** [ValheimVehicles.csproj](file:///c:/Users/fre/dev/repos/ValheimMods/src/ValheimVehicles/ValheimVehicles.csproj) compiles `SharedScripts\**\*.cs` as one blob. ~103 files sit loose in the `SharedScripts` root, mixing cannons, swivels/mechanisms, land, power, convex hull and generic utils. Only `RailSystem`, `Logistics`, `PowerSystem*`, `Fabrication` and `VehicleGui` are already in their own folders. The only `.asmdef` in the Unity project is `Zolantris.Shared` (under `Assets/Plugins`).
+
+**Plan:** keep **one Unity project** (scenes and simulations still need every module together), but organize the scripts **by owning package** and make each package's `.csproj` include only its own folder:
+
+```text
+Assets/ValheimVehicles/SharedScripts/
+  ModUtils/        -> Zolantris.ModUtils (generic math/collider/physics/extension utils)
+  ConvexHullLib/   -> ConvexHullLib (no Valheim/BepInEx types)
+  Core/            -> VehicleCore (BasePieces*, Swivel*/Mechanism*, VehicleGui, panels, snapshots)
+  Water/           -> ValheimRAFT (AnchorMechanismController, sail/rudder logic)
+  Land/            -> VehicleLand (VehicleLandMovement*, MovingTreadComponent, VehicleWheel*, LandVehiclePowerModel)
+  Cannons/         -> Cannons (CannonController, CannonBall, Ammo, Target*, PowderBarrel, ICannonConfig)
+  PowerSystem/     -> PowerSystem (merge the 4 existing PowerSystem* folders)
+  Logistics/  RailSystem/  Fabrication/ (+ Tools)  -> their packages
+```
+
+- **Enforcement is free:** each package `.csproj` compiles only its folder, so a Cannons file that references a Land type fails to build. This enforces the Section 0.8 invariants on the code side. Sibling folders may only reference `Core` / `ModUtils` (never each other); cross-add-on calls go through the interface bridges in `ModUtils`.
+- **`.asmdef` per folder in Unity is optional.** It would mirror the csproj graph for editor-time enforcement, but see the risk below. Start with folders only. The `Zolantris.Shared` asmdef under `Plugins` is the precedent for library folders (`ModUtils`, `ConvexHullLib`).
+- **Shared-by-both files** (e.g. swivel/mechanism code used by Cannons) go in `Core` (open decision #1). Never copy files between module folders.
+- **Prefab/bundle safety:** moving a script with its `.meta` keeps the GUID, so prefabs stay linked. Move files in the Unity Editor (or `git mv` both the `.cs` and `.meta`). **Do not change assemblies for components serialized in bundles.** Bundle-serialized components can record their assembly name, so adding an `.asmdef` or moving the 3 production-prefab components (`AnchorMechanismController`, `MovingTreadComponent`, `VehicleUISectionItem`) to another assembly can break them in-game. That is why Section 0.5 recommends attaching them via `AddComponent<T>()` first. Verify with an in-game load before enabling asmdefs.
+- **Sequencing:** re-folder in Phase 0 while `ValheimVehicles.csproj` still globs everything (no behavior change, `.\mod.ps1 test` green). Each extraction phase then narrows its new csproj to one folder.
+- **Tests, NUnity and Unity scenes:** `tests/` already use `<ProjectReference>`, so they follow the new csprojs. Unity test scenes keep compiling every folder together and must still call the same production code (no scene-only copies).
 
 ---
 
 ## 1. Target Module Topology & Dependency Graph
+
+> Note: the diagram below shows **assembly-level** boundaries. Thunderstore packaging is defined in Section 0.
 
 ```mermaid
 flowchart TD
@@ -17,7 +114,7 @@ flowchart TD
     RAILS["rails\nzolantris.VehicleRails"]
     LOGI["logistic-storage\nzolantris.VehicleLogistics"]
     TOOLS["vehicle-tools\nzolantris.VehicleTools"]
-    SUB["submarines-underwater\nzolantris.VehicleUnderwater"]
+    SUB["underwater\nzolantris.VehicleUnderwater"]
 
     DL --> SH
     PS --> SH
@@ -60,7 +157,7 @@ Today, [ValheimRAFT's Thunderstore manifest](file:///c:/Users/fre/dev/repos/Valh
 | **`vehicle-tools`** | `zolantris.VehicleTools` | Harness (`HarnessCore`, `HarnessMechanismComponent`), Ropes & Ladders (`RopeAnchorComponent`, `RopeLadderComponent`), Blueprint/Fabrication & Scrap tools (`VehicleFabricationController`, `VehicleScrapController`). |
 | **`rails`** | `zolantris.VehicleRails` | `SharedScripts/RailSystem`, `Integrations/RailSystem`, `RailPrefabs`, `RailConfig`, `RailZdoVars`, `RailUIPanel`, `RailMovementProvider`, train/track/station prefabs. |
 | **`logistic-storage`** | `zolantris.VehicleLogistics` | `SharedScripts/Logistics`, `Integrations/Logistics`, `LogisticsPrefabs`, `LogisticsConfig`, `LogisticsZdoVars`, `Logistics_Patches`. |
-| **`submarines-underwater`** | `zolantris.VehicleUnderwater` | `WaterZoneController`, `CustomMeshPrefabs` (water masks/cutouts), underwater camera/rendering/building patches (`WaterVolume_*`, `GameCamera_WaterPatches`, `Character_WaterPatches`, `Fireplace_WaterPatches`), `SubmarineBallastProvider`. |
+| **`underwater`** | `zolantris.VehicleUnderwater` | `WaterZoneController`, `CustomMeshPrefabs` (water masks/cutouts), underwater camera/rendering/building patches (`WaterVolume_*`, `GameCamera_WaterPatches`, `Character_WaterPatches`, `Fireplace_WaterPatches`), `SubmarineBallastProvider`. |
 | **`land`** | `zolantris.VehicleLand` | `VehicleLandMovementController`, `MovingTreadComponent`, land vehicle prefabs, tread/wheel prefabs, `LandMovementProvider`, land Eitr charging bridge. |
 | **`raft` (`ValheimRAFT`)** | `zolantris.ValheimRAFT` | Sailing/raft movement (`RaftMovementProvider`), sails, masts, rudders, steering wheels, anchors, boarding ramps, ship hulls (`ShipHullPrefabRegistry`, `SailPrefabs`, `ShipRudderPrefabs`), legacy `MoveableBase*` migration. |
 
@@ -68,6 +165,8 @@ Today, [ValheimRAFT's Thunderstore manifest](file:///c:/Users/fre/dev/repos/Valh
 > **Existing `ValheimRAFT` Thunderstore Users:** Because existing players have `zolantris.ValheimRAFT` installed and expect all current features, when you ship the split on Thunderstore you should either:
 > 1. Make `ValheimRAFT` v7.0 list `vehicle-core` as its dependency and publish a **"ValheimVehicles Complete"** metapackage that pulls all 8 mods, **or**
 > 2. Clearly communicate the v7.0 modular split in release notes and keep `ValheimVehicles_*` prefab names & ZDO keys identical so worlds upgrade cleanly once the user installs the modules they use.
+>
+> **Superseded by Section 0.6:** `ValheimRAFT` v7 is the lite raft package (depends on `VehicleCore` only); the full feature set ships as the code-free `ValheimVehicles` metapackage.
 
 ---
 
@@ -148,9 +247,9 @@ Extract one mod at a time, starting with the cleanest boundaries. After each pha
 - **Wire:** Register `ToolsPieceModule` with `vehicle-core` for dock anchors and ladders; register tool prefabs into `vehicle-core`'s `VehicleHammerTable`.
 - **Tests:** Create `tests/VehicleTools.Tests/`.
 
-### Phase 5 — Extract `submarines-underwater` (`zolantris.VehicleUnderwater`)
+### Phase 5 — Extract `vehicle-underwater` (`zolantris.VehicleUnderwater`)
 - **Move:** `WaterZoneController`, `CustomMeshPrefabs` (water masks), `WaterVolume_*`, `GameCamera_WaterPatches`, `Character_WaterPatches`, `Fireplace_WaterPatches`, `SubmarineBallastProvider`, `WaterConfig`, underwater prefabs/shaders.
-- **Wire:** Expose `IWaterZoneService` in `vehicle-core` (default no-op implementation when `submarines-underwater` isn't installed) so `VehicleOnboardController`, `ConvexHullComponent`, and `VehicleHammerInputListener` query underwater state cleanly.
+- **Wire:** Expose `IWaterZoneService` in `vehicle-core` (default no-op implementation when `vehicle-underwater` isn't installed) so `VehicleOnboardController`, `ConvexHullComponent`, and `VehicleHammerInputListener` query underwater state cleanly.
 - **Tests:** Create `tests/VehicleUnderwater.Tests/`.
 
 ### Phase 6 — Extract `land` (`zolantris.VehicleLand`) & Pivot `ValheimRAFT` (`zolantris.ValheimRAFT`) + `vehicle-core` (`zolantris.VehicleCore`)

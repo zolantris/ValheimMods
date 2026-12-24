@@ -306,6 +306,82 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       return result;
     }
 
+    /// <summary>
+    /// Finds the nearest route spline to a world position and reports its forward
+    /// station-A-to-station-B progress distance.
+    /// </summary>
+    public bool TryGetNearestLine(
+      Vector3 position,
+      float maxDistance,
+      out RailLineData? line,
+      out float progressDistance,
+      out float nearestDistance)
+    {
+      line = null;
+      progressDistance = 0f;
+      nearestDistance = float.PositiveInfinity;
+      if (!RailSplineEvaluator.IsFinite(position) || maxDistance <= 0f)
+      {
+        nearestDistance = 0f;
+        return false;
+      }
+
+      var bestDistanceSq = maxDistance * maxDistance;
+      var found = false;
+      foreach (var candidate in _lines.Values)
+      {
+        if (candidate == null ||
+            !TryGetStation(candidate.StationAId, out var stationA) ||
+            stationA == null ||
+            !TryGetStation(candidate.StationBId, out var stationB) ||
+            stationB == null)
+        {
+          continue;
+        }
+
+        var controlPoints = RailSplineEvaluator.BuildControlPoints(
+          stationA.GetDockWorldPosition(),
+          stationB.GetDockWorldPosition(),
+          candidate.PylonTowers,
+          RailTravelDirection.Forward);
+        var evaluator = new RailSplineEvaluator();
+        evaluator.Build(controlPoints, SplineSubdivisions);
+
+        var distanceAlongSpline = 0f;
+        var previousSample = Vector3.zero;
+        var hasPreviousSample = false;
+        for (var i = 0; i < evaluator.Samples.Count; i++)
+        {
+          var sample = evaluator.Samples[i];
+          if (hasPreviousSample)
+          {
+            distanceAlongSpline += Vector3.Distance(previousSample, sample);
+          }
+
+          var delta = sample - position;
+          var distanceSq = delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
+          if (distanceSq <= bestDistanceSq)
+          {
+            bestDistanceSq = distanceSq;
+            line = candidate;
+            progressDistance = distanceAlongSpline;
+            nearestDistance = Mathf.Sqrt(distanceSq);
+            found = true;
+          }
+
+          previousSample = sample;
+          hasPreviousSample = true;
+        }
+      }
+
+      if (!found)
+      {
+        nearestDistance = 0f;
+      }
+
+      return found;
+    }
+
     public HashSet<string> GetReachableStations(string fromStationId)
     {
       var visited = new HashSet<string>(StringComparer.Ordinal);

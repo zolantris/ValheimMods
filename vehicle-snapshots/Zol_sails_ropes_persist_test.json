@@ -1,0 +1,570 @@
+{
+  "ModVersion": "6.0.0",
+  "VehicleName": "",
+  "Settings": {
+    "vehicleVariant": "Water"
+  },
+  "Pieces": [
+    {
+      "Position": {
+        "x": 1.76752615,
+        "y": 0.144762382,
+        "z": 3.351337
+      },
+      "Rotation": {
+        "x": 1.09139364E-11,
+        "y": 0.707106769,
+        "z": 2.18278728E-11,
+        "w": -0.707106769
+      },
+      "PrefabName": "MBRopeAnchor",
+      "PrefabId": -160902,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null,
+      "RopeData": {
+        "Connections": [
+          {
+            "TargetPersistentId": -919241014,
+            "AttachmentIndex": 0
+          },
+          {
+            "TargetPersistentId": -887850573,
+            "AttachmentIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "Position": {
+        "x": 2.46717358,
+        "y": 0.144763082,
+        "z": 3.35433936
+      },
+      "Rotation": {
+        "x": -5.820766E-11,
+        "y": 0.707106769,
+        "z": -1.73472348E-18,
+        "w": -0.707106769
+      },
+      "PrefabName": "MBRopeAnchor",
+      "PrefabId": -160986,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null,
+      "RopeData": {
+        "Connections": [
+          {
+            "TargetPersistentId": -919241011,
+            "AttachmentIndex": 0
+          },
+          {
+            "TargetPersistentId": -919240980,
+            "AttachmentIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "Position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "Rotation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      },
+      "PrefabName": "ValheimVehicles_Ship_Hull_Wood",
+      "PrefabId": -161068,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null,
+      "RopeData": null
+    },
+    {
+      "Position": {
+        "x": -3.01003456E-06,
+        "y": 1.12499976,
+        "z": 0.9999887
+      },
+      "Rotation": {
+        "x": -1.16415322E-10,
+        "y": 0.707106769,
+        "z": -2.9103827E-11,
+        "w": 0.707106769
+      },
+      "PrefabName": "woodwall",
+      "PrefabId": -118218,
+      "PrefabSwivelParentId": null,
+      "PersistentId": -919241014,
+      "SwivelConfigData": null,
+      "SailData": null,
+      "RopeData": null
+    },
+    {
+      "Position": {
+        "x": 3.9999907,
+        "y": 1.1250006,
+        "z": 1.00000215
+      },
+      "Rotation": {
+        "x": -9.09494051E-13,
+        "y": 0.707106769,
+        "z": 7.844392E-12,
+        "w": -0.707106769
+      },
+      "PrefabName": "woodwall",
+      "PrefabId": -118500,
+      "PrefabSwivelParentId": null,
+      "PersistentId": -919241011,
+      "SwivelConfigData": null,
+      "SailData": null,
+      "RopeData": null
+    },
+    {
+      "Position": {
+        "x": 4.00000954,
+        "y": 1.12500179,
+        "z": 6.999995
+      },
+      "Rotation": {
+        "x": 1.455192E-11,
+        "y": 0.707106769,
+        "z": 5.820766E-11,
+        "w": -0.707106769
+      },
+      "PrefabName": "woodwall",
+      "PrefabId": -118782,
+      "PrefabSwivelParentId": null,
+      "PersistentId": -919240980,
+      "SwivelConfigData": null,
+      "SailData": null,
+      "RopeData": null
+    },
+    {
+      "Position": {
+        "x": 1.40512466,
+        "y": 2.0468514,
+        "z": 7.22993851
+      },
+      "Rotation": {
+        "x": 0.000167443955,
+        "y": -0.9068371,
+        "z": 0.000227823941,
+        "w": -0.421481073
+      },
+      "PrefabName": "MBSail",
+      "PrefabId": -332550,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": {
+        "SailCorners": [
+          {
+            "x": 0.294685364,
+            "y": -0.00330734253,
+            "z": -1.3079071
+          },
+          {
+            "x": -1.96157074,
+            "y": -0.00719833374,
+            "z": 1.45852661
+          },
+          {
+            "x": 1.66688538,
+            "y": 0.0105018616,
+            "z": -0.150634766
+          }
+        ],
+        "LockedSides": 15,
+        "LockedCorners": 15,
+        "MaterialVariant": 0,
+        "MainHash": 405905095,
+        "MainScale": {
+          "x": 1.0,
+          "y": 1.0
+        },
+        "MainOffset": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "MainColor": {
+          "r": 1.0,
+          "g": 1.0,
+          "b": 1.0,
+          "a": 1.0
+        },
+        "PatternHash": -1980799756,
+        "PatternScale": {
+          "x": 5.0,
+          "y": 5.0
+        },
+        "PatternOffset": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "PatternColor": {
+          "r": 1.0,
+          "g": 1.0,
+          "b": 1.0,
+          "a": 0.0
+        },
+        "PatternRotation": 0.25,
+        "LogoHash": -238641464,
+        "LogoScale": {
+          "x": 3.0,
+          "y": 3.0
+        },
+        "LogoOffset": {
+          "x": -1.0,
+          "y": -0.5
+        },
+        "LogoColor": {
+          "r": 0.0,
+          "g": 0.0,
+          "b": 0.0,
+          "a": 0.0
+        },
+        "LogoRotation": 0.5,
+        "SailFlags": 0
+      },
+      "RopeData": null
+    },
+    {
+      "Position": {
+        "x": -9.536743E-07,
+        "y": 1.12499988,
+        "z": 7.00000334
+      },
+      "Rotation": {
+        "x": -1.09139364E-11,
+        "y": 0.707106769,
+        "z": -8.67361738E-19,
+        "w": -0.707106769
+      },
+      "PrefabName": "woodwall",
+      "PrefabId": -341446,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": null,
+      "RopeData": null
+    },
+    {
+      "Position": {
+        "x": 2.001994,
+        "y": 1.05093515,
+        "z": 5.20663834
+      },
+      "Rotation": {
+        "x": -9.11520037E-05,
+        "y": -0.906836867,
+        "z": -0.000273632264,
+        "w": -0.421481729
+      },
+      "PrefabName": "MBSail",
+      "PrefabId": -346388,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": {
+        "SailCorners": [
+          {
+            "x": 0.734703064,
+            "y": 0.9027767,
+            "z": -2.02323914
+          },
+          {
+            "x": 1.751831,
+            "y": -0.878826141,
+            "z": -0.8061981
+          },
+          {
+            "x": -0.637825,
+            "y": -0.8739586,
+            "z": 1.78964233
+          },
+          {
+            "x": -1.84870148,
+            "y": 0.850013733,
+            "z": 1.03977966
+          }
+        ],
+        "LockedSides": 15,
+        "LockedCorners": 15,
+        "MaterialVariant": 0,
+        "MainHash": 405905095,
+        "MainScale": {
+          "x": 1.0,
+          "y": 1.0
+        },
+        "MainOffset": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "MainColor": {
+          "r": 1.0,
+          "g": 1.0,
+          "b": 1.0,
+          "a": 1.0
+        },
+        "PatternHash": -1980799756,
+        "PatternScale": {
+          "x": 5.0,
+          "y": 5.0
+        },
+        "PatternOffset": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "PatternColor": {
+          "r": 1.0,
+          "g": 1.0,
+          "b": 1.0,
+          "a": 0.0
+        },
+        "PatternRotation": 0.25,
+        "LogoHash": -238641464,
+        "LogoScale": {
+          "x": 3.0,
+          "y": 3.0
+        },
+        "LogoOffset": {
+          "x": -1.0,
+          "y": -0.5
+        },
+        "LogoColor": {
+          "r": 0.0,
+          "g": 0.0,
+          "b": 0.0,
+          "a": 0.0
+        },
+        "LogoRotation": 0.5,
+        "SailFlags": 0
+      },
+      "RopeData": null
+    },
+    {
+      "Position": {
+        "x": 3.00792313,
+        "y": 1.0665282,
+        "z": 1.05041647
+      },
+      "Rotation": {
+        "x": 0.000200350274,
+        "y": 0.906836867,
+        "z": -1.23937716E-05,
+        "w": 0.4214818
+      },
+      "PrefabName": "MBSail",
+      "PrefabId": -351172,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": {
+        "SailCorners": [
+          {
+            "x": -1.12303925,
+            "y": 0.8964405,
+            "z": 0.08850098
+          },
+          {
+            "x": -0.0736541748,
+            "y": -0.8938217,
+            "z": -1.0639801
+          },
+          {
+            "x": 1.1366272,
+            "y": -0.892198563,
+            "z": -0.110778809
+          },
+          {
+            "x": 0.0600585938,
+            "y": 0.889575958,
+            "z": 1.08625793
+          }
+        ],
+        "LockedSides": 15,
+        "LockedCorners": 15,
+        "MaterialVariant": 0,
+        "MainHash": 405905095,
+        "MainScale": {
+          "x": 1.0,
+          "y": 1.0
+        },
+        "MainOffset": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "MainColor": {
+          "r": 1.0,
+          "g": 1.0,
+          "b": 1.0,
+          "a": 1.0
+        },
+        "PatternHash": -1980799756,
+        "PatternScale": {
+          "x": 5.0,
+          "y": 5.0
+        },
+        "PatternOffset": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "PatternColor": {
+          "r": 1.0,
+          "g": 1.0,
+          "b": 1.0,
+          "a": 0.0
+        },
+        "PatternRotation": 0.25,
+        "LogoHash": -238641464,
+        "LogoScale": {
+          "x": 3.0,
+          "y": 3.0
+        },
+        "LogoOffset": {
+          "x": -1.0,
+          "y": -0.5
+        },
+        "LogoColor": {
+          "r": 0.0,
+          "g": 0.0,
+          "b": 0.0,
+          "a": 0.0
+        },
+        "LogoRotation": 0.5,
+        "SailFlags": 0
+      },
+      "RopeData": null
+    },
+    {
+      "Position": {
+        "x": 0.889711857,
+        "y": 1.09493256,
+        "z": 0.974868536
+      },
+      "Rotation": {
+        "x": -0.000187915924,
+        "y": -0.90683794,
+        "z": -0.0005759963,
+        "w": -0.421479017
+      },
+      "PrefabName": "MBSail",
+      "PrefabId": -360394,
+      "PrefabSwivelParentId": null,
+      "PersistentId": null,
+      "SwivelConfigData": null,
+      "SailData": {
+        "SailCorners": [
+          {
+            "x": 1.14138794,
+            "y": 0.9179783,
+            "z": 0.0605163574
+          },
+          {
+            "x": 0.1772461,
+            "y": -0.921058655,
+            "z": 1.0499115
+          },
+          {
+            "x": -1.08995056,
+            "y": -0.9190502,
+            "z": -0.0154418945
+          },
+          {
+            "x": -0.228729248,
+            "y": 0.9221287,
+            "z": -1.0949707
+          }
+        ],
+        "LockedSides": 15,
+        "LockedCorners": 15,
+        "MaterialVariant": 0,
+        "MainHash": 405905095,
+        "MainScale": {
+          "x": 1.0,
+          "y": 1.0
+        },
+        "MainOffset": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "MainColor": {
+          "r": 1.0,
+          "g": 1.0,
+          "b": 1.0,
+          "a": 1.0
+        },
+        "PatternHash": -1980799756,
+        "PatternScale": {
+          "x": 5.0,
+          "y": 5.0
+        },
+        "PatternOffset": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "PatternColor": {
+          "r": 1.0,
+          "g": 1.0,
+          "b": 1.0,
+          "a": 0.0
+        },
+        "PatternRotation": 0.25,
+        "LogoHash": -238641464,
+        "LogoScale": {
+          "x": 3.0,
+          "y": 3.0
+        },
+        "LogoOffset": {
+          "x": -1.0,
+          "y": -0.5
+        },
+        "LogoColor": {
+          "r": 0.0,
+          "g": 0.0,
+          "b": 0.0,
+          "a": 0.0
+        },
+        "LogoRotation": 0.5,
+        "SailFlags": 0
+      },
+      "RopeData": null
+    },
+    {
+      "Position": {
+        "x": 2.38418579E-06,
+        "y": 1.12500107,
+        "z": 2.99999619
+      },
+      "Rotation": {
+        "x": 3.63797881E-11,
+        "y": 0.707106769,
+        "z": -1.45519144E-11,
+        "w": -0.707106769
+      },
+      "PrefabName": "woodwall",
+      "PrefabId": -427806,
+      "PrefabSwivelParentId": null,
+      "PersistentId": -887850573,
+      "SwivelConfigData": null,
+      "SailData": null,
+      "RopeData": null
+    }
+  ],
+  "SchemaVersion": "2.0.0",
+  "Origin": {
+    "Type": 0,
+    "Source": "",
+    "PackName": ""
+  },
+  "RequiredMods": [],
+  "CreatedAtUtc": "2026-12-19T08:43:27.2495934Z"
+}

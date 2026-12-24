@@ -37,11 +37,13 @@ import {
   isServerReady,
   launch,
   listCharacterNames,
+  listWorldNames,
   loadWindowLayouts,
   main,
   parseLauncherArgs,
   parseWindowRect,
   printLauncherHelp,
+  printLogPaths,
   refreshCloneRuntime,
   removeQuickConnect,
   restoreWindowLayouts,
@@ -52,6 +54,7 @@ import {
   updateIni,
   verifyTopology,
   windowLayoutsPath,
+  writeDirectWorldConfig,
 } from "../launcher/valheim-launcher.ts";
 
 function baseOptions(
@@ -86,6 +89,7 @@ function baseOptions(
     serverName: "TestServer",
     serverPath: "C:\\server",
     serverSaveDir: "C:\\saves",
+    skipAutostart: false,
     timeoutSeconds: 90,
     world: "TestWorld",
     ...overrides,
@@ -110,6 +114,18 @@ describe("launcher argument validation", () => {
       true,
     );
   });
+
+  it("parses the skip-autostart switch", () => {
+    assert.equal(
+      parseLauncherArgs([
+        "launch",
+        "singleplayer",
+        "-SkipAutostart",
+      ]).skipAutostart,
+      true,
+    );
+  });
+
 
   it("parses multipeer topology options", () => {
     const options = parseLauncherArgs([
@@ -606,6 +622,93 @@ describe("launch plan", () => {
 });
 
 describe("profile config", () => {
+  it("repairs malformed DirectWorldName values onto the setting line", () => {
+    const input = [
+      "[DirectWorld]",
+      "DirectWorldName = ",
+      "zoltest",
+      "DirectWorldEnabled = false",
+    ].join("\n");
+    const output = updateIni(input, {
+      DirectWorld: {
+        DirectWorldName: "zoltest",
+        DirectWorldEnabled: true,
+      },
+    });
+
+    assert.match(output, /DirectWorldName = zoltest/);
+    assert.match(output, /DirectWorldEnabled = true/);
+  });
+
+  it("lists saved worlds for singleplayer default resolution", () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "world-list-"));
+    try {
+      fs.mkdirSync(path.join(temp, "worlds_local", "Zulu"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(temp, "worlds_local", "Zulu", "Zulu.db"),
+        "",
+      );
+      fs.mkdirSync(path.join(temp, "worlds", "Alpha"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(temp, "worlds", "Alpha", "Alpha.fwl"),
+        "",
+      );
+
+      assert.deepEqual(listWorldNames(temp), ["Alpha", "Zulu"]);
+    } finally {
+      fs.rmSync(temp, { force: true, recursive: true });
+    }
+  });
+
+  it("writes singleplayer DirectWorld host config and supports skip", () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "direct-world-config-"));
+    try {
+      const profile = path.join(temp, "source");
+      writeDirectWorldConfig(
+        profile,
+        baseOptions({
+          mode: "singleplayer",
+          world: "DebugWorld",
+          originalCharacter: "Tester",
+        }),
+        "host",
+        { character: "Tester", fake: false, id: 0 },
+      );
+
+      const configPath = path.join(
+        profile,
+        "BepInEx",
+        "config",
+        "zolantris.DirectWorld.cfg",
+      );
+      let config = fs.readFileSync(configPath, "utf8");
+      assert.match(config, /DirectWorldEnabled = true/);
+      assert.match(config, /DirectWorldName = DebugWorld/);
+      assert.match(config, /DirectWorldRole = LanHost/);
+      assert.match(config, /DirectWorldPlayerName = Tester/);
+
+      writeDirectWorldConfig(
+        profile,
+        baseOptions({
+          mode: "singleplayer",
+          skipAutostart: true,
+          world: "DebugWorld",
+          originalCharacter: "Tester",
+        }),
+        "host",
+        { character: "Tester", fake: false, id: 0 },
+      );
+      config = fs.readFileSync(configPath, "utf8");
+      assert.match(config, /DirectWorldEnabled = false/);
+    } finally {
+      fs.rmSync(temp, { force: true, recursive: true });
+    }
+  });
+
   it("updates existing settings without duplicating them", () => {
     const input = [
       "[DirectWorld]",
@@ -1404,7 +1507,7 @@ describe("process management, log streaming, launch, and main", () => {
       const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
       const dryPlan = await launch(baseOptions({ dryRun: true }));
       assert.equal(dryPlan.length, 3);
-      assert.equal(logSpy.mock.calls.length, 1);
+      assert.ok(logSpy.mock.calls.length >= 1);
 
       // noLaunch in multipeer mode (creates clones, writes configs, seeds saves)
       const mpOptions = baseOptions({
@@ -1648,6 +1751,32 @@ describe("process management, log streaming, launch, and main", () => {
     } finally {
       fs.rmSync(temp, { force: true, recursive: true });
     }
+  });
+
+  it("prints copy-paste log paths per dedicated server and peer", () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    printLogPaths([
+      {
+        role: "peer-2",
+        character: "MP-B",
+        logs: {
+          bepinex: "C:\\profiles\\Peer2\\BepInEx\\LogOutput.log",
+          player: "C:\\logs\\peer2\\Player.log",
+        },
+      },
+      {
+        role: "dedicated",
+        character: undefined,
+        logs: {
+          bepinex: "C:\\server\\BepInEx\\LogOutput.log",
+          player: "C:\\logs\\server\\Player.log",
+        },
+      },
+    ]);
+
+    const output = logSpy.mock.calls.flat().join("\n");
+    assert.match(output, /dedicated BepInEx: C:\\server\\BepInEx\\LogOutput\.log/);
+    assert.match(output, /peer-2 \(MP-B\) BepInEx: C:\\profiles\\Peer2\\BepInEx\\LogOutput\.log/);
   });
 
   it("dispatches main() commands for help, status, stop, logs, verify, and launch", async () => {

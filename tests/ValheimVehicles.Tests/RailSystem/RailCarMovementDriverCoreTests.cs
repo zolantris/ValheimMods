@@ -406,9 +406,114 @@ public class RailCarMovementDriverCoreTests
   }
 
   [Test]
+  public void RailJitterRecorder_DetectsReverseAndRigidBodyDivergence()
+  {
+    var recorder = new RailJitterRecorderCore(20);
+    recorder.Start();
+
+    var forward = new RailJitterSnapshot(
+      1, 0f, Vector3.zero, Vector3.zero,
+      Vector3.zero, Vector3.zero,
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    Assert.That(recorder.Record(forward).IsDetected, Is.False);
+
+    var continuedForward = new RailJitterSnapshot(
+      2, 0.02f, new Vector3(0f, 0f, 1f), new Vector3(0f, 0f, 1f),
+      new Vector3(0f, 0f, 1f), new Vector3(0f, 0f, 1f),
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    Assert.That(recorder.Record(continuedForward).IsDetected, Is.False);
+
+    var reverse = new RailJitterSnapshot(
+      3, 0.04f, new Vector3(0f, 0f, -1f), new Vector3(0f, 0f, -1f),
+      new Vector3(0f, 0f, -1f), new Vector3(0f, 0f, -1f),
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    var reversedDetection = recorder.Record(reverse);
+    Assert.That(reversedDetection.IsDetected, Is.True);
+    Assert.That(reversedDetection.Reason, Is.EqualTo("position reversed between fixed frames"));
+
+    var divergent = new RailJitterSnapshot(
+      4, 0.06f, new Vector3(2f, 0f, 0f), new Vector3(0f, 0f, 0f),
+      new Vector3(2f, 0f, 0f), new Vector3(2f, 0f, 0f),
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    var divergenceDetection = recorder.Record(divergent);
+    Assert.That(divergenceDetection.IsDetected, Is.True);
+    Assert.That(divergenceDetection.RigidbodyDivergence, Is.EqualTo(2f).Within(0.001f));
+
+    var oneFrameLag = new RailJitterSnapshot(
+      5, 0.08f,
+      new Vector3(1f, 0f, 0f),
+      new Vector3(0.76f, 0f, 0f),
+      new Vector3(1f, 0f, 0f),
+      new Vector3(1f, 0f, 0f),
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    var lagDetection = recorder.Record(oneFrameLag);
+    Assert.That(lagDetection.IsDetected, Is.True);
+    Assert.That(lagDetection.RigidbodyDivergence, Is.EqualTo(0.24f).Within(0.001f));
+
+    recorder.Stop();
+    var report = recorder.BuildReport();
+    Assert.That(report, Does.Contain("[RailJitterRecorder]"));
+    Assert.That(report, Does.Contain("movement=").And.Contain("pieces=").And.Contain("target=").And.Contain("zdo="));
+
+    Assert.That(recorder.Record(forward).IsDetected, Is.False);
+
+    recorder.Start();
+    var targetBaseline = new RailJitterSnapshot(
+      5, 0.07f, Vector3.zero, Vector3.zero,
+      Vector3.zero, Vector3.zero,
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    Assert.That(recorder.Record(targetBaseline).IsDetected, Is.False);
+    var targetDivergence = new RailJitterSnapshot(
+      6, 0.08f, new Vector3(0f, 0f, 0f), new Vector3(0f, 0f, 0f),
+      new Vector3(2f, 0f, 0f), new Vector3(0f, 0f, 0f),
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    Assert.That(recorder.Record(targetDivergence).IsDetected, Is.True);
+
+    var tinyRecorder = new RailJitterRecorderCore(60);
+    tinyRecorder.Start();
+    Assert.That(tinyRecorder.Record(forward).IsDetected, Is.False);
+    var zeroCurrent = new RailJitterSnapshot(
+      6, 0.1f, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero,
+      Quaternion.identity, Quaternion.identity, Quaternion.identity);
+    Assert.That(tinyRecorder.Record(zeroCurrent).IsDetected, Is.False);
+    Assert.That(tinyRecorder.BuildReport(new RailJitterDetection(
+      true, "test", 0.2f, 0.1f, 0.6f, 2f, 1f)),
+      Does.Contain("Latest=test"));
+  }
+
+  [Test]
+  public void CanonicalRailRotation_ShouldUseExactCoreOutput()
+  {
+    var current = RailSplineEvaluator.CreateYawPitchQuaternion(299f, 9f);
+    var target = RailSplineEvaluator.CreateYawPitchQuaternion(275f, 6f);
+
+    RailCarMovementDriverCore.ComputeSafeKinematicStep(
+      Vector3.zero,
+      current,
+      new Vector3(1f, 0f, 0f),
+      target,
+      12f,
+      0f,
+      0.02f,
+      out var nextPos,
+      out var nextRot);
+
+    Assert.That(nextPos, Is.EqualTo(new Vector3(0.24f, 0f, 0f)).Within(0.001f));
+    Assert.That(
+      Quaternion.Angle(nextRot, target),
+      Is.LessThan(0.001f));
+  }
+
+  [Test]
   public void ShouldSnapResyncPose_ReturnsTrueOnlyWhenDriftExceedsThreshold()
   {
     var origin = Vector3.zero;
+
+    // ZDO/network fallback and normal rail animation must interpolate, never atomically snap.
+    Assert.That(RailCarMovementDriverCore.ShouldSnapKinematicResync(
+      false, origin, new Vector3(25f, 0f, 0f), 12f, 0.02f), Is.False);
+    Assert.That(RailCarMovementDriverCore.ShouldSnapKinematicResync(
+      true, origin, new Vector3(25f, 0f, 0f), 12f, 0.02f), Is.True);
 
     // Normal single-frame displacement (~0.24m at 12 m/s, 0.02s dt) -> smooth kinematic step, no snap
     Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(origin, new Vector3(0.5f, 0f, 0f), 12f, 0.02f), Is.False);
@@ -420,7 +525,15 @@ public class RailCarMovementDriverCoreTests
     Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(new Vector3(float.NaN, 0f, 0f), new Vector3(50f, 0f, 0f), 12f, 0.02f), Is.False);
     Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(origin, new Vector3(float.PositiveInfinity, 0f, 0f), 12f, 0.02f), Is.False);
     Assert.That(RailCarMovementDriverCore.ShouldSnapResyncPose(origin, new Vector3(10f, 0f, 0f), float.NaN, float.NaN, float.NaN), Is.True);
+
+    Assert.That(RailCarMovementDriverCore.ShouldSnapScheduledResync(
+      true, false, origin, new Vector3(25f, 0f, 0f), 12f, 0.02f), Is.True);
+    Assert.That(RailCarMovementDriverCore.ShouldSnapScheduledResync(
+      true, true, origin, new Vector3(25f, 0f, 0f), 12f, 0.02f), Is.False);
+    Assert.That(RailCarMovementDriverCore.ShouldSnapScheduledResync(
+      false, false, origin, new Vector3(25f, 0f, 0f), 12f, 0.02f), Is.False);
   }
+
 
   [Test]
   public void ComputePassengerResyncTransform_PreservesLocalOffsetUnderTranslationAndRotation()
@@ -445,5 +558,102 @@ public class RailCarMovementDriverCoreTests
     RailCarMovementDriverCore.ComputePassengerResyncTransform(
       nanVec, oldVehicleRot, newVehiclePos, newVehicleRot, passengerPos, out var unchanged);
     Assert.That(unchanged, Is.EqualTo(passengerPos));
+  }
+
+  [Test]
+  public void ComputeAntiThrashKinematicStep_PreventsReversalsAndSmoothsSmallCatchUp()
+  {
+    var cur = new Vector3(10f, 0f, 0f);
+    var curRot = RailSplineEvaluator.CreateYawQuaternion(90f);
+    var targetRot = RailSplineEvaluator.CreateYawQuaternion(100f);
+
+    // 1. Invalid/non-positive inputs hold current pose.
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      new Vector3(float.NaN, 0f, 0f), curRot, Vector3.one, targetRot, Vector3.right, 12f, 18f, 90f, 0.02f,
+      out var nanPos, out var nanRot);
+    Assert.That(float.IsNaN(nanPos.x), Is.True);
+    Assert.That(nanRot, Is.EqualTo(curRot));
+
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      cur, curRot, new Vector3(20f, 0f, 0f), targetRot, Vector3.right, 12f, 18f, 90f, 0f,
+      out var zeroDtPos, out _);
+    Assert.That(zeroDtPos, Is.EqualTo(cur));
+
+    // 2. Zero travelDirection delegates to bounded ComputeSafeKinematicStep.
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      cur, curRot, new Vector3(20f, 0f, 0f), targetRot, Vector3.zero, 12f, 18f, 90f, 0.02f,
+      out var fallbackPos, out var fallbackRot);
+    Assert.That(fallbackPos.x, Is.EqualTo(10f + 18f * 0.02f).Within(0.001f));
+    Assert.That(RailCarMovementDriverCore.ExtractYawDegrees(fallbackRot), Is.GreaterThan(90f));
+
+    // 3. Target behind current position along travelDirection -> zero backward movement.
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      cur, curRot, new Vector3(8f, 0.05f, 0f), targetRot, Vector3.right, 12f, 18f, 0f, 0.02f,
+      out var antiRevPos, out var antiRevRot);
+    Assert.That(antiRevPos.x, Is.EqualTo(10f).Within(0.0001f), "Must never reverse backward along track.");
+    Assert.That(antiRevPos.y, Is.EqualTo(0.05f).Within(0.0001f), "Lateral/vertical correction still applies.");
+    Assert.That(antiRevRot, Is.EqualTo(targetRot));
+
+    // 4. Target within nominalStep -> advances exact forward error without overshoot.
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      cur, curRot, new Vector3(10.15f, 0f, 0f), targetRot, Vector3.right, 12f, 18f, 0f, 0.02f,
+      out var smallPos, out _);
+    Assert.That(smallPos.x, Is.EqualTo(10.15f).Within(0.0001f));
+
+    // 5. Small excess ahead (0.10m beyond nominal 0.24m) -> smooth exponential catch-up, NOT abrupt 0.34m lunge.
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      cur, curRot, new Vector3(10.34f, 0f, 0f), targetRot, Vector3.right, 12f, 18f, 90f, 0.02f,
+      out var smoothCatchPos, out var smoothCatchRot);
+    var smoothStep = smoothCatchPos.x - cur.x;
+    Assert.That(smoothStep, Is.GreaterThan(0.24f));
+    Assert.That(smoothStep, Is.LessThan(0.27f), "Small excess must blend smoothly rather than lunging at 1.5x.");
+    Assert.That(RailCarMovementDriverCore.ExtractYawDegrees(smoothCatchRot), Is.GreaterThan(90f));
+
+    // 6. Large lateral + forward offset -> total 3D displacement capped at maxMoveSpeed * dt.
+    RailCarMovementDriverCore.ComputeAntiThrashKinematicStep(
+      cur, curRot, new Vector3(20f, 10f, 0f), targetRot, Vector3.right, float.NaN, 18f, 0f, 0.02f,
+      out var cappedPos, out _, catchUpGain: float.NaN);
+    Assert.That(Vector3.Distance(cur, cappedPos), Is.LessThanOrEqualTo(18f * 0.02f + 0.001f));
+    Assert.That(cappedPos.x, Is.GreaterThanOrEqualTo(cur.x));
+  }
+
+  [Test]
+  public void TryStep_ClientDeltaTime_EnforcesMonotonicLegProgressAndResetsOnNewLeg()
+  {
+    var graph = new RailNetworkGraph { MinPylonTowersPerLine = 1, MaxPoleSpacing = 100f, SplineSubdivisions = 2 };
+    graph.AddOrUpdateStation(new VehicleStationData("a", "A", Vector3.zero, dockOffset: Vector3.zero), out _);
+    graph.AddOrUpdateStation(new VehicleStationData("b", "B", new Vector3(100f, 0f, 0f), dockOffset: Vector3.zero), out _);
+    graph.AddOrUpdateLine("l", "a", "b", new[] { new Vector3(50f, 0f, 0f) }, out var line, out _);
+
+    var car = new RailCarState
+    {
+      CarId = "mono",
+      CurrentStationId = "a",
+      ActiveLineId = "l",
+      Direction = RailTravelDirection.Forward,
+      Status = RailCarStatus.Moving,
+      DepartureTicks = 10_000_000L,
+      Speed = 12f,
+      LineLength = line!.CachedArcLength
+    };
+
+    var driver = new RailCarMovementDriverCore();
+    var t5 = car.DepartureTicks + TimeSpan.FromSeconds(5.0).Ticks;
+    var t3 = car.DepartureTicks + TimeSpan.FromSeconds(3.0).Ticks;
+
+    Assert.That(driver.TryStep(car, graph, t5, 0.02f, null, 40f, 6f, 90f, out var pose5, enforceMonotonicProgress: true), Is.True);
+    Assert.That(pose5.ProgressDistance, Is.EqualTo(60f).Within(0.1f));
+    Assert.That(pose5.TravelDirection.x, Is.GreaterThan(0.99f));
+
+    // Backward tick on same leg is clamped to 60m on client (dt > 0).
+    Assert.That(driver.TryStep(car, graph, t3, 0.02f, null, 40f, 6f, 90f, out var clampedPose, enforceMonotonicProgress: true), Is.True);
+    Assert.That(clampedPose.ProgressDistance, Is.EqualTo(60f).Within(0.1f));
+
+    // Switching status to Stopped resets monotonic progress floor.
+    car.Status = RailCarStatus.Stopped;
+    car.StopProgressDistance = 20f;
+    Assert.That(driver.TryStep(car, graph, t3, 0.02f, null, 40f, 6f, 90f, out var stoppedPose, enforceMonotonicProgress: true), Is.True);
+    Assert.That(stoppedPose.ProgressDistance, Is.EqualTo(20f).Within(0.1f));
+    Assert.That(stoppedPose.TravelDirection, Is.EqualTo(Vector3.zero));
   }
 }

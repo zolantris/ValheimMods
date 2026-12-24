@@ -7,6 +7,7 @@ using BepInEx.Bootstrap;
 using HarmonyLib;
 using Jotunn;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.Patches;
 using ValheimVehicles.ValheimVehicles.Patches;
 using Zolantris.Shared;
@@ -30,6 +31,7 @@ public static class PatchController
     typeof(WearNTear_Patch),
     typeof(ZNetScene_Patch),
     typeof(ZNetView_Patch),
+    typeof(ZSyncTransform_VehiclePatches),
     typeof(GUIManager_Patches),
     typeof(Hud_Patch),
     typeof(MonoUpdaterPatches),
@@ -46,6 +48,7 @@ public static class PatchController
     typeof(ZDO_Patch),
 #if DEBUG
     typeof(RPCRegistryDebugger_Patches),
+    typeof(RailJitterDebugMarkerPatches),
     // TODO Migrate to It's own mod
     typeof(Valheim_GravityMagic_Patches),
     typeof(ZInput_Patches),
@@ -55,6 +58,7 @@ public static class PatchController
     typeof(Container_Patches),
     typeof(ZNet_WorldSession_Patches),
     typeof(Logistics_Patches),
+    typeof(RailNetwork_Patches),
     typeof(BuildUi_VehicleCategories_Patch),
     typeof(Vagon_Patch),
     typeof(ShieldGenerator_Patches)

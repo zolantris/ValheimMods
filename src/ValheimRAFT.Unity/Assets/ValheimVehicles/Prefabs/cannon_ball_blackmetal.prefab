@@ -33,9 +33,13 @@ PrefabInstance:
       value: 0.08719736
       objectReference: {fileID: 0}
     - target: {fileID: 6621782692716234487, guid: df1f89dac358bd944b2e89cd5b67cf9d, type: 3}
-      propertyPath: m_Materials.Array.data[0]
+      propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: 114549f83f2e7044ea09e3229f1db1dc, type: 2}
+    - target: {fileID: 7099491114203913413, guid: df1f89dac358bd944b2e89cd5b67cf9d, type: 3}
+      propertyPath: m_Pitch
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 8606007161889117133, guid: df1f89dac358bd944b2e89cd5b67cf9d, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0

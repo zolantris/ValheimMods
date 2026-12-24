@@ -1,112 +1,132 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Jotunn.Managers;
-using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using ValheimVehicles.Components;
 using ValheimVehicles.BepInExConfig;
-using ValheimVehicles.Constants;
+using ValheimVehicles.Components;
 using ValheimVehicles.Helpers;
 using ValheimVehicles.Integrations;
+using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Helpers;
 using ValheimVehicles.SharedScripts.UI;
+using ValheimVehicles.SharedScripts.VehicleGui;
 using Zolantris.Shared;
+
 namespace ValheimVehicles.UI;
 
+/// <summary>
+/// Modern tabbed uGUI panel for Mechanism Switch &amp; Swivel configuration,
+/// matching <see cref="VehicleUIPanel"/>'s dedicated scaled Canvas,
+/// <see cref="VehicleGuiWidgets"/> styling, <see cref="PanelDragHandle"/>,
+/// <see cref="PanelResizeHandle"/>, and <see cref="VehicleGuiListComponent"/> list controls.
+/// </summary>
 public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
 {
-  [ExcludeFromCodeCoverage( /* Justification = "Typed singleton access forwards to Unity singleton storage." */)]
+  private const int PanelSortingOrder = 520;
+  private const string CanvasName = "ValheimVehicles_SwivelUIPanel_Canvas";
+  private const string PanelName = "ValheimVehicles_SwivelPanel";
+
+  private static readonly Color UnsavedAccentColor = new(0.95f, 0.78f, 0.25f, 1f);
+  private static readonly Color SliderTrackColor = new(0.22f, 0.19f, 0.16f, 1f);
+  private static readonly Color SliderFillColor = VehicleGuiWidgets.TabActiveColor;
+  private static readonly Color SliderHandleColor = new(0.92f, 0.88f, 0.80f, 1f);
+  private static readonly Color StatusBarColor = new(0.07f, 0.06f, 0.05f, 0.96f);
+  private static readonly Color RowOddColor = new(0.12f, 0.10f, 0.08f, 0.92f);
+  private static readonly Color RowSelectedColor = new(0.32f, 0.24f, 0.12f, 0.96f);
+
   public static new SwivelUIPanelComponentIntegration? Instance =>
     SwivelUIPanelComponent.Instance as SwivelUIPanelComponentIntegration;
-  [ExcludeFromCodeCoverage( /* Justification = "Valheim panel theme value." */)]
-  private static Color PanelBackgroundColor => new(0.16f, 0.13f, 0.10f, 0.98f);
-  [ExcludeFromCodeCoverage( /* Justification = "Valheim panel theme value." */)]
-  private static Color ActiveTabColor => new(0.55f, 0.39f, 0.18f, 0.98f);
-  [ExcludeFromCodeCoverage( /* Justification = "Valheim panel theme value." */)]
-  private static Color InactiveTabColor => new(0.27f, 0.22f, 0.17f, 0.98f);
-  [ExcludeFromCodeCoverage( /* Justification = "Valheim panel theme value." */)]
-  private static Color ErrorColor => new(0.95f, 0.32f, 0.28f, 1f);
-  [ExcludeFromCodeCoverage( /* Justification = "Valheim panel theme value." */)]
-  private static Color SuccessColor => new(0.35f, 0.85f, 0.45f, 1f);
+
+  public SwivelPanelState State => _state;
+  public bool IsOpen => _isOpen;
+  public GameObject? CanvasRoot => _canvasRoot;
 
   private SwivelPanelState? _stateBacking;
-  [ExcludeFromCodeCoverage( /* Justification = "Unity panel transient state initialization." */)]
   private SwivelPanelState _state => _stateBacking ??= new SwivelPanelState();
 
+  private GuiListState? _swivelListStateBacking;
+  private GuiListState _swivelListState => _swivelListStateBacking ??= new GuiListState(sortAscending: true);
+
   private List<SwivelComponent>? _availableSwivelsBacking;
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI transient list initialization." */)]
   private List<SwivelComponent> _availableSwivels =>
     _availableSwivelsBacking ??= new List<SwivelComponent>();
 
   private List<GameObject>? _focusablesBacking;
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI transient list initialization." */)]
   private List<GameObject> _focusables =>
     _focusablesBacking ??= new List<GameObject>();
 
-  private MechanismSwitch? _mechanismSwitch;
   private MechanismSwitchCustomConfig? _mechanismConfigBacking;
-  [ExcludeFromCodeCoverage( /* Justification = "Unity panel transient configuration initialization." */)]
   private MechanismSwitchCustomConfig _mechanismConfig =>
     _mechanismConfigBacking ??= new MechanismSwitchCustomConfig();
-  private Transform? _contentRoot;
+
+  private VehicleGuiWidgets? _widgetsBacking;
+  private VehicleGuiWidgets Widgets => _widgetsBacking ??= new VehicleGuiWidgets(
+    () => GUIManager.Instance != null ? GUIManager.Instance.AveriaSerif : null);
+
+  private MechanismSwitch? _mechanismSwitch;
+  private GameObject? _canvasRoot;
   private Transform? _tabBarRoot;
+  private Transform? _contentRoot;
+  private Transform? _swivelRowsRoot;
+  private Text? _swivelSelectionSummaryText;
+  private Button? _clearConnectionButton;
   private Text? _statusText;
-  private bool _isUnifiedPanel;
   private bool _isOpen;
+  private bool _isBlockingInput;
+  private int _openedFrame = -1;
 
-  public Action<Text>? OnPanelToggleAction;
+  // Thin Valheim platform integration boundaries (overridable in headless NUnity tests).
+  internal Func<bool>? IsGamepadActiveProvider;
+  internal Func<string, bool>? GetJoyButtonDownProvider;
+  internal Func<bool>? IsConsoleVisibleProvider;
+  internal Func<KeyCode, bool>? GetKeyDownProvider;
+  internal Action<bool>? BlockInputProvider;
+  internal Func<int, SwivelComponent?>? SwivelResolverProvider;
+  internal Func<MechanismSwitch, List<SwivelComponent>>? NearbySwivelsProvider;
+  internal Func<MechanismSwitch, bool>? IsMechanismValidProvider;
+  internal Func<SwivelComponent, bool>? IsSwivelValidProvider;
+  internal Action<MechanismSwitch, MechanismSwitchCustomConfig>? CommitConnectionProvider;
+  internal Action<SwivelComponent, SwivelCustomConfig>? CommitSwivelConfigProvider;
+  internal Func<Transform, GameObject?>? WoodpanelFactoryProvider;
 
-  [ExcludeFromCodeCoverage( /* Justification = "Legacy Unity panel style configuration." */)]
-  public Unity2dViewStyles buttonStyles => new()
-  {
-    anchorMin = Vector2.zero,
-    anchorMax = Vector2.one,
-    position = Vector2.zero,
-    width = 150
-  };
-  [ExcludeFromCodeCoverage( /* Justification = "Legacy Unity panel style configuration." */)]
-  public Unity2dViewStyles panelStyles => new()
-  {
-    width = 500
-  };
-
-  [ExcludeFromCodeCoverage( /* Justification = "Unity singleton lifecycle adapter." */)]
   public override void OnAwake()
   {
     if (ZNetView.m_forceDisableInit) return;
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity lifecycle hook." */)]
-  public void OnEnable()
-  {
-    // OnPanelToggleAction += OnPanelToggle;
-  }
-
-  [ExcludeFromCodeCoverage( /* Justification = "Unity lifecycle cleanup adapter." */)]
   public void OnDisable()
   {
-    // OnPanelToggleAction -= OnPanelToggle;
-    if (_isOpen)
+    SetInputBlockState(false);
+  }
+
+  protected override void OnDestroy()
+  {
+    base.OnDestroy();
+    SetInputBlockState(false);
+    if (_canvasRoot != null)
     {
-      GUIManager.BlockInput(false);
+      Destroy(_canvasRoot);
+      _canvasRoot = null;
+      panelRoot = null;
     }
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Thin Unity lifecycle adapter for Escape and controller focus." */)]
   private void Update()
   {
-    if (!_isOpen || !_isUnifiedPanel) return;
-    if (Input.GetKeyDown(KeyCode.Escape) || ZInput.GetButtonDown("JoyButtonB"))
+    if (!_isOpen) return;
+
+    var escapePressed = CheckKeyDown(KeyCode.Escape) || CheckJoyButtonDown("JoyButtonB");
+    if (escapePressed && SwivelPanelState.CanCloseOnEscape(Time.frameCount, _openedFrame, CheckConsoleVisible()))
     {
       HideUnified();
       return;
     }
 
-    if (!ZInput.IsGamepadActive() || EventSystem.current == null || _focusables.Count == 0) return;
+    if (!CheckGamepadActive() || EventSystem.current == null || _focusables.Count == 0) return;
     var selected = EventSystem.current.currentSelectedGameObject;
     if (selected == null || !selected.activeInHierarchy)
     {
@@ -114,7 +134,14 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     }
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI binding adapter; availability behavior is covered by SwivelPanelState." */)]
+  public static void Init()
+  {
+    if (!Instance && Game.instance)
+    {
+      Game.instance.gameObject.AddComponent<SwivelUIPanelComponentIntegration>();
+    }
+  }
+
   public void BindUnified(MechanismSwitch? mechanismSwitch, SwivelPanelTab tab, bool isToggle = false)
   {
     if (isToggle && _isOpen && _mechanismSwitch == mechanismSwitch && _state.ActiveTab == tab)
@@ -123,15 +150,18 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       return;
     }
 
-    _isUnifiedPanel = true;
     _mechanismSwitch = mechanismSwitch;
     _mechanismConfigBacking = null;
+    _swivelListState.Reset(sortAscending: true);
+    _swivelRowsRoot = null;
+    _swivelSelectionSummaryText = null;
+    _clearConnectionButton = null;
+
     if (_mechanismSwitch != null)
     {
-      _mechanismConfig.ApplyFrom(_mechanismSwitch);
+      _mechanismConfig.SelectedAction = _mechanismSwitch.SelectedAction;
       _mechanismConfig.TargetSwivelId = _mechanismSwitch.TargetSwivelId;
-      _mechanismConfig.TargetSwivel =
-        MechanismSwitchCustomConfig.ResolveSwivel(_mechanismConfig.TargetSwivelId);
+      _mechanismConfig.TargetSwivel = ResolveSwivel(_mechanismConfig.TargetSwivelId) ?? _mechanismSwitch.TargetSwivel;
       RefreshAvailableSwivels();
     }
     else
@@ -141,21 +171,29 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
 
     if (CurrentSwivel == null && _mechanismConfig.TargetSwivelId != 0)
     {
-      CurrentSwivel = MechanismSwitchCustomConfig.ResolveSwivel(_mechanismConfig.TargetSwivelId);
+      CurrentSwivel = ResolveSwivel(_mechanismConfig.TargetSwivelId);
     }
+
     LoadCurrentSwivelConfig();
     _state.Open(tab);
     EnsureUnifiedPanel();
     if (panelRoot == null) return;
+
     _isOpen = true;
+    _openedFrame = Time.frameCount;
+
+    if (_canvasRoot != null && !_canvasRoot.activeSelf)
+    {
+      _canvasRoot.SetActive(true);
+    }
+
     panelRoot.SetActive(true);
-    GUIManager.BlockInput(ZInput.IsGamepadActive() &&
-      (InputsConfig.PanelsBlockGameInputForController?.Value ??
-       InputsConfig.DefaultPanelsBlockGameInputForController));
+    panelRoot.transform.SetAsLastSibling();
+    ClampPanelToParentBounds((RectTransform)panelRoot.transform);
+    SetInputBlockState(true);
     RebuildUnifiedContent();
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI binding adapter for direct swivel interactions." */)]
   public void BindUnified(SwivelComponent target, bool isToggle = false)
   {
     if (target == null)
@@ -168,25 +206,80 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     BindUnified(null, SwivelPanelTab.Config, isToggle);
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI visibility adapter." */)]
-  private void HideUnified()
+  public override void BindTo(SwivelComponent target, bool isToggle = false)
+  {
+    if (!target)
+    {
+      LoggerProvider.LogDebug("No swivel to open this panel");
+      HideUnified();
+      return;
+    }
+
+    if (target is SwivelComponentBridge swivelComponentIntegration &&
+        swivelComponentIntegration.prefabConfigSync != null)
+    {
+      swivelComponentIntegration.prefabConfigSync.Load();
+    }
+
+    BindUnified(target, isToggle);
+  }
+
+  public void HideUnified()
   {
     _isOpen = false;
+    _swivelListState.Reset(sortAscending: true);
+    _swivelRowsRoot = null;
+    _swivelSelectionSummaryText = null;
+    _clearConnectionButton = null;
     if (panelRoot != null)
     {
       panelRoot.SetActive(false);
     }
-    GUIManager.BlockInput(false);
+    SetInputBlockState(false);
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity integration boundary resolving nearby swivel components." */)]
+  public void SyncUIFromPartialConfig(SwivelCustomConfig updated)
+  {
+    if (_currentSwivel == null || _state.HasUnsavedConfigChanges) return;
+    _currentPanelConfig = new SwivelCustomConfig();
+    _currentPanelConfig.ApplyFrom(updated);
+    if (_isOpen && _state.ActiveTab == SwivelPanelTab.Config)
+    {
+      RebuildUnifiedContent();
+    }
+  }
+
+  private void SetInputBlockState(bool requestedBlock)
+  {
+    var effectiveBlock = requestedBlock && PanelInputBlockPolicy.ShouldAllowBlockInputRequest(
+      requestedState: true,
+      blockGameInputWhenPanelsOpen: InputsConfig.PanelsBlockGameInput?.Value ?? InputsConfig.DefaultPanelsBlockGameInput,
+      isControllerActive: CheckGamepadActive(),
+      blockGameInputForController: InputsConfig.PanelsBlockGameInputForController?.Value ?? InputsConfig.DefaultPanelsBlockGameInputForController);
+
+    if (effectiveBlock == _isBlockingInput) return;
+    _isBlockingInput = effectiveBlock;
+    ApplyBlockInput(effectiveBlock);
+  }
+
+  internal static void ClampPanelToParentBounds(RectTransform panelRect)
+  {
+    var parentRect = panelRect.parent as RectTransform;
+    var parentSize = parentRect != null ? parentRect.rect.size : Vector2.zero;
+    panelRect.anchoredPosition = SwivelPanelState.ClampPanelAnchoredPosition(
+      panelRect.anchoredPosition,
+      panelRect.rect.size,
+      panelRect.sizeDelta,
+      parentSize);
+  }
+
   private void RefreshAvailableSwivels()
   {
     _availableSwivels.Clear();
     CurrentSwivel = null;
     if (_mechanismSwitch == null) return;
 
-    var nearby = _mechanismSwitch.GetNearestSwivels();
+    var nearby = GetNearbySwivels(_mechanismSwitch);
     for (var i = 0; i < nearby.Count; i++)
     {
       var swivel = nearby[i];
@@ -196,7 +289,7 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       }
     }
 
-    var connected = MechanismSwitchCustomConfig.ResolveSwivel(_mechanismConfig.TargetSwivelId);
+    var connected = ResolveSwivel(_mechanismConfig.TargetSwivelId) ?? _mechanismConfig.TargetSwivel;
     if (connected != null)
     {
       if (!_availableSwivels.Contains(connected))
@@ -207,7 +300,6 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     }
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity integration boundary reading the selected swivel config." */)]
   private void LoadCurrentSwivelConfig()
   {
     _currentPanelConfig = new SwivelCustomConfig();
@@ -217,38 +309,79 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     }
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity panel construction uses native RectTransform, Image, and layout APIs." */)]
   private void EnsureUnifiedPanel()
   {
-    if (panelRoot != null || GUIManager.CustomGUIFront == null) return;
+    if (panelRoot != null && _canvasRoot != null) return;
 
-    panelRoot = new GameObject(PanelName, typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
-    panelRoot.transform.SetParent(GUIManager.CustomGUIFront.transform, false);
+    if (_canvasRoot == null)
+    {
+      _canvasRoot = new GameObject(CanvasName, typeof(RectTransform));
+      DontDestroyOnLoad(_canvasRoot);
+
+      var canvasRt = (RectTransform)_canvasRoot.transform;
+      canvasRt.anchorMin = Vector2.zero;
+      canvasRt.anchorMax = Vector2.zero;
+      canvasRt.pivot = new Vector2(0.5f, 0.5f);
+      canvasRt.sizeDelta = new Vector2(
+        SwivelPanelState.ReferenceCanvasWidth,
+        SwivelPanelState.ReferenceCanvasHeight);
+
+      var canvas = _canvasRoot.AddComponent<Canvas>();
+      canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+      canvas.sortingOrder = PanelSortingOrder;
+
+      var scaler = _canvasRoot.AddComponent<CanvasScaler>();
+      scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+      scaler.referenceResolution = new Vector2(
+        SwivelPanelState.ReferenceCanvasWidth,
+        SwivelPanelState.ReferenceCanvasHeight);
+      scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+      scaler.matchWidthOrHeight = 1f;
+
+      _canvasRoot.AddComponent<GraphicRaycaster>();
+    }
+
+    if (WoodpanelFactoryProvider != null)
+    {
+      panelRoot = WoodpanelFactoryProvider(_canvasRoot.transform);
+    }
+    else if (GUIManager.Instance != null)
+    {
+      panelRoot = GUIManager.Instance.CreateWoodpanel(
+        _canvasRoot.transform,
+        new Vector2(0.5f, 0.5f),
+        new Vector2(0.5f, 0.5f),
+        Vector2.zero,
+        SwivelPanelState.DefaultPanelWidth,
+        SwivelPanelState.DefaultPanelHeight,
+        false);
+    }
+
+    if (panelRoot == null)
+    {
+      panelRoot = new GameObject(PanelName, typeof(RectTransform), typeof(Image));
+      panelRoot.transform.SetParent(_canvasRoot.transform, false);
+      var fallbackRt = (RectTransform)panelRoot.transform;
+      fallbackRt.sizeDelta = new Vector2(
+        SwivelPanelState.DefaultPanelWidth,
+        SwivelPanelState.DefaultPanelHeight);
+    }
+
+    panelRoot.name = PanelName;
     var rect = (RectTransform)panelRoot.transform;
     rect.anchorMin = new Vector2(0.5f, 0.5f);
     rect.anchorMax = new Vector2(0.5f, 0.5f);
     rect.pivot = new Vector2(0.5f, 0.5f);
-    rect.sizeDelta = new Vector2(
-      Mathf.Clamp(Screen.width * 0.55f, 680f, 900f),
-      Mathf.Clamp(Screen.height * 0.72f, 620f, 860f));
-    rect.anchoredPosition = GuiConfig.SwivelPanelLocation.Value;
+    rect.anchoredPosition = Vector2.zero;
 
     var background = panelRoot.GetComponent<Image>();
-    background.color = PanelBackgroundColor;
-    var panelSprite = GUIManager.Instance.GetSprite("woodpanel_trophys");
-    if (panelSprite != null)
+    if (background != null)
     {
-      background.sprite = panelSprite;
-      background.type = Image.Type.Sliced;
-      background.color = Color.white;
-    }
-    var material = PrefabManager.Cache.GetPrefab<Material>("litpanel");
-    if (material != null)
-    {
-      background.material = material;
+      background.color = VehicleGuiWidgets.PanelColor;
+      background.raycastTarget = true;
     }
 
-    var layout = panelRoot.GetComponent<VerticalLayoutGroup>();
+    var layout = panelRoot.GetComponent<VerticalLayoutGroup>() ?? panelRoot.AddComponent<VerticalLayoutGroup>();
     layout.padding = new RectOffset(16, 16, 16, 16);
     layout.spacing = 10f;
     layout.childControlWidth = true;
@@ -256,52 +389,92 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     layout.childForceExpandWidth = true;
     layout.childForceExpandHeight = false;
 
-    var drag = panelRoot.AddComponent<DragWindowControllerExtension>();
-    drag.OnDragCalled += position => GuiConfig.SwivelPanelLocation.Value = position.anchoredPosition;
-    PanelResizeHandle.Attach(rect, new Vector2(640f, 540f), new Vector2(1100f, 950f));
-
-    BuildUnifiedHeader(panelRoot.transform);
+    BuildUnifiedHeader(panelRoot.transform, rect);
     BuildUnifiedTabBar(panelRoot.transform);
     BuildUnifiedBody(panelRoot.transform);
     BuildUnifiedStatusBar(panelRoot.transform);
+
+    PanelDragHandle.Attach(panelRoot, rect);
+    PanelResizeHandle.Attach(rect, new Vector2(680f, 520f), new Vector2(1600f, 960f));
     panelRoot.SetActive(false);
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI construction and styling." */)]
-  private void BuildUnifiedHeader(Transform parent)
+  private void BuildUnifiedHeader(Transform parent, RectTransform panelRect)
   {
-    var header = CreateModernRow(parent, 46f);
-    var title = CreateModernText(header, ModTranslations.Swivel_PanelTitle, 26, Color.white);
-    title.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
-    var close = CreateModernButton(header, "X", 52f, HideUnified, true);
-    _focusables.Add(close.gameObject);
+    var header = new GameObject("Header", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+    header.transform.SetParent(parent, false);
+    var le = header.GetComponent<LayoutElement>();
+    le.minHeight = 44f;
+    le.preferredHeight = 44f;
+    le.flexibleHeight = 0f;
+
+    var hl = header.GetComponent<HorizontalLayoutGroup>();
+    hl.spacing = 12f;
+    hl.childAlignment = TextAnchor.MiddleLeft;
+    hl.childControlWidth = true;
+    hl.childControlHeight = true;
+    hl.childForceExpandWidth = false;
+    hl.childForceExpandHeight = false;
+
+    var title = Widgets.CreateText(header.transform, ResolveText(ModTranslations.Swivel_PanelTitle, "Swivel Controls"), 24, Color.white);
+    var titleLe = title.gameObject.AddComponent<LayoutElement>();
+    titleLe.flexibleWidth = 1f;
+    titleLe.minHeight = 38f;
+    titleLe.preferredHeight = 38f;
+
+    PanelDragHandle.Attach(header, panelRect);
+
+    var closeBtn = Widgets.CreateButton(header.transform, "Close", 120f, HideUnified, true, centerText: true);
+    _focusables.Add(closeBtn.gameObject);
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI construction and styling." */)]
   private void BuildUnifiedTabBar(Transform parent)
   {
-    _tabBarRoot = CreateModernRow(parent, 48f);
+    var bar = new GameObject("TabBar", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+    bar.transform.SetParent(parent, false);
+    var le = bar.GetComponent<LayoutElement>();
+    le.minHeight = 44f;
+    le.preferredHeight = 44f;
+    le.flexibleHeight = 0f;
+
+    var hl = bar.GetComponent<HorizontalLayoutGroup>();
+    hl.spacing = 8f;
+    hl.childAlignment = TextAnchor.MiddleLeft;
+    hl.childControlWidth = true;
+    hl.childControlHeight = true;
+    hl.childForceExpandWidth = true;
+    hl.childForceExpandHeight = false;
+    _tabBarRoot = bar.transform;
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI construction and styling." */)]
   private void BuildUnifiedBody(Transform parent)
   {
-    var body = new GameObject("Body", typeof(RectTransform), typeof(Image), typeof(Mask), typeof(ScrollRect), typeof(LayoutElement));
+    var body = new GameObject("Body", typeof(RectTransform), typeof(ScrollRect), typeof(Image), typeof(LayoutElement));
     body.transform.SetParent(parent, false);
-    body.GetComponent<Image>().color = new Color(0.08f, 0.07f, 0.06f, 0.92f);
-    body.GetComponent<LayoutElement>().flexibleHeight = 1f;
-    body.GetComponent<LayoutElement>().minHeight = 380f;
+    body.GetComponent<Image>().color = VehicleGuiWidgets.BodyColor;
+    var bodyLe = body.GetComponent<LayoutElement>();
+    bodyLe.flexibleHeight = 1f;
+    bodyLe.minHeight = 260f;
+
+    var viewport = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
+    viewport.transform.SetParent(body.transform, false);
+    var viewportRt = (RectTransform)viewport.transform;
+    viewportRt.anchorMin = Vector2.zero;
+    viewportRt.anchorMax = Vector2.one;
+    viewportRt.offsetMin = Vector2.zero;
+    viewportRt.offsetMax = Vector2.zero;
 
     var content = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
-    content.transform.SetParent(body.transform, false);
-    var contentRect = (RectTransform)content.transform;
-    contentRect.anchorMin = new Vector2(0f, 1f);
-    contentRect.anchorMax = new Vector2(1f, 1f);
-    contentRect.pivot = new Vector2(0.5f, 1f);
-    contentRect.anchoredPosition = Vector2.zero;
-    contentRect.sizeDelta = Vector2.zero;
+    content.transform.SetParent(viewport.transform, false);
+    var contentRt = (RectTransform)content.transform;
+    contentRt.anchorMin = new Vector2(0f, 1f);
+    contentRt.anchorMax = new Vector2(1f, 1f);
+    contentRt.pivot = new Vector2(0.5f, 1f);
+    contentRt.anchoredPosition = Vector2.zero;
+    contentRt.sizeDelta = Vector2.zero;
+
     var layout = content.GetComponent<VerticalLayoutGroup>();
-    layout.padding = new RectOffset(14, 14, 14, 14);
+    layout.padding = new RectOffset(16, 16, 16, 16);
     layout.spacing = 12f;
     layout.childControlWidth = true;
     layout.childControlHeight = true;
@@ -310,34 +483,42 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     content.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
     var scroll = body.GetComponent<ScrollRect>();
-    scroll.viewport = (RectTransform)body.transform;
-    scroll.content = contentRect;
+    scroll.viewport = viewportRt;
+    scroll.content = contentRt;
     scroll.vertical = true;
     scroll.horizontal = false;
+    scroll.scrollSensitivity = 90f;
     _contentRoot = content.transform;
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI construction and styling." */)]
   private void BuildUnifiedStatusBar(Transform parent)
   {
     var footer = new GameObject("StatusBar", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
     footer.transform.SetParent(parent, false);
-    footer.GetComponent<Image>().color = new Color(0.07f, 0.06f, 0.05f, 0.96f);
-    footer.GetComponent<LayoutElement>().minHeight = 34f;
-    footer.GetComponent<LayoutElement>().preferredHeight = 34f;
-    _statusText = CreateModernText(footer.transform, string.Empty, 17, SuccessColor);
-    StretchRect((RectTransform)_statusText.transform);
+    footer.GetComponent<Image>().color = StatusBarColor;
+    var le = footer.GetComponent<LayoutElement>();
+    le.minHeight = 34f;
+    le.preferredHeight = 34f;
+    le.flexibleHeight = 0f;
+
+    _statusText = Widgets.CreateText(footer.transform, string.Empty, 16, VehicleGuiWidgets.SuccessColor);
+    VehicleGuiWidgets.StretchRect((RectTransform)_statusText.transform, 8f, 3f);
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI rebuild driven by native controls." */)]
   private void RebuildUnifiedContent()
   {
     if (_tabBarRoot == null || _contentRoot == null) return;
     _focusables.Clear();
-    ClearChildren(_tabBarRoot);
-    ClearChildren(_contentRoot);
-    AddUnifiedTabButton(ModTranslations.Swivel_TabConnection, SwivelPanelTab.Connection);
-    AddUnifiedTabButton(ModTranslations.Swivel_TabConfig, SwivelPanelTab.Config);
+    _swivelRowsRoot = null;
+    _swivelSelectionSummaryText = null;
+    _clearConnectionButton = null;
+
+    VehicleGuiWidgets.ClearChildren(_tabBarRoot);
+    VehicleGuiWidgets.ClearChildren(_contentRoot);
+
+    AddUnifiedTabButton(ResolveText(ModTranslations.Swivel_TabConnection, "Connection"), SwivelPanelTab.Connection);
+    AddUnifiedTabButton(ResolveText(ModTranslations.Swivel_TabConfig, "Config"), SwivelPanelTab.Config);
+
     if (_state.ActiveTab == SwivelPanelTab.Connection)
     {
       BuildConnectionTab();
@@ -346,95 +527,251 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     {
       BuildConfigTab();
     }
-    SetStatus(_state.HasUnsavedConnectionChanges || _state.HasUnsavedConfigChanges
-      ? ModTranslations.Swivel_Unsaved
-      : string.Empty, false);
+
+    RefreshStatusBar();
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI construction and tab event wiring." */)]
   private void AddUnifiedTabButton(string text, SwivelPanelTab tab)
   {
     if (_tabBarRoot == null) return;
-    var button = CreateModernButton(_tabBarRoot, text, 0f, () =>
+    var button = Widgets.CreateSubTabButton(_tabBarRoot, text, _state.ActiveTab == tab, () =>
     {
       _state.SelectTab(tab);
       RebuildUnifiedContent();
-    }, true);
-    button.GetComponent<Image>().color = _state.ActiveTab == tab ? ActiveTabColor : InactiveTabColor;
+    });
     _focusables.Add(button.gameObject);
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI construction and event wiring." */)]
   private void BuildConnectionTab()
   {
     if (_contentRoot == null) return;
-    var card = CreateModernCard(_contentRoot);
     if (_mechanismSwitch == null)
     {
-      CreateInfo(card, ModTranslations.Swivel_ConnectionNoMechanism, true);
+      CreateInfoCard(_contentRoot, ResolveText(ModTranslations.Swivel_ConnectionNoMechanism, "Connection controls are available when this panel is opened from a mechanism switch."));
       return;
     }
 
-    var styles = CreateModernStyles();
-    var actions = GetMechanismActionNames();
-    var actionDropdown = SwivelUIHelpers.AddDropdownRow(
-      card,
-      styles,
-      ModTranslations.Swivel_MechanismMode,
-      actions,
-      actions[(int)_mechanismConfig.SelectedAction],
-      index =>
-      {
-        _mechanismConfig.SelectedAction = (MechanismAction)index;
-        _state.MarkConnectionEdited();
-      });
-    actionDropdown.SetValueWithoutNotify((int)_mechanismConfig.SelectedAction);
-    _focusables.Add(actionDropdown.gameObject);
-
     RefreshAvailableSwivels();
-    var options = new List<string> { ModTranslations.Swivel_NoConnectionOption };
-    var selected = 0;
-    for (var i = 0; i < _availableSwivels.Count; i++)
+
+    var (leftCol, rightCol) = VehicleGuiWidgets.CreateTwoColumns(_contentRoot);
+
+    // Left column: Mechanism Mode selector + Save Connection button
+    Widgets.CreateText(leftCol, ResolveText(ModTranslations.Swivel_MechanismMode, "Mechanism Mode"), 20, VehicleGuiWidgets.HeadingColor);
+
+    var actions = GetMechanismActionNames();
+    for (var i = 0; i < actions.Length; i++)
     {
-      var swivel = _availableSwivels[i];
-      var distance = Vector3.Distance(_mechanismSwitch.transform.position, swivel.transform.position);
-      options.Add($"{distance:0.0}m · {swivel.SwivelPersistentId}");
-      if (swivel.SwivelPersistentId == _mechanismConfig.TargetSwivelId)
+      var action = (MechanismAction)i;
+      var isSelected = _mechanismConfig.SelectedAction == action;
+      var label = isSelected ? $"[SELECTED] {actions[i]}" : actions[i];
+      var actionButton = Widgets.CreateButton(leftCol, label, 0f, () =>
       {
-        selected = i + 1;
+        _mechanismConfig.SelectedAction = action;
+        _state.MarkConnectionEdited();
+        ShowUnsavedStatus();
+        RebuildUnifiedContent();
+      }, true);
+      actionButton.GetComponent<Image>().color = isSelected
+        ? VehicleGuiWidgets.TabActiveColor
+        : VehicleGuiWidgets.TabInactiveColor;
+      _focusables.Add(actionButton.gameObject);
+    }
+
+    var saveButton = Widgets.CreateButton(
+      leftCol,
+      ResolveText(ModTranslations.Swivel_SaveConnection, "Save Connection"),
+      0f,
+      SaveConnection,
+      true,
+      centerText: true);
+    saveButton.GetComponent<Image>().color = VehicleGuiWidgets.TabActiveColor;
+    _focusables.Add(saveButton.gameObject);
+
+    if (!SwivelPanelState.UsesSwivelConnection(_mechanismConfig.SelectedAction))
+    {
+      Widgets.CreateText(
+        rightCol,
+        ResolveText(ModTranslations.Swivel_SelectedConnection, "Connected Swivel"),
+        20,
+        VehicleGuiWidgets.HeadingColor);
+      Widgets.CreateWrappedText(
+        rightCol,
+        "Swivel connections are only used by Activate Swivel and Edit Swivel modes.",
+        15,
+        Color.gray);
+      return;
+    }
+
+    // Right column: Searchable, sortable nearby swivels list
+    var headerRow = VehicleGuiWidgets.CreateRow(rightCol);
+    var sectionLabel = Widgets.CreateText(
+      headerRow,
+      ResolveText(ModTranslations.Swivel_SelectedConnection, "Connected Swivel"),
+      20,
+      VehicleGuiWidgets.HeadingColor);
+    sectionLabel.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+    _clearConnectionButton = Widgets.CreateButton(
+      headerRow,
+      ResolveText(ModTranslations.Swivel_NoConnectionOption, "No Connection"),
+      180f,
+      ClearSwivelSelection,
+      _mechanismConfig.TargetSwivelId != 0,
+      centerText: true);
+    _focusables.Add(_clearConnectionButton.gameObject);
+
+    _swivelSelectionSummaryText = Widgets.CreateWrappedText(rightCol, BuildSwivelSelectionSummary(), 15, VehicleGuiWidgets.ParagraphColor);
+
+    var searchInput = VehicleGuiListComponent.CreateListControls(
+      rightCol,
+      _swivelListState,
+      "Sort: Distance",
+      "Search swivels...",
+      RebuildSwivelConnectionRows);
+    _focusables.Add(searchInput.gameObject);
+
+    var rowsContainer = new GameObject("SwivelRows", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+    rowsContainer.transform.SetParent(rightCol, false);
+    var rowsLayout = rowsContainer.GetComponent<VerticalLayoutGroup>();
+    rowsLayout.spacing = 6f;
+    rowsLayout.childControlWidth = true;
+    rowsLayout.childControlHeight = true;
+    rowsLayout.childForceExpandWidth = true;
+    rowsLayout.childForceExpandHeight = false;
+    rowsContainer.GetComponent<LayoutElement>().flexibleWidth = 1f;
+    _swivelRowsRoot = rowsContainer.transform;
+
+    RebuildSwivelConnectionRows();
+  }
+
+  private void ClearSwivelSelection()
+  {
+    _mechanismConfig.TargetSwivelId = 0;
+    _mechanismConfig.TargetSwivel = null;
+    CurrentSwivel = null;
+    _state.MarkConnectionEdited();
+    ShowUnsavedStatus();
+    RebuildSwivelConnectionRows();
+  }
+
+  private string BuildSwivelSelectionSummary()
+  {
+    var selectedSwivel = CurrentSwivel != null && CurrentSwivel.SwivelPersistentId == _mechanismConfig.TargetSwivelId
+      ? CurrentSwivel
+      : _mechanismConfig.TargetSwivel;
+    return SwivelPanelState.FormatSwivelSelectionSummary(
+      _mechanismConfig.TargetSwivelId,
+      selectedSwivel?.SwivelName,
+      ResolveText(ModTranslations.Swivel_NoConnectionOption, "No Connection"));
+  }
+
+  private void RebuildSwivelConnectionRows()
+  {
+    if (_swivelRowsRoot == null || _mechanismSwitch == null) return;
+
+    if (_swivelSelectionSummaryText != null)
+    {
+      _swivelSelectionSummaryText.text = BuildSwivelSelectionSummary();
+    }
+
+    if (_clearConnectionButton != null)
+    {
+      var canClear = _mechanismConfig.TargetSwivelId != 0;
+      _clearConnectionButton.interactable = canClear;
+      var clearImg = _clearConnectionButton.GetComponent<Image>();
+      if (clearImg != null)
+      {
+        clearImg.color = canClear ? VehicleGuiWidgets.TabInactiveColor : VehicleGuiWidgets.DisabledColor;
       }
     }
 
-    var selectedSwivel = SwivelUIHelpers.AddDropdownRow(
-      card,
-      styles,
-      ModTranslations.Swivel_SelectedConnection,
-      options.ToArray(),
-      options[selected],
-      index =>
-      {
-        if (index == 0)
+    VehicleGuiWidgets.ClearChildren(_swivelRowsRoot);
+
+    var switchPos = _mechanismSwitch.transform.position;
+    var options = new List<SwivelConnectionOption>(_availableSwivels.Count);
+    var swivelById = new Dictionary<int, SwivelComponent>();
+
+    for (var i = 0; i < _availableSwivels.Count; i++)
+    {
+      var swivel = _availableSwivels[i];
+      if (swivel == null) continue;
+      var id = swivel.SwivelPersistentId;
+      var distance = Vector3.Distance(switchPos, swivel.transform.position);
+      var isSelected = id == _mechanismConfig.TargetSwivelId;
+      var swivelName = swivel.SwivelName;
+      options.Add(new SwivelConnectionOption(
+        id,
+        distance,
+        SwivelPanelState.FormatSwivelRowLabel(id, distance, isSelected, swivelName),
+        isSelected,
+        swivelName));
+      swivelById[id] = swivel;
+    }
+
+    var filtered = SwivelPanelState.FilterAndSortSwivelOptions(options, _swivelListState);
+    if (filtered.Count == 0)
+    {
+      Widgets.CreateWrappedText(
+        _swivelRowsRoot,
+        options.Count == 0
+          ? ResolveText(ModTranslations.NoMechanismNearby, "No swivels found nearby.")
+          : "No swivels match your search.",
+        15,
+        Color.gray);
+      return;
+    }
+
+    for (var i = 0; i < filtered.Count; i++)
+    {
+      var option = filtered[i];
+      var rowContainer = new GameObject($"SwivelRow_{option.PersistentId}", typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+      rowContainer.transform.SetParent(_swivelRowsRoot, false);
+      rowContainer.GetComponent<Image>().color = option.IsSelected ? RowSelectedColor : RowOddColor;
+      var rowLayout = rowContainer.GetComponent<HorizontalLayoutGroup>();
+      rowLayout.padding = new RectOffset(10, 10, 4, 4);
+      rowLayout.spacing = 8f;
+      rowLayout.childAlignment = TextAnchor.MiddleLeft;
+      rowLayout.childControlWidth = true;
+      rowLayout.childControlHeight = true;
+      rowLayout.childForceExpandWidth = false;
+      rowLayout.childForceExpandHeight = false;
+      var rowLe = rowContainer.GetComponent<LayoutElement>();
+      rowLe.minHeight = 46f;
+      rowLe.preferredHeight = 46f;
+      rowLe.flexibleWidth = 1f;
+
+      var label = Widgets.CreateText(
+        rowContainer.transform,
+        option.DisplayLabel,
+        16,
+        option.IsSelected ? UnsavedAccentColor : Color.white);
+      label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+      var capturedId = option.PersistentId;
+      var selectButton = Widgets.CreateButton(
+        rowContainer.transform,
+        option.IsSelected ? "Selected" : "Select",
+        110f,
+        () =>
         {
-          _mechanismConfig.TargetSwivelId = 0;
-          _mechanismConfig.TargetSwivel = null;
-          CurrentSwivel = null;
-        }
-        else
-        {
-          var swivel = _availableSwivels[index - 1];
-          _mechanismConfig.TargetSwivelId = swivel.SwivelPersistentId;
-          _mechanismConfig.TargetSwivel = swivel;
-          CurrentSwivel = swivel;
+          if (!swivelById.TryGetValue(capturedId, out var chosen)) return;
+          _mechanismConfig.TargetSwivelId = chosen.SwivelPersistentId;
+          _mechanismConfig.TargetSwivel = chosen;
+          CurrentSwivel = chosen;
           LoadCurrentSwivelConfig();
-        }
-        _state.MarkConnectionEdited();
-      });
-    selectedSwivel.SetValueWithoutNotify(selected);
-    _focusables.Add(selectedSwivel.gameObject);
-    _focusables.Add(CreateModernButton(card, ModTranslations.Swivel_SaveConnection, 190f, SaveConnection, true).gameObject);
+          _state.MarkConnectionEdited();
+          ShowUnsavedStatus();
+          RebuildSwivelConnectionRows();
+        },
+        true,
+        centerText: true);
+      selectButton.GetComponent<Image>().color = option.IsSelected
+        ? VehicleGuiWidgets.TabActiveColor
+        : VehicleGuiWidgets.TabInactiveColor;
+      _focusables.Add(selectButton.gameObject);
+    }
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI construction and event wiring." */)]
   private void BuildConfigTab()
   {
     if (_contentRoot == null) return;
@@ -444,139 +781,566 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       CurrentSwivel != null);
     if (unavailable != SwivelConfigUnavailableReason.None)
     {
-      CreateInfo(_contentRoot, GetUnavailableMessage(unavailable), true);
+      CreateInfoCard(_contentRoot, GetUnavailableMessage(unavailable));
       return;
     }
 
-    var styles = CreateModernStyles();
-    var modes = EnumDisplay.GetSwivelModeNames();
-    modeDropdown = SwivelUIHelpers.AddDropdownRow(
-      _contentRoot,
-      styles,
-      ModTranslations.Swivel_Mode,
-      modes,
-      modes[(int)_currentPanelConfig.Mode],
-      index =>
+    var modeCard = VehicleGuiWidgets.CreateColumnCard(_contentRoot, "SwivelModeCard");
+
+    var nameRow = VehicleGuiWidgets.CreateRow(modeCard);
+    var nameLabel = Widgets.CreateText(
+      nameRow,
+      ResolveText(ModTranslations.Swivel_CustomName, "Swivel Name"),
+      16,
+      Color.white);
+    var nameLabelLe = nameLabel.gameObject.AddComponent<LayoutElement>();
+    nameLabelLe.minWidth = 180f;
+    nameLabelLe.preferredWidth = 220f;
+    nameLabelLe.flexibleWidth = 0f;
+
+    var nameInput = VehicleGuiListComponent.CreateSearchInput(
+      nameRow,
+      _currentPanelConfig.SwivelName,
+      value =>
       {
-        _currentPanelConfig.Mode = (SwivelMode)index;
+        _currentPanelConfig.SwivelName = SwivelPoseCore.NormalizeSwivelName(value);
         _state.MarkConfigEdited();
+        ShowUnsavedStatus();
+      },
+      ResolveText(ModTranslations.Swivel_CustomNamePlaceholder, "Enter swivel name..."));
+    nameInput.gameObject.name = "SwivelNameInput";
+    nameInput.characterLimit = SwivelPoseCore.MaxSwivelNameLength;
+    _focusables.Add(nameInput.gameObject);
+
+    Widgets.CreateText(modeCard, ResolveText(ModTranslations.Swivel_Mode, "Swivel Mode"), 20, VehicleGuiWidgets.HeadingColor);
+
+    var modeRow = VehicleGuiWidgets.CreateRow(modeCard);
+    var modes = EnumDisplay.GetSwivelModeNames();
+    for (var i = 0; i < modes.Length; i++)
+    {
+      var mode = (SwivelMode)i;
+      var active = _currentPanelConfig.Mode == mode;
+      var modeBtn = Widgets.CreateSubTabButton(modeRow, modes[i], active, () =>
+      {
+        _currentPanelConfig.Mode = mode;
+        _state.MarkConfigEdited();
+        ShowUnsavedStatus();
         RebuildUnifiedContent();
       });
-    modeDropdown.SetValueWithoutNotify((int)_currentPanelConfig.Mode);
-    _focusables.Add(modeDropdown.gameObject);
+      _focusables.Add(modeBtn.gameObject);
+    }
 
     var motionStates = EnumDisplay.GetMotionStateNames();
-    motionStateDropdown = SwivelUIHelpers.AddDropdownRow(
-      _contentRoot,
-      styles,
-      ModTranslations.Swivel_MotionState,
-      motionStates,
-      motionStates[(int)_currentPanelConfig.MotionState],
-      _ => { });
-    motionStateDropdown.SetValueWithoutNotify((int)_currentPanelConfig.MotionState);
-    motionStateDropdown.interactable = false;
+    var motionIndex = Mathf.Clamp((int)_currentPanelConfig.MotionState, 0, motionStates.Length - 1);
+    var motionRow = VehicleGuiWidgets.CreateRow(modeCard);
+    var motionLabel = Widgets.CreateText(
+      motionRow,
+      $"{ResolveText(ModTranslations.Swivel_MotionState, "Motion State")}: {motionStates[motionIndex]}",
+      16,
+      VehicleGuiWidgets.ParagraphColor);
+    motionLabel.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
     AddConfigSlider(
-      ModTranslations.Swivel_InterpolationSpeed,
+      modeCard,
+      ResolveText(ModTranslations.Swivel_InterpolationSpeed, "Interpolation Speed"),
       1f,
       100f,
-      _currentPanelConfig.InterpolationSpeed,
+      0.5f,
+      string.Empty,
+      SwivelInterpolationCore.Normalize(_currentPanelConfig.InterpolationSpeed),
       value =>
       {
         _currentPanelConfig.InterpolationSpeed = SwivelInterpolationCore.Normalize(value);
         _state.MarkConfigEdited();
+        ShowUnsavedStatus();
       });
 
-    if (_currentPanelConfig.Mode == SwivelMode.Rotate || _currentPanelConfig.Mode == SwivelMode.TargetWind)
+    if (SwivelPanelState.ShowsActivationAndLoopSettings(_currentPanelConfig.Mode))
     {
-      SwivelUIHelpers.AddSectionLabel(_contentRoot, styles, ModTranslations.Swivel_RotationSettings);
-      if (_currentPanelConfig.Mode == SwivelMode.Rotate)
+      BuildActivationTriggerCard();
+      BuildLoopSettingsCard();
+    }
+
+    if (SwivelPanelState.ShowsStartPoseSettings(_currentPanelConfig.Mode))
+    {
+      BuildPositionSettingsCard();
+      BuildRotationSettingsCard();
+    }
+
+    var saveRow = VehicleGuiWidgets.CreateRow(_contentRoot);
+    var saveBtn = Widgets.CreateButton(
+      saveRow,
+      ResolveText(ModTranslations.Swivel_SaveConfig, "Save Config"),
+      240f,
+      SaveUnifiedConfig,
+      true,
+      centerText: true);
+    saveBtn.GetComponent<Image>().color = VehicleGuiWidgets.TabActiveColor;
+    _focusables.Add(saveBtn.gameObject);
+  }
+
+  private void BuildActivationTriggerCard()
+  {
+    if (_contentRoot == null) return;
+    var triggerCard = VehicleGuiWidgets.CreateColumnCard(_contentRoot, "ActivationTriggerCard");
+    Widgets.CreateText(
+      triggerCard,
+      ResolveText(ModTranslations.Swivel_ActivationTrigger, "Activation Trigger"),
+      20,
+      VehicleGuiWidgets.HeadingColor);
+
+    var triggerRow = VehicleGuiWidgets.CreateRow(triggerCard);
+    AddTriggerModeButton(
+      triggerRow,
+      ResolveText(ModTranslations.Swivel_TriggerManual, "Manual"),
+      SwivelActivationTrigger.Manual);
+    AddTriggerModeButton(
+      triggerRow,
+      ResolveText(ModTranslations.Swivel_TriggerVehicleStation, "Vehicle Station"),
+      SwivelActivationTrigger.VehicleStationDock);
+
+    if (_currentPanelConfig.ActivationTrigger == SwivelActivationTrigger.VehicleStationDock)
+    {
+      Widgets.CreateText(
+        triggerCard,
+        ResolveText(ModTranslations.Swivel_StationDockCondition, "Dock Condition"),
+        16,
+        Color.white);
+
+      var dockRow = VehicleGuiWidgets.CreateRow(triggerCard);
+      AddStationDockStateButton(
+        dockRow,
+        ResolveText(ModTranslations.Swivel_StationDockedAtTarget, "Docked = Target (Exit = Start)"),
+        SwivelStationDockedState.AtTarget);
+      AddStationDockStateButton(
+        dockRow,
+        ResolveText(ModTranslations.Swivel_StationDockedAtStart, "Docked = Start (Exit = Target)"),
+        SwivelStationDockedState.AtStart);
+
+      Widgets.CreateWrappedText(
+        triggerCard,
+        SwivelPanelState.FormatStationTriggerDescription(
+          _currentPanelConfig.StationDockedState,
+          _currentPanelConfig.LoopMode),
+        14,
+        VehicleGuiWidgets.ParagraphColor);
+    }
+  }
+
+  private void AddTriggerModeButton(Transform parent, string label, SwivelActivationTrigger trigger)
+  {
+    var active = _currentPanelConfig.ActivationTrigger == trigger;
+    var btn = Widgets.CreateSubTabButton(parent, label, active, () =>
+    {
+      _currentPanelConfig.ActivationTrigger = trigger;
+      _state.MarkConfigEdited();
+      ShowUnsavedStatus();
+      RebuildUnifiedContent();
+    });
+    _focusables.Add(btn.gameObject);
+  }
+
+  private void AddStationDockStateButton(Transform parent, string label, SwivelStationDockedState dockedState)
+  {
+    var active = _currentPanelConfig.StationDockedState == dockedState;
+    var btn = Widgets.CreateSubTabButton(parent, label, active, () =>
+    {
+      _currentPanelConfig.StationDockedState = dockedState;
+      _state.MarkConfigEdited();
+      ShowUnsavedStatus();
+      RebuildUnifiedContent();
+    });
+    _focusables.Add(btn.gameObject);
+  }
+
+  private void BuildLoopSettingsCard()
+  {
+    if (_contentRoot == null) return;
+    var loopCard = VehicleGuiWidgets.CreateColumnCard(_contentRoot, "LoopSettingsCard");
+    Widgets.CreateText(
+      loopCard,
+      ResolveText(ModTranslations.Swivel_LoopSettings, "Loop Settings"),
+      20,
+      VehicleGuiWidgets.HeadingColor);
+
+    var loopModeRow = VehicleGuiWidgets.CreateRow(loopCard);
+    AddLoopModeButton(
+      loopModeRow,
+      ResolveText(ModTranslations.Swivel_LoopModeOff, "Off"),
+      SwivelLoopMode.None);
+    AddLoopModeButton(
+      loopModeRow,
+      ResolveText(ModTranslations.Swivel_LoopModeInfinite, "Infinite"),
+      SwivelLoopMode.Infinite);
+    AddLoopModeButton(
+      loopModeRow,
+      ResolveText(ModTranslations.Swivel_LoopModeMaxLoops, "Max Loops"),
+      SwivelLoopMode.MaxLoops);
+
+    if (_currentPanelConfig.LoopMode == SwivelLoopMode.MaxLoops)
+    {
+      AddConfigSlider(
+        loopCard,
+        ResolveText(ModTranslations.Swivel_MaxLoops, "Max Loops"),
+        SwivelLoopCore.MinMaxLoops,
+        SwivelLoopCore.MaxMaxLoops,
+        1f,
+        string.Empty,
+        SwivelLoopCore.NormalizeMaxLoops(_currentPanelConfig.MaxLoops),
+        value =>
+        {
+          _currentPanelConfig.MaxLoops = SwivelLoopCore.NormalizeMaxLoops(Mathf.RoundToInt(value));
+          _state.MarkConfigEdited();
+          ShowUnsavedStatus();
+        });
+    }
+
+    if (_currentPanelConfig.LoopMode != SwivelLoopMode.None)
+    {
+      var delayModeRow = VehicleGuiWidgets.CreateRow(loopCard);
+      var delayLabel = Widgets.CreateText(
+        delayModeRow,
+        ResolveText(ModTranslations.Swivel_LoopDelayMode, "Loop Turnaround"),
+        16,
+        Color.white);
+      var delayLabelLe = delayLabel.gameObject.AddComponent<LayoutElement>();
+      delayLabelLe.minWidth = 180f;
+      delayLabelLe.preferredWidth = 220f;
+      delayLabelLe.flexibleWidth = 0f;
+
+      AddLoopDelayModeButton(
+        delayModeRow,
+        ResolveText(ModTranslations.Swivel_LoopDelayInstant, "Instant"),
+        SwivelLoopDelayMode.Instant);
+      AddLoopDelayModeButton(
+        delayModeRow,
+        ResolveText(ModTranslations.Swivel_LoopDelayDelayed, "Delayed"),
+        SwivelLoopDelayMode.Delayed);
+
+      if (_currentPanelConfig.LoopDelayMode == SwivelLoopDelayMode.Delayed)
       {
-        SwivelUIHelpers.AddMultiToggleRow(
-          _contentRoot,
-          styles,
-          ModTranslations.Swivel_HingeAxes,
-          new[] { "X", "Y", "Z" },
-          new[]
+        AddConfigSlider(
+          loopCard,
+          ResolveText(ModTranslations.Swivel_LoopDelaySeconds, "Loop Delay"),
+          0.5f,
+          SwivelLoopCore.MaxDelaySeconds,
+          0.5f,
+          "s",
+          SwivelLoopCore.NormalizeDelaySeconds(_currentPanelConfig.LoopDelaySeconds),
+          value =>
           {
-            _currentPanelConfig.HingeAxes.HasFlag(HingeAxis.X),
-            _currentPanelConfig.HingeAxes.HasFlag(HingeAxis.Y),
-            _currentPanelConfig.HingeAxes.HasFlag(HingeAxis.Z)
-          },
-          selected =>
-          {
-            var axes = HingeAxis.None;
-            if (selected[0]) axes |= HingeAxis.X;
-            if (selected[1]) axes |= HingeAxis.Y;
-            if (selected[2]) axes |= HingeAxis.Z;
-            _currentPanelConfig.HingeAxes = axes;
+            _currentPanelConfig.LoopDelaySeconds = SwivelLoopCore.NormalizeDelaySeconds(value);
             _state.MarkConfigEdited();
+            ShowUnsavedStatus();
           });
-        AddEulerSlider(ModTranslations.Swivel_MaxXAngle, 0);
-      }
-      AddEulerSlider(ModTranslations.Swivel_MaxYAngle, 1);
-      if (_currentPanelConfig.Mode == SwivelMode.Rotate)
-      {
-        AddEulerSlider(ModTranslations.Swivel_MaxZAngle, 2);
       }
     }
+  }
+
+  private void AddLoopModeButton(Transform parent, string label, SwivelLoopMode mode)
+  {
+    var active = _currentPanelConfig.LoopMode == mode;
+    var btn = Widgets.CreateSubTabButton(parent, label, active, () =>
+    {
+      _currentPanelConfig.LoopMode = mode;
+      _state.MarkConfigEdited();
+      ShowUnsavedStatus();
+      RebuildUnifiedContent();
+    });
+    _focusables.Add(btn.gameObject);
+  }
+
+  private void AddLoopDelayModeButton(Transform parent, string label, SwivelLoopDelayMode delayMode)
+  {
+    var active = _currentPanelConfig.LoopDelayMode == delayMode;
+    var btn = Widgets.CreateSubTabButton(parent, label, active, () =>
+    {
+      _currentPanelConfig.LoopDelayMode = delayMode;
+      _state.MarkConfigEdited();
+      ShowUnsavedStatus();
+      RebuildUnifiedContent();
+    });
+    _focusables.Add(btn.gameObject);
+  }
+
+  private void BuildPositionSettingsCard()
+  {
+    if (_contentRoot == null) return;
+    var positionCard = VehicleGuiWidgets.CreateColumnCard(_contentRoot, "PositionSettingsCard");
+
+    var headerRow = VehicleGuiWidgets.CreateRow(positionCard);
+    var heading = Widgets.CreateText(
+      headerRow,
+      ResolveText(ModTranslations.Swivel_PositionSettings, "Position Settings"),
+      20,
+      VehicleGuiWidgets.HeadingColor);
+    heading.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+    var resetStartPosBtn = Widgets.CreateButton(
+      headerRow,
+      ResolveText(ModTranslations.Swivel_ResetStartPosition, "Reset Start Pos"),
+      180f,
+      () =>
+      {
+        _currentPanelConfig.StartPosition = Vector3.zero;
+        _state.MarkConfigEdited();
+        ShowUnsavedStatus();
+        RebuildUnifiedContent();
+      },
+      true,
+      centerText: true);
+    _focusables.Add(resetStartPosBtn.gameObject);
+
+    AddStartPositionSlider(positionCard, ResolveText(ModTranslations.Swivel_StartXPosition, "Start X Position"), 0);
+    AddStartPositionSlider(positionCard, ResolveText(ModTranslations.Swivel_StartYPosition, "Start Y Position"), 1);
+    AddStartPositionSlider(positionCard, ResolveText(ModTranslations.Swivel_StartZPosition, "Start Z Position"), 2);
 
     if (_currentPanelConfig.Mode == SwivelMode.Move)
     {
-      SwivelUIHelpers.AddSectionLabel(_contentRoot, styles, ModTranslations.Swivel_MovementSettings);
-      AddOffsetSlider(ModTranslations.Swivel_TargetXOffset, 0);
-      AddOffsetSlider(ModTranslations.Swivel_TargetYOffset, 1);
-      AddOffsetSlider(ModTranslations.Swivel_TargetZOffset, 2);
+      Widgets.CreateText(
+        positionCard,
+        ResolveText(ModTranslations.Swivel_MovementSettings, "Movement Settings"),
+        18,
+        VehicleGuiWidgets.HeadingColor);
+      AddOffsetSlider(positionCard, ResolveText(ModTranslations.Swivel_TargetXOffset, "Target X Offset"), 0);
+      AddOffsetSlider(positionCard, ResolveText(ModTranslations.Swivel_TargetYOffset, "Target Y Offset"), 1);
+      AddOffsetSlider(positionCard, ResolveText(ModTranslations.Swivel_TargetZOffset, "Target Z Offset"), 2);
     }
-
-    _focusables.Add(CreateModernButton(_contentRoot, ModTranslations.Swivel_SaveConfig, 180f, SaveUnifiedConfig, true).gameObject);
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity slider construction and event wiring." */)]
-  private void AddEulerSlider(string label, int axis)
+  private void BuildRotationSettingsCard()
   {
-    AddConfigSlider(label, 0f, 360f, SwivelPanelState.GetAxisValue(_currentPanelConfig.MaxEuler, axis), value =>
+    if (_contentRoot == null) return;
+    var rotationCard = VehicleGuiWidgets.CreateColumnCard(_contentRoot, "RotationSettingsCard");
+
+    var headerRow = VehicleGuiWidgets.CreateRow(rotationCard);
+    var heading = Widgets.CreateText(
+      headerRow,
+      ResolveText(ModTranslations.Swivel_RotationSettings, "Rotation Settings"),
+      20,
+      VehicleGuiWidgets.HeadingColor);
+    heading.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+    var resetStartRotBtn = Widgets.CreateButton(
+      headerRow,
+      ResolveText(ModTranslations.Swivel_ResetStartRotation, "Reset Start Rot"),
+      180f,
+      () =>
+      {
+        _currentPanelConfig.StartEuler = Vector3.zero;
+        _state.MarkConfigEdited();
+        ShowUnsavedStatus();
+        RebuildUnifiedContent();
+      },
+      true,
+      centerText: true);
+    _focusables.Add(resetStartRotBtn.gameObject);
+
+    AddStartRotationSlider(rotationCard, ResolveText(ModTranslations.Swivel_StartXRotation, "Start X Rotation"), 0);
+    AddStartRotationSlider(rotationCard, ResolveText(ModTranslations.Swivel_StartYRotation, "Start Y Rotation"), 1);
+    AddStartRotationSlider(rotationCard, ResolveText(ModTranslations.Swivel_StartZRotation, "Start Z Rotation"), 2);
+
+    if (_currentPanelConfig.Mode == SwivelMode.Rotate)
+    {
+      BuildHingeAxesRow(rotationCard);
+      AddEulerSlider(rotationCard, ResolveText(ModTranslations.Swivel_MaxXAngle, "Max X Angle"), 0);
+      AddEulerSlider(rotationCard, ResolveText(ModTranslations.Swivel_MaxYAngle, "Max Y Angle"), 1);
+      AddEulerSlider(rotationCard, ResolveText(ModTranslations.Swivel_MaxZAngle, "Max Z Angle"), 2);
+    }
+    else if (_currentPanelConfig.Mode == SwivelMode.TargetWind)
+    {
+      AddEulerSlider(rotationCard, ResolveText(ModTranslations.Swivel_MaxYAngle, "Max Y Angle"), 1);
+    }
+  }
+
+  private void BuildHingeAxesRow(Transform parent)
+  {
+    var row = VehicleGuiWidgets.CreateRow(parent);
+    var label = Widgets.CreateText(row, ResolveText(ModTranslations.Swivel_HingeAxes, "Hinge Axes"), 16, Color.white);
+    var labelLe = label.gameObject.AddComponent<LayoutElement>();
+    labelLe.minWidth = 180f;
+    labelLe.preferredWidth = 220f;
+    labelLe.flexibleWidth = 0f;
+
+    AddHingeAxisToggleButton(row, "X", HingeAxis.X);
+    AddHingeAxisToggleButton(row, "Y", HingeAxis.Y);
+    AddHingeAxisToggleButton(row, "Z", HingeAxis.Z);
+  }
+
+  private void AddHingeAxisToggleButton(Transform parent, string axisName, HingeAxis axis)
+  {
+    var isOn = _currentPanelConfig.HingeAxes.HasFlag(axis);
+    var btn = Widgets.CreateButton(
+      parent,
+      isOn ? $"{axisName}: ON" : $"{axisName}: OFF",
+      110f,
+      () =>
+      {
+        _currentPanelConfig.HingeAxes = SwivelPanelState.ToggleHingeAxis(_currentPanelConfig.HingeAxes, axis);
+        _state.MarkConfigEdited();
+        ShowUnsavedStatus();
+        RebuildUnifiedContent();
+      },
+      true,
+      centerText: true);
+    btn.GetComponent<Image>().color = isOn ? VehicleGuiWidgets.TabActiveColor : VehicleGuiWidgets.TabInactiveColor;
+    _focusables.Add(btn.gameObject);
+  }
+
+  private void AddStartPositionSlider(Transform parent, string label, int axis)
+  {
+    AddConfigSlider(parent, label, MinTargetOffset, MaxTargetOffset, 0.5f, "m", SwivelPanelState.GetAxisValue(_currentPanelConfig.StartPosition, axis), value =>
+    {
+      _currentPanelConfig.StartPosition = SwivelPanelState.SetAxisValue(_currentPanelConfig.StartPosition, axis, value);
+      _state.MarkConfigEdited();
+      ShowUnsavedStatus();
+    });
+  }
+
+  private void AddStartRotationSlider(Transform parent, string label, int axis)
+  {
+    AddConfigSlider(parent, label, -180f, 180f, 1f, "°", SwivelPanelState.GetAxisValue(_currentPanelConfig.StartEuler, axis), value =>
+    {
+      _currentPanelConfig.StartEuler = SwivelPanelState.SetAxisValue(_currentPanelConfig.StartEuler, axis, value);
+      _state.MarkConfigEdited();
+      ShowUnsavedStatus();
+    });
+  }
+
+  private void AddEulerSlider(Transform parent, string label, int axis)
+  {
+    AddConfigSlider(parent, label, 0f, 360f, 1f, "°", SwivelPanelState.GetAxisValue(_currentPanelConfig.MaxEuler, axis), value =>
     {
       _currentPanelConfig.MaxEuler = SwivelPanelState.SetAxisValue(_currentPanelConfig.MaxEuler, axis, value);
       _state.MarkConfigEdited();
+      ShowUnsavedStatus();
     });
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity slider construction and event wiring." */)]
-  private void AddOffsetSlider(string label, int axis)
+  private void AddOffsetSlider(Transform parent, string label, int axis)
   {
-    AddConfigSlider(label, MinTargetOffset, MaxTargetOffset, SwivelPanelState.GetAxisValue(_currentPanelConfig.MovementOffset, axis), value =>
+    AddConfigSlider(parent, label, MinTargetOffset, MaxTargetOffset, 0.5f, "m", SwivelPanelState.GetAxisValue(_currentPanelConfig.MovementOffset, axis), value =>
     {
       _currentPanelConfig.MovementOffset = SwivelPanelState.SetAxisValue(_currentPanelConfig.MovementOffset, axis, value);
       _state.MarkConfigEdited();
+      ShowUnsavedStatus();
     });
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity slider construction and event wiring." */)]
-  private void AddConfigSlider(string label, float min, float max, float value, Action<float> onChanged)
+  private void AddConfigSlider(
+    Transform parent,
+    string label,
+    float min,
+    float max,
+    float step,
+    string unitSuffix,
+    float initialValue,
+    Action<float> onChanged)
   {
-    if (_contentRoot == null) return;
-    var row = SwivelUIHelpers.AddSliderRow(
-      _contentRoot,
-      CreateModernStyles(),
-      label,
-      min,
-      max,
-      value,
-      newValue => onChanged(newValue));
-    var slider = row.GetComponentInChildren<Slider>();
-    if (slider != null)
+    var normalizedInitial = SwivelPanelState.NormalizeSliderValue(initialValue, min, max, step);
+    var row = VehicleGuiWidgets.CreateRow(parent);
+
+    var labelText = Widgets.CreateText(row, label, 16, Color.white);
+    var labelLe = labelText.gameObject.AddComponent<LayoutElement>();
+    labelLe.minWidth = 180f;
+    labelLe.preferredWidth = 220f;
+    labelLe.flexibleWidth = 0f;
+
+    var sliderGo = new GameObject($"Slider_{label}", typeof(RectTransform), typeof(Slider), typeof(LayoutElement));
+    sliderGo.transform.SetParent(row, false);
+    var sliderLe = sliderGo.GetComponent<LayoutElement>();
+    sliderLe.minHeight = 28f;
+    sliderLe.preferredHeight = 28f;
+    sliderLe.minWidth = 200f;
+    sliderLe.flexibleWidth = 1f;
+
+    var bgGo = new GameObject("Background", typeof(RectTransform), typeof(Image));
+    bgGo.transform.SetParent(sliderGo.transform, false);
+    var bgImg = bgGo.GetComponent<Image>();
+    bgImg.color = SliderTrackColor;
+    var bgRt = (RectTransform)bgGo.transform;
+    bgRt.anchorMin = new Vector2(0f, 0.25f);
+    bgRt.anchorMax = new Vector2(1f, 0.75f);
+    bgRt.offsetMin = Vector2.zero;
+    bgRt.offsetMax = Vector2.zero;
+
+    var fillAreaGo = new GameObject("FillArea", typeof(RectTransform));
+    fillAreaGo.transform.SetParent(sliderGo.transform, false);
+    var fillAreaRt = (RectTransform)fillAreaGo.transform;
+    fillAreaRt.anchorMin = new Vector2(0f, 0.25f);
+    fillAreaRt.anchorMax = new Vector2(1f, 0.75f);
+    fillAreaRt.offsetMin = Vector2.zero;
+    fillAreaRt.offsetMax = Vector2.zero;
+
+    var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+    fillGo.transform.SetParent(fillAreaGo.transform, false);
+    fillGo.GetComponent<Image>().color = SliderFillColor;
+    var fillRt = (RectTransform)fillGo.transform;
+    fillRt.anchorMin = Vector2.zero;
+    fillRt.anchorMax = Vector2.one;
+    fillRt.offsetMin = Vector2.zero;
+    fillRt.offsetMax = Vector2.zero;
+
+    var handleAreaGo = new GameObject("HandleArea", typeof(RectTransform));
+    handleAreaGo.transform.SetParent(sliderGo.transform, false);
+    var handleAreaRt = (RectTransform)handleAreaGo.transform;
+    handleAreaRt.anchorMin = Vector2.zero;
+    handleAreaRt.anchorMax = Vector2.one;
+    handleAreaRt.offsetMin = new Vector2(8f, 0f);
+    handleAreaRt.offsetMax = new Vector2(-8f, 0f);
+
+    var handleGo = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+    handleGo.transform.SetParent(handleAreaGo.transform, false);
+    var handleImg = handleGo.GetComponent<Image>();
+    handleImg.color = SliderHandleColor;
+    var handleRt = (RectTransform)handleGo.transform;
+    handleRt.sizeDelta = new Vector2(18f, 24f);
+
+    var slider = sliderGo.GetComponent<Slider>();
+    slider.minValue = min;
+    slider.maxValue = max;
+    slider.targetGraphic = handleImg;
+    slider.fillRect = fillRt;
+    slider.handleRect = handleRt;
+    slider.SetValueWithoutNotify(normalizedInitial);
+
+    var valueText = Widgets.CreateText(row, FormatSliderValue(normalizedInitial, unitSuffix), 16, VehicleGuiWidgets.HeadingColor);
+    valueText.alignment = TextAnchor.MiddleRight;
+    var valueLe = valueText.gameObject.AddComponent<LayoutElement>();
+    valueLe.minWidth = 72f;
+    valueLe.preferredWidth = 72f;
+    valueLe.flexibleWidth = 0f;
+
+    void ApplySliderValue(float rawValue)
     {
-      _focusables.Add(slider.gameObject);
+      var next = SwivelPanelState.NormalizeSliderValue(rawValue, min, max, step);
+      slider.SetValueWithoutNotify(next);
+      valueText.text = FormatSliderValue(next, unitSuffix);
+      onChanged(next);
     }
+
+    slider.onValueChanged.AddListener(ApplySliderValue);
+
+    var decBtn = Widgets.CreateButton(row, "-", 44f, () => ApplySliderValue(slider.value - step), true, centerText: true);
+    var incBtn = Widgets.CreateButton(row, "+", 44f, () => ApplySliderValue(slider.value + step), true, centerText: true);
+
+    _focusables.Add(sliderGo);
+    _focusables.Add(decBtn.gameObject);
+    _focusables.Add(incBtn.gameObject);
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity/Valheim integration boundary commits a networked mechanism config." */)]
+  private static string FormatSliderValue(float value, string unitSuffix)
+  {
+    return $"{value.ToString("0.#", CultureInfo.InvariantCulture)}{unitSuffix}";
+  }
+
   private void SaveConnection()
   {
-    if (_mechanismSwitch == null || !_mechanismSwitch.IsNetViewValid())
+    if (_mechanismSwitch == null || !CheckMechanismValid(_mechanismSwitch))
     {
-      SetStatus(ModTranslations.Swivel_ErrorNoValidMechanism, true);
+      SetStatus(SwivelPanelState.FormatErrorStatus(
+        ModTranslations.Swivel_ErrorPrefix,
+        ResolveText(ModTranslations.Swivel_ErrorNoValidMechanism, "No valid mechanism switch is available.")), true);
       return;
     }
 
@@ -586,331 +1350,242 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       TargetSwivelId = _mechanismConfig.TargetSwivelId,
       TargetSwivel = CurrentSwivel
     };
-    _mechanismSwitch.prefabConfigSync.Request_CommitConfigChange(config);
+
+    CommitConnection(_mechanismSwitch, config);
     _mechanismSwitch.SelectedAction = config.SelectedAction;
     _mechanismSwitch.TargetSwivelId = config.TargetSwivelId;
+    _mechanismSwitch.TargetSwivel = CurrentSwivel;
     _state.MarkConnectionSaved();
-    SetStatus(ModTranslations.Swivel_ConnectionSaved, false);
+
+#if DEBUG
+    var savedMsg = SwivelPanelState.FormatConnectionSavedStatus(
+      config.SelectedAction,
+      config.TargetSwivelId,
+      isDebugBuild: true,
+      savedLabel: ModTranslations.Swivel_Saved);
+#else
+    var savedMsg = SwivelPanelState.FormatConnectionSavedStatus(
+      config.SelectedAction,
+      config.TargetSwivelId,
+      isDebugBuild: false,
+      savedLabel: ModTranslations.Swivel_Saved);
+#endif
+    SetStatus(savedMsg, false);
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity/Valheim integration boundary commits a networked swivel config." */)]
   private void SaveUnifiedConfig()
   {
-    var swivel = CurrentSwivel as SwivelComponentBridge;
-    if (swivel == null || !swivel.IsNetViewValid())
+    if (CurrentSwivel == null || !CheckSwivelValid(CurrentSwivel))
     {
-      SetStatus(ModTranslations.Swivel_ErrorNoValidSwivel, true);
+      SetStatus(SwivelPanelState.FormatErrorStatus(
+        ModTranslations.Swivel_ErrorPrefix,
+        ResolveText(ModTranslations.Swivel_ErrorNoValidSwivel, "No valid connected swivel is available.")), true);
       return;
     }
 
     var config = new SwivelCustomConfig();
     config.ApplyFrom(_currentPanelConfig);
-    config.MotionState = swivel.MotionState;
+    config.MotionState = CurrentSwivel.MotionState;
     config.InterpolationSpeed = SwivelInterpolationCore.Normalize(config.InterpolationSpeed);
-    swivel.prefabConfigSync.Request_CommitConfigChange(config);
+
+    CommitSwivelConfig(CurrentSwivel, config);
+    CurrentSwivel.SwivelName = config.SwivelName;
     _state.MarkConfigSaved();
-    SetStatus(ModTranslations.Swivel_ConfigSaved, false);
+
+#if DEBUG
+    var savedMsg = SwivelPanelState.FormatConfigSavedStatus(
+      config,
+      isDebugBuild: true,
+      savedLabel: ModTranslations.Swivel_Saved);
+#else
+    var savedMsg = SwivelPanelState.FormatConfigSavedStatus(
+      config,
+      isDebugBuild: false,
+      savedLabel: ModTranslations.Swivel_Saved);
+#endif
+    SetStatus(savedMsg, false);
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI helper construction." */)]
-  private static Transform CreateModernRow(Transform parent, float height)
+  private void CreateInfoCard(Transform parent, string message)
   {
-    var row = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
-    row.transform.SetParent(parent, false);
-    var layout = row.GetComponent<HorizontalLayoutGroup>();
-    layout.spacing = 10f;
-    layout.childAlignment = TextAnchor.MiddleLeft;
-    layout.childControlWidth = true;
-    layout.childControlHeight = true;
-    layout.childForceExpandWidth = false;
-    layout.childForceExpandHeight = false;
-    row.GetComponent<LayoutElement>().minHeight = height;
-    row.GetComponent<LayoutElement>().preferredHeight = height;
-    return row.transform;
+    var card = VehicleGuiWidgets.CreateColumnCard(parent, "InfoCard");
+    Widgets.CreateWrappedText(
+      card,
+      message,
+      18,
+      VehicleGuiWidgets.ErrorColor);
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI helper construction." */)]
-  private static Transform CreateModernCard(Transform parent)
+  private void ShowUnsavedStatus()
   {
-    var card = new GameObject("Card", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
-    card.transform.SetParent(parent, false);
-    card.GetComponent<Image>().color = new Color(0.18f, 0.14f, 0.11f, 0.92f);
-    var layout = card.GetComponent<VerticalLayoutGroup>();
-    layout.padding = new RectOffset(14, 14, 14, 14);
-    layout.spacing = 12f;
-    layout.childControlWidth = true;
-    layout.childControlHeight = true;
-    layout.childForceExpandWidth = true;
-    layout.childForceExpandHeight = false;
-    card.GetComponent<LayoutElement>().flexibleWidth = 1f;
-    return card.transform;
-  }
-
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI helper construction." */)]
-  private static Button CreateModernButton(Transform parent, string label, float width, Action action, bool interactable)
-  {
-    var buttonObject = new GameObject("Button", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
-    buttonObject.transform.SetParent(parent, false);
-    buttonObject.GetComponent<Image>().color = interactable ? InactiveTabColor : new Color(0.15f, 0.15f, 0.15f, 0.7f);
-    var button = buttonObject.GetComponent<Button>();
-    button.interactable = interactable;
-    button.onClick.AddListener(() => action());
-    var layout = buttonObject.GetComponent<LayoutElement>();
-    layout.minHeight = 44f;
-    layout.preferredHeight = 44f;
-    if (width > 0f)
+    var unsavedText = ResolveText(ModTranslations.Swivel_Unsaved, "Unsaved changes");
+    _state.SetStatus(unsavedText, isError: false);
+    if (_statusText != null)
     {
-      layout.minWidth = width;
-      layout.preferredWidth = width;
-      layout.flexibleWidth = 0f;
+      _statusText.text = unsavedText;
+      _statusText.color = UnsavedAccentColor;
     }
-    else
-    {
-      layout.flexibleWidth = 1f;
-    }
-    var text = CreateModernText(buttonObject.transform, label, 18, interactable ? Color.white : Color.gray);
-    text.alignment = TextAnchor.MiddleCenter;
-    StretchRect((RectTransform)text.transform);
-    return button;
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI helper construction." */)]
-  private static Text CreateModernText(Transform parent, string value, int fontSize, Color color)
-  {
-    var textObject = new GameObject("Text", typeof(RectTransform), typeof(Text));
-    textObject.transform.SetParent(parent, false);
-    var text = textObject.GetComponent<Text>();
-    text.text = value;
-    text.font = GUIManager.Instance != null ? GUIManager.Instance.AveriaSerif : Resources.GetBuiltinResource<Font>("Arial.ttf");
-    text.fontSize = fontSize;
-    text.resizeTextMinSize = 16;
-    text.resizeTextForBestFit = true;
-    text.resizeTextMaxSize = fontSize;
-    text.color = color;
-    return text;
-  }
-
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI helper construction." */)]
-  private static void CreateInfo(Transform parent, string message, bool error)
-  {
-    var info = new GameObject("Info", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
-    info.transform.SetParent(parent, false);
-    info.GetComponent<Image>().color = error
-      ? new Color(0.32f, 0.13f, 0.11f, 0.92f)
-      : new Color(0.16f, 0.20f, 0.14f, 0.92f);
-    var layout = info.GetComponent<VerticalLayoutGroup>();
-    layout.padding = new RectOffset(18, 18, 16, 16);
-    info.GetComponent<LayoutElement>().minHeight = 92f;
-    CreateModernText(info.transform, message, 19, error ? ErrorColor : Color.white);
-  }
-
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI style construction." */)]
-  private static SwivelUISharedStyles CreateModernStyles()
-  {
-    return new SwivelUISharedStyles
-    {
-      FontSizeRowLabel = 20,
-      FontSizeDropdownLabel = 19,
-      FontSizeSectionLabel = 22,
-      DropdownItemHeight = 38,
-      LabelMinWidth = 190,
-      LabelPreferredWidth = 240,
-      ScrollViewBackgroundColor = PanelBackgroundColor,
-      DropdownOptionsContainerColor = new Color(0.27f, 0.22f, 0.17f, 1f),
-      InputTextColor = Color.black
-    };
-  }
-
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI status update." */)]
   private void SetStatus(string message, bool isError)
   {
-    if (_statusText == null) return;
-    _statusText.text = isError && message != string.Empty
-      ? $"{ModTranslations.Swivel_ErrorPrefix}: {message}"
-      : message;
-    _statusText.color = isError ? ErrorColor : SuccessColor;
+    _state.SetStatus(message, isError);
+    RefreshStatusBar();
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Presentation-only mapping from mechanism actions to localized labels." */)]
+  private void RefreshStatusBar()
+  {
+    if (_statusText == null) return;
+    if (!string.IsNullOrEmpty(_state.StatusMessage))
+    {
+      _statusText.text = _state.StatusMessage;
+      _statusText.color = _state.StatusIsError
+        ? VehicleGuiWidgets.ErrorColor
+        : (_state.HasUnsavedConnectionChanges || _state.HasUnsavedConfigChanges)
+          ? UnsavedAccentColor
+          : VehicleGuiWidgets.SuccessColor;
+      return;
+    }
+
+    if (_state.HasUnsavedConnectionChanges || _state.HasUnsavedConfigChanges)
+    {
+      _statusText.text = ResolveText(ModTranslations.Swivel_Unsaved, "Unsaved changes");
+      _statusText.color = UnsavedAccentColor;
+      return;
+    }
+
+    _statusText.text = string.Empty;
+    _statusText.color = VehicleGuiWidgets.SuccessColor;
+  }
+
   private static string[] GetMechanismActionNames()
   {
     return
     [
-      ModTranslations.Swivel_ActionCommandsHud,
-      ModTranslations.Swivel_ActionCreativeMode,
-      ModTranslations.Swivel_ActionColliderEdit,
-      ModTranslations.Swivel_ActionSwivelEdit,
-      ModTranslations.Swivel_ActionSwivelActivate,
-      ModTranslations.Swivel_ActionNone,
-      ModTranslations.Swivel_ActionVehicleDock,
-      ModTranslations.Swivel_ActionFireCannons
+      ResolveText(ModTranslations.Swivel_ActionCommandsHud, "Commands HUD"),
+      ResolveText(ModTranslations.Swivel_ActionCreativeMode, "Creative Mode"),
+      ResolveText(ModTranslations.Swivel_ActionColliderEdit, "Collider Edit"),
+      ResolveText(ModTranslations.Swivel_ActionSwivelEdit, "Edit Swivel"),
+      ResolveText(ModTranslations.Swivel_ActionSwivelActivate, "Activate Swivel"),
+      ResolveText(ModTranslations.Swivel_ActionNone, "None"),
+      ResolveText(ModTranslations.Swivel_ActionVehicleDock, "Vehicle Dock"),
+      ResolveText(ModTranslations.Swivel_ActionFireCannons, "Fire Cannons")
     ];
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Presentation-only mapping from state reasons to localized labels." */)]
   private static string GetUnavailableMessage(SwivelConfigUnavailableReason reason)
   {
     return reason switch
     {
-      SwivelConfigUnavailableReason.NoSwivelSelected => ModTranslations.Swivel_ConfigNoConnection,
-      SwivelConfigUnavailableReason.SwivelUnavailable => ModTranslations.Swivel_ConfigConnectionUnavailable,
-      _ => ModTranslations.Swivel_ConfigNoMechanism
+      SwivelConfigUnavailableReason.NoSwivelSelected =>
+        ResolveText(ModTranslations.Swivel_ConfigNoConnection, "No swivel is connected to this mechanism."),
+      SwivelConfigUnavailableReason.SwivelUnavailable =>
+        ResolveText(ModTranslations.Swivel_ConfigConnectionUnavailable, "The connected swivel is unavailable. Reconnect it from the Connection tab."),
+      _ =>
+        ResolveText(ModTranslations.Swivel_ConfigNoMechanism, "No valid swivel is available to configure.")
     };
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity transform layout helper." */)]
-  private static void StretchRect(RectTransform rect)
+  private static string ResolveText(string? localized, string fallback)
   {
-    rect.anchorMin = Vector2.zero;
-    rect.anchorMax = Vector2.one;
-    rect.offsetMin = new Vector2(8f, 3f);
-    rect.offsetMax = new Vector2(-8f, -3f);
+    return string.IsNullOrWhiteSpace(localized) ? fallback : localized!;
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity object lifecycle helper." */)]
-  private static void ClearChildren(Transform parent)
+  private bool CheckGamepadActive()
   {
-    for (var i = parent.childCount - 1; i >= 0; i--)
-    {
-      Destroy(parent.GetChild(i).gameObject);
-    }
+    return IsGamepadActiveProvider != null
+      ? IsGamepadActiveProvider()
+      : ZInput.instance != null && ZInput.IsGamepadActive();
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity AddComponent integration boundary." */)]
-  public static void Init()
+  private bool CheckJoyButtonDown(string buttonName)
   {
-    if (!Instance && Game.instance)
-    {
-      Game.instance.gameObject.AddComponent<SwivelUIPanelComponentIntegration>();
-    }
+    return GetJoyButtonDownProvider != null
+      ? GetJoyButtonDownProvider(buttonName)
+      : ZInput.instance != null && ZInput.GetButtonDown(buttonName);
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity/Valheim nearby-component lookup integration boundary." */)]
-  public void TryGetCurrentSwivelIntegration()
+  private bool CheckConsoleVisible()
   {
-    if (!_currentSwivel && Player.m_localPlayer)
-    {
-      SwivelHelpers.FindAllSwivelsWithinRange(Player.m_localPlayer.transform.position, out _, out _currentSwivel);
-    }
+    return IsConsoleVisibleProvider != null
+      ? IsConsoleVisibleProvider()
+      : Console.instance != null && Console.IsVisible();
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI binding adapter; unified state is tested through SwivelPanelState." */)]
-  public override void BindTo(SwivelComponent target, bool isToggle = false)
+  private bool CheckKeyDown(KeyCode keyCode)
   {
-    if (!target)
+    return GetKeyDownProvider != null
+      ? GetKeyDownProvider(keyCode)
+      : Input.GetKeyDown(keyCode);
+  }
+
+  private void ApplyBlockInput(bool blocked)
+  {
+    if (BlockInputProvider != null)
     {
-      LoggerProvider.LogDebug("No swivel to open this panel");
-      HideUnified();
+      BlockInputProvider(blocked);
       return;
     }
 
-    if (_currentSwivel)
+    if (GUIManager.Instance != null)
     {
-      var swivelComponentIntegration = _currentSwivel as SwivelComponentBridge;
-      if (swivelComponentIntegration != null)
-      {
-        swivelComponentIntegration.prefabConfigSync.Load();
-      }
+      GUIManager.BlockInput(blocked);
     }
-
-    BindUnified(target, isToggle);
   }
 
-  [ExcludeFromCodeCoverage( /* Justification = "Unity UI synchronization adapter." */)]
-  public void SyncUIFromPartialConfig(SwivelCustomConfig updated)
+  private SwivelComponent? ResolveSwivel(int swivelId)
   {
-    if (_currentSwivel == null) return;
-    if (_isUnifiedPanel)
+    if (SwivelResolverProvider != null)
     {
-      if (_state.HasUnsavedConfigChanges) return;
-      _currentPanelConfig = new SwivelCustomConfig();
-      _currentPanelConfig.ApplyFrom(updated);
-      if (_isOpen && _state.ActiveTab == SwivelPanelTab.Config)
-      {
-        RebuildUnifiedContent();
-      }
-      return;
-    }
-    if (IsEditing) return;
-
-    // Ignore MotionState (readonly)
-    var old = _currentPanelConfig;
-
-    if (updated.Mode != old.Mode)
-    {
-      modeDropdown.value = (int)updated.Mode;
-      _currentPanelConfig.Mode = updated.Mode;
-      RefreshUI();
+      return SwivelResolverProvider(swivelId);
     }
 
-    if (!Mathf.Approximately(updated.InterpolationSpeed, old.InterpolationSpeed))
-    {
-      movementLerpRow.GetComponentInChildren<Slider>().SetValueWithoutNotify(updated.InterpolationSpeed);
-      _currentPanelConfig.InterpolationSpeed = updated.InterpolationSpeed;
-    }
-
-    if (updated.HingeAxes != old.HingeAxes)
-    {
-      var toggles = hingeAxisRow.GetComponentsInChildren<Toggle>();
-      if (toggles.Length == 3)
-      {
-        toggles[0].isOn = updated.HingeAxes.HasFlag(HingeAxis.X);
-        toggles[1].isOn = updated.HingeAxes.HasFlag(HingeAxis.Y);
-        toggles[2].isOn = updated.HingeAxes.HasFlag(HingeAxis.Z);
-      }
-      _currentPanelConfig.HingeAxes = updated.HingeAxes;
-    }
-
-    if (updated.MaxEuler != old.MaxEuler)
-    {
-      maxXRow.GetComponentInChildren<Slider>().value = updated.MaxEuler.x;
-      maxYRow.GetComponentInChildren<Slider>().value = updated.MaxEuler.y;
-      maxZRow.GetComponentInChildren<Slider>().value = updated.MaxEuler.z;
-      _currentPanelConfig.MaxEuler = updated.MaxEuler;
-    }
-
-    if (updated.MovementOffset != old.MovementOffset)
-    {
-      targetDistanceXRow.GetComponentInChildren<Slider>().value = updated.MovementOffset.x;
-      targetDistanceYRow.GetComponentInChildren<Slider>().value = updated.MovementOffset.y;
-      targetDistanceZRow.GetComponentInChildren<Slider>().value = updated.MovementOffset.z;
-      _currentPanelConfig.MovementOffset = updated.MovementOffset;
-    }
-
-    // Optional: update MotionState label visually if needed
-    motionStateDropdown.value = (int)updated.MotionState;
-    IsEditing = false;
+    return swivelId != 0 ? MechanismSwitchCustomConfig.ResolveSwivel(swivelId) : null;
   }
 
-
-  [ExcludeFromCodeCoverage( /* Justification = "Unity/Valheim legacy network save adapter." */)]
-  protected override void OnPanelSave()
+  private List<SwivelComponent> GetNearbySwivels(MechanismSwitch mechanismSwitch)
   {
-    TryGetCurrentSwivelIntegration();
-    var swivelComponentIntegration = _currentSwivel as SwivelComponentBridge;
-    if (!swivelComponentIntegration || !swivelComponentIntegration.IsNetViewValid()) return;
+    return NearbySwivelsProvider != null
+      ? NearbySwivelsProvider(mechanismSwitch)
+      : mechanismSwitch.GetNearestSwivels();
+  }
 
-    // We do not let local overrides of this readonly value.
-    var saveConfig = new SwivelCustomConfig();
-    saveConfig.ApplyFrom(_currentPanelConfig);
+  private bool CheckMechanismValid(MechanismSwitch mechanismSwitch)
+  {
+    return IsMechanismValidProvider != null
+      ? IsMechanismValidProvider(mechanismSwitch)
+      : mechanismSwitch.IsNetViewValid();
+  }
 
-    // overrides/guards for config
-    saveConfig.MotionState = swivelComponentIntegration.MotionState;
+  private bool CheckSwivelValid(SwivelComponent swivel)
+  {
+    return IsSwivelValidProvider != null
+      ? IsSwivelValidProvider(swivel)
+      : swivel is SwivelComponentBridge bridge && bridge.IsNetViewValid();
+  }
 
-    if (saveConfig.Mode == SwivelMode.None && modeDropdown.value != (int)SwivelMode.None)
+  private void CommitConnection(MechanismSwitch mechanismSwitch, MechanismSwitchCustomConfig config)
+  {
+    if (CommitConnectionProvider != null)
     {
-      LoggerProvider.LogWarning("Swivel is in None mode, but the UI does not match. Not saving. This is a bug.");
+      CommitConnectionProvider(mechanismSwitch, config);
       return;
     }
 
-    swivelComponentIntegration.prefabConfigSync.Request_CommitConfigChange(saveConfig);
+    mechanismSwitch.prefabConfigSync.Request_CommitConfigChange(config);
   }
 
-  private const string PanelName = "ValheimVehicles_SwivelPanel";
-
-  [ExcludeFromCodeCoverage( /* Justification = "Unity legacy panel construction adapter." */)]
-  public override GameObject CreateUIRoot()
+  private void CommitSwivelConfig(SwivelComponent swivel, SwivelCustomConfig config)
   {
-    return PanelUtil.CreateDraggableHideShowPanel(PanelName, VehicleGui.GetVehicleGui().transform, panelStyles, buttonStyles, ModTranslations.GuiShow, ModTranslations.GuiHide, GuiConfig.SwivelPanelLocation);
+    if (CommitSwivelConfigProvider != null)
+    {
+      CommitSwivelConfigProvider(swivel, config);
+      return;
+    }
+
+    if (swivel is SwivelComponentBridge bridge)
+    {
+      bridge.prefabConfigSync.Request_CommitConfigChange(config);
+    }
   }
 }
