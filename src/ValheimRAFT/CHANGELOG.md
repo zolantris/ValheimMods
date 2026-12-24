@@ -33,6 +33,16 @@ For the full player-facing release guide — including why each major feature wa
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -120,6 +130,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -166,6 +186,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -214,6 +244,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -261,6 +301,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -308,6 +358,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -355,6 +415,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -402,6 +472,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -448,6 +528,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -505,6 +595,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -552,6 +652,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -598,6 +708,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -644,6 +764,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -690,6 +820,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -740,6 +880,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -794,6 +944,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -840,6 +1000,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -887,6 +1057,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -939,6 +1119,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -987,6 +1177,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1035,6 +1235,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1085,6 +1295,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1131,6 +1351,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1187,6 +1417,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1234,6 +1474,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1284,6 +1534,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1334,6 +1594,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1384,6 +1654,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1434,6 +1714,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1482,6 +1772,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1529,6 +1829,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1576,6 +1886,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1627,6 +1947,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1675,6 +2005,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1724,6 +2064,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1778,6 +2128,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1826,6 +2186,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1888,6 +2258,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1934,6 +2314,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -1980,6 +2370,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -2026,6 +2426,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -2078,6 +2488,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -2125,6 +2545,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -2176,6 +2606,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -2223,6 +2663,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -2270,6 +2720,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
@@ -2316,6 +2776,16 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
 
 
 <!-- CHANGELOG:START -->
+### v6.0.4-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.4-beta/src/ValheimRAFT/README.md))
+_Changes since [ValheimRAFT-v6.0.3-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.3-beta)_
+
+- **2026-12-24** - chore: build stability and gui translations (#387) ([5f240d9a](https://github.com/zolantris/ValheimMods/commit/5f240d9a49b02363a6dd831f77174fc5600fd094))
+- **2026-12-24** - feat: enhance rail map overlay functionality ([580b9a17](https://github.com/zolantris/ValheimMods/commit/580b9a171c128c8affe12283a9d586495ada1a4b))
+- **2026-12-24** - feat: enhance testing coverage and mod stability (#386) ([36064547](https://github.com/zolantris/ValheimMods/commit/36064547ab9d99773ac2ea0442f9b9160e064cc8))
+- **2026-12-23** - feat(mod): ValheimVehicles Mod Updates (#382) ([b608c599](https://github.com/zolantris/ValheimMods/commit/b608c59900de9a8fdd5a8dd4bd3283ab9992edaa))
+- **2026-12-21** - fix(scripts): fix and enhance translation tools and updates ([1782f4ad](https://github.com/zolantris/ValheimMods/commit/1782f4ad2eb1a91abd214d2b67271fe97e534373))
+- **2026-12-21** - V6 Stability (#380) ([6a94b83f](https://github.com/zolantris/ValheimMods/commit/6a94b83fdd177a6518eca994206369cffa60be00))
+
 ### v6.0.3-beta ([Docs](https://github.com/zolantris/ValheimMods/blob/ValheimRAFT-v6.0.3-beta/src/ValheimRAFT/README.md))
 _Changes since [ValheimRAFT-v6.0.2-beta](https://github.com/zolantris/ValheimMods/releases/tag/ValheimRAFT-v6.0.2-beta)_
 
