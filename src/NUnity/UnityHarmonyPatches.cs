@@ -4,7 +4,10 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using HarmonyLib;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 
 namespace NUnity;
@@ -85,6 +88,7 @@ internal static class UnityHarmonyPatches
         Patch(harmony, AccessTools.Method(typeof(MonoBehaviour), nameof(MonoBehaviour.StopAllCoroutines)), nameof(MB_StopAllCoroutines));
         TryPatch(harmony, AccessTools.Method(typeof(MonoBehaviour), "InvokeDelayed", new[] { typeof(MonoBehaviour), typeof(string), typeof(float), typeof(float) }), nameof(MB_NoOp));
         TryPatch(harmony, AccessTools.Method(typeof(MonoBehaviour), "CancelInvoke", new[] { typeof(MonoBehaviour) }), nameof(MB_NoOp));
+        TryPatch(harmony, AccessTools.Method(typeof(MonoBehaviour), "Internal_CancelInvokeAll", new[] { typeof(MonoBehaviour) }), nameof(MB_NoOp));
         TryPatch(harmony, AccessTools.Method(typeof(MonoBehaviour), "CancelInvoke", new[] { typeof(MonoBehaviour), typeof(string) }), nameof(MB_NoOp));
         TryPatch(harmony, AccessTools.Method(typeof(MonoBehaviour), "IsInvoking", new[] { typeof(MonoBehaviour), typeof(string) }), nameof(MB_ReturnFalse));
 
@@ -132,6 +136,13 @@ internal static class UnityHarmonyPatches
         TryPatch(harmony, AccessTools.PropertySetter(typeof(Time), nameof(Time.timeScale)), nameof(Time_SetTimeScale));
         TryPatch(harmony, AccessTools.PropertyGetter(typeof(Time), nameof(Time.frameCount)), nameof(Time_GetFrameCount));
         TryPatch(harmony, AccessTools.PropertyGetter(typeof(Time), nameof(Time.realtimeSinceStartup)), nameof(Time_GetRealtimeSinceStartup));
+
+        // Unity.Collections.LowLevel.Unsafe.UnsafeUtility (enables NativeArray<T> in headless tests)
+        Patch(harmony, AccessTools.Method(typeof(UnsafeUtility), nameof(UnsafeUtility.Malloc), new[] { typeof(long), typeof(int), typeof(Allocator) }), nameof(Unsafe_Malloc));
+        Patch(harmony, AccessTools.Method(typeof(UnsafeUtility), nameof(UnsafeUtility.MallocTracked), new[] { typeof(long), typeof(int), typeof(Allocator), typeof(int) }), nameof(Unsafe_Malloc));
+        Patch(harmony, AccessTools.Method(typeof(UnsafeUtility), nameof(UnsafeUtility.Free), new[] { typeof(void*), typeof(Allocator) }), nameof(Unsafe_Free));
+        Patch(harmony, AccessTools.Method(typeof(UnsafeUtility), nameof(UnsafeUtility.FreeTracked), new[] { typeof(void*), typeof(Allocator) }), nameof(Unsafe_Free));
+        Patch(harmony, AccessTools.Method(typeof(UnsafeUtility), nameof(UnsafeUtility.MemCpy), new[] { typeof(void*), typeof(void*), typeof(long) }), nameof(Unsafe_MemCpy));
     }
 
     internal static readonly List<(string Target, string Error)> FailedPatches = new();
@@ -1311,6 +1322,52 @@ internal static class UnityHarmonyPatches
     private static bool Time_GetRealtimeSinceStartup(ref float __result)
     {
         __result = Registry.RealtimeSinceStartup;
+        return false;
+    }
+
+    // ==================== UnsafeUtility (NativeArray support) ====================
+
+    private static readonly object UnsafeAllocLock = new();
+    private static readonly HashSet<IntPtr> UnsafeAllocations = new();
+
+    private static unsafe bool Unsafe_Malloc(long size, ref void* __result)
+    {
+        var byteCount = size > 0 ? (int)size : 1;
+        var ptr = Marshal.AllocHGlobal(byteCount);
+        Marshal.Copy(new byte[byteCount], 0, ptr, byteCount);
+        lock (UnsafeAllocLock)
+        {
+            UnsafeAllocations.Add(ptr);
+        }
+        __result = (void*)ptr;
+        return false;
+    }
+
+    private static unsafe bool Unsafe_Free(void* memory)
+    {
+        var ptr = (IntPtr)memory;
+        if (ptr == IntPtr.Zero)
+        {
+            return false;
+        }
+        bool owned;
+        lock (UnsafeAllocLock)
+        {
+            owned = UnsafeAllocations.Remove(ptr);
+        }
+        if (owned)
+        {
+            Marshal.FreeHGlobal(ptr);
+        }
+        return false;
+    }
+
+    private static unsafe bool Unsafe_MemCpy(void* destination, void* source, long size)
+    {
+        if (destination != null && source != null && size > 0)
+        {
+            Buffer.MemoryCopy(source, destination, size, size);
+        }
         return false;
     }
 }
