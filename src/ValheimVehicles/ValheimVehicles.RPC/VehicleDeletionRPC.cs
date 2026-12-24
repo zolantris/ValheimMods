@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
@@ -30,12 +29,10 @@ public static class VehicleDeletionRPC
 
   private static ValheimVehicleZdoDeletionHost? _hostInstance;
 
-  [ExcludeFromCodeCoverage(Justification = "Lazy singleton factory for the Valheim ZDOMan/ZNetScene deletion host adapter.")]
   private static ValheimVehicleZdoDeletionHost GetHost() => _hostInstance ??= new ValheimVehicleZdoDeletionHost();
 
   private sealed class ValheimVehicleZdoDeletionHost : IVehicleZdoDeletionHost
   {
-    [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan/ZNetScene native ZDO ownership and destruction adapter; ordering is tested via VehicleDeletionCore.")]
     public bool ClaimAndDestroyZdo(VehicleZdoKey key)
     {
       if (key.IsNone || ZDOMan.instance == null) return false;
@@ -44,7 +41,6 @@ public static class VehicleDeletionRPC
       return ClaimAndDestroyZdoInternal(zdo);
     }
 
-    [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan ZDO mutation adapter; plan selection is tested via VehicleDeletionCore.")]
     public void UnparentDockedVehicle(VehicleZdoKey key)
     {
       if (key.IsNone || ZDOMan.instance == null) return;
@@ -58,7 +54,6 @@ public static class VehicleDeletionRPC
       VehiclePiecesController.RemoveVehicleDataFromZdo(zdo);
     }
 
-    [ExcludeFromCodeCoverage(Justification = "Static VehiclePiecesController registry cleanup adapter; invocation is tested via VehicleDeletionCore.")]
     public void CleanupVehicleRegistries(int persistentVehicleId)
     {
       if (persistentVehicleId == 0) return;
@@ -67,7 +62,6 @@ public static class VehicleDeletionRPC
     }
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC registration glue.")]
   public static void RegisterAll()
   {
     _requestDestroyRpc = RPCManager.RegisterRPC(
@@ -88,7 +82,6 @@ public static class VehicleDeletionRPC
   /// Claims ZDO ownership and destroys both any instantiated <see cref="ZNetScene"/> object
   /// and the backing <see cref="ZDO"/> in <see cref="ZDOMan"/>.
   /// </summary>
-  [ExcludeFromCodeCoverage(Justification = "Valheim ZNetView/ZNetScene/ZDOMan native destruction adapter.")]
   public static bool ClaimAndDestroyNetView(ZNetView? netView)
   {
     if (netView == null) return false;
@@ -131,7 +124,6 @@ public static class VehicleDeletionRPC
     return false;
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim ZNetScene/ZDOMan native ZDO destruction adapter.")]
   private static bool ClaimAndDestroyZdoInternal(ZDO zdo)
   {
     if (zdo == null || !zdo.IsValid()) return false;
@@ -169,7 +161,6 @@ public static class VehicleDeletionRPC
   /// sends a server-verified RPC so non-owned / server-owned vehicles are deleted cleanly
   /// without respawning.
   /// </summary>
-  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim vehicle deletion dispatch adapter; transport routing is tested in VehicleDeletionCore.")]
   public static bool RequestDestroyEmptyVehicle(
     VehicleManager? vehicle,
     ZDOID lastDestroyedPieceZdoId = default,
@@ -233,7 +224,6 @@ public static class VehicleDeletionRPC
   /// Requests authoritative force-deletion of a vehicle and all of its pieces (Vehicle GUI /
   /// <c>vehicle destroy</c> debug command).
   /// </summary>
-  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim vehicle deletion dispatch adapter; transport routing and planning are tested in VehicleDeletionCore.")]
   public static bool RequestForceDestroyVehicle(VehicleManager? vehicle)
   {
     if (vehicle == null) return false;
@@ -312,7 +302,6 @@ public static class VehicleDeletionRPC
   /// Requests authoritative completion of a Rail Vehicle self-destruct (destroying any remaining
   /// child ZDOs and the vehicle root ZDO on the server so server-owned rail cars cannot resurrect).
   /// </summary>
-  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim vehicle deletion dispatch adapter; authorization and planning are tested in VehicleDeletionCore.")]
   public static bool RequestSelfDestructVehicle(VehicleManager? vehicle)
   {
     if (vehicle == null) return false;
@@ -378,7 +367,6 @@ public static class VehicleDeletionRPC
   /// children) on a vehicle or the entire vehicle + its items by <see cref="VehicleZdoKey"/>.
   /// Works for both loaded and unloaded vehicles across singleplayer, host, and remote admin clients.
   /// </summary>
-  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim ZDOID deletion dispatch adapter; planning and authorization are tested in VehicleDeletionCore.")]
   public static bool RequestDeleteVehicleByZdoId(VehicleZdoKey vehicleKey, bool deleteWholeVehicle)
   {
     if (vehicleKey.IsNone) return false;
@@ -451,7 +439,6 @@ public static class VehicleDeletionRPC
   /// Queries all vehicles in the world (and their <c>MBParentId</c> prefab counts/breakdowns).
   /// Runs locally on singleplayer/listen-host or via server RPC on remote clients.
   /// </summary>
-  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim ZDOMan world vehicle query adapter; aggregation is tested in WorldVehicleDebugCore.")]
   public static bool RequestWorldVehicles(Vector3 referencePosition)
   {
     var hasZNet = ZNet.instance != null;
@@ -485,7 +472,6 @@ public static class VehicleDeletionRPC
     return true;
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan.m_objectsByID world vehicle snapshot builder.")]
   private static List<WorldVehicleEntry> BuildWorldVehicleEntriesFromZdoMan(Vector3 referencePosition)
   {
     if (ZDOMan.instance == null || ZDOMan.instance.m_objectsByID == null)
@@ -533,7 +519,6 @@ public static class VehicleDeletionRPC
       });
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim server RPC for querying all world vehicles.")]
   private static IEnumerator RPC_Vehicle_QueryWorldVehicles(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer() || ZDOMan.instance == null || _worldVehiclesResponseRpc == null)
@@ -559,7 +544,6 @@ public static class VehicleDeletionRPC
     _worldVehiclesResponseRpc.Send(sender, responsePkg, canRunOnClient: false);
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim client RPC receiving serialized world vehicle entries.")]
   private static IEnumerator RPC_Vehicle_WorldVehiclesResponse(long sender, ZPackage pkg)
   {
     pkg.SetPos(0);
@@ -570,7 +554,6 @@ public static class VehicleDeletionRPC
     yield break;
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim WearNTear/ZNetScene local destruction adapter.")]
   private static bool DestroyEmptyVehicleLocallyAuthoritative(
     VehicleManager vehicle,
     ZDO zdo,
@@ -649,7 +632,6 @@ public static class VehicleDeletionRPC
     }
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim ZPackage serialization wrapper for routed RPC.")]
   private static void SendRequestToServer(
     VehicleDeletionMode mode,
     ZDOID vehicleZdoId,
@@ -669,7 +651,6 @@ public static class VehicleDeletionRPC
     _requestDestroyRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim server RPC coroutine; core validation and planning are tested in VehicleDeletionCore.")]
   private static IEnumerator RPC_Vehicle_RequestDestroy(long sender, ZPackage pkg)
   {
     if (ZNet.instance == null || !ZNet.instance.IsServer() || ZDOMan.instance == null)
@@ -769,7 +750,6 @@ public static class VehicleDeletionRPC
     ExecuteServerForceOrSelfDestruct(mode, vehicleZdo, persistentId, sender, isServerOrHost);
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim client VFX/resource-drop feedback callback after server-confirmed empty-vehicle deletion.")]
   private static IEnumerator RPC_Vehicle_EmptyDestroyedFeedback(long sender, ZPackage pkg)
   {
     if (ZDOMan.instance == null || ZNetScene.instance == null)
@@ -814,7 +794,6 @@ public static class VehicleDeletionRPC
     }
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim server ZDOMan snapshot and execution adapter; rules are tested in VehicleDeletionCore.")]
   private static int ExecuteServerForceOrSelfDestruct(
     VehicleDeletionMode mode,
     ZDO vehicleZdo,
@@ -859,7 +838,6 @@ public static class VehicleDeletionRPC
     return destroyedCount;
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim ZDOMan.m_objectsByID snapshot adapter.")]
   private static VehicleDeletionPlan BuildPlanFromServerZdos(
     VehicleDeletionMode mode,
     ZDO vehicleZdo,
@@ -904,7 +882,6 @@ public static class VehicleDeletionRPC
       isFabricating);
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim ZdoWatchController persistent ID helper.")]
   private static int ResolvePersistentId(ZDO zdo, int fallbackPersistentId)
   {
     if (ZdoWatchController.GetPersistentID(zdo, out var id) && id != 0)
@@ -915,7 +892,6 @@ public static class VehicleDeletionRPC
     return fallbackPersistentId;
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim ZNet admin-list peer verification helper.")]
   private static bool IsPeerAdmin(long senderPeerId)
   {
     if (ZNet.instance == null) return false;
