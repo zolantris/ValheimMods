@@ -21,6 +21,8 @@ public class RailMapToggleButtonTests
   private ConfigEntry<bool>? _prevShowRoutesOnMap;
   private string? _tempCfgPath;
 
+  private static Vector2 _capturedPivot;
+  private static Vector2 _capturedAnchoredPosition;
   private static GUIManager? _mockGuiManager;
   private static Func<string, Transform, Vector2, Vector2, Vector2, float, float, GameObject?>? _createButtonCallback;
   private static int _createButtonCalls;
@@ -41,6 +43,18 @@ public class RailMapToggleButtonTests
     var cfg = new ConfigFile(_tempCfgPath, false) { SaveOnConfigSet = false };
     RailConfig.ShowRoutesOnMap = cfg.Bind("Rail", "ShowRoutesOnMap", false, "Test toggle");
 
+    _harmony.Patch(
+      AccessTools.PropertySetter(typeof(RectTransform), nameof(RectTransform.pivot)),
+      prefix: new HarmonyMethod(typeof(RailMapToggleButtonTests), nameof(RectTransformPivotSetterPrefix)));
+    _harmony.Patch(
+      AccessTools.PropertyGetter(typeof(RectTransform), nameof(RectTransform.pivot)),
+      prefix: new HarmonyMethod(typeof(RailMapToggleButtonTests), nameof(RectTransformPivotGetterPrefix)));
+    _harmony.Patch(
+      AccessTools.PropertySetter(typeof(RectTransform), nameof(RectTransform.anchoredPosition)),
+      prefix: new HarmonyMethod(typeof(RailMapToggleButtonTests), nameof(RectTransformAnchoredPosSetterPrefix)));
+    _harmony.Patch(
+      AccessTools.PropertyGetter(typeof(RectTransform), nameof(RectTransform.anchoredPosition)),
+      prefix: new HarmonyMethod(typeof(RailMapToggleButtonTests), nameof(RectTransformAnchoredPosGetterPrefix)));
     _harmony.Patch(
       AccessTools.PropertyGetter(typeof(GUIManager), nameof(GUIManager.Instance)),
       prefix: new HarmonyMethod(typeof(RailMapToggleButtonTests), nameof(GuiManagerInstancePrefix)));
@@ -74,6 +88,30 @@ public class RailMapToggleButtonTests
     {
       try { File.Delete(_tempCfgPath); } catch { /* best-effort */ }
     }
+  }
+
+  private static bool RectTransformPivotSetterPrefix(Vector2 value)
+  {
+    _capturedPivot = value;
+    return false;
+  }
+
+  private static bool RectTransformPivotGetterPrefix(ref Vector2 __result)
+  {
+    __result = _capturedPivot;
+    return false;
+  }
+
+  private static bool RectTransformAnchoredPosSetterPrefix(Vector2 value)
+  {
+    _capturedAnchoredPosition = value;
+    return false;
+  }
+
+  private static bool RectTransformAnchoredPosGetterPrefix(ref Vector2 __result)
+  {
+    __result = _capturedAnchoredPosition;
+    return false;
   }
 
   private static bool GuiManagerInstancePrefix(ref GUIManager? __result)
