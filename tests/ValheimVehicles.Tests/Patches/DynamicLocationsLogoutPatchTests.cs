@@ -38,6 +38,7 @@ public class DynamicLocationsLogoutPatchTests
 
   private static readonly Dictionary<ZDOID, Dictionary<string, int>> ZdoInts = new();
   private static int _savePlayerDataCalls;
+  private static Action<ZDO?, bool>? _syncLogoutPointCallback;
 
   [OneTimeSetUp]
   public void OneTimeSetUp()
@@ -170,6 +171,58 @@ public class DynamicLocationsLogoutPatchTests
     Assert.DoesNotThrow(DynamicLocations_Game_LogoutPatch.SyncLogoutPointForLocalPlayer);
   }
 
+  [Test]
+  public void Game_OnContinueLogout_WhenOnboardValidVehicle_SyncsVehicleLogoutPointWithoutClearing()
+  {
+    var playerZdoId = new ZDOID(104, 1);
+    var player = CreatePlayerWithZdo(playerZdoId);
+    SetGameAndZNet();
+    CreateSpawnController();
+
+    var vehicleGo = new GameObject("TestVehicleOnboard");
+    vehicleGo.SetActive(false);
+    var onboardController = vehicleGo.AddComponent<VehicleOnboardController>();
+    var vehicleNview = vehicleGo.AddComponent<ZNetView>();
+    var vehicleZdo = CreateZdo(new ZDOID(204, 1));
+    SetField(vehicleNview, "m_zdo", vehicleZdo);
+    onboardController.m_nview = vehicleNview;
+
+    var logoutKey = LocationController.GetLogoutZdoKey();
+    player.m_customData[logoutKey] = "existing";
+
+    var capturedZdo = (ZDO?)null;
+    var capturedShouldRemove = true;
+    var syncCalls = 0;
+
+    var syncMethod = AccessTools.Method(typeof(PlayerSpawnController), nameof(PlayerSpawnController.SyncLogoutPoint));
+    _syncLogoutPointCallback = (zdo, shouldRemove) =>
+    {
+      syncCalls++;
+      capturedZdo = zdo;
+      capturedShouldRemove = shouldRemove;
+    };
+    _harmony.Patch(
+      syncMethod,
+      prefix: new HarmonyMethod(typeof(DynamicLocationsLogoutPatchTests), nameof(SyncLogoutPointCapturePrefix)));
+
+    VehicleOnboardController.CharacterOnboardDataItems[playerZdoId] =
+      new global::ValheimVehicles.Components.WaterZoneCharacterData(player, onboardController);
+    try
+    {
+      InvokePatchMethod("Game_OnContinueLogout");
+
+      Assert.That(syncCalls, Is.EqualTo(1));
+      Assert.That(capturedZdo, Is.SameAs(vehicleZdo));
+      Assert.That(capturedShouldRemove, Is.False);
+      Assert.That(player.m_customData.ContainsKey(logoutKey), Is.True);
+    }
+    finally
+    {
+      VehicleOnboardController.CharacterOnboardDataItems.Remove(playerZdoId);
+      _syncLogoutPointCallback = null;
+    }
+  }
+
   private Player CreatePlayerWithZdo(ZDOID zdoId)
   {
     var go = new GameObject("TestPlayer");
@@ -226,6 +279,13 @@ public class DynamicLocationsLogoutPatchTests
   private static bool SavePlayerDataPrefix()
   {
     _savePlayerDataCalls++;
+    return false;
+  }
+
+  private static bool SyncLogoutPointCapturePrefix(ZDO? zdo, bool shouldRemove, ref bool __result)
+  {
+    _syncLogoutPointCallback?.Invoke(zdo, shouldRemove);
+    __result = true;
     return false;
   }
 

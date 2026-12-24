@@ -1,12 +1,18 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
+using BepInEx.Configuration;
 using HarmonyLib;
 using NUnit.Framework;
 using NUnity;
 using UnityEngine;
 using UnityEngine.Rendering;
+using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
+using ValheimVehicles.Enums;
+using ValheimVehicles.SharedScripts;
 using ValheimVehicles.UI.State;
 using ValheimVehicles.UI;
 
@@ -151,7 +157,17 @@ public class VehicleScrapHighlightCoreTests
 
     var vehicleGo = new GameObject("TestVehicle");
     vehicleGo.transform.position = new Vector3(10f, 2f, 20f);
-    var vehicle = vehicleGo.AddComponent<VehicleManager>();
+    VehicleManager vehicle;
+    var prevForceDisableInit = ZNetView.m_forceDisableInit;
+    ZNetView.m_forceDisableInit = true;
+    try
+    {
+      vehicle = vehicleGo.AddComponent<VehicleManager>();
+    }
+    finally
+    {
+      ZNetView.m_forceDisableInit = prevForceDisableInit;
+    }
 
     // Null vehicle clears without throwing
     VehicleScrapHighlightController.SetHighlight(null);
@@ -170,11 +186,43 @@ public class VehicleScrapHighlightCoreTests
     Assert.That(LineRendererTestModule.LastPositions, Is.Not.Null);
     Assert.That(LineRendererTestModule.LastPositions!.Length, Is.EqualTo(VehicleScrapHighlightCore.DefaultSegmentCount));
 
+    // Animator Update advances vertical scan height smoothly
+    var animator = VehicleScrapHighlightController.ActiveHighlightRoot.GetComponent<VehicleScrapHighlightAnimator>();
+    Assert.That(animator, Is.Not.Null);
+    var initialLocalY = animator!.transform.localPosition.y;
+    harness.StepUpdate(0.75f);
+    Assert.That(animator.transform.localPosition.y, Is.GreaterThan(initialLocalY));
+
     // Highlighting a vehicle with PiecesController parents to PiecesController.transform
     var piecesGo = new GameObject("TestPieces");
     piecesGo.SetActive(false);
     piecesGo.transform.position = new Vector3(15f, 3f, 25f);
-    var piecesController = piecesGo.AddComponent<VehiclePiecesController>();
+    var prevDefaultPhysicsMode = PropulsionConfig.DefaultPhysicsMode;
+    string? tempCfgPath = null;
+    VehiclePiecesController piecesController;
+    try
+    {
+      if (PropulsionConfig.DefaultPhysicsMode == null)
+      {
+        tempCfgPath = Path.Combine(Path.GetTempPath(), $"vv_scrap_highlight_{Guid.NewGuid():N}.cfg");
+        var cfg = new ConfigFile(tempCfgPath, false) { SaveOnConfigSet = false };
+        PropulsionConfig.DefaultPhysicsMode = cfg.Bind(
+          "Propulsion",
+          "DefaultPhysicsMode",
+          VehiclePhysicsMode.ForceSyncedRigidbody,
+          "Test physics mode");
+      }
+
+      piecesController = piecesGo.AddComponent<VehiclePiecesController>();
+    }
+    finally
+    {
+      PropulsionConfig.DefaultPhysicsMode = prevDefaultPhysicsMode;
+      if (tempCfgPath != null && File.Exists(tempCfgPath))
+      {
+        try { File.Delete(tempCfgPath); } catch { /* best-effort */ }
+      }
+    }
     var pieceChild = new GameObject("HullPiece");
     pieceChild.transform.SetParent(piecesGo.transform, false);
     pieceChild.AddComponent<MeshRenderer>();

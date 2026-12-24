@@ -10,6 +10,7 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -1208,6 +1209,8 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
         "cyan",
       );
 
+      const testTasks = [];
+
       for (const projFull of testProjects) {
         const projBase = path.basename(projFull, path.extname(projFull));
         const projDir = path.dirname(projFull);
@@ -1287,40 +1290,154 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
           }
         });
 
-        const testArgs = [
-          "test",
-          projFull,
-          "--no-build",
-          "--nologo",
-          "-c",
-          config,
-          `-p:SolutionDir=${slnDirProp}`,
-          `-p:BepInExPath=${managedProp}`,
-          `-p:ManagedDataPath=${managedProp}`,
-        ];
-        if (extraDefinesProp) {
-          testArgs.push(`-p:ExtraDefineConstants=${extraDefinesProp}`);
-        }
-        if (useShadowBin) {
-          const shadowBinDirProp = `${shadowBinDir.replace(/\\/g, "/").replace(/\/+$/, "")}/`;
-          testArgs.push(`-p:OutDir=${shadowBinDirProp}`);
-        }
-        const isCi =
-          process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true";
-        if (opts.verbose || isCi) {
-          testArgs.push("--logger", "console;verbosity=normal");
-        }
-        if (effectiveFilter?.trim()) {
-          testArgs.push("--filter", effectiveFilter);
-        }
-        if (!opts.noCoverage) {
-          testArgs.push("--collect:XPlat Code Coverage");
-          if (fs.existsSync(runsettings) && fs.statSync(runsettings).isFile()) {
-            testArgs.push("--settings", runsettings);
-          }
-          testArgs.push("--results-directory", projResults);
-        }
+function collectProjectTestClasses(projDir) {
+  const classes = new Set();
+  const files = walkFiles(projDir, isSourceCsFile);
+  const classRegex =
+    /\b(?:public|internal)\s+(?:sealed\s+|static\s+)?(?:partial\s+)?class\s+([A-Za-z_]\w*)/g;
+  for (const file of files) {
+    let content;
+    try {
+      content = fs.readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    if (!/\[\s*(?:Test|TestCase|TestCaseSource|TestFixture)\b/.test(content)) {
+      continue;
+    }
+    classRegex.lastIndex = 0;
+    let m;
+    while ((m = classRegex.exec(content)) !== null) {
+      const name = m[1];
+      if (!name) continue;
+      if (/Tests?$/i.test(name)) {
+        classes.add(name);
+      }
+    }
+  }
+  return [...classes].sort();
+}
 
+function buildTestArgsBase({
+  projFull,
+  config,
+  slnDirProp,
+  managedProp,
+  extraDefinesProp,
+  useShadowBin,
+  shadowBinDir,
+  opts,
+}) {
+  const args = [
+    "test",
+    projFull,
+    "--no-build",
+    "--nologo",
+    "-c",
+    config,
+    `-p:SolutionDir=${slnDirProp}`,
+    `-p:BepInExPath=${managedProp}`,
+    `-p:ManagedDataPath=${managedProp}`,
+  ];
+  if (extraDefinesProp) {
+    args.push(`-p:ExtraDefineConstants=${extraDefinesProp}`);
+  }
+  if (useShadowBin) {
+    const shadowBinDirProp = `${shadowBinDir.replace(/\\/g, "/").replace(/\/+$/, "")}/`;
+    args.push(`-p:OutDir=${shadowBinDirProp}`);
+  }
+  const isCi =
+    process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true";
+  if (opts.verbose || isCi) {
+    args.push("--logger", "console;verbosity=normal");
+  }
+  return args;
+}
+
+        const testArgsBase = buildTestArgsBase({
+          projFull,
+          config,
+          slnDirProp,
+          managedProp,
+          extraDefinesProp,
+          useShadowBin,
+          shadowBinDir,
+          opts,
+        });
+        const cpuCount = Math.max(1, os.cpus().length || 2);
+        const maxShards = Math.min(cpuCount, 8);
+        const testClasses =
+          !effectiveFilter?.trim() && maxShards > 1
+            ? collectProjectTestClasses(projDir)
+            : [];
+        const canShard = testClasses.length >= 4 && maxShards > 1;
+
+        if (canShard) {
+          const shardCount = Math.min(
+            maxShards,
+            Math.max(2, Math.floor(testClasses.length / 2)),
+          );
+          const buckets = Array.from({ length: shardCount }, () => []);
+          for (let i = 0; i < testClasses.length; i++) {
+            buckets[i % shardCount].push(testClasses[i]);
+          }
+          for (let i = 0; i < buckets.length; i++) {
+            const bucket = buckets[i];
+            if (bucket.length === 0) continue;
+            const shardFilter = bucket
+              .map((cls) => `FullyQualifiedName~${cls}`)
+              .join("|");
+            const shardResults = path.join(projResults, `shard-${i + 1}`);
+            fs.mkdirSync(shardResults, { recursive: true });
+            let shardArgs = [...testArgsBase];
+            if (useShadowBin) {
+              const shardShadowBinDir = path.join(shardResults, "shadow-bin");
+              fs.cpSync(shadowBinDir, shardShadowBinDir, {
+                force: true,
+                recursive: true,
+              });
+              const shardShadowBinProp = `${shardShadowBinDir.replace(/\\/g, "/").replace(/\/+$/, "")}/`;
+              shardArgs = shardArgs.map((arg) =>
+                arg.startsWith("-p:OutDir=")
+                  ? `-p:OutDir=${shardShadowBinProp}`
+                  : arg,
+              );
+            }
+            shardArgs.push("--filter", shardFilter);
+            if (!opts.noCoverage) {
+              shardArgs.push("--collect:XPlat Code Coverage");
+              if (
+                fs.existsSync(runsettings) &&
+                fs.statSync(runsettings).isFile()
+              ) {
+                shardArgs.push("--settings", runsettings);
+              }
+              shardArgs.push("--results-directory", shardResults);
+            }
+            testTasks.push({
+              config,
+              projBase: `${projBase} [shard ${i + 1}/${buckets.length}]`,
+              testArgs: shardArgs,
+            });
+          }
+        } else {
+          const testArgs = [...testArgsBase];
+          if (effectiveFilter?.trim()) {
+            testArgs.push("--filter", effectiveFilter);
+          }
+          if (!opts.noCoverage) {
+            testArgs.push("--collect:XPlat Code Coverage");
+            if (fs.existsSync(runsettings) && fs.statSync(runsettings).isFile()) {
+              testArgs.push("--settings", runsettings);
+            }
+            testArgs.push("--results-directory", projResults);
+          }
+          testTasks.push({ config, projBase, testArgs });
+        }
+      }
+
+      if (testTasks.length === 1) {
+        const { projBase, testArgs } = testTasks[0];
         const res = spawnSync(dotnetExe, testArgs, {
           env: { ...process.env, VALHEIM_MANAGED_DATA_PATH: managedDataPath },
           stdio: "inherit",
@@ -1328,6 +1445,84 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
         if (res.status !== 0) {
           throw new Error(
             `Test project '${projBase}' (${config}) failed with exit code ${res.status ?? 1}.`,
+          );
+        }
+        anyTestsExecuted = true;
+      } else if (testTasks.length > 1) {
+        const concurrency = Math.max(
+          1,
+          Math.min(testTasks.length, os.cpus().length || 2),
+        );
+        writeLine(
+          `Running ${testTasks.length} test project(s) in parallel (concurrency: ${concurrency})...`,
+          "cyan",
+        );
+
+        const runnerScript = `
+const { spawn } = require("node:child_process");
+const payload = JSON.parse(process.env.VV_TEST_TASKS || "[]");
+const dotnetExe = process.env.VV_DOTNET_EXE;
+const maxConcurrency = Number(process.env.VV_TEST_CONCURRENCY || "2");
+const env = { ...process.env };
+delete env.VV_TEST_TASKS;
+delete env.VV_DOTNET_EXE;
+delete env.VV_TEST_CONCURRENCY;
+
+let nextIdx = 0;
+let active = 0;
+const failures = [];
+
+function runNext() {
+  while (active < maxConcurrency && nextIdx < payload.length) {
+    const task = payload[nextIdx++];
+    active++;
+    const child = spawn(dotnetExe, task.testArgs, { env, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => { stdout += d.toString(); });
+    child.stderr.on("data", (d) => { stderr += d.toString(); });
+    child.on("error", (err) => {
+      process.stdout.write("\\n=== " + task.projBase + " (" + task.config + ") ===\\n");
+      process.stderr.write(String(err) + "\\n");
+      failures.push({ projBase: task.projBase, config: task.config, code: 1 });
+      active--;
+      runNext();
+    });
+    child.on("close", (code) => {
+      process.stdout.write("\\n=== " + task.projBase + " (" + task.config + ") ===\\n");
+      if (stdout) process.stdout.write(stdout);
+      if (stderr) process.stderr.write(stderr);
+      if (code !== 0) {
+        failures.push({ projBase: task.projBase, config: task.config, code: code ?? 1 });
+      }
+      active--;
+      runNext();
+    });
+  }
+  if (active === 0 && nextIdx >= payload.length) {
+    if (failures.length > 0) {
+      const f = failures[0];
+      process.stderr.write("VV_TEST_FAILURE:" + JSON.stringify(f) + "\\n");
+      process.exit(f.code || 1);
+    }
+    process.exit(0);
+  }
+}
+runNext();
+`;
+        const parallelRes = spawnSync(process.execPath, ["-e", runnerScript], {
+          env: {
+            ...process.env,
+            VALHEIM_MANAGED_DATA_PATH: managedDataPath,
+            VV_DOTNET_EXE: dotnetExe,
+            VV_TEST_CONCURRENCY: String(concurrency),
+            VV_TEST_TASKS: JSON.stringify(testTasks),
+          },
+          stdio: "inherit",
+        });
+        if (parallelRes.status !== 0) {
+          throw new Error(
+            `One or more test projects (${config}) failed in parallel execution (exit code ${parallelRes.status ?? 1}).`,
           );
         }
         anyTestsExecuted = true;
