@@ -1,56 +1,117 @@
 name: Publish NUnity to NuGet
 
 on:
-  push:
-    tags:
-      - 'NUnity-v*'
-      - 'nunity-v*'
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Optional package version override (e.g. 0.1.0). Defaults to NUnity.csproj <Version>.'
+      release_tag:
+        description: 'GitHub release tag (e.g. NUnity-v0.1.0). Leave blank to use <Version> from NUnity.csproj (creates the release if missing).'
         required: false
         default: ''
         type: string
       dry_run:
-        description: 'Run tests and pack .nupkg without pushing to NuGet.org'
+        description: 'Build/verify release assets without pushing to NuGet.org'
         required: false
         default: false
         type: boolean
 
 jobs:
   publish:
-    name: Test, Pack, and Publish NUnity
+    name: Publish NUnity Release Asset to NuGet
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      startsWith(github.event.release.tag_name, 'NUnity-v') ||
+      startsWith(github.event.release.tag_name, 'nunity-v')
     runs-on: windows-latest
     permissions:
-      contents: read
+      contents: write
       id-token: write
 
     steps:
-      - name: Checkout repository and submodules
+      - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
-          token: ${{ secrets.REPO_TOKEN }}
+
+      - name: Resolve release tag and check if GitHub Release exists
+        id: check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = if (-not [string]::IsNullOrWhiteSpace($env:EVENT_TAG)) {
+            $env:EVENT_TAG.Trim()
+          } elseif (-not [string]::IsNullOrWhiteSpace($env:INPUT_TAG)) {
+            $env:INPUT_TAG.Trim()
+          } else {
+            [xml]$xml = Get-Content -LiteralPath "src/NUnity/NUnity.csproj" -Raw
+            $ver = ($xml.Project.PropertyGroup | ForEach-Object { $_.SelectSingleNode("Version") } | Where-Object { $_ -ne $null } | Select-Object -First 1).InnerText.Trim()
+            "NUnity-v$ver"
+          }
+
+          $version = if ($tag -match '^[Nn][Uu]nity-v(.+)$') { $Matches[1] } else { throw "Invalid NUnity release tag '$tag' (expected NUnity-v<version>)." }
+
+          $prevEap = $ErrorActionPreference
+          $ErrorActionPreference = "Continue"
+          $null = gh release view $tag --repo "${{ github.repository }}" 2>$null
+          $exists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = $prevEap
+
+          Write-Host "Resolved tag='$tag', version='$version', release_exists=$exists"
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "release_exists=$(if ($exists) { 'true' } else { 'false' })" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0"
 
-      - name: Test and pack NUnity
+      - name: Checkout submodules (only needed when creating a missing release)
+        if: steps.check.outputs.release_exists != 'true'
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.REPO_TOKEN }}
+
+      - name: Build and create missing GitHub Release (with .zip, .nupkg, .snupkg)
+        if: steps.check.outputs.release_exists != 'true'
         shell: pwsh
         env:
-          INPUT_VERSION: ${{ inputs.version }}
-          GITHUB_REF_NAME: ${{ github.ref_name }}
-          GITHUB_REF_TYPE: ${{ github.ref_type }}
-        run: ./scripts/pack-nunity.ps1 -ManagedDataPath "${{ github.workspace }}\libs" -OutputDir "${{ github.workspace }}\artifacts\nuget"
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ steps.check.outputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ($env:DRY_RUN -eq "true") {
+            ./scripts/pack-nunity.ps1 -Version $env:VERSION -OutputDir "./release-assets" -ManagedDataPath "${{ github.workspace }}\libs"
+          } else {
+            ./scripts/release-nunity.ps1 -Version $env:VERSION -OutputDir "./release-assets"
+          }
 
-      - name: Upload NuGet package artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: nunity-nuget-packages
-          path: artifacts/nuget/*.*nupkg
+      - name: Download exact NUnity NuGet assets from existing GitHub Release
+        if: steps.check.outputs.release_exists == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Path "./release-assets" -Force | Out-Null
+          gh release download $env:RELEASE_TAG --repo "${{ github.repository }}" --pattern "*.nupkg" --pattern "*.snupkg" --dir "./release-assets"
+
+      - name: Verify release .nupkg asset
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pkgs = @(Get-ChildItem -Path "./release-assets" -Filter "*.nupkg" -File)
+          if ($pkgs.Count -eq 0) {
+            throw "No .nupkg assets found in ./release-assets."
+          }
+          $pkgs | ForEach-Object { Write-Host "Ready to publish: $($_.Name) ($($_.Length) bytes)" }
 
       - name: Log in to NuGet.org (Trusted Publishing)
         if: ${{ inputs.dry_run != true }}
@@ -59,11 +120,12 @@ jobs:
         with:
           user: ${{ secrets.NUGET_USER || 'zolantris' }}
 
-      - name: Push package to NuGet.org
+      - name: Push exact release .nupkg to NuGet.org
         if: ${{ inputs.dry_run != true }}
         shell: pwsh
         run: |
-          dotnet nuget push "${{ github.workspace }}\artifacts\nuget\*.nupkg" `
+          $ErrorActionPreference = "Stop"
+          dotnet nuget push "./release-assets/*.nupkg" `
             --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" `
             --source https://api.nuget.org/v3/index.json `
             --skip-duplicate
