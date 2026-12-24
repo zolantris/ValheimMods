@@ -130,6 +130,15 @@ if ($bodyMatch.Success) {
     $mergedBody = [regex]::Replace($mergedBody, '(?<!\n)\r?\n(### v)', "`n`n`$1")
     $replacement = "<!-- CHANGELOG:START -->`n$mergedBody`n<!-- CHANGELOG:END -->"
     $updatedText = [regex]::Replace($targetText, $pattern, $replacement, 1)
+
+    # Guard against duplicate managed blocks injected by older script versions
+    $updatedMatches = [regex]::Matches($updatedText, '(?s)\r?\n*<!-- CHANGELOG:START -->.*?<!-- CHANGELOG:END -->\r?\n*')
+    if ($updatedMatches.Count -gt 1) {
+        $firstBlock = $updatedMatches[0]
+        $prefix = $updatedText.Substring(0, $firstBlock.Index + $firstBlock.Length)
+        $rest = $updatedText.Substring($firstBlock.Index + $firstBlock.Length)
+        $updatedText = $prefix + [regex]::Replace($rest, '(?s)\r?\n*<!-- CHANGELOG:START -->.*?<!-- CHANGELOG:END -->\r?\n*', "`n`n")
+    }
 } elseif (-not $isReadme) {
     # CHANGELOG.md without markers yet: insert managed block right after the first '---' divider (or at top after title)
     $block = "<!-- CHANGELOG:START -->`n$newSection`n<!-- CHANGELOG:END -->"
