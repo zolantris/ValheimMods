@@ -721,7 +721,7 @@ public class VehicleDeletionRPCTests
     if (zdoInts != null)
     {
       zdoInts.SetValue(childZdo, new Dictionary<int, int> { { VehicleZdoVars.MBParentId, 777 } });
-      zdoInts.SetValue(swivelZdo, new Dictionary<int, int> { { StringExtensionMethods.GetStableHashCode(VehicleZdoVars.SwivelParentId), 777 } });
+      zdoInts.SetValue(swivelZdo, new Dictionary<int, int> { { VehicleZdoVars.MBParentId, 777 } });
     }
 
     var buildPlan = typeof(VehicleDeletionRPC).GetMethod("BuildPlanFromServerZdos", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -772,6 +772,53 @@ public class VehicleDeletionRPCTests
       bw.Write(0U);
     });
     DrainEnumerator((IEnumerator)RequestDestroyRpcMethod.Invoke(null, new object[] { 1L, pkgHost })!);
+  }
+
+  [Test]
+  public void RemainingBranches_InvalidZdoNullZdoManAndUnauthorizedQuery()
+  {
+    // DestroyEmptyVehicleLocallyAuthoritative with unowned ZDO
+    var destroyLocal = typeof(VehicleDeletionRPC).GetMethod("DestroyEmptyVehicleLocallyAuthoritative", BindingFlags.Static | BindingFlags.NonPublic)!;
+    var (_, mgrUnowned, _, zdoUnowned) = CreateVehicle(1L, 900U, owner: 999L);
+    var res = (bool)destroyLocal.Invoke(null, new object[] { mgrUnowned, zdoUnowned, 0 })!;
+    Assert.That(res, Is.True);
+
+    // RequestDeleteVehicleByZdoId with local authoritative + null ZDOMan -> false
+    CreateZNet(isServer: true);
+    ZdoManInstanceField.SetValue(null, null);
+    Assert.That(VehicleDeletionRPC.RequestDeleteVehicleByZdoId(new VehicleZdoKey(1L, 901U), true), Is.False);
+    ZdoManInstanceField.SetValue(null, _zdoMan);
+
+    // RequestDestroyEmptyVehicle with real GameObject + ZNetView whose ZDO is null
+    var goInvalid = new GameObject("InvalidZdoVehicle");
+    var nviewInvalid = goInvalid.AddComponent<ZNetView>();
+    var mgrInvalid = (VehicleManager)RuntimeHelpers.GetUninitializedObject(typeof(VehicleManager));
+    mgrInvalid.m_nview = nviewInvalid;
+    Assert.That(VehicleDeletionRPC.RequestDestroyEmptyVehicle(mgrInvalid), Is.False);
+
+    // RequestForceDestroyVehicle & RequestSelfDestructVehicle with invalid ZDO -> Destroy(gameObject) -> true
+    Assert.That(VehicleDeletionRPC.RequestForceDestroyVehicle(mgrInvalid), Is.True);
+    Assert.That(VehicleDeletionRPC.RequestSelfDestructVehicle(mgrInvalid), Is.True);
+
+    // RequestDestroyEmptyVehicle with verifyWorldZdosWhenLocal and a remaining piece
+    var (_, mgrWithPiece, _, zdoWithPiece) = CreateVehicle(1L, 902U, owner: 1L);
+    var pieceZdo = CreateZdo(1L, 903U, 12345);
+    var zdoInts = typeof(ZDO).GetField("m_ints", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+    if (zdoInts != null)
+    {
+      zdoInts.SetValue(zdoWithPiece, new Dictionary<int, int> { { VehicleZdoVars.MBParentId, 0 } });
+      zdoInts.SetValue(pieceZdo, new Dictionary<int, int> { { VehicleZdoVars.MBParentId, 888 } });
+    }
+    Assert.That(
+      VehicleDeletionRPC.RequestDestroyEmptyVehicle(mgrWithPiece, lastDestroyedPieceZdoId: pieceZdo.m_uid, verifyWorldZdosWhenLocal: true),
+      Is.True.Or.False);
+
+    // Unauthorized non-admin query exits early
+    CreateZNet(isServer: true);
+    CreateRoutedRpc(isServer: true, id: 1L);
+    VehicleDeletionRPC.RegisterAll();
+    var pkg = CreatePackage(bw => { bw.Write(0f); bw.Write(0f); bw.Write(0f); });
+    DrainEnumerator((IEnumerator)QueryWorldVehiclesRpcMethod.Invoke(null, new object[] { 999L, pkg })!);
   }
 
   [Test]

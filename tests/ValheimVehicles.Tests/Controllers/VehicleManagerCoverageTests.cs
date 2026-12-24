@@ -361,7 +361,6 @@ public class VehicleManagerCoverageTests
     foreach (var saveMethod in baseConfigSyncType.GetMethods(AnyInstance))
     {
       if (saveMethod.Name == "Save") PatchPrefix(saveMethod, nameof(ConfigSync_Save_Prefix));
-      else if (saveMethod.Name == "Load") PatchPrefix(saveMethod, nameof(ConfigSync_Load_Prefix));
     }
     PatchPrefix(AccessTools.Method(typeof(VehicleConfigSyncComponent), nameof(VehicleConfigSyncComponent.Request_SyncBuildMode)), nameof(ConfigSync_RequestSyncBuildMode_Prefix));
     foreach (var loadMethod in typeof(VehicleCustomConfig).GetMethods(AnyInstance))

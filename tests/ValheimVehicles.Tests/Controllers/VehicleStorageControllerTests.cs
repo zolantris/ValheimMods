@@ -252,10 +252,6 @@ public class VehicleStorageControllerTests
     {
       PatchPrefix(saveMethod, nameof(PrefabConfigSync_Save));
     }
-    foreach (var loadMethod in swivelConfigSyncBase.GetMethods(AnyMember).Where(m => m.Name == "Load"))
-    {
-      PatchPrefix(loadMethod, nameof(PrefabConfigSync_Load));
-    }
     PatchPrefix(
       AccessTools.Method(typeof(SailComponent), nameof(SailComponent.ApplyLoadedSailData)),
       nameof(SailComponent_ApplyLoadedSailData));
