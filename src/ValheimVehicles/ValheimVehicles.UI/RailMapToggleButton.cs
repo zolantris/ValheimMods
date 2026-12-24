@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics.CodeAnalysis;
 using Jotunn.Managers;
 using UnityEngine;
 using UnityEngine.UI;
@@ -18,7 +17,6 @@ public class RailMapToggleButton : MonoBehaviour
   private Button? _button;
   private Text? _label;
 
-  [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager button creation glue attached to Valheim Minimap.m_largeRoot.")]
   public static void AttachToMinimap(Minimap minimap)
   {
     if (minimap == null || minimap.m_largeRoot == null || GUIManager.Instance == null) return;
