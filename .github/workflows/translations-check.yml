@@ -1,12 +1,7 @@
 name: Translations Alignment Check
 
 on:
-  pull_request:
-    paths:
-      - "**/Translations/**"
-      - "scripts/translations/**"
-      - "scripts/tests/test_sync_translations.py"
-      - ".github/workflows/translations-check.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
