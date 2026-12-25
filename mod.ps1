@@ -1,4 +1,4 @@
-﻿param(
+param(
     [Parameter(Position = 0)]
     [string]$Command = "help",
     [Parameter(ValueFromRemainingArguments = $true)]
@@ -191,6 +191,11 @@ Commands:
                        Options: --dry-run (-DryRun), -SkipBuild, -SkipCompile, -Version <ver>, -Channel <ch>,
                                 -Namespace / -Team <team>, -PackageName <name>, -Repository <url>, -Communities <slugs>,
                                 -Categories <slugs>, -ArchivePath <zip>, -ConfigPath <toml>, -Nsfw, -AutoInstallTcli, -Token <tok>
+  hexium       <mod>   Publish a GitHub release archive to Hexium.gg (aliases: hx, publish-hexium)
+                       Options: --dry-run (-DryRun), -Version <ver>, -Channel <ch>, -ReleaseTag <tag>,
+                                -AuthorName / -Namespace / -Team <team>, -PackageName <name>, -ApiBaseUrl <url>,
+                                -Communities <slugs>, -Categories <slugs>, -CommunityCategoriesJson <json>,
+                                -ArchivePath <zip>, -Nsfw, -Token <tok>
   nexus        <mod>   Build & publish a mod archive to Nexus Mods via Upload API v3 (ValheimRAFT; aliases: publish-nexus, nm)
                        Options: --dry-run (-DryRun), -SkipBuild, -SkipCompile, -DescriptionOnly, -NoSyncDescription,
                                 -NoSyncChangelog, -Version, -Channel, -Category, -ArchivePath,
@@ -230,6 +235,7 @@ Examples:
   .\mod.ps1 release ValheimRAFT --dry-run
   .\mod.ps1 thunderstore ValheimRAFT --dry-run
   .\mod.ps1 thunderstore ValheimRAFT -Channel beta --dry-run
+  .\mod.ps1 hexium ValheimRAFT --dry-run
   .\mod.ps1 nexus ValheimRAFT --dry-run
   .\mod.ps1 nexus-desc ValheimRAFT -Copy
   .\mod.ps1 changelog ValheimRAFT
@@ -652,6 +658,26 @@ switch ($cmd) {
             & (Join-Path $scriptsDir "publish-thunderstore.ps1") @params @extra
         } else {
             & (Join-Path $scriptsDir "publish-thunderstore.ps1") @params
+        }
+        return
+    }
+
+    { $_ -in @("hexium", "hx", "publish-hexium") } {
+        $parsed = Parse-CliArgs -RawArgs $RemainingArgs `
+            -SwitchNames @("DryRun", "Nsfw", "Verbose", "Debug") `
+            -PassThroughFlags @("--dry-run", "-dry-run")
+        $params = $parsed.Named
+        if (-not $params.ContainsKey("ModFolder")) {
+            if ($parsed.Positional.Count -lt 1) {
+                throw "Missing mod name. Example: .\mod.ps1 hexium ValheimRAFT --dry-run"
+            }
+            $params["ModFolder"] = [string]$parsed.Positional[0]
+        }
+        $extra = $parsed.PassThrough
+        if ($extra.Count -gt 0) {
+            & (Join-Path $scriptsDir "publish-hexium.ps1") @params @extra
+        } else {
+            & (Join-Path $scriptsDir "publish-hexium.ps1") @params
         }
         return
     }

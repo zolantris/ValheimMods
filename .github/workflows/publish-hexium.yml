@@ -1,0 +1,67 @@
+name: Publish to Hexium
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub release tag to download Thunderstore-compatible archive from (e.g. ValheimRAFT-v5.1.4)'
+        required: true
+        type: string
+      mod_folder:
+        description: 'Optional mod folder override under src/ (inferred from release_tag if omitted)'
+        required: false
+        default: ''
+        type: string
+      channel:
+        description: 'Optional release channel override (inferred from release_tag if omitted)'
+        required: false
+        default: ''
+        type: string
+      author_name:
+        description: 'Hexium team/author namespace override (default: hexium.json or zolantris)'
+        required: false
+        default: ''
+        type: string
+      package_name:
+        description: 'Hexium package name override (default: manifest.json name)'
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: 'Preview without uploading'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Publish to Hexium from release asset
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEXIUM_AUTH_TOKEN: ${{ secrets.HEXIUM_AUTH_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          MOD_FOLDER: ${{ inputs.mod_folder }}
+          CHANNEL: ${{ inputs.channel }}
+          AUTHOR_NAME_OVERRIDE: ${{ inputs.author_name }}
+          PACKAGE_NAME_OVERRIDE: ${{ inputs.package_name }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          $argsList = @{
+            ReleaseTag = $env:RELEASE_TAG
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:MOD_FOLDER)) { $argsList["ModFolder"] = $env:MOD_FOLDER }
+          if (-not [string]::IsNullOrWhiteSpace($env:CHANNEL)) { $argsList["Channel"] = $env:CHANNEL }
+          if (-not [string]::IsNullOrWhiteSpace($env:AUTHOR_NAME_OVERRIDE)) { $argsList["AuthorName"] = $env:AUTHOR_NAME_OVERRIDE }
+          if (-not [string]::IsNullOrWhiteSpace($env:PACKAGE_NAME_OVERRIDE)) { $argsList["PackageName"] = $env:PACKAGE_NAME_OVERRIDE }
+          if ($env:DRY_RUN -eq "true") { $argsList["DryRun"] = $true }
+          ./scripts/publish-hexium.ps1 @argsList
