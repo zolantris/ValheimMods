@@ -44,6 +44,10 @@ Run everything from the repo root through **`.\mod.ps1`**:
 .\mod.ps1 thunderstore ValheimRAFT -Channel beta --dry-run
 .\mod.ps1 thunderstore Eldritch.Valheim --dry-run
 
+# Preview or publish a GitHub release archive to Hexium.gg (uses $env:HEXIUM_AUTH_TOKEN or $env:HEXIUM_TOKEN)
+.\mod.ps1 hexium ValheimRAFT --dry-run
+.\mod.ps1 hexium ValheimRAFT -ReleaseTag ValheimRAFT-v5.1.4 --dry-run
+
 # Preview or publish to Nexus Mods (ValheimRAFT only; requires src/ValheimRAFT/nexus.json and $env:NEXUSMODS_API_KEY)
 .\mod.ps1 nexus ValheimRAFT --dry-run
 .\mod.ps1 nexus ValheimRAFT
@@ -75,6 +79,7 @@ Run everything from the repo root through **`.\mod.ps1`**:
 | **`update-changelog.ps1`** | Collects Git commits since the previous `<ModName>-v*` tag across `src/<Mod>` (and its companion `<ProjectReference>` folders) and updates `CHANGELOG.md` (or `README.md` if no `CHANGELOG.md` exists). |
 | **`publish-release.ps1`** | Optionally bumps version, updates changelog, builds ModSync archive(s), auto-commits updated release metadata, creates and pushes `<ModName>-v<Version>`, and publishes a GitHub Release with all generated `.zip` assets via `gh`. |
 | **`publish-thunderstore.ps1`** | Builds the Thunderstore archive via `build-mod.ps1` (supports stable and `-Channel beta`) and uploads directly to Thunderstore's experimental upload/submission API using `$env:THUNDERSTORE_TOKEN` (optional `src/<Mod>/thunderstore.json` for custom namespace/categories). |
+| **`publish-hexium.ps1`** | Downloads the `*Thunderstore*.zip` asset from a GitHub release tag, validates root `manifest.json`/`README.md`/`icon.png`, and publishes to Hexium.gg's experimental multipart upload/submission API using `$env:HEXIUM_AUTH_TOKEN` (or `$env:HEXIUM_TOKEN`; optional `src/<Mod>/hexium.json` for `authorName` and `communityCategories`). |
 | **`publish-nexus.ps1`** | Reads `src/<Mod>/nexus.json` (configured for `ValheimRAFT`), builds the Nexus archive via `build-mod.ps1`, syncs BBCode description & changelog, and uploads the new file version via Nexus Mods Upload API v3 (`$env:NEXUSMODS_API_KEY`). |
 | **`export-nexus-description.ps1`** | Converts `src/<Mod>/README.md` into clean Nexus Mods BBCode with GitHub raw image URLs. |
 | **`create-pr.ts`** | Creates or updates GitHub PRs via `gh` with local Ollama AI summaries & risk tables. |
