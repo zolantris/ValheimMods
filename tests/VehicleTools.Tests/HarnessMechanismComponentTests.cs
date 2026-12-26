@@ -102,7 +102,6 @@ public class HarnessMechanismComponentTests
   private static readonly Dictionary<ZNetView, bool> OwnerByView = new(RefEq.Instance);
   private static readonly Dictionary<ZNetView, bool> AllowClaimByView = new(RefEq.Instance);
   private static readonly Dictionary<ZNetView, int> ClaimCountByView = new(RefEq.Instance);
-  private static readonly Dictionary<ZNetView, Dictionary<string, Delegate>> RpcHandlersByView = new(RefEq.Instance);
   private static readonly List<(ZNetView View, long Target, string Name, object[] Args)> SentRpcs = new();
   private static readonly Dictionary<long, Player> PlayersById = new();
   private static readonly Dictionary<Player, long> IdsByPlayer = new(RefEq.Instance);
@@ -216,7 +215,6 @@ public class HarnessMechanismComponentTests
     OwnerByView.Clear();
     AllowClaimByView.Clear();
     ClaimCountByView.Clear();
-    RpcHandlersByView.Clear();
     SentRpcs.Clear();
     PlayersById.Clear();
     IdsByPlayer.Clear();
@@ -368,16 +366,6 @@ public class HarnessMechanismComponentTests
     PatchMethod(
       AccessTools.Method(typeof(ZNetView), nameof(ZNetView.InvokeRPC), new[] { typeof(long), typeof(string), typeof(object[]) }),
       nameof(ZNetView_InvokeRPC));
-    foreach (var m in typeof(ZNetView).GetMethods(BindingFlags.Public | BindingFlags.Instance))
-    {
-      if (m.Name == nameof(ZNetView.Register) && m.IsGenericMethodDefinition && m.GetGenericArguments().Length == 1)
-      {
-        PatchMethod(m.MakeGenericMethod(typeof(ZPackage)), nameof(ZNetView_RegisterPackage));
-        PatchMethod(m.MakeGenericMethod(typeof(long)), nameof(ZNetView_RegisterLong));
-        PatchMethod(m.MakeGenericMethod(typeof(float)), nameof(ZNetView_RegisterFloat));
-        PatchMethod(m.MakeGenericMethod(typeof(bool)), nameof(ZNetView_RegisterBool));
-      }
-    }
 
     PatchMethod(AccessTools.Method(typeof(ZDO), nameof(ZDO.GetOwner)), nameof(ZDO_GetOwner));
     PatchMethod(AccessTools.Method(typeof(ZDO), nameof(ZDO.GetBool), new[] { typeof(string), typeof(bool) }), nameof(ZDO_GetBool));
@@ -664,54 +652,25 @@ public class HarnessMechanismComponentTests
     return false;
   }
 
-  private static void RegisterRpcDelegate(ZNetView view, string name, Delegate handler)
-  {
-    if (!RpcHandlersByView.TryGetValue(view, out var dict))
-    {
-      dict = new Dictionary<string, Delegate>();
-      RpcHandlersByView[view] = dict;
-    }
-    dict[name] = handler;
-  }
-
-  private static bool ZNetView_RegisterPackage(ZNetView __instance, string name, Action<long, ZPackage> f)
-  {
-    RegisterRpcDelegate(__instance, name, f);
-    return false;
-  }
-
-  private static bool ZNetView_RegisterLong(ZNetView __instance, string name, Action<long, long> f)
-  {
-    RegisterRpcDelegate(__instance, name, f);
-    return false;
-  }
-
-  private static bool ZNetView_RegisterFloat(ZNetView __instance, string name, Action<long, float> f)
-  {
-    RegisterRpcDelegate(__instance, name, f);
-    return false;
-  }
-
-  private static bool ZNetView_RegisterBool(ZNetView __instance, string name, Action<long, bool> f)
-  {
-    RegisterRpcDelegate(__instance, name, f);
-    return false;
-  }
-
   private static bool ZNetView_InvokeRPC(ZNetView __instance, long targetID, string method, params object[] parameters)
   {
     SentRpcs.Add((__instance, targetID, method, parameters));
     if (_dispatchRpcImmediately &&
-        RpcHandlersByView.TryGetValue(__instance, out var dict) &&
-        dict.TryGetValue(method, out var del))
+        ZNetViewFunctionsField.GetValue(__instance) is System.Collections.IDictionary functions)
     {
-      var args = new object[parameters.Length + 1];
-      args[0] = 1L;
-      for (var i = 0; i < parameters.Length; i++)
+      var key = method.GetStableHashCode();
+      var routedMethod = functions.Contains(key) ? functions[key] : null;
+      var actionField = routedMethod?.GetType().GetField("m_action", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+      if (actionField?.GetValue(routedMethod) is Delegate del)
       {
-        args[i + 1] = parameters[i] is ZPackage pkg ? new ZPackage(pkg.GetArray()) : parameters[i];
+        var args = new object[parameters.Length + 1];
+        args[0] = 1L;
+        for (var i = 0; i < parameters.Length; i++)
+        {
+          args[i + 1] = parameters[i] is ZPackage pkg ? new ZPackage(pkg.GetArray()) : parameters[i];
+        }
+        del.DynamicInvoke(args);
       }
-      del.DynamicInvoke(args);
     }
     return false;
   }

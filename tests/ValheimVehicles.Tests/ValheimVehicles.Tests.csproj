@@ -34,9 +34,6 @@
     <Reference Include="UnityEngine.AssetBundleModule">
       <HintPath>$(ManagedDataPath)\UnityEngine.AssetBundleModule.dll</HintPath>
     </Reference>
-    <Reference Include="assembly_utils">
-      <HintPath>$(ManagedDataPath)\assembly_utils.dll</HintPath>
-    </Reference>
     <Reference Include="SoftReferenceableAssets">
       <HintPath>$(ManagedDataPath)\SoftReferenceableAssets.dll</HintPath>
     </Reference>

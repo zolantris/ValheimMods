@@ -28,6 +28,9 @@
     <Reference Include="assembly_valheim">
       <HintPath>$(ManagedDataPath)\assembly_valheim.dll</HintPath>
     </Reference>
+    <Reference Include="assembly_utils">
+      <HintPath>$(ManagedDataPath)\assembly_utils.dll</HintPath>
+    </Reference>
     <Reference Include="BepInEx">
       <HintPath>$(ManagedDataPath)\BepInEx.dll</HintPath>
     </Reference>
