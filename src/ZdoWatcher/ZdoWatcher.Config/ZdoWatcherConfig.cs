@@ -1,5 +1,5 @@
 using BepInEx.Configuration;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ZdoWatcher.ZdoWatcher.Config;
 

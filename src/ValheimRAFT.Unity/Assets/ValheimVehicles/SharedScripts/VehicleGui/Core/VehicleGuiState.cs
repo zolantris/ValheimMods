@@ -49,6 +49,9 @@ public enum SnapshotSortField
 public sealed class VehicleGuiState
 {
   public const float EscapeCloseDelaySeconds = 5f;
+  public const float StatusHoldSeconds = 4f;
+  public const float ErrorStatusHoldSeconds = 7f;
+  public const float StatusFadeSeconds = 1f;
 
   public bool IsOpen { get; private set; }
   public bool HasUserInteracted { get; private set; }
@@ -62,6 +65,8 @@ public sealed class VehicleGuiState
   public string? PendingConfirmationAction { get; private set; }
   public string StatusMessage { get; private set; } = string.Empty;
   public bool StatusIsError { get; private set; }
+  public float StatusAlpha { get; private set; }
+  public float StatusElapsedSeconds { get; private set; }
   public GuiListState WorldVehiclesListState { get; } = new(sortAscending: true);
   private readonly HashSet<VehicleZdoKey> _expandedWorldVehicleKeys = new();
   private readonly Dictionary<int, bool> _changelogMajorOverrides = new();
@@ -185,6 +190,8 @@ public sealed class VehicleGuiState
   public void SetSavedStatus(string? debugDetails = null)
   {
     StatusIsError = false;
+    StatusElapsedSeconds = 0f;
+    StatusAlpha = 1f;
 #if DEBUG
     StatusMessage = string.IsNullOrWhiteSpace(debugDetails)
       ? "Saved"
@@ -198,11 +205,65 @@ public sealed class VehicleGuiState
   public void SetErrorStatus(string reason)
   {
     StatusIsError = true;
+    StatusElapsedSeconds = 0f;
+    StatusAlpha = 1f;
     var trimmed = string.IsNullOrWhiteSpace(reason) ? "Unknown error" : reason.Trim();
     StatusMessage = trimmed.StartsWith("Error:", StringComparison.OrdinalIgnoreCase)
       ? trimmed
       : $"Error: {trimmed}";
     StateChanged?.Invoke();
+  }
+
+  public void ClearStatus()
+  {
+    if (string.IsNullOrEmpty(StatusMessage) && !StatusIsError && StatusAlpha == 0f && StatusElapsedSeconds == 0f)
+    {
+      return;
+    }
+
+    StatusMessage = string.Empty;
+    StatusIsError = false;
+    StatusElapsedSeconds = 0f;
+    StatusAlpha = 0f;
+    StateChanged?.Invoke();
+  }
+
+  public bool AdvanceStatusFade(float deltaTimeSeconds)
+  {
+    if (string.IsNullOrEmpty(StatusMessage))
+    {
+      StatusAlpha = 0f;
+      StatusElapsedSeconds = 0f;
+      return false;
+    }
+
+    if (float.IsNaN(deltaTimeSeconds) || float.IsInfinity(deltaTimeSeconds) || deltaTimeSeconds <= 0f)
+    {
+      return false;
+    }
+
+    StatusElapsedSeconds += deltaTimeSeconds;
+    var holdSeconds = StatusIsError ? ErrorStatusHoldSeconds : StatusHoldSeconds;
+    var totalSeconds = holdSeconds + StatusFadeSeconds;
+
+    if (StatusElapsedSeconds >= totalSeconds)
+    {
+      StatusMessage = string.Empty;
+      StatusIsError = false;
+      StatusElapsedSeconds = 0f;
+      StatusAlpha = 0f;
+      StateChanged?.Invoke();
+      return true;
+    }
+
+    if (StatusElapsedSeconds <= holdSeconds)
+    {
+      return false;
+    }
+
+    var remaining = (totalSeconds - StatusElapsedSeconds) / StatusFadeSeconds;
+    StatusAlpha = remaining < 0f ? 0f : (remaining > 1f ? 1f : remaining);
+    return true;
   }
 
   public void ToggleClientSettings()
@@ -229,6 +290,8 @@ public sealed class VehicleGuiState
     PendingConfirmationAction = null;
     StatusMessage = string.Empty;
     StatusIsError = false;
+    StatusElapsedSeconds = 0f;
+    StatusAlpha = 0f;
     WorldVehiclesListState.Reset(sortAscending: true);
     _expandedWorldVehicleKeys.Clear();
     _changelogMajorOverrides.Clear();

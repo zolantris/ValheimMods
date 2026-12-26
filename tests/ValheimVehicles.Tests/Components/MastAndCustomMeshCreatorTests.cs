@@ -50,9 +50,9 @@ public class MastAndCustomMeshCreatorTests
   [Test]
   public void CustomMeshCreatorCore_GetRequiredPointCount_HandlesValidAndInvalidTypes()
   {
-    Assert.That(CustomMeshCreatorCore.GetRequiredPointCount(CustomMeshCreatorComponent.MeshCreatorTypeEnum.WaterMask), Is.EqualTo(8));
+    Assert.That(CustomMeshCreatorCore.GetRequiredPointCount(global::ValheimVehicles.Services.MeshCreatorTypeEnum.WaterMask), Is.EqualTo(8));
     Assert.Throws<ArgumentOutOfRangeException>(() =>
-      CustomMeshCreatorCore.GetRequiredPointCount((CustomMeshCreatorComponent.MeshCreatorTypeEnum)99));
+      CustomMeshCreatorCore.GetRequiredPointCount((global::ValheimVehicles.Services.MeshCreatorTypeEnum)99));
   }
 
   [Test]

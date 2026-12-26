@@ -10,7 +10,7 @@ using UnityEngine;
 using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.UI;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.UI;
 

@@ -1,0 +1,18 @@
+{
+  "valheim_vehicles_wheel_ballast_controls": "调整平衡",
+  "valheim_vehicles_water_mask_eraser": "水位遮罩擦除器",
+  "valheim_vehicles_water_mask_eraser_desc": "删除擦除区域内重叠或包含的自定义水位遮罩网格。",
+  "valheim_vehicles_water_zone_ui_title": "水域遮罩配置器",
+  "valheim_vehicles_water_zone_ui_active_masks_header": "活动遮罩（点击编辑）:",
+  "valheim_vehicles_water_zone_ui_editing_placeholder": "编辑：遮罩 #1",
+  "valheim_vehicles_water_zone_ui_delete_mask": "删除选中的水域遮罩",
+  "valheim_vehicles_water_zone_ui_close": "关闭",
+  "valheim_vehicles_water_zone_ui_close_and_hide_masks": "关闭 & 隐藏遮罩",
+  "valheim_vehicles_water_zone_ui_no_active_masks": "附近未找到任何活动水域遮罩。",
+  "valheim_vehicles_water_zone_ui_error_mask_missing": "水域遮罩已不存在",
+  "valheim_vehicles_water_zone_ui_error_update_failed": "更新水域模式失败",
+  "valheim_vehicles_water_zone_ui_error_delete_failed": "删除水域遮罩失败",
+  "valheim_vehicles_water_zone_ui_status_saved": "已保存",
+  "valheim_vehicles_water_zone_ui_editing_format": "编辑：{0}",
+  "valheim_vehicles_water_zone_ui_active_badge_format": "{0}  [活动]"
+}

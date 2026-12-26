@@ -19,4 +19,14 @@ public static class DirectWorldStartupRules
     if (role == DirectWorldRole.ClientJoin) return true;
     return role == DirectWorldRole.LanHost && !string.IsNullOrWhiteSpace(worldName);
   }
+
+  public static bool ShouldCreateMissingWorld(
+    DirectWorldRole role,
+    bool allowCreateWorld,
+    string worldName)
+  {
+    return role == DirectWorldRole.LanHost &&
+           allowCreateWorld &&
+           !string.IsNullOrWhiteSpace(worldName);
+  }
 }

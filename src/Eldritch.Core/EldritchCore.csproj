@@ -16,7 +16,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\Shared\Shared.csproj">
+        <ProjectReference Include="..\ModUtils\ModUtils.csproj">
             <Private>False</Private>
         </ProjectReference>
     </ItemGroup>

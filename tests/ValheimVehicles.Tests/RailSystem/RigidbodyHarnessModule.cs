@@ -154,6 +154,7 @@ public sealed class RigidbodyHarnessModule : IUnityHarnessModule
     _patched = true;
 
     Patch(harmony, AccessTools.PropertyGetter(typeof(Rigidbody), nameof(Rigidbody.position)), nameof(GetPosition));
+    Patch(harmony, AccessTools.PropertyGetter(typeof(Rigidbody), nameof(Rigidbody.worldCenterOfMass)), nameof(GetPosition));
     Patch(harmony, AccessTools.PropertySetter(typeof(Rigidbody), nameof(Rigidbody.position)), nameof(SetPosition));
     Patch(harmony, AccessTools.PropertyGetter(typeof(Rigidbody), nameof(Rigidbody.rotation)), nameof(GetRotation));
     Patch(harmony, AccessTools.PropertySetter(typeof(Rigidbody), nameof(Rigidbody.rotation)), nameof(SetRotation));

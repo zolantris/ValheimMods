@@ -133,6 +133,7 @@ public class VehicleStorageControllerTests
     VehicleStorageController.SavedVehiclesFolderPath = _tempDir;
     VehicleStorageController.SelectedVehicle = "";
     VehicleStorageController.SetSpawnVehicleTypeOverride(0);
+    Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Register(VehicleTools.Services.ToolsService.Instance);
     VehicleGui.VehicleSelectDropdown = null!;
     Player.m_localPlayer = null!;
 
@@ -182,11 +183,11 @@ public class VehicleStorageControllerTests
       AccessTools.Method(typeof(ZNetView), nameof(ZNetView.Destroy)),
       nameof(ZNetView_Destroy));
     PatchPrefix(
-      AccessTools.Method(typeof(ZdoWatchController), nameof(ZdoWatchController.GetPersistentID), new[] { typeof(ZDO), typeof(int).MakeByRefType() }),
-      nameof(ZdoWatchController_GetPersistentID));
+      AccessTools.Method(typeof(ZDO), nameof(ZDO.GetInt), new[] { typeof(int), typeof(int) }),
+      nameof(ZDO_GetInt_PersistentId));
     PatchPrefix(
-      AccessTools.Method(typeof(ZdoWatchController), nameof(ZdoWatchController.GetOrCreatePersistentID), new[] { typeof(ZDO) }),
-      nameof(ZdoWatchController_GetOrCreatePersistentID));
+      AccessTools.Method(typeof(ZDO), nameof(ZDO.Set), new[] { typeof(int), typeof(int), typeof(bool) }),
+      nameof(ZDO_SetInt_PersistentId));
 
     // Patch Instantiate overloads used by VehicleStorageController
     var instantiatePosRot = typeof(Object).GetMethods(BindingFlags.Public | BindingFlags.Static)
@@ -291,6 +292,7 @@ public class VehicleStorageControllerTests
     SetStaticFieldOrProp(typeof(ZdoWatchController), _prevZdoWatchController, "_instance", "m_instance", "Instance");
 
     ResetHookState();
+    Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Reset();
     _unity.Dispose();
 
     try
@@ -443,32 +445,24 @@ public class VehicleStorageControllerTests
     return false;
   }
 
-  private static bool ZdoWatchController_GetPersistentID(ZDO __0, out int __1, ref bool __result)
+  private static bool ZDO_GetInt_PersistentId(ZDO __instance, int __0, int __1, ref int __result)
   {
-    if (__0 != null && _zdoPersistentIds.TryGetValue(__0, out __1) && __1 != 0)
+    if (__0 == global::ZdoWatcher.ZdoVarController.PersistentUidHash)
     {
-      __result = true;
+      __result = __instance != null && _zdoPersistentIds.TryGetValue(__instance, out var id) ? id : __1;
       return false;
     }
-    __1 = 0;
-    __result = false;
-    return false;
+    return true;
   }
 
-  private static bool ZdoWatchController_GetOrCreatePersistentID(ZDO zdo, ref int __result)
+  private static bool ZDO_SetInt_PersistentId(ZDO __instance, int __0, int __1, bool __2)
   {
-    if (zdo == null)
+    if (__0 == global::ZdoWatcher.ZdoVarController.PersistentUidHash && __instance != null)
     {
-      __result = 0;
+      _zdoPersistentIds[__instance] = __1;
       return false;
     }
-    if (!_zdoPersistentIds.TryGetValue(zdo, out var id) || id == 0)
-    {
-      id = ++_nextPersistentId;
-      _zdoPersistentIds[zdo] = id;
-    }
-    __result = id;
-    return false;
+    return true;
   }
 
   private static bool Object_Instantiate_PosRot(Object original, Vector3 position, Quaternion rotation, ref Object? __result)
@@ -743,6 +737,7 @@ public class VehicleStorageControllerTests
   private static void SetZdoWatchControllerSingleton()
   {
     var zdoWatch = (ZdoWatchController)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ZdoWatchController));
+    typeof(ZdoWatchController).GetField("_registry", AnyMember)?.SetValue(zdoWatch, new global::ZdoWatcher.ZdoWatcher.Services.PersistentIdRegistry());
     SetStaticFieldOrProp(typeof(ZdoWatchController), zdoWatch, "_instance", "m_instance", "Instance");
   }
 
@@ -1060,7 +1055,18 @@ public class VehicleStorageControllerTests
     var freshRoot = Path.Combine(_tempDir, "FreshRoot");
     VehicleStorageController.SavedVehiclesFolderPath = freshRoot;
 
-    var ok = VehicleStorageController.SaveVehicleSnapshot(vm, "My Airship", "Backups", out var savedPath);
+    var prevRaftService = global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Current;
+    global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(global::ValheimRAFT.Services.RaftVehicleService.Instance);
+    bool ok;
+    string savedPath;
+    try
+    {
+      ok = VehicleStorageController.SaveVehicleSnapshot(vm, "My Airship", "Backups", out savedPath);
+    }
+    finally
+    {
+      global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(prevRaftService);
+    }
     Assert.That(ok, Is.True);
     Assert.That(File.Exists(savedPath), Is.True);
     Assert.That(savedPath, Does.Contain("Backups"));
@@ -1158,9 +1164,18 @@ public class VehicleStorageControllerTests
     Assert.That(_sailApplyCalls, Is.EqualTo(0));
 
     // Non-null SailData -> applies and saves
-    VehicleStorageController.InitPieceCustomData(
-      new VehicleStorageController.StoredPieceData { SailData = new StoredSailData() },
-      sailGo);
+    var prevRaftService = global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Current;
+    global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(global::ValheimRAFT.Services.RaftVehicleService.Instance);
+    try
+    {
+      VehicleStorageController.InitPieceCustomData(
+        new VehicleStorageController.StoredPieceData { SailData = new StoredSailData() },
+        sailGo);
+    }
+    finally
+    {
+      global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(prevRaftService);
+    }
     Assert.That(_sailApplyCalls, Is.EqualTo(1));
     Assert.That(_sailSaveCalls, Is.EqualTo(1));
   }
@@ -1413,7 +1428,16 @@ public class VehicleStorageControllerTests
 
     var data = MakeSampleVehicleData("FullShip", VehicleVariant.Water, pieces);
 
-    VehicleStorageController.SpawnVehicleFromData(data);
+    var prevRaftService = global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Current;
+    global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(global::ValheimRAFT.Services.RaftVehicleService.Instance);
+    try
+    {
+      VehicleStorageController.SpawnVehicleFromData(data);
+    }
+    finally
+    {
+      global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(prevRaftService);
+    }
 
     // Verify topological sort order: root 100 first (only once!), then 200, then 300, then cycle 400 & 401, then non-swivels
     var swivelIdsInOrder = data.Pieces

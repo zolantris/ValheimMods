@@ -223,18 +223,27 @@ describe("launcher argument validation", () => {
   });
 
   it("requires explicit existing peer character names", () => {
-    assert.throws(
-      () =>
-        parseLauncherArgs([
-          "launch",
-          "multipeer",
-          "-OriginalCharacter",
-          "Zol",
-          "-Peers",
-          "2",
-        ]),
-      /exactly 2 existing peer characters/,
-    );
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "launcher-peers-"));
+    try {
+      const configPath = path.join(temp, "empty-launcher.json");
+      fs.writeFileSync(configPath, "{}");
+      assert.throws(
+        () =>
+          parseLauncherArgs([
+            "launch",
+            "multipeer",
+            "-Config",
+            configPath,
+            "-OriginalCharacter",
+            "Zol",
+            "-Peers",
+            "2",
+          ]),
+        /exactly 2 existing peer characters/,
+      );
+    } finally {
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
   });
 
   it("rejects invalid peer counts and missing LAN worlds", () => {
@@ -2273,5 +2282,89 @@ describe("multipeer window title and layout persistence", () => {
     } finally {
       fs.rmSync(temp, { force: true, recursive: true });
     }
+  });
+
+  it("writes AllowCreateWorld=true only for host role in DirectWorld config", () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "launcher-allow-create-"));
+    try {
+      writeDirectWorldConfig(
+        temp,
+        baseOptions({ allowCreateWorld: true, world: "zolraft" }),
+        "host",
+        { character: "HostChar", fake: false, id: 0 },
+      );
+      const cfgPath = path.join(temp, "BepInEx", "config", "zolantris.DirectWorld.cfg");
+      const hostCfg = fs.readFileSync(cfgPath, "utf8");
+      assert.match(hostCfg, /AllowCreateWorld\s*=\s*true/i);
+
+      writeDirectWorldConfig(
+        temp,
+        baseOptions({ allowCreateWorld: true, world: "zolraft" }),
+        "client",
+        { character: "JoinChar", fake: true, id: 1 },
+      );
+      const clientCfg = fs.readFileSync(cfgPath, "utf8");
+      assert.match(clientCfg, /AllowCreateWorld\s*=\s*false/i);
+
+      writeDirectWorldConfig(
+        temp,
+        baseOptions({ allowCreateWorld: false, world: "zolraft" }),
+        "host",
+        { character: "HostChar", fake: false, id: 0 },
+      );
+      const hostDisabledCfg = fs.readFileSync(cfgPath, "utf8");
+      assert.match(hostDisabledCfg, /AllowCreateWorld\s*=\s*false/i);
+    } finally {
+      fs.rmSync(temp, { force: true, recursive: true });
+    }
+  });
+
+  it("resolves clientHost and clientServer -HostMode lan as first-player LAN host with no dedicated server", () => {
+    const hostOpts = parseLauncherArgs([
+      "launch",
+      "clientHost",
+      "-World",
+      "zolraft",
+      "-Character",
+      "HostChar",
+      "-AllowCreateWorld",
+    ]);
+    assert.equal(hostOpts.mode, "multipeer");
+    assert.equal(hostOpts.hostMode, "lan");
+    assert.equal(hostOpts.includeOriginal, true);
+    assert.equal(hostOpts.peers, 1);
+    assert.equal(hostOpts.allowCreateWorld, true);
+    assert.ok(hostOpts.peerCharacters.length >= 1);
+
+    const plan = createLaunchPlan(hostOpts);
+    assert.equal(plan.some((item) => item.role === "dedicated"), false);
+    assert.equal(plan.some((item) => item.role === "host"), true);
+    assert.equal(plan.some((item) => item.role === "peer-1"), true);
+
+    const lanOpts = parseLauncherArgs([
+      "launch",
+      "clientServer",
+      "-HostMode",
+      "lan",
+      "-World",
+      "zolraft",
+      "-Character",
+      "HostChar",
+      "-AllowCreateWorld",
+    ]);
+    assert.equal(lanOpts.mode, "multipeer");
+    assert.equal(lanOpts.hostMode, "lan");
+    assert.equal(lanOpts.includeOriginal, true);
+    assert.equal(lanOpts.peers, 1);
+    assert.equal(lanOpts.allowCreateWorld, true);
+
+    const defaultClientServer = parseLauncherArgs([
+      "launch",
+      "clientServer",
+      "-World",
+      "zolraft",
+    ]);
+    assert.equal(defaultClientServer.mode, "clientServer");
+    assert.equal(defaultClientServer.hostMode, "dedicated");
   });
 });

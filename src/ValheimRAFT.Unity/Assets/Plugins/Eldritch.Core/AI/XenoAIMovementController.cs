@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Eldritch.Core.Abilities;
 using Eldritch.Core.Nav;
 using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 using Random = UnityEngine.Random;
 // ReSharper disable ArrangeNamespaceBody
 // ReSharper disable NamespaceStyle

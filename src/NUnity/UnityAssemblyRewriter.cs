@@ -30,8 +30,9 @@ public static class UnityAssemblyRewriter
             throw new ArgumentException("Assembly path cannot be empty.", nameof(assemblyPath));
         }
 
-        using var stream = File.OpenRead(assemblyPath);
-        return StripInternalCalls(stream);
+        var fullPath = Path.GetFullPath(assemblyPath);
+        using var stream = File.OpenRead(fullPath);
+        return StripInternalCallsCore(stream, Path.GetDirectoryName(fullPath));
     }
 
     /// <summary>
@@ -39,23 +40,45 @@ public static class UnityAssemblyRewriter
     /// and returns the resulting PE bytes.
     /// </summary>
     public static byte[] StripInternalCalls(Stream assemblyStream)
+        => StripInternalCallsCore(assemblyStream, searchDirectory: null);
+
+    private static byte[] StripInternalCallsCore(Stream assemblyStream, string? searchDirectory)
     {
         if (assemblyStream == null)
         {
             throw new ArgumentNullException(nameof(assemblyStream));
         }
 
-        var readerParams = new ReaderParameters { ReadWrite = false, InMemory = true };
-        using var module = ModuleDefinition.ReadModule(assemblyStream, readerParams);
-
-        foreach (var type in module.Types)
+        DefaultAssemblyResolver? resolver = null;
+        if (!string.IsNullOrWhiteSpace(searchDirectory) && Directory.Exists(searchDirectory))
         {
-            StripType(type);
+            resolver = new DefaultAssemblyResolver();
+            resolver.AddSearchDirectory(searchDirectory);
         }
 
-        using var output = new MemoryStream();
-        module.Write(output);
-        return output.ToArray();
+        try
+        {
+            var readerParams = new ReaderParameters
+            {
+                ReadWrite = false,
+                InMemory = true,
+                AssemblyResolver = resolver
+            };
+            using var module = ModuleDefinition.ReadModule(assemblyStream, readerParams);
+
+            foreach (var type in module.Types)
+            {
+                StripType(type);
+            }
+
+            using var output = new MemoryStream();
+            module.Write(output);
+            return output.ToArray();
+        }
+        finally
+        {
+            resolver?.Dispose();
+        }
     }
 
 #if NET5_0_OR_GREATER

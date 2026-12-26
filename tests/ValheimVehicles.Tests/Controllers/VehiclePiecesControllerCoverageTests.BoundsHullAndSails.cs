@@ -309,7 +309,17 @@ public partial class VehiclePiecesControllerCoverageTests
     AttachUninitialized<SailComponent>(customSailGo);
 
     p.ResetSailCachedValues();
-    var totalArea = p.GetTotalSailArea(forceUpdate: true);
+    var prevRaftService = global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Current;
+    global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(global::ValheimRAFT.Services.RaftVehicleService.Instance);
+    float totalArea;
+    try
+    {
+      totalArea = p.GetTotalSailArea(forceUpdate: true);
+    }
+    finally
+    {
+      global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(prevRaftService);
+    }
     // 5 + 10 + 15 + 20 + 12.5 = 62.5
     Assert.That(totalArea, Is.EqualTo(62.5f).Within(0.01f));
     Assert.That(p.numberOfTier1Sails, Is.EqualTo(1));
@@ -327,17 +337,26 @@ public partial class VehiclePiecesControllerCoverageTests
     Assert.That(p.GetSailingForce(), Is.EqualTo(7.5f));
 
     // UpdateAnchorState updates anchor components and steering wheel
-    var anchorGo = new GameObject("AnchorComp");
-    var anchorComp = AttachUninitialized<VehicleAnchorMechanismController>(anchorGo);
-    anchorComp.currentState = AnchorState.Idle;
-    p.m_anchorMechanismComponents.Add(anchorComp);
-    p.InitAnchorComponent(anchorComp);
-    Assert.That(anchorComp.MovementController, Is.SameAs(rig.Movement));
+    var prevRaftForAnchor = global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Current;
+    global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(global::ValheimRAFT.Services.RaftVehicleService.Instance);
+    try
+    {
+      var anchorGo = new GameObject("AnchorComp");
+      var anchorComp = AttachUninitialized<VehicleAnchorMechanismController>(anchorGo);
+      anchorComp.currentState = AnchorState.Idle;
+      p.m_anchorMechanismComponents.Add(anchorComp);
+      p.InitAnchorComponent(anchorComp);
+      Assert.That(anchorComp.MovementController, Is.SameAs(rig.Movement));
 
-    var wheelGo = new GameObject("WheelForAnchor");
-    p._steeringWheelPiece = AttachUninitialized<SteeringWheelComponent>(wheelGo);
-    p.UpdateAnchorState(AnchorState.Anchored);
-    p.UpdateAnchorState(AnchorState.Anchored); // same state is no-op
+      var wheelGo = new GameObject("WheelForAnchor");
+      p._steeringWheelPiece = AttachUninitialized<SteeringWheelComponent>(wheelGo);
+      p.UpdateAnchorState(AnchorState.Anchored);
+      p.UpdateAnchorState(AnchorState.Anchored); // same state is no-op
+    }
+    finally
+    {
+      global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(prevRaftForAnchor);
+    }
 
     // Ignore collider helpers & Camera collision
     p.DebouncedIgnoreAllVehicleColliders();

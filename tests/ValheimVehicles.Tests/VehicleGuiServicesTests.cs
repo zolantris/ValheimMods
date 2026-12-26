@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.Threading.Tasks;
 using NSubstitute;
 using NUnit.Framework;
+using RemoteJsonLib;
 using ValheimVehicles.Serialization.Snapshots;
 using ValheimVehicles.Services;
 
@@ -17,7 +19,7 @@ public class VehicleGuiServicesTests
     Assert.Throws<ArgumentNullException>(() => new RemoteVehiclePackService(null!));
     Assert.Throws<ArgumentNullException>(() => RemoteVehiclePackService.BuildGitHubContentsUrl(null!));
 
-    var http = Substitute.For<IRemoteHttpClient>();
+    var http = Substitute.For<IRemoteJsonClient>();
     var service = new RemoteVehiclePackService(http);
 
     var defaultSrc = RemoteVehiclePackService.CreateDefaultValheimModsSource();
@@ -25,8 +27,12 @@ public class VehicleGuiServicesTests
     Assert.That(defaultSrc.Path, Is.EqualTo("vehicle-snapshots"));
     Assert.That(ghUrl, Does.Contain("api.github.com/repos/zolantris/ValheimMods/contents/vehicle-snapshots?ref=main"));
 
-    http.GetStringAsync(ghUrl).Returns(Task.FromResult(
-      "[{\"type\":\"dir\",\"name\":\"sub\"},{\"type\":\"file\",\"name\":\"readme.md\",\"download_url\":\"http://x/r.md\"},{\"type\":\"file\",\"name\":\"vehicle-snapshot.schema.json\",\"download_url\":\"http://x/schema.json\"},{\"type\":\"file\",\"name\":\"drakkar.json\",\"download_url\":\"http://x/drakkar.json\"},{\"type\":\"file\",\"name\":\"empty.json\",\"download_url\":\"\"}]"));
+    http.FetchJsonAsync(ghUrl, Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
+      RemoteJsonResult.Ok(
+        "[{\"type\":\"dir\",\"name\":\"sub\"},{\"type\":\"file\",\"name\":\"readme.md\",\"download_url\":\"http://x/r.md\"},{\"type\":\"file\",\"name\":\"vehicle-snapshot.schema.json\",\"download_url\":\"http://x/schema.json\"},{\"type\":\"file\",\"name\":\"drakkar.json\",\"download_url\":\"http://x/drakkar.json\"},{\"type\":\"file\",\"name\":\"empty.json\",\"download_url\":\"\"}]",
+        "application/json",
+        HttpStatusCode.OK,
+        128)));
 
     var ghList = await service.ListVehiclesAsync(defaultSrc);
     Assert.That(ghList.Count, Is.EqualTo(1));
@@ -40,17 +46,31 @@ public class VehicleGuiServicesTests
       PackName = "CommunityPack",
       ManifestUrl = "https://thunderstore.io/pack/manifest.json"
     };
-    http.GetStringAsync(tsSrc.ManifestUrl).Returns(Task.FromResult(
-      "{\"vehicles\":[{\"name\":\"Skiff\",\"url\":\"https://ts/skiff.json\"},{\"name\":\"\",\"url\":\"\"}]}"));
+    http.FetchJsonAsync(tsSrc.ManifestUrl, Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
+      RemoteJsonResult.Ok(
+        "{\"vehicles\":[{\"name\":\"Skiff\",\"url\":\"https://ts/skiff.json\"},{\"name\":\"\",\"url\":\"\"}]}",
+        "application/json",
+        HttpStatusCode.OK,
+        64)));
     var tsList = await service.ListVehiclesAsync(tsSrc);
     Assert.That(tsList.Count, Is.EqualTo(1));
     Assert.That(tsList[0].Name, Is.EqualTo("Skiff"));
     Assert.That(tsList[0].OriginType, Is.EqualTo(VehicleSnapshotOriginType.Thunderstore));
 
+    // GitHub / Thunderstore list failures throw with clear message
+    http.FetchJsonAsync(ghUrl, Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
+      RemoteJsonResult.Fail(RemoteJsonErrorCode.HttpError, "HTTP 403")));
+    Assert.ThrowsAsync<InvalidOperationException>(() => service.ListVehiclesAsync(defaultSrc));
+
+    http.FetchJsonAsync(tsSrc.ManifestUrl, Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
+      RemoteJsonResult.Fail(RemoteJsonErrorCode.InvalidContentType, "non-json")));
+    Assert.ThrowsAsync<InvalidOperationException>(() => service.ListVehiclesAsync(tsSrc));
+
     // Download & sanitize valid
     var validJson = "{\"SchemaVersion\":2,\"ModVersion\":\"3.0.0\",\"VehicleName\":\"Drakkar\",\"Pieces\":[]}";
-    http.GetContentLengthAsync("http://x/drakkar.json").Returns(Task.FromResult<long?>(validJson.Length));
-    http.GetStringAsync("http://x/drakkar.json").Returns(Task.FromResult(validJson));
+    http.GetContentLengthAsync("http://x/drakkar.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult<long?>(validJson.Length));
+    http.FetchJsonAsync("http://x/drakkar.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
+      RemoteJsonResult.Ok(validJson, "text/plain", HttpStatusCode.OK, validJson.Length)));
 
     var dl = await service.DownloadAndSanitizeAsync(ghList[0]);
     Assert.That(dl.Success, Is.True);
@@ -59,8 +79,9 @@ public class VehicleGuiServicesTests
     Assert.That(dl.SerializedJson, Does.Contain("Drakkar"));
 
     var legacyJson = "{\"ModVersion\":\"6.0.0\",\"VehicleName\":\"\",\"Pieces\":[{\"Position\":{\"x\":1.2,\"y\":2.3,\"z\":3.4},\"Rotation\":{\"x\":0,\"y\":0,\"z\":0,\"w\":1},\"PrefabName\":\"ValheimVehicles_Ship_Hull_Wood\",\"PrefabId\":123,\"RopeData\":{\"Connections\":[]}}]}";
-    http.GetContentLengthAsync("http://x/legacy.json").Returns(Task.FromResult<long?>(legacyJson.Length));
-    http.GetStringAsync("http://x/legacy.json").Returns(Task.FromResult(legacyJson));
+    http.GetContentLengthAsync("http://x/legacy.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult<long?>(legacyJson.Length));
+    http.FetchJsonAsync("http://x/legacy.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
+      RemoteJsonResult.Ok(legacyJson, "text/plain", HttpStatusCode.OK, legacyJson.Length)));
     var legacyDl = await service.DownloadAndSanitizeAsync(new RemoteVehicleDescriptor
     {
       Name = "LegacyShip",
@@ -74,14 +95,23 @@ public class VehicleGuiServicesTests
     Assert.That(legacyDl.SerializedJson, Does.Contain("\"PrefabName\": \"ValheimVehicles_Ship_Hull_Wood\""));
 
     // Oversized remote file rejected
-    http.GetContentLengthAsync("http://x/huge.json").Returns(Task.FromResult<long?>(VehicleSnapshotSchema.MaxJsonByteLength + 1));
+    http.GetContentLengthAsync("http://x/huge.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult<long?>(VehicleSnapshotSchema.MaxJsonByteLength + 1));
     var hugeDl = await service.DownloadAndSanitizeAsync(new RemoteVehicleDescriptor { Name = "Huge", DownloadUrl = "http://x/huge.json" });
     Assert.That(hugeDl.Success, Is.False);
     Assert.That(hugeDl.ErrorMessage, Does.Contain("exceeds max size"));
 
+    // Non-JSON / HTTP failure propagated
+    http.GetContentLengthAsync("http://x/html.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult<long?>(10));
+    http.FetchJsonAsync("http://x/html.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
+      RemoteJsonResult.Fail(RemoteJsonErrorCode.InvalidContentType, "Rejected non-JSON Content-Type 'text/html'.")));
+    var htmlDl = await service.DownloadAndSanitizeAsync(new RemoteVehicleDescriptor { Name = "Html", DownloadUrl = "http://x/html.json" });
+    Assert.That(htmlDl.Success, Is.False);
+    Assert.That(htmlDl.ErrorMessage, Does.Contain("non-JSON"));
+
     // Invalid JSON rejected
-    http.GetContentLengthAsync("http://x/bad.json").Returns(Task.FromResult<long?>(10));
-    http.GetStringAsync("http://x/bad.json").Returns(Task.FromResult("{broken"));
+    http.GetContentLengthAsync("http://x/bad.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult<long?>(10));
+    http.FetchJsonAsync("http://x/bad.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
+      RemoteJsonResult.Ok("{broken", "application/json", HttpStatusCode.OK, 7)));
     var badDl = await service.DownloadAndSanitizeAsync(new RemoteVehicleDescriptor { Name = "Bad", DownloadUrl = "http://x/bad.json" });
     Assert.That(badDl.Success, Is.False);
 
@@ -214,38 +244,247 @@ _Changes since [ValheimRAFT-v5.1.3](https://github.com/zolantris/ValheimMods/rel
   }
 
   [Test]
-  public void ModBinaryInfoService_EvaluatesOkOutdatedAndMissingBinaries()
+  public void MarkdownDocumentParser_HandlesExtendedHeadingsRulesAlertsOrderedListsAndRichTables()
   {
-    var defaults = ModBinaryInfoService.GetDefaultRequiredBinaries("3.2.0");
-    Assert.That(defaults.Count, Is.EqualTo(4));
+    var md = string.Join("\n", new[]
+    {
+      "#### Heading 4",
+      "##### Heading 5",
+      "###### Heading 6",
+      "---",
+      "***",
+      "___",
+      "> [!NOTE]",
+      "> Helpful note body.",
+      "> [!TIP]",
+      "> Helpful tip.",
+      "> [!IMPORTANT]",
+      "> Important detail.",
+      "> [!WARNING]",
+      "> Warning detail.",
+      "> [!CAUTION]",
+      "> Caution detail.",
+      ">",
+      "> Plain quote.",
+      "> [!NOTE]",
+      "After standalone alert.",
+      "1. First step",
+      "2. Second step",
+      "",
+      "See [Section](#my-section) and [Docs](https://example.com/docs).",
+      "| Name | Icon | Info |",
+      "| --- | --- | --- |",
+      "| **Cannon** | <img src=\"https://example.com/c.png\" width=\"64\" alt=\"Cannon\"/> | _Fast_ <code>E</code> &amp; &lt;tag&gt; &quot;q&quot; &#39;a&#39; |",
+      "<table><tr><td><strong>Bold</strong> <em>Em</em> <i>It</i> <b>B</b> <code>X</code> &amp; <div>wrapped</div></td></tr></table>",
+      "####### Not a heading",
+      "-*- Not a rule",
+      "> [!UNKNOWN]",
+      "> Unknown alert line.",
+      "1.Not ordered list",
+      "123",
+      "> trailing alert",
+      "> [!TIP]"
+    });
+
+    var blocks = MarkdownDocumentParser.Parse(md);
+    Assert.That(blocks[0].Kind, Is.EqualTo(MarkdownBlockKind.Heading));
+    Assert.That(blocks[0].HeadingLevel, Is.EqualTo(4));
+    Assert.That(blocks[1].HeadingLevel, Is.EqualTo(5));
+    Assert.That(blocks[2].HeadingLevel, Is.EqualTo(6));
+
+    // Horizontal rules dropped; alerts normalized to bold labels.
+    Assert.That(blocks.Exists(b => b.Text == "---" || b.Text == "***" || b.Text == "___"), Is.False);
+    Assert.That(blocks.Exists(b => b.Text.Contains("<b>Note:</b> Helpful note body.")), Is.True);
+    Assert.That(blocks.Exists(b => b.Text.Contains("<b>Tip:</b> Helpful tip.")), Is.True);
+    Assert.That(blocks.Exists(b => b.Text.Contains("<b>Important:</b> Important detail.")), Is.True);
+    Assert.That(blocks.Exists(b => b.Text.Contains("<b>Warning:</b> Warning detail.")), Is.True);
+    Assert.That(blocks.Exists(b => b.Text.Contains("<b>Caution:</b> Caution detail.")), Is.True);
+    Assert.That(blocks.Exists(b => b.Text == "Plain quote."), Is.True);
+    Assert.That(blocks.Exists(b => b.Text == "<b>Note:</b>"), Is.True);
+    Assert.That(blocks.Exists(b => b.Text == "<b>Tip:</b>"), Is.True);
+
+    // Ordered list items remain separate Paragraph blocks.
+    Assert.That(blocks.Exists(b => b.Kind == MarkdownBlockKind.Paragraph && b.Text == "1. First step"), Is.True);
+    Assert.That(blocks.Exists(b => b.Kind == MarkdownBlockKind.Paragraph && b.Text == "2. Second step"), Is.True);
+
+    // #anchor-only inline link renders label without adding an ExternalLink URL.
+    var linkBlock = blocks.Find(b => b.Text.Contains("Section") && b.Text.Contains("Docs"));
+    Assert.That(linkBlock, Is.Not.Null);
+    Assert.That(linkBlock!.Links.Count, Is.EqualTo(1));
+    Assert.That(linkBlock.Links[0].Url, Is.EqualTo("https://example.com/docs"));
+
+    // Pipe table header row marked IsHeader=true, cell <img> extracted, HTML entities decoded.
+    var pipeHeader = blocks.Find(b => b.Kind == MarkdownBlockKind.TableRow && b.Cells.Count == 3 && b.Cells[0].Text == "Name");
+    Assert.That(pipeHeader, Is.Not.Null);
+    Assert.That(pipeHeader!.Cells[0].IsHeader, Is.True);
+    Assert.That(pipeHeader.Cells[1].IsHeader, Is.True);
+
+    var pipeData = blocks.Find(b => b.Kind == MarkdownBlockKind.TableRow && b.Cells.Count == 3 && b.Cells[0].Text.Contains("Cannon"));
+    Assert.That(pipeData, Is.Not.Null);
+    Assert.That(pipeData!.Cells[0].Text, Is.EqualTo("<b>Cannon</b>"));
+    Assert.That(pipeData.Cells[1].ImageUrl, Is.EqualTo("https://example.com/c.png"));
+    Assert.That(pipeData.Cells[1].ImageWidth, Is.EqualTo(64));
+    Assert.That(pipeData.Cells[1].ImageAlt, Is.EqualTo("Cannon"));
+    Assert.That(pipeData.Cells[2].Text, Is.EqualTo("<i>Fast</i> <color=#9BE7A8>E</color> & <tag> \"q\" 'a'"));
+
+    // HTML table cell converts strong/em/i/b/code, strips div, decodes entities.
+    var htmlData = blocks.Find(b => b.Kind == MarkdownBlockKind.TableRow && b.Cells.Count == 1);
+    Assert.That(htmlData, Is.Not.Null);
+    Assert.That(htmlData!.Cells[0].Text, Is.EqualTo("<b>Bold</b> <i>Em</i> <i>It</i> <b>B</b> <color=#9BE7A8>X</color> & wrapped"));
+  }
+
+  [Test]
+  public void ModBinaryInfoService_EvaluatesOkOutdatedMissingAndOptionalBinaries()
+  {
+    var defaults = ModBinaryInfoService.GetDefaultRequiredBinaries("7.0.0");
+    var names = new List<string>();
     foreach (var spec in defaults)
     {
       Assert.That(spec.AssemblyName, Is.Not.EqualTo("ValheimVehicles.SharedScripts"));
+      Assert.That(spec.AssemblyName, Is.Not.EqualTo("ValheimVehicles"));
+      names.Add(spec.AssemblyName);
     }
-    Assert.That(ModBinaryInfoService.GetDefaultRequiredBinaries("")[0].MinVersion, Is.EqualTo("1.0.0"));
+
+    Assert.That(names, Is.EqualTo(new[]
+    {
+      "Jotunn",
+      "Zolantris.ModUtils",
+      "ConvexHullLib",
+      "ZdoWatcher",
+      "DynamicLocations",
+      "VehicleCore",
+      "ValheimRAFT",
+      "VehicleLand",
+      "VehicleUnderwater",
+      "VehicleRails",
+      "VehicleLogistics",
+      "VehicleTools",
+      "Cannons",
+      "PowerSystem"
+    }));
+    Assert.That(defaults[0].IsOptional, Is.False);
+    Assert.That(defaults[2].AssemblyName, Is.EqualTo("ConvexHullLib"));
+    Assert.That(defaults[2].MinVersion, Is.EqualTo("1.0.0"));
+    Assert.That(defaults[4].AssemblyName, Is.EqualTo("DynamicLocations"));
+    Assert.That(defaults[4].MinVersion, Is.EqualTo("1.0.1"));
+    Assert.That(defaults[5].AssemblyName, Is.EqualTo("VehicleCore"));
+    Assert.That(defaults[5].MinVersion, Is.EqualTo("7.0.0"));
+    Assert.That(defaults[5].IsOptional, Is.False);
+    Assert.That(defaults[5].Dependencies, Does.Contain("ConvexHullLib"));
+    Assert.That(defaults[6].IsOptional, Is.True);
+    Assert.That(defaults[6].Dependencies, Does.Contain("VehicleCore"));
+    Assert.That(defaults[13].IsOptional, Is.True);
+    Assert.That(defaults[13].Dependencies, Does.Contain("ZdoWatcher"));
+    Assert.That(ModBinaryInfoService.GetDefaultRequiredBinaries("")[5].MinVersion, Is.EqualTo("1.0.0"));
 
     Assert.That(ModBinaryInfoService.EvaluateBinaries(null!, null), Is.Empty);
 
     var required = new[]
     {
-      new RequiredBinarySpec("ValheimVehicles", "3.2.0"),
+      new RequiredBinarySpec("VehicleCore", "7.0.0", isOptional: false, dependencies: new[] { "ConvexHullLib", "ZdoWatcher" }),
+      new RequiredBinarySpec("ConvexHullLib", "7.0.0"),
+      new RequiredBinarySpec("VehicleLand", "7.0.0", isOptional: true, dependencies: new[] { "VehicleCore", "UnknownDep" }),
       new RequiredBinarySpec("ZdoWatcher", "1.5.0"),
       new RequiredBinarySpec("DynamicLocations", "1.0.0"),
-      new RequiredBinarySpec("CustomTag", "dev-build")
+      new RequiredBinarySpec("LegacyOptional", "1.0.0", isOptional: true),
+      new RequiredBinarySpec("CustomTag", "dev-build"),
+      new RequiredBinarySpec("CycleA", "1.0.0", isOptional: false, dependencies: new[] { "CycleB" }),
+      new RequiredBinarySpec("CycleB", "1.0.0", isOptional: false, dependencies: new[] { "CycleA" })
     };
 
     var detected = new Dictionary<string, string>
     {
-      ["ValheimVehicles"] = "3.2.0-beta1",
+      ["VehicleCore"] = "7.0.0-beta1",
+      ["ConvexHullLib"] = "7.0.0",
       ["ZdoWatcher"] = "1.2.0",
       ["CustomTag"] = "dev-build"
     };
 
     var reports = ModBinaryInfoService.EvaluateBinaries(required, detected);
     Assert.That(reports[0].Status, Is.EqualTo(BinaryVersionStatus.Ok));
-    Assert.That(reports[1].Status, Is.EqualTo(BinaryVersionStatus.Outdated));
-    Assert.That(reports[2].Status, Is.EqualTo(BinaryVersionStatus.Missing));
-    Assert.That(reports[3].Status, Is.EqualTo(BinaryVersionStatus.Ok));
+    Assert.That(reports[0].IsOptional, Is.False);
+    Assert.That(reports[0].TreeDepth, Is.EqualTo(1));
+    Assert.That(reports[0].DependencyDetails.Count, Is.EqualTo(2));
+    Assert.That(reports[0].DependencyDetails[1].Status, Is.EqualTo(BinaryVersionStatus.Outdated));
+    Assert.That(reports[1].TreeDepth, Is.EqualTo(0));
+    Assert.That(reports[2].Status, Is.EqualTo(BinaryVersionStatus.NotInstalled));
+    Assert.That(reports[2].DetectedVersion, Is.EqualTo("Not Installed"));
+    Assert.That(reports[2].IsOptional, Is.True);
+    Assert.That(reports[2].TreeDepth, Is.EqualTo(2));
+    Assert.That(reports[2].DependencyDetails[1].AssemblyName, Is.EqualTo("UnknownDep"));
+    Assert.That(reports[2].DependencyDetails[1].Status, Is.EqualTo(BinaryVersionStatus.Missing));
+    Assert.That(reports[3].Status, Is.EqualTo(BinaryVersionStatus.Outdated));
+    Assert.That(reports[4].Status, Is.EqualTo(BinaryVersionStatus.Missing));
+    Assert.That(reports[5].Status, Is.EqualTo(BinaryVersionStatus.NotInstalled));
+    Assert.That(reports[6].Status, Is.EqualTo(BinaryVersionStatus.Ok));
+
+    Assert.That(ModBinaryInfoService.FormatRequirementSummary(reports[1]), Is.EqualTo("Required"));
+    Assert.That(ModBinaryInfoService.FormatRequirementSummary(reports[2]), Is.EqualTo("Optional (Needs: VehicleCore, UnknownDep)"));
+    Assert.That(ModBinaryInfoService.FormatRequirementSummary(null!), Is.EqualTo(string.Empty));
+
+    var byTree = ModBinaryInfoService.FilterAndSort(reports, null, BinarySortField.Tree, ascending: true);
+    Assert.That(byTree[0].TreeDepth, Is.EqualTo(0));
+    Assert.That(byTree[byTree.Count - 1].AssemblyName, Is.EqualTo("VehicleLand"));
+
+    var byNameDesc = ModBinaryInfoService.FilterAndSort(reports, null, BinarySortField.Name, ascending: false);
+    Assert.That(byNameDesc[0].AssemblyName, Is.EqualTo("ZdoWatcher"));
+
+    var byReq = ModBinaryInfoService.FilterAndSort(reports, null, BinarySortField.Requirement, ascending: true);
+    Assert.That(byReq[byReq.Count - 1].IsOptional, Is.True);
+
+    var byVerAll = ModBinaryInfoService.FilterAndSort(reports, null, BinarySortField.Version, ascending: true);
+    Assert.That(byVerAll.Count, Is.EqualTo(reports.Count));
+
+    var byVer = ModBinaryInfoService.FilterAndSort(reports, "dev-build", BinarySortField.Version, ascending: true);
+    Assert.That(byVer.Count, Is.EqualTo(1));
+    Assert.That(byVer[0].AssemblyName, Is.EqualTo("CustomTag"));
+
+    var byStatus = ModBinaryInfoService.FilterAndSort(reports, null, BinarySortField.Status, ascending: true);
+    Assert.That(byStatus[0].Status, Is.EqualTo(BinaryVersionStatus.Missing));
+
+    var searchByDep = ModBinaryInfoService.FilterAndSort(reports, "UnknownDep", BinarySortField.Tree, ascending: true);
+    Assert.That(searchByDep.Count, Is.EqualTo(1));
+    Assert.That(searchByDep[0].AssemblyName, Is.EqualTo("VehicleLand"));
+
+    Assert.That(ModBinaryInfoService.FilterAndSort(null!, null, BinarySortField.Tree, true), Is.Empty);
+
+    var mermaid = ModBinaryInfoService.BuildMermaidDependencyGraph(reports);
+    Assert.That(mermaid, Does.StartWith("flowchart TD"));
+    Assert.That(mermaid, Does.Contain("ConvexHullLib --> VehicleCore"));
+    Assert.That(mermaid, Does.Contain("VehicleCore --> VehicleLand"));
+    Assert.That(ModBinaryInfoService.BuildMermaidDependencyGraph(Array.Empty<BinaryVersionReport>()), Is.EqualTo("flowchart TD"));
+  }
+
+  [Test]
+  public void MermaidDiagramBuilder_BuildsSanitizedFlowchartsAndDeduplicatesNodes()
+  {
+    var builder = new Zolantris.ModUtils.MermaidDiagramBuilder(Zolantris.ModUtils.MermaidFlowDirection.LeftRight);
+    Assert.That(builder.AddNode(" ", "Ignored"), Is.EqualTo(string.Empty));
+    var id1 = builder.AddNode("Zolantris.ModUtils", "ModUtils \"Core\"");
+    var id1Dup = builder.AddNode("Zolantris.ModUtils", "Duplicate");
+    var id2 = builder.AddNode("VehicleCore", null!);
+
+    Assert.That(id1, Is.EqualTo("Zolantris_ModUtils"));
+    Assert.That(id1Dup, Is.EqualTo(id1));
+    Assert.That(id2, Is.EqualTo("VehicleCore"));
+    Assert.That(builder.Nodes.Count, Is.EqualTo(2));
+
+    builder.AddEdge(" ", "VehicleCore");
+    builder.AddEdge("Zolantris.ModUtils", "VehicleCore", "required \"dep\"");
+    builder.AddEdge("External.Lib", "VehicleCore");
+    Assert.That(builder.Edges.Count, Is.EqualTo(2));
+
+    var output = builder.Build();
+    Assert.That(output, Does.StartWith("flowchart LR"));
+    Assert.That(output, Does.Contain("Zolantris_ModUtils[\"ModUtils 'Core'\"]"));
+    Assert.That(output, Does.Contain("VehicleCore[\"VehicleCore\"]"));
+    Assert.That(output, Does.Contain("Zolantris_ModUtils -->|required 'dep'| VehicleCore"));
+    Assert.That(output, Does.Contain("External_Lib --> VehicleCore"));
+
+    Assert.That(Zolantris.ModUtils.MermaidDiagramBuilder.SanitizeId(null), Is.EqualTo("node"));
+    Assert.That(Zolantris.ModUtils.MermaidDiagramBuilder.SanitizeId(""), Is.EqualTo("node"));
+    Assert.That(Zolantris.ModUtils.MermaidDiagramBuilder.EscapeLabel(null), Is.EqualTo(string.Empty));
+    Assert.That(Zolantris.ModUtils.MermaidDiagramBuilder.EscapeLabel(""), Is.EqualTo(string.Empty));
   }
 
   [Test]

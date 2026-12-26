@@ -1,7 +1,6 @@
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
-using ValheimVehicles.SharedScripts.Logistics;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.SharedScripts.RailSystem.Demo
 {
@@ -10,7 +9,6 @@ namespace ValheimVehicles.SharedScripts.RailSystem.Demo
   /// aims turret_pivot, extends ocean shafts down to seabed groundY, and drives
   /// dual non-crossing EitrTransferBeam LineRenderers with live EitrTransferBeamConfig updates.
   /// </summary>
-  [ExcludeFromCodeCoverage]
   public class RailTestPylonDriver : MonoBehaviour
   {
     private const float FallbackCoilHeight = 3.8f;

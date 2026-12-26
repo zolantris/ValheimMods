@@ -158,16 +158,19 @@ public partial class VehiclePiecesControllerCoverageTests
     p.RemovePieceDataForComponents(shieldNv);
     Assert.That(p.m_shieldGenerators, Does.Not.Contain(shield));
 
-    // 2. TargetControlsInteractive & TargetController & CannonController
+    // 2. TargetControlsInteractive & TargetController & CannonController (via CannonPieceModule)
     var cannonGo = new GameObject("CannonPiece");
+    cannonGo.transform.SetParent(p.transform, false);
     var targetCtrlInteractive = AttachUninitialized<TargetControlsInteractive>(cannonGo);
     var extraTargetCtrl = AttachUninitialized<TargetController>(cannonGo);
     var cannonCtrl = AttachUninitialized<CannonController>(cannonGo);
     var cannonNv = AttachZNetView(cannonGo, CreateZdo(new ZDOID(1L, 402u)));
-    p.AddPieceDataForComponents(cannonNv);
-    Assert.That(targetCtrlInteractive.targetController, Is.SameAs(p.targetController));
+    var cannonModule = new global::Cannons.Providers.CannonPieceModule();
+    var cannonPiece = cannonGo.AddComponent<Piece>();
+    cannonModule.OnPieceAdded(cannonPiece, cannonNv);
+    Assert.That(targetCtrlInteractive.targetController, Is.SameAs(p.GetComponent<TargetController>()));
     Assert.That(extraTargetCtrl == null, Is.True); // destroyed
-    p.RemovePieceDataForComponents(cannonNv);
+    cannonModule.OnPieceRemoved(cannonPiece, cannonNv);
 
     // 3. SwivelComponentBridge
     var swivelGo = new GameObject("SwivelPiece");
@@ -196,100 +199,117 @@ public partial class VehiclePiecesControllerCoverageTests
     Assert.That(p.m_vehicleBurningEffectAreas.ContainsKey(fireZdo.m_uid), Is.False);
 
     // 5. MastComponent, SailComponent, Bed, BoardingRampComponent
-    var multiGo = new GameObject("MultiPiece");
-    var mast = AttachUninitialized<MastComponent>(multiGo);
-    var sail = AttachUninitialized<SailComponent>(multiGo);
-    var bed = AttachUninitialized<Bed>(multiGo);
-    var ramp = AttachUninitialized<BoardingRampComponent>(multiGo);
-    var multiNv = AttachZNetView(multiGo, CreateZdo(new ZDOID(1L, 405u)));
-    p.AddPieceDataForComponents(multiNv);
-    Assert.That(p.m_mastPieces, Does.Contain(mast));
-    Assert.That(p.m_sailPieces, Does.Contain(sail));
-    Assert.That(p.m_bedPieces, Does.Contain(bed));
-    Assert.That(p.m_boardingRamps, Does.Contain(ramp));
-    p.RemovePieceDataForComponents(multiNv);
-    Assert.That(p.m_mastPieces, Is.Empty);
-    Assert.That(p.m_sailPieces, Is.Empty);
-    Assert.That(p.m_bedPieces, Is.Empty);
-    Assert.That(p.m_boardingRamps, Is.Empty);
+    var prevRaftService = global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Current;
+    global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(global::ValheimRAFT.Services.RaftVehicleService.Instance);
+    try
+    {
+      var multiGo = new GameObject("MultiPiece");
+      var mast = AttachUninitialized<MastComponent>(multiGo);
+      var sail = AttachUninitialized<SailComponent>(multiGo);
+      var bed = AttachUninitialized<Bed>(multiGo);
+      var ramp = AttachUninitialized<BoardingRampComponent>(multiGo);
+      var multiNv = AttachZNetView(multiGo, CreateZdo(new ZDOID(1L, 405u)));
+      p.AddPieceDataForComponents(multiNv);
+      Assert.That(p.m_mastPieces, Does.Contain(mast));
+      Assert.That(p.m_sailPieces, Does.Contain(sail));
+      Assert.That(p.m_bedPieces, Does.Contain(bed));
+      Assert.That(p.m_boardingRamps, Does.Contain(ramp));
+      p.RemovePieceDataForComponents(multiNv);
+      Assert.That(p.m_mastPieces, Is.Empty);
+      Assert.That(p.m_sailPieces, Is.Empty);
+      Assert.That(p.m_bedPieces, Is.Empty);
+      Assert.That(p.m_boardingRamps, Is.Empty);
 
-    // 6. VehicleAnchorMechanismController (add + remove releasing anchor)
-    var anchorGo = new GameObject("AnchorPiece");
-    var anchor = AttachUninitialized<VehicleAnchorMechanismController>(anchorGo);
-    var anchorZdo = CreateZdo(new ZDOID(1L, 406u));
-    var anchorNv = AttachZNetView(anchorGo, anchorZdo);
-    rig.Movement.vehicleAnchorState = AnchorState.Anchored;
-    p.AddPieceDataForComponents(anchorNv);
-    Assert.That(p.m_anchorMechanismComponents, Does.Contain(anchor));
-    Assert.That(p.m_anchorPieces, Does.Contain(anchorNv));
+      // 6. VehicleAnchorMechanismController (add + remove releasing anchor)
+      var anchorGo = new GameObject("AnchorPiece");
+      var anchor = AttachUninitialized<VehicleAnchorMechanismController>(anchorGo);
+      var anchorZdo = CreateZdo(new ZDOID(1L, 406u));
+      var anchorNv = AttachZNetView(anchorGo, anchorZdo);
+      rig.Movement.vehicleAnchorState = AnchorState.Anchored;
+      p.AddPieceDataForComponents(anchorNv);
+      Assert.That(p.m_anchorMechanismComponents, Does.Contain(anchor));
+      Assert.That(p.m_anchorPieces, Does.Contain(anchorNv));
 
-    // Remove anchor when its ZDO is destroyed -> triggers SendSetAnchor(Recovered)
-    _stubZdosById.Remove(anchorZdo.m_uid);
-    _stubSendSetAnchorCalls = 0;
-    p.RemovePieceDataForComponents(anchorNv);
-    Assert.That(p.m_anchorMechanismComponents, Is.Empty);
-    Assert.That(_stubSendSetAnchorCalls, Is.EqualTo(1));
+      // Remove anchor when its ZDO is destroyed -> triggers SendSetAnchor(Recovered)
+      _stubZdosById.Remove(anchorZdo.m_uid);
+      _stubSendSetAnchorCalls = 0;
+      p.RemovePieceDataForComponents(anchorNv);
+      Assert.That(p.m_anchorMechanismComponents, Is.Empty);
+      Assert.That(_stubSendSetAnchorCalls, Is.EqualTo(1));
 
-    // 7. RudderComponent (add 2, remove 1 -> calls SetShipWakeBounds)
-    var rudderGo1 = new GameObject("Rudder1");
-    var rudder1 = AttachUninitialized<RudderComponent>(rudderGo1);
-    var rudderNv1 = AttachZNetView(rudderGo1, CreateZdo(new ZDOID(1L, 407u)));
-    var rudderGo2 = new GameObject("Rudder2");
-    var rudder2 = AttachUninitialized<RudderComponent>(rudderGo2);
-    var rudderNv2 = AttachZNetView(rudderGo2, CreateZdo(new ZDOID(1L, 408u)));
-    p.AddPieceDataForComponents(rudderNv1);
-    p.AddPieceDataForComponents(rudderNv2);
-    Assert.That(p.m_rudderPieces.Count, Is.EqualTo(2));
-    p.RemovePieceDataForComponents(rudderNv1);
-    Assert.That(p.m_rudderPieces.Count, Is.EqualTo(1));
-    p.RemovePieceDataForComponents(rudderNv2);
+      // 7. RudderComponent (add 2, remove 1 -> calls SetShipWakeBounds)
+      var rudderGo1 = new GameObject("Rudder1");
+      var rudder1 = AttachUninitialized<RudderComponent>(rudderGo1);
+      var rudderNv1 = AttachZNetView(rudderGo1, CreateZdo(new ZDOID(1L, 407u)));
+      var rudderGo2 = new GameObject("Rudder2");
+      var rudder2 = AttachUninitialized<RudderComponent>(rudderGo2);
+      var rudderNv2 = AttachZNetView(rudderGo2, CreateZdo(new ZDOID(1L, 408u)));
+      p.AddPieceDataForComponents(rudderNv1);
+      p.AddPieceDataForComponents(rudderNv2);
+      Assert.That(p.m_rudderPieces.Count, Is.EqualTo(2));
+      p.RemovePieceDataForComponents(rudderNv1);
+      Assert.That(p.m_rudderPieces.Count, Is.EqualTo(1));
+      p.RemovePieceDataForComponents(rudderNv2);
+    }
+    finally
+    {
+      global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(prevRaftService);
+    }
 
-    // 8. RopeAnchorComponent (dock anchor unique replacement + remove)
-    var dockGo1 = new GameObject($"{PrefabNames.DockAttachpoint}_1");
-    var dock1 = AttachUninitialized<RopeAnchorComponent>(dockGo1);
-    var dockNv1 = AttachZNetView(dockGo1, CreateZdo(new ZDOID(100L, 409u), owner: 100L));
-    var dockWnt1 = AttachUninitialized<WearNTear>(dockGo1);
-    SetField(dockWnt1, "m_nview", dockNv1);
-    p.AddPieceDataForComponents(dockNv1);
-    Assert.That(p.m_dockAnchor, Is.SameAs(dock1));
+    // 8. RopeAnchorComponent (dock anchor unique replacement + remove) via ToolsService seam
+    Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Register(VehicleTools.Services.ToolsService.Instance);
+    try
+    {
+      var dockGo1 = new GameObject($"{PrefabNames.DockAttachpoint}_1");
+      var dock1 = AttachUninitialized<RopeAnchorComponent>(dockGo1);
+      var dockNv1 = AttachZNetView(dockGo1, CreateZdo(new ZDOID(100L, 409u), owner: 100L));
+      var dockWnt1 = AttachUninitialized<WearNTear>(dockGo1);
+      SetField(dockWnt1, "m_nview", dockNv1);
+      p.AddPieceDataForComponents(dockNv1);
+      Assert.That(p.m_dockAnchor, Is.SameAs(dock1));
 
-    var dockGo2 = new GameObject($"{PrefabNames.DockAttachpoint}_2");
-    var dock2 = AttachUninitialized<RopeAnchorComponent>(dockGo2);
-    var dockNv2 = AttachZNetView(dockGo2, CreateZdo(new ZDOID(100L, 410u), owner: 100L));
-    p.AddPieceDataForComponents(dockNv2);
-    Assert.That(p.m_dockAnchor, Is.SameAs(dock2));
-    p.RemovePieceDataForComponents(dockNv2);
-    Assert.That(p.m_dockAnchor, Is.Null);
+      var dockGo2 = new GameObject($"{PrefabNames.DockAttachpoint}_2");
+      var dock2 = AttachUninitialized<RopeAnchorComponent>(dockGo2);
+      var dockNv2 = AttachZNetView(dockGo2, CreateZdo(new ZDOID(100L, 410u), owner: 100L));
+      p.AddPieceDataForComponents(dockNv2);
+      Assert.That(p.m_dockAnchor, Is.SameAs(dock2));
+      p.RemovePieceDataForComponents(dockNv2);
+      Assert.That(p.m_dockAnchor, Is.Null);
 
-    // 9. SteeringWheelComponent (add, replace, remove)
-    var wheelGo1 = new GameObject("Wheel1");
-    var wheel1 = AttachUninitialized<SteeringWheelComponent>(wheelGo1);
-    var wheelNv1 = AttachZNetView(wheelGo1, CreateZdo(new ZDOID(100L, 411u), owner: 100L));
-    p.AddPieceDataForComponents(wheelNv1);
-    Assert.That(p._steeringWheelPiece, Is.SameAs(wheel1));
-    p.RemovePieceDataForComponents(wheelNv1);
-    Assert.That(p._steeringWheelPiece, Is.Null);
-    Assert.That(_stubRemoveAllShipControlsCalls, Is.EqualTo(1));
+      // 9. SteeringWheelComponent (add, replace, remove)
+      var wheelGo1 = new GameObject("Wheel1");
+      var wheel1 = AttachUninitialized<SteeringWheelComponent>(wheelGo1);
+      var wheelNv1 = AttachZNetView(wheelGo1, CreateZdo(new ZDOID(100L, 411u), owner: 100L));
+      p.AddPieceDataForComponents(wheelNv1);
+      Assert.That(p._steeringWheelPiece, Is.SameAs(wheel1));
+      p.RemovePieceDataForComponents(wheelNv1);
+      Assert.That(p._steeringWheelPiece, Is.Null);
+      Assert.That(_stubRemoveAllShipControlsCalls, Is.EqualTo(1));
 
-    // 10. TeleportWorld & RopeLadderComponent & nested VehicleManager
-    var portalGo = new GameObject("PortalPiece");
-    AttachUninitialized<TeleportWorld>(portalGo);
-    var ladder = AttachUninitialized<RopeLadderComponent>(portalGo);
-    var nestedMgr = AttachUninitialized<VehicleManager>(portalGo);
-    nestedMgr.MovementController = rig.Movement;
-    var portalNv = AttachZNetView(portalGo, CreateZdo(new ZDOID(1L, 412u)));
-    p.AddPieceDataForComponents(portalNv);
-    Assert.That(p.m_portals, Does.Contain(portalNv));
-    Assert.That(p.m_ladders, Does.Contain(ladder));
-    Assert.That(ladder.vehiclePiecesController, Is.SameAs(p));
-    p.RemovePieceDataForComponents(portalNv);
-    Assert.That(p.m_portals, Does.Not.Contain(portalNv));
-    Assert.That(p.m_ladders, Does.Not.Contain(ladder));
-    Assert.That(ladder.vehiclePiecesController, Is.Null);
+      // 10. TeleportWorld & RopeLadderComponent & nested VehicleManager
+      var portalGo = new GameObject("PortalPiece");
+      AttachUninitialized<TeleportWorld>(portalGo);
+      var ladder = AttachUninitialized<RopeLadderComponent>(portalGo);
+      var nestedMgr = AttachUninitialized<VehicleManager>(portalGo);
+      nestedMgr.MovementController = rig.Movement;
+      var portalNv = AttachZNetView(portalGo, CreateZdo(new ZDOID(1L, 412u)));
+      p.AddPieceDataForComponents(portalNv);
+      Assert.That(p.m_portals, Does.Contain(portalNv));
+      Assert.That(p.m_ladders, Does.Contain(ladder));
+      Assert.That(ladder.vehiclePiecesController, Is.SameAs(p));
+      p.RemovePieceDataForComponents(portalNv);
+      Assert.That(p.m_portals, Does.Not.Contain(portalNv));
+      Assert.That(p.m_ladders, Does.Not.Contain(ladder));
+      Assert.That(ladder.vehiclePiecesController, Is.Null);
 
-    // Inactive GameObject guard on RemovePieceDataForComponents
-    portalGo.SetActive(false);
-    p.RemovePieceDataForComponents(portalNv);
+      // Inactive GameObject guard on RemovePieceDataForComponents
+      portalGo.SetActive(false);
+      p.RemovePieceDataForComponents(portalNv);
+    }
+    finally
+    {
+      Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Reset();
+    }
   }
 
   [Test]
@@ -421,17 +441,25 @@ public partial class VehiclePiecesControllerCoverageTests
     Assert.That(p.m_mastPieces, Is.Empty);
 
     // Water mask eraser removes overlapping ScalableDoubleSidedCube
-    var maskGo = new GameObject("WaterMaskCube");
-    maskGo.transform.SetParent(p.transform, false);
-    maskGo.transform.position = Vector3.zero;
-    AttachUninitialized<ScalableDoubleSidedCube>(maskGo);
-    AttachZNetView(maskGo, CreateZdo(new ZDOID(100L, 609u)));
+    Zolantris.ModUtils.Interfaces.WaterZoneServiceRegistry.Register(WaterZoneServiceImpl.Instance);
+    try
+    {
+      var maskGo = new GameObject("WaterMaskCube");
+      maskGo.transform.SetParent(p.transform, false);
+      maskGo.transform.position = Vector3.zero;
+      AttachUninitialized<ScalableDoubleSidedCube>(maskGo);
+      AttachZNetView(maskGo, CreateZdo(new ZDOID(100L, 609u)));
 
-    var maskEraserGo = new GameObject($"{PrefabNames.ShipWaterMaskEraser}(Clone)");
-    maskEraserGo.transform.position = Vector3.zero;
-    maskEraserGo.transform.localScale = Vector3.one * 4f;
-    p.AddNewPiece(AttachZNetView(maskEraserGo, CreateZdo(new ZDOID(100L, 610u))));
-    Assert.That(maskGo == null, Is.True);
+      var maskEraserGo = new GameObject($"{PrefabNames.ShipWaterMaskEraser}(Clone)");
+      maskEraserGo.transform.position = Vector3.zero;
+      maskEraserGo.transform.localScale = Vector3.one * 4f;
+      p.AddNewPiece(AttachZNetView(maskEraserGo, CreateZdo(new ZDOID(100L, 610u))));
+      Assert.That(maskGo == null, Is.True);
+    }
+    finally
+    {
+      Zolantris.ModUtils.Interfaces.WaterZoneServiceRegistry.Reset();
+    }
   }
 
   [Test]

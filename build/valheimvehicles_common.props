@@ -1,0 +1,41 @@
+<Project>
+    <!-- Shared MSBuild properties for modular ValheimVehicles satellite packages (Phases 1-6). -->
+    <Import Project="$(SolutionDir)build\base.props"/>
+    <Import Project="$(SolutionDir)build\valheim.props"/>
+    <Import Project="$(SolutionDir)build\valheimraft_version.props"/>
+
+    <PropertyGroup>
+        <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+        <Platform Condition="'$(Platform)' == ''">AnyCPU</Platform>
+        <OutputType>Library</OutputType>
+        <FileAlignment>512</FileAlignment>
+        <Configurations>Debug;Release</Configurations>
+        <Platforms>AnyCPU</Platforms>
+        <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+        <!-- Tier-2 packages pin AssemblyVersion to MAJOR.0.0.0 for binary compatibility across minor/patch updates. -->
+        <AssemblyVersion>7.0.0.0</AssemblyVersion>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Reference Include="ServerSync" Version="1.20.0">
+            <HintPath>$(SolutionDir)\Dependencies\ServerSync.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Newtonsoft.Json" Version="13.0.3">
+            <HintPath>$(SolutionDir)\Dependencies\Newtonsoft.Json.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Update="Krafs.Publicizer" Version="2.3.0">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+        </PackageReference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- Bake each module's README.md into its DLL so the in-game Mod Info Docs tab works across all install layouts. -->
+        <EmbeddedResource Include="README.md" LogicalName="README.md" Condition="Exists('README.md')"/>
+    </ItemGroup>
+</Project>

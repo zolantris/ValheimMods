@@ -471,6 +471,15 @@ public class UnityTestHarnessTests
         stretchRt.offsetMax = new Vector2(-10f, -20f);
         Assert.That(stretchRt.rect.width, Is.EqualTo(960f).Within(1e-3f));
         Assert.That(stretchRt.rect.height, Is.EqualTo(720f).Within(1e-3f));
+
+        // Internal sendChildDimensionsChange property used by UnityEngine.UI.LayoutGroup.OnEnable/OnDisable
+        var sendChildProp = typeof(RectTransform).GetProperty("sendChildDimensionsChange", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+        if (sendChildProp != null)
+        {
+            Assert.That((bool)sendChildProp.GetValue(stretchRt)!, Is.False);
+            sendChildProp.SetValue(stretchRt, true);
+            Assert.That((bool)sendChildProp.GetValue(stretchRt)!, Is.True);
+        }
     }
 
     [Test]
@@ -590,6 +599,61 @@ public class UnityTestHarnessTests
         grandChild.transform.SetParent(child.transform, false);
         Assert.That(grandChild.transform.root, Is.SameAs(go.transform));
         Assert.That(go.transform.root, Is.SameAs(go.transform));
+    }
+
+    [Test]
+    public void GetInstanceID_ReturnsStableDistinctNonZeroIds_AndFallsBackWhenNoActiveRegistry()
+    {
+        var go1 = new GameObject("One");
+        var go2 = new GameObject("Two");
+        var comp = go1.AddComponent<MarkerComponent>();
+
+        var id1 = go1.GetInstanceID();
+        var id2 = go2.GetInstanceID();
+        var compId = comp.GetInstanceID();
+
+        Assert.That(id1, Is.Not.EqualTo(0));
+        Assert.That(go1.GetInstanceID(), Is.EqualTo(id1));
+        Assert.That(id2, Is.Not.EqualTo(id1));
+        Assert.That(compId, Is.Not.EqualTo(id1));
+        Assert.That(compId, Is.Not.EqualTo(id2));
+
+        var patchesType = typeof(UnityTestHarness).Assembly.GetType("NUnity.UnityHarmonyPatches")!;
+        var activeRegistryProp = patchesType.GetProperty("ActiveRegistry", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var prevRegistry = activeRegistryProp.GetValue(null);
+        try
+        {
+            activeRegistryProp.SetValue(null, null);
+            Assert.That(go1.GetInstanceID(), Is.Not.EqualTo(0));
+        }
+        finally
+        {
+            activeRegistryProp.SetValue(null, prevRegistry);
+        }
+    }
+
+    private sealed class ReentrantDestroySpy : MonoBehaviour
+    {
+        public int OnDestroyCalls;
+
+        private void OnDestroy()
+        {
+            OnDestroyCalls++;
+            UnityEngine.Object.Destroy(gameObject);
+        }
+    }
+
+    [Test]
+    public void Destroy_WhenOnDestroyCallsDestroyOnSelf_DoesNotStackOverflow()
+    {
+        var go = new GameObject("Reentrant");
+        var spy = go.AddComponent<ReentrantDestroySpy>();
+
+        UnityEngine.Object.Destroy(go);
+
+        Assert.That(go == null, Is.True);
+        Assert.That(spy == null, Is.True);
+        Assert.That(spy.OnDestroyCalls, Is.EqualTo(1));
     }
 
     [Test]

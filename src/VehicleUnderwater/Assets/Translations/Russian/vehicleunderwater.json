@@ -1,0 +1,18 @@
+{
+  "valheim_vehicles_wheel_ballast_controls": "для балансировки",
+  "valheim_vehicles_water_mask_eraser": "Стерщик водной маски",
+  "valheim_vehicles_water_mask_eraser_desc": "Удаляет пользовательские водные смещающиеся сетки, перекрывающиеся или находящиеся внутри области стерения.",
+  "valheim_vehicles_water_zone_ui_title": "Настройка водяных масок",
+  "valheim_vehicles_water_zone_ui_active_masks_header": "Активные водяные маски (нажмите для редактирования):",
+  "valheim_vehicles_water_zone_ui_editing_placeholder": "Редактирование: Маска #1",
+  "valheim_vehicles_water_zone_ui_delete_mask": "Удалить выбранную водяную маску",
+  "valheim_vehicles_water_zone_ui_close": "Закрыть",
+  "valheim_vehicles_water_zone_ui_close_and_hide_masks": "Закрыть и скрыть маски",
+  "valheim_vehicles_water_zone_ui_no_active_masks": "Поблизости не найдено активных водяных масок.",
+  "valheim_vehicles_water_zone_ui_error_mask_missing": "Водяная маска больше не существует",
+  "valheim_vehicles_water_zone_ui_error_update_failed": "Не удалось обновить режим водяной зоны",
+  "valheim_vehicles_water_zone_ui_error_delete_failed": "Не удалось удалить водяную маску",
+  "valheim_vehicles_water_zone_ui_status_saved": "Сохранено",
+  "valheim_vehicles_water_zone_ui_editing_format": "Редактирование: {0}",
+  "valheim_vehicles_water_zone_ui_active_badge_format": "{0}  [Активна]"
+}

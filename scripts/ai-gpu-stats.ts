@@ -58,6 +58,8 @@ export interface GpuRoutingConfig {
   minBatchesForSecondary: number;
   minQueueTokensForSecondary: number;
   recentWindowSize: number;
+  busyUtilizationPct: number;
+  idleUtilizationPct: number;
   slots?: Partial<GpuSlotConfig>;
 }
 
@@ -161,6 +163,8 @@ export const DEFAULT_GPU_SLOT_CONFIG: GpuSlotConfig = {
 };
 
 export const DEFAULT_GPU_ROUTING_CONFIG: GpuRoutingConfig = {
+  busyUtilizationPct: 80,
+  idleUtilizationPct: 25,
   maxCancelRate: 0.6,
   minBatchesForSecondary: 2,
   minBenchmarksPerGpu: 5,
@@ -265,6 +269,22 @@ export function loadGpuRoutingConfig(
         parsed.recentWindowSize >= 5
       ) {
         cfg.recentWindowSize = Math.floor(parsed.recentWindowSize);
+      }
+      if (
+        typeof parsed.busyUtilizationPct === "number" &&
+        Number.isFinite(parsed.busyUtilizationPct) &&
+        parsed.busyUtilizationPct >= 1 &&
+        parsed.busyUtilizationPct <= 100
+      ) {
+        cfg.busyUtilizationPct = Math.round(parsed.busyUtilizationPct);
+      }
+      if (
+        typeof parsed.idleUtilizationPct === "number" &&
+        Number.isFinite(parsed.idleUtilizationPct) &&
+        parsed.idleUtilizationPct >= 0 &&
+        parsed.idleUtilizationPct <= 100
+      ) {
+        cfg.idleUtilizationPct = Math.round(parsed.idleUtilizationPct);
       }
       if (parsed.slots && typeof parsed.slots === "object") {
         cfg.slots = { ...DEFAULT_GPU_SLOT_CONFIG, ...parsed.slots };
@@ -805,14 +825,18 @@ export function evaluateSecondaryGpuRouting(options: {
     taskKind: "batch",
   });
 
-  const primaryStats =
-    (primaryTierStats?.completedRuns ?? 0) >= config.minBenchmarksPerGpu
-      ? primaryTierStats
-      : primaryOverallStats;
-  const secondaryStats =
-    (secondaryTierStats?.totalRuns ?? 0) >= config.minBenchmarksPerGpu
-      ? secondaryTierStats
-      : secondaryOverallStats;
+  // Always compare both GPUs on the same scope (never pit one GPU's tier-specific
+  // stats against the other GPU's overall stats, which can skew comparisons when
+  // one GPU only has truncated mega-file batches in a tier).
+  const useTierComparison =
+    (primaryTierStats?.completedRuns ?? 0) >= config.minBenchmarksPerGpu &&
+    (secondaryTierStats?.completedRuns ?? 0) >= config.minBenchmarksPerGpu;
+  const primaryStats = useTierComparison
+    ? primaryTierStats
+    : primaryOverallStats;
+  const secondaryStats = useTierComparison
+    ? secondaryTierStats
+    : secondaryOverallStats;
 
   if (config.mode === "force-all") {
     return {
@@ -889,43 +913,77 @@ export function evaluateSecondaryGpuRouting(options: {
     };
   }
 
-  if (
-    primaryStats &&
-    secondaryStats &&
-    primaryStats.avgCharsPerSec > 0 &&
-    secondaryStats.avgCharsPerSec > 0
-  ) {
-    const avgBatchChars = Math.max(
-      1,
-      options.totalChars / Math.max(1, options.totalBatches),
-    );
-    const primaryEffSpeed =
-      primaryStats.avgCharsPerSec *
-      Math.max(1, options.primaryConcurrency ?? 1);
-    const estPrimaryAllSec = options.totalChars / primaryEffSpeed;
-    const estSecondaryOneSec = avgBatchChars / secondaryStats.avgCharsPerSec;
-    if (estPrimaryAllSec <= estSecondaryOneSec) {
-      return {
-        mode: config.mode,
-        primaryStats,
-        reason: `[${sizeTier}] primary est. ${estPrimaryAllSec.toFixed(1)}s for all ${options.totalBatches} batches <= secondary est. ${estSecondaryOneSec.toFixed(1)}s for 1 batch`,
-        secondaryStats,
-        useSecondary: false,
-      };
-    }
+  if (primaryStats && secondaryStats) {
+    const primaryConcurrency = Math.max(1, options.primaryConcurrency ?? 1);
+    const hasTokStats =
+      primaryStats.avgTokPerSec > 0 && secondaryStats.avgTokPerSec > 0;
+    const hasCharStats =
+      primaryStats.avgCharsPerSec > 0 && secondaryStats.avgCharsPerSec > 0;
 
-    const ratio = secondaryStats.avgCharsPerSec / primaryStats.avgCharsPerSec;
-    if (
-      (sizeTier === "small" || sizeTier === "medium") &&
-      ratio < config.minSpeedRatio
-    ) {
-      return {
-        mode: config.mode,
-        primaryStats,
-        reason: `[${sizeTier}] secondary ${secondaryStats.avgCharsPerSec} chars/s is ${(ratio * 100).toFixed(0)}% of primary ${primaryStats.avgCharsPerSec} chars/s (< ${(config.minSpeedRatio * 100).toFixed(0)}% threshold)`,
-        secondaryStats,
-        useSecondary: false,
-      };
+    if (hasTokStats) {
+      // Prefer token throughput (tok/s) over chars/s because diff truncation and
+      // varying file counts per batch heavily distort chars/s, whereas tok/s
+      // directly reflects GPU decode speed on the active model.
+      const ratio = secondaryStats.avgTokPerSec / primaryStats.avgTokPerSec;
+      const primaryBatchUnits = options.totalBatches / primaryConcurrency;
+      const secondaryOneBatchUnits = 1 / ratio;
+      if (primaryBatchUnits <= secondaryOneBatchUnits) {
+        const unitSec =
+          primaryStats.avgElapsedMs > 0 ? primaryStats.avgElapsedMs / 1000 : 1;
+        const estPrimaryAllSec = primaryBatchUnits * unitSec;
+        const estSecondaryOneSec = secondaryOneBatchUnits * unitSec;
+        return {
+          mode: config.mode,
+          primaryStats,
+          reason: `[${sizeTier}] primary est. ${estPrimaryAllSec.toFixed(1)}s for all ${options.totalBatches} batches <= secondary est. ${estSecondaryOneSec.toFixed(1)}s for 1 batch (${secondaryStats.avgTokPerSec} vs ${primaryStats.avgTokPerSec} tok/s)`,
+          secondaryStats,
+          useSecondary: false,
+        };
+      }
+
+      if (
+        (sizeTier === "small" || sizeTier === "medium") &&
+        ratio < config.minSpeedRatio
+      ) {
+        return {
+          mode: config.mode,
+          primaryStats,
+          reason: `[${sizeTier}] secondary ${secondaryStats.avgTokPerSec} tok/s is ${(ratio * 100).toFixed(0)}% of primary ${primaryStats.avgTokPerSec} tok/s (< ${(config.minSpeedRatio * 100).toFixed(0)}% threshold)`,
+          secondaryStats,
+          useSecondary: false,
+        };
+      }
+    } else if (hasCharStats) {
+      const avgBatchChars = Math.max(
+        1,
+        options.totalChars / Math.max(1, options.totalBatches),
+      );
+      const primaryEffSpeed = primaryStats.avgCharsPerSec * primaryConcurrency;
+      const estPrimaryAllSec = options.totalChars / primaryEffSpeed;
+      const estSecondaryOneSec = avgBatchChars / secondaryStats.avgCharsPerSec;
+      if (estPrimaryAllSec <= estSecondaryOneSec) {
+        return {
+          mode: config.mode,
+          primaryStats,
+          reason: `[${sizeTier}] primary est. ${estPrimaryAllSec.toFixed(1)}s for all ${options.totalBatches} batches <= secondary est. ${estSecondaryOneSec.toFixed(1)}s for 1 batch`,
+          secondaryStats,
+          useSecondary: false,
+        };
+      }
+
+      const ratio = secondaryStats.avgCharsPerSec / primaryStats.avgCharsPerSec;
+      if (
+        (sizeTier === "small" || sizeTier === "medium") &&
+        ratio < config.minSpeedRatio
+      ) {
+        return {
+          mode: config.mode,
+          primaryStats,
+          reason: `[${sizeTier}] secondary ${secondaryStats.avgCharsPerSec} chars/s is ${(ratio * 100).toFixed(0)}% of primary ${primaryStats.avgCharsPerSec} chars/s (< ${(config.minSpeedRatio * 100).toFixed(0)}% threshold)`,
+          secondaryStats,
+          useSecondary: false,
+        };
+      }
     }
   }
 
@@ -935,6 +993,128 @@ export function evaluateSecondaryGpuRouting(options: {
     reason: `smart mode [${sizeTier}]: secondary GPU speeds up this workload`,
     secondaryStats,
     useSecondary: true,
+  };
+}
+
+export interface GpuUtilizationDelegation {
+  delegateToSecondary: boolean;
+  skipBusySecondary: boolean;
+  reason: string;
+}
+
+export function evaluateGpuUtilizationDelegation(options: {
+  primaryUtilPct?: number;
+  secondaryUtilPct?: number;
+  config?: Pick<GpuRoutingConfig, "busyUtilizationPct" | "idleUtilizationPct">;
+  env?: NodeJS.ProcessEnv;
+}): GpuUtilizationDelegation {
+  const cfg = options.config ?? loadGpuRoutingConfig({ env: options.env });
+  const busyThreshold = cfg.busyUtilizationPct ?? 80;
+  const idleThreshold = cfg.idleUtilizationPct ?? 25;
+  const pUtil = options.primaryUtilPct;
+  const sUtil = options.secondaryUtilPct;
+
+  if (
+    typeof pUtil === "number" &&
+    Number.isFinite(pUtil) &&
+    typeof sUtil === "number" &&
+    Number.isFinite(sUtil)
+  ) {
+    if (pUtil >= busyThreshold && sUtil <= idleThreshold) {
+      return {
+        delegateToSecondary: true,
+        reason: `primary GPU busy (${pUtil}% >= ${busyThreshold}%) while secondary is idle (${sUtil}% <= ${idleThreshold}%)`,
+        skipBusySecondary: false,
+      };
+    }
+    if (sUtil >= busyThreshold && pUtil <= idleThreshold) {
+      return {
+        delegateToSecondary: false,
+        reason: `secondary GPU busy (${sUtil}% >= ${busyThreshold}%) while primary is idle (${pUtil}% <= ${idleThreshold}%)`,
+        skipBusySecondary: true,
+      };
+    }
+  }
+
+  return {
+    delegateToSecondary: false,
+    reason: "",
+    skipBusySecondary: false,
+  };
+}
+
+export interface DeferredGpuReadinessConfig {
+  busyUtilizationPct?: number;
+  idleUtilizationPct?: number;
+  readyUtilizationPct?: number;
+  requiredConsecutivePolls?: number;
+}
+
+export interface DeferredGpuReadinessResult {
+  consecutiveReadyPolls: number;
+  ready: boolean;
+  readyThresholdPct: number;
+  reason: string;
+  requiredConsecutivePolls: number;
+}
+
+export function computeDeferredGpuReadyThreshold(
+  config: Pick<
+    DeferredGpuReadinessConfig,
+    "busyUtilizationPct" | "idleUtilizationPct"
+  >,
+): number {
+  const busyThreshold = config.busyUtilizationPct ?? 80;
+  const idleThreshold = config.idleUtilizationPct ?? 25;
+  return Math.max(idleThreshold, Math.min(busyThreshold - 20, 50));
+}
+
+export function evaluateDeferredGpuReadiness(options: {
+  utilizationPct?: number;
+  previousConsecutiveReadyPolls: number;
+  config?: DeferredGpuReadinessConfig;
+  env?: NodeJS.ProcessEnv;
+}): DeferredGpuReadinessResult {
+  const baseCfg = options.config ?? loadGpuRoutingConfig({ env: options.env });
+  const readyThresholdPct =
+    options.config?.readyUtilizationPct ??
+    computeDeferredGpuReadyThreshold(baseCfg);
+  const requiredConsecutivePolls = Math.max(
+    1,
+    options.config?.requiredConsecutivePolls ?? 2,
+  );
+  const util = options.utilizationPct;
+
+  if (typeof util !== "number" || !Number.isFinite(util)) {
+    return {
+      consecutiveReadyPolls: 0,
+      ready: false,
+      readyThresholdPct,
+      reason: "GPU utilization unavailable",
+      requiredConsecutivePolls,
+    };
+  }
+
+  if (util <= readyThresholdPct) {
+    const nextCount = Math.max(0, options.previousConsecutiveReadyPolls) + 1;
+    const ready = nextCount >= requiredConsecutivePolls;
+    return {
+      consecutiveReadyPolls: nextCount,
+      ready,
+      readyThresholdPct,
+      reason: ready
+        ? `GPU utilization cooled (${util}% <= ${readyThresholdPct}%, ${nextCount}/${requiredConsecutivePolls} consecutive polls)`
+        : `GPU cooling (${util}% <= ${readyThresholdPct}%, ${nextCount}/${requiredConsecutivePolls} consecutive polls)`,
+      requiredConsecutivePolls,
+    };
+  }
+
+  return {
+    consecutiveReadyPolls: 0,
+    ready: false,
+    readyThresholdPct,
+    reason: `GPU still busy (${util}% > ${readyThresholdPct}%)`,
+    requiredConsecutivePolls,
   };
 }
 

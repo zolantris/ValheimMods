@@ -1,0 +1,18 @@
+{
+  "valheim_vehicles_wheel_ballast_controls": "pour équilibrer",
+  "valheim_vehicles_water_mask_eraser": "Effaceur de masque d'eau",
+  "valheim_vehicles_water_mask_eraser_desc": "Supprime les maillages de déplacement d'eau personnalisés se chevauchant ou se trouvant à l'intérieur de la zone d'effacement.",
+  "valheim_vehicles_water_zone_ui_title": "Configurateur de zone d'eau",
+  "valheim_vehicles_water_zone_ui_active_masks_header": "Masques d'eau actifs (cliquez pour modifier) :",
+  "valheim_vehicles_water_zone_ui_editing_placeholder": "Modification : Masque n°1",
+  "valheim_vehicles_water_zone_ui_delete_mask": "Supprimer le masque d'eau sélectionné",
+  "valheim_vehicles_water_zone_ui_close": "Fermer",
+  "valheim_vehicles_water_zone_ui_close_and_hide_masks": "Fermer et masquer les masques",
+  "valheim_vehicles_water_zone_ui_no_active_masks": "Aucun masque d'eau actif trouvé à proximité.",
+  "valheim_vehicles_water_zone_ui_error_mask_missing": "Le masque d'eau n'existe plus",
+  "valheim_vehicles_water_zone_ui_error_update_failed": "Échec de la mise à jour du mode de zone d'eau",
+  "valheim_vehicles_water_zone_ui_error_delete_failed": "Échec de la suppression du masque d'eau",
+  "valheim_vehicles_water_zone_ui_status_saved": "Enregistré",
+  "valheim_vehicles_water_zone_ui_editing_format": "Modification : {0}",
+  "valheim_vehicles_water_zone_ui_active_badge_format": "{0}  [Actif]"
+}

@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
-using ValheimVehicles.SharedScripts.PowerSystem;
-using ValheimVehicles.SharedScripts.PowerSystem.Enums;
+using PowerSystem.SharedScripts;
+using PowerSystem.Enums;
 
 namespace ValheimVehicles.Tests;
 

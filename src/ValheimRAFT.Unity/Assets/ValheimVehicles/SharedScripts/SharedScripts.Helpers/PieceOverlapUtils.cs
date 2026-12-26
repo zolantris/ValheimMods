@@ -8,7 +8,7 @@ using UnityEngine;
 #if VALHEIM
 using ValheimVehicles.BepInExConfig;
 #endif
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.SharedScripts
 {

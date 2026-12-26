@@ -1,13 +1,15 @@
+using PowerSystem.Enums;
+using PowerSystem.Integrations;
 using System;
 using System.Collections.Generic;
 using NSubstitute;
 using NUnit.Framework;
 using ValheimVehicles.Integrations;
 using ValheimVehicles.SharedScripts;
-using ValheimVehicles.SharedScripts.PowerSystem;
-using ValheimVehicles.SharedScripts.PowerSystem.Compute;
-using ValheimVehicles.SharedScripts.PowerSystem.Interfaces;
-using Zolantris.Shared;
+using PowerSystem.SharedScripts;
+using PowerSystem.Compute;
+using PowerSystem.Interfaces;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.PowerSystem;
 
@@ -161,31 +163,66 @@ public class PowerConduitHoverStatusTests
     Assert.That(PowerNetworkController.GetMechanismActivationStatus(false), Does.Contain("Inactive"));
 
     var originalPoweredSwivel = SwivelComponent.IsPoweredSwivel;
+    var originalPowerService = Zolantris.ModUtils.Power.PowerServiceRegistry.Current;
     try
     {
-      SwivelComponent.IsPoweredSwivel = false;
-      Assert.That(PowerNetworkController.GetMechanismRequiredPowerStatus(false), Does.Contain("∞"));
+      Zolantris.ModUtils.Power.PowerServiceRegistry.Reset();
       SwivelComponent.IsPoweredSwivel = true;
-      Assert.That(PowerNetworkController.GetMechanismRequiredPowerStatus(true), Does.Contain("Powered"));
-      Assert.That(PowerNetworkController.GetMechanismRequiredPowerStatus(false), Does.Contain("Power Required"));
+      Assert.That(PowerNetworkController.GetMechanismRequiredPowerStatus(false), Does.Contain("∞"));
+
+      Zolantris.ModUtils.Power.PowerServiceRegistry.Register(
+        global::PowerSystem.Services.PowerNetworkService.Instance);
+      var prevSwivelProvider = global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.SwivelsRequirePowerProvider;
+      try
+      {
+        global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.SwivelsRequirePowerProvider = () => false;
+        Assert.That(PowerNetworkController.GetMechanismRequiredPowerStatus(false), Does.Contain("∞"));
+        global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.SwivelsRequirePowerProvider = () => true;
+        Assert.That(PowerNetworkController.GetMechanismRequiredPowerStatus(true), Does.Contain("Powered"));
+        Assert.That(PowerNetworkController.GetMechanismRequiredPowerStatus(false), Does.Contain("Power Required"));
+      }
+      finally
+      {
+        global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.SwivelsRequirePowerProvider = prevSwivelProvider;
+      }
     }
     finally
     {
       SwivelComponent.IsPoweredSwivel = originalPoweredSwivel;
+      Zolantris.ModUtils.Power.PowerServiceRegistry.Reset();
+      if (originalPowerService != null && originalPowerService.IsPowerSystemActive)
+      {
+        Zolantris.ModUtils.Power.PowerServiceRegistry.Register(originalPowerService);
+      }
     }
 
-    Assert.That(PowerNetworkController.GetNetworkHealthStatus(new List<IPowerConsumer>()), Is.EqualTo("Full"));
+    var prevLoc = Zolantris.ModUtils.Power.PowerLocalization.LocalizeHandler;
+    Zolantris.ModUtils.Power.PowerLocalization.LocalizeHandler = (key, fallback) => key switch
+    {
+      Zolantris.ModUtils.Power.PowerLocalization.Key_NetworkFullPower => "Full",
+      Zolantris.ModUtils.Power.PowerLocalization.Key_NetworkPartialPower => "Partial",
+      Zolantris.ModUtils.Power.PowerLocalization.Key_NetworkLowPower => "Low",
+      _ => fallback
+    };
+    try
+    {
+      Assert.That(PowerNetworkController.GetNetworkHealthStatus(new List<IPowerConsumer>()), Is.EqualTo("Full"));
 
-    var starved = Substitute.For<IPowerConsumer>();
-    starved.IsActive.Returns(false);
-    starved.IsDemanding.Returns(true);
-    var active = Substitute.For<IPowerConsumer>();
-    active.IsActive.Returns(true);
-    active.IsDemanding.Returns(true);
+      var starved = Substitute.For<IPowerConsumer>();
+      starved.IsActive.Returns(false);
+      starved.IsDemanding.Returns(true);
+      var active = Substitute.For<IPowerConsumer>();
+      active.IsActive.Returns(true);
+      active.IsDemanding.Returns(true);
 
-    Assert.That(PowerNetworkController.GetNetworkHealthStatus(new List<IPowerConsumer> { starved }), Is.EqualTo("Full"));
-    Assert.That(PowerNetworkController.GetNetworkHealthStatus(new List<IPowerConsumer> { starved, active }), Is.EqualTo("Partial"));
-    Assert.That(PowerNetworkController.GetNetworkHealthStatus(new List<IPowerConsumer> { active }), Is.EqualTo("Low"));
+      Assert.That(PowerNetworkController.GetNetworkHealthStatus(new List<IPowerConsumer> { starved }), Is.EqualTo("Full"));
+      Assert.That(PowerNetworkController.GetNetworkHealthStatus(new List<IPowerConsumer> { starved, active }), Is.EqualTo("Partial"));
+      Assert.That(PowerNetworkController.GetNetworkHealthStatus(new List<IPowerConsumer> { active }), Is.EqualTo("Low"));
+    }
+    finally
+    {
+      Zolantris.ModUtils.Power.PowerLocalization.LocalizeHandler = prevLoc;
+    }
 
     Assert.That(PowerNetworkController.TryNetworkPowerData(null!, out _), Is.False);
     Assert.That(PowerNetworkController.TryNetworkPowerData(TestNetworkId, out _), Is.False);

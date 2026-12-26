@@ -38,6 +38,8 @@ public sealed class UnityObjectRegistry
 
     // Object metadata
     private readonly Dictionary<UnityEngine.Object, string> _names = new(RefComparer<UnityEngine.Object>.Instance);
+    private readonly Dictionary<UnityEngine.Object, int> _instanceIds = new(RefComparer<UnityEngine.Object>.Instance);
+    private int _nextInstanceId = 1;
     private readonly HashSet<UnityEngine.Object> _destroyed = new(RefComparer<UnityEngine.Object>.Instance);
     private readonly HashSet<UnityEngine.Object> _dontDestroyOnLoad = new(RefComparer<UnityEngine.Object>.Instance);
     private readonly List<DelayedDestroyEntry> _delayedDestroys = new();
@@ -132,14 +134,14 @@ public sealed class UnityObjectRegistry
 
     public string GetName(UnityEngine.Object obj)
     {
-        if (_names.TryGetValue(obj, out var name))
-        {
-            return name;
-        }
-
         if (obj is Component comp && _owners.TryGetValue(comp, out var owner) && _names.TryGetValue(owner, out var ownerName))
         {
             return ownerName;
+        }
+
+        if (_names.TryGetValue(obj, out var name))
+        {
+            return name;
         }
 
         return string.Empty;
@@ -147,7 +149,14 @@ public sealed class UnityObjectRegistry
 
     public void SetName(UnityEngine.Object obj, string value)
     {
-        _names[obj] = value ?? string.Empty;
+        var normalized = value ?? string.Empty;
+        if (obj is Component comp && _owners.TryGetValue(comp, out var owner))
+        {
+            _names[owner] = normalized;
+            return;
+        }
+
+        _names[obj] = normalized;
     }
 
     public string GetTag(GameObject go) => _tags.TryGetValue(go, out var tag) ? tag : "Untagged";
@@ -205,6 +214,16 @@ public sealed class UnityObjectRegistry
 
     public bool IsDestroyed(UnityEngine.Object obj)
         => _destroyed.Contains(obj);
+
+    public int GetInstanceId(UnityEngine.Object obj)
+    {
+        if (!_instanceIds.TryGetValue(obj, out var id))
+        {
+            id = _nextInstanceId++;
+            _instanceIds[obj] = id;
+        }
+        return id;
+    }
 
     public void MarkDestroyed(UnityEngine.Object obj)
     {
@@ -278,6 +297,8 @@ public sealed class UnityObjectRegistry
     public void Reset()
     {
         _names.Clear();
+        _instanceIds.Clear();
+        _nextInstanceId = 1;
         _destroyed.Clear();
         _dontDestroyOnLoad.Clear();
         _delayedDestroys.Clear();

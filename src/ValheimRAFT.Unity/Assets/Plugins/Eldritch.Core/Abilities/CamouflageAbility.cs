@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections;
 using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 // ReSharper disable ArrangeNamespaceBody
 // ReSharper disable NamespaceStyle
 namespace Eldritch.Core.Abilities

@@ -2,7 +2,7 @@ using System;
 using System.Runtime.CompilerServices;
 using Eldritch.Core;
 using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 using Object = UnityEngine.Object;
 using Random = UnityEngine.Random;
 namespace Eldritch.Valheim;

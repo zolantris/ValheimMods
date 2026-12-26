@@ -28,7 +28,7 @@ public class SwivelUIPanelComponentIntegrationTests
   [SetUp]
   public void SetUp()
   {
-    typeof(Zolantris.Shared.SingletonBehaviour<SwivelUIPanelComponent>)
+    typeof(Zolantris.ModUtils.SingletonBehaviour<SwivelUIPanelComponent>)
       .GetProperty("Instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!
       .SetValue(null, null);
     SwivelComponent.Instances.Clear();
@@ -148,7 +148,7 @@ public class SwivelUIPanelComponentIntegrationTests
   [TearDown]
   public void TearDown()
   {
-    typeof(Zolantris.Shared.SingletonBehaviour<SwivelUIPanelComponent>)
+    typeof(Zolantris.ModUtils.SingletonBehaviour<SwivelUIPanelComponent>)
       .GetProperty("Instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!
       .SetValue(null, null);
     _harmony.UnpatchAll(_harmony.Id);

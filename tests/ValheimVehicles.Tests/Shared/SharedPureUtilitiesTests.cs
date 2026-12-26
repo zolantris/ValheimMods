@@ -5,7 +5,7 @@ using BepInEx.Logging;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Shared;
 
@@ -198,7 +198,7 @@ public class SharedPureUtilitiesTests
 
   // -------------------- ConditionalImporter --------------------
 
-  public sealed class DummyModIntegration : Zolantris.Shared.ModIntegrations.IModIntegrationApi
+  public sealed class DummyModIntegration : Zolantris.ModUtils.ModIntegrations.IModIntegrationApi
   {
     public static int RunCount;
     public void RunIntegration() => RunCount++;
@@ -209,13 +209,13 @@ public class SharedPureUtilitiesTests
   {
     DummyModIntegration.RunCount = 0;
 
-    var found = Zolantris.Shared.ModIntegrations.ConditionalImporter.ImportConditionally(
+    var found = Zolantris.ModUtils.ModIntegrations.ConditionalImporter.ImportConditionally(
       "test.mod",
       typeof(DummyModIntegration).AssemblyQualifiedName!);
     Assert.That(found, Is.True);
     Assert.That(DummyModIntegration.RunCount, Is.EqualTo(1));
 
-    var missing = Zolantris.Shared.ModIntegrations.ConditionalImporter.ImportConditionally(
+    var missing = Zolantris.ModUtils.ModIntegrations.ConditionalImporter.ImportConditionally(
       "test.mod",
       "NonExistent.Namespace.MissingIntegrationType");
     Assert.That(missing, Is.False);

@@ -36,6 +36,7 @@ public sealed class UnityLifecycleRunner
     private readonly HashSet<MonoBehaviour> _enabledNotified = new(RefComparer<MonoBehaviour>.Instance);
     private readonly HashSet<MonoBehaviour> _started = new(RefComparer<MonoBehaviour>.Instance);
     private readonly HashSet<MonoBehaviour> _pendingStart = new(RefComparer<MonoBehaviour>.Instance);
+    private readonly HashSet<UnityEngine.Object> _destroying = new(RefComparer<UnityEngine.Object>.Instance);
     private readonly Dictionary<(Type, string), MethodInfo?> _methodCache = new();
     private readonly List<CoroutineEntry> _coroutines = new();
 
@@ -210,43 +211,50 @@ public sealed class UnityLifecycleRunner
 
     public void DestroyImmediate(UnityEngine.Object target)
     {
-        if (ReferenceEquals(target, null) || _registry.IsDestroyed(target))
+        if (ReferenceEquals(target, null) || _registry.IsDestroyed(target) || !_destroying.Add(target))
         {
             return;
         }
 
-        if (target is GameObject go)
+        try
         {
-            DestroyGameObjectRecursive(go);
-            return;
-        }
-
-        if (target is Component comp)
-        {
-            if (comp is MonoBehaviour mb)
+            if (target is GameObject go)
             {
-                StopAllCoroutines(mb);
-                EnsureDisabled(mb);
-                if (_awakened.Contains(mb))
+                DestroyGameObjectRecursive(go);
+                return;
+            }
+
+            if (target is Component comp)
+            {
+                if (comp is MonoBehaviour mb)
                 {
-                    InvokeLifecycle(mb, "OnDestroy");
+                    StopAllCoroutines(mb);
+                    EnsureDisabled(mb);
+                    if (_awakened.Contains(mb))
+                    {
+                        InvokeLifecycle(mb, "OnDestroy");
+                    }
+                    _behaviours.Remove(mb);
+                    _awakened.Remove(mb);
+                    _enabledNotified.Remove(mb);
+                    _started.Remove(mb);
+                    _pendingStart.Remove(mb);
                 }
-                _behaviours.Remove(mb);
-                _awakened.Remove(mb);
-                _enabledNotified.Remove(mb);
-                _started.Remove(mb);
-                _pendingStart.Remove(mb);
+
+                if (_registry.TryGetOwner(comp, out var owner) && _registry.TryGetComponents(owner, out var list))
+                {
+                    list.Remove(comp);
+                }
+                _registry.MarkDestroyed(comp);
+                return;
             }
 
-            if (_registry.TryGetOwner(comp, out var owner) && _registry.TryGetComponents(owner, out var list))
-            {
-                list.Remove(comp);
-            }
-            _registry.MarkDestroyed(comp);
-            return;
+            _registry.MarkDestroyed(target);
         }
-
-        _registry.MarkDestroyed(target);
+        finally
+        {
+            _destroying.Remove(target);
+        }
     }
 
     public Coroutine StartCoroutine(MonoBehaviour owner, IEnumerator routine)
@@ -321,6 +329,7 @@ public sealed class UnityLifecycleRunner
         _enabledNotified.Clear();
         _started.Clear();
         _pendingStart.Clear();
+        _destroying.Clear();
         _coroutines.Clear();
     }
 
@@ -331,43 +340,61 @@ public sealed class UnityLifecycleRunner
             return;
         }
 
-        if (_registry.TryGetTransform(go, out var tr))
+        var addedGuard = _destroying.Add(go);
+        try
         {
-            var state = _registry.GetOrCreateTransformState(tr);
-            var childrenSnapshot = state.Children.ToArray();
-            foreach (var childTr in childrenSnapshot)
+            if (_registry.TryGetTransform(go, out var tr))
             {
-                if (_registry.TryGetOwner(childTr, out var childGo))
+                var state = _registry.GetOrCreateTransformState(tr);
+                var childrenSnapshot = state.Children.ToArray();
+                foreach (var childTr in childrenSnapshot)
                 {
-                    DestroyGameObjectRecursive(childGo);
-                }
-            }
-            _registry.RemoveFromParent(tr);
-        }
-
-        if (_registry.TryGetComponents(go, out var comps))
-        {
-            foreach (var comp in comps.ToArray())
-            {
-                if (comp is MonoBehaviour mb)
-                {
-                    StopAllCoroutines(mb);
-                    EnsureDisabled(mb);
-                    if (_awakened.Contains(mb))
+                    if (_registry.TryGetOwner(childTr, out var childGo))
                     {
-                        InvokeLifecycle(mb, "OnDestroy");
+                        DestroyGameObjectRecursive(childGo);
                     }
-                    _behaviours.Remove(mb);
-                    _awakened.Remove(mb);
-                    _enabledNotified.Remove(mb);
-                    _started.Remove(mb);
-                    _pendingStart.Remove(mb);
                 }
-                _registry.MarkDestroyed(comp);
+                _registry.RemoveFromParent(tr);
+            }
+
+            if (_registry.TryGetComponents(go, out var comps))
+            {
+                foreach (var comp in comps.ToArray())
+                {
+                    if (comp is MonoBehaviour mb && _destroying.Add(mb))
+                    {
+                        try
+                        {
+                            StopAllCoroutines(mb);
+                            EnsureDisabled(mb);
+                            if (_awakened.Contains(mb))
+                            {
+                                InvokeLifecycle(mb, "OnDestroy");
+                            }
+                            _behaviours.Remove(mb);
+                            _awakened.Remove(mb);
+                            _enabledNotified.Remove(mb);
+                            _started.Remove(mb);
+                            _pendingStart.Remove(mb);
+                        }
+                        finally
+                        {
+                            _destroying.Remove(mb);
+                        }
+                    }
+                    _registry.MarkDestroyed(comp);
+                }
+            }
+
+            _registry.MarkDestroyed(go);
+        }
+        finally
+        {
+            if (addedGuard)
+            {
+                _destroying.Remove(go);
             }
         }
-
-        _registry.MarkDestroyed(go);
     }
 
     private void CollectSubtree(GameObject root, List<GameObject> results)

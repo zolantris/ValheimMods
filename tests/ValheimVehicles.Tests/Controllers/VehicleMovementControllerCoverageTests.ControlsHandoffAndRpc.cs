@@ -29,7 +29,7 @@ public partial class VehicleMovementControllerCoverageTests
     wheel.AttachPoint = attachGo.transform;
     wheel.wheelTransform = wheelGo.transform;
     rig.Pieces._steeringWheelPiece = wheel;
-    rig.Pieces.targetController = rig.Pieces.gameObject.AddComponent<TargetController>();
+    rig.Pieces.gameObject.AddComponent<TargetController>();
 
     // InitializeWheelWithShip & AssignShipControls & RemoveAllShipControls
     rig.Movement.InitializeWheelWithShip(wheel);

@@ -18,12 +18,19 @@ export interface ToolDefinition {
   };
 }
 
-export const REPO_ROOT = path.resolve(
-  execFileSync("git", ["rev-parse", "--show-toplevel"], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-  }).trim() || process.cwd(),
-);
+function resolveRepoRoot(): string {
+  try {
+    const out = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return (out || "").trim() || process.cwd();
+  } catch {
+    return process.cwd();
+  }
+}
+
+export const REPO_ROOT = path.resolve(resolveRepoRoot());
 
 function runGit(args: string[]): string {
   try {

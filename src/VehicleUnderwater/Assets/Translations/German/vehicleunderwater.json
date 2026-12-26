@@ -1,0 +1,18 @@
+{
+  "valheim_vehicles_wheel_ballast_controls": "um zu ballastieren",
+  "valheim_vehicles_water_mask_eraser": "Wasser-Mesh-Radierer",
+  "valheim_vehicles_water_mask_eraser_desc": "Löscht benutzerdefinierte Wasserabtastungs-Meshes, die sich im Radierbereich überlappen oder darin befinden.",
+  "valheim_vehicles_water_zone_ui_title": "Wassermasken-Konfigurator",
+  "valheim_vehicles_water_zone_ui_active_masks_header": "Aktive Wassermasken (zum Bearbeiten klicken):",
+  "valheim_vehicles_water_zone_ui_editing_placeholder": "Bearbeite: Maske #1",
+  "valheim_vehicles_water_zone_ui_delete_mask": "Ausgewählte Wassermaske löschen",
+  "valheim_vehicles_water_zone_ui_close": "Schließen",
+  "valheim_vehicles_water_zone_ui_close_and_hide_masks": "Schließen & Masken ausblenden",
+  "valheim_vehicles_water_zone_ui_no_active_masks": "Keine aktiven Wassermasken in der Nähe gefunden.",
+  "valheim_vehicles_water_zone_ui_error_mask_missing": "Wassermaske existiert nicht mehr",
+  "valheim_vehicles_water_zone_ui_error_update_failed": "Wasserzonen-Modus konnte nicht aktualisiert werden",
+  "valheim_vehicles_water_zone_ui_error_delete_failed": "Wassermaske konnte nicht gelöscht werden",
+  "valheim_vehicles_water_zone_ui_status_saved": "Gespeichert",
+  "valheim_vehicles_water_zone_ui_editing_format": "Bearbeite: {0}",
+  "valheim_vehicles_water_zone_ui_active_badge_format": "{0}  [Aktiv]"
+}

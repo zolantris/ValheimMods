@@ -16,13 +16,20 @@ import {
   analyzeCrossFileConnections,
   appendAiRunLog,
   assignPrimaryAndSecondaryGpus,
+  assignQueueDirectionsByModelQuality,
   buildStaticCrossFileHints,
+  compactPureMoveDiffs,
+  computeFairHostSlotCount,
   computeVramSafeConcurrency,
   detectAllGpus,
+  discoverRemoteOllamaPeers,
   estimateKvCachePerSlotGb,
+  estimateModelParamsB,
   estimateModelVramGb,
+  formatCardTelemetryReport,
   formatChangeScopeSummary,
   formatCrossFileConnectionsContext,
+  formatPureMoveGroupLines,
   getChangedFileBreakdown,
   getDefaultRoutingTiers,
   getDiscreteNonNvidiaGpuVramInfo,
@@ -34,27 +41,40 @@ import {
   getRoutingTiers,
   getSecondaryOllamaHost,
   getSummaryIgnorePathspecs,
+  interleaveWorkerSpecsRoundRobin,
   invokeBatchedDiffSummary,
   invokePerFileDiffSummary,
   invokeTieredChat,
   isSecondaryPeerMode,
   isSimpleFileForSecondary,
+  isThinkingCapableModel,
+  isWeakAnalysisWorker,
   listOllamaModels,
   loadSummaryIgnorePatterns,
   matchGpuBySelector,
   normalizeOllamaHost,
   packFileDiffsIntoBatches,
+  parseNvidiaTelemetryCsv,
+  parsePureMoveDiff,
   parseSummaryIgnoreContent,
   parseWindowsGpuAdapters,
+  resetFailedWakeRemoteAgentCache,
+  resetModelsWithoutThinkSupportCache,
+  resolveAdaptiveNumCtx,
   resolveAiRunLogPath,
+  resolveHostMaxSlotsCap,
+  resolvePrimaryOllamaHost,
   resolveSecondaryOllamaHost,
   resolveSummaryIgnoreFile,
   runCliBridge,
+  selectFallbackModelForHost,
   selectPreferredOllamaModel,
   selectRoutingTier,
+  shouldSpeculativelyRaceBatch,
   shouldUseListrUi,
   sortDiffByPriority,
   splitUnifiedDiffByFile,
+  summarizeCardTelemetry,
   toGitExcludePathspecs,
   writeAiStderr,
 } from "../ai-ollama-tier.ts";
@@ -166,6 +186,62 @@ describe("VRAM-aware concurrency calculation", () => {
       estimateKvCachePerSlotGb("qwen2.5-coder:14b", 8192, "q8_0") <
         estimateKvCachePerSlotGb("qwen2.5-coder:14b", 8192, "f16"),
     );
+
+    // Late-2026 MoE parameter counts, weight footprints, and sparse KV cache
+    assert.equal(
+      estimateModelParamsB(
+        "hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0",
+      ),
+      30,
+    );
+    assert.equal(estimateModelParamsB("qwen3-coder-next"), 80);
+    assert.equal(estimateModelParamsB("glm-4.7-flash"), 30);
+    assert.equal(estimateModelParamsB("nemotron-3-nano"), 30);
+    assert.equal(estimateModelParamsB("nemotron-3.5-lightning"), 30);
+    assert.equal(estimateModelParamsB("nemotron-3-super"), 120);
+    assert.equal(estimateModelParamsB("qwen4:35b-a3b"), 35);
+    assert.equal(estimateModelParamsB("custom-untagged"), 0);
+
+    assert.equal(
+      estimateModelVramGb(
+        "hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0",
+      ),
+      18.2,
+    );
+    assert.equal(estimateModelVramGb("qwen3-coder-next"), 48.0);
+    assert.equal(estimateModelVramGb("qwen4:35b-a3b"), 36.5);
+    assert.equal(estimateModelVramGb("qwen3.6:35b-a3b"), 21.5);
+    assert.equal(estimateModelVramGb("qwen3-coder:30b"), 18.6);
+    assert.equal(estimateModelVramGb("glm-4.7-flash"), 19.0);
+    assert.equal(estimateModelVramGb("gemma4:26b"), 17.0);
+    assert.equal(estimateModelVramGb("gpt-oss:20b"), 13.8);
+
+    const dense32Kv = estimateKvCachePerSlotGb("qwen3:32b", 8192, "f16");
+    assert.equal(
+      estimateKvCachePerSlotGb(
+        "hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0",
+        8192,
+        "f16",
+      ),
+      0.35,
+    );
+    assert.equal(estimateKvCachePerSlotGb("qwen4:35b-a3b", 8192, "f16"), 0.6);
+    assert.equal(
+      estimateKvCachePerSlotGb("qwen3-coder-next", 8192, "f16"),
+      0.85,
+    );
+    assert.equal(estimateKvCachePerSlotGb("gpt-oss:20b", 8192, "f16"), 0.45);
+    assert.equal(estimateKvCachePerSlotGb("gemma4:26b", 8192, "f16"), 0.65);
+    assert.equal(
+      estimateKvCachePerSlotGb("qwen3-coder:30b", 8192, "f16"),
+      0.75,
+    );
+    assert.ok(
+      estimateKvCachePerSlotGb("qwen4:35b-a3b", 8192, "f16") < dense32Kv,
+    );
+    assert.ok(
+      estimateKvCachePerSlotGb("qwen3-coder-next", 8192, "f16") < dense32Kv,
+    );
   });
 });
 
@@ -188,11 +264,36 @@ describe("writeAiStderr, routing tiers, and host normalization", () => {
     const analysisTiers = getDefaultRoutingTiers("Analysis");
     const translationTiers = getDefaultRoutingTiers("Translation");
 
-    assert.equal(commitTiers.length, 4);
-    assert.equal(analysisTiers[0].Model, "qwen2.5-coder:14b");
-    assert.equal(analysisTiers[1].MinFreeVramGb, 8.0);
-    assert.equal(translationTiers[0].Model, "qwen3:14b");
-    assert.equal(translationTiers[2].Model, "gemma3:4b");
+    assert.equal(commitTiers.length, 7);
+    assert.equal(commitTiers[0].Name, "Flagship");
+    assert.equal(commitTiers[0].Model, "qwen4:35b-a3b");
+    assert.equal(commitTiers[1].Name, "Ultra");
+    assert.equal(commitTiers[1].Model, "qwen4:35b-a3b");
+    assert.equal(commitTiers[2].Name, "High24");
+    assert.equal(
+      commitTiers[2].Model,
+      "hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0",
+    );
+    assert.equal(commitTiers[3].Name, "High");
+    assert.equal(commitTiers[3].Model, "gemma4:12b");
+
+    assert.equal(analysisTiers.length, 7);
+    assert.equal(analysisTiers[0].Model, "qwen4:35b-a3b");
+    assert.equal(analysisTiers[1].Model, "qwen4:35b-a3b");
+    assert.equal(
+      analysisTiers[2].Model,
+      "hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0",
+    );
+    assert.equal(analysisTiers[3].Model, "gemma4:12b");
+    assert.equal(analysisTiers[4].MinFreeVramGb, 8.0);
+    assert.equal(analysisTiers[4].Model, "qwen3.5:9b");
+
+    assert.equal(translationTiers.length, 6);
+    assert.equal(translationTiers[0].Model, "qwen4:35b-a3b");
+    assert.equal(translationTiers[1].Model, "gemma4:26b");
+    assert.equal(translationTiers[2].Model, "gemma4:12b");
+    assert.equal(translationTiers[3].Model, "qwen3.5:9b");
+    assert.equal(translationTiers[4].Model, "gemma4:e4b");
   });
 
   it("loads custom routing tiers from JSON file and falls back on malformed JSON", () => {
@@ -236,7 +337,7 @@ describe("writeAiStderr, routing tiers, and host normalization", () => {
         profile: "Commit",
         tiersFile: badFile,
       });
-      assert.equal(fallback.length, 4);
+      assert.equal(fallback.length, 7);
       assert.ok(
         stderrSpy.mock.calls.some((c: unknown[]) =>
           String(c[0]).includes("Failed to load tiers"),
@@ -331,6 +432,20 @@ describe("GPU detection and tier selection", () => {
       tiers,
     });
     assert.equal(high.Name, "High");
+
+    // 11.5 GB free on a 16 GB display GPU must drop to Medium instead of spilling gemma4:12b into RAM
+    const mediumAvoidSpill = selectRoutingTier({
+      integratedGpu: null,
+      primaryGpu: {
+        FreeGb: 11.5,
+        Index: 0,
+        Name: "RTX 5080",
+        TotalGb: 16,
+        Vendor: "NVIDIA",
+      },
+      tiers,
+    });
+    assert.equal(mediumAvoidSpill.Name, "Medium");
 
     const cpuFallback = selectRoutingTier({
       integratedGpu: null,
@@ -467,7 +582,7 @@ describe("invokeTieredChat", () => {
     assert.equal(result.Success, true);
     assert.equal(result.Content, '{"ok":true}');
     assert.equal(result.Tier, "High");
-    assert.match(result.Target, /GPU 0/);
+    assert.match(result.Target, /RTX 4080/);
   });
 
   it("handles Analysis model fallback, CPU fallback, unreachable tags, and chat HTTP errors", async () => {
@@ -947,7 +1062,7 @@ describe("Diff priority, scope summary, and model selection helpers", () => {
       "unknown",
     );
     assert.equal(computeVramSafeConcurrency().concurrency, 1);
-    assert.equal(getRoutingTiers().length, 4);
+    assert.equal(getRoutingTiers().length, 7);
   });
 
   it("lists Ollama models and selects preferred model within VRAM budget", async () => {
@@ -1592,6 +1707,47 @@ describe("Multi-GPU (NVIDIA + AMD eGPU + builtin iGPU) detection and dual-GPU pe
     assert.equal(getDiscreteNonNvidiaGpuVramInfo()[0]?.Name, "AMD Radeon VII");
   });
 
+  it("keeps the first discrete GPU (e.g. RTX 5080) as primary and assigns the eGPU (3090 Ti or Radeon VII) as secondary", () => {
+    const rtx5080 = {
+      FreeGb: 12.5,
+      Index: 0,
+      IsDiscrete: true,
+      Name: "NVIDIA GeForce RTX 5080",
+      TotalGb: 15.92,
+      Vendor: "NVIDIA" as const,
+    };
+    const rtx3090Ti = {
+      FreeGb: 23.5,
+      Index: 1,
+      IsDiscrete: true,
+      Name: "NVIDIA GeForce RTX 3090 Ti",
+      TotalGb: 23.99,
+      Vendor: "NVIDIA" as const,
+    };
+    const radeonVii = {
+      FreeGb: 15.5,
+      Index: 2,
+      IsDiscrete: true,
+      Name: "AMD Radeon VII",
+      TotalGb: 16.0,
+      Vendor: "AMD" as const,
+    };
+
+    const dualNv = assignPrimaryAndSecondaryGpus({
+      discreteGpus: [rtx5080, rtx3090Ti],
+      integratedGpus: [],
+    });
+    assert.equal(dualNv.primaryGpu?.Name, "NVIDIA GeForce RTX 5080");
+    assert.equal(dualNv.secondaryGpu?.Name, "NVIDIA GeForce RTX 3090 Ti");
+
+    const nvPlusAmd = assignPrimaryAndSecondaryGpus({
+      discreteGpus: [rtx5080, radeonVii],
+      integratedGpus: [],
+    });
+    assert.equal(nvPlusAmd.primaryGpu?.Name, "NVIDIA GeForce RTX 5080");
+    assert.equal(nvPlusAmd.secondaryGpu?.Name, "AMD Radeon VII");
+  });
+
   it("auto-discovers secondary Ollama on 127.0.0.1:11435 when 2+ discrete GPUs exist and respects disable flags", async () => {
     assert.equal(
       getSecondaryOllamaHost({ AI_SECONDARY_OLLAMA_HOST: "off" }),
@@ -2073,5 +2229,2457 @@ describe("Multi-GPU (NVIDIA + AMD eGPU + builtin iGPU) detection and dual-GPU pe
     assert.equal(secondaryAborted, true);
     assert.match(res, /src\/Fast\.cs/);
     assert.match(res, /src\/Stalled\.cs/);
+  });
+
+  it("aborts the speculative racer immediately when the original worker wins the race", async () => {
+    const diff = [
+      `diff --git a/src/PrimaryBatch.cs b/src/PrimaryBatch.cs\n+${"a".repeat(4500)}`,
+      `diff --git a/src/SecondaryBatch.cs b/src/SecondaryBatch.cs\n+${"b".repeat(4500)}`,
+    ].join("\n");
+
+    let secondaryChatCalls = 0;
+    let speculativeAborted = false;
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/ps")) {
+        return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      }
+      if (url.endsWith("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "qwen2.5-coder:14b", size: 9 * 1024 ** 3 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("11435")) {
+        secondaryChatCalls += 1;
+        if (secondaryChatCalls === 1) {
+          // Secondary finishes its own small batch quickly, then starts racing primary's batch
+          await new Promise((r) => setTimeout(r, 10));
+          return new Response(
+            JSON.stringify({
+              message: {
+                content: JSON.stringify({
+                  analysis: "fast",
+                  change_type: "feat",
+                  risk: "",
+                  risk_area: "",
+                  risk_level: "None",
+                  summary: "Completed by secondary GPU",
+                  user_impact: "",
+                }),
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        // Second call on secondary is the speculative race of primary's batch;
+        // hang until aborted when primary wins.
+        return await new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            speculativeAborted = true;
+            reject(new Error("aborted"));
+          });
+        });
+      }
+      // Primary takes slightly longer than secondary's first batch so secondary starts racing it,
+      // then primary finishes first and wins the race.
+      await new Promise((r) => setTimeout(r, 60));
+      return new Response(
+        JSON.stringify({
+          message: {
+            content: JSON.stringify({
+              analysis: "won",
+              change_type: "feat",
+              risk: "",
+              risk_area: "",
+              risk_level: "None",
+              summary: "Completed by primary GPU",
+              user_impact: "",
+            }),
+          },
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await invokePerFileDiffSummary({
+      diffText: diff,
+      env: {
+        AI_GPU_MIN_QUEUE_TOKENS: "0",
+        OLLAMA_HOST: "http://127.0.0.1:11434",
+      },
+      fetchImpl: mockFetch,
+      maxFilesPerBatch: 1,
+      maxSinglePassChars: 100,
+      primaryGpuOverride: {
+        FreeGb: 12.5,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 5080",
+        TotalGb: 15.92,
+        Vendor: "NVIDIA",
+      },
+      secondaryGpuOverride: {
+        FreeGb: 23.5,
+        Index: 1,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 3090 Ti",
+        TotalGb: 23.99,
+        Vendor: "NVIDIA",
+      },
+    });
+
+    assert.ok(res);
+    assert.equal(secondaryChatCalls, 2);
+    assert.equal(speculativeAborted, true);
+    assert.match(res, /src\/PrimaryBatch\.cs/);
+    assert.match(res, /src\/SecondaryBatch\.cs/);
+  });
+
+  it("resolvePrimaryOllamaHost falls back from unreachable loopback to local LAN IP and honors OLLAMA_HOST", async () => {
+    const explicit = await resolvePrimaryOllamaHost({
+      env: { OLLAMA_HOST: "100.13.37.54:11434" },
+      fetchImpl: vi.fn(),
+      localLanIps: ["100.13.37.62"],
+    });
+    assert.equal(explicit, "http://100.13.37.54:11434");
+
+    const lanFallback = await resolvePrimaryOllamaHost({
+      env: {},
+      fetchImpl: async (input) => {
+        if (String(input).startsWith("http://100.13.37.62:11434")) {
+          return new Response(JSON.stringify({ models: [] }), { status: 200 });
+        }
+        throw new Error("ECONNREFUSED");
+      },
+      localLanIps: ["100.13.37.62"],
+    });
+    assert.equal(lanFallback, "http://100.13.37.62:11434");
+
+    const defaultFallback = await resolvePrimaryOllamaHost({
+      env: {},
+      fetchImpl: async () => {
+        throw new Error("ECONNREFUSED");
+      },
+      localLanIps: ["100.13.37.62"],
+    });
+    assert.equal(defaultFallback, "http://127.0.0.1:11434");
+  });
+
+  it("resolveSecondaryOllamaHost auto-discovers port 11435 on local LAN primary host", async () => {
+    const res = await resolveSecondaryOllamaHost({
+      discreteGpuCount: 2,
+      env: {},
+      fetchImpl: async (input) => {
+        if (String(input) === "http://100.13.37.62:11435/api/tags") {
+          return new Response(JSON.stringify({ models: [] }), { status: 200 });
+        }
+        throw new Error("ECONNREFUSED");
+      },
+      localLanIps: ["100.13.37.62"],
+      primaryHost: "http://100.13.37.62:11434",
+    });
+    assert.deepEqual(res, {
+      autoDiscovered: true,
+      host: "http://100.13.37.62:11435",
+    });
+  });
+
+  it("compactPureMoveDiffs collapses identical delete+add pairs into rename headers", () => {
+    const rawDiff = [
+      "diff --git a/src/Old/Foo.cs b/src/Old/Foo.cs",
+      "deleted file mode 100644",
+      "index 1111111..0000000",
+      "--- a/src/Old/Foo.cs",
+      "+++ /dev/null",
+      "@@ -1,3 +0,0 @@",
+      "-namespace Demo;",
+      "-public class Foo {}",
+      "-// end",
+      "diff --git a/src/New/Foo.cs b/src/New/Foo.cs",
+      "new file mode 100644",
+      "index 0000000..1111111",
+      "--- /dev/null",
+      "+++ b/src/New/Foo.cs",
+      "@@ -0,0 +1,3 @@",
+      "+namespace Demo;",
+      "+public class Foo {}",
+      "+// end",
+    ].join("\n");
+
+    const compacted = compactPureMoveDiffs(rawDiff);
+    assert.match(
+      compacted,
+      /diff --git a\/src\/Old\/Foo\.cs b\/src\/New\/Foo\.cs/,
+    );
+    assert.match(compacted, /similarity index 100%/);
+    assert.match(compacted, /rename from src\/Old\/Foo\.cs/);
+    assert.match(compacted, /rename to src\/New\/Foo\.cs/);
+    assert.ok(!compacted.includes("public class Foo"));
+  });
+
+  it("compactPureMoveDiffs preserves modified files that are not identical moves", () => {
+    const rawDiff = [
+      "diff --git a/src/Old/Bar.cs b/src/Old/Bar.cs",
+      "deleted file mode 100644",
+      "index 1111111..0000000",
+      "--- a/src/Old/Bar.cs",
+      "+++ /dev/null",
+      "@@ -1,2 +0,0 @@",
+      "-public class Bar { int a = 1; }",
+      "-// old",
+      "diff --git a/src/New/Bar.cs b/src/New/Bar.cs",
+      "new file mode 100644",
+      "index 0000000..2222222",
+      "--- /dev/null",
+      "+++ b/src/New/Bar.cs",
+      "@@ -0,0 +1,2 @@",
+      "+public class Bar { int a = 2; }",
+      "+// new",
+    ].join("\n");
+
+    assert.equal(compactPureMoveDiffs(rawDiff), rawDiff);
+  });
+
+  it("parsePureMoveDiff and invokeBatchedDiffSummary skip LLM calls for pure moves and group by directory", async () => {
+    const pureMoveChunk = [
+      "diff --git a/SharedScripts/Ammo.cs b/SharedScripts/Cannons/Ammo.cs",
+      "similarity index 100%",
+      "rename from SharedScripts/Ammo.cs",
+      "rename to SharedScripts/Cannons/Ammo.cs",
+    ].join("\n");
+    const editedMoveChunk = [
+      pureMoveChunk,
+      "index 111..222 100644",
+      "--- a/SharedScripts/Ammo.cs",
+      "+++ b/SharedScripts/Cannons/Ammo.cs",
+      "@@ -1 +1 @@",
+      "-int a = 1;",
+      "+int a = 2;",
+    ].join("\n");
+
+    assert.deepEqual(parsePureMoveDiff(pureMoveChunk), {
+      fromPath: "SharedScripts/Ammo.cs",
+      toPath: "SharedScripts/Cannons/Ammo.cs",
+    });
+    assert.equal(parsePureMoveDiff(editedMoveChunk), null);
+
+    const grouped = formatPureMoveGroupLines([
+      {
+        fromPath: "SharedScripts/Ammo.cs",
+        toPath: "SharedScripts/Cannons/Ammo.cs",
+      },
+      {
+        fromPath: "SharedScripts/Cannon.cs",
+        toPath: "SharedScripts/Cannons/Cannon.cs",
+      },
+      {
+        fromPath: "SharedScripts/Anchor.cs",
+        toPath: "SharedScripts/Water/Anchor.cs",
+      },
+    ]);
+    assert.equal(grouped.length, 2);
+    assert.match(
+      grouped[0],
+      /Moved 2 files: SharedScripts -> SharedScripts\/Cannons/,
+    );
+    assert.match(
+      grouped[1],
+      /Moved SharedScripts\/Anchor\.cs -> SharedScripts\/Water\/Anchor\.cs/,
+    );
+
+    const moveOnlyDiff = [
+      "diff --git a/SharedScripts/Ammo.cs b/SharedScripts/Cannons/Ammo.cs",
+      "similarity index 100%",
+      "rename from SharedScripts/Ammo.cs",
+      "rename to SharedScripts/Cannons/Ammo.cs",
+      "diff --git a/SharedScripts/Cannon.cs b/SharedScripts/Cannons/Cannon.cs",
+      "similarity index 100%",
+      "rename from SharedScripts/Cannon.cs",
+      "rename to SharedScripts/Cannons/Cannon.cs",
+    ].join("\n");
+
+    const fetchSpy = vi.fn();
+    const result = await invokeBatchedDiffSummary({
+      diffText: moveOnlyDiff,
+      fetchImpl: fetchSpy,
+      maxSinglePassChars: 10,
+      primaryGpuOverride: {
+        FreeGb: 12,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "RTX 5080",
+        TotalGb: 16,
+        Vendor: "NVIDIA",
+      },
+    });
+
+    assert.ok(result);
+    assert.equal(fetchSpy.mock.calls.length, 0);
+    assert.equal(result.BatchCount, 0);
+    assert.equal(result.FileEntries.length, 2);
+    assert.match(
+      result.FormattedSummaries,
+      /Moved 2 files: SharedScripts -> SharedScripts\/Cannons/,
+    );
+  });
+
+  it("shouldSpeculativelyRaceBatch only lets a faster GPU (or primary before speeds are known) race a slower tail batch", () => {
+    const speeds = new Map<string, number>([
+      ["http://fast:11434", 76.5],
+      ["http://slow:11435", 49.0],
+    ]);
+
+    assert.equal(
+      shouldSpeculativelyRaceBatch({
+        candidateDone: false,
+        candidateHost: "http://slow:11435",
+        candidateRaced: false,
+        hostTokPerSec: speeds,
+        queueLabel: "primary",
+        secondaryPeerMode: true,
+        workerDone: false,
+        workerHost: "http://fast:11434",
+      }),
+      true,
+    );
+    assert.equal(
+      shouldSpeculativelyRaceBatch({
+        candidateDone: false,
+        candidateHost: "http://fast:11434",
+        candidateRaced: false,
+        hostTokPerSec: speeds,
+        queueLabel: "secondary",
+        secondaryPeerMode: true,
+        workerDone: false,
+        workerHost: "http://slow:11435",
+      }),
+      false,
+    );
+    // Before speeds are recorded, secondary/peer must not race primary.
+    assert.equal(
+      shouldSpeculativelyRaceBatch({
+        candidateDone: false,
+        candidateHost: "http://fast:11434",
+        candidateRaced: false,
+        hostTokPerSec: new Map(),
+        queueLabel: "peer",
+        secondaryPeerMode: true,
+        workerDone: false,
+        workerHost: "http://mac:11434",
+      }),
+      false,
+    );
+    assert.equal(
+      shouldSpeculativelyRaceBatch({
+        candidateDone: false,
+        candidateHost: "http://mac:11434",
+        candidateRaced: false,
+        hostTokPerSec: new Map(),
+        queueLabel: "primary",
+        secondaryPeerMode: true,
+        workerDone: false,
+        workerHost: "http://fast:11434",
+      }),
+      true,
+    );
+  });
+
+  it("applies VRAM-bounded fallback so 16GB RTX 5080 skips oversized 24GB MoE models while 3090 Ti uses them", async () => {
+    const sharedTags = [
+      { name: "qwen3-coder:30b", size: 19 * 1024 ** 3 },
+      { name: "qwen3.8:27b", size: 17 * 1024 ** 3 },
+      { name: "qwen2.5-coder:14b", size: 9 * 1024 ** 3 },
+      { name: "qwen2.5-coder:7b", size: 4.5 * 1024 ** 3 },
+    ];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/ps")) {
+        return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      }
+      if (url.endsWith("/api/tags")) {
+        return new Response(JSON.stringify({ models: sharedTags }), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify({ message: { content: "ok" } }), {
+        status: 200,
+      });
+    };
+
+    const res5080 = await invokeTieredChat({
+      env: {
+        AI_SECONDARY_OLLAMA_HOST: "off",
+        OLLAMA_HOST: "http://127.0.0.1:11434",
+      },
+      fetchImpl: mockFetch,
+      primaryGpuOverride: {
+        FreeGb: 15.0,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 5080",
+        TotalGb: 16.0,
+        Vendor: "NVIDIA",
+      },
+      profile: "Commit",
+      systemPrompt: "sys",
+      userPrompt: "diff",
+    });
+    assert.equal(res5080.Success, true);
+    assert.equal(res5080.Model, "qwen2.5-coder:14b");
+
+    const res3090 = await invokeTieredChat({
+      env: {
+        AI_SECONDARY_OLLAMA_HOST: "off",
+        OLLAMA_HOST: "http://127.0.0.1:11435",
+      },
+      fetchImpl: mockFetch,
+      primaryGpuOverride: {
+        FreeGb: 23.0,
+        Index: 1,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 3090 Ti",
+        TotalGb: 24.0,
+        Vendor: "NVIDIA",
+      },
+      profile: "Commit",
+      systemPrompt: "sys",
+      userPrompt: "diff",
+    });
+    assert.equal(res3090.Success, true);
+    assert.equal(res3090.Model, "qwen3-coder:30b");
+  });
+
+  it("promotes 64GB Mac Studio remote peer for Analysis in invokeTieredChat", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-mac-route-"));
+    try {
+      const cfgPath = path.join(tmpDir, "ai-agents.local.json");
+      fs.writeFileSync(
+        cfgPath,
+        JSON.stringify({
+          agents: [
+            {
+              endpoints: [
+                {
+                  model: "qwen4:35b-a3b",
+                  name: "ethernet",
+                  preferredModels: ["qwen4:35b-a3b", "qwen3-coder-next"],
+                  role: "peer",
+                  unifiedMemory: true,
+                  url: "http://100.13.37.236:11434",
+                  vramGb: 48,
+                },
+              ],
+              id: "mac-studio",
+              name: "Mac Studio 64GB",
+            },
+          ],
+          defaults: {
+            broadcast: "100.255.255.255",
+            healthPath: "/api/tags",
+            healthTimeoutMs: 500,
+            wolPort: 9,
+          },
+        }),
+        "utf8",
+      );
+
+      execFileSyncMock
+        .mockReturnValueOnce("0, NVIDIA GeForce RTX 5080, 15000, 16384\n")
+        .mockReturnValueOnce("");
+      const chatHosts: string[] = [];
+      const mockFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/api/ps")) {
+          return new Response(JSON.stringify({ models: [] }), { status: 200 });
+        }
+        if (url.includes("100.13.37.236") && url.endsWith("/api/tags")) {
+          return new Response(
+            JSON.stringify({
+              models: [
+                { name: "qwen4:35b-a3b", size: 36.5 * 1024 ** 3 },
+                { name: "qwen3-coder:30b", size: 18.6 * 1024 ** 3 },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/tags")) {
+          return new Response(
+            JSON.stringify({
+              models: [{ name: "gpt-oss:20b", size: 13.8 * 1024 ** 3 }],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/chat")) {
+          chatHosts.push(url);
+          return new Response(
+            JSON.stringify({ message: { content: "from-mac" } }),
+            {
+              status: 200,
+            },
+          );
+        }
+        return new Response("not found", { status: 404 });
+      };
+
+      const res = await invokeTieredChat({
+        env: {
+          AI_SECONDARY_OLLAMA_HOST: "off",
+          OLLAMA_HOST: "http://127.0.0.1:11434",
+        },
+        fetchImpl: mockFetch,
+        profile: "Analysis",
+        remoteConfigPath: cfgPath,
+        systemPrompt: "sys",
+        userPrompt: "analyze",
+      });
+      assert.equal(res.Success, true);
+      assert.equal(res.Tier, "Flagship");
+      assert.equal(res.Model, "qwen4:35b-a3b");
+      assert.match(chatHosts[0], /100\.13\.37\.236:11434/);
+
+      // Commit tasks also prefer remote Mac Studio 64GB (qwen4:35b-a3b) when online
+      execFileSyncMock
+        .mockReturnValueOnce("0, NVIDIA GeForce RTX 5080, 15000, 16384\n")
+        .mockReturnValueOnce("");
+      const commitRes = await invokeTieredChat({
+        env: {
+          AI_SECONDARY_OLLAMA_HOST: "off",
+          OLLAMA_HOST: "http://127.0.0.1:11434",
+        },
+        fetchImpl: mockFetch,
+        profile: "Commit",
+        remoteConfigPath: cfgPath,
+        systemPrompt: "sys",
+        userPrompt: "commit msg",
+      });
+      assert.equal(commitRes.Success, true);
+      assert.equal(commitRes.Model, "qwen4:35b-a3b");
+      assert.match(chatHosts[1], /100\.13\.37\.236:11434/);
+    } finally {
+      fs.rmSync(tmpDir, { force: true, recursive: true });
+    }
+  });
+
+  it("auto-sends Wake-on-LAN to remote peers and waits for a sleeping Mac Studio to come online", async () => {
+    resetFailedWakeRemoteAgentCache();
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-tier-wol-"));
+    try {
+      const cfgPath = path.join(tmpDir, "ai-agents.local.json");
+      fs.writeFileSync(
+        cfgPath,
+        JSON.stringify({
+          agents: [
+            {
+              endpoints: [
+                {
+                  model: "qwen4:35b-a3b",
+                  name: "ethernet",
+                  role: "peer",
+                  unifiedMemory: true,
+                  url: "http://100.13.37.236:11434",
+                  vramGb: 48,
+                },
+              ],
+              id: "mac-studio",
+              name: "Mac Studio 64GB",
+              wol: {
+                broadcast: "100.255.255.255",
+                enabled: true,
+                mac: "a4:fc:14:17:4a:83",
+                port: 9,
+              },
+            },
+          ],
+          defaults: {
+            broadcast: "100.255.255.255",
+            healthPath: "/api/tags",
+            healthTimeoutMs: 500,
+            wolPort: 9,
+          },
+        }),
+        "utf8",
+      );
+
+      let wolCount = 0;
+      let tagsAttempts = 0;
+      const sendWolFn = async (packet: Buffer) => {
+        wolCount += 1;
+        return packet.length;
+      };
+      const mockFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.includes("100.13.37.236") && url.endsWith("/api/tags")) {
+          tagsAttempts += 1;
+          // Offline on first probe (sleeping), online on second probe after WoL
+          if (tagsAttempts === 1) {
+            throw new Error("EHOSTUNREACH");
+          }
+          return new Response(
+            JSON.stringify({ models: [{ name: "qwen4:35b-a3b" }] }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/ps")) {
+          return new Response(JSON.stringify({ models: [] }), { status: 200 });
+        }
+        throw new Error("offline");
+      };
+
+      const peers = await discoverRemoteOllamaPeers({
+        configPath: cfgPath,
+        env: {},
+        fetchImpl: mockFetch,
+        localLanIps: ["100.13.37.62"],
+        logPrefix: "ai-commit",
+        sendWolFn,
+        sleepFn: async () => {},
+        wakePollIntervalMs: 10,
+        wakeWaitTimeoutMs: 5000,
+      });
+
+      assert.equal(wolCount, 1);
+      assert.equal(peers.length, 1);
+      assert.equal(peers[0].agentId, "mac-studio");
+      assert.equal(peers[0].url, "http://100.13.37.236:11434");
+
+      // Respects AI_AUTO_WOL=off
+      wolCount = 0;
+      await discoverRemoteOllamaPeers({
+        configPath: cfgPath,
+        env: { AI_AUTO_WOL: "off" },
+        fetchImpl: mockFetch,
+        localLanIps: ["100.13.37.62"],
+        sendWolFn,
+        sleepFn: async () => {},
+      });
+      assert.equal(wolCount, 0);
+    } finally {
+      resetFailedWakeRemoteAgentCache();
+      fs.rmSync(tmpDir, { force: true, recursive: true });
+    }
+  });
+
+  it("caches failed remote WoL wake per-process so subsequent calls do not re-wait", async () => {
+    resetFailedWakeRemoteAgentCache();
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-tier-wol-fail-"));
+    try {
+      const cfgPath = path.join(tmpDir, "ai-agents.local.json");
+      fs.writeFileSync(
+        cfgPath,
+        JSON.stringify({
+          agents: [
+            {
+              endpoints: [
+                {
+                  name: "ethernet",
+                  role: "peer",
+                  url: "http://100.13.37.236:11434",
+                },
+              ],
+              id: "mac-studio",
+              wol: { enabled: true, mac: "a4:fc:14:17:4a:83" },
+            },
+          ],
+          defaults: {
+            broadcast: "100.255.255.255",
+            healthPath: "/api/tags",
+            healthTimeoutMs: 100,
+            wolPort: 9,
+          },
+        }),
+        "utf8",
+      );
+
+      let wolCount = 0;
+      let sleepCalls = 0;
+      const sendWolFn = async (packet: Buffer) => {
+        wolCount += 1;
+        return packet.length;
+      };
+      const alwaysOfflineFetch: typeof fetch = async () => {
+        throw new Error("EHOSTUNREACH");
+      };
+
+      const first = await discoverRemoteOllamaPeers({
+        configPath: cfgPath,
+        env: {},
+        fetchImpl: alwaysOfflineFetch,
+        localLanIps: ["100.13.37.62"],
+        sendWolFn,
+        sleepFn: async () => {
+          sleepCalls += 1;
+        },
+        wakePollIntervalMs: 5,
+        wakeWaitTimeoutMs: 15,
+      });
+      assert.equal(first.length, 0);
+      assert.equal(wolCount, 1);
+
+      const sleepsBeforeSecond = sleepCalls;
+      const second = await discoverRemoteOllamaPeers({
+        configPath: cfgPath,
+        env: {},
+        fetchImpl: alwaysOfflineFetch,
+        localLanIps: ["100.13.37.62"],
+        sendWolFn,
+        sleepFn: async () => {
+          sleepCalls += 1;
+        },
+        wakePollIntervalMs: 5,
+        wakeWaitTimeoutMs: 5000,
+      });
+      assert.equal(second.length, 0);
+      // Still sends the 1ms WoL packet to keep active/wake, but does not block waiting again
+      assert.equal(wolCount, 2);
+      assert.equal(sleepCalls, sleepsBeforeSecond);
+    } finally {
+      resetFailedWakeRemoteAgentCache();
+      fs.rmSync(tmpDir, { force: true, recursive: true });
+    }
+  });
+
+  it("parses per-card nvidia-smi telemetry and flags scheduled-vs-observed mismatches", () => {
+    const sample1 = parseNvidiaTelemetryCsv(
+      [
+        "0, NVIDIA GeForce RTX 5080, GPU-5080, 2, 4100, 16303, 30, 28.5",
+        "1, NVIDIA GeForce RTX 3090 Ti, GPU-3090, 62, 17800, 24564, 61, 276.3",
+      ].join("\n"),
+      [
+        "GPU-5080, 1000, C:\\Windows\\explorer.exe",
+        "GPU-3090, 6320, C:\\Users\\fre\\AppData\\Local\\Programs\\Ollama\\lib\\ollama\\llama-server.exe",
+        "GPU-3090, 6321, C:\\Users\\fre\\AppData\\Local\\Programs\\Ollama\\lib\\ollama\\llama-server.exe",
+      ].join("\n"),
+    );
+    const sample2 = parseNvidiaTelemetryCsv(
+      [
+        "0, NVIDIA GeForce RTX 5080, GPU-5080, 4, 4120, 16303, 31, 30.0",
+        "1, NVIDIA GeForce RTX 3090 Ti, GPU-3090, 88, 18200, 24564, 64, 295.0",
+      ].join("\n"),
+      [
+        "GPU-3090, 6320, C:\\Users\\fre\\AppData\\Local\\Programs\\Ollama\\lib\\ollama\\llama-server.exe",
+      ].join("\n"),
+    );
+
+    const summaries = summarizeCardTelemetry(
+      [sample1, sample2],
+      [
+        {
+          avgTokPerSec: 32.4,
+          batchesDone: 3,
+          filesDone: 8,
+          gpuIndex: 0,
+          gpuName: "NVIDIA GeForce RTX 5080",
+          host: "http://127.0.0.1:11434",
+          model: "qwen2.5-coder:7b",
+        },
+        {
+          avgTokPerSec: 144.5,
+          batchesDone: 1,
+          filesDone: 3,
+          gpuIndex: 1,
+          gpuName: "NVIDIA GeForce RTX 3090 Ti",
+          host: "http://100.13.37.62:11435",
+          model: "nemotron",
+        },
+      ],
+    );
+
+    assert.equal(summaries.length, 2);
+    // RTX 5080 was scheduled 3 batches but had 0 ollama procs and <=4% util -> MISMATCH
+    assert.equal(summaries[0].index, 0);
+    assert.equal(summaries[0].ollamaSeen, false);
+    assert.equal(summaries[0].mismatch, true);
+    assert.match(summaries[0].mismatchReason, /another GPU/);
+
+    // RTX 3090 Ti actually ran llama-server at up to 88% util -> OK
+    assert.equal(summaries[1].index, 1);
+    assert.equal(summaries[1].ollamaSeen, true);
+    assert.equal(summaries[1].maxOllamaProcs, 2);
+    assert.equal(summaries[1].peakUtilPct, 88);
+    assert.equal(summaries[1].mismatch, false);
+
+    const lines = formatCardTelemetryReport(summaries, "ai-commit");
+    assert.equal(lines.length, 3);
+    assert.match(lines[1], /\[GPU 0\].*\[MISMATCH:/);
+    assert.match(lines[2], /\[GPU 1\].*ollama=YES \(2 procs\).*\[OK\]/);
+  });
+
+  it("re-queues failed batches from an erroring secondary GPU to healthy workers and benches it after 3 consecutive errors", async () => {
+    const fileDiffs = Array.from({ length: 6 }, (_, i) => {
+      const name = `src/Module${i}.cs`;
+      return `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1 +1,3 @@\n-old\n+new${i}\n+extra${i}\n`;
+    }).join("\n");
+
+    let secondaryChatHits = 0;
+    let primaryChatHits = 0;
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/ps")) {
+        return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      }
+      if (url.endsWith("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "qwen2.5-coder:7b", size: 4.4 * 1024 ** 3 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("11435") && url.endsWith("/api/chat")) {
+        secondaryChatHits += 1;
+        return new Response("Compute error", { status: 500 });
+      }
+      if (url.includes("11434") && url.endsWith("/api/chat")) {
+        primaryChatHits += 1;
+        const body = JSON.parse(String(init?.body || "{}")) as {
+          messages?: Array<{ content?: string }>;
+        };
+        const userText = body.messages?.[1]?.content || "";
+        const match = userText.match(/File:\s*(\S+)|-\s+(src\/Module\d+\.cs)/);
+        const filePath = match?.[1] || match?.[2] || "src/Module0.cs";
+        return new Response(
+          JSON.stringify({
+            eval_count: 30,
+            eval_duration: 250_000_000,
+            message: {
+              content: JSON.stringify({
+                analysis: "ok",
+                change_type: "fix",
+                risk: "",
+                risk_area: "",
+                risk_level: "None",
+                summary: `clean summary for ${filePath}`,
+                user_impact: "",
+              }),
+            },
+            prompt_eval_count: 50,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const res = await invokeBatchedDiffSummary({
+      diffText: fileDiffs,
+      env: {
+        AI_FORCE_ALL_GPUS: "1",
+        AI_NO_LISTR: "1",
+        AI_SECONDARY_OLLAMA_HOST: "http://127.0.0.1:11435",
+        OLLAMA_HOST: "http://127.0.0.1:11434",
+      },
+      fetchImpl: mockFetch,
+      logPrefix: "requeue-test",
+      maxConcurrency: 1,
+      maxFilesPerBatch: 1,
+      maxSinglePassChars: 10,
+      modelOverride: "qwen2.5-coder:7b",
+      primaryGpuOverride: {
+        FreeGb: 12,
+        Index: 0,
+        Name: "RTX 5080",
+        TotalGb: 16,
+        Vendor: "NVIDIA",
+      },
+      secondaryGpuOverride: {
+        FreeGb: 20,
+        Index: 1,
+        Name: "RTX 3090 Ti",
+        TotalGb: 24,
+        Vendor: "NVIDIA",
+      },
+    });
+
+    assert.ok(res);
+    assert.equal(res.FileEntries.length, 6);
+    // Every single file should have a real summary from the healthy 5080 — zero "[summary unavailable]"!
+    for (const entry of res.FileEntries) {
+      assert.doesNotMatch(entry.Summary, /summary unavailable/i);
+      assert.match(entry.Summary, /clean summary for/);
+    }
+    assert.ok(primaryChatHits >= 6);
+    // Secondary should have been benched after 3 consecutive errors (not burning through all 6)
+    assert.ok(secondaryChatHits <= 3);
+  });
+
+  it("resolveHostMaxSlotsCap defaults to 1 unless OLLAMA_NUM_PARALLEL > 1 and no peer GPUs are active", () => {
+    assert.equal(resolveHostMaxSlotsCap({ isLocalHost: true }).maxSlotsCap, 1);
+    assert.equal(
+      resolveHostMaxSlotsCap({
+        isLocalHost: true,
+        ollamaNumParallel: "1",
+      }).maxSlotsCap,
+      1,
+    );
+    assert.equal(
+      resolveHostMaxSlotsCap({
+        isLocalHost: true,
+        ollamaNumParallel: "4",
+      }).maxSlotsCap,
+      4,
+    );
+    assert.equal(
+      resolveHostMaxSlotsCap({
+        isLocalHost: true,
+        ollamaNumParallel: "8",
+      }).maxSlotsCap,
+      4,
+    );
+    // Multi-GPU / peer runs cap each GPU to 1 slot even when OLLAMA_NUM_PARALLEL > 1
+    assert.equal(
+      resolveHostMaxSlotsCap({
+        hasPeerWorkers: true,
+        isLocalHost: true,
+        ollamaNumParallel: "4",
+      }).maxSlotsCap,
+      1,
+    );
+    assert.equal(
+      resolveHostMaxSlotsCap({
+        isLocalHost: false,
+        ollamaNumParallel: "4",
+      }).maxSlotsCap,
+      1,
+    );
+    assert.equal(
+      resolveHostMaxSlotsCap({
+        isLocalHost: true,
+        ollamaNumParallel: "4",
+        preferSingleMegaSlot: true,
+      }).maxSlotsCap,
+      1,
+    );
+  });
+
+  it("computeFairHostSlotCount and interleaveWorkerSpecsRoundRobin prevent primary from starving peer GPUs", () => {
+    assert.equal(
+      computeFairHostSlotCount({
+        otherActiveHostCount: 2,
+        requestedSlots: 4,
+        sharesQueueWithPeers: true,
+        totalBatches: 4,
+      }),
+      2,
+    );
+    assert.equal(
+      computeFairHostSlotCount({
+        otherActiveHostCount: 2,
+        requestedSlots: 4,
+        sharesQueueWithPeers: true,
+        totalBatches: 2,
+      }),
+      1,
+    );
+    assert.equal(
+      computeFairHostSlotCount({
+        otherActiveHostCount: 0,
+        requestedSlots: 4,
+        sharesQueueWithPeers: false,
+        totalBatches: 4,
+      }),
+      4,
+    );
+
+    const interleaved = interleaveWorkerSpecsRoundRobin([
+      { workers: ["5080-s1", "5080-s2", "5080-s3"] },
+      { workers: ["3090ti-s1"] },
+      { workers: ["mac-s1"] },
+    ]);
+    assert.deepEqual(interleaved, [
+      "5080-s1",
+      "3090ti-s1",
+      "mac-s1",
+      "5080-s2",
+      "5080-s3",
+    ]);
+  });
+
+  it("defaults single-GPU 7B map-reduce to 1 concurrent slot unless OLLAMA_NUM_PARALLEL > 1", async () => {
+    const fileDiffs = Array.from(
+      { length: 4 },
+      (_, i) =>
+        `diff --git a/src/Solo${i}.cs b/src/Solo${i}.cs\n--- a/src/Solo${i}.cs\n+++ b/src/Solo${i}.cs\n@@ -1,1 +1,2 @@\n+public class Solo${i} {}\n`,
+    ).join("\n");
+
+    const runWithParallel = async (ollamaNumParallel?: string) => {
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const mockFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/api/ps")) {
+          return new Response(JSON.stringify({ models: [] }), { status: 200 });
+        }
+        if (url.endsWith("/api/tags")) {
+          return new Response(
+            JSON.stringify({
+              models: [{ name: "qwen2.5-coder:7b", size: 4.7 * 1024 ** 3 }],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/chat")) {
+          inFlight += 1;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          await new Promise((r) => setTimeout(r, 20));
+          inFlight -= 1;
+          return new Response(
+            JSON.stringify({
+              eval_count: 20,
+              eval_duration: 200_000_000,
+              message: {
+                content: JSON.stringify({
+                  analysis: "ok",
+                  change_type: "feat",
+                  risk: "",
+                  risk_area: "",
+                  risk_level: "None",
+                  summary: "solo summary",
+                  user_impact: "",
+                }),
+              },
+              prompt_eval_count: 50,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("not found", { status: 404 });
+      };
+
+      const env: NodeJS.ProcessEnv = {
+        AI_NO_LISTR: "1",
+        AI_SECONDARY_OLLAMA_HOST: "none",
+        OLLAMA_HOST: "http://127.0.0.1:11434",
+      };
+      if (ollamaNumParallel) env.OLLAMA_NUM_PARALLEL = ollamaNumParallel;
+
+      const res = await invokeBatchedDiffSummary({
+        diffText: fileDiffs,
+        env,
+        fetchImpl: mockFetch,
+        logPrefix: "solo-slot-test",
+        maxFilesPerBatch: 1,
+        maxSinglePassChars: 10,
+        modelOverride: "qwen2.5-coder:7b",
+        primaryGpuOverride: {
+          FreeGb: 14.0,
+          Index: 0,
+          IsDiscrete: true,
+          Name: "NVIDIA GeForce RTX 5080",
+          TotalGb: 16.0,
+          Vendor: "NVIDIA",
+        },
+        secondaryGpuOverride: null,
+      });
+      assert.ok(res);
+      assert.equal(res.FileEntries.length, 4);
+      return maxInFlight;
+    };
+
+    assert.equal(await runWithParallel(undefined), 1);
+    assert.equal(await runWithParallel("4"), 4);
+  });
+
+  it("caps multi-GPU peers to 1 slot each and dispatches round-robin so secondary GPU is never starved", async () => {
+    const fileDiffs = Array.from(
+      { length: 4 },
+      (_, i) =>
+        `diff --git a/src/Fair${i}.cs b/src/Fair${i}.cs\n--- a/src/Fair${i}.cs\n+++ b/src/Fair${i}.cs\n@@ -1,1 +1,2 @@\n+public class Fair${i} { /* ${"x".repeat(600)} */ }\n`,
+    ).join("\n");
+
+    const runScenario = async (extraEnv: NodeJS.ProcessEnv) => {
+      const dispatchOrder: string[] = [];
+      let primaryInFlight = 0;
+      let maxPrimaryInFlight = 0;
+      let secondaryCalls = 0;
+      const mockFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/api/ps")) {
+          return new Response(JSON.stringify({ models: [] }), { status: 200 });
+        }
+        if (url.endsWith("/api/tags")) {
+          return new Response(
+            JSON.stringify({
+              models: [{ name: "qwen2.5-coder:7b", size: 4.7 * 1024 ** 3 }],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/chat")) {
+          const isSecondary = url.includes("11435");
+          dispatchOrder.push(isSecondary ? "secondary" : "primary");
+          if (isSecondary) {
+            secondaryCalls += 1;
+          } else {
+            primaryInFlight += 1;
+            maxPrimaryInFlight = Math.max(maxPrimaryInFlight, primaryInFlight);
+          }
+          await new Promise((r) => setTimeout(r, 25));
+          if (!isSecondary) {
+            primaryInFlight -= 1;
+          }
+          return new Response(
+            JSON.stringify({
+              eval_count: 20,
+              eval_duration: 200_000_000,
+              message: {
+                content: JSON.stringify({
+                  analysis: "ok",
+                  change_type: "feat",
+                  risk: "",
+                  risk_area: "",
+                  risk_level: "None",
+                  summary: "fair summary",
+                  user_impact: "",
+                }),
+              },
+              prompt_eval_count: 50,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("not found", { status: 404 });
+      };
+
+      const res = await invokeBatchedDiffSummary({
+        diffText: fileDiffs,
+        env: {
+          AI_FORCE_ALL_GPUS: "1",
+          AI_NO_LISTR: "1",
+          AI_SECONDARY_OLLAMA_HOST: "http://127.0.0.1:11435",
+          OLLAMA_HOST: "http://127.0.0.1:11434",
+          ...extraEnv,
+        },
+        fetchImpl: mockFetch,
+        logPrefix: "fair-dispatch-test",
+        maxFilesPerBatch: 1,
+        maxSinglePassChars: 10,
+        modelOverride: "qwen2.5-coder:7b",
+        primaryGpuOverride: {
+          FreeGb: 14.0,
+          Index: 0,
+          IsDiscrete: true,
+          Name: "NVIDIA GeForce RTX 5080",
+          TotalGb: 16.0,
+          Vendor: "NVIDIA",
+        },
+        secondaryGpuOverride: {
+          FreeGb: 20.0,
+          Index: 1,
+          IsDiscrete: true,
+          Name: "NVIDIA GeForce RTX 3090 Ti",
+          TotalGb: 24.0,
+          Vendor: "NVIDIA",
+        },
+      });
+      assert.ok(res);
+      assert.equal(res.FileEntries.length, 4);
+      return { dispatchOrder, maxPrimaryInFlight, secondaryCalls };
+    };
+
+    // Even with OLLAMA_NUM_PARALLEL=4, multi-GPU mode caps primary to 1 slot
+    const capped = await runScenario({ OLLAMA_NUM_PARALLEL: "4" });
+    assert.equal(capped.maxPrimaryInFlight, 1);
+    assert.ok(capped.secondaryCalls >= 1);
+    assert.deepEqual(capped.dispatchOrder.slice(0, 2), [
+      "primary",
+      "secondary",
+    ]);
+
+    // Even with explicit AI_MAP_CONCURRENCY=4 on 4 batches, round-robin wave
+    // claiming ensures Slot 1 of secondary claims before Slot 2+ of primary,
+    // and primary never spawns more than (4 - 1) = 3 slots.
+    const forced = await runScenario({ AI_MAP_CONCURRENCY: "4" });
+    assert.ok(forced.maxPrimaryInFlight <= 3);
+    assert.ok(forced.secondaryCalls >= 1);
+    assert.deepEqual(forced.dispatchOrder.slice(0, 2), [
+      "primary",
+      "secondary",
+    ]);
+  });
+
+  it("suppresses spurious egpu tip on delegation and lets AI_FORCE_ALL_GPUS override delegateToSecondary", async () => {
+    const fileDiffs = [1, 2, 3, 4]
+      .map(
+        (i) =>
+          `diff --git a/src/File${i}.cs b/src/File${i}.cs\n--- a/src/File${i}.cs\n+++ b/src/File${i}.cs\n@@ -1,1 +1,2 @@\n+// line ${i}\n+public class File${i} { public int Val${i} = ${i}; }`,
+      )
+      .join("\n");
+
+    const buildMockFetch = (onChat: (isSecondary: boolean) => void) => {
+      return async (url: string | URL | Request) => {
+        const u = String(url);
+        const isSecondary = u.includes(":11435");
+        if (u.includes("/api/ps")) {
+          return new Response(JSON.stringify({ models: [] }), { status: 200 });
+        }
+        if (u.includes("/api/tags")) {
+          return new Response(
+            JSON.stringify({
+              models: [{ name: "qwen2.5-coder:7b", size: 4_700_000_000 }],
+            }),
+            { status: 200 },
+          );
+        }
+        if (u.includes("/api/chat")) {
+          onChat(isSecondary);
+          await new Promise((r) => setTimeout(r, 15));
+          return new Response(
+            JSON.stringify({
+              eval_count: 20,
+              eval_duration: 200_000_000,
+              message: {
+                content: JSON.stringify({
+                  analysis: "ok",
+                  change_type: "feat",
+                  risk: "",
+                  risk_area: "",
+                  risk_level: "None",
+                  summary: "ok summary",
+                  user_impact: "",
+                }),
+              },
+              prompt_eval_count: 50,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("not found", { status: 404 });
+      };
+    };
+
+    // Case 1: Delegation happens (primary 85%, secondary 5%) -> no spurious egpu tip
+    stderrSpy.mockClear();
+    let delegatedPrimaryChats = 0;
+    let delegatedSecondaryChats = 0;
+    const delegatedRes = await invokeBatchedDiffSummary({
+      deferredGpuPollIntervalMs: 10,
+      diffText: fileDiffs,
+      env: {
+        AI_NO_LISTR: "1",
+        AI_SECONDARY_OLLAMA_HOST: "http://127.0.0.1:11435",
+        OLLAMA_HOST: "http://127.0.0.1:11434",
+      },
+      fetchImpl: buildMockFetch((isSec) => {
+        if (isSec) delegatedSecondaryChats += 1;
+        else delegatedPrimaryChats += 1;
+      }),
+      gpuTelemetrySampler: async () => [
+        {
+          index: 0,
+          memoryTotalGb: 15.9,
+          memoryUsedGb: 6.9,
+          name: "NVIDIA GeForce RTX 5080",
+          ollamaProcessCount: 0,
+          powerW: 280,
+          temperatureC: 55,
+          utilizationPct: 85,
+          uuid: "GPU-5080",
+        },
+        {
+          index: 1,
+          memoryTotalGb: 24,
+          memoryUsedGb: 1,
+          name: "NVIDIA GeForce RTX 3090 Ti",
+          ollamaProcessCount: 1,
+          powerW: 120,
+          temperatureC: 48,
+          utilizationPct: 45,
+          uuid: "GPU-3090TI",
+        },
+      ],
+      logPrefix: "delegation-tip-test",
+      maxFilesPerBatch: 1,
+      maxSinglePassChars: 10,
+      modelOverride: "qwen2.5-coder:7b",
+      primaryGpuOverride: {
+        FreeGb: 9,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 5080",
+        TotalGb: 15.9,
+        UtilizationPct: 85,
+        Vendor: "NVIDIA",
+      },
+      secondaryGpuOverride: {
+        FreeGb: 23,
+        Index: 1,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 3090 Ti",
+        TotalGb: 24,
+        UtilizationPct: 5,
+        Vendor: "NVIDIA",
+      },
+    });
+    assert.ok(delegatedRes);
+    assert.equal(delegatedRes.FileEntries.length, 4);
+    assert.equal(delegatedPrimaryChats, 0);
+    assert.ok(delegatedSecondaryChats >= 4);
+    const delegatedStderr = stderrSpy.mock.calls
+      .map((c) => String(c[0]))
+      .join("");
+    assert.match(delegatedStderr, /Delegating batched summary/);
+    assert.doesNotMatch(delegatedStderr, /run '\.\\mod\.ps1 egpu'/);
+
+    // Case 2: AI_FORCE_ALL_GPUS=1 overrides delegateToSecondary so both GPUs run
+    stderrSpy.mockClear();
+    let forcedPrimaryChats = 0;
+    let forcedSecondaryChats = 0;
+    const forcedRes = await invokeBatchedDiffSummary({
+      diffText: fileDiffs,
+      env: {
+        AI_FORCE_ALL_GPUS: "1",
+        AI_NO_LISTR: "1",
+        AI_SECONDARY_OLLAMA_HOST: "http://127.0.0.1:11435",
+        OLLAMA_HOST: "http://127.0.0.1:11434",
+      },
+      fetchImpl: buildMockFetch((isSec) => {
+        if (isSec) forcedSecondaryChats += 1;
+        else forcedPrimaryChats += 1;
+      }),
+      logPrefix: "force-all-override-test",
+      maxFilesPerBatch: 1,
+      maxSinglePassChars: 10,
+      modelOverride: "qwen2.5-coder:7b",
+      primaryGpuOverride: {
+        FreeGb: 9,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 5080",
+        TotalGb: 15.9,
+        UtilizationPct: 85,
+        Vendor: "NVIDIA",
+      },
+      secondaryGpuOverride: {
+        FreeGb: 23,
+        Index: 1,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 3090 Ti",
+        TotalGb: 24,
+        UtilizationPct: 5,
+        Vendor: "NVIDIA",
+      },
+    });
+    assert.ok(forcedRes);
+    assert.equal(forcedRes.FileEntries.length, 4);
+    assert.ok(forcedPrimaryChats >= 1);
+    assert.ok(forcedSecondaryChats >= 1);
+    const forcedStderr = stderrSpy.mock.calls.map((c) => String(c[0])).join("");
+    assert.doesNotMatch(forcedStderr, /Delegating batched summary/);
+    assert.doesNotMatch(forcedStderr, /run '\.\\mod\.ps1 egpu'/);
+  });
+
+  it("joins a deferred busy primary GPU mid-run once cooled with sufficient VRAM and reports both cards in telemetry", async () => {
+    const fileDiffs = [1, 2, 3, 4, 5, 6]
+      .map(
+        (i) =>
+          `diff --git a/src/Item${i}.cs b/src/Item${i}.cs\n--- a/src/Item${i}.cs\n+++ b/src/Item${i}.cs\n@@ -1,1 +1,2 @@\n+// item ${i}\n+public class Item${i} { public int Id${i} = ${i}; }`,
+      )
+      .join("\n");
+
+    const chatOrder: string[] = [];
+    let pollCount = 0;
+
+    const mockFetch = async (url: string | URL | Request) => {
+      const u = String(url);
+      const isSecondary = u.includes(":11435");
+      if (u.includes("/api/ps")) {
+        return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      }
+      if (u.includes("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "qwen2.5-coder:7b", size: 4_700_000_000 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.includes("/api/chat")) {
+        chatOrder.push(isSecondary ? "secondary" : "primary");
+        await new Promise((r) => setTimeout(r, isSecondary ? 40 : 10));
+        return new Response(
+          JSON.stringify({
+            eval_count: 20,
+            eval_duration: 200_000_000,
+            message: {
+              content: JSON.stringify({
+                analysis: "ok",
+                change_type: "feat",
+                risk: "",
+                risk_area: "",
+                risk_level: "None",
+                summary: `summary from ${isSecondary ? "3090ti" : "5080"}`,
+                user_impact: "",
+              }),
+            },
+            prompt_eval_count: 50,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const res = await invokeBatchedDiffSummary({
+      deferredGpuPollIntervalMs: 10,
+      diffText: fileDiffs,
+      env: {
+        AI_NO_LISTR: "1",
+        AI_SECONDARY_OLLAMA_HOST: "http://127.0.0.1:11435",
+        OLLAMA_HOST: "http://127.0.0.1:11434",
+      },
+      fetchImpl: mockFetch,
+      gpuTelemetrySampler: async () => {
+        pollCount += 1;
+        // Poll 1: still busy; Polls 2+: cooled (15%) with 14.5 GB free VRAM
+        const isStillBusy = pollCount === 1;
+        return [
+          {
+            index: 0,
+            memoryTotalGb: 15.9,
+            memoryUsedGb: isStillBusy ? 6.9 : 1.4,
+            name: "NVIDIA GeForce RTX 5080",
+            ollamaProcessCount: isStillBusy ? 0 : 1,
+            powerW: isStillBusy ? 280 : 140,
+            temperatureC: 52,
+            utilizationPct: isStillBusy ? 82 : 15,
+            uuid: "GPU-5080",
+          },
+          {
+            index: 1,
+            memoryTotalGb: 24,
+            memoryUsedGb: 10,
+            name: "NVIDIA GeForce RTX 3090 Ti",
+            ollamaProcessCount: 1,
+            powerW: 210,
+            temperatureC: 60,
+            utilizationPct: 88,
+            uuid: "GPU-3090TI",
+          },
+        ];
+      },
+      logPrefix: "midrun-join-test",
+      maxFilesPerBatch: 1,
+      maxSinglePassChars: 10,
+      modelOverride: "qwen2.5-coder:7b",
+      primaryGpuOverride: {
+        FreeGb: 9,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 5080",
+        TotalGb: 15.9,
+        UtilizationPct: 85,
+        Vendor: "NVIDIA",
+      },
+      secondaryGpuOverride: {
+        FreeGb: 23,
+        Index: 1,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 3090 Ti",
+        TotalGb: 24,
+        UtilizationPct: 5,
+        Vendor: "NVIDIA",
+      },
+    });
+
+    assert.ok(res);
+    assert.equal(res.FileEntries.length, 6);
+    assert.equal(chatOrder[0], "secondary");
+    assert.ok(
+      chatOrder.includes("primary"),
+      `Expected deferred primary GPU to join mid-run; chatOrder=${chatOrder.join(",")}`,
+    );
+    const stderrText = stderrSpy.mock.calls.map((c) => String(c[0])).join("");
+    assert.match(stderrText, /became available mid-run/);
+    assert.match(
+      stderrText,
+      /\[GPU 0\] NVIDIA GeForce RTX 5080: scheduled [1-9]/,
+    );
+    assert.match(
+      stderrText,
+      /\[GPU 1\] NVIDIA GeForce RTX 3090 Ti: scheduled [1-9]/,
+    );
+    assert.doesNotMatch(stderrText, /\[MISMATCH:/);
+  });
+
+  it("does not join a cooled deferred GPU while its VRAM remains exhausted", async () => {
+    const fileDiffs = [1, 2, 3, 4]
+      .map(
+        (i) =>
+          `diff --git a/src/Vram${i}.cs b/src/Vram${i}.cs\n--- a/src/Vram${i}.cs\n+++ b/src/Vram${i}.cs\n@@ -1,1 +1,2 @@\n+// vram ${i}\n+public class Vram${i} { public int V${i} = ${i}; }`,
+      )
+      .join("\n");
+
+    let primaryChats = 0;
+    let secondaryChats = 0;
+
+    const mockFetch = async (url: string | URL | Request) => {
+      const u = String(url);
+      const isSecondary = u.includes(":11435");
+      if (u.includes("/api/ps")) {
+        return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      }
+      if (u.includes("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "qwen2.5-coder:7b", size: 4_700_000_000 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.includes("/api/chat")) {
+        if (isSecondary) secondaryChats += 1;
+        else primaryChats += 1;
+        await new Promise((r) => setTimeout(r, 25));
+        return new Response(
+          JSON.stringify({
+            eval_count: 20,
+            eval_duration: 200_000_000,
+            message: {
+              content: JSON.stringify({
+                analysis: "ok",
+                change_type: "feat",
+                risk: "",
+                risk_area: "",
+                risk_level: "None",
+                summary: "ok summary",
+                user_impact: "",
+              }),
+            },
+            prompt_eval_count: 50,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const res = await invokeBatchedDiffSummary({
+      deferredGpuPollIntervalMs: 10,
+      diffText: fileDiffs,
+      env: {
+        AI_NO_LISTR: "1",
+        AI_SECONDARY_OLLAMA_HOST: "http://127.0.0.1:11435",
+        OLLAMA_HOST: "http://127.0.0.1:11434",
+      },
+      fetchImpl: mockFetch,
+      gpuTelemetrySampler: async () => [
+        {
+          index: 0,
+          memoryTotalGb: 15.9,
+          memoryUsedGb: 15.6, // only 0.3 GB free -> below any GPU tier
+          name: "NVIDIA GeForce RTX 5080",
+          ollamaProcessCount: 0,
+          powerW: 50,
+          temperatureC: 42,
+          utilizationPct: 10,
+          uuid: "GPU-5080",
+        },
+        {
+          index: 1,
+          memoryTotalGb: 24,
+          memoryUsedGb: 10,
+          name: "NVIDIA GeForce RTX 3090 Ti",
+          ollamaProcessCount: 1,
+          powerW: 210,
+          temperatureC: 60,
+          utilizationPct: 80,
+          uuid: "GPU-3090TI",
+        },
+      ],
+      logPrefix: "vram-guard-test",
+      maxFilesPerBatch: 1,
+      maxSinglePassChars: 10,
+      modelOverride: "qwen2.5-coder:7b",
+      primaryGpuOverride: {
+        FreeGb: 9,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 5080",
+        TotalGb: 15.9,
+        UtilizationPct: 85,
+        Vendor: "NVIDIA",
+      },
+      secondaryGpuOverride: {
+        FreeGb: 23,
+        Index: 1,
+        IsDiscrete: true,
+        Name: "NVIDIA GeForce RTX 3090 Ti",
+        TotalGb: 24,
+        UtilizationPct: 5,
+        Vendor: "NVIDIA",
+      },
+    });
+
+    assert.ok(res);
+    assert.equal(res.FileEntries.length, 4);
+    assert.equal(primaryChats, 0);
+    assert.ok(secondaryChats >= 4);
+  });
+
+  it("fast-paths mechanical moves/translations, persists JSONL cache, and reuses cache hits", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-tier-cache-"));
+    try {
+      const cachePath = path.join(tmpDir, "file-summary-cache.jsonl");
+      const diffText = [
+        `diff --git a/src/Old/Mech.cs b/src/New/Mech.cs
+rename from src/Old/Mech.cs
+rename to src/New/Mech.cs
+@@ -1 +1 @@
+-namespace Old;
++namespace New;`,
+        `diff --git a/src/ValheimRAFT/Assets/Translations/English/mod.json b/src/ValheimRAFT/Assets/Translations/English/mod.json
+@@ -1 +1 @@
++  "hello": "Hello"`,
+        `diff --git a/src/VehicleCore/RealA.cs b/src/VehicleCore/RealA.cs
+@@ -1 +1 @@
+-public int Speed() => 1;
++public int Speed() => 2;`,
+        `diff --git a/src/VehicleCore/RealB.cs b/src/VehicleCore/RealB.cs
+@@ -1 +1 @@
+-public int Mass() => 10;
++public int Mass() => 20;`,
+      ].join("\n");
+
+      let chatCalls = 0;
+      const mockFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/api/tags")) {
+          return new Response(
+            JSON.stringify({
+              models: [{ name: "qwen2.5-coder:7b", size: 4_000_000_000 }],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/ps")) {
+          return new Response(JSON.stringify({ models: [] }), { status: 200 });
+        }
+        if (url.endsWith("/api/chat")) {
+          chatCalls += 1;
+          return new Response(
+            JSON.stringify({
+              eval_count: 30,
+              eval_duration: 200_000_000,
+              message: {
+                content: JSON.stringify({
+                  files: [
+                    {
+                      analysis: "speed doubled",
+                      change_type: "fix",
+                      path: "src/VehicleCore/RealA.cs",
+                      risk: "May affect existing ship balance",
+                      risk_area: "Speed()",
+                      risk_level: "Medium",
+                      summary: "Doubles ship speed",
+                      user_impact: "Ships move faster",
+                    },
+                    {
+                      analysis: "mass doubled",
+                      change_type: "fix",
+                      path: "src/VehicleCore/RealB.cs",
+                      risk: "",
+                      risk_area: "",
+                      risk_level: "None",
+                      summary: "Doubles ship mass",
+                      user_impact: "Heavier ships",
+                    },
+                  ],
+                  intra_batch_connections: [],
+                }),
+              },
+              prompt_eval_count: 80,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("not found", { status: 404 });
+      };
+
+      const first = await invokeBatchedDiffSummary({
+        diffText,
+        env: { AI_NO_LISTR: "1", OLLAMA_HOST: "http://127.0.0.1:11434" },
+        fetchImpl: mockFetch,
+        fileCachePath: cachePath,
+        logPrefix: "cache-test",
+        maxSinglePassChars: 10,
+        modelOverride: "qwen2.5-coder:7b",
+        primaryGpuOverride: {
+          FreeGb: 14,
+          Index: 0,
+          IsDiscrete: true,
+          Name: "Test GPU",
+          TotalGb: 16,
+          Vendor: "NVIDIA",
+        },
+        secondaryGpuOverride: null,
+        useFileCache: true,
+      });
+
+      assert.ok(first);
+      assert.equal(chatCalls, 1);
+      assert.equal(first.FastPathStats?.mechanicalMoves, 1);
+      assert.equal(first.FastPathStats?.translations, 1);
+      assert.equal(first.FastPathStats?.cacheHits, 0);
+      assert.equal(first.ActionableRisks.length, 1);
+      assert.equal(fs.existsSync(cachePath), true);
+
+      // Second run should hit cache for both LLM files and make 0 chat calls
+      const second = await invokeBatchedDiffSummary({
+        diffText,
+        env: { AI_NO_LISTR: "1", OLLAMA_HOST: "http://127.0.0.1:11434" },
+        fetchImpl: mockFetch,
+        fileCachePath: cachePath,
+        logPrefix: "cache-test",
+        maxSinglePassChars: 10,
+        modelOverride: "qwen2.5-coder:7b",
+        primaryGpuOverride: {
+          FreeGb: 14,
+          Index: 0,
+          IsDiscrete: true,
+          Name: "Test GPU",
+          TotalGb: 16,
+          Vendor: "NVIDIA",
+        },
+        secondaryGpuOverride: null,
+        useFileCache: true,
+      });
+
+      assert.ok(second);
+      assert.equal(chatCalls, 1);
+      assert.equal(second.FastPathStats?.cacheHits, 2);
+      assert.equal(second.ActionableRisks.length, 1);
+      assert.equal(second.ActionableRisks[0].Level, "Medium");
+    } finally {
+      fs.rmSync(tmpDir, { force: true, recursive: true });
+    }
+  });
+
+  it("performs hierarchical module reduce when FormattedSummaries exceeds maxFinalReduceChars", async () => {
+    const fileDiffs = Array.from({ length: 5 }, (_, i) => {
+      return `diff --git a/src/VehicleCore/Part${i}.cs b/src/VehicleCore/Part${i}.cs
+@@ -1 +1 @@
+-public int V${i}() => 1;
++public int V${i}() => ${i + 2};`;
+    }).join("\n");
+
+    let reduceCalled = false;
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "qwen2.5-coder:7b", size: 4_000_000_000 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/ps")) {
+        return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      }
+      if (url.endsWith("/api/chat")) {
+        const body = JSON.parse(String(init?.body || "{}")) as {
+          messages?: Array<{ content?: string }>;
+        };
+        const sys = body.messages?.[0]?.content || "";
+        if (sys.includes("rolling up per-file change summaries")) {
+          reduceCalled = true;
+          return new Response(
+            JSON.stringify({
+              message: {
+                content: JSON.stringify({
+                  area: "Vehicle Core",
+                  new_prefabs: [],
+                  summary: "Updated 5 part value accessors.",
+                  technical: ["Adjusted Part0-Part4 constants"],
+                  user_facing: ["Tweaked vehicle part metrics"],
+                }),
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            eval_count: 40,
+            eval_duration: 200_000_000,
+            message: {
+              content: JSON.stringify({
+                files: Array.from({ length: 5 }, (_, i) => ({
+                  analysis: "value changed",
+                  change_type: "fix",
+                  path: `src/VehicleCore/Part${i}.cs`,
+                  risk: i === 0 ? "Potential balance shift" : "",
+                  risk_area: i === 0 ? "V0()" : "",
+                  risk_level: i === 0 ? "High" : "None",
+                  summary: `Updates Part${i} value accessor to return a higher integer constant`,
+                  user_impact: "",
+                })),
+                intra_batch_connections: [],
+              }),
+            },
+            prompt_eval_count: 100,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const res = await invokeBatchedDiffSummary({
+      diffText: fileDiffs,
+      env: { AI_NO_LISTR: "1", OLLAMA_HOST: "http://127.0.0.1:11434" },
+      fetchImpl: mockFetch,
+      logPrefix: "reduce-test",
+      maxFinalReduceChars: 120,
+      maxSinglePassChars: 10,
+      modelOverride: "qwen2.5-coder:7b",
+      primaryGpuOverride: {
+        FreeGb: 14,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "Test GPU",
+        TotalGb: 16,
+        Vendor: "NVIDIA",
+      },
+      secondaryGpuOverride: null,
+      useFileCache: false,
+    });
+
+    assert.ok(res);
+    assert.equal(reduceCalled, true);
+    assert.ok(res.ReducedSummaries);
+    assert.match(res.ReducedSummaries, /High\/Medium Risks/);
+    assert.match(res.ReducedSummaries, /Potential balance shift/);
+  });
+
+  it("compacts oversized diffStat and summaryBody in analyzeCrossFileConnections", async () => {
+    let sentUserPrompt = "";
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "qwen2.5-coder:7b", size: 4_000_000_000 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/ps")) {
+        return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      }
+      if (url.endsWith("/api/chat")) {
+        const body = JSON.parse(String(init?.body || "{}")) as {
+          messages?: Array<{ content?: string }>;
+        };
+        sentUserPrompt = body.messages?.[1]?.content || "";
+        return new Response(
+          JSON.stringify({
+            message: {
+              content: JSON.stringify({
+                connections: [],
+                system_implications: ["Compact input fit context"],
+              }),
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const bigStat = [
+      ...Array.from({ length: 120 }, (_, i) => ` src/Mod/F${i}.cs | 50 ++`),
+      " 120 files changed, 6000 insertions(+)",
+    ].join("\n");
+    const bigEntries = Array.from({ length: 200 }, (_, i) => ({
+      ChangeType: "refactor",
+      Line:
+        i === 199
+          ? `- \`src/Mod/F${i}.cs\` [refactor]: updated | Risk (High) [HotPath]: Critical regression risk`
+          : `- \`src/Mod/F${i}.cs\` [refactor]: ${"detail ".repeat(20)}`,
+      Path: `src/Mod/F${i}.cs`,
+      RiskArea: i === 199 ? "HotPath" : "",
+      RiskLevel: i === 199 ? "High" : "None",
+      RiskText: i === 199 ? "Critical regression risk" : "",
+      Summary: "updated",
+      UserImpact: "",
+    }));
+
+    const conn = await analyzeCrossFileConnections({
+      changesContext: "",
+      diffStat: bigStat,
+      env: { OLLAMA_HOST: "http://127.0.0.1:11434" },
+      fetchImpl: mockFetch,
+      fileEntries: bigEntries,
+      logPrefix: "conn-compact",
+      modelOverride: "qwen2.5-coder:7b",
+      primaryGpuOverride: {
+        FreeGb: 14,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "Test GPU",
+        TotalGb: 16,
+        Vendor: "NVIDIA",
+      },
+    });
+
+    assert.equal(conn.Success, true);
+    assert.match(sentUserPrompt, /By module\/directory/);
+    assert.match(sentUserPrompt, /Critical regression risk/);
+    assert.match(
+      sentUserPrompt,
+      /additional file summaries omitted to fit context window/,
+    );
+  });
+
+  it("handles thinking-capable models, think:false HTTP 400 retry, and batch timeout short-circuiting", async () => {
+    resetModelsWithoutThinkSupportCache();
+    assert.equal(isThinkingCapableModel("gemma4:12b"), true);
+    assert.equal(
+      isThinkingCapableModel(
+        "hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0",
+      ),
+      true,
+    );
+    assert.equal(isThinkingCapableModel("qwen4:35b-a3b"), true);
+    assert.equal(isThinkingCapableModel("qwen2.5-coder:7b"), false);
+
+    const seenThinkValues: Array<unknown> = [];
+    let chatAttempts = 0;
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "gemma4:12b", size: 8_000_000_000 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/ps")) {
+        return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      }
+      if (url.endsWith("/api/chat")) {
+        chatAttempts += 1;
+        const body = JSON.parse(String(init?.body || "{}")) as {
+          options?: { num_predict?: number };
+          think?: boolean;
+        };
+        seenThinkValues.push(body.think);
+        assert.ok((body.options?.num_predict ?? 0) >= 1536);
+        if (chatAttempts === 1) {
+          return new Response("model does not support thinking", {
+            status: 400,
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            eval_count: 25,
+            eval_duration: 200_000_000,
+            message: {
+              content:
+                'Here is the JSON:\n{"files":[{"analysis":"ok","change_type":"fix","path":"src/A.cs","risk":"","risk_area":"","risk_level":"None","summary":"Fixed A","user_impact":""},{"analysis":"ok","change_type":"fix","path":"src/B.cs","risk":"","risk_area":"","risk_level":"None","summary":"Fixed B","user_impact":""}],"intra_batch_connections":[]}',
+            },
+            prompt_eval_count: 60,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const res = await invokeBatchedDiffSummary({
+      diffText: [
+        "diff --git a/src/A.cs b/src/A.cs\n@@ -1 +1 @@\n-a\n+b",
+        "diff --git a/src/B.cs b/src/B.cs\n@@ -1 +1 @@\n-c\n+d",
+      ].join("\n"),
+      env: { AI_NO_LISTR: "1", OLLAMA_HOST: "http://127.0.0.1:11434" },
+      fetchImpl: mockFetch,
+      logPrefix: "think-test",
+      maxSinglePassChars: 10,
+      modelOverride: "gemma4:12b",
+      primaryGpuOverride: {
+        FreeGb: 15,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "RTX 5080",
+        TotalGb: 16,
+        Vendor: "NVIDIA",
+      },
+      secondaryGpuOverride: null,
+      useFileCache: false,
+    });
+    assert.ok(res);
+    assert.equal(chatAttempts, 2);
+    assert.deepEqual(seenThinkValues, [false, undefined]);
+    assert.match(res.FormattedSummaries, /Fixed A/);
+
+    // Batch HTTP 500 must NOT fan out into N sequential single-file fallback calls
+    let timeoutChatCalls = 0;
+    const failFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "qwen2.5-coder:7b", size: 4_000_000_000 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/ps")) {
+        return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      }
+      if (url.endsWith("/api/chat")) {
+        timeoutChatCalls += 1;
+        throw Object.assign(new Error("The operation was aborted"), {
+          name: "AbortError",
+        });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const failRes = await invokeBatchedDiffSummary({
+      diffText: [
+        "diff --git a/src/A.cs b/src/A.cs\n@@ -1 +1 @@\n-a\n+b",
+        "diff --git a/src/B.cs b/src/B.cs\n@@ -1 +1 @@\n-c\n+d",
+        "diff --git a/src/C.cs b/src/C.cs\n@@ -1 +1 @@\n-e\n+f",
+      ].join("\n"),
+      env: { AI_NO_LISTR: "1", OLLAMA_HOST: "http://127.0.0.1:11434" },
+      fetchImpl: failFetch,
+      logPrefix: "batch-no-fallback",
+      maxSinglePassChars: 10,
+      modelOverride: "qwen2.5-coder:7b",
+      primaryGpuOverride: {
+        FreeGb: 15,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "RTX 5080",
+        TotalGb: 16,
+        Vendor: "NVIDIA",
+      },
+      secondaryGpuOverride: null,
+      useFileCache: false,
+    });
+    assert.ok(failRes);
+    assert.equal(timeoutChatCalls, 1);
+  });
+
+  it("falls back to another installed model on same GPU after 3 consecutive JSON failures", async () => {
+    resetModelsWithoutThinkSupportCache();
+    assert.equal(
+      selectFallbackModelForHost(
+        [
+          { name: "broken-model:30b", size: 17_000_000_000 },
+          { name: "gemma4:12b", size: 8_000_000_000 },
+        ],
+        new Set(["broken-model:30b"]),
+        22,
+        "Analysis",
+      ),
+      "gemma4:12b",
+    );
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-fallback-log-"));
+    try {
+      const logPath = path.join(tmpDir, "ai-runs.log");
+      const usedModelsOnSecondary: string[] = [];
+      const mockFetch: typeof fetch = async (input, init) => {
+        const url = String(input);
+        if (url.endsWith("/api/tags")) {
+          if (url.includes("11435")) {
+            return new Response(
+              JSON.stringify({
+                models: [
+                  {
+                    name: "hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0",
+                    size: 17_000_000_000,
+                  },
+                  { name: "qwen2.5-coder:7b", size: 4_400_000_000 },
+                ],
+              }),
+              { status: 200 },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              models: [{ name: "qwen2.5-coder:7b", size: 4_400_000_000 }],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/ps")) {
+          return new Response(JSON.stringify({ models: [] }), { status: 200 });
+        }
+        if (url.endsWith("/api/chat")) {
+          const body = JSON.parse(String(init?.body || "{}")) as {
+            messages?: Array<{ content?: string }>;
+            model?: string;
+          };
+          const userMsg = body.messages?.[1]?.content || "";
+          const fileMatch = userMsg.match(/File:\s*(\S+)/);
+          const fPath = fileMatch?.[1] || "src/M0.cs";
+          if (url.includes("11435")) {
+            usedModelsOnSecondary.push(String(body.model || ""));
+            if (String(body.model || "").includes("Nemotron")) {
+              return new Response(
+                JSON.stringify({
+                  message: { content: "{truncated" },
+                }),
+                { status: 200 },
+              );
+            }
+          }
+          await new Promise((r) => setTimeout(r, 10));
+          return new Response(
+            JSON.stringify({
+              eval_count: 20,
+              eval_duration: 200_000_000,
+              message: {
+                content: JSON.stringify({
+                  analysis: "ok",
+                  change_type: "fix",
+                  risk: "",
+                  risk_area: "",
+                  risk_level: "None",
+                  summary: `ok ${fPath}`,
+                  user_impact: "",
+                }),
+              },
+              prompt_eval_count: 50,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("not found", { status: 404 });
+      };
+
+      const fileDiffs = Array.from(
+        { length: 8 },
+        (_, i) =>
+          `diff --git a/src/M${i}.cs b/src/M${i}.cs\n@@ -1 +1 @@\n-old${i}\n+new${i}`,
+      ).join("\n");
+
+      const res = await invokeBatchedDiffSummary({
+        diffText: fileDiffs,
+        env: {
+          AI_FORCE_ALL_GPUS: "1",
+          AI_NO_LISTR: "1",
+          AI_RUN_LOG_PATH: logPath,
+          AI_SECONDARY_OLLAMA_HOST: "http://127.0.0.1:11435",
+          OLLAMA_HOST: "http://127.0.0.1:11434",
+        },
+        fetchImpl: mockFetch,
+        logPrefix: "fallback-test",
+        maxFilesPerBatch: 1,
+        maxSinglePassChars: 10,
+        primaryGpuOverride: {
+          FreeGb: 14,
+          Index: 0,
+          IsDiscrete: true,
+          Name: "RTX 5080",
+          TotalGb: 16,
+          Vendor: "NVIDIA",
+        },
+        secondaryGpuOverride: {
+          FreeGb: 23,
+          Index: 1,
+          IsDiscrete: true,
+          Name: "RTX 3090 Ti",
+          TotalGb: 24,
+          Vendor: "NVIDIA",
+        },
+        useFileCache: false,
+      });
+
+      assert.ok(res);
+      assert.equal(res.FileEntries.length, 8);
+      assert.ok(usedModelsOnSecondary.some((m) => m.includes("Nemotron")));
+      assert.ok(usedModelsOnSecondary.includes("qwen2.5-coder:7b"));
+      const logContent = fs.readFileSync(logPath, "utf8");
+      assert.match(logContent, /map-reduce:worker-model-fallback/);
+    } finally {
+      fs.rmSync(tmpDir, { force: true, recursive: true });
+    }
+  });
+
+  it("assigns queue directions by model quality and guards weak Analysis workers", () => {
+    const specs = [
+      {
+        model: "qwen2.5-coder:7b",
+        pullFromBack: false,
+        queueLabel: "primary",
+        sharesPrimaryQueue: true,
+      },
+      {
+        model: "qwen4:35b-a3b",
+        pullFromBack: true,
+        queueLabel: "peer",
+        sharesPrimaryQueue: true,
+      },
+    ];
+    assignQueueDirectionsByModelQuality(specs);
+    assert.equal(specs[0].pullFromBack, true);
+    assert.equal(specs[1].pullFromBack, false);
+
+    assert.equal(
+      isWeakAnalysisWorker({
+        env: {},
+        maxPeerParamsB: 35,
+        profile: "Analysis",
+        workerParamsB: 7,
+      }),
+      true,
+    );
+    assert.equal(
+      isWeakAnalysisWorker({
+        env: { AI_ALLOW_WEAK_ANALYSIS_PROD: "1" },
+        maxPeerParamsB: 35,
+        profile: "Analysis",
+        workerParamsB: 7,
+      }),
+      false,
+    );
+    assert.equal(
+      isWeakAnalysisWorker({
+        env: {},
+        maxPeerParamsB: 35,
+        profile: "Commit",
+        workerParamsB: 7,
+      }),
+      false,
+    );
+  });
+
+  it("excludes fast-path entries from reduce, packs small modules together, sends think:false, and skips per-chunk /api/tags", async () => {
+    resetModelsWithoutThinkSupportCache();
+    const diffText = [
+      // Mechanical move (fast-pathed, must NOT appear in reduce prompt)
+      `diff --git a/src/Old/MovedOnly.cs b/src/New/MovedOnly.cs
+rename from src/Old/MovedOnly.cs
+rename to src/New/MovedOnly.cs
+@@ -1 +1 @@
+-namespace Old;
++namespace New;`,
+      // Translation (fast-pathed, must NOT appear in reduce prompt)
+      `diff --git a/src/ValheimRAFT/Assets/Translations/English/mod.json b/src/ValheimRAFT/Assets/Translations/English/mod.json
+@@ -1 +1 @@
++  "fastpath_key": "FastPath"`,
+      // 4 distinct small production modules (must be packed together in reduce)
+      ...Array.from(
+        { length: 4 },
+        (_, i) =>
+          `diff --git a/src/SmallMod${i}/Svc.cs b/src/SmallMod${i}/Svc.cs\n@@ -1 +1 @@\n-public int V${i}() => 1;\n+public int V${i}() => 2;`,
+      ),
+    ].join("\n");
+
+    let tagsCalls = 0;
+    const reducePrompts: string[] = [];
+    const reduceThinkValues: Array<unknown> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/tags")) {
+        tagsCalls += 1;
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "qwen4:35b-a3b", size: 22_000_000_000 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/ps")) {
+        return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      }
+      if (url.endsWith("/api/chat")) {
+        const body = JSON.parse(String(init?.body || "{}")) as {
+          messages?: Array<{ content?: string }>;
+          think?: boolean;
+        };
+        const sys = body.messages?.[0]?.content || "";
+        const user = body.messages?.[1]?.content || "";
+        if (sys.includes("rolling up per-file change summaries")) {
+          reducePrompts.push(user);
+          reduceThinkValues.push(body.think);
+          return new Response(
+            JSON.stringify({
+              message: {
+                content: JSON.stringify({
+                  modules: [
+                    {
+                      area: "Small Mods",
+                      module_key: "src/SmallMod0",
+                      new_prefabs: [],
+                      summary: "Updated small modules.",
+                      technical: [],
+                      user_facing: [],
+                    },
+                  ],
+                }),
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            eval_count: 40,
+            eval_duration: 200_000_000,
+            message: {
+              content: JSON.stringify({
+                files: Array.from({ length: 4 }, (_, i) => ({
+                  analysis: "value changed",
+                  change_type: "fix",
+                  path: `src/SmallMod${i}/Svc.cs`,
+                  risk: "",
+                  risk_area: "",
+                  risk_level: "None",
+                  summary: `Updated SmallMod${i} service method value to 2 with extra descriptive text`,
+                  user_impact: "",
+                })),
+                intra_batch_connections: [],
+              }),
+            },
+            prompt_eval_count: 100,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const res = await invokeBatchedDiffSummary({
+      diffText,
+      env: { AI_NO_LISTR: "1", OLLAMA_HOST: "http://127.0.0.1:11434" },
+      fetchImpl: mockFetch,
+      logPrefix: "chunk-reduce-test",
+      maxFinalReduceChars: 120,
+      maxSinglePassChars: 10,
+      modelOverride: "qwen4:35b-a3b",
+      primaryGpuOverride: {
+        FreeGb: 48,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "Mac Studio",
+        TotalGb: 64,
+        Vendor: "NVIDIA",
+      },
+      secondaryGpuOverride: null,
+      useFileCache: false,
+    });
+
+    assert.ok(res);
+    assert.ok(res.ReducedSummaries);
+    // All 4 small modules packed into 1 single reduce chunk (not 4!)
+    assert.equal(reducePrompts.length, 1);
+    assert.deepEqual(reduceThinkValues, [false]);
+    assert.doesNotMatch(reducePrompts[0], /MovedOnly\.cs/);
+    assert.doesNotMatch(reducePrompts[0], /fastpath_key/);
+    assert.match(reducePrompts[0], /SmallMod0/);
+    assert.match(reducePrompts[0], /SmallMod3/);
+    // /api/tags only called during initial host resolution/model check, NOT re-called for reduce
+    assert.ok(tagsCalls <= 2);
+  });
+
+  it("scales num_ctx adaptively for high-VRAM Flagship hosts without overflowing smaller GPUs", () => {
+    // Explicit override always wins
+    assert.equal(
+      resolveAdaptiveNumCtx({
+        baseNumCtx: 16384,
+        freeVramGb: 48,
+        modelName: "qwen4:35b-a3b",
+        numCtxOverride: 8192,
+        promptChars: 200_000,
+        tierName: "Flagship",
+        useCpuOffload: false,
+      }),
+      8192,
+    );
+
+    // Small prompt stays at baseNumCtx
+    assert.equal(
+      resolveAdaptiveNumCtx({
+        baseNumCtx: 16384,
+        freeVramGb: 48,
+        modelName: "qwen4:35b-a3b",
+        numCtxOverride: 0,
+        promptChars: 12_000,
+        tierName: "Flagship",
+        useCpuOffload: false,
+      }),
+      16384,
+    );
+
+    // CPU offload stays at baseNumCtx
+    assert.equal(
+      resolveAdaptiveNumCtx({
+        baseNumCtx: 16384,
+        freeVramGb: 48,
+        modelName: "qwen4:35b-a3b",
+        numCtxOverride: 0,
+        promptChars: 150_000,
+        tierName: "Fallback",
+        useCpuOffload: true,
+      }),
+      16384,
+    );
+
+    // 64GB unified / Flagship (48GB free) scales to 32768 for medium-large prompt and 65536 for huge prompt
+    assert.equal(
+      resolveAdaptiveNumCtx({
+        baseNumCtx: 16384,
+        freeVramGb: 48,
+        modelName: "qwen4:35b-a3b",
+        numCtxOverride: 0,
+        promptChars: 90_000,
+        tierName: "Flagship",
+        useCpuOffload: false,
+      }),
+      32768,
+    );
+    assert.equal(
+      resolveAdaptiveNumCtx({
+        baseNumCtx: 16384,
+        freeVramGb: 48,
+        modelName: "qwen4:35b-a3b",
+        numCtxOverride: 0,
+        promptChars: 160_000,
+        tierName: "Flagship",
+        useCpuOffload: false,
+      }),
+      65536,
+    );
+
+    // 24GB GPU scales up to 32768 when KV fits
+    assert.equal(
+      resolveAdaptiveNumCtx({
+        baseNumCtx: 16384,
+        freeVramGb: 23.5,
+        modelName: "hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0",
+        numCtxOverride: 0,
+        promptChars: 90_000,
+        tierName: "High24",
+        useCpuOffload: false,
+      }),
+      32768,
+    );
+
+    // 16GB GPU stays at 16384
+    assert.equal(
+      resolveAdaptiveNumCtx({
+        baseNumCtx: 16384,
+        freeVramGb: 15,
+        modelName: "gemma4:12b",
+        numCtxOverride: 0,
+        promptChars: 90_000,
+        tierName: "High",
+        useCpuOffload: false,
+      }),
+      16384,
+    );
   });
 });

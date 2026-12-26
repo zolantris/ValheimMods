@@ -276,6 +276,111 @@ public class VehicleGuiStateTests
     state.SetErrorStatus("   ");
     Assert.That(state.StatusIsError, Is.True);
     Assert.That(state.StatusMessage, Is.EqualTo("Error: Unknown error"));
+    Assert.That(state.StatusAlpha, Is.EqualTo(1f));
+    Assert.That(state.StatusElapsedSeconds, Is.EqualTo(0f));
+  }
+
+  [Test]
+  public void StatusFade_HoldsThenFadesAndClearsSavedStatus()
+  {
+    var state = new VehicleGuiState();
+    var events = 0;
+    state.StateChanged += () => events++;
+
+    Assert.That(state.StatusAlpha, Is.EqualTo(0f));
+    Assert.That(state.StatusElapsedSeconds, Is.EqualTo(0f));
+    Assert.That(state.AdvanceStatusFade(1f), Is.False);
+
+    state.SetSavedStatus("opened https://example.com");
+    Assert.That(state.StatusAlpha, Is.EqualTo(1f));
+    Assert.That(state.StatusElapsedSeconds, Is.EqualTo(0f));
+    var eventsAfterSet = events;
+
+    // Non-finite and non-positive deltas are ignored without mutating elapsed/alpha.
+    Assert.That(state.AdvanceStatusFade(float.NaN), Is.False);
+    Assert.That(state.AdvanceStatusFade(float.PositiveInfinity), Is.False);
+    Assert.That(state.AdvanceStatusFade(float.NegativeInfinity), Is.False);
+    Assert.That(state.AdvanceStatusFade(0f), Is.False);
+    Assert.That(state.AdvanceStatusFade(-1f), Is.False);
+    Assert.That(state.StatusElapsedSeconds, Is.EqualTo(0f));
+    Assert.That(state.StatusAlpha, Is.EqualTo(1f));
+
+    // Holding phase keeps full alpha and returns false to avoid redundant UI writes.
+    Assert.That(state.AdvanceStatusFade(VehicleGuiState.StatusHoldSeconds), Is.False);
+    Assert.That(state.StatusAlpha, Is.EqualTo(1f));
+    Assert.That(state.StatusMessage, Is.Not.Empty);
+
+    // Mid-fade window lowers alpha linearly while keeping message text visible.
+    Assert.That(state.AdvanceStatusFade(VehicleGuiState.StatusFadeSeconds * 0.5f), Is.True);
+    Assert.That(state.StatusAlpha, Is.EqualTo(0.5f).Within(1e-4f));
+    Assert.That(state.StatusMessage, Is.Not.Empty);
+
+    // Setting a new status mid-fade resets elapsed time and restores full alpha.
+    state.SetSavedStatus("refreshed");
+    Assert.That(state.StatusElapsedSeconds, Is.EqualTo(0f));
+    Assert.That(state.StatusAlpha, Is.EqualTo(1f));
+
+    // Reaching hold + fade clears message and raises StateChanged once.
+    Assert.That(state.AdvanceStatusFade(VehicleGuiState.StatusHoldSeconds + VehicleGuiState.StatusFadeSeconds), Is.True);
+    Assert.That(state.StatusMessage, Is.Empty);
+    Assert.That(state.StatusIsError, Is.False);
+    Assert.That(state.StatusAlpha, Is.EqualTo(0f));
+    Assert.That(state.StatusElapsedSeconds, Is.EqualTo(0f));
+    Assert.That(events, Is.GreaterThan(eventsAfterSet));
+
+    // Subsequent ticks are no-ops.
+    Assert.That(state.AdvanceStatusFade(1f), Is.False);
+  }
+
+  [Test]
+  public void StatusFade_ErrorStatusUsesLongerHoldAndClearStatusResets()
+  {
+    var state = new VehicleGuiState();
+    var events = 0;
+    state.StateChanged += () => events++;
+
+    // ClearStatus on already empty state is a no-op.
+    state.ClearStatus();
+    Assert.That(events, Is.EqualTo(0));
+
+    state.SetErrorStatus("boom");
+    Assert.That(events, Is.EqualTo(1));
+    Assert.That(state.StatusAlpha, Is.EqualTo(1f));
+
+    // Still solid past the normal saved-status total duration (5s).
+    Assert.That(state.AdvanceStatusFade(5f), Is.False);
+    Assert.That(state.StatusAlpha, Is.EqualTo(1f));
+    Assert.That(state.StatusMessage, Is.EqualTo("Error: boom"));
+
+    // Fade window starts after ErrorStatusHoldSeconds (7s).
+    Assert.That(state.AdvanceStatusFade(2.5f), Is.True);
+    Assert.That(state.StatusAlpha, Is.EqualTo(0.5f).Within(1e-4f));
+
+    // Clearing at >= 8s clears message and error flag.
+    Assert.That(state.AdvanceStatusFade(0.6f), Is.True);
+    Assert.That(state.StatusMessage, Is.Empty);
+    Assert.That(state.StatusIsError, Is.False);
+    Assert.That(state.StatusAlpha, Is.EqualTo(0f));
+    Assert.That(state.StatusElapsedSeconds, Is.EqualTo(0f));
+
+    // Manual ClearStatus clears an active status and emits StateChanged.
+    state.SetSavedStatus();
+    var eventsBeforeClear = events;
+    state.ClearStatus();
+    Assert.That(state.StatusMessage, Is.Empty);
+    Assert.That(state.StatusAlpha, Is.EqualTo(0f));
+    Assert.That(state.StatusElapsedSeconds, Is.EqualTo(0f));
+    Assert.That(events, Is.EqualTo(eventsBeforeClear + 1));
+
+    // Open and Close reset alpha and elapsed time.
+    state.Open();
+    state.SetSavedStatus();
+    state.AdvanceStatusFade(VehicleGuiState.StatusHoldSeconds + 0.25f);
+    Assert.That(state.StatusAlpha, Is.LessThan(1f));
+    state.Close();
+    Assert.That(state.StatusAlpha, Is.EqualTo(0f));
+    Assert.That(state.StatusElapsedSeconds, Is.EqualTo(0f));
+    Assert.That(state.StatusMessage, Is.Empty);
   }
 
   [Test]

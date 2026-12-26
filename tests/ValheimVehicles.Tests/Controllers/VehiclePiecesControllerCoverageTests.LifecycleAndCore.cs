@@ -80,15 +80,25 @@ public partial class VehiclePiecesControllerCoverageTests
     ConvexHullAPI.HasInitialized = false;
     BasePiecesController.m_convexHullJobHandlerObj = null!;
 
-    var rig = CreateVehicleRig(persistentId: 502, runAwake: true);
-    Assert.That(rig.Pieces.vehicleCenter, Is.Not.Null);
-    Assert.That(rig.Pieces.targetController, Is.Not.Null);
-    Assert.That(rig.Pieces.targetController.autoFire, Is.True);
-    Assert.That(rig.Pieces.m_hoverFadeText, Is.Not.Null);
-    Assert.That(rig.Pieces.FloatCollider, Is.Not.Null);
-    Assert.That(rig.Pieces.OnboardCollider, Is.Not.Null);
-    Assert.That(ConvexHullAPI.HasInitialized, Is.True);
-    Assert.That(BasePiecesController.m_convexHullJobHandlerObj, Is.Not.Null);
+    var prevCannonService = global::Zolantris.ModUtils.Interfaces.CannonServiceRegistry.Current;
+    global::Zolantris.ModUtils.Interfaces.CannonServiceRegistry.Register(global::Cannons.Services.CannonVehicleService.Instance);
+    try
+    {
+      var rig = CreateVehicleRig(persistentId: 502, runAwake: true);
+      Assert.That(rig.Pieces.vehicleCenter, Is.Not.Null);
+      var targetController = rig.Pieces.GetComponent<TargetController>();
+      Assert.That(targetController, Is.Not.Null);
+      Assert.That(targetController!.autoFire, Is.True);
+      Assert.That(rig.Pieces.m_hoverFadeText, Is.Not.Null);
+      Assert.That(rig.Pieces.FloatCollider, Is.Not.Null);
+      Assert.That(rig.Pieces.OnboardCollider, Is.Not.Null);
+      Assert.That(ConvexHullAPI.HasInitialized, Is.True);
+      Assert.That(BasePiecesController.m_convexHullJobHandlerObj, Is.Not.Null);
+    }
+    finally
+    {
+      global::Zolantris.ModUtils.Interfaces.CannonServiceRegistry.Register(prevCannonService);
+    }
   }
 
   [Test]

@@ -11,7 +11,20 @@ from translations.ollama_client import (DEFAULT_MODEL_TIERS, detect_gpu_vram_byt
 
 from .config import Config
 
-CODER_TIERS = ("qwen3-coder:30b", "qwen2.5-coder:32b", "qwen2.5-coder:14b", "qwen2.5-coder:7b") + DEFAULT_MODEL_TIERS
+CODER_TIERS = (
+    "qwen4:35b-a3b",
+    "hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0",
+    "qwen3.6:35b-a3b",
+    "qwen3-coder:30b",
+    "qwen3-coder-next",
+    "glm-4.7-flash",
+    "gemma4:12b",
+    "qwen3.5:9b",
+    "qwen3.8:27b",
+    "qwen2.5-coder:32b",
+    "qwen2.5-coder:14b",
+    "qwen2.5-coder:7b",
+) + DEFAULT_MODEL_TIERS
 
 
 def pick_model(cfg: Config) -> str:

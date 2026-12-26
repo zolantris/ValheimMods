@@ -16,7 +16,7 @@ using ValheimVehicles.Patches;
 using ValheimVehicles.Prefabs;
 using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Helpers;
 
@@ -119,11 +119,13 @@ public class WaterZoneUtilsCoverageTests
 
     _harmony = new Harmony($"com.valheimvehicles.tests.waterzoneutils.{Guid.NewGuid():N}");
     InstallPatches(_harmony);
+    Zolantris.ModUtils.Interfaces.WaterZoneServiceRegistry.Register(WaterZoneServiceImpl.Instance);
   }
 
   [TearDown]
   public void TearDown()
   {
+    Zolantris.ModUtils.Interfaces.WaterZoneServiceRegistry.Reset();
     ResetTestState();
     WaterZoneUtils.PlayerOffset = _origPlayerOffset;
     LocalPlayerField.SetValue(null, _origLocalPlayer);
@@ -156,8 +158,8 @@ public class WaterZoneUtilsCoverageTests
     HitTransformByColliderId.Clear();
 
     WaterZoneUtils.CharacterExcludedContactPoints.Clear();
-    WaterZoneUtils.CharacterWaterVolumeRefs.Clear();
-    WaterZoneUtils.UpdateAllowList(new List<string>());
+    VehicleUnderwater.Helpers.UnderwaterZoneUtils.CharacterWaterVolumeRefs.Clear();
+    VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateAllowList(new List<string>());
     VehicleOnboardController.CharacterOnboardDataItems.Clear();
     VehicleOnboardController.DelayedExitSubscriptions.Clear();
     WaterZoneController.Instances.Clear();
@@ -506,40 +508,40 @@ public class WaterZoneUtilsCoverageTests
     WaterConfig.AllowMonsterCharactersUnderwater.Value = false;
     WaterConfig.AllowTamedCharactersUnderwater.Value = false;
 
-    WaterZoneUtils.UpdateAllowList(new List<string> { "Boar(Clone)" });
-    Assert.That(WaterZoneUtils.IsAllowedUnderwater(boar), Is.True);
-    Assert.That(WaterZoneUtils.IsAllowedUnderwater(playerNamed), Is.False);
+    VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateAllowList(new List<string> { "Boar(Clone)" });
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.IsAllowedUnderwater(boar), Is.True);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.IsAllowedUnderwater(playerNamed), Is.False);
 
     // Regression: empty list must restore default ^Player\(Clone\)$ and NOT match ""
-    WaterZoneUtils.UpdateAllowList(new List<string>());
-    Assert.That(WaterZoneUtils.IsAllowedUnderwater(playerNamed), Is.True);
-    Assert.That(WaterZoneUtils.IsAllowedUnderwater(emptyNamed), Is.False);
-    Assert.That(WaterZoneUtils.IsAllowedUnderwater(boar), Is.False);
+    VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateAllowList(new List<string>());
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.IsAllowedUnderwater(playerNamed), Is.True);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.IsAllowedUnderwater(emptyNamed), Is.False);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.IsAllowedUnderwater(boar), Is.False);
   }
 
   [Test]
   public void IsAllowedUnderwater_ChecksNullPlayerMonsterTamedAndAllowList()
   {
-    Assert.That(WaterZoneUtils.IsAllowedUnderwater(null!), Is.False);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.IsAllowedUnderwater(null!), Is.False);
 
     var player = CreateCharacter("Hero", new ZDOID(1, 10), isPlayer: true);
-    Assert.That(WaterZoneUtils.IsAllowedUnderwater(player), Is.True);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.IsAllowedUnderwater(player), Is.True);
 
     var monster = CreateCharacter("Greydwarf", new ZDOID(1, 11));
     MonsterCharacters.Add(monster);
     WaterConfig.AllowMonsterCharactersUnderwater.Value = true;
-    Assert.That(WaterZoneUtils.IsAllowedUnderwater(monster), Is.True);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.IsAllowedUnderwater(monster), Is.True);
 
     WaterConfig.AllowMonsterCharactersUnderwater.Value = false;
-    Assert.That(WaterZoneUtils.IsAllowedUnderwater(monster), Is.False);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.IsAllowedUnderwater(monster), Is.False);
 
     var tamed = CreateCharacter("Wolf", new ZDOID(1, 12));
     TamedCharacters.Add(tamed);
     WaterConfig.AllowTamedCharactersUnderwater.Value = true;
-    Assert.That(WaterZoneUtils.IsAllowedUnderwater(tamed), Is.True);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.IsAllowedUnderwater(tamed), Is.True);
 
     WaterConfig.AllowTamedCharactersUnderwater.Value = false;
-    Assert.That(WaterZoneUtils.IsAllowedUnderwater(tamed), Is.False);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.IsAllowedUnderwater(tamed), Is.False);
   }
 
   [Test]
@@ -550,7 +552,7 @@ public class WaterZoneUtilsCoverageTests
 
     // Disabled -> no change
     WaterConfig.UnderwaterAccessMode.Value = WaterConfig.UnderwaterAccessModeType.Disabled;
-    WaterZoneUtils.IsInLiquidSwimDepth(player, ref result);
+    VehicleUnderwater.Helpers.UnderwaterZoneUtils.IsInLiquidSwimDepth(player, ref result);
     Assert.That(result, Is.True);
 
     // Not allowed underwater -> no change
@@ -559,12 +561,12 @@ public class WaterZoneUtilsCoverageTests
     WaterConfig.AllowTamedCharactersUnderwater.Value = false;
     var deer = CreateCharacter("Deer", new ZDOID(1, 21));
     WaterFreeZoneCharacters.Add(deer);
-    WaterZoneUtils.IsInLiquidSwimDepth(deer, ref result);
+    VehicleUnderwater.Helpers.UnderwaterZoneUtils.IsInLiquidSwimDepth(deer, ref result);
     Assert.That(result, Is.True);
 
     // Allowed + in water free zone -> clears result and sets swimTimer
     WaterFreeZoneCharacters.Add(player);
-    WaterZoneUtils.IsInLiquidSwimDepth(player, ref result);
+    VehicleUnderwater.Helpers.UnderwaterZoneUtils.IsInLiquidSwimDepth(player, ref result);
     Assert.That(result, Is.False);
     Assert.That(GetField(player, SwimTimerField), Is.EqualTo(999f));
   }
@@ -619,8 +621,8 @@ public class WaterZoneUtilsCoverageTests
 
     // Disabled mode
     WaterConfig.UnderwaterAccessMode.Value = WaterConfig.UnderwaterAccessModeType.Disabled;
-    Assert.That(WaterZoneUtils.UpdateDepthValues(player), Is.True);
-    Assert.That(WaterZoneUtils.UpdateDepthValues(player, 20f, LiquidType.Water), Is.False);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateDepthValues(player), Is.True);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateDepthValues(player, 20f, LiquidType.Water), Is.False);
 
     // Enabled mode: water-free zone and not onboard
     WaterConfig.UnderwaterAccessMode.Value = WaterConfig.UnderwaterAccessModeType.OnboardOrWaterMask;
@@ -628,7 +630,7 @@ public class WaterZoneUtilsCoverageTests
     LocalPlayerField.SetValue(null, player);
     SetField(player, TarLevelField, 10f);
 
-    Assert.That(WaterZoneUtils.UpdateDepthValues(player), Is.False);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateDepthValues(player), Is.False);
     Assert.That(GetField(player, WaterLevelField), Is.EqualTo(0f));
     Assert.That(GetField(player, TarLevelField), Is.EqualTo(-10000f));
     Assert.That(GetField(player, LiquidLevelField), Is.EqualTo(0f));
@@ -639,19 +641,19 @@ public class WaterZoneUtilsCoverageTests
     // Not in water-free zone, not onboard -> uses water volume height
     WaterFreeZoneCharacters.Remove(player);
     _fakeWaterLevel = 25f;
-    Assert.That(WaterZoneUtils.UpdateDepthValues(player), Is.False);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateDepthValues(player), Is.False);
     Assert.That(GetField(player, WaterLevelField), Is.EqualTo(25f));
     Assert.That(GetField(player, SwimDepthField), Is.EqualTo(2f));
     Assert.That(GetField(player, CashedInLiquidDepthField), Is.EqualTo(20f));
 
     // 3-arg overload
-    Assert.That(WaterZoneUtils.UpdateDepthValues(other, 18f, LiquidType.Water), Is.False);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateDepthValues(other, 18f, LiquidType.Water), Is.False);
     Assert.That(GetField(other, WaterLevelField), Is.EqualTo(18f));
 
     // Tar and All liquid types do not mutate m_waterLevel
     SetField(other, WaterLevelField, 12f);
-    WaterZoneUtils.UpdateLiquidDepthValues(other, 99f, LiquidType.Tar, false);
-    WaterZoneUtils.UpdateLiquidDepthValues(other, 99f, LiquidType.All, false);
+    VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateLiquidDepthValues(other, 99f, LiquidType.Tar, false);
+    VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateLiquidDepthValues(other, 99f, LiquidType.All, false);
     Assert.That(GetField(other, WaterLevelField), Is.EqualTo(12f));
 
     // DEBUG overrides
@@ -660,12 +662,12 @@ public class WaterZoneUtilsCoverageTests
     WaterConfig.DEBUG_LiquidCacheDepthOverride.Value = 3f;
     WaterConfig.DEBUG_SwimDepthOverride.Value = 7f;
 
-    WaterZoneUtils.UpdateDepthValues(other, 20f, LiquidType.Water, false);
+    VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateDepthValues(other, 20f, LiquidType.Water, false);
     Assert.That(GetField(other, WaterLevelField), Is.EqualTo(11f));
     Assert.That(GetField(other, LiquidLevelField), Is.EqualTo(11f));
     Assert.That(GetField(other, CashedInLiquidDepthField), Is.EqualTo(3f));
     Assert.That(GetField(other, SwimDepthField), Is.EqualTo(7f));
-    Assert.That(WaterZoneUtils.GetLiquidDepthFromBounds(null, other), Is.EqualTo(11f));
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.GetLiquidDepthFromBounds(null, other), Is.EqualTo(11f));
   }
 
   [Test]
@@ -676,22 +678,22 @@ public class WaterZoneUtilsCoverageTests
     character.transform.position = new Vector3(0f, 10f, 0f);
 
     TeleportingCharacters.Add(character);
-    WaterZoneUtils.UpdateCachedLiquid(character, false);
+    VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateCachedLiquid(character, false);
     Assert.That(GetField(character, CashedInLiquidDepthField), Is.EqualTo(0f));
     TeleportingCharacters.Remove(character);
 
     var shipGo = new GameObject("VanillaShip");
     StandingOnShipMap[character] = shipGo.AddComponent<Ship>();
-    WaterZoneUtils.UpdateCachedLiquid(character, false);
+    VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateCachedLiquid(character, false);
     Assert.That(GetField(character, CashedInLiquidDepthField), Is.EqualTo(0f));
     StandingOnShipMap.Remove(character);
 
     AttachedToShipCharacters.Add(character);
-    WaterZoneUtils.UpdateCachedLiquid(character, false);
+    VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateCachedLiquid(character, false);
     Assert.That(GetField(character, CashedInLiquidDepthField), Is.EqualTo(0f));
     AttachedToShipCharacters.Remove(character);
 
-    WaterZoneUtils.UpdateCachedLiquid(character, false);
+    VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateCachedLiquid(character, false);
     Assert.That(GetField(character, CashedInLiquidDepthField), Is.EqualTo(20f));
   }
 
@@ -703,42 +705,42 @@ public class WaterZoneUtilsCoverageTests
 
     // Disabled
     WaterConfig.UnderwaterAccessMode.Value = WaterConfig.UnderwaterAccessModeType.Disabled;
-    Assert.That(WaterZoneUtils.UpdateDepthFromMode(player, 30f), Is.False);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateDepthFromMode(player, 30f), Is.False);
 
     // Everywhere -> WaterFreeEverywhere
     WaterConfig.UnderwaterAccessMode.Value = WaterConfig.UnderwaterAccessModeType.Everywhere;
-    Assert.That(WaterZoneUtils.UpdateDepthFromMode(player, 30f), Is.True);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateDepthFromMode(player, 30f), Is.True);
     Assert.That(GetField(player, WaterLevelField), Is.EqualTo(0f));
 
     // OnboardOnly, not on vehicle -> UseVanillaWater
     WaterConfig.UnderwaterAccessMode.Value = WaterConfig.UnderwaterAccessModeType.OnboardOnly;
-    Assert.That(WaterZoneUtils.UpdateDepthFromMode(player, 28f), Is.True);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateDepthFromMode(player, 28f), Is.True);
     Assert.That(GetField(player, WaterLevelField), Is.EqualTo(28f));
 
     // OnboardOrWaterMask, on vehicle with ship underneath -> UseVehicleBounds
     WaterConfig.UnderwaterAccessMode.Value = WaterConfig.UnderwaterAccessModeType.OnboardOrWaterMask;
     onboard.AddCharacter(player);
     DefaultRaycastHits = new[] { MakeRaycastHit(201, root.transform) };
-    Assert.That(WaterZoneUtils.UpdateDepthFromMode(player, 30f), Is.True);
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateDepthFromMode(player, 30f), Is.True);
     Assert.That(GetField(player, WaterLevelField), Is.EqualTo(0f));
     Assert.That(GetField(player, SwimDepthField), Is.EqualTo(-2f));
 
     // GetLiquidDepthFromBounds with vehicle underneath vs without
-    Assert.That(WaterZoneUtils.GetLiquidDepthFromBounds(onboard, player), Is.EqualTo(10f).Within(1e-4f));
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.GetLiquidDepthFromBounds(onboard, player), Is.EqualTo(10f).Within(1e-4f));
     DefaultRaycastHits = null;
     _fakeWaterLevel = 22f;
-    Assert.That(WaterZoneUtils.GetLiquidDepthFromBounds(onboard, player), Is.EqualTo(22f).Within(1e-4f));
-    Assert.That(WaterZoneUtils.GetLiquidDepthFromBounds(null, player), Is.EqualTo(22f).Within(1e-4f));
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.GetLiquidDepthFromBounds(onboard, player), Is.EqualTo(22f).Within(1e-4f));
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.GetLiquidDepthFromBounds(null, player), Is.EqualTo(22f).Within(1e-4f));
   }
 
   [Test]
   public void MathAndMiscHelpers_RoundSmoothLocalPlayerAndNoOpStub()
   {
-    Assert.That(WaterZoneUtils.RoundToNearestMultipleOfThree(4.6f), Is.EqualTo(6f));
-    Assert.That(WaterZoneUtils.RoundToNearestMultipleOfThree(4.4f), Is.EqualTo(3f));
-    Assert.That(WaterZoneUtils.RoundToNearestMultipleOfThree(0f), Is.EqualTo(0f));
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.RoundToNearestMultipleOfThree(4.6f), Is.EqualTo(6f));
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.RoundToNearestMultipleOfThree(4.4f), Is.EqualTo(3f));
+    Assert.That(VehicleUnderwater.Helpers.UnderwaterZoneUtils.RoundToNearestMultipleOfThree(0f), Is.EqualTo(0f));
 
-    var smoothed = WaterZoneUtils.SmoothDepthUpdate(10f, 0.5f);
+    var smoothed = VehicleUnderwater.Helpers.UnderwaterZoneUtils.SmoothDepthUpdate(10f, 0.5f);
     Assert.That(float.IsNaN(smoothed), Is.False);
 
     var p1 = CreateCharacter("Player1", new ZDOID(6, 1), isPlayer: true);
@@ -749,8 +751,5 @@ public class WaterZoneUtilsCoverageTests
     Assert.That(WaterZoneUtils.IsCharacterTheLocalPlayer(p1), Is.True);
     Assert.That(WaterZoneUtils.IsCharacterTheLocalPlayer(p2), Is.False);
 
-    var underwater = true;
-    WaterZoneUtils.SetIsUnderWaterInVehicle(p1, ref underwater);
-    Assert.That(underwater, Is.True);
   }
 }

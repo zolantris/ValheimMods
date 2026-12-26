@@ -1,12 +1,12 @@
 using UnityEngine;
-using ValheimVehicles.SharedScripts.PowerSystem;
-using ValheimVehicles.SharedScripts.PowerSystem.Compute;
+using Zolantris.ModUtils.Power;
 
 namespace ValheimVehicles.SharedScripts.RailSystem.Demo
 {
   /// <summary>
   /// Standalone Unity integration adapter for the production power simulation.
-  /// Unity object lookup/data binding is the only scene-specific boundary.
+  /// Resolves the simulation through <see cref="PowerRuntimeHost.RailPowerHarnessFactory"/>
+  /// so RailSystem demos run without a compile-time dependency on <c>PowerSystem</c>.
   /// </summary>
   [DefaultExecutionOrder(-200)]
   public class RailTestPowerHarness : MonoBehaviour
@@ -17,75 +17,32 @@ namespace ValheimVehicles.SharedScripts.RailSystem.Demo
     public bool PowerEnabled = true;
     public bool SimulatePowerOutage;
 
-    public bool HasActivePower => PowerEnabled && !SimulatePowerOutage && _simulation.Storages.Count > 0;
+    private IRailPowerHarnessSimulation? _simulation;
+
+    public bool HasActivePower =>
+      PowerEnabled && !SimulatePowerOutage && _simulation != null && _simulation.HasStorage;
+
     public float AvailableEnergy => HasActivePower
-      ? Mathf.Max(0f, _simulation.Storages[0].EstimateAvailableEnergy())
+      ? Mathf.Max(0f, _simulation!.AvailableEnergy)
       : 0f;
-
-    private PowerSourceComponent? _source;
-    private PowerStorageComponent? _storage;
-    private readonly PowerSimulationData _simulation = new();
-
-    private void Awake()
-    {
-      _simulation.NetworkId = "scene_power";
-    }
 
     private void Start()
     {
-      _simulation.Sources.Clear();
-      _simulation.Storages.Clear();
-
-      var sourceObject = GameObject.Find("PowerSource_Plains");
-      if (sourceObject != null)
-      {
-        _source = sourceObject.GetComponentInChildren<PowerSourceComponent>(true);
-        if (_source != null)
-        {
-          _source.Data.IsValid = true;
-          _source.Data.OutputRate = SourceOutputPerSecond;
-          _source.Data.SetFuel(_source.Data.FuelCapacity);
-          _source.Data.SetNetworkId(_simulation.NetworkId);
-          _simulation.Sources.Add(_source.Data);
-        }
-      }
-
-      var storageObject = GameObject.Find("PowerStorage_Mountain");
-      if (storageObject != null)
-      {
-        _storage = storageObject.GetComponentInChildren<PowerStorageComponent>(true);
-        if (_storage != null)
-        {
-          _storage.Data.EnergyCapacity = StorageCapacity;
-          _storage.Data.SetEnergy(StorageEnergy);
-          _storage.Data.SetNetworkId(_simulation.NetworkId);
-          _simulation.Storages.Add(_storage.Data);
-        }
-      }
+      _simulation = PowerRuntimeHost.RailPowerHarnessFactory?.Invoke();
+      _simulation?.BindSceneObjects("scene_power", SourceOutputPerSecond, StorageCapacity, StorageEnergy);
     }
 
     private void Update()
     {
-      if (!PowerEnabled || SimulatePowerOutage) return;
-      if (_source != null) _source.Data.OutputRate = SourceOutputPerSecond;
-      if (_storage != null) _storage.Data.EnergyCapacity = StorageCapacity;
-
-      _simulation.DeltaTime = Time.deltaTime;
-      PowerSystemSimulator.Simulate(_simulation);
-
-      if (_simulation.Storages.Count > 0)
-      {
-        StorageEnergy = _simulation.Storages[0].EstimateAvailableEnergy();
-      }
+      if (!PowerEnabled || SimulatePowerOutage || _simulation == null) return;
+      StorageEnergy = _simulation.Step(Time.deltaTime, SourceOutputPerSecond, StorageCapacity);
     }
 
     public float Consume(string networkId, float amount)
     {
-      if (!HasActivePower || amount <= 0f || _simulation.Storages.Count == 0) return 0f;
-      var storage = _simulation.Storages[0];
-      var consumed = Mathf.Min(storage.EstimateAvailableEnergy(), amount);
-      storage.SetEnergy(storage.EstimateAvailableEnergy() - consumed);
-      StorageEnergy = storage.EstimateAvailableEnergy();
+      if (!HasActivePower || amount <= 0f || _simulation == null) return 0f;
+      var consumed = _simulation.Consume(amount);
+      StorageEnergy = _simulation.AvailableEnergy;
       return consumed;
     }
 

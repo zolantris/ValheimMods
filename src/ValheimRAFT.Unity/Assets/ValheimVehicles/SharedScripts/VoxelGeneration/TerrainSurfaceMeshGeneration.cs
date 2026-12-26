@@ -82,7 +82,9 @@ namespace ValheimVehicles.SharedScripts
       mesh.RecalculateBounds();
 
       var filter = GetComponent<MeshFilter>();
+      if (filter == null) filter = gameObject.AddComponent<MeshFilter>();
       var renderer = GetComponent<MeshRenderer>();
+      if (renderer == null) renderer = gameObject.AddComponent<MeshRenderer>();
 
       filter.sharedMesh = mesh;
       renderer.sharedMaterial = material;

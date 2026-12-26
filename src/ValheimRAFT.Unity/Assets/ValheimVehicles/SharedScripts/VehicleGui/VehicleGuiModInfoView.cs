@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
+using UnityEngine.UI;
 using ValheimVehicles.Services;
 using ValheimVehicles.UI.State;
 
@@ -24,6 +24,8 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
     private const string ChangelogFallback =
       "# Changelog\n\nNo local CHANGELOG.md was found in the plugin folder.\n\n[View Releases on GitHub](https://github.com/zolantris/ValheimMods/releases)";
 
+    private static readonly Color TableHeaderColor = new Color(0.20f, 0.17f, 0.14f, 0.95f);
+
     private readonly VehicleGuiState _state;
     private readonly IVehicleGuiHost _host;
     private readonly VehicleGuiWidgets _widgets;
@@ -33,7 +35,6 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
     private readonly Action? _resetModMessages;
     private bool _skipMarkSeenOnce;
 
-    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; navigation is covered by VehicleGuiDocNavigation and sub-tab state by VehicleGuiState." */)]
     public VehicleGuiModInfoView(VehicleGuiState state, IVehicleGuiHost host, VehicleGuiWidgets widgets, MarkdownImageLoader images, Action requestRebuild, Action? resetModMessages = null)
     {
       _resetModMessages = resetModMessages;
@@ -44,20 +45,26 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
       _renderer = new VehicleGuiMarkdownRenderer(widgets, images, host.OpenUrl, OpenSubReadme);
     }
 
-    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; navigation is covered by VehicleGuiDocNavigation and sub-tab state by VehicleGuiState." */)]
+    public string? ActiveModId => _docs.ActiveModId;
+    public string ActiveDocPath => _docs.ActivePath;
+
     public void ResetDocPath()
     {
       _docs.Reset();
     }
 
-    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; navigation is covered by VehicleGuiDocNavigation and sub-tab state by VehicleGuiState." */)]
+    public void SelectMod(string modId)
+    {
+      _docs.SelectMod(modId);
+      _requestRebuild();
+    }
+
     private void OpenSubReadme(string relativePath)
     {
       _docs.Open(relativePath);
       _requestRebuild();
     }
 
-    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; navigation is covered by VehicleGuiDocNavigation and sub-tab state by VehicleGuiState." */)]
     private void SelectSubTab(ModInfoSubTab subTab)
     {
       if (subTab == ModInfoSubTab.Docs) _docs.Reset();
@@ -65,7 +72,6 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
       _requestRebuild();
     }
 
-    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; navigation is covered by VehicleGuiDocNavigation and sub-tab state by VehicleGuiState." */)]
     public void Render(Transform root)
     {
       _widgets.CreateText(root, $"ValheimRAFT / ValheimVehicles v{_host.PluginVersion}", 20, Color.white);
@@ -104,13 +110,178 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
       }
     }
 
-    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; navigation is covered by VehicleGuiDocNavigation and sub-tab state by VehicleGuiState." */)]
     private void RenderDocs(Transform root)
+    {
+      var modDocs = _host.GetModDocs();
+      if (modDocs == null || modDocs.Count == 0)
+      {
+        RenderSingleDocFallback(root);
+        return;
+      }
+
+      var selected = _docs.ResolveSelectedMod(modDocs);
+      if (selected == null)
+      {
+        RenderSingleDocFallback(root);
+        return;
+      }
+
+      var splitContainer = new GameObject("DocsSplitLayout", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+      splitContainer.transform.SetParent(root, false);
+      var splitLayout = splitContainer.GetComponent<HorizontalLayoutGroup>();
+      splitLayout.spacing = 16f;
+      splitLayout.childAlignment = TextAnchor.UpperLeft;
+      splitLayout.childControlWidth = true;
+      splitLayout.childControlHeight = true;
+      splitLayout.childForceExpandWidth = false;
+      splitLayout.childForceExpandHeight = false;
+
+      var leftCard = VehicleGuiWidgets.CreateColumnCard(splitContainer.transform, "ModDocsTable");
+      var leftLe = leftCard.GetComponent<LayoutElement>();
+      leftLe.minWidth = 340f;
+      leftLe.preferredWidth = 360f;
+      leftLe.flexibleWidth = 0f;
+
+      RenderModDocsTable(leftCard, modDocs, selected);
+
+      var rightCard = VehicleGuiWidgets.CreateColumnCard(splitContainer.transform, "ModDocsContent");
+      var rightLe = rightCard.GetComponent<LayoutElement>();
+      rightLe.flexibleWidth = 1f;
+
+      RenderSelectedModDoc(rightCard, selected);
+    }
+
+    private void RenderModDocsTable(Transform parent, IReadOnlyList<ModDocEntry> modDocs, ModDocEntry selected)
+    {
+      _widgets.CreateText(parent, ModTranslations.ModDocs_TableTitle, 18, VehicleGuiWidgets.HeadingColor);
+
+      var header = new GameObject("ModDocsTableHeader", typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+      header.transform.SetParent(parent, false);
+      header.GetComponent<Image>().color = TableHeaderColor;
+      var headerLe = header.GetComponent<LayoutElement>();
+      headerLe.minHeight = 32f;
+      headerLe.preferredHeight = 32f;
+      headerLe.flexibleHeight = 0f;
+
+      var headerLayout = header.GetComponent<HorizontalLayoutGroup>();
+      headerLayout.padding = new RectOffset(10, 10, 4, 4);
+      headerLayout.spacing = 8f;
+      headerLayout.childAlignment = TextAnchor.MiddleLeft;
+      headerLayout.childControlWidth = true;
+      headerLayout.childControlHeight = true;
+      headerLayout.childForceExpandWidth = false;
+      headerLayout.childForceExpandHeight = false;
+
+      var headerSpacer = new GameObject("HeaderIndicatorSpacer", typeof(RectTransform), typeof(LayoutElement));
+      headerSpacer.transform.SetParent(header.transform, false);
+      var headerSpacerLe = headerSpacer.GetComponent<LayoutElement>();
+      headerSpacerLe.minWidth = 18f;
+      headerSpacerLe.preferredWidth = 18f;
+      headerSpacerLe.flexibleWidth = 0f;
+
+      var modColHeader = _widgets.CreateText(header.transform, ModTranslations.ModDocs_ColMod, 15, VehicleGuiWidgets.HeadingColor);
+      var modColLe = modColHeader.gameObject.AddComponent<LayoutElement>();
+      modColLe.flexibleWidth = 1f;
+
+      var docsColHeader = _widgets.CreateText(header.transform, ModTranslations.ModDocs_ColReadme, 15, VehicleGuiWidgets.HeadingColor);
+      docsColHeader.alignment = TextAnchor.MiddleRight;
+      var docsColLe = docsColHeader.gameObject.AddComponent<LayoutElement>();
+      docsColLe.minWidth = 96f;
+      docsColLe.preferredWidth = 96f;
+      docsColLe.flexibleWidth = 0f;
+
+      for (var i = 0; i < modDocs.Count; i++)
+      {
+        var entry = modDocs[i];
+        var isSelected = string.Equals(entry.ModId, selected.ModId, StringComparison.OrdinalIgnoreCase);
+        CreateModDocRowButton(parent, entry, isSelected);
+      }
+    }
+
+    private void CreateModDocRowButton(Transform parent, ModDocEntry entry, bool isSelected)
+    {
+      var rowGo = new GameObject($"ModDocRow_{entry.ModId}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+      rowGo.transform.SetParent(parent, false);
+      rowGo.GetComponent<Image>().color = isSelected ? VehicleGuiWidgets.TabActiveColor : VehicleGuiWidgets.TabInactiveColor;
+
+      var le = rowGo.GetComponent<LayoutElement>();
+      le.minHeight = 42f;
+      le.preferredHeight = 42f;
+      le.flexibleHeight = 0f;
+
+      var hl = rowGo.GetComponent<HorizontalLayoutGroup>();
+      hl.padding = new RectOffset(10, 10, 4, 4);
+      hl.spacing = 8f;
+      hl.childAlignment = TextAnchor.MiddleLeft;
+      hl.childControlWidth = true;
+      hl.childControlHeight = true;
+      hl.childForceExpandWidth = false;
+      hl.childForceExpandHeight = false;
+
+      var capturedModId = entry.ModId;
+      var btn = rowGo.GetComponent<Button>();
+      btn.onClick.AddListener(() => SelectMod(capturedModId));
+
+      var indicatorTxt = _widgets.CreateText(rowGo.transform, isSelected ? "▶" : string.Empty, 14, Color.white);
+      indicatorTxt.gameObject.name = "SelectionIndicator";
+      indicatorTxt.alignment = TextAnchor.MiddleCenter;
+      var indicatorLe = indicatorTxt.gameObject.AddComponent<LayoutElement>();
+      indicatorLe.minWidth = 18f;
+      indicatorLe.preferredWidth = 18f;
+      indicatorLe.flexibleWidth = 0f;
+
+      var nameTxt = _widgets.CreateText(rowGo.transform, entry.DisplayName, 16, Color.white);
+      nameTxt.gameObject.name = "ModDisplayName";
+      nameTxt.resizeTextForBestFit = true;
+      nameTxt.resizeTextMinSize = 12;
+      nameTxt.resizeTextMaxSize = 18;
+      nameTxt.verticalOverflow = VerticalWrapMode.Overflow;
+      var nameLe = nameTxt.gameObject.AddComponent<LayoutElement>();
+      nameLe.flexibleWidth = 1f;
+
+      var statusLabel = entry.HasReadme ? ModTranslations.ModDocs_ReadmeAvailable : ModTranslations.ModDocs_ReadmeMissing;
+      var statusColor = entry.HasReadme ? VehicleGuiWidgets.SuccessColor : Color.gray;
+      var statusTxt = _widgets.CreateText(rowGo.transform, statusLabel, 14, statusColor);
+      statusTxt.alignment = TextAnchor.MiddleRight;
+      statusTxt.resizeTextForBestFit = true;
+      statusTxt.resizeTextMinSize = 12;
+      statusTxt.resizeTextMaxSize = 16;
+      var statusLe = statusTxt.gameObject.AddComponent<LayoutElement>();
+      statusLe.minWidth = 96f;
+      statusLe.preferredWidth = 96f;
+      statusLe.flexibleWidth = 0f;
+    }
+
+    private void RenderSelectedModDoc(Transform parent, ModDocEntry selected)
+    {
+      var titleText = string.IsNullOrWhiteSpace(selected.Version)
+        ? selected.DisplayName
+        : $"{selected.DisplayName} v{selected.Version}";
+
+      var headerRow = VehicleGuiWidgets.CreateRow(parent);
+      var titleLabel = _widgets.CreateText(headerRow, titleText, 19, VehicleGuiWidgets.HeadingColor);
+      var titleLe = titleLabel.gameObject.AddComponent<LayoutElement>();
+      titleLe.flexibleWidth = 1f;
+
+      if (!_docs.IsReadme)
+      {
+        _widgets.CreateButton(headerRow, ModTranslations.ModDocs_BackToReadme, 220f, () =>
+        {
+          _docs.Reset();
+          _requestRebuild();
+        }, true);
+      }
+
+      var content = _host.ReadModDocFile(selected.ModId, _docs.ActivePath);
+      _renderer.Render(parent, content ?? BuildPerModFallback(selected));
+    }
+
+    private void RenderSingleDocFallback(Transform root)
     {
       if (!_docs.IsReadme)
       {
         var navRow = VehicleGuiWidgets.CreateRow(root);
-        _widgets.CreateButton(navRow, "< Back to README.md", 220f, () =>
+        _widgets.CreateButton(navRow, ModTranslations.ModDocs_BackToReadme, 220f, () =>
         {
           _docs.Reset();
           _requestRebuild();
@@ -120,7 +291,14 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
       _renderer.Render(root, _host.ReadDocFile(_docs.ActivePath) ?? ReadmeFallback);
     }
 
-    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; changelog parsing is covered by ChangelogParser and expansion state by VehicleGuiState." */)]
+    private static string BuildPerModFallback(ModDocEntry entry)
+    {
+      var url = string.IsNullOrWhiteSpace(entry.GitHubUrl)
+        ? "https://github.com/zolantris/ValheimMods"
+        : entry.GitHubUrl;
+      return $"# {entry.DisplayName}\n\nNo local README.md was found for {entry.DisplayName}.\n\n[View README on GitHub]({url})";
+    }
+
     private void RenderChangelog(Transform parent)
     {
       var content = _host.ReadDocFile(ChangelogPath);
@@ -169,7 +347,6 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
       }
     }
 
-    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; seen-state reset is covered by ModMessageSeenStore tests." */)]
     private void RenderResetMessagesButton(Transform parent)
     {
       if (_resetModMessages == null) return;
@@ -183,7 +360,6 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
       }, true);
     }
 
-    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; message catalog and seen-state are covered by ModMessageCatalog and ModMessageSeenStore tests." */)]
     private void RenderMessageCards(Transform parent, IReadOnlyList<ModMessage> messages)
     {
       if (messages.Count == 0)

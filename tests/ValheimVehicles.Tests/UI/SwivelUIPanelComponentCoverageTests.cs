@@ -64,7 +64,7 @@ public class SwivelUIPanelComponentCoverageTests
 
   private static void ClearSingletonInstance()
   {
-    typeof(Zolantris.Shared.SingletonBehaviour<SwivelUIPanelComponent>)
+    typeof(Zolantris.ModUtils.SingletonBehaviour<SwivelUIPanelComponent>)
       .GetProperty("Instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!
       .SetValue(null, null);
   }

@@ -10,6 +10,7 @@ namespace ValheimVehicles.Services
     Text,
     Hyperlink,
     CodeBlock,
+    MermaidDiagram,
     Image,
     TableRow
   }
@@ -27,6 +28,15 @@ namespace ValheimVehicles.Services
     OpenSubReadme
   }
 
+  public sealed class MarkdownInlineLinkSpan
+  {
+    public int StartIndex { get; set; }
+    public int EndIndex { get; set; }
+    public string Label { get; set; } = string.Empty;
+    public string Url { get; set; } = string.Empty;
+    public MarkdownLinkAction LinkAction { get; set; }
+  }
+
   /// <summary>
   /// One toolkit-agnostic render instruction produced from a <see cref="MarkdownBlock"/>.
   /// </summary>
@@ -39,7 +49,8 @@ namespace ValheimVehicles.Services
     public string Url { get; set; } = string.Empty;
     public MarkdownLinkAction LinkAction { get; set; }
     public int? ImageWidth { get; set; }
-    public List<MarkdownTableCell> Cells { get; set; } = new();
+    public List<MarkdownTableCell> Cells { get; set; } = new List<MarkdownTableCell>();
+    public List<MarkdownInlineLinkSpan> InlineLinks { get; set; } = new List<MarkdownInlineLinkSpan>();
   }
 
   /// <summary>
@@ -71,18 +82,16 @@ namespace ValheimVehicles.Services
         switch (block.Kind)
         {
           case MarkdownBlockKind.Heading:
-            items.Add(CreateText(block.Text, GetHeadingFontSize(block.HeadingLevel), MarkdownTextStyle.Heading));
-            AddInlineLinks(items, block.Links, DefaultLinkPrefix);
+            items.Add(CreateText(block.Text, GetHeadingFontSize(block.HeadingLevel), MarkdownTextStyle.Heading, block.Links));
             break;
           case MarkdownBlockKind.BulletItem:
             if (IsLinkOnlyBullet(block))
             {
-              AddInlineLinks(items, block.Links, BulletLinkPrefix);
+              AddStandaloneLinks(items, block.Links, BulletLinkPrefix);
             }
             else
             {
-              items.Add(CreateText($"{BulletPrefix}{block.Text}", ParagraphFontSize, MarkdownTextStyle.Body));
-              AddInlineLinks(items, block.Links, DefaultLinkPrefix);
+              items.Add(CreateText($"{BulletPrefix}{block.Text}", ParagraphFontSize, MarkdownTextStyle.Body, block.Links));
             }
 
             break;
@@ -90,6 +99,15 @@ namespace ValheimVehicles.Services
             items.Add(new MarkdownRenderItem
             {
               Kind = MarkdownRenderItemKind.CodeBlock,
+              Style = MarkdownTextStyle.Code,
+              FontSize = CodeFontSize,
+              Text = block.Text
+            });
+            break;
+          case MarkdownBlockKind.MermaidDiagram:
+            items.Add(new MarkdownRenderItem
+            {
+              Kind = MarkdownRenderItemKind.MermaidDiagram,
               Style = MarkdownTextStyle.Code,
               FontSize = CodeFontSize,
               Text = block.Text
@@ -123,8 +141,7 @@ namespace ValheimVehicles.Services
 
             break;
           default:
-            items.Add(CreateText(block.Text, ParagraphFontSize, MarkdownTextStyle.Body));
-            AddInlineLinks(items, block.Links, DefaultLinkPrefix);
+            items.Add(CreateText(block.Text, ParagraphFontSize, MarkdownTextStyle.Body, block.Links));
             break;
         }
       }
@@ -138,15 +155,80 @@ namespace ValheimVehicles.Services
              block.Text == string.Format(InlineLinkColorTag, block.Links[0].Label);
     }
 
-    private static MarkdownRenderItem CreateText(string text, int fontSize, MarkdownTextStyle style)
+    private static MarkdownRenderItem CreateText(
+      string text,
+      int fontSize,
+      MarkdownTextStyle style,
+      List<MarkdownInlineLink>? links = null)
     {
       return new MarkdownRenderItem
       {
         Kind = MarkdownRenderItemKind.Text,
         Style = style,
         FontSize = fontSize,
-        Text = text
+        Text = text,
+        InlineLinks = BuildInlineLinkSpans(text, links)
       };
+    }
+
+    public static List<MarkdownInlineLinkSpan> BuildInlineLinkSpans(
+      string? formattedText,
+      IReadOnlyList<MarkdownInlineLink>? links)
+    {
+      var spans = new List<MarkdownInlineLinkSpan>();
+      if (string.IsNullOrEmpty(formattedText) || links == null || links.Count == 0)
+      {
+        return spans;
+      }
+
+      var searchStart = 0;
+      for (var i = 0; i < links.Count; i++)
+      {
+        var link = links[i];
+        if (link == null || string.IsNullOrEmpty(link.Label))
+        {
+          continue;
+        }
+
+        var token = string.Format(InlineLinkColorTag, link.Label);
+        var idx = formattedText!.IndexOf(token, searchStart, System.StringComparison.Ordinal);
+        if (idx < 0)
+        {
+          idx = formattedText.IndexOf(link.Label, searchStart, System.StringComparison.Ordinal);
+          if (idx < 0)
+          {
+            continue;
+          }
+
+          spans.Add(new MarkdownInlineLinkSpan
+          {
+            StartIndex = idx,
+            EndIndex = idx + link.Label.Length,
+            Label = link.Label,
+            Url = link.Url,
+            LinkAction = MarkdownDocumentParser.IsSubReadmeLink(link.Url)
+              ? MarkdownLinkAction.OpenSubReadme
+              : MarkdownLinkAction.OpenUrl
+          });
+          searchStart = idx + link.Label.Length;
+          continue;
+        }
+
+        var labelStart = idx + token.IndexOf(link.Label, System.StringComparison.Ordinal);
+        spans.Add(new MarkdownInlineLinkSpan
+        {
+          StartIndex = labelStart,
+          EndIndex = labelStart + link.Label.Length,
+          Label = link.Label,
+          Url = link.Url,
+          LinkAction = MarkdownDocumentParser.IsSubReadmeLink(link.Url)
+            ? MarkdownLinkAction.OpenSubReadme
+            : MarkdownLinkAction.OpenUrl
+        });
+        searchStart = idx + token.Length;
+      }
+
+      return spans;
     }
 
     private static MarkdownRenderItem CreateHyperlink(string label, string url, MarkdownLinkAction action)
@@ -160,7 +242,7 @@ namespace ValheimVehicles.Services
       };
     }
 
-    private static void AddInlineLinks(List<MarkdownRenderItem> items, List<MarkdownInlineLink>? links, string prefix)
+    private static void AddStandaloneLinks(List<MarkdownRenderItem> items, List<MarkdownInlineLink>? links, string prefix)
     {
       if (links == null) return;
       foreach (var link in links)

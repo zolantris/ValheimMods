@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.RailSystem;
@@ -126,7 +127,7 @@ public class MapPinAndTargetControlsTests
   [Test]
   public void MapPinSyncCore_FindRailCar_MatchesByCarIdOrZdoIdFallback()
   {
-    Assert.That(MapPinSyncCore.FindRailCar(null, "car-1", 10L, 20u), Is.Null);
+    Assert.That(RailMapPoseResolver.FindRailCar(null, "car-1", 10L, 20u), Is.Null);
 
     var sim = new RailNetworkSimulationCore();
     var car = new RailCarState
@@ -139,16 +140,16 @@ public class MapPinAndTargetControlsTests
     sim.RegisterOrUpdateCar(car);
 
     // Direct match by rawCarId
-    Assert.That(MapPinSyncCore.FindRailCar(sim, "car-custom", 0L, 0u), Is.SameAs(car));
+    Assert.That(RailMapPoseResolver.FindRailCar(sim, "car-custom", 0L, 0u), Is.SameAs(car));
 
     // Fallback match by ZDOID when client ZDO has empty rawCarId
-    Assert.That(MapPinSyncCore.FindRailCar(sim, string.Empty, 123L, 456u), Is.SameAs(car));
+    Assert.That(RailMapPoseResolver.FindRailCar(sim, string.Empty, 123L, 456u), Is.SameAs(car));
 
     // Unknown car with zero ZDOID returns null
-    Assert.That(MapPinSyncCore.FindRailCar(sim, "unknown", 0L, 0u), Is.Null);
+    Assert.That(RailMapPoseResolver.FindRailCar(sim, "unknown", 0L, 0u), Is.Null);
 
     // Unknown car with non-matching ZDOID returns null
-    Assert.That(MapPinSyncCore.FindRailCar(sim, "unknown", 999L, 888u), Is.Null);
+    Assert.That(RailMapPoseResolver.FindRailCar(sim, "unknown", 999L, 888u), Is.Null);
   }
 
   [Test]
@@ -181,9 +182,9 @@ public class MapPinAndTargetControlsTests
 
     // After ExitingDock completes, interpolated pin position smoothly advances along the route even though staleZdoPos stays at (0,0,0)
     var tMoving = t0 + TimeSpan.FromSeconds(car.ExitingDurationSeconds).Ticks;
-    var posAt2s = MapPinSyncCore.ResolveRailVehiclePinPosition(
+    var posAt2s = RailMapPoseResolver.ResolveRailVehiclePinPosition(
       sim, "car-1", 42L, 7u, tMoving + 2L * TimeSpan.TicksPerSecond, staleZdoPos, cache);
-    var posAt5s = MapPinSyncCore.ResolveRailVehiclePinPosition(
+    var posAt5s = RailMapPoseResolver.ResolveRailVehiclePinPosition(
       sim, "car-1", 42L, 7u, tMoving + 5L * TimeSpan.TicksPerSecond, staleZdoPos, cache);
 
     Assert.That(posAt2s.x, Is.GreaterThan(5f));
@@ -191,7 +192,7 @@ public class MapPinAndTargetControlsTests
     Assert.That(cache.ContainsKey("car-1"), Is.True);
 
     // Without evaluator cache also works identically
-    var posAt5sUncached = MapPinSyncCore.ResolveRailVehiclePinPosition(
+    var posAt5sUncached = RailMapPoseResolver.ResolveRailVehiclePinPosition(
       sim, "car-1", 42L, 7u, tMoving + 5L * TimeSpan.TicksPerSecond, staleZdoPos, evaluatorCache: null);
     Assert.That(posAt5sUncached.x, Is.EqualTo(posAt5s.x).Within(1e-3f));
 
@@ -200,17 +201,17 @@ public class MapPinAndTargetControlsTests
     sim.RegisterOrUpdateCar(unlinkedCar);
     var fallback = new Vector3(12f, 3f, 45f);
     Assert.That(
-      MapPinSyncCore.ResolveRailVehiclePinPosition(sim, "car-unlinked", 0L, 0u, t0, fallback, cache),
+      RailMapPoseResolver.ResolveRailVehiclePinPosition(sim, "car-unlinked", 0L, 0u, t0, fallback, cache),
       Is.EqualTo(fallback));
 
     // Null simulation falls back to ZDO position
     Assert.That(
-      MapPinSyncCore.ResolveRailVehiclePinPosition(null, "car-1", 42L, 7u, t0, fallback, cache),
+      RailMapPoseResolver.ResolveRailVehiclePinPosition(null, "car-1", 42L, 7u, t0, fallback, cache),
       Is.EqualTo(fallback));
 
     // TryResolveRailVehiclePose returns live position and rotation for portal exit targeting
     Assert.That(
-      MapPinSyncCore.TryResolveRailVehiclePose(
+      RailMapPoseResolver.TryResolveRailVehiclePose(
         sim, "car-1", 42L, 7u, tMoving + 5L * TimeSpan.TicksPerSecond,
         out var livePos, out var liveRot, cache),
       Is.True);
@@ -218,7 +219,7 @@ public class MapPinAndTargetControlsTests
     Assert.That(float.IsNaN(liveRot.w), Is.False);
 
     Assert.That(
-      MapPinSyncCore.TryResolveRailVehiclePose(
+      RailMapPoseResolver.TryResolveRailVehiclePose(
         null, "car-1", 42L, 7u, t0, out var missingPos, out var missingRot),
       Is.False);
     Assert.That(missingPos, Is.EqualTo(Vector3.zero));

@@ -1,9 +1,12 @@
 {
   "name": "ValheimRAFT",
-  "version_number": "6.0.4",
+  "version_number": "7.0.0",
   "website_url": "https://github.com/zolantris/ValheimMods/tree/main/src/ValheimRAFT",
-  "description": "ValheimRAFT - supports valheim 1.0.0 Deep North. A vehicles mod for valheim. Build a ship, build a land vehicle. Explore valheim!",
+  "description": "ValheimRAFT lite water-vehicle package: sails, masts, rudders, anchors, boarding ramps, and ship hulls built on VehicleCore.",
   "dependencies": [
-    "ValheimModding-Jotunn-2.30.3"
+    "denikson-BepInExPack_Valheim-5.4.2202",
+    "ValheimModding-Jotunn-2.30.3",
+    "zolantris-VehicleCore-7.0.0",
+    "zolantris-VehicleTools-7.0.0"
   ]
 }

@@ -25,7 +25,7 @@ using ValheimVehicles.Prefabs.ValheimVehicles.Prefabs.Registry;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.UI.State;
 using ValheimVehicles.ValheimVehicles.Prefabs.ValheimVehicles.Prefabs.Registry;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Prefabs;
 
@@ -807,13 +807,22 @@ public class PrefabRegistryControllerTests
     Assert.That(trackedPiece.Piece.m_enabled, Is.True);
 
     // Enable admin-only gate as non-admin -> disables tracked piece
-    PrefabConfig.AdminsCanOnlyBuildRaft.Value = true;
-    PrefabRegistryController.UpdatePrefabStatus(this, null!);
-    Assert.That(trackedPiece.Piece.m_enabled, Is.False);
-    Assert.That(t1.Piece.m_description, Is.EqualTo("Tier 1 Sail Area"));
-    Assert.That(t2.Piece.m_description, Is.EqualTo("Tier 2 Sail Area"));
-    Assert.That(t3.Piece.m_description, Is.EqualTo("Tier 3 Sail Area"));
-    Assert.That(t4.Piece.m_description, Is.EqualTo("Tier 4 Sail Area"));
+    var prevRaftService = global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Current;
+    global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(global::ValheimRAFT.Services.RaftVehicleService.Instance);
+    try
+    {
+      PrefabConfig.AdminsCanOnlyBuildRaft.Value = true;
+      PrefabRegistryController.UpdatePrefabStatus(this, null!);
+      Assert.That(trackedPiece.Piece.m_enabled, Is.False);
+      Assert.That(t1.Piece.m_description, Is.EqualTo("Tier 1 Sail Area"));
+      Assert.That(t2.Piece.m_description, Is.EqualTo("Tier 2 Sail Area"));
+      Assert.That(t3.Piece.m_description, Is.EqualTo("Tier 3 Sail Area"));
+      Assert.That(t4.Piece.m_description, Is.EqualTo("Tier 4 Sail Area"));
+    }
+    finally
+    {
+      global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(prevRaftService);
+    }
 
     // Promote to admin -> re-enables tracked piece
     LocalAdminPermission.SetFakeAdmin(true);
@@ -895,7 +904,7 @@ public class PrefabRegistryControllerTests
     PatchPrefix(AccessTools.Method(typeof(LoadValheimVehicleAssets), nameof(LoadValheimVehicleAssets.InitShaders)), nameof(PipelineStepStub));
 
     PrefabRegistryController.InitValheimVehiclesAssetBundle();
-    Assert.That(_pipelineCallCount, Is.EqualTo(3));
+    Assert.That(_pipelineCallCount, Is.EqualTo(2));
 
     // Second call when vehicleAssetBundle != null short-circuits
     PrefabRegistryController.vehicleAssetBundle = fakeBundle;
@@ -924,7 +933,6 @@ public class PrefabRegistryControllerTests
     PatchPrefix(AccessTools.Method(typeof(VehicleStationPrefabs), nameof(VehicleStationPrefabs.Register)), nameof(PipelineStepStub));
     PatchPrefix(AccessTools.Method(typeof(RailPrefabs), nameof(RailPrefabs.Register)), nameof(PipelineStepStub));
     PatchPrefix(AccessTools.Method(typeof(DeletionChestPrefab), nameof(DeletionChestPrefab.Register)), nameof(PipelineStepStub));
-    PatchPrefix(AccessTools.Method(typeof(LogisticsPrefabs), nameof(LogisticsPrefabs.Register)), nameof(PipelineStepStub));
     PatchPrefix(AccessTools.Method(typeof(ShipSteeringWheelPrefab), nameof(ShipSteeringWheelPrefab.Register)), nameof(PipelineStepStub));
     PatchPrefix(AccessTools.Method(typeof(HarnessMechanismPrefab), nameof(HarnessMechanismPrefab.Register)), nameof(PipelineStepStub));
     PatchPrefix(AccessTools.Method(typeof(MechanismPrefabs), nameof(MechanismPrefabs.Register)), nameof(PipelineStepStub));
@@ -965,7 +973,7 @@ public class PrefabRegistryControllerTests
     Assert.That(PrefabRegistryController.prefabManager, Is.SameAs(_fakePrefabManager));
     Assert.That(PrefabRegistryController.pieceManager, Is.SameAs(_fakePieceManager));
     Assert.That(Vector3Logger.LoggerAPI, Is.Not.Null);
-    Assert.That(_pipelineCallCount, Is.GreaterThanOrEqualTo(25));
+    Assert.That(_pipelineCallCount, Is.GreaterThanOrEqualTo(10));
 
     // Second call is a no-op because HasRunInitSuccessfully == true
     var callsAfterFirst = _pipelineCallCount;

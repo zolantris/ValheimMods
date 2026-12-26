@@ -131,7 +131,7 @@ Intro text.
   public void Parse_EmbeddedChangelog_LatestMajorFirstAndNoDuplicateHeadings()
   {
     var changelog = EmbeddedMarkdownReader.TryRead(typeof(ValheimVehiclesPlugin).Assembly, "CHANGELOG.md");
-    Assert.That(changelog, Is.Not.Null, "CHANGELOG.md must be embedded in ValheimVehicles.dll");
+    Assert.That(changelog, Is.Not.Null, "CHANGELOG.md must be embedded in VehicleCore.dll");
 
     var sections = ChangelogParser.Parse(changelog);
     var headings = new System.Collections.Generic.HashSet<string>();

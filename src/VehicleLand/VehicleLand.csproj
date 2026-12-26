@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <SolutionDir Condition="'$(SolutionDir)' == ''">$(MSBuildThisFileDirectory)..\..\</SolutionDir>
+    </PropertyGroup>
+    <Import Project="$(SolutionDir)build\valheimvehicles_common.props"/>
+
+    <PropertyGroup>
+        <ProjectGuid>{E7A8C154-AD6F-4DB6-CF21-3B5E9C7E6D06}</ProjectGuid>
+        <AssemblyName>VehicleLand</AssemblyName>
+        <RootNamespace>VehicleLand</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="..\ValheimRAFT.Unity\Assets\ValheimVehicles\SharedScripts\Land\**\*.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\ModUtils\ModUtils.csproj"/>
+        <ProjectReference Include="..\ZdoWatcher\ZdoWatcher.csproj"/>
+        <ProjectReference Include="..\VehicleCore\VehicleCore.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+            <_Parameter1>VehicleLand.Tests</_Parameter1>
+        </AssemblyAttribute>
+        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+            <_Parameter1>ValheimVehicles.Tests</_Parameter1>
+        </AssemblyAttribute>
+    </ItemGroup>
+    <ItemGroup>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles-land" LogicalName="valheim-vehicles-land" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles-land')"/>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles-land.manifest" LogicalName="valheim-vehicles-land.manifest" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles-land.manifest')"/>
+    </ItemGroup>
+    <ItemGroup>
+        <Content Include="Assets\Translations\**\*.json" CopyToOutputDirectory="PreserveNewest"/>
+    </ItemGroup>
+</Project>

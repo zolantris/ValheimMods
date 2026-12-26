@@ -28,6 +28,7 @@ public sealed class UnityMathAndHierarchyModule : IUnityHarnessModule
 
         _patched = true;
         Patch(harmony, AccessTools.Method(typeof(Transform), "GetRoot"), nameof(Tr_GetRoot));
+        Patch(harmony, AccessTools.PropertyGetter(typeof(Transform), nameof(Transform.lossyScale)), nameof(Tr_GetLossyScale));
         Patch(harmony, AccessTools.Method(typeof(Transform), nameof(Transform.TransformVector), new[] { typeof(Vector3) }), nameof(Tr_TransformVector));
         Patch(harmony, AccessTools.Method(typeof(Transform), nameof(Transform.InverseTransformVector), new[] { typeof(Vector3) }), nameof(Tr_InverseTransformVector));
         Patch(harmony, AccessTools.PropertyGetter(typeof(Transform), nameof(Transform.hasChanged)), nameof(Tr_GetHasChanged));
@@ -35,8 +36,10 @@ public sealed class UnityMathAndHierarchyModule : IUnityHarnessModule
         Patch(harmony, AccessTools.Method(typeof(Quaternion), nameof(Quaternion.Euler), new[] { typeof(Vector3) }), nameof(Quat_EulerVec));
         Patch(harmony, AccessTools.Method(typeof(Quaternion), nameof(Quaternion.Euler), new[] { typeof(float), typeof(float), typeof(float) }), nameof(Quat_EulerFloats));
         Patch(harmony, AccessTools.Method(typeof(Quaternion), nameof(Quaternion.Slerp), new[] { typeof(Quaternion), typeof(Quaternion), typeof(float) }), nameof(Quat_Slerp));
+        Patch(harmony, AccessTools.Method(typeof(Quaternion), nameof(Quaternion.SlerpUnclamped), new[] { typeof(Quaternion), typeof(Quaternion), typeof(float) }), nameof(Quat_SlerpUnclamped));
         Patch(harmony, AccessTools.Method(typeof(Quaternion), nameof(Quaternion.LookRotation), new[] { typeof(Vector3), typeof(Vector3) }), nameof(Quat_LookRotation));
         Patch(harmony, AccessTools.PropertyGetter(typeof(Quaternion), nameof(Quaternion.eulerAngles)), nameof(Quat_GetEulerAngles));
+        Patch(harmony, AccessTools.Method(typeof(Bounds), nameof(Bounds.ClosestPoint), new[] { typeof(Vector3) }), nameof(Bounds_ClosestPoint));
     }
 
     public void Reset()
@@ -102,6 +105,30 @@ public sealed class UnityMathAndHierarchyModule : IUnityHarnessModule
         }
     }
 
+    private static bool Tr_GetLossyScale(Transform __instance, ref Vector3 __result)
+    {
+        var registry = _activeRegistry;
+        if (registry == null)
+        {
+            __result = Vector3.one;
+            return false;
+        }
+
+        var scale = Vector3.one;
+        var current = __instance;
+        while (!ReferenceEquals(current, null))
+        {
+            var state = registry.GetOrCreateTransformState(current);
+            scale = new Vector3(
+                scale.x * state.LocalScale.x,
+                scale.y * state.LocalScale.y,
+                scale.z * state.LocalScale.z);
+            current = state.Parent;
+        }
+        __result = scale;
+        return false;
+    }
+
     private static bool Tr_GetHasChanged(Transform __instance, ref bool __result)
     {
         var registry = _activeRegistry;
@@ -144,13 +171,61 @@ public sealed class UnityMathAndHierarchyModule : IUnityHarnessModule
 
     private static bool Quat_Slerp(Quaternion a, Quaternion b, float t, ref Quaternion __result)
     {
-        var clampedT = Mathf.Clamp01(t);
+        __result = SlerpUnclampedImpl(a, b, Mathf.Clamp01(t));
+        return false;
+    }
+
+    private static bool Quat_SlerpUnclamped(Quaternion a, Quaternion b, float t, ref Quaternion __result)
+    {
+        __result = SlerpUnclampedImpl(a, b, t);
+        return false;
+    }
+
+    private static Quaternion SlerpUnclampedImpl(Quaternion a, Quaternion b, float t)
+    {
         var qa = new System.Numerics.Quaternion(a.x, a.y, a.z, a.w);
         var qb = new System.Numerics.Quaternion(b.x, b.y, b.z, b.w);
         qa = qa.LengthSquared() > 1e-12f ? System.Numerics.Quaternion.Normalize(qa) : System.Numerics.Quaternion.Identity;
         qb = qb.LengthSquared() > 1e-12f ? System.Numerics.Quaternion.Normalize(qb) : System.Numerics.Quaternion.Identity;
-        var r = System.Numerics.Quaternion.Slerp(qa, qb, clampedT);
-        __result = new Quaternion(r.X, r.Y, r.Z, r.W);
+
+        var dot = System.Numerics.Quaternion.Dot(qa, qb);
+        if (dot < 0f)
+        {
+            qb = new System.Numerics.Quaternion(-qb.X, -qb.Y, -qb.Z, -qb.W);
+            dot = -dot;
+        }
+
+        if (dot > 0.9995f)
+        {
+            var lerped = new System.Numerics.Quaternion(
+                qa.X + t * (qb.X - qa.X),
+                qa.Y + t * (qb.Y - qa.Y),
+                qa.Z + t * (qb.Z - qa.Z),
+                qa.W + t * (qb.W - qa.W));
+            lerped = lerped.LengthSquared() > 1e-12f ? System.Numerics.Quaternion.Normalize(lerped) : System.Numerics.Quaternion.Identity;
+            return new Quaternion(lerped.X, lerped.Y, lerped.Z, lerped.W);
+        }
+
+        var theta0 = Math.Acos(Math.Min(1.0, Math.Max(-1.0, dot)));
+        var theta = theta0 * t;
+        var sinTheta0 = Math.Sin(theta0);
+        var s0 = Math.Cos(theta) - dot * Math.Sin(theta) / sinTheta0;
+        var s1 = Math.Sin(theta) / sinTheta0;
+        var rx = (float)(s0 * qa.X + s1 * qb.X);
+        var ry = (float)(s0 * qa.Y + s1 * qb.Y);
+        var rz = (float)(s0 * qa.Z + s1 * qb.Z);
+        var rw = (float)(s0 * qa.W + s1 * qb.W);
+        return new Quaternion(rx, ry, rz, rw);
+    }
+
+    private static bool Bounds_ClosestPoint(ref Bounds __instance, Vector3 point, ref Vector3 __result)
+    {
+        var min = __instance.min;
+        var max = __instance.max;
+        __result = new Vector3(
+            Mathf.Clamp(point.x, min.x, max.x),
+            Mathf.Clamp(point.y, min.y, max.y),
+            Mathf.Clamp(point.z, min.z, max.z));
         return false;
     }
 

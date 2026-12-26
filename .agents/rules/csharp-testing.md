@@ -52,7 +52,7 @@ npx vitest run scripts/tests/test-mods.test.ts
 ## Centralized Test Architecture (`tests/`)
 
 - `tests/Directory.Build.props`: Shared properties for all test projects (`net8.0`, `LangVersion 12`, `TEST` define, `SolutionDir`, real `libs/UnityEngine.CoreModule.dll`, and automatic `TestAssemblyBootstrap.cs` module initializer).
-- `tests/ValheimMods.TestKit/`: Shared `GameLibsAssemblyResolver` that resolves `libs/*.dll` and `dependencies/*.dll` at test runtime and silences `Zolantris.Shared.LoggerProvider` so headless tests never hit Unity logger ICalls.
+- `tests/ValheimMods.TestKit/`: Shared `GameLibsAssemblyResolver` that resolves `libs/*.dll` and `dependencies/*.dll` at test runtime and silences `Zolantris.ModUtils.LoggerProvider` so headless tests never hit Unity logger ICalls.
 - `tests/ValheimVehicles.Tests/`: Consolidated NUnit 3 + NSubstitute + Coverlet test suite referencing `ValheimVehicles.csproj` directly via `<ProjectReference>` (zero hardcoded source file links).
 - `tests/coverlet.runsettings`: Configures Coverlet (`XPlat Code Coverage` Cobertura XML), excluding `tests/**`, `ValheimMods.TestKit`, and third-party/Unity assemblies while instrumenting all linked/referenced production source files.
 - `tests/test-coverage.json`: Central coverage policy (`minLineCoverage: 90`, `targetLineCoverage: 95`, `includePatterns`, `excludePatterns`).

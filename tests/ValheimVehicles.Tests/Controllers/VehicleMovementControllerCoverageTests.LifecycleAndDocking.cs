@@ -13,7 +13,7 @@ using ValheimVehicles.Helpers;
 using ValheimVehicles.Prefabs.Registry;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Controllers;
 
@@ -295,24 +295,32 @@ public partial class VehicleMovementControllerCoverageTests
     childAnchor.m_attachpoint = childAttach.transform;
     childRig.Pieces.m_dockAnchor = childAnchor;
 
-    // Non-kinematic body cannot dock
-    childRig.Body.isKinematic = false;
-    Assert.That(childRig.Movement.TryUpdateVehicleDockPosition(), Is.False);
+    Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Register(VehicleTools.Services.ToolsService.Instance);
+    try
+    {
+      // Non-kinematic body cannot dock
+      childRig.Body.isKinematic = false;
+      Assert.That(childRig.Movement.TryUpdateVehicleDockPosition(), Is.False);
 
-    // Kinematic body moves toward target anchor
-    childRig.Body.isKinematic = true;
-    Assert.That(childRig.Movement.TryUpdateVehicleDockPosition(), Is.True);
-    Assert.That(_physics.GetOrCreateState(childRig.Body).MoveCalls, Is.EqualTo(1));
+      // Kinematic body moves toward target anchor
+      childRig.Body.isKinematic = true;
+      Assert.That(childRig.Movement.TryUpdateVehicleDockPosition(), Is.True);
+      Assert.That(_physics.GetOrCreateState(childRig.Body).MoveCalls, Is.EqualTo(1));
 
-    // FrozenSync transitions: unfreeze -> freeze when ForceDocked = true
-    childRig.Manager.Config.ForceDocked = true;
-    Assert.That(childRig.Movement.TryUpdateFrozenSyncFromVelocity(), Is.True);
-    Assert.That(childRig.Movement.m_frozenSync!.isFrozen, Is.True);
-    Assert.That(childRig.Body.isKinematic, Is.True);
+      // FrozenSync transitions: unfreeze -> freeze when ForceDocked = true
+      childRig.Manager.Config.ForceDocked = true;
+      Assert.That(childRig.Movement.TryUpdateFrozenSyncFromVelocity(), Is.True);
+      Assert.That(childRig.Movement.m_frozenSync!.isFrozen, Is.True);
+      Assert.That(childRig.Body.isKinematic, Is.True);
 
-    // Frozen and low parent velocity -> calls TryUpdateVehicleDockPosition
-    parentRig.Body.linearVelocity = Vector3.zero;
-    Assert.That(childRig.Movement.TryUpdateFrozenSyncFromVelocity(), Is.False);
+      // Frozen and low parent velocity -> calls TryUpdateVehicleDockPosition
+      parentRig.Body.linearVelocity = Vector3.zero;
+      Assert.That(childRig.Movement.TryUpdateFrozenSyncFromVelocity(), Is.False);
+    }
+    finally
+    {
+      Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Reset();
+    }
 
     // Frozen and high parent velocity -> runs FixedUpdate
     parentRig.Body.linearVelocity = new Vector3(10f, 0f, 0f);

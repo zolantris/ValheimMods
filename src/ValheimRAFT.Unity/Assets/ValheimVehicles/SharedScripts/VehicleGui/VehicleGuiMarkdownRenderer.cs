@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.Services;
@@ -20,7 +19,6 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
     private readonly Action<string> _openUrl;
     private readonly Action<string> _openSubReadme;
 
-    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; layout rules are covered by MarkdownRenderPlanner tests." */)]
     public VehicleGuiMarkdownRenderer(VehicleGuiWidgets widgets, MarkdownImageLoader images, Action<string> openUrl, Action<string> openSubReadme)
     {
       _widgets = widgets;
@@ -29,7 +27,6 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
       _openSubReadme = openSubReadme;
     }
 
-    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; layout rules are covered by MarkdownRenderPlanner tests." */)]
     public void Render(Transform parent, string markdown)
     {
       var items = MarkdownRenderPlanner.Plan(MarkdownDocumentParser.Parse(markdown));
@@ -39,18 +36,28 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
       }
     }
 
-    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; layout rules are covered by MarkdownRenderPlanner tests." */)]
     private void RenderItem(Transform parent, MarkdownRenderItem item)
     {
       switch (item.Kind)
       {
         case MarkdownRenderItemKind.Text:
-          _widgets.CreateWrappedText(parent, item.Text, item.FontSize,
+          var txt = _widgets.CreateWrappedText(parent, item.Text, item.FontSize,
             item.Style == MarkdownTextStyle.Heading ? VehicleGuiWidgets.HeadingColor : VehicleGuiWidgets.ParagraphColor);
+          if (item.InlineLinks != null && item.InlineLinks.Count > 0)
+          {
+            txt.raycastTarget = true;
+            var handler = txt.gameObject.AddComponent<MarkdownInlineLinkHandler>();
+            handler.Configure(txt, item.InlineLinks, _openUrl, _openSubReadme);
+          }
           break;
         case MarkdownRenderItemKind.CodeBlock:
-          var codeCard = VehicleGuiWidgets.CreateColumnCard(parent, "CodeBlock");
-          _widgets.CreateWrappedText(codeCard, item.Text, item.FontSize, VehicleGuiWidgets.CodeColor);
+          RenderCodeBlock(parent, item);
+          break;
+        case MarkdownRenderItemKind.MermaidDiagram:
+          if (!VehicleGuiMermaidRenderer.TryRender(parent, _widgets, item.Text))
+          {
+            RenderCodeBlock(parent, item);
+          }
           break;
         case MarkdownRenderItemKind.Hyperlink:
           var url = item.Url;
@@ -70,7 +77,12 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
       }
     }
 
-    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; layout rules are covered by MarkdownRenderPlanner tests." */)]
+    private void RenderCodeBlock(Transform parent, MarkdownRenderItem item)
+    {
+      var codeCard = VehicleGuiWidgets.CreateColumnCard(parent, "CodeBlock");
+      _widgets.CreateWrappedText(codeCard, item.Text, item.FontSize, VehicleGuiWidgets.CodeColor);
+    }
+
     private void RenderTableRow(Transform parent, MarkdownRenderItem item)
     {
       var cells = item.Cells;
@@ -122,7 +134,6 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
       }
     }
 
-    [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; layout rules are covered by MarkdownRenderPlanner tests." */)]
     private void RenderImage(Transform parent, string url, string altText, int? requestedWidth)
     {
       var width = Mathf.Clamp(requestedWidth ?? 200, 48, 320);

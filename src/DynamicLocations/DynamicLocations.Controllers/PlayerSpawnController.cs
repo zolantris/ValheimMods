@@ -9,7 +9,7 @@ using DynamicLocations.Constants;
 using JetBrains.Annotations;
 using UnityEngine;
 using ZdoWatcher;
-using Zolantris.Shared.Debug;
+using Zolantris.ModUtils.Debug;
 using Logger = Jotunn.Logger;
 
 namespace DynamicLocations.Controllers;

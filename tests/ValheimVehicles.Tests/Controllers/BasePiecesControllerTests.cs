@@ -11,7 +11,7 @@ using UnityEngine;
 using ValheimVehicles.Serialization;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.Tests.RailSystem;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Controllers;
 

@@ -17,9 +17,16 @@
         <RootNamespace>Eldritch.Valheim</RootNamespace>
         <AssemblyName>Eldritch.Valheim</AssemblyName>
         <AssemblyType>Library</AssemblyType>
+        <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
         <Configurations>Debug;Release</Configurations>
         <Platforms>AnyCPU</Platforms>
     </PropertyGroup>
+
+    <ItemGroup>
+        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+            <_Parameter1>Eldritch.Tests</_Parameter1>
+        </AssemblyAttribute>
+    </ItemGroup>
 
     <!--    translations-->
     <ItemGroup>
@@ -27,7 +34,7 @@
     </ItemGroup>
 
     <ItemGroup Label="Core Deps">
-        <ProjectReference Include="$(SolutionDir)src\Shared\Shared.csproj"/>
+        <ProjectReference Include="$(SolutionDir)src\ModUtils\ModUtils.csproj"/>
         <ProjectReference Include="$(SolutionDir)src\Eldritch.Core\EldritchCore.csproj"/>
     </ItemGroup>
 

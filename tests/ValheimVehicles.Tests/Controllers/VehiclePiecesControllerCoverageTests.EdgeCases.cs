@@ -399,10 +399,18 @@ public partial class VehiclePiecesControllerCoverageTests
     Assert.That(_stubPlayerMessages, Does.Contain("$valheim_vehicles_shared_clear_failure"));
     p.m_nview = rig.NetView;
 
-    // CanPlacePiece rejects disallowed rail prefabs
-    var trackGo = new GameObject($"{RailPrefabNames.RailRelaySpire}(Clone)");
-    var trackNv = AttachZNetView(trackGo, CreateZdo(new ZDOID(100L, 1140u)));
-    Assert.That(p.CanPlacePiece(trackNv), Is.False);
+    // CanPlacePiece rejects disallowed rail prefabs when rule is registered
+    global::ValheimVehicles.Services.VehiclePiecePlacementRules.RegisterDisallowedOnVehicle(RailPrefabNames.IsDisallowedOnVehicle);
+    try
+    {
+      var trackGo = new GameObject($"{RailPrefabNames.RailRelaySpire}(Clone)");
+      var trackNv = AttachZNetView(trackGo, CreateZdo(new ZDOID(100L, 1140u)));
+      Assert.That(p.CanPlacePiece(trackNv), Is.False);
+    }
+    finally
+    {
+      global::ValheimVehicles.Services.VehiclePiecePlacementRules.UnregisterDisallowedOnVehicle(RailPrefabNames.IsDisallowedOnVehicle);
+    }
 
     // CanDestroyVehicle returns false when netView has no VehicleManager
     var noMgrGo = new GameObject("NoMgr");

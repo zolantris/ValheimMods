@@ -3,14 +3,14 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using UnityEngine;
-using ValheimVehicles.SharedScripts.Logistics;
-using ValheimVehicles.SharedScripts.PowerSystem.Compute;
-using ValheimVehicles.SharedScripts.PowerSystem.Enums;
+using ValheimVehicles.SharedScripts;
+using Zolantris.ModUtils;
+using PowerSystem.Compute;
+using PowerSystem.Enums;
 
-namespace ValheimVehicles.SharedScripts.PowerSystem
+namespace PowerSystem.SharedScripts
 {
   public enum PowerDemoScenario
   {
@@ -26,7 +26,6 @@ namespace ValheimVehicles.SharedScripts.PowerSystem
   /// <see cref="PowerSystemSimulator"/>, <see cref="PowerCrossNetworkTransferSimulator"/>,
   /// <see cref="PowerTransferPathRouter"/>, and <see cref="PowerPylon"/> coil connections.
   /// </summary>
-  [ExcludeFromCodeCoverage]
   public class PowerSystemDemoController : MonoBehaviour
   {
     [Header("Beam Material & Live Tuning")]

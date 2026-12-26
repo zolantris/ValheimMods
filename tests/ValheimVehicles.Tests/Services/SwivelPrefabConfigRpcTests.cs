@@ -1,3 +1,4 @@
+using PowerSystem.Config;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -14,7 +15,7 @@ using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.RPC;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
-using ValheimVehicles.SharedScripts.PowerSystem;
+using PowerSystem.SharedScripts;
 using ValheimVehicles.SharedScripts.RailSystem;
 using ValheimVehicles.SharedScripts.UI;
 using ValheimVehicles.Tests.RailSystem;
@@ -243,13 +244,14 @@ public class SwivelPrefabConfigRpcTests
   public void TearDown()
   {
     SwivelPrefabConfigRPC.ResetRuntimeState();
+    SwivelPrefabConfigRPC.CoroutineHostProvider = null;
     SwivelComponentBridge.ZdoToComponent.Clear();
     SwivelComponentBridge.ActiveInstances.Clear();
     SwivelComponent.Instances.Clear();
-    typeof(Zolantris.Shared.SingletonBehaviour<SwivelUIPanelComponent>)
+    typeof(Zolantris.ModUtils.SingletonBehaviour<SwivelUIPanelComponent>)
       .GetProperty("Instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!
       .SetValue(null, null);
-    typeof(Zolantris.Shared.SingletonBehaviour<PowerNetworkController>)
+    typeof(Zolantris.ModUtils.SingletonBehaviour<PowerNetworkController>)
       .GetProperty("Instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!
       .SetValue(null, null);
     typeof(RailNetworkController)
@@ -537,6 +539,7 @@ public class SwivelPrefabConfigRpcTests
     }
     finally
     {
+      Zolantris.ModUtils.Interfaces.RailServiceRegistry.Reset();
       rbModule.Reset();
     }
   }
@@ -621,6 +624,7 @@ public class SwivelPrefabConfigRpcTests
     }
     finally
     {
+      Zolantris.ModUtils.Interfaces.RailServiceRegistry.Reset();
       rbModule.Reset();
     }
   }
@@ -651,6 +655,7 @@ public class SwivelPrefabConfigRpcTests
       panel.CurrentSwivel = bridge;
 
       // Setup RailNetworkController with a docked car matching this swivel's vehicle
+      Zolantris.ModUtils.Interfaces.RailServiceRegistry.Register(VehicleRails.Services.RailNetworkService.Instance);
       var railGo = new GameObject("RailNetForSync");
       var railController = railGo.AddComponent<RailNetworkController>();
       var carZdo = env.MakeZdo(207L, 78u);
@@ -703,6 +708,7 @@ public class SwivelPrefabConfigRpcTests
     }
     finally
     {
+      Zolantris.ModUtils.Interfaces.RailServiceRegistry.Reset();
       rbModule.Reset();
     }
   }
@@ -775,6 +781,7 @@ public class SwivelPrefabConfigRpcTests
     }
     finally
     {
+      Zolantris.ModUtils.Interfaces.RailServiceRegistry.Reset();
       rbModule.Reset();
     }
   }
@@ -792,7 +799,8 @@ public class SwivelPrefabConfigRpcTests
     try
     {
       var hostGo = new GameObject("PowerNetHost_UnsavedSwivel");
-      hostGo.AddComponent<PowerNetworkController>();
+      var hostBehaviour = hostGo.AddComponent<PowerNetworkController>();
+      SwivelPrefabConfigRPC.CoroutineHostProvider = () => hostBehaviour;
 
       // Simulate a brand-new swivel placed in-world whose GUI Save button has NEVER been clicked:
       // the ZDO has zero swivel_* keys written yet.
@@ -847,7 +855,7 @@ public class SwivelPrefabConfigRpcTests
     }
     finally
     {
-      typeof(Zolantris.Shared.SingletonBehaviour<PowerNetworkController>)
+      typeof(Zolantris.ModUtils.SingletonBehaviour<PowerNetworkController>)
         .GetProperty("Instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!
         .SetValue(null, prevPowerController);
       rbModule.Reset();
@@ -888,7 +896,8 @@ public class SwivelPrefabConfigRpcTests
     try
     {
       var hostGo = new GameObject("PowerNetHost_ReplaceCoroutine");
-      hostGo.AddComponent<PowerNetworkController>();
+      var hostBehaviour = hostGo.AddComponent<PowerNetworkController>();
+      SwivelPrefabConfigRPC.CoroutineHostProvider = () => hostBehaviour;
 
       zdo = env.MakeZdo(210L, 95u);
       var subscriber = new RecordingConfigSubscriber();

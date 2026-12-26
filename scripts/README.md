@@ -27,6 +27,20 @@ Run everything from the repo root through **`.\mod.ps1`**:
 .\mod.ps1 deploy ValheimRAFT -Scope server -Release
 .\mod.ps1 build-deploy ValheimScalability -Scope client
 
+# Modular ValheimVehicles suite deploy modes (driven by build/packages.json)
+.\mod.ps1 build-deploy ValheimVehiclesFull           # single folder: BepInEx/plugins/zolantris-ValheimVehiclesFull
+.\mod.ps1 build-deploy ValheimVehiclesFull -Modular  # Thunderstore-style separate folder per package
+.\mod.ps1 build-deploy ValheimRAFT                   # isolated (prunes other suite add-ons; keeps Jotunn/MultiPeer/etc.)
+.\mod.ps1 build-deploy ValheimRAFT -KeepModules      # update only ModUtils, VehicleCore, ValheimRAFT in place
+
+# Quick-use launch modes & new-world overrides (-AllowCreateWorld works for both local & dedicated worlds)
+.\mod.ps1 launch singleplayer -World zolraft -AllowCreateWorld
+.\mod.ps1 launch clientHost -World zolraft -AllowCreateWorld     # first player hosts LAN + 1 joining peer (no dedicated server)
+.\mod.ps1 launch clientServer -HostMode lan -World zolraft -AllowCreateWorld
+.\mod.ps1 launch clientDedicated -World zolraft -AllowCreateWorld
+.\mod.ps1 launch multipeer -World zolraft -AllowCreateWorld -Peers 2
+.\mod.ps1 build-deploy ValheimRAFT -Launch singleplayer -World zolraft -AllowCreateWorld
+
 # Bump or inspect a mod's version (syncs build/*_version.props, .csproj, and Thunderstore manifests)
 .\mod.ps1 bump ValheimRAFT
 .\mod.ps1 bump ValheimRAFT patch
@@ -60,7 +74,22 @@ Run everything from the repo root through **`.\mod.ps1`**:
 .\mod.ps1 pr -u
 .\mod.ps1 pr --squash --dry-run
 
-# Start, inspect, or stop the secondary Ollama instance pinned to an AMD eGPU (port 11435)
+# Manage AI agents (status, Wake-on-LAN, prime/load/unload VRAM models, eGPU, stats, and AI scripts)
+.\mod.ps1 ai status --gpu
+.\mod.ps1 ai wake mac-studio --wait
+.\mod.ps1 ai prime
+.\mod.ps1 ai load win-primary --model gemma4:12b
+.\mod.ps1 ai load mac-studio --model qwen4:35b-a3b
+.\mod.ps1 ai unload all
+.\mod.ps1 ai egpu status
+.\mod.ps1 ai stats
+
+# Late-2026 MoE tier recommendations:
+#   - 16 GB VRAM (RTX 5080 primary :11434):      gemma4:12b (~8 GB, large KV headroom) / qwen3.5:9b
+#   - 24 GB VRAM (RTX 3090 Ti eGPU :11435):      hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0 (~18.2 GB) / qwen3.6:35b-a3b / qwen3-coder:30b / gemma4:26b
+#   - 64 GB Unified (Mac Studio :11434):         qwen4:35b-a3b (default ~48 GB wired limit)
+
+# Shortcut for `.\mod.ps1 ai egpu` (secondary Ollama server pinned to secondary GPU / eGPU on port 11435)
 .\mod.ps1 egpu
 .\mod.ps1 egpu status
 .\mod.ps1 egpu stop
@@ -80,12 +109,15 @@ Run everything from the repo root through **`.\mod.ps1`**:
 | **`publish-release.ps1`** | Optionally bumps version, updates changelog, builds ModSync archive(s), auto-commits updated release metadata, creates and pushes `<ModName>-v<Version>`, and publishes a GitHub Release with all generated `.zip` assets via `gh`. |
 | **`publish-thunderstore.ps1`** | Builds the Thunderstore archive via `build-mod.ps1` (supports stable and `-Channel beta`) and uploads directly to Thunderstore's experimental upload/submission API using `$env:THUNDERSTORE_TOKEN` (optional `src/<Mod>/thunderstore.json` for custom namespace/categories). |
 | **`publish-hexium.ps1`** | Downloads the `*Thunderstore*.zip` asset from a GitHub release tag, validates root `manifest.json`/`README.md`/`icon.png`, and publishes to Hexium.gg's experimental multipart upload/submission API using `$env:HEXIUM_AUTH_TOKEN` (or `$env:HEXIUM_TOKEN`; optional `src/<Mod>/hexium.json` for `authorName` and `communityCategories`). |
+| **`publish-hexium-suite.mjs`** | Zero-dependency Hexium.gg DAG batching upload checker & publisher for umbrella GitHub Releases (`release-manifest.json`), verifying ZIP root files, uploading bottom-up by `dagTierIndex` with multipart `abort-upload` cleanup, polling per-tier availability, and persisting state for idempotent resume. |
+| **`check-public-api.mjs`** | Release-time Public API / ABI snapshot exporter and diff checker (`Zolantris.ModUtils`, `ConvexHullLib`, `VehicleCore`) comparing current builds against a previous GitHub Release's `*.api.txt` snapshots without committing `PublicAPI.*.txt` files to git. |
 | **`publish-nexus.ps1`** | Reads `src/<Mod>/nexus.json` (configured for `ValheimRAFT`), builds the Nexus archive via `build-mod.ps1`, syncs BBCode description & changelog, and uploads the new file version via Nexus Mods Upload API v3 (`$env:NEXUSMODS_API_KEY`). |
 | **`export-nexus-description.ps1`** | Converts `src/<Mod>/README.md` into clean Nexus Mods BBCode with GitHub raw image URLs. |
 | **`create-pr.ts`** | Creates or updates GitHub PRs via `gh` with local Ollama AI summaries & risk tables. |
 | **`ai-commit-msg.ps1`** | Generates Conventional Commit messages from staged diffs (invoked by `.githooks/prepare-commit-msg`). |
 | **`ai-ollama-tier.ps1`** | Shared VRAM-aware Ollama GPU/CPU routing helper used by `create-pr.ps1` and `ai-commit-msg.ps1`. |
-| **`start-ollama-egpu.ps1`** | Launches, checks (`-Status`), or stops (`-Stop`) a secondary Vulkan Ollama server on port `11435` pinned to a discrete AMD eGPU (e.g. Radeon VII 16GB) for dual-GPU parallel PR/commit summarization. |
+| **`ai-agents.ts`** | Unified AI agents CLI (`.\mod.ps1 ai`): LAN health & loaded VRAM model status, Wake-on-LAN (`wake --wait`), agent priming/preloading (`prime`, `load`, `unload`), local eGPU delegation (`egpu`, `start`, `stop`, `restart`, `stats`), and AI script passthrough (`commit`, `pr`, `changelog`). |
+| **`start-ollama-egpu.ps1`** | Launches, checks (`-Status`), or stops (`-Stop`) a secondary CUDA/Vulkan Ollama server on port `11435` pinned to a secondary discrete GPU / eGPU for dual-GPU parallel PR/commit summarization (invoked via `.\mod.ps1 ai egpu` or `.\mod.ps1 egpu`). |
 
 ---
 

@@ -20,10 +20,12 @@ using ValheimVehicles.Controllers;
 using ValheimVehicles.Enums;
 using ValheimVehicles.Helpers;
 using ValheimVehicles.Integrations;
+using ValheimVehicles.Interfaces;
 using ValheimVehicles.Patches;
 using ValheimVehicles.Prefabs;
 using ValheimVehicles.Prefabs.Registry;
 using ValheimVehicles.Propulsion.Rudder;
+using ValheimVehicles.Providers;
 using ValheimVehicles.RPC;
 using ValheimVehicles.Serialization;
 using ValheimVehicles.Services;
@@ -36,7 +38,7 @@ using ValheimVehicles.ValheimVehicles.Components;
 using ValheimVehicles.ValheimVehicles.Patches;
 using ValheimVehicles.ValheimVehicles.Structs;
 using ZdoWatcher;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Controllers;
 
@@ -216,11 +218,15 @@ public partial class VehiclePiecesControllerCoverageTests
     SetupConfigs();
     SetupValheimSingletons();
     SetupHarmonyPatches();
+    VehiclePieceModuleRegistry.Register(RaftPieceModule.Id, () => new RaftPieceModule());
+    VehiclePieceModuleRegistry.Register(ToolsPieceModule.Id, () => new ToolsPieceModule());
   }
 
   [TearDown]
   public void TearDown()
   {
+    VehiclePieceModuleRegistry.Unregister(RaftPieceModule.Id);
+    VehiclePieceModuleRegistry.Unregister(ToolsPieceModule.Id);
     _harmony?.UnpatchAll(_harmony.Id);
 
     foreach (var zdo in _createdZdos)
@@ -633,7 +639,6 @@ public partial class VehiclePiecesControllerCoverageTests
     PatchPrefix(AccessTools.Method(typeof(VehicleConfigSyncComponent), nameof(VehicleConfigSyncComponent.Request_SyncFloatationMode)), nameof(ConfigSync_RequestSyncFloatation));
     PatchPrefix(AccessTools.Method(typeof(VehicleConfigSyncComponent), nameof(VehicleConfigSyncComponent.Request_SyncBuildMode)), nameof(ConfigSync_RequestSyncBuildMode));
     PatchPrefix(AccessTools.Method(typeof(VehicleConfigSyncComponent), nameof(VehicleConfigSyncComponent.GetWaterFloatationHeightMode)), nameof(ConfigSync_GetFloatationMode));
-    PatchPrefix(AccessTools.DeclaredMethod(typeof(VehicleConfigSyncComponent).BaseType!, "Load", new[] { typeof(string[]), typeof(bool) }), nameof(SkipMethod));
     PatchPrefix(AccessTools.Method(typeof(VehicleManager), nameof(VehicleManager.HideGhostContainer)), nameof(SkipMethod));
     PatchPrefix(AccessTools.Method(typeof(VehicleManager), nameof(VehicleManager.IsConvexHullInitialized)), nameof(Manager_IsConvexHullInitialized));
     PatchPrefix(AccessTools.Method(typeof(PieceOverlapUtils), nameof(PieceOverlapUtils.TryResolveCoplanarityOnPlacement)), nameof(PieceOverlap_TryResolve));
@@ -1064,6 +1069,7 @@ public partial class VehiclePiecesControllerCoverageTests
     var customCfg = (VehicleCustomConfig)RuntimeHelpers.GetUninitializedObject(typeof(VehicleCustomConfig));
     customCfg.CustomFloatationHeight = _stubCustomFloatationHeight;
     SetField(configSync, "_customConfig", customCfg);
+    SetField(configSync, "_prefabSyncRoutine", RuntimeHelpers.GetUninitializedObject(typeof(Coroutine)));
 
     var onboard = (VehicleOnboardController)RuntimeHelpers.GetUninitializedObject(typeof(VehicleOnboardController));
     _unity.Registry.RegisterComponent(rootGo, onboard);

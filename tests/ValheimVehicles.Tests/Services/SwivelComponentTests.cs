@@ -4,9 +4,10 @@ using NUnit.Framework;
 using NUnity;
 using UnityEngine;
 using ValheimVehicles.SharedScripts;
-using ValheimVehicles.SharedScripts.PowerSystem;
+using PowerSystem.SharedScripts;
 using ValheimVehicles.SharedScripts.UI;
 using ValheimVehicles.Tests.RailSystem;
+using Zolantris.ModUtils.Power;
 
 namespace ValheimVehicles.Tests.Services;
 
@@ -50,10 +51,25 @@ public class SwivelComponentTests
   private bool _origIsPowered;
   private bool _origRunUpdate;
   private bool _origRunFixedUpdate;
+  private Func<GameObject, IPowerConsumerHandle?>? _origAttachConsumerHandler;
+
+  private sealed class FakeConsumerHandle : IPowerConsumerHandle
+  {
+    public bool IsDemanding { get; private set; }
+    public bool IsPowerDenied { get; set; }
+    public string NetworkId { get; set; } = string.Empty;
+    public int LastIntensity { get; private set; }
+    public void SetDemandState(bool demanding) => IsDemanding = demanding;
+    public void SetPowerIntensity(int intensityLevel) => LastIntensity = intensityLevel;
+    public void Load() {}
+    public void Save() {}
+  }
 
   [SetUp]
   public void SetUp()
   {
+    _origAttachConsumerHandler = PowerConsumerHookRegistry.AttachConsumerHandler;
+    PowerConsumerHookRegistry.AttachConsumerHandler = _ => new FakeConsumerHandle();
     _origIsPowered = SwivelComponent.IsPoweredSwivel;
     _origRunUpdate = SwivelComponent.CanRunSwivelDuringUpdate;
     _origRunFixedUpdate = SwivelComponent.CanRunSwivelDuringFixedUpdate;
@@ -74,6 +90,7 @@ public class SwivelComponentTests
   [TearDown]
   public void TearDown()
   {
+    PowerConsumerHookRegistry.AttachConsumerHandler = _origAttachConsumerHandler;
     SwivelComponent.Instances.Clear();
     SwivelComponent.IsPoweredSwivel = _origIsPowered;
     SwivelComponent.CanRunSwivelDuringUpdate = _origRunUpdate;
@@ -413,9 +430,9 @@ public class SwivelComponentTests
 
     swivel.SetMode(SwivelMode.Move);
     swivel.SetMotionState(MotionState.ToTarget);
-    Assert.That(swivel.swivelPowerConsumer.Data.IsDemanding, Is.True);
+    Assert.That(swivel.swivelPowerConsumer!.IsDemanding, Is.True);
     swivel.SetMotionState(MotionState.AtTarget);
-    Assert.That(swivel.swivelPowerConsumer.Data.IsDemanding, Is.False);
+    Assert.That(swivel.swivelPowerConsumer.IsDemanding, Is.False);
 
     swivel.swivelPowerConsumer = null!;
     swivel.UpdatePowerConsumer();

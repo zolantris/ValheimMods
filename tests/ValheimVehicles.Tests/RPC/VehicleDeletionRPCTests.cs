@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using BepInEx.Configuration;
 using HarmonyLib;
 using NUnit.Framework;
 using NUnity;
@@ -138,6 +139,7 @@ public class VehicleDeletionRPCTests
   private object? _prevZNetScene;
   private object? _prevZdoMan;
   private object? _prevLocalPlayer;
+  private ConfigEntry<bool>? _prevAllowDebugCommandsForNonAdmins;
 
   private ZDOMan _zdoMan = null!;
   private Dictionary<ZDOID, ZDO> _objectsById = null!;
@@ -171,6 +173,8 @@ public class VehicleDeletionRPCTests
     _prevZNetScene = ZNetSceneInstanceField.GetValue(null);
     _prevZdoMan = ZdoManInstanceField.GetValue(null);
     _prevLocalPlayer = PlayerLocalField.GetValue(null);
+    _prevAllowDebugCommandsForNonAdmins = VehicleGuiMenuConfig.AllowDebugCommandsForNonAdmins;
+    VehicleGuiMenuConfig.AllowDebugCommandsForNonAdmins = null!;
 
     _zdoMan = (ZDOMan)RuntimeHelpers.GetUninitializedObject(typeof(ZDOMan));
     _objectsById = new Dictionary<ZDOID, ZDO>();
@@ -233,6 +237,7 @@ public class VehicleDeletionRPCTests
     ZNetSceneInstanceField.SetValue(null, _prevZNetScene);
     ZdoManInstanceField.SetValue(null, _prevZdoMan);
     PlayerLocalField.SetValue(null, _prevLocalPlayer);
+    VehicleGuiMenuConfig.AllowDebugCommandsForNonAdmins = _prevAllowDebugCommandsForNonAdmins!;
 
     RequestDestroyRpcField.SetValue(null, null);
     QueryWorldVehiclesRpcField.SetValue(null, null);
@@ -986,6 +991,33 @@ public class VehicleDeletionRPCTests
     var mgrNonVeh2 = goNonVeh2.AddComponent<VehicleManager>();
     mgrNonVeh2.m_nview = nviewNonVeh2;
     Assert.That(VehicleDeletionRPC.RequestSelfDestructVehicle(mgrNonVeh2), Is.True);
+  }
+
+  [Test]
+  public void ExecuteServerForceOrSelfDestruct_RespectsBoundAllowDebugCommandsForNonAdminsConfig()
+  {
+    var method = typeof(VehicleDeletionRPC).GetMethod("ExecuteServerForceOrSelfDestruct", BindingFlags.Static | BindingFlags.NonPublic)!;
+    CreateZNet(isServer: true);
+    var tempCfgPath = Path.Combine(Path.GetTempPath(), $"vv_del_rpc_{Guid.NewGuid():N}.cfg");
+    try
+    {
+      var cfg = new ConfigFile(tempCfgPath, false) { SaveOnConfigSet = false };
+      VehicleGuiMenuConfig.AllowDebugCommandsForNonAdmins =
+        cfg.Bind("Vehicle Debugging", "AllowDebugCommandsForNonAdmins", false, "test");
+
+      var zdoDenied = CreateZdo(1L, 701U, VehicleDeletionCore.WaterVehiclePrefabHash);
+      var destroyedDenied = (int)method.Invoke(null, new object[] { VehicleDeletionMode.ForceDestroy, zdoDenied, 0, 999L, false })!;
+      Assert.That(destroyedDenied, Is.EqualTo(0));
+
+      VehicleGuiMenuConfig.AllowDebugCommandsForNonAdmins.Value = true;
+      var zdoAllowed = CreateZdo(1L, 702U, VehicleDeletionCore.WaterVehiclePrefabHash);
+      var destroyedAllowed = (int)method.Invoke(null, new object[] { VehicleDeletionMode.ForceDestroy, zdoAllowed, 0, 999L, false })!;
+      Assert.That(destroyedAllowed, Is.GreaterThan(0));
+    }
+    finally
+    {
+      if (File.Exists(tempCfgPath)) File.Delete(tempCfgPath);
+    }
   }
 
   [Test]

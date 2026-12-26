@@ -10,7 +10,7 @@ using ValheimVehicles.Enums;
 using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Enums;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Services;
 

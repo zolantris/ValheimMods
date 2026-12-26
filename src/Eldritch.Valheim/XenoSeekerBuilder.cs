@@ -6,7 +6,7 @@ using Eldritch.Core;
 using Jotunn;
 using Jotunn.Managers;
 using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace Eldritch.Valheim
 {

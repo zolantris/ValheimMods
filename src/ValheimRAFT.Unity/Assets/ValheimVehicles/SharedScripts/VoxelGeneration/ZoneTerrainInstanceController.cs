@@ -7,7 +7,7 @@ using System;
 using System.Collections;
 using UnityEngine;
 using ValheimVehicles.SharedScripts.ValheimVehicles.SharedScripts;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 #endregion
 
@@ -200,12 +200,11 @@ namespace ValheimVehicles.SharedScripts
       {
         var terrainGO = Terrain.CreateTerrainGameObject(terrainData);
         _terrain = terrainGO.GetComponent<Terrain>();
+        if (!_terrain)
+        {
+          yield break;
+        }
         _terrain.transform.position = transform.position;
-      }
-
-      if (!_terrain)
-      {
-        yield break;
       }
 
       _terrain.gameObject.name = "Terrain";

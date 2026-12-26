@@ -17,7 +17,7 @@ using NUnit.Framework;
 using NUnity;
 using UnityEngine;
 using ZdoWatcher;
-using Zolantris.Shared.Debug;
+using Zolantris.ModUtils.Debug;
 
 namespace ValheimVehicles.Tests.DynamicLocations;
 

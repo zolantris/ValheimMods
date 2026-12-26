@@ -1,3 +1,4 @@
+using PowerSystem.Config;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -14,7 +15,7 @@ using ValheimVehicles.Propulsion.Rudder;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.Structs;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Controllers;
 
@@ -525,7 +526,7 @@ public partial class VehicleMovementControllerCoverageTests
     var p = CreateTestPlayer(12, onboard: true);
     rig.Pieces._steeringWheelPiece = null;
     rig.Movement.lastUsedWheelComponent = null!;
-    rig.Pieces.targetController = rig.Pieces.gameObject.AddComponent<TargetController>();
+    rig.Pieces.gameObject.AddComponent<TargetController>();
     Assert.DoesNotThrow(() => rig.Movement.OnControlsHandOff(p, null));
 
     // 10. VehiclePhysicsFixedUpdateAllClients catches exceptions and marks invalid

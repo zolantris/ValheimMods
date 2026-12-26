@@ -1,0 +1,12 @@
+{
+  "name": "VehicleRails",
+  "version_number": "7.0.0",
+  "website_url": "https://github.com/zolantris/ValheimMods",
+  "description": "Automated rail networks, stations, pylon routes, schedules, and trains for ValheimVehicles.",
+  "dependencies": [
+    "denikson-BepInExPack_Valheim-5.4.2202",
+    "ValheimModding-Jotunn-2.30.3",
+    "zolantris-ModUtils-1.1.0",
+    "zolantris-VehicleCore-7.0.0"
+  ]
+}

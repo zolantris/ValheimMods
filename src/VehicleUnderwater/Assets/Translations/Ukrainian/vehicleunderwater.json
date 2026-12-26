@@ -1,0 +1,18 @@
+{
+  "valheim_vehicles_wheel_ballast_controls": "щоб змінити баласт",
+  "valheim_vehicles_water_mask_eraser": "Стереження водної маски",
+  "valheim_vehicles_water_mask_eraser_desc": "Видаляє спеціальні водні маски розташовані всередині області стереження.",
+  "valheim_vehicles_water_zone_ui_title": "Конфігуратор водних масок",
+  "valheim_vehicles_water_zone_ui_active_masks_header": "Активні водні маски (натисніть для редагування):",
+  "valheim_vehicles_water_zone_ui_editing_placeholder": "Редагування: Маска №1",
+  "valheim_vehicles_water_zone_ui_delete_mask": "Видалити вибрану водну маску",
+  "valheim_vehicles_water_zone_ui_close": "Закрити",
+  "valheim_vehicles_water_zone_ui_close_and_hide_masks": "Закрити і сховати маски",
+  "valheim_vehicles_water_zone_ui_no_active_masks": "Поблизу не знайдено активних водних масок.",
+  "valheim_vehicles_water_zone_ui_error_mask_missing": "Водна маска більше не існує",
+  "valheim_vehicles_water_zone_ui_error_update_failed": "Не вдалося оновити режим водної зони",
+  "valheim_vehicles_water_zone_ui_error_delete_failed": "Не вдалося видалити водну маску",
+  "valheim_vehicles_water_zone_ui_status_saved": "Збережено",
+  "valheim_vehicles_water_zone_ui_editing_format": "Редагування: {0}",
+  "valheim_vehicles_water_zone_ui_active_badge_format": "{0}  [Активна]"
+}

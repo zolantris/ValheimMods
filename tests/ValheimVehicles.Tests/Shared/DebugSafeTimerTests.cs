@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
-using Zolantris.Shared;
-using Zolantris.Shared.Debug;
+using Zolantris.ModUtils;
+using Zolantris.ModUtils.Debug;
 
 namespace ValheimVehicles.Tests.Shared;
 

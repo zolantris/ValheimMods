@@ -1,3 +1,4 @@
+using PowerSystem.Config;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -19,11 +20,14 @@ using ValheimVehicles.Helpers;
 using ValheimVehicles.Interfaces;
 using ValheimVehicles.Patches;
 using ValheimVehicles.Propulsion.Rudder;
+using ValheimVehicles.Providers;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.Structs;
 using ValheimVehicles.Tests.RailSystem;
-using Zolantris.Shared;
+using PowerSystem.Services;
+using Zolantris.ModUtils;
+using Zolantris.ModUtils.Power;
 
 namespace ValheimVehicles.Tests.Controllers;
 
@@ -192,6 +196,7 @@ public partial class VehicleMovementControllerCoverageTests
     _unity.Registry.FixedDeltaTime = 0.02f;
     _unity.Registry.DeltaTime = 0.02f;
     _unity.Registry.FrameCount = 1;
+    PowerServiceRegistry.Register(PowerNetworkService.Instance);
     _unity.Registry.RealtimeSinceStartup = 10f;
 
     ResetStaticTestState();
@@ -236,11 +241,22 @@ public partial class VehicleMovementControllerCoverageTests
     SetupValheimSingletons();
     PatchExternalBoundaries();
     LayerHelpers.InitializeLayerMasks();
+    Zolantris.ModUtils.Interfaces.WaterZoneServiceRegistry.Register(WaterZoneServiceImpl.Instance);
+    VehicleMovementRegistry.Register(RaftMovementProvider.ModeId, () => new RaftMovementProvider());
+    VehicleMovementRegistry.Register(LandMovementProvider.ModeId, () => new LandMovementProvider());
+    VehicleMovementRegistry.Register(SubmarineBallastProvider.ModeId, () => new SubmarineBallastProvider());
+    VehicleMovementRegistry.Register(RailMovementProvider.ModeId, () => new RailMovementProvider());
   }
 
   [TearDown]
   public void TearDown()
   {
+    VehicleMovementRegistry.Unregister(RaftMovementProvider.ModeId);
+    VehicleMovementRegistry.Unregister(LandMovementProvider.ModeId);
+    VehicleMovementRegistry.Unregister(SubmarineBallastProvider.ModeId);
+    VehicleMovementRegistry.Unregister(RailMovementProvider.ModeId);
+    Zolantris.ModUtils.Interfaces.WaterZoneServiceRegistry.Reset();
+    PowerServiceRegistry.Reset();
     _harmony?.UnpatchAll(_harmony.Id);
 
     foreach (var zdo in _createdZdos)
@@ -1233,8 +1249,8 @@ public partial class VehicleMovementControllerCoverageTests
     pieces.m_zdo = zdo;
     pieces.m_pieces = new List<ZNetView>();
     pieces.m_tempPieces = new List<ZNetView>();
-    pieces.m_mastPieces = new List<MastComponent>();
-    pieces.m_rudderPieces = new List<RudderComponent>();
+    pieces.m_mastPieces.Clear();
+    pieces.m_rudderPieces.Clear();
     pieces.m_anchorPieces = new List<ZNetView>();
     pieces.m_localRigidbody = body;
     pieces.m_syncRigidbody = body;
@@ -1282,11 +1298,9 @@ public partial class VehicleMovementControllerCoverageTests
     typeof(VehicleMovementController).GetField("_rotationFixRoutine", AnyMember)!.SetValue(movement, new CoroutineHandle(movement));
     typeof(VehicleMovementController).GetField("_isInvalid", AnyMember)!.SetValue(movement, true);
     typeof(VehicleMovementController).GetField("_isLandMovementControllerInvalid", AnyMember)!.SetValue(movement, true);
-    typeof(VehicleMovementController).GetField("_hasPower", AnyMember)!.SetValue(movement, true);
     typeof(VehicleMovementController).GetField("_prevGravity", AnyMember)!.SetValue(movement, true);
     typeof(VehicleMovementController).GetField("_rudderForce", AnyMember)!.SetValue(movement, 1f);
     typeof(VehicleMovementController).GetField("_vanillaSailPosition", AnyMember)!.SetValue(movement, 1f);
-    typeof(VehicleMovementController).GetField("_lastLandPowerHudUpdateTime", AnyMember)!.SetValue(movement, -10f);
     typeof(VehicleMovementController).GetField("maxYLinearVelocity", AnyMember)!.SetValue(movement, 10f);
     movement.directionalForceUnanchored = 0.15f;
     movement.directionalForceSubmarine = 0.05f;

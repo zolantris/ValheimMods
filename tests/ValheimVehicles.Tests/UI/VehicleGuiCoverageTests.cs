@@ -77,6 +77,8 @@ public class VehicleGuiCoverageTests
   private static int _claimDestroyCalls;
   private static int _syncLogoutCalls;
   private static List<LocationVariation> _debugMoveCalls = new();
+  private Dictionary<FieldInfo, object?>? _savedVehicleGuiMenuConfigFields;
+  private HashSet<string>? _savedVehicleGuiMenuBoundKeys;
 
   [OneTimeSetUp]
   public void OneTimeSetUp()
@@ -93,6 +95,10 @@ public class VehicleGuiCoverageTests
     }
     if (VehicleGuiMenuConfig.VehicleDebugMenuEnabled == null)
     {
+      _savedVehicleGuiMenuConfigFields = SnapshotStaticFields(typeof(VehicleGuiMenuConfig));
+      var boundKeys = (HashSet<string>?)typeof(Zolantris.ModUtils.BepInExConfigUtils)
+        .GetField("BoundKeys", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null);
+      if (boundKeys != null) _savedVehicleGuiMenuBoundKeys = new HashSet<string>(boundKeys, StringComparer.Ordinal);
       new VehicleGuiMenuConfig().OnBindConfig(cfg);
     }
     if (GuiConfig.VehicleCommandsPanelLocation == null)
@@ -104,6 +110,24 @@ public class VehicleGuiCoverageTests
   [OneTimeTearDown]
   public void OneTimeTearDown()
   {
+    if (_savedVehicleGuiMenuConfigFields != null)
+    {
+      foreach (var kv in _savedVehicleGuiMenuConfigFields)
+        kv.Key.SetValue(null, kv.Value);
+      _savedVehicleGuiMenuConfigFields = null;
+    }
+    if (_savedVehicleGuiMenuBoundKeys != null)
+    {
+      var boundKeys = (HashSet<string>?)typeof(Zolantris.ModUtils.BepInExConfigUtils)
+        .GetField("BoundKeys", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null);
+      if (boundKeys != null)
+      {
+        boundKeys.Clear();
+        foreach (var key in _savedVehicleGuiMenuBoundKeys)
+          boundKeys.Add(key);
+      }
+      _savedVehicleGuiMenuBoundKeys = null;
+    }
     try
     {
       if (File.Exists(_tempConfigPath)) File.Delete(_tempConfigPath);
@@ -112,6 +136,17 @@ public class VehicleGuiCoverageTests
     {
       // Best-effort cleanup
     }
+  }
+
+  private static Dictionary<FieldInfo, object?> SnapshotStaticFields(Type type)
+  {
+    var dict = new Dictionary<FieldInfo, object?>();
+    foreach (var field in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+    {
+      if (field.IsLiteral || field.IsInitOnly) continue;
+      dict[field] = field.GetValue(null);
+    }
+    return dict;
   }
 
   [SetUp]
@@ -152,7 +187,7 @@ public class VehicleGuiCoverageTests
 
   private static void ResetStaticState()
   {
-    typeof(Zolantris.Shared.SingletonBehaviour<VehicleGui>)
+    typeof(Zolantris.ModUtils.SingletonBehaviour<VehicleGui>)
       .GetProperty("Instance", AnyMember)!
       .SetValue(null, null);
     VehicleGui.Gui = null;
@@ -204,6 +239,7 @@ public class VehicleGuiCoverageTests
     _claimDestroyCalls = 0;
     _syncLogoutCalls = 0;
     _debugMoveCalls.Clear();
+    Zolantris.ModUtils.Interfaces.RailServiceRegistry.Reset();
   }
 
   private static ZNet? GetZNetInstance()
@@ -388,6 +424,7 @@ public class VehicleGuiCoverageTests
     harmony.Patch(
       AccessTools.Method(typeof(VehicleManager), nameof(VehicleManager.UpdateLandMovementControllerProperties)),
       prefix: new HarmonyMethod(typeof(VehicleGuiCoverageTests), nameof(StubUpdateLandProps)));
+    Zolantris.ModUtils.Interfaces.RailServiceRegistry.Register(VehicleRails.Services.RailNetworkService.Instance);
     harmony.Patch(
       AccessTools.Method(typeof(RailCarMovementDriver), nameof(RailCarMovementDriver.SyncVehicleNameToRailNetwork)),
       prefix: new HarmonyMethod(typeof(VehicleGuiCoverageTests), nameof(StubRailSyncName)));

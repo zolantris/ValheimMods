@@ -7,10 +7,17 @@
     <ItemGroup>
         <!--   All main projects     -->
         <ProjectReference Include="..\ValheimRAFT\ValheimRAFT.csproj"/>
-        <ProjectReference Include="..\Shared\Shared.csproj"/>
+        <ProjectReference Include="..\ModUtils\ModUtils.csproj"/>
         <ProjectReference Include="..\ZdoWatcher\ZdoWatcher.csproj"/>
         <ProjectReference Include="..\DynamicLocations\DynamicLocations.csproj"/>
-        <ProjectReference Include="..\ValheimVehicles\ValheimVehicles.csproj"/>
+        <ProjectReference Include="..\VehicleCore\VehicleCore.csproj"/>
+        <ProjectReference Include="..\PowerSystem\PowerSystem.csproj"/>
+        <ProjectReference Include="..\VehicleLogistics\VehicleLogistics.csproj"/>
+        <ProjectReference Include="..\VehicleRails\VehicleRails.csproj"/>
+        <ProjectReference Include="..\VehicleTools\VehicleTools.csproj"/>
+        <ProjectReference Include="..\VehicleUnderwater\VehicleUnderwater.csproj"/>
+        <ProjectReference Include="..\Cannons\Cannons.csproj"/>
+        <ProjectReference Include="..\VehicleLand\VehicleLand.csproj"/>
         <ProjectReference Include="..\DirectWorld\DirectWorld.csproj"/>
         <ProjectReference Include="..\MultiPeer\MultiPeer.csproj"/>
         <ProjectReference Include="..\Eldritch.Core\EldritchCore.csproj"/>

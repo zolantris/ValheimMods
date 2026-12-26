@@ -1,0 +1,7 @@
+{
+  "valheim_vehicles_custom_tread_distance": "Herramienta de distancia de tracción",
+  "valheim_vehicles_custom_tread_distance_desc": "Usa esto para establecer la distancia entre las tracciones para el vehículo específico. Coloca dos cubos para establecer la distancia de las tracciones. Esto anulará cualquier valor de configuración global establecido para el tamaño máximo de las tracciones y siempre usará esta distancia centrada en el vehículo. Luego, el vehículo requerirá el uso de estos cubos para actualizar las tracciones.",
+  "valheim_vehicles_config_tread_distance_desc": "La distancia entre trinques afecta la física. Hace que el vehículo sea más como una motocicleta a valores más bajos. Puede tener valores negativos para permitir superposición.",
+  "valheim_vehicles_config_treads_scale_desc": "La escala de trinques hace que cada trinquillo sea más ancho/más delgado",
+  "valheim_vehicles_treads_max_length": "Longitud máxima de trinques (distancia delantero a trasero)"
+}

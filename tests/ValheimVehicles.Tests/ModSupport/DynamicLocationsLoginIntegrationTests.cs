@@ -152,7 +152,6 @@ public class DynamicLocationsLoginIntegrationTests
 
     var piecesController = (VehiclePiecesController)RuntimeHelpers.GetUninitializedObject(typeof(VehiclePiecesController));
     _unity.Registry.RegisterComponent(piecesGo, piecesController);
-    piecesController.targetController = targetController;
     piecesController.m_tempPieces = new List<ZNetView>();
 
     var manager = (VehicleManager)RuntimeHelpers.GetUninitializedObject(typeof(VehicleManager));
@@ -167,7 +166,16 @@ public class DynamicLocationsLoginIntegrationTests
     onboard.PiecesController = piecesController;
     onboard.m_localPlayers = new HashSet<Player>();
 
-    DynamicLocationsLoginIntegration.ApplyOnboardStateAndCamera(onboard, player);
+    var prevCannonService = global::Zolantris.ModUtils.Interfaces.CannonServiceRegistry.Current;
+    global::Zolantris.ModUtils.Interfaces.CannonServiceRegistry.Register(global::Cannons.Services.CannonVehicleService.Instance);
+    try
+    {
+      DynamicLocationsLoginIntegration.ApplyOnboardStateAndCamera(onboard, player);
+    }
+    finally
+    {
+      global::Zolantris.ModUtils.Interfaces.CannonServiceRegistry.Register(prevCannonService);
+    }
 
     Assert.Multiple(() =>
     {
@@ -198,7 +206,16 @@ public class DynamicLocationsLoginIntegrationTests
     onboard.PiecesController = null;
     onboard.m_localPlayers = new HashSet<Player>();
 
-    DynamicLocationsLoginIntegration.ApplyOnboardStateAndCamera(onboard, player);
+    var prevCannonService = global::Zolantris.ModUtils.Interfaces.CannonServiceRegistry.Current;
+    global::Zolantris.ModUtils.Interfaces.CannonServiceRegistry.Register(global::Cannons.Services.CannonVehicleService.Instance);
+    try
+    {
+      DynamicLocationsLoginIntegration.ApplyOnboardStateAndCamera(onboard, player);
+    }
+    finally
+    {
+      global::Zolantris.ModUtils.Interfaces.CannonServiceRegistry.Register(prevCannonService);
+    }
 
     Assert.Multiple(() =>
     {

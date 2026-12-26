@@ -1,6 +1,6 @@
 ﻿using System.Collections;
 using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 namespace Eldritch.Core.Abilities
 {
   public class TailAttackAbility

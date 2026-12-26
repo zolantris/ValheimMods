@@ -1,0 +1,66 @@
+using HarmonyLib;
+using ValheimVehicles.RPC;
+using ValheimVehicles.SharedScripts;
+using Zolantris.ModUtils;
+namespace ValheimVehicles.Patches;
+
+/// <summary>
+/// For all global RPC methods we call Register.
+/// - We do not use jotunn due to it spamming debug logs & not picking up correct bepinex package invoked from. 
+/// </summary>
+public static class RPCManager_Patches
+{
+  private static bool _hasRegisteredRpcEntities = false;
+  public static bool hasRegisteredAllRPCs => RPCManager.HasRegistered;
+
+  internal static void ResetForTests()
+  {
+    _hasRegisteredRpcEntities = false;
+  }
+
+  /// <summary>
+  /// This must be invoked in Game, ZNetScene, and ZNet so RPCs always bind to the active
+  /// ZRoutedRpc.instance—including when ZRoutedRpc is null during early startup or recreated on reconnect.
+  /// </summary>
+  public static void RegisterAllRPCs()
+  {
+    if (!_hasRegisteredRpcEntities)
+    {
+      LoggerProvider.LogDebug("Registering Global RPC entities for ValheimVehicles");
+
+      // registers the methods so RPCManager can reference them.
+      SwivelPrefabConfigRPC.RegisterAll();
+      PrefabConfigRPC.RegisterAll();
+      VehicleDeletionRPC.RegisterAll();
+
+      _hasRegisteredRpcEntities = true;
+    }
+
+    // Invoke idempotent registrars contributed by satellite modules (e.g., PowerSystem).
+    RPCManager.RunModuleRegistrars();
+
+    // Always attempt binding against the current ZRoutedRpc.instance (handles reconnects & late init).
+    RPCManager.RegisterAllRPCs();
+  }
+
+  [HarmonyPatch(typeof(Game), "Start")]
+  [HarmonyPostfix]
+  private static void Game_Start_InjectRPC()
+  {
+    RegisterAllRPCs();
+  }
+
+  [HarmonyPatch(typeof(ZNetScene), "Awake")]
+  [HarmonyPostfix]
+  private static void ZNetScene_Awake_InjectRPC()
+  {
+    RegisterAllRPCs();
+  }
+
+  [HarmonyPatch(typeof(ZNet), "Start")]
+  [HarmonyPostfix]
+  private static void ZNet_Start_InjectRPC()
+  {
+    RegisterAllRPCs();
+  }
+}

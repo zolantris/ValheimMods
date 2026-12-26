@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <!--  for thunderstore version sync-->
     <PropertyGroup>
@@ -35,10 +35,10 @@
     </ItemGroup>
 
     <ItemGroup Label="Local Dependencies">
-        <ProjectReference Include="..\Shared\Shared.csproj"/>
+        <ProjectReference Include="..\ModUtils\ModUtils.csproj"/>
         <ProjectReference Include="..\DynamicLocations\DynamicLocations.csproj"/>
         <ProjectReference Include="..\ZdoWatcher\ZdoWatcher.csproj"/>
-        <ProjectReference Include="..\ValheimVehicles\ValheimVehicles.csproj"/>
+        <ProjectReference Include="..\VehicleCore\VehicleCore.csproj"/>
     </ItemGroup>
 
     <PropertyGroup>
@@ -50,8 +50,27 @@
         </AssemblyAttribute>
     </ItemGroup>
     <ItemGroup>
+        <Compile Include="..\ValheimRAFT.Unity\Assets\ValheimVehicles\SharedScripts\Water\**\*.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+            <_Parameter1>ValheimRAFT.Tests</_Parameter1>
+        </AssemblyAttribute>
+        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+            <_Parameter1>ValheimVehicles.Tests</_Parameter1>
+        </AssemblyAttribute>
+    </ItemGroup>
+
+    <ItemGroup>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles-raft" LogicalName="valheim-vehicles-raft" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles-raft')"/>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles-raft.manifest" LogicalName="valheim-vehicles-raft.manifest" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles-raft.manifest')"/>
+        <EmbeddedResource Include="README.md" LogicalName="README.md" Condition="Exists('README.md')"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <Content Include=".gitignore"/>
-        <Content Include="Assets\Translations\English\valheimraft.json"/>
+        <Content Include="Assets\Translations\**\*.json" CopyToOutputDirectory="PreserveNewest"/>
         <Content Include="docs\ValheimRAFT_AutoDoc.md"/>
         <Content Include="docs\ConfigOutput.md"/>
         <Content Include="src\ValheimRAFT\README.md"/>

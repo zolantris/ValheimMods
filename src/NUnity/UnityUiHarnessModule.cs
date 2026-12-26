@@ -24,6 +24,7 @@ public sealed class UnityUiHarnessModule : IUnityHarnessModule
         public Vector2 Pivot = new(0.5f, 0.5f);
         public Vector2 AnchoredPosition = Vector2.zero;
         public Vector2 SizeDelta = Vector2.zero;
+        public bool SendChildDimensionsChange;
     }
 
     public sealed class RectOffsetState
@@ -39,6 +40,7 @@ public sealed class UnityUiHarnessModule : IUnityHarnessModule
 
     private readonly Dictionary<RectTransform, RectState> _rects = new(RefComparer<RectTransform>.Instance);
     private readonly Dictionary<RectOffset, RectOffsetState> _rectOffsets = new(RefComparer<RectOffset>.Instance);
+    private readonly Dictionary<object, Color> _canvasColors = new(RefComparer<object>.Instance);
     private UnityObjectRegistry? _registry;
 
     public int ScreenWidth { get; set; } = 1920;
@@ -101,6 +103,8 @@ public sealed class UnityUiHarnessModule : IUnityHarnessModule
         PatchStrip(harmony, AccessTools.PropertyGetter(typeof(RectTransform), nameof(RectTransform.sizeDelta)), nameof(RT_GetSizeDelta));
         PatchStrip(harmony, AccessTools.PropertySetter(typeof(RectTransform), nameof(RectTransform.sizeDelta)), nameof(RT_SetSizeDelta));
         PatchStrip(harmony, AccessTools.PropertyGetter(typeof(RectTransform), nameof(RectTransform.rect)), nameof(RT_GetRect));
+        PatchStrip(harmony, AccessTools.PropertyGetter(typeof(RectTransform), "sendChildDimensionsChange"), nameof(RT_GetSendChildDimensionsChange));
+        PatchStrip(harmony, AccessTools.PropertySetter(typeof(RectTransform), "sendChildDimensionsChange"), nameof(RT_SetSendChildDimensionsChange));
 
         PatchStrip(harmony, AccessTools.PropertyGetter(typeof(Screen), nameof(Screen.width)), nameof(Screen_GetWidth));
         PatchStrip(harmony, AccessTools.PropertyGetter(typeof(Screen), nameof(Screen.height)), nameof(Screen_GetHeight));
@@ -118,12 +122,29 @@ public sealed class UnityUiHarnessModule : IUnityHarnessModule
         PatchStrip(harmony, AccessTools.PropertySetter(typeof(RectOffset), nameof(RectOffset.bottom)), nameof(RO_SetBottom));
         PatchStrip(harmony, AccessTools.PropertyGetter(typeof(RectOffset), nameof(RectOffset.horizontal)), nameof(RO_GetHorizontal));
         PatchStrip(harmony, AccessTools.PropertyGetter(typeof(RectOffset), nameof(RectOffset.vertical)), nameof(RO_GetVertical));
+
+        var canvasRendererType = AccessTools.TypeByName("UnityEngine.CanvasRenderer");
+        if (canvasRendererType != null)
+        {
+            try
+            {
+                PatchStrip(harmony, AccessTools.Method(canvasRendererType, "GetColor"), nameof(CR_GetColor));
+                PatchStrip(harmony, AccessTools.Method(canvasRendererType, "SetColor", new[] { typeof(Color) }), nameof(CR_SetColor));
+                PatchStrip(harmony, AccessTools.Method(canvasRendererType, "GetAlpha"), nameof(CR_GetAlpha));
+                PatchStrip(harmony, AccessTools.Method(canvasRendererType, "SetAlpha", new[] { typeof(float) }), nameof(CR_SetAlpha));
+            }
+            catch (System.Security.SecurityException)
+            {
+                // UnityEngine.UIModule was loaded without NUnity InternalCall stripping in this test host.
+            }
+        }
     }
 
     public void Reset()
     {
         _rects.Clear();
         _rectOffsets.Clear();
+        _canvasColors.Clear();
         ScreenWidth = 1920;
         ScreenHeight = 1080;
         if (ReferenceEquals(_active, this))
@@ -503,6 +524,18 @@ public sealed class UnityUiHarnessModule : IUnityHarnessModule
         return false;
     }
 
+    private static bool RT_GetSendChildDimensionsChange(RectTransform __instance, ref bool __result)
+    {
+        __result = _active?.GetOrCreateRectState(__instance).SendChildDimensionsChange ?? false;
+        return false;
+    }
+
+    private static bool RT_SetSendChildDimensionsChange(RectTransform __instance, bool value)
+    {
+        if (_active != null) _active.GetOrCreateRectState(__instance).SendChildDimensionsChange = value;
+        return false;
+    }
+
     private static bool Screen_GetWidth(ref int __result)
     {
         __result = _active?.ScreenWidth ?? 1920;
@@ -518,6 +551,49 @@ public sealed class UnityUiHarnessModule : IUnityHarnessModule
     private static bool Time_GetUnscaledTime(ref float __result)
     {
         __result = _active?._registry?.RealtimeSinceStartup ?? 0f;
+        return false;
+    }
+
+    private static bool CR_GetColor(object __instance, ref Color __result)
+    {
+        if (_active != null && _active._canvasColors.TryGetValue(__instance, out var color))
+        {
+            __result = color;
+        }
+        else
+        {
+            __result = Color.white;
+        }
+        return false;
+    }
+
+    private static bool CR_SetColor(object __instance, Color color)
+    {
+        if (_active != null) _active._canvasColors[__instance] = color;
+        return false;
+    }
+
+    private static bool CR_GetAlpha(object __instance, ref float __result)
+    {
+        if (_active != null && _active._canvasColors.TryGetValue(__instance, out var color))
+        {
+            __result = color.a;
+        }
+        else
+        {
+            __result = 1f;
+        }
+        return false;
+    }
+
+    private static bool CR_SetAlpha(object __instance, float alpha)
+    {
+        if (_active != null)
+        {
+            var color = _active._canvasColors.TryGetValue(__instance, out var existing) ? existing : Color.white;
+            color.a = alpha;
+            _active._canvasColors[__instance] = color;
+        }
         return false;
     }
 }
