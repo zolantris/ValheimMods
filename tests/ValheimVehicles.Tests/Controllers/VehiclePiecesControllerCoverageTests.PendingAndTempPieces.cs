@@ -197,18 +197,27 @@ public partial class VehiclePiecesControllerCoverageTests
     mast.m_rotationTransform = rotGo.transform;
     PatchSharedData.PlayerLastRayPiece = AttachUninitialized<Piece>(mastGo);
     var sailCreatorGo = new GameObject($"{PrefabNames.SailCreator}(Clone)");
-    p.TrySetPieceToParent(sailCreatorGo);
-    Assert.That(sailCreatorGo.transform.parent, Is.SameAs(rotGo.transform));
-    PatchSharedData.PlayerLastRayPiece = null;
+    var prevRaftService = global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Current;
+    global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(global::ValheimRAFT.Services.RaftVehicleService.Instance);
+    try
+    {
+      p.TrySetPieceToParent(sailCreatorGo);
+      Assert.That(sailCreatorGo.transform.parent, Is.SameAs(rotGo.transform));
+      PatchSharedData.PlayerLastRayPiece = null;
 
-    // TrySetPieceToParent(ZNetView) for Tier1CustomSailName with SailParentIdHash
-    var customSailGo = new GameObject($"{PrefabNames.Tier1CustomSailName}(Clone)");
-    AttachUninitialized<SailComponent>(customSailGo);
-    var customSailZdo = CreateZdo(new ZDOID(100L, 820u));
-    customSailZdo.Set(SailComponent.SailParentIdHash, 42);
-    var customSailNv = AttachZNetView(customSailGo, customSailZdo);
-    p.TrySetPieceToParent(customSailNv);
-    Assert.That(customSailGo.transform.parent, Is.Null);
+      // TrySetPieceToParent(ZNetView) for Tier1CustomSailName with SailParentIdHash
+      var customSailGo = new GameObject($"{PrefabNames.Tier1CustomSailName}(Clone)");
+      AttachUninitialized<SailComponent>(customSailGo);
+      var customSailZdo = CreateZdo(new ZDOID(100L, 820u));
+      customSailZdo.Set(SailComponent.SailParentIdHash, 42);
+      var customSailNv = AttachZNetView(customSailGo, customSailZdo);
+      p.TrySetPieceToParent(customSailNv);
+      Assert.That(customSailGo.transform.parent, Is.Null);
+    }
+    finally
+    {
+      global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(prevRaftService);
+    }
 
     // ActivatePiece bails on same object and removes vehicle data from ZDO
     rig.Zdo.Set(VehicleZdoVars.MBParentId, 703);

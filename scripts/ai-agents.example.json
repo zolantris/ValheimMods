@@ -1,0 +1,132 @@
+{
+  "defaults": {
+    "wolPort": 9,
+    "broadcast": "192.168.1.255",
+    "healthPath": "/api/tags",
+    "healthTimeoutMs": 2000
+  },
+  "agents": [
+    {
+      "id": "win-primary",
+      "name": "Windows Primary",
+      "enabled": true,
+      "os": "windows",
+      "host": "192.168.1.50",
+      "interfaces": {
+        "ethernet": {
+          "ip": "192.168.1.50",
+          "mac": "00:00:00:00:00:00"
+        }
+      },
+      "endpoints": [
+        {
+          "name": "primary",
+          "url": "http://192.168.1.50:11434",
+          "provider": "ollama",
+          "role": "primary",
+          "gpu": "RTX 5080 16GB",
+          "vramGb": 16,
+          "model": "gemma4:12b",
+          "preferredModels": [
+            "gemma4:12b",
+            "qwen3.5:9b",
+            "devstral-small-2:24b",
+            "qwen2.5-coder:14b"
+          ],
+          "keepAlive": "15m"
+        },
+        {
+          "name": "secondary-egpu",
+          "url": "http://192.168.1.50:11435",
+          "provider": "ollama",
+          "role": "secondary",
+          "gpu": "RTX 3090 Ti 24GB",
+          "vramGb": 24,
+          "model": "hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0",
+          "preferredModels": [
+            "hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0",
+            "qwen3.6:35b-a3b",
+            "qwen3-coder:30b",
+            "gemma4:26b",
+            "glm-4.7-flash",
+            "qwen3.8:27b"
+          ],
+          "keepAlive": "15m"
+        }
+      ],
+      "wol": {
+        "enabled": true,
+        "mac": "00:00:00:00:00:00",
+        "broadcast": "192.168.1.255",
+        "port": 9,
+        "targets": [
+          {
+            "name": "ethernet",
+            "mac": "00:00:00:00:00:00",
+            "localAddress": "10.10.10.20",
+            "broadcast": "10.10.10.255",
+            "port": 9
+          },
+          {
+            "name": "wifi",
+            "mac": "00:00:00:00:00:01",
+            "broadcast": "192.168.1.255",
+            "port": 9
+          }
+        ]
+      },
+      "lanOnly": true,
+      "notes": "Main Windows PC with late-2026 MoE tiers: 16GB primary (:11434 -> gpt-oss:20b) and optional 24GB eGPU secondary (:11435 -> qwen3.6:35b-a3b / qwen3-coder:30b)."
+    },
+    {
+      "id": "mac-studio",
+      "name": "Mac Studio 64GB",
+      "enabled": true,
+      "os": "macos",
+      "host": "192.168.1.60",
+      "endpoints": [
+        {
+          "name": "primary",
+          "url": "http://192.168.1.60:11434",
+          "provider": "ollama",
+          "role": "peer",
+          "gpu": "Apple Silicon (64GB Unified)",
+          "vramGb": 48,
+          "unifiedMemory": true,
+          "model": "qwen4:35b-a3b",
+          "preferredModels": [
+            "qwen4:35b-a3b",
+            "qwen3-coder-next",
+            "qwen3.6:35b-a3b",
+            "qwen3-coder:30b",
+            "gemma4:26b"
+          ],
+          "keepAlive": "20m"
+        }
+      ],
+      "wol": {
+        "enabled": true,
+        "mac": "00:00:00:00:00:00",
+        "broadcast": "192.168.1.255",
+        "port": 9,
+        "targets": [
+          {
+            "name": "ethernet",
+            "mac": "00:00:00:00:00:00",
+            "localAddress": "10.10.10.20",
+            "broadcast": "10.10.10.255",
+            "port": 9
+          },
+          {
+            "name": "wifi",
+            "mac": "00:00:00:00:00:01",
+            "broadcast": "192.168.1.255",
+            "port": 9
+          }
+        ]
+      },
+      "lanOnly": true,
+      "notes": "Enable System Settings -> Energy -> Wake for network access. 64GB unified memory (~48GB default Metal wired limit). Default: qwen4:35b-a3b; for qwen3-coder-next (80B-A3B), run `sudo sysctl iogpu.wired_limit_mb=57344` on macOS."
+    }
+  ]
+}

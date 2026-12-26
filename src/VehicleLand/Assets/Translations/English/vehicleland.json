@@ -1,0 +1,7 @@
+{
+  "valheim_vehicles_custom_tread_distance": "Tread Distance Tool",
+  "valheim_vehicles_custom_tread_distance_desc": "Use this to set the distance between treads for the specific vehicle. Place two cubes to set the distance of the treads. This will override any global config value set for max tread sizes and will always use this distance centered to the vehicle. The vehicle then will require usage of these cubes to update treads.",
+  "valheim_vehicles_config_tread_distance_desc": "Treads Distance (distance between treads) affects physics. Makes the vehicle more like a motor bike at lower values. Can be negative values to allow overlapping.",
+  "valheim_vehicles_config_treads_scale_desc": "Treads Scale makes each tread wider/thinner",
+  "valheim_vehicles_treads_max_length": "Treads Max Length (distance front to back)"
+}

@@ -1,0 +1,7 @@
+{
+  "valheim_vehicles_custom_tread_distance": "Outil de distance de treads personnalisé",
+  "valheim_vehicles_custom_tread_distance_desc": "Utilisez cela pour définir la distance entre les treads pour le véhicule spécifique. Placez deux cubes pour définir la distance des treads. Cela remplacera toute valeur de configuration globale définie pour les tailles maximales des treads et utilisera toujours cette distance centrée sur le véhicule. Le véhicule nécessitera alors l'utilisation de ces cubes pour mettre à jour les treads.",
+  "valheim_vehicles_config_tread_distance_desc": "La distance des chaînes (distance entre les chaînes) affecte la physique. Rend le véhicule plus comme une moto à valeurs basses. Peut avoir des valeurs négatives pour permettre des chevauchements.",
+  "valheim_vehicles_config_treads_scale_desc": "L'échelle des chaînes rend chaque chaîne plus large/plus mince",
+  "valheim_vehicles_treads_max_length": "Longueur maximale des chaînes (distance avant-arrière)"
+}

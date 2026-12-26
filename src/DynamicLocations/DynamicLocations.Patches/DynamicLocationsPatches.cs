@@ -6,7 +6,7 @@ using DynamicLocations.Constants;
 using DynamicLocations.Controllers;
 using HarmonyLib;
 using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 using Logger = Jotunn.Logger;
 
 namespace DynamicLocations.Patches;

@@ -12,7 +12,9 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
+import { compactDiffStat } from "./ai-diff-fastpath.ts";
 import {
   analyzeCrossFileConnections,
   type CrossFileConnection,
@@ -22,6 +24,7 @@ import {
   invokeTieredChat,
   sortDiffByPriority,
 } from "./ai-ollama-tier.ts";
+import { formatFileSummaryCacheAsMap, runPrResearchAgent } from "./pr-agent.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,7 +32,231 @@ const REPO_ROOT = path.resolve(__dirname, "..");
 const DEFAULT_BASE = "main";
 const MAX_DIFF_CHARS = 24000;
 
+export interface PrRuntimeConfig {
+  allowDirtySquash?: boolean;
+}
+
+export function resolvePrRuntimeConfigPath(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const explicit = env.PR_CONFIG_PATH?.trim();
+  if (explicit) return path.resolve(explicit);
+  if (env.VITEST || process.env.VITEST || env.NODE_ENV === "test") {
+    return "";
+  }
+  return path.join(REPO_ROOT, ".pr-risks", "pr-config.json");
+}
+
+export function loadPrRuntimeConfig(configPath = ""): PrRuntimeConfig {
+  const resolved = configPath.trim() || resolvePrRuntimeConfigPath();
+  if (!resolved || !fs.existsSync(resolved)) return {};
+  try {
+    const parsed = JSON.parse(
+      fs.readFileSync(resolved, "utf8"),
+    ) as PrRuntimeConfig;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function isDirtySquashAllowed(
+  opts: { allowDirty: boolean },
+  env: NodeJS.ProcessEnv = process.env,
+  configPath = "",
+): boolean {
+  if (opts.allowDirty) return true;
+  const envVal = env.PR_ALLOW_DIRTY_SQUASH?.trim().toLowerCase();
+  if (envVal === "1" || envVal === "true") return true;
+  return loadPrRuntimeConfig(configPath).allowDirtySquash === true;
+}
+
+export async function promptConfirmInFlight(
+  question: string,
+): Promise<boolean> {
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stderr,
+  });
+  try {
+    const answer = (await rl.question(question)).trim().toLowerCase();
+    if (!answer) return true;
+    return answer === "y" || answer === "yes";
+  } finally {
+    rl.close();
+  }
+}
+
+function isTestEnv(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.VITEST || process.env.VITEST || env.NODE_ENV === "test");
+}
+
+export interface PrRunArtifactPaths {
+  branchLatestDir: string;
+  globalLatestDir: string;
+  runDir: string;
+  runId: string;
+}
+
+export function sanitizePrRunSlug(branch: string): string {
+  return (
+    String(branch || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-+|-+$/g, "") || "head"
+  );
+}
+
+export function buildPrRunArtifactPaths(
+  targetBranch: string,
+  options: { now?: Date; repoRoot?: string } = {},
+): PrRunArtifactPaths {
+  const { now = new Date(), repoRoot = REPO_ROOT } = options;
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  const runId = [
+    now.getFullYear(),
+    pad(now.getMonth() + 1),
+    pad(now.getDate()),
+    "-",
+    pad(now.getHours()),
+    pad(now.getMinutes()),
+    pad(now.getSeconds()),
+  ].join("");
+  const slug = sanitizePrRunSlug(targetBranch);
+  const globalLatestDir = path.join(repoRoot, ".pr-risks");
+  const branchLatestDir = path.join(globalLatestDir, "runs", slug);
+  return {
+    branchLatestDir,
+    globalLatestDir,
+    runDir: path.join(branchLatestDir, runId),
+    runId,
+  };
+}
+
+function writePrArtifactWithAliases(params: {
+  content: string;
+  explicitPath?: string | null;
+  fileName: string;
+  latestAliasName: string;
+  runPaths: PrRunArtifactPaths;
+}): void {
+  const { content, explicitPath, fileName, latestAliasName, runPaths } = params;
+  if (explicitPath) {
+    fs.mkdirSync(path.dirname(explicitPath), { recursive: true });
+    fs.writeFileSync(explicitPath, content, "utf8");
+  }
+  if (isTestEnv()) return;
+  const targets = [
+    path.join(runPaths.runDir, fileName),
+    path.join(runPaths.branchLatestDir, latestAliasName),
+    path.join(runPaths.globalLatestDir, latestAliasName),
+  ];
+  for (const target of targets) {
+    try {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, content, "utf8");
+    } catch {
+      // Best-effort artifact archival; never fail PR creation/squash on cache I/O
+    }
+  }
+}
+
+function resolveAliasedInputPath(
+  requestedPath: string | null,
+  defaultAliasName: string,
+  runPaths: PrRunArtifactPaths,
+): string {
+  if (!requestedPath) return "";
+  const globalDefault = path.join(runPaths.globalLatestDir, defaultAliasName);
+  if (path.resolve(requestedPath) === path.resolve(globalDefault)) {
+    const branchAlias = path.join(runPaths.branchLatestDir, defaultAliasName);
+    if (fs.existsSync(branchAlias)) return branchAlias;
+  }
+  return requestedPath;
+}
+
+function getLatestPrSummaryPath(): string {
+  return path.join(REPO_ROOT, ".pr-risks", "latest-pr-summary.md");
+}
+
+function getLatestSquashMsgPath(): string {
+  return path.join(REPO_ROOT, ".pr-risks", "latest-squash-msg.txt");
+}
+
+export function parseSavedPrSummaryMarkdown(markdown: string): {
+  description: string;
+  risksMarkdown: string;
+  title: string;
+} {
+  const normalized = String(markdown || "")
+    .replace(/\r\n/g, "\n")
+    .trim();
+  if (!normalized) {
+    return {
+      description: "",
+      risksMarkdown: "No risks identified.",
+      title: "",
+    };
+  }
+
+  let title = "";
+  let body = normalized;
+  const titleMatch = body.match(/^#\s+([^\n]+)(?:\n|$)/);
+  if (titleMatch) {
+    title = titleMatch[1].trim();
+    body = body.slice(titleMatch[0].length).trim();
+  }
+
+  const descMatch = /^##\s+Description\s*$/im.exec(body);
+  const risksMatch = /^##\s+Risks\s*$/im.exec(body);
+
+  let description = "";
+  let risksMarkdown = "No risks identified.";
+
+  if (descMatch && risksMatch) {
+    if (descMatch.index < risksMatch.index) {
+      description = body
+        .slice(descMatch.index + descMatch[0].length, risksMatch.index)
+        .trim();
+      risksMarkdown =
+        body.slice(risksMatch.index + risksMatch[0].length).trim() ||
+        "No risks identified.";
+    } else {
+      risksMarkdown =
+        body
+          .slice(risksMatch.index + risksMatch[0].length, descMatch.index)
+          .trim() || "No risks identified.";
+      description = body.slice(descMatch.index + descMatch[0].length).trim();
+    }
+  } else if (descMatch) {
+    description = body.slice(descMatch.index + descMatch[0].length).trim();
+  } else if (risksMatch) {
+    description = body.slice(0, risksMatch.index).trim();
+    risksMarkdown =
+      body.slice(risksMatch.index + risksMatch[0].length).trim() ||
+      "No risks identified.";
+  } else {
+    description = body;
+  }
+
+  return {
+    description,
+    risksMarkdown,
+    title,
+  };
+}
+
+function countDirtyLines(porcelainOutput: string): number {
+  return porcelainOutput
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean).length;
+}
+
 export interface PrCliOptions {
+  agent: boolean;
+  allowDirty: boolean;
   base: string;
   target: string | null;
   commits: string[];
@@ -39,18 +266,24 @@ export interface PrCliOptions {
   draft: boolean;
   autoMerge: boolean;
   squash: boolean;
+  squashMsgFile: string | null;
+  prSummaryFile: string | null;
+  useLastRun: boolean;
   keepBackup: boolean;
   skipSummary: boolean;
   dryRun: boolean;
   verbose: boolean;
   saveMap: string | null;
   mapFile: string | null;
+  maxSteps: number;
   saveConnections: string | null;
   skipConnections: boolean;
   connectionsOnly: boolean;
   commitsOnly: boolean;
   commitsFrom: string | null;
   allGpu: boolean;
+  fullDiff: boolean;
+  noCache: boolean;
   help: boolean;
 }
 
@@ -93,6 +326,12 @@ Options:
   --draft              Create PR as a draft (create mode only)
   --auto-merge         Enable rebase auto-merge on the PR after creating/updating it
   --squash             Squash branch commits into one AI-summarized commit and force-push with lease
+  --allow-dirty        Allow --squash with uncommitted changes (uses git commit-tree to squash HEAD only without touching working tree; alias: --ignore-dirty)
+  --use-squash-msg     Reuse .pr-risks/latest-squash-msg.txt instead of regenerating the squash commit message
+  --squash-msg-file <path>  Load pre-generated squash commit message from a specific file
+  --use-pr-summary     Reuse .pr-risks/latest-pr-summary.md (title, description, and risks) instead of regenerating PR summary
+  --pr-summary-file <path>  Load pre-generated PR summary markdown from a specific file
+  --use-last-run       Combo flag: reuse saved PR summary, squash message, and map from the last run (zero LLM calls; skips connections)
   --keep-backup        Keep the auto-created pre-squash backup branch after a successful squash + PR update
   --skip-summary       Skip Ollama AI summarization; just push and create PR from template
   --dry-run            Print generated output (including squash message) without squashing, pushing, or updating PR
@@ -105,6 +344,10 @@ Options:
   --connections-only         Run map + cross-file connections analysis and print JSON to stdout without creating/updating PR
   --commits-only             Skip per-file diff map phase and summarize from existing semantic commits + diff stat
   --commits-from <ref> Pull semantic commits from another branch/ref (implies --commits-only; e.g. pre-squash branch)
+  --agent              Run bounded agentic research loop over git and optional latest-map.txt (avoids num_ctx caps on huge PRs)
+  --max-steps <n>      Max tool-call steps for --agent mode (default: 8, max: 20)
+  --full-diff          Disable deterministic fast-path pre-summarization (send mechanical moves, tests, translations, and docs to LLM)
+  --no-cache           Bypass the incremental per-file summary cache (.pr-risks/file-summary-cache.jsonl)
   -AllGPU, --all-gpu   Force running all available GPUs (overrides smart GPU routing floor)
   -h, --help           Show this help message
 `);
@@ -112,7 +355,9 @@ Options:
 
 export function parsePrCliArgs(argv: string[]): PrCliOptions {
   const opts: PrCliOptions = {
+    agent: false,
     allGpu: false,
+    allowDirty: false,
     autoMerge: false,
     base: DEFAULT_BASE,
     commits: [],
@@ -121,18 +366,24 @@ export function parsePrCliArgs(argv: string[]): PrCliOptions {
     connectionsOnly: false,
     draft: false,
     dryRun: false,
+    fullDiff: false,
     help: false,
     keepBackup: false,
     mapFile: null,
+    maxSteps: 8,
     model: process.env.PR_AI_MODEL || "",
+    noCache: false,
+    prSummaryFile: null,
     saveConnections: null,
     saveMap: null,
     skipConnections: false,
     skipSummary: false,
     squash: false,
+    squashMsgFile: null,
     target: null,
     title: null,
     update: false,
+    useLastRun: false,
     verbose: false,
   };
 
@@ -166,9 +417,66 @@ export function parsePrCliArgs(argv: string[]): PrCliOptions {
       case "-AllGpus":
         opts.allGpu = true;
         break;
+      case "--full-diff":
+      case "-FullDiff":
+        opts.fullDiff = true;
+        break;
+      case "--no-cache":
+      case "--fresh":
+      case "-NoCache":
+        opts.noCache = true;
+        break;
+      case "--agent":
+      case "-Agent":
+        opts.agent = true;
+        break;
+      case "--max-steps":
+      case "-MaxSteps":
+        if (i + 1 >= argv.length)
+          throw new Error(`Missing value for '${arg}'.`);
+        opts.maxSteps = Math.min(
+          20,
+          Math.max(1, Number.parseInt(argv[++i], 10) || 8),
+        );
+        break;
       case "--squash":
       case "-Squash":
         opts.squash = true;
+        break;
+      case "--allow-dirty":
+      case "-AllowDirty":
+      case "--ignore-dirty":
+      case "-IgnoreDirty":
+        opts.allowDirty = true;
+        break;
+      case "--use-squash-msg":
+      case "-UseSquashMsg":
+        opts.squashMsgFile = getLatestSquashMsgPath();
+        break;
+      case "--squash-msg-file":
+      case "-SquashMsgFile":
+        if (i + 1 >= argv.length)
+          throw new Error(`Missing value for '${arg}'.`);
+        opts.squashMsgFile = argv[++i];
+        break;
+      case "--use-pr-summary":
+      case "-UsePrSummary":
+        opts.prSummaryFile = getLatestPrSummaryPath();
+        break;
+      case "--pr-summary-file":
+      case "-PrSummaryFile":
+        if (i + 1 >= argv.length)
+          throw new Error(`Missing value for '${arg}'.`);
+        opts.prSummaryFile = argv[++i];
+        break;
+      case "--use-last-run":
+      case "-UseLastRun":
+        opts.useLastRun = true;
+        opts.prSummaryFile = opts.prSummaryFile ?? getLatestPrSummaryPath();
+        opts.squashMsgFile = opts.squashMsgFile ?? getLatestSquashMsgPath();
+        opts.mapFile =
+          opts.mapFile ?? path.join(REPO_ROOT, ".pr-risks", "latest-map.txt");
+        opts.skipConnections = true;
         break;
       case "--keep-backup":
       case "-KeepBackup":
@@ -1073,7 +1381,15 @@ function getFilteredRemoteDiff(
   cwd?: string,
 ): string {
   const ignoreSpecs = getSummaryIgnorePathspecs();
-  const args = ["diff", `${baseRef}...${targetRef}`, "--", ".", ...ignoreSpecs];
+  const args = [
+    "diff",
+    "-M",
+    "--no-color",
+    `${baseRef}...${targetRef}`,
+    "--",
+    ".",
+    ...ignoreSpecs,
+  ];
   const raw = runCommand("git", args, cwd ? { cwd } : {}).stdout;
   return sortDiffByPriority(raw);
 }
@@ -1125,9 +1441,20 @@ export async function main(): Promise<void> {
     if (opts.squash) {
       const dirty = runCommand("git", ["status", "--porcelain"]).stdout.trim();
       if (dirty && !opts.dryRun) {
-        throw new Error(
-          "Cannot --squash with uncommitted local changes. Commit or stash your changes first.",
-        );
+        const dirtyCount = countDirtyLines(dirty);
+        if (isDirtySquashAllowed(opts)) {
+          process.stderr.write(
+            `[pr] Working tree has ${dirtyCount} uncommitted change(s); commit-only squash enabled (uncommitted files will NOT be touched or included).\n`,
+          );
+        } else if (process.stdin.isTTY && process.stderr.isTTY) {
+          process.stderr.write(
+            `[pr] Note: working tree has ${dirtyCount} uncommitted change(s). Will prompt before squashing (or set {"allowDirtySquash": true} in .pr-risks/pr-config.json mid-flight).\n`,
+          );
+        } else {
+          throw new Error(
+            "Cannot --squash with uncommitted local changes. Commit/stash them, pass --allow-dirty (squashes committed HEAD only), or set allowDirtySquash in .pr-risks/pr-config.json.",
+          );
+        }
       }
     }
   }
@@ -1210,108 +1537,251 @@ export async function main(): Promise<void> {
       }
     }
 
-    const diffStat = runCommand(
-      "git",
-      ["diff", "--stat", `${baseRef}...${targetRef}`],
-      gitRunOpts,
-    ).stdout.trim();
+    const prRunPaths = buildPrRunArtifactPaths(targetBranch);
+    const resolvedPrSummaryPath = resolveAliasedInputPath(
+      opts.prSummaryFile,
+      "latest-pr-summary.md",
+      prRunPaths,
+    );
+    const resolvedSquashMsgPath = resolveAliasedInputPath(
+      opts.squashMsgFile,
+      "latest-squash-msg.txt",
+      prRunPaths,
+    );
+
+    if (
+      opts.prSummaryFile &&
+      (!resolvedPrSummaryPath || !fs.existsSync(resolvedPrSummaryPath))
+    ) {
+      throw new Error(
+        `Saved PR summary not found at '${resolvedPrSummaryPath || opts.prSummaryFile}'. Run without --use-pr-summary / --use-last-run first (e.g. --dry-run).`,
+      );
+    }
+    if (
+      opts.useLastRun &&
+      opts.squash &&
+      (!resolvedSquashMsgPath || !fs.existsSync(resolvedSquashMsgPath))
+    ) {
+      throw new Error(
+        `Saved squash commit message not found at '${resolvedSquashMsgPath || opts.squashMsgFile}'. Run a --squash --dry-run first or omit --squash.`,
+      );
+    }
+
+    const hasSavedPrSummary = Boolean(
+      opts.prSummaryFile &&
+        resolvedPrSummaryPath &&
+        fs.existsSync(resolvedPrSummaryPath),
+    );
+    const hasSavedSquashMsg = Boolean(
+      opts.squash &&
+        resolvedSquashMsgPath &&
+        fs.existsSync(resolvedSquashMsgPath),
+    );
+    const reuseAllSavedOutputs =
+      !opts.connectionsOnly &&
+      !opts.skipSummary &&
+      hasSavedPrSummary &&
+      (!opts.squash || hasSavedSquashMsg);
+
+    let diffStat = "";
+    let compactedDiffStat = "";
     let changesContext = "";
+    let effectiveChangesContext = "";
     let mapFileEntries: FileSummaryEntry[] = [];
     let mapIntraConnections: CrossFileConnection[] = [];
     let mapBatchCount = 0;
+    let crossFileConnectionsContext = "";
 
-    if (opts.commitsOnly) {
-      process.stderr.write(
-        `[pr] Summarizing from ${commitLines.length} semantic commit(s) on '${commitSourceRef}' (skipping per-file diff map phase)...\n`,
-      );
-      changesContext = runCommand(
+    if (!reuseAllSavedOutputs) {
+      diffStat = runCommand(
         "git",
-        ["log", `${baseRef}..${commitSourceRef}`, "--pretty=format:- %s%n%b"],
+        ["diff", "-M", "--stat", `${baseRef}...${targetRef}`],
         gitRunOpts,
       ).stdout.trim();
-      if (changesContext.length > MAX_DIFF_CHARS) {
-        changesContext = changesContext.slice(0, MAX_DIFF_CHARS);
-      }
-    } else if (opts.mapFile && fs.existsSync(opts.mapFile)) {
-      process.stderr.write(
-        `[pr] Loading pre-computed map summaries from '${opts.mapFile}'...\n`,
-      );
-      changesContext = fs.readFileSync(opts.mapFile, "utf8");
-    } else {
-      const fullDiff = getFilteredRemoteDiff(baseRef, targetRef, gitCwd);
-      if (fullDiff.length > MAX_DIFF_CHARS) {
-        const mapOut = await invokeBatchedDiffSummary({
-          diffText: fullDiff,
-          logPrefix: "pr",
-          maxSinglePassChars: MAX_DIFF_CHARS,
-          modelOverride: opts.model,
-          profile: "Analysis",
-          timeoutSec: 180,
-          verboseLog: opts.verbose,
-        });
-        if (mapOut) {
-          changesContext = mapOut.FormattedSummaries;
-          mapFileEntries = mapOut.FileEntries;
-          mapIntraConnections = mapOut.IntraConnections;
-          mapBatchCount = mapOut.BatchCount;
-        } else {
-          changesContext = fullDiff.slice(0, MAX_DIFF_CHARS);
+      compactedDiffStat = compactDiffStat(diffStat);
+
+      if (opts.agent) {
+        const candidateMapPath = opts.mapFile
+          ? resolveAliasedInputPath(opts.mapFile, "latest-map.txt", prRunPaths)
+          : !opts.noCache
+            ? resolveAliasedInputPath(
+                path.join(prRunPaths.globalLatestDir, "latest-map.txt"),
+                "latest-map.txt",
+                prRunPaths,
+              )
+            : "";
+        let mapContent =
+          candidateMapPath && fs.existsSync(candidateMapPath)
+            ? fs.readFileSync(candidateMapPath, "utf8")
+            : "";
+        let mapSource = mapContent ? candidateMapPath : "";
+        if (!mapContent.trim() && !opts.noCache) {
+          const cachePath = path.join(
+            prRunPaths.globalLatestDir,
+            "file-summary-cache.jsonl",
+          );
+          const fromCache = formatFileSummaryCacheAsMap(cachePath);
+          if (fromCache) {
+            mapContent = fromCache;
+            mapSource = cachePath;
+          }
         }
-        const savePath =
-          opts.saveMap || path.join(REPO_ROOT, ".pr-risks", "latest-map.txt");
-        fs.mkdirSync(path.dirname(savePath), { recursive: true });
-        fs.writeFileSync(savePath, changesContext, "utf8");
-      } else {
-        changesContext = fullDiff;
-      }
-    }
-
-    let crossFileConnectionsContext = "";
-    if (
-      !opts.skipSummary &&
-      (!opts.skipConnections || opts.connectionsOnly) &&
-      changesContext.trim()
-    ) {
-      const changedFilePaths =
-        mapFileEntries.length > 0
-          ? mapFileEntries.map((e) => e.Path)
-          : diffStat
-              .split(/\r?\n/)
-              .map((line) => {
-                const m = line.match(/^\s*(.+?)\s+\|\s+/);
-                return m ? m[1].trim() : "";
-              })
-              .filter(Boolean);
-
-      if (changedFilePaths.length >= 2 || mapFileEntries.length >= 2) {
-        const connRes = await analyzeCrossFileConnections({
-          batchCount: mapBatchCount,
-          changesContext,
-          diffStat,
-          fileEntries: mapFileEntries,
-          filePaths: changedFilePaths,
-          intraConnections: mapIntraConnections,
-          logPrefix: "pr-connections",
-          modelOverride: opts.model,
-          profile: "Analysis",
-          skipIfSingleBatch: false,
-          timeoutSec: 180,
-          verboseLog: opts.verbose,
-        });
-        crossFileConnectionsContext = connRes.FormattedContext;
-
-        const saveConnPath =
-          opts.saveConnections ||
-          path.join(REPO_ROOT, ".pr-risks", "latest-connections.json");
-        fs.mkdirSync(path.dirname(saveConnPath), { recursive: true });
-        fs.writeFileSync(
-          saveConnPath,
-          JSON.stringify(connRes, null, 2),
-          "utf8",
+        process.stderr.write(
+          `[pr] Running agentic PR research loop (maxSteps=${opts.maxSteps}${mapSource ? `, map=${mapSource}` : ", no map loaded"})...\n`,
         );
+        const agentRes = await runPrResearchAgent({
+          baseRef,
+          commitLines,
+          compactedDiffStat,
+          mapContent,
+          maxSteps: opts.maxSteps,
+          model: opts.model,
+          targetRef,
+          timeoutSec: 180,
+          verbose: opts.verbose,
+        });
+        changesContext = agentRes.findings;
+        effectiveChangesContext = agentRes.findings;
+      } else if (opts.commitsOnly) {
+        process.stderr.write(
+          `[pr] Summarizing from ${commitLines.length} semantic commit(s) on '${commitSourceRef}' (skipping per-file diff map phase)...\n`,
+        );
+        changesContext = runCommand(
+          "git",
+          ["log", `${baseRef}..${commitSourceRef}`, "--pretty=format:%s%n%b"],
+          gitRunOpts,
+        ).stdout.trim();
+        if (changesContext.length > MAX_DIFF_CHARS) {
+          changesContext = changesContext.slice(0, MAX_DIFF_CHARS);
+        }
+        effectiveChangesContext = changesContext;
+      } else if (opts.mapFile) {
+        const resolvedMapPath = resolveAliasedInputPath(
+          opts.mapFile,
+          "latest-map.txt",
+          prRunPaths,
+        );
+        if (resolvedMapPath && fs.existsSync(resolvedMapPath)) {
+          process.stderr.write(
+            `[pr] Loading pre-computed map summaries from '${resolvedMapPath}'...\n`,
+          );
+          changesContext = fs.readFileSync(resolvedMapPath, "utf8");
+          effectiveChangesContext = changesContext;
+        }
+      } else {
+        const fullDiff = getFilteredRemoteDiff(baseRef, targetRef, gitCwd);
+        if (fullDiff.length > MAX_DIFF_CHARS) {
+          const mapOut = await invokeBatchedDiffSummary({
+            diffText: fullDiff,
+            enableFastPath: !opts.fullDiff,
+            logPrefix: "pr",
+            maxSinglePassChars: MAX_DIFF_CHARS,
+            modelOverride: opts.model,
+            profile: "Analysis",
+            timeoutSec: 180,
+            useFileCache: !opts.noCache,
+            verboseLog: opts.verbose,
+          });
+          if (mapOut) {
+            changesContext = mapOut.FormattedSummaries;
+            effectiveChangesContext =
+              mapOut.ReducedSummaries || mapOut.FormattedSummaries;
+            mapFileEntries = mapOut.FileEntries;
+            mapIntraConnections = mapOut.IntraConnections;
+            mapBatchCount = mapOut.BatchCount;
+            if (commitLines.length >= 10) {
+              const commitOverviewLines: string[] = [];
+              let commitChars = 0;
+              for (const line of commitLines) {
+                const bullet = `- ${line}`;
+                if (commitChars + bullet.length + 1 > 4000) break;
+                commitOverviewLines.push(bullet);
+                commitChars += bullet.length + 1;
+              }
+              if (commitOverviewLines.length > 0) {
+                effectiveChangesContext = `${effectiveChangesContext}\n\nCommit history overview (${commitOverviewLines.length}/${commitLines.length} commits):\n${commitOverviewLines.join("\n")}`;
+              }
+            }
+          } else {
+            changesContext = fullDiff.slice(0, MAX_DIFF_CHARS);
+            effectiveChangesContext = changesContext;
+          }
+          writePrArtifactWithAliases({
+            content: changesContext,
+            explicitPath: opts.saveMap,
+            fileName: "map.txt",
+            latestAliasName: "latest-map.txt",
+            runPaths: prRunPaths,
+          });
+        } else {
+          changesContext = fullDiff;
+          effectiveChangesContext = fullDiff;
+        }
+      }
 
-        if (opts.connectionsOnly) {
-          process.stdout.write(`${JSON.stringify(connRes, null, 2)}\n`);
+      if (
+        !opts.skipSummary &&
+        (!opts.agent || opts.connectionsOnly) &&
+        (!opts.skipConnections || opts.connectionsOnly) &&
+        changesContext.trim()
+      ) {
+        const changedFilePaths =
+          mapFileEntries.length > 0
+            ? mapFileEntries.map((e) => e.Path)
+            : diffStat
+                .split(/\r?\n/)
+                .map((line) => {
+                  const m = line.match(/^\s*(.+?)\s+\|\s+/);
+                  return m ? m[1].trim() : "";
+                })
+                .filter(Boolean);
+
+        if (changedFilePaths.length >= 2 || mapFileEntries.length >= 2) {
+          const connRes = await analyzeCrossFileConnections({
+            batchCount: mapBatchCount,
+            changesContext: effectiveChangesContext,
+            diffStat: compactedDiffStat,
+            fileEntries: mapFileEntries,
+            filePaths: changedFilePaths,
+            intraConnections: mapIntraConnections,
+            logPrefix: "pr-connections",
+            modelOverride: opts.model,
+            profile: "Analysis",
+            skipIfSingleBatch: false,
+            timeoutSec: 180,
+            verboseLog: opts.verbose,
+          });
+          crossFileConnectionsContext = connRes.FormattedContext;
+
+          writePrArtifactWithAliases({
+            content: JSON.stringify(connRes, null, 2),
+            explicitPath: opts.saveConnections,
+            fileName: "connections.json",
+            latestAliasName: "latest-connections.json",
+            runPaths: prRunPaths,
+          });
+
+          if (opts.connectionsOnly) {
+            process.stdout.write(`${JSON.stringify(connRes, null, 2)}\n`);
+            return;
+          }
+        } else if (opts.connectionsOnly) {
+          process.stdout.write(
+            `${JSON.stringify(
+              {
+                Connections: [],
+                Error: "",
+                FormattedContext: "",
+                Model: "",
+                Success: true,
+                SystemImplications: [],
+                Target: "",
+                Tier: "",
+              },
+              null,
+              2,
+            )}\n`,
+          );
           return;
         }
       } else if (opts.connectionsOnly) {
@@ -1333,24 +1803,6 @@ export async function main(): Promise<void> {
         );
         return;
       }
-    } else if (opts.connectionsOnly) {
-      process.stdout.write(
-        `${JSON.stringify(
-          {
-            Connections: [],
-            Error: "",
-            FormattedContext: "",
-            Model: "",
-            Success: true,
-            SystemImplications: [],
-            Target: "",
-            Tier: "",
-          },
-          null,
-          2,
-        )}\n`,
-      );
-      return;
     }
 
     let squashCommitMessage = "";
@@ -1361,30 +1813,63 @@ export async function main(): Promise<void> {
 
     if (!opts.skipSummary) {
       if (opts.squash) {
-        squashCommitMessage = await generateSquashCommitMessage({
+        if (resolvedSquashMsgPath && fs.existsSync(resolvedSquashMsgPath)) {
+          process.stderr.write(
+            `[pr] Reusing saved squash commit message from '${resolvedSquashMsgPath}'...\n`,
+          );
+          squashCommitMessage = fs
+            .readFileSync(resolvedSquashMsgPath, "utf8")
+            .trim();
+        } else {
+          squashCommitMessage = await generateSquashCommitMessage({
+            baseBranch: opts.base,
+            changesContext: effectiveChangesContext,
+            crossFileConnections: crossFileConnectionsContext,
+            diffStat: compactedDiffStat,
+            model: opts.model,
+            targetBranch,
+            verbose: opts.verbose,
+          });
+          writePrArtifactWithAliases({
+            content: `${squashCommitMessage.trim()}\n`,
+            fileName: "squash-msg.txt",
+            latestAliasName: "latest-squash-msg.txt",
+            runPaths: prRunPaths,
+          });
+        }
+      }
+
+      if (hasSavedPrSummary) {
+        process.stderr.write(
+          `[pr] Reusing saved PR summary from '${resolvedPrSummaryPath}'...\n`,
+        );
+        const parsedSummary = parseSavedPrSummaryMarkdown(
+          fs.readFileSync(resolvedPrSummaryPath, "utf8"),
+        );
+        aiPrTitle = parsedSummary.title;
+        description = parsedSummary.description;
+        risksMarkdown = parsedSummary.risksMarkdown;
+      } else {
+        const prSummary = await generatePrSummary({
           baseBranch: opts.base,
-          changesContext,
+          changesContext: effectiveChangesContext,
           crossFileConnections: crossFileConnectionsContext,
-          diffStat,
+          diffStat: compactedDiffStat,
           model: opts.model,
           targetBranch,
           verbose: opts.verbose,
         });
+        aiPrTitle = prSummary.title;
+        aiFeatureGroupCount = prSummary.featureGroupCount;
+        description = prSummary.description;
+        risksMarkdown = formatRisksMarkdown(prSummary.risks);
+        writePrArtifactWithAliases({
+          content: `# ${prSummary.title || targetBranch}\n\n## Description\n${description}\n\n## Risks\n${risksMarkdown}\n`,
+          fileName: "pr-summary.md",
+          latestAliasName: "latest-pr-summary.md",
+          runPaths: prRunPaths,
+        });
       }
-
-      const prSummary = await generatePrSummary({
-        baseBranch: opts.base,
-        changesContext,
-        crossFileConnections: crossFileConnectionsContext,
-        diffStat,
-        model: opts.model,
-        targetBranch,
-        verbose: opts.verbose,
-      });
-      aiPrTitle = prSummary.title;
-      aiFeatureGroupCount = prSummary.featureGroupCount;
-      description = prSummary.description;
-      risksMarkdown = formatRisksMarkdown(prSummary.risks);
     }
 
     const resolvedTitle = resolvePrTitle({
@@ -1478,6 +1963,32 @@ export async function main(): Promise<void> {
         }
         pushIsolatedBranch(isolatedWorktreeDir, targetBranch, true);
       } else {
+        const dirtyNow = runCommand("git", [
+          "status",
+          "--porcelain",
+        ]).stdout.trim();
+        const isDirtyAtSquash = dirtyNow.length > 0;
+        if (isDirtyAtSquash) {
+          const dirtyCount = countDirtyLines(dirtyNow);
+          const allowedNow = isDirtySquashAllowed(opts);
+          if (!allowedNow) {
+            if (process.stdin.isTTY && process.stderr.isTTY) {
+              const confirmed = await promptConfirmInFlight(
+                `[pr] Working tree has ${dirtyCount} uncommitted change(s). Squash committed HEAD history only (leaving working tree & index untouched)? [Y/n] `,
+              );
+              if (!confirmed) {
+                throw new Error(
+                  "Squash cancelled by user (working tree untouched; saved squash message at .pr-risks/latest-squash-msg.txt — re-run with --allow-dirty --use-squash-msg to apply).",
+                );
+              }
+            } else {
+              throw new Error(
+                "Cannot --squash: working tree became dirty with uncommitted local changes during run. Saved squash message at .pr-risks/latest-squash-msg.txt — re-run with --allow-dirty --use-squash-msg to squash committed history only.",
+              );
+            }
+          }
+        }
+
         const mergeBase = runCommand("git", [
           "merge-base",
           baseRef,
@@ -1492,23 +2003,43 @@ export async function main(): Promise<void> {
         backupBranch = buildSquashBackupBranchName(targetBranch);
         runCommand("git", ["branch", backupBranch, "HEAD"]);
         process.stderr.write(
-          `[pr] Created backup branch '${backupBranch}'. To restore: git reset --hard ${backupBranch}\n`,
+          `[pr] Created backup branch '${backupBranch}'. To restore safely without touching working tree: git reset --soft ${backupBranch}\n`,
         );
 
         try {
-          process.stderr.write(
-            `Squashing ${commitLines.length} commit(s) onto merge-base ${mergeBase}...\n`,
-          );
-          runCommand("git", ["reset", "--soft", mergeBase]);
           const msgFile = path.join(
             os.tmpdir(),
             `valheimmods-squash-${Date.now()}.txt`,
           );
           try {
             fs.writeFileSync(msgFile, squashCommitMessage, "utf8");
-            runCommand("git", ["commit", "--no-verify", "-F", msgFile], {
-              env: { AI_COMMIT_SKIP: "1" },
-            });
+            if (isDirtyAtSquash) {
+              process.stderr.write(
+                `Squashing ${commitLines.length} commit(s) onto merge-base ${mergeBase} via git commit-tree (working tree untouched)...\n`,
+              );
+              const squashedSha = runCommand("git", [
+                "commit-tree",
+                "HEAD^{tree}",
+                "-p",
+                mergeBase,
+                "-F",
+                msgFile,
+              ]).stdout.trim();
+              if (!squashedSha) {
+                throw new Error(
+                  "Refusing to squash: git commit-tree returned an empty SHA.",
+                );
+              }
+              runCommand("git", ["reset", "--soft", squashedSha]);
+            } else {
+              process.stderr.write(
+                `Squashing ${commitLines.length} commit(s) onto merge-base ${mergeBase}...\n`,
+              );
+              runCommand("git", ["reset", "--soft", mergeBase]);
+              runCommand("git", ["commit", "--no-verify", "-F", msgFile], {
+                env: { AI_COMMIT_SKIP: "1" },
+              });
+            }
           } finally {
             if (fs.existsSync(msgFile)) fs.unlinkSync(msgFile);
           }
@@ -1524,7 +2055,7 @@ export async function main(): Promise<void> {
           ]);
         } catch (err) {
           process.stderr.write(
-            `[pr] Squash/push failed. Pre-squash commits are preserved on '${backupBranch}'.\n[pr] Restore with: git reset --hard ${backupBranch}\n`,
+            `[pr] Squash/push failed. Pre-squash commits are preserved on '${backupBranch}'.\n[pr] Restore safely with: git reset --soft ${backupBranch}\n`,
           );
           throw err;
         }
@@ -1627,7 +2158,7 @@ export async function main(): Promise<void> {
     } catch (err) {
       if (backupBranch) {
         process.stderr.write(
-          `[pr] PR update/creation failed. Pre-squash commits are preserved on '${backupBranch}'.\n[pr] Restore with: git reset --hard ${backupBranch}\n`,
+          `[pr] PR update/creation failed. Pre-squash commits are preserved on '${backupBranch}'.\n[pr] Restore safely with: git reset --soft ${backupBranch}\n`,
         );
       }
       throw err;

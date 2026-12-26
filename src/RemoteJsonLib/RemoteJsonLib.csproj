@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <SolutionDir Condition="'$(SolutionDir)' == ''">$(MSBuildThisFileDirectory)..\..\</SolutionDir>
+    </PropertyGroup>
+    <Import Project="$(SolutionDir)build\base.props"/>
+
+    <PropertyGroup>
+        <AssemblyName>RemoteJsonLib</AssemblyName>
+        <RootNamespace>RemoteJsonLib</RootNamespace>
+        <!-- Pin AssemblyVersion to MAJOR.0.0.0 so patch/minor updates stay binary-compatible without recompiling consumers. -->
+        <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+        <AssemblyVersion>1.0.0.0</AssemblyVersion>
+        <FileVersion>1.0.0.0</FileVersion>
+        <InformationalVersion>1.0.0</InformationalVersion>
+        <Configurations>Debug;Release</Configurations>
+        <Platforms>AnyCPU</Platforms>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Reference Include="Newtonsoft.Json" Version="13.0.3">
+            <HintPath>$(SolutionDir)\Dependencies\Newtonsoft.Json.dll</HintPath>
+        </Reference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <EmbeddedResource Include="README.md" LogicalName="README.md" Condition="Exists('README.md')"/>
+    </ItemGroup>
+</Project>

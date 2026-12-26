@@ -1,0 +1,18 @@
+{
+  "valheim_vehicles_wheel_ballast_controls": "para estabilizar",
+  "valheim_vehicles_water_mask_eraser": "Borrador de Malla de Agua",
+  "valheim_vehicles_water_mask_eraser_desc": "Elimina mallas de desplazamiento de agua personalizadas que se superpongan o estén dentro del área del borrador.",
+  "valheim_vehicles_water_zone_ui_title": "Configurador de Máscara de Agua",
+  "valheim_vehicles_water_zone_ui_active_masks_header": "Máscaras de Agua Activas (haz clic para editar):",
+  "valheim_vehicles_water_zone_ui_editing_placeholder": "Editando: Máscara #1",
+  "valheim_vehicles_water_zone_ui_delete_mask": "Eliminar Máscara de Agua Seleccionada",
+  "valheim_vehicles_water_zone_ui_close": "Cerrar",
+  "valheim_vehicles_water_zone_ui_close_and_hide_masks": "Cerrar y Ocultar Máscaras",
+  "valheim_vehicles_water_zone_ui_no_active_masks": "No se encontraron máscaras de agua activas cerca.",
+  "valheim_vehicles_water_zone_ui_error_mask_missing": "La máscara de agua ya no existe",
+  "valheim_vehicles_water_zone_ui_error_update_failed": "No se pudo actualizar el modo de zona de agua",
+  "valheim_vehicles_water_zone_ui_error_delete_failed": "No se pudo eliminar la máscara de agua",
+  "valheim_vehicles_water_zone_ui_status_saved": "Guardado",
+  "valheim_vehicles_water_zone_ui_editing_format": "Editando: {0}",
+  "valheim_vehicles_water_zone_ui_active_badge_format": "{0}  [Activa]"
+}

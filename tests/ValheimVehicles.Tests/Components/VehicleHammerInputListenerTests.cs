@@ -123,11 +123,13 @@ public class VehicleHammerInputListenerTests
 
     _harmony = new Harmony($"com.valheimvehicles.tests.hammerlistener.{Guid.NewGuid():N}");
     ApplyPatches();
+    Zolantris.ModUtils.Interfaces.WaterZoneServiceRegistry.Register(WaterZoneServiceImpl.Instance);
   }
 
   [TearDown]
   public void TearDown()
   {
+    Zolantris.ModUtils.Interfaces.WaterZoneServiceRegistry.Reset();
     _harmony.UnpatchAll(_harmony.Id);
     ResetStubState();
     WaterZoneController.Instances.Clear();
@@ -428,12 +430,12 @@ public class VehicleHammerInputListenerTests
     }
     return false;
   }
-  private static bool CustomMesh_GetActivePointCount(CustomMeshCreatorComponent.MeshCreatorTypeEnum cType, ref int __result)
+  private static bool CustomMesh_GetActivePointCount(global::ValheimVehicles.Services.MeshCreatorTypeEnum cType, ref int __result)
   {
     __result = _activeWaterPoints;
     return false;
   }
-  private static bool CustomMesh_DestroyAll(CustomMeshCreatorComponent.MeshCreatorTypeEnum cType)
+  private static bool CustomMesh_DestroyAll(global::ValheimVehicles.Services.MeshCreatorTypeEnum cType)
   {
     _destroyAllWaterMaskCalls++;
     _activeWaterPoints = 0;
@@ -863,7 +865,7 @@ public class VehicleHammerInputListenerTests
     CreateGameCameraAt(Vector3.zero, Vector3.forward);
     var (zone, zoneCollider) = CreateWaterZoneAt(new Vector3(0f, 0f, 5f), withCollider: true);
     _physicsRaycastCollider = zoneCollider;
-    _activeWaterPoints = CustomMeshCreatorCore.GetRequiredPointCount(CustomMeshCreatorComponent.MeshCreatorTypeEnum.WaterMask);
+    _activeWaterPoints = CustomMeshCreatorCore.GetRequiredPointCount(global::ValheimVehicles.Services.MeshCreatorTypeEnum.WaterMask);
 
     var promptReady = VehicleHammerInputListener.GetWaterMeshReticleHoverText(localPlayer);
     Assert.That(promptReady, Does.Contain("Replace looked-at water mask"));

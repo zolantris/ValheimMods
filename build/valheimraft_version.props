@@ -1,9 +1,10 @@
 <Project>
     <PropertyGroup Label="ValheimRAFT Version">
-        <Version>6.0.4</Version>
-        <AssemblyVersion>$(Version).0</AssemblyVersion>
+        <Version>7.0.0</Version>
+        <!-- Tier-2 suite packages pin AssemblyVersion to MAJOR.0.0.0 for binary compatibility. -->
+        <AssemblyVersion>7.0.0.0</AssemblyVersion>
         <FileVersion>$(Version).0</FileVersion>
         <PackageVersion>$(Version)</PackageVersion>
         <ValheimRAFTVersion>$(Version)</ValheimRAFTVersion>
     </PropertyGroup>
-</Project>  
+</Project>

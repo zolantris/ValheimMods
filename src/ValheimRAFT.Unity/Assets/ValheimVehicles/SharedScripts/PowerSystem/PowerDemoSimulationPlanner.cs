@@ -4,10 +4,10 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using ValheimVehicles.SharedScripts.PowerSystem.Compute;
-using ValheimVehicles.SharedScripts.PowerSystem.Enums;
+using PowerSystem.Compute;
+using PowerSystem.Enums;
 
-namespace ValheimVehicles.SharedScripts.PowerSystem
+namespace PowerSystem.SharedScripts
 {
   public enum PowerDemoNodeRole
   {

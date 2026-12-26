@@ -1,5 +1,5 @@
 ﻿using System.Collections.Generic;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 using UnityEngine;
 
 namespace Eldritch.Core

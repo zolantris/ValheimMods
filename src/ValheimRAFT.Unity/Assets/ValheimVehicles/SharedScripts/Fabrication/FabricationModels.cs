@@ -21,14 +21,6 @@ namespace ValheimVehicles.SharedScripts.Fabrication
     Complex = 4
   }
 
-  public enum SpawnVehicleTypeOverride
-  {
-    Inherit = 0,
-    Water = 1,
-    Land = 2,
-    Rail = 3
-  }
-
   public enum FabricationHologramMode
   {
     Off = 0,

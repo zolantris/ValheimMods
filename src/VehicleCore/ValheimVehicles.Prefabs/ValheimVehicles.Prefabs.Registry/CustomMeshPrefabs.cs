@@ -1,0 +1,336 @@
+using System.Collections.Generic;
+using Jotunn.Configs;
+using Jotunn.Entities;
+using Jotunn.Managers;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.SharedScripts;
+using ValheimVehicles.Components;
+using ValheimVehicles.Controllers;
+using ValheimVehicles.Enums;
+using ValheimVehicles.Helpers;
+using Zolantris.ModUtils;
+using Logger = Jotunn.Logger;
+
+namespace ValheimVehicles.Prefabs.Registry;
+
+/**
+ * example registry of a prefab
+ */
+public class CustomMeshPrefabs : RegisterPrefab<CustomMeshPrefabs>
+{
+  public static Color CachedBoundaryAdderColor = new(0, 1f, 0, 0.08f);
+  public static Color CachedBoundaryEraserColor = new(1f, 0, 0, 0.08f);
+
+  public override void OnRegister()
+  {
+    RegisterCustomFloatationPrefab();
+    RegisterVehicleModeTogglePrefab();
+    RegisterShipChunkBoundaryFromMultiplier(2);
+    RegisterShipChunkBoundaryFromMultiplier(4);
+    RegisterShipChunkBoundaryFromMultiplier(8);
+    RegisterShipChunkBoundaryFromMultiplier(16);
+    RegisterShipChunkBoundaryEraser();
+    RegisterShipSailEraser();
+  }
+
+  // public void RegisterVehicleTreadsDistanceCreator()
+  // {
+  //   var prefab =
+  //     PrefabManager.Instance.CreateEmptyPrefab(
+  //       PrefabNames.CustomWaterMaskCreator,
+  //       false);
+  //
+  //   var mesh = prefab.GetComponent<MeshRenderer>();
+  //   var material = new Material(LoadValheimAssets.CustomPieceShader)
+  //   {
+  //     color = Color.green
+  //   };
+  //   var collider = prefab.GetComponent<BoxCollider>();
+  //   prefab.layer = LayerMask.NameToLayer("piece_nonsolid");
+  //   collider.excludeLayers = LayerHelpers.CustomRaftLayerMask;
+  //   mesh.material = material;
+  //   prefab.transform.localScale = new Vector3(0.1f, 0.1f, 0.1f);
+  //
+  //   var creatorComponent = prefab.AddComponent<CustomMeshCreatorComponent>();
+  //   creatorComponent.SetCreatorType(CustomMeshCreatorComponent
+  //     .MeshCreatorTypeEnum.WaterMask);
+  //
+  //   var piece = PrefabRegistryHelpers.AddPieceForPrefab(
+  //     PrefabNames.CustomTreadDistanceCreator,
+  //     prefab);
+  //   piece.m_canRotate = true;
+  //
+  //   PrefabRegistryController.AddPiece(new CustomPiece(prefab, true,
+  //     new PieceConfig
+  //     {
+  //       PieceTable = PrefabRegistryController.GetPieceTableName(),
+  //       Category = PrefabNames.ValheimRaftMenuName,
+  //       Enabled = true
+  //     }));
+  // }
+
+  // public void RegisterVehicleHeight()
+  // {
+  //   var prefab =
+  //     PrefabManager.Instance.CreateEmptyPrefab(
+  //       PrefabNames.CustomWaterMaskCreator,
+  //       false);
+  //
+  //   var mesh = prefab.GetComponent<MeshRenderer>();
+  //   var material = new Material(LoadValheimAssets.CustomPieceShader)
+  //   {
+  //     color = Color.green
+  //   };
+  //   var collider = prefab.GetComponent<BoxCollider>();
+  //   prefab.layer = LayerMask.NameToLayer("piece_nonsolid");
+  //   collider.excludeLayers = LayerHelpers.CustomRaftLayerMask;
+  //   mesh.material = material;
+  //   prefab.transform.localScale = new Vector3(0.1f, 0.1f, 0.1f);
+  //
+  //   var creatorComponent = prefab.AddComponent<CustomMeshCreatorComponent>();
+  //   creatorComponent.SetCreatorType(CustomMeshCreatorComponent
+  //     .MeshCreatorTypeEnum.WaterMask);
+  //
+  //   var piece = PrefabRegistryHelpers.AddPieceForPrefab(
+  //     PrefabNames.CustomTreadDistanceCreator,
+  //     prefab);
+  //   piece.m_canRotate = true;
+  //
+  //   PrefabRegistryController.AddPiece(new CustomPiece(prefab, true,
+  //     new PieceConfig
+  //     {
+  //       PieceTable = PrefabRegistryController.GetPieceTableName(),
+  //       Category = PrefabNames.ValheimRaftMenuName,
+  //       Enabled = true
+  //     }));
+  // }
+  private static void RegisterVehicleModeTogglePrefab()
+  {
+    var prefab =
+      PrefabManager.Instance.CreateEmptyPrefab(PrefabNames.BuildModeToggle, false);
+    var meshRenderer = prefab.GetComponent<MeshRenderer>();
+    var material = new Material(LoadValheimVehicleAssets.DoubleSidedTransparentMat)
+    {
+      color = new Color(0f, 1f, 0f, 0.8f)
+    };
+    var collider = prefab.GetComponent<BoxCollider>();
+    prefab.layer = LayerMask.NameToLayer("piece_nonsolid");
+    collider.excludeLayers = LayerHelpers.CustomRaftLayerMask;
+    meshRenderer.material = material;
+    prefab.transform.localScale = new Vector3(0.1f, 0.1f, 0.1f);
+
+    // No special-effects, etc. Should be completely empty area invisible.
+    UpdateMeshRendererProperties(meshRenderer);
+
+
+    PrefabRegistryHelpers.AddTempNetView(prefab);
+
+    prefab.AddComponent<DelayedSelfDeletingComponent>();
+    prefab.AddComponent<VehicleBuildModePreview>();
+
+    List<VehicleBuildMode> buildModes =
+      [VehicleBuildMode.Fixed, VehicleBuildMode.Disabled, VehicleBuildMode.Expandable];
+
+    // TODO experimental to see if this works.
+    // Adds the snappoints which will be listened for when placing to swap the mode immediately to that other mode.
+    foreach (var vehicleBuildMode in buildModes)
+      PrefabRegistryHelpers.AddSnapPoint(vehicleBuildMode.GetModeText(), prefab);
+
+    PrefabRegistryHelpers.AddPieceForPrefab(
+      PrefabNames.BuildModeToggle,
+      prefab);
+
+    PrefabRegistryController.AddPiece(new CustomPiece(prefab, true,
+      new PieceConfig
+      {
+        PieceTable = PrefabRegistryController.GetPieceTableName(),
+        Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Tools),
+        Enabled = true
+      }));
+  }
+
+  private static void RegisterCustomFloatationPrefab()
+  {
+    var prefab =
+      PrefabManager.Instance.CreateEmptyPrefab(PrefabNames.CustomWaterFloatation, false);
+    var meshRenderer = prefab.GetComponent<MeshRenderer>();
+    var material = new Material(LoadValheimVehicleAssets.DoubleSidedTransparentMat)
+    {
+      color = new Color(0.5f, 0.4f, 0.5f, 0.8f)
+    };
+    var collider = prefab.GetComponent<BoxCollider>();
+    prefab.layer = LayerMask.NameToLayer("piece_nonsolid");
+    collider.excludeLayers = LayerHelpers.CustomRaftLayerMask;
+    meshRenderer.material = material;
+    prefab.transform.localScale = new Vector3(0.4f, 0.1f, 0.4f);
+
+    // No special-effects, etc. Should be completely empty area invisible.
+    UpdateMeshRendererProperties(meshRenderer);
+
+    PrefabRegistryHelpers.AddTempNetView(prefab);
+
+    prefab.AddComponent<DelayedSelfDeletingComponent>();
+
+    PrefabRegistryHelpers.AddPieceForPrefab(
+      PrefabNames.CustomWaterFloatation,
+      prefab);
+
+    PrefabRegistryController.AddPiece(new CustomPiece(prefab, true,
+      new PieceConfig
+      {
+        PieceTable = PrefabRegistryController.GetPieceTableName(),
+        Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Tools),
+        Enabled = true
+      }));
+  }
+
+  public static void UpdateMeshRendererProperties(MeshRenderer meshRenderer)
+  {
+    // No special effects etc. Should be completely empty area invisible.
+    meshRenderer.lightProbeUsage = LightProbeUsage.Off;
+    meshRenderer.receiveShadows = false;
+    meshRenderer.shadowCastingMode = ShadowCastingMode.Off;
+    meshRenderer.rayTracingMode = RayTracingMode.Off;
+    meshRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+  }
+
+  private static Material? cachedBoundaryMaterial = null;
+
+  public static void ChunkPrefabSharedSetup(GameObject prefab, Piece piece, Vector3 scale, Color color, bool addDefaultSelfDelete = true)
+  {
+    var meshRenderer = prefab.GetComponent<MeshRenderer>();
+
+    // allow placing further.
+    piece.m_extraPlacementDistance = 10;
+
+    prefab.transform.rotation = Quaternion.identity;
+
+
+    if (addDefaultSelfDelete) prefab.AddComponent<DelayedSelfDeletingComponent>();
+    PrefabRegistryHelpers.AddNetViewWithPersistence(prefab);
+
+    piece.m_canRotate = true;
+    piece.m_allowRotatedOverlap = true;
+    piece.m_noClipping = false;
+
+    // injects snappoints per each transform and scales them properly.
+    var convexHullBoundary = new ConvexHullBoundaryConstraint();
+    convexHullBoundary.AddBoundaryPiecePoints(prefab.transform.localPosition, scale);
+    var snappoints = convexHullBoundary.boundaryVertices;
+    var count = 1;
+
+    var collider = prefab.GetComponent<BoxCollider>();
+    collider.includeLayers = LayerMask.GetMask("piece_nonsolid");
+
+    prefab.transform.localScale = scale;
+
+    foreach (var position in snappoints)
+    {
+      var go = new GameObject($"$hud_snappoint_corner ${count}")
+      {
+        transform =
+        {
+          position = position,
+          parent = prefab.transform
+        },
+        tag = "snappoint",
+        layer = LayerHelpers.PieceLayer
+      };
+      count++;
+    }
+
+    if (cachedBoundaryMaterial == null)
+      cachedBoundaryMaterial = new Material(LoadValheimVehicleAssets.DoubleSidedTransparentMat)
+      {
+        color = new Color(0.3f, 0.4f, 1, 0.8f)
+      };
+
+    meshRenderer.sharedMaterial = cachedBoundaryMaterial;
+
+    if (color != meshRenderer.material.color) meshRenderer.material.color = color;
+
+    meshRenderer.material.renderQueue = 3000;
+
+    UpdateMeshRendererProperties(meshRenderer);
+  }
+
+  private static void RegisterShipChunkBoundaryFromMultiplier(int multiplier)
+  {
+    var prefab =
+      PrefabManager.Instance.CreateEmptyPrefab(PrefabNames.GetShipChunkBoundaryName(multiplier));
+
+    var piece = prefab.AddComponent<Piece>();
+    piece.m_name = $"$valheim_vehicles_boundary_mesh {multiplier}x{multiplier}";
+    piece.m_description =
+      "$valheim_vehicles_boundary_mesh_desc";
+    piece.m_placeEffect =
+      LoadValheimAssets.woodFloorPiece.m_placeEffect;
+    piece.m_icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames
+      .VehicleBorderAdd);
+
+    ChunkPrefabSharedSetup(prefab, piece, Vector3.one * multiplier, CachedBoundaryAdderColor);
+
+    PrefabRegistryController.AddPiece(new CustomPiece(prefab, false,
+      new PieceConfig
+      {
+        PieceTable = PrefabRegistryController.GetPieceTableName(),
+        Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Tools),
+        Enabled = true
+      }));
+  }
+
+  private static void RegisterShipChunkBoundaryEraser()
+  {
+    var prefab =
+      PrefabManager.Instance.CreateEmptyPrefab(PrefabNames.ShipChunkBoundaryEraser);
+
+    var piece = prefab.AddComponent<Piece>();
+
+    piece.m_name = "$valheim_vehicles_boundary_mesh_eraser";
+    piece.m_description =
+      "$valheim_vehicles_boundary_mesh_eraser_desc";
+    piece.m_icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames
+      .VehicleBorderErase);
+    piece.m_placeEffect =
+      LoadValheimAssets.woodFloorPiece.m_placeEffect;
+    piece.m_canRotate = true;
+
+    ChunkPrefabSharedSetup(prefab, piece, Vector3.one * 4, CachedBoundaryEraserColor);
+
+
+    PrefabRegistryController.AddPiece(new CustomPiece(prefab, false,
+      new PieceConfig
+      {
+        PieceTable = PrefabRegistryController.GetPieceTableName(),
+        Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Tools),
+        Enabled = true
+      }));
+  }
+
+  private static void RegisterShipSailEraser()
+  {
+    var prefab =
+      PrefabManager.Instance.CreateEmptyPrefab(PrefabNames.ShipSailEraser);
+
+    var piece = prefab.AddComponent<Piece>();
+
+    piece.m_name = "$valheim_vehicles_sail_eraser";
+    piece.m_description = "$valheim_vehicles_sail_eraser_desc";
+    piece.m_icon = LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.SailDeleteIcon);
+    piece.m_placeEffect = LoadValheimAssets.woodFloorPiece.m_placeEffect;
+    piece.m_canRotate = true;
+
+    ChunkPrefabSharedSetup(prefab, piece, Vector3.one * 4, CachedBoundaryEraserColor);
+
+    PrefabRegistryController.AddPiece(new CustomPiece(prefab, false,
+      new PieceConfig
+      {
+        PieceTable = PrefabRegistryController.GetPieceTableName(),
+        Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Tools),
+        Enabled = true
+      }));
+  }
+}

@@ -75,6 +75,12 @@ public class PrefabConfigTests
     Assert.That(PrefabConfig.StartingPiece.Value, Is.EqualTo(PrefabConfig.VehicleShipInitPiece.HullFloor4X4Wood));
     Assert.That(PrefabConfig.LandVehicleStartingPiece.Value, Is.EqualTo(PrefabConfig.VehicleShipInitPiece.HullFloor4X4Wood));
     Assert.That(PrefabConfig.RailVehicleStartingPiece.Value, Is.EqualTo(PrefabConfig.VehicleShipInitPiece.HullFloor4X4Iron));
+
+    Assert.That(PrefabConfig.PlayerHarnessEnableLineHotkeys.Value, Is.True);
+    Assert.That(PrefabConfig.PlayerHarnessHoverToggleShortcut.Value, Is.EqualTo(new KeyboardShortcut(UnityEngine.KeyCode.E, UnityEngine.KeyCode.LeftShift)));
+    Assert.That(PrefabConfig.PlayerHarnessHoverHoldDurationSeconds.Value, Is.EqualTo(2.5f));
+    Assert.That(PrefabConfig.PlayerHarnessAscendShortcut.Value, Is.EqualTo(new KeyboardShortcut(UnityEngine.KeyCode.W, UnityEngine.KeyCode.LeftShift)));
+    Assert.That(PrefabConfig.PlayerHarnessDescendShortcut.Value, Is.EqualTo(new KeyboardShortcut(UnityEngine.KeyCode.S, UnityEngine.KeyCode.LeftShift)));
   }
 
   [Test]

@@ -4,14 +4,6 @@ using UnityEngine;
 
 namespace ValheimVehicles.SharedScripts.Logistics
 {
-  public enum LogisticsCrateRole
-  {
-    Supply = 0,
-    Demand = 1,
-    Buffer = 2,
-    Collector = 3
-  }
-
   public enum LogisticsPullFilterMode
   {
     AllowAll = 0,

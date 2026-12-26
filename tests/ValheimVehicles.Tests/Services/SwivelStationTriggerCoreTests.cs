@@ -32,7 +32,7 @@ public class SwivelStationTriggerCoreTests
     bool expected)
   {
     Assert.That(
-      SwivelStationTriggerCore.EvaluateRailCarDockCondition(status, stationId, previousIsDocked),
+      RailSwivelDockEvaluator.EvaluateRailCarDockCondition(status, stationId, previousIsDocked),
       Is.EqualTo(expected));
   }
 
@@ -162,10 +162,10 @@ public class SwivelStationTriggerCoreTests
 
     Assert.Multiple(() =>
     {
-      Assert.That(SwivelStationTriggerCore.IsStationOccupied("st_a", cars), Is.True);
-      Assert.That(SwivelStationTriggerCore.IsStationOccupied("st_b", cars), Is.False);
-      Assert.That(SwivelStationTriggerCore.IsStationOccupied("", cars), Is.False);
-      Assert.That(SwivelStationTriggerCore.IsStationOccupied("st_a", null), Is.False);
+      Assert.That(RailSwivelDockEvaluator.IsStationOccupied("st_a", cars), Is.True);
+      Assert.That(RailSwivelDockEvaluator.IsStationOccupied("st_b", cars), Is.False);
+      Assert.That(RailSwivelDockEvaluator.IsStationOccupied("", cars), Is.False);
+      Assert.That(RailSwivelDockEvaluator.IsStationOccupied("st_a", null), Is.False);
     });
   }
 

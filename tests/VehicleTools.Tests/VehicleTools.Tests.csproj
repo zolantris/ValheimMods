@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>VehicleTools.Tests</RootNamespace>
+    <AssemblyName>VehicleTools.Tests</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.6.0" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
+    <PackageReference Include="NUnit.Analyzers" Version="3.6.1" />
+    <PackageReference Include="NSubstitute" Version="5.3.0" />
+    <PackageReference Include="coverlet.collector" Version="6.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Remove="0Harmony" />
+    <Reference Include="UnityEngine">
+      <HintPath>$(ManagedDataPath)\UnityEngine.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>$(ManagedDataPath)\UnityEngine.UI.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.UIModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.TextRenderingModule.dll</HintPath>
+    </Reference>
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>$(ManagedDataPath)\Unity.TextMeshPro.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.AssetBundleModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.AssetBundleModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.AnimationModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.AnimationModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.InputLegacyModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.InputLegacyModule.dll</HintPath>
+    </Reference>
+    <ProjectReference Include="..\ValheimMods.TestKit\ValheimMods.TestKit.csproj" />
+    <ProjectReference Include="..\..\src\NUnity\NUnity.csproj" SetTargetFramework="TargetFramework=net8.0" />
+    <ProjectReference Include="..\..\src\NUnity.StubGen\NUnity.StubGen.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\VehicleTools\VehicleTools.csproj" />
+    <ProjectReference Include="..\..\src\VehicleRails\VehicleRails.csproj" />
+    <ProjectReference Include="..\..\src\PowerSystem\PowerSystem.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\ValheimVehicles.Tests\RailSystem\RigidbodyHarnessModule.cs" Link="RigidbodyHarnessModule.cs" />
+  </ItemGroup>
+
+  <Target Name="GenerateStubbedUnityAssemblies" AfterTargets="Build">
+    <PropertyGroup>
+      <_StubGenExe>$(MSBuildThisFileDirectory)..\..\src\NUnity.StubGen\bin\$(Configuration)\net8.0\NUnity.StubGen.dll</_StubGenExe>
+    </PropertyGroup>
+    <Exec Condition="!Exists('$(_StubGenExe)')" Command="dotnet build &quot;$(MSBuildThisFileDirectory)..\..\src\NUnity.StubGen\NUnity.StubGen.csproj&quot; -c $(Configuration)" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.CoreModule.dll&quot; &quot;$(TargetDir)UnityEngine.CoreModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.PhysicsModule.dll&quot; &quot;$(TargetDir)UnityEngine.PhysicsModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.AnimationModule.dll&quot; &quot;$(TargetDir)UnityEngine.AnimationModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.UIModule.dll&quot; &quot;$(TargetDir)UnityEngine.UIModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.TextRenderingModule.dll&quot; &quot;$(TargetDir)UnityEngine.TextRenderingModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.InputLegacyModule.dll&quot; &quot;$(TargetDir)UnityEngine.InputLegacyModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.IMGUIModule.dll&quot; &quot;$(TargetDir)UnityEngine.IMGUIModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.AssetBundleModule.dll&quot; &quot;$(TargetDir)UnityEngine.AssetBundleModule.dll&quot;" />
+  </Target>
+</Project>

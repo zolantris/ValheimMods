@@ -4,9 +4,9 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using ValheimVehicles.SharedScripts.PowerSystem.Compute;
+using PowerSystem.Compute;
 
-namespace ValheimVehicles.SharedScripts.PowerSystem
+namespace PowerSystem.SharedScripts
 {
   /// <summary>
   /// Pure shortest-distance router for power transfer visuals.

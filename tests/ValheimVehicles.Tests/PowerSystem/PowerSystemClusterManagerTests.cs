@@ -1,20 +1,25 @@
+using PowerSystem.Config;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using NUnit.Framework;
 using UnityEngine;
+using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Integrations;
-using ValheimVehicles.Integrations.PowerSystem;
+using PowerSystem.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Logistics;
-using ValheimVehicles.SharedScripts.PowerSystem.Compute;
+using PowerSystem.Compute;
 using ValheimVehicles.Structs;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
+using Zolantris.ModUtils.Power;
 
 namespace ValheimVehicles.Tests.PowerSystem;
 
@@ -73,13 +78,25 @@ public class PowerSystemClusterManagerTests
       ZdoManObjectsByIdField?.SetValue(zdoMan, _zdoObjectsById);
       ZdoManInstanceField.SetValue(null, zdoMan);
     }
+
+    // Register test passive-consumer descriptors for Logistics crates now that VehicleLogistics is extracted.
+    PowerSystemClusterManager.RegisterParticipant(new PowerClusterParticipantDescriptor(
+      PowerPrefabNames.GetStableHashCode(LogisticsPrefabNames.SupplyCrate), LogisticsPrefabNames.SupplyCrate, PowerClusterRole.PassiveConsumer));
+    PowerSystemClusterManager.RegisterParticipant(new PowerClusterParticipantDescriptor(
+      PowerPrefabNames.GetStableHashCode(LogisticsPrefabNames.DemandCrate), LogisticsPrefabNames.DemandCrate, PowerClusterRole.PassiveConsumer));
+    PowerSystemClusterManager.RegisterParticipant(new PowerClusterParticipantDescriptor(
+      PowerPrefabNames.GetStableHashCode(LogisticsPrefabNames.BufferCrate), LogisticsPrefabNames.BufferCrate, PowerClusterRole.PassiveConsumer));
+    PowerSystemClusterManager.RegisterParticipant(new PowerClusterParticipantDescriptor(
+      PowerPrefabNames.GetStableHashCode(LogisticsPrefabNames.CollectorCrate), LogisticsPrefabNames.CollectorCrate, PowerClusterRole.PassiveConsumer));
     ResetState();
+    PowerParticipantBootstrap.RegisterBuiltInParticipants();
   }
 
   [TearDown]
   public void TearDown()
   {
     ResetState();
+    PowerParticipantBootstrap.RegisterBuiltInParticipants();
     ZdoManInstanceField?.SetValue(null, _previousZdoMan);
     _zdoObjectsById = null;
     if (_previousSetZdoString != null)
@@ -364,6 +381,76 @@ public class PowerSystemClusterManagerTests
     {
       PowerSystemComputeData.PowerRangePylonDefault = prevPylonRange;
       PowerSystemComputeData.PowerRangeDefault = prevMechRange;
+    }
+  }
+
+  [Test]
+  public void CreatePowerDataForZdo_AndIsLogisticsPowerNode_CoverCoreAndParticipantBranches()
+  {
+    PowerSystemClusterManager.Init();
+
+    var nameToHash = (Dictionary<string, int>)typeof(PowerSystemClusterManager)
+      .GetField("_powerNameToHash", BindingFlags.Static | BindingFlags.NonPublic)!
+      .GetValue(null)!;
+    var powerHashes = (HashSet<int>)typeof(PowerSystemClusterManager)
+      .GetField("_powerHashes", BindingFlags.Static | BindingFlags.NonPublic)!
+      .GetValue(null)!;
+
+    const int unknownHash = -192837465;
+    powerHashes.Add(unknownHash);
+
+    var prevPylonRange = PowerSystemConfig.PowerPylonRange;
+    var prevMechRange = PowerSystemConfig.PowerMechanismRange;
+    var tempCfgPath = Path.Combine(Path.GetTempPath(), $"vv_pwr_cluster_{Guid.NewGuid():N}.cfg");
+    var cfg = new ConfigFile(tempCfgPath, false) { SaveOnConfigSet = false };
+
+    try
+    {
+      PowerSystemConfig.PowerPylonRange = cfg.Bind("PowerSystem", "PowerPylonRange", 30f);
+      PowerSystemConfig.PowerMechanismRange = cfg.Bind("PowerSystem", "PowerMechanismRange", 12f);
+
+      var chargeZdo = CreateZdo(nameToHash[PowerPrefabNames.Mechanism_Power_Conduit_Charge_Plate], Vector3.zero);
+      var drainZdo = CreateZdo(nameToHash[PowerPrefabNames.Mechanism_Power_Conduit_Drain_Plate], Vector3.zero);
+      var storageZdo = CreateZdo(nameToHash[PowerPrefabNames.Mechanism_Power_Storage_Eitr], Vector3.zero);
+      var sourceEitrZdo = CreateZdo(nameToHash[PowerPrefabNames.Mechanism_Power_Source_Eitr], Vector3.zero);
+      var sourceCoalZdo = CreateZdo(nameToHash[PowerPrefabNames.Mechanism_Power_Source_Coal], Vector3.zero);
+      var pylonZdo = CreateZdo(nameToHash[PowerPrefabNames.Mechanism_Power_Pylon], Vector3.zero);
+      var unknownZdo = CreateZdo(unknownHash, Vector3.zero);
+
+      Assert.That(PowerSystemClusterManager.CreatePowerDataForZdo(null), Is.Null);
+      Assert.That(PowerSystemClusterManager.CreatePowerDataForZdo(chargeZdo), Is.InstanceOf<PowerConduitData>());
+      Assert.That(PowerSystemClusterManager.CreatePowerDataForZdo(drainZdo), Is.InstanceOf<PowerConduitData>());
+      Assert.That(PowerSystemClusterManager.CreatePowerDataForZdo(storageZdo), Is.InstanceOf<PowerStorageData>());
+      Assert.That(PowerSystemClusterManager.CreatePowerDataForZdo(sourceEitrZdo), Is.InstanceOf<PowerSourceData>());
+      Assert.That(PowerSystemClusterManager.CreatePowerDataForZdo(sourceCoalZdo), Is.InstanceOf<PowerSourceData>());
+      Assert.That(PowerSystemClusterManager.CreatePowerDataForZdo(pylonZdo), Is.InstanceOf<PowerPylonData>());
+      Assert.That(PowerSystemClusterManager.CreatePowerDataForZdo(unknownZdo), Is.Null);
+
+      Assert.That(PowerSystemClusterManager.CreatePowerDataForRole(storageZdo, PowerClusterRole.Source), Is.InstanceOf<PowerSourceData>());
+      Assert.That(PowerSystemClusterManager.CreatePowerDataForRole(storageZdo, PowerClusterRole.Storage), Is.InstanceOf<PowerStorageData>());
+      Assert.That(PowerSystemClusterManager.CreatePowerDataForRole(storageZdo, PowerClusterRole.Consumer), Is.InstanceOf<PowerConsumerData>());
+      var passive = PowerSystemClusterManager.CreatePowerDataForRole(storageZdo, PowerClusterRole.PassiveConsumer) as PowerConsumerData;
+      Assert.That(passive, Is.Not.Null);
+      Assert.That(passive!.IsDemanding, Is.False);
+      Assert.That(PowerSystemClusterManager.CreatePowerDataForRole(storageZdo, PowerClusterRole.Conduit), Is.InstanceOf<PowerConduitData>());
+      Assert.That(PowerSystemClusterManager.CreatePowerDataForRole(storageZdo, PowerClusterRole.Pylon), Is.InstanceOf<PowerPylonData>());
+      Assert.That(PowerSystemClusterManager.CreatePowerDataForRole(storageZdo, PowerClusterRole.None), Is.Null);
+
+      Assert.That(PowerSystemClusterManager.IsLogisticsPowerNode(nameToHash[LogisticsPrefabNames.SupplyCrate]), Is.True);
+      Assert.That(PowerSystemClusterManager.IsLogisticsPowerNode(nameToHash[PowerPrefabNames.Mechanism_Power_Storage_Eitr]), Is.False);
+      Assert.That(PowerSystemClusterManager.IsLogisticsPowerNode(unknownHash), Is.False);
+
+      var created = PowerSystemClusterManager.CreatePowerDataForZdo(storageZdo);
+      Assert.That(created, Is.Not.Null);
+      PowerSystemClusterManager.RegisterPowerData(storageZdo);
+      Assert.That(PowerSystemRegistry.ContainsZDO(storageZdo), Is.True);
+    }
+    finally
+    {
+      powerHashes.Remove(unknownHash);
+      PowerSystemConfig.PowerPylonRange = prevPylonRange;
+      PowerSystemConfig.PowerMechanismRange = prevMechRange;
+      if (File.Exists(tempCfgPath)) File.Delete(tempCfgPath);
     }
   }
 }

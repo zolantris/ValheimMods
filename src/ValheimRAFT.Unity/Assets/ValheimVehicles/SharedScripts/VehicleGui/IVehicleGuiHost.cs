@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using UnityEngine;
+using ValheimVehicles.Services;
 
 // ReSharper disable ArrangeNamespaceBody
 // ReSharper disable NamespaceStyle
@@ -13,8 +15,14 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
   {
     string PluginVersion { get; }
 
-    /// <summary>Reads a markdown file relative to the plugin folder. Returns null when it cannot be found.</summary>
+    /// <summary>Reads a markdown file relative to the primary plugin folder. Returns null when it cannot be found.</summary>
     string? ReadDocFile(string relativePath);
+
+    /// <summary>Returns the discovered ValheimVehicles-suite modules that can display documentation.</summary>
+    IReadOnlyList<ModDocEntry> GetModDocs();
+
+    /// <summary>Reads a markdown file for a specific mod ID (embedded in its assembly or on disk).</summary>
+    string? ReadModDocFile(string modId, string relativePath);
 
     int CountUnseenModMessages();
 

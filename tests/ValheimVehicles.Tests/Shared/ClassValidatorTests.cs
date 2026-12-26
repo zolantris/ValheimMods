@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using BepInEx.Logging;
 using NUnit.Framework;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Shared;
 

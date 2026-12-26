@@ -44,6 +44,11 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
+      - name: Set up Node.js (for Hexium DAG suite publisher)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Publish to Hexium from release asset
         shell: pwsh
         env:
@@ -56,6 +61,23 @@ jobs:
           PACKAGE_NAME_OVERRIDE: ${{ inputs.package_name }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
+          $assetsDir = Join-Path $env:RUNNER_TEMP "hx-release-assets"
+          New-Item -ItemType Directory -Force -Path $assetsDir | Out-Null
+          $hasManifest = $false
+          try {
+            gh release download $env:RELEASE_TAG --pattern "release-manifest.json" --dir $assetsDir --clobber 2>$null
+            $hasManifest = Test-Path -LiteralPath (Join-Path $assetsDir "release-manifest.json")
+          } catch { $hasManifest = $false }
+
+          if ($hasManifest) {
+            gh release download $env:RELEASE_TAG --pattern "*.zip" --dir $assetsDir --clobber
+            $nodeArgs = @("./scripts/publish-hexium-suite.mjs", "--manifest", (Join-Path $assetsDir "release-manifest.json"), "--assets-dir", $assetsDir)
+            if (-not [string]::IsNullOrWhiteSpace($env:AUTHOR_NAME_OVERRIDE)) { $nodeArgs += @("--author-name", $env:AUTHOR_NAME_OVERRIDE) }
+            if ($env:DRY_RUN -eq "true") { $nodeArgs += "--dry-run" }
+            & node @nodeArgs
+            exit $LASTEXITCODE
+          }
+
           $argsList = @{
             ReleaseTag = $env:RELEASE_TAG
           }

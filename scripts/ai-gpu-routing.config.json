@@ -1,11 +1,13 @@
 {
   "mode": "smart",
-  "minBenchmarksPerGpu": 5,
+  "minBenchmarksPerGpu": 50,
   "minSpeedRatio": 0.25,
   "maxCancelRate": 0.6,
   "minBatchesForSecondary": 2,
-  "minQueueTokensForSecondary": 25000,
+  "minQueueTokensForSecondary": 5000,
   "recentWindowSize": 40,
+  "busyUtilizationPct": 80,
+  "idleUtilizationPct": 25,
   "slots": {
     "largeModelMinParamsB": 12,
     "singleSlotMaxVramGb": 18,

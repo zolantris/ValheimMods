@@ -3,7 +3,7 @@ using NUnit.Framework;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Enums;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Shared;
 

@@ -1,0 +1,11 @@
+{
+  "name": "PowerSystem",
+  "version_number": "7.0.0",
+  "website_url": "https://github.com/zolantris/ValheimMods",
+  "description": "Standalone Eitr power network, generators, storage, conduits, and pylons for Valheim.",
+  "dependencies": [
+    "denikson-BepInExPack_Valheim-5.4.2202",
+    "ValheimModding-Jotunn-2.30.3",
+    "zolantris-ModUtils-1.1.0"
+  ]
+}

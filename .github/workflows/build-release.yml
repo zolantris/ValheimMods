@@ -34,21 +34,16 @@ jobs:
           submodules: recursive
           token: ${{ secrets.REPO_TOKEN }} # Ensure REPO_TOKEN has read access to the private submodule repo
 
-      - name: Setup NuGet
-        uses: nuget/setup-nuget@v1
-        with:
-          nuget-version: '5.x'
-
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0"
 
-      - name: Restore NuGet Packages
-        run: nuget restore ValheimMods.sln
-
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v1
+
+      - name: Restore NuGet Packages
+        run: msbuild.exe ValheimMods.sln /t:Restore /nologo /nr:false /v:m /p:Configuration="Release" /p:Platform="Any CPU" /p:ManagedDataPath="${{ github.workspace }}\libs"
 
       # Note: Windows workflows use PowerShell by default, where mkdir syntax changes slightly.
       - name: Create Build Directory

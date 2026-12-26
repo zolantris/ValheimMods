@@ -1,0 +1,7 @@
+{
+  "valheim_vehicles_custom_tread_distance": "Tread-Distanz-Werkzeug",
+  "valheim_vehicles_custom_tread_distance_desc": "Verwende dies, um die Distanz zwischen den Treads für das spezifische Fahrzeug festzulegen. Platziere zwei Würfel, um die Distanz der Treads festzulegen. Dies überschreibt jeden globalen Konfigurationswert für maximale Tread-Größen und wird immer diese Distanz zentriert zum Fahrzeug verwenden. Das Fahrzeug wird dann diese Würfel benötigen, um die Treads zu aktualisieren.",
+  "valheim_vehicles_config_tread_distance_desc": "Antriebsabstand (Abstand zwischen den Antriebsrädern) beeinflusst die Physik. Gibt dem Fahrzeug eine motorräderehliche Bewegung bei niedrigeren Werten. Kann negative Werte haben, um Überlappungen zu erlauben.",
+  "valheim_vehicles_config_treads_scale_desc": "Antriebsmaßstab macht jeden Antrieb breiter/dünner.",
+  "valheim_vehicles_treads_max_length": "Maximaler Antriebslänge (Vorder- bis Rückenlänge)"
+}

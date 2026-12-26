@@ -112,12 +112,30 @@ public class DirectWorld_Patch
     {
       var worldList = SaveSystem.GetWorldList();
       var world = worldList.FirstOrDefault((x) =>
-        x.m_name == DirectWorldConfig.DirectWorldName.Value);
+        string.Equals(
+          x.m_name,
+          DirectWorldConfig.DirectWorldName.Value,
+          StringComparison.OrdinalIgnoreCase));
       if (world == null)
       {
-        DirectWorldPlugin.Log.LogError(
-          $"DirectWorld world '{DirectWorldConfig.DirectWorldName.Value}' was not found.");
-        return;
+        if (DirectWorldStartupRules.ShouldCreateMissingWorld(
+              DirectWorldConfig.DirectWorldRole.Value,
+              DirectWorldConfig.AllowCreateWorld.Value,
+              DirectWorldConfig.DirectWorldName.Value))
+        {
+          world = World.GetCreateWorld(
+            DirectWorldConfig.DirectWorldName.Value,
+            FileHelpers.FileSource.Local);
+          DirectWorldPlugin.Log.LogInfo(
+            $"DirectWorld created new local world '{world.m_name}' (seed '{world.m_seedName}').");
+        }
+        else
+        {
+          DirectWorldPlugin.Log.LogError(
+            $"DirectWorld world '{DirectWorldConfig.DirectWorldName.Value}' was not found. " +
+            "Pass -AllowCreateWorld (or enable DirectWorld.AllowCreateWorld) to auto-create it.");
+          return;
+        }
       }
 
       ZNet.SetServer(true, DirectWorldConfig.IsOpenServer.Value, DirectWorldConfig.IsPublicServer.Value,

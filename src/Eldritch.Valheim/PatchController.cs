@@ -1,5 +1,6 @@
+using System.Linq;
 using HarmonyLib;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace Eldritch.Valheim;
 
@@ -19,6 +20,10 @@ public static class PatchController
 
   public static void UnpatchSelf()
   {
-    _harmonyInstance?.UnpatchSelf();
+    if (_harmonyInstance == null) return;
+    foreach (var method in _harmonyInstance.GetPatchedMethods().ToArray())
+    {
+      _harmonyInstance.Unpatch(method, HarmonyPatchType.All, _harmonyInstance.Id);
+    }
   }
 }

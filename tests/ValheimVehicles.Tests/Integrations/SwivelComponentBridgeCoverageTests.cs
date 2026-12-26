@@ -1,3 +1,4 @@
+using PowerSystem.RPC;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -20,11 +21,11 @@ using ValheimVehicles.Prefabs;
 using ValheimVehicles.RPC;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
-using ValheimVehicles.SharedScripts.PowerSystem;
-using ValheimVehicles.SharedScripts.PowerSystem.Compute;
+using PowerSystem.SharedScripts;
+using PowerSystem.Compute;
 using ZdoWatcher;
 using ZdoWatcher.ZdoWatcher.Utils;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Integrations;
 
@@ -106,11 +107,13 @@ public class SwivelComponentBridgeCoverageTests
 
     _harmony = new Harmony($"com.valheimvehicles.tests.swivelbridgecov.{Guid.NewGuid():N}");
     InstallPatches(_harmony);
+    global::PowerSystem.Services.PowerNetworkService.RegisterZdoHooks();
   }
 
   [TearDown]
   public void TearDown()
   {
+    global::PowerSystem.Services.PowerNetworkService.UnregisterZdoHooks();
     ResetState();
     ZNetInstanceField?.SetValue(null, _origZNet);
     ZdoManInstanceField?.SetValue(null, _origZdoMan);
@@ -661,17 +664,16 @@ public class SwivelComponentBridgeCoverageTests
     bridge.UpdatePowerConsumer();
 
     // GuardedMotionCheck coroutine: step with demanding power consumer at rest
-    var powerField = typeof(SwivelComponentBridge).GetField("powerConsumerIntegration", BindingFlags.Instance | BindingFlags.NonPublic)!;
-    var pBridge = (PowerConsumerBridge)powerField.GetValue(bridge)!;
-    pBridge.Data.zdo = zdo;
-    pBridge.Data.SetDemandState(true);
+    var handle = (global::PowerSystem.Services.PowerNetworkService.PowerConsumerBridgeHandle)bridge.swivelPowerConsumer!;
+    handle.Bridge.Data.zdo = zdo;
+    handle.Bridge.Data.SetDemandState(true);
     bridge.Config.MotionState = MotionState.AtStart;
 
     var routine = bridge.GuardedMotionCheck();
     Assert.That(routine.MoveNext(), Is.True); // WaitForFixedUpdate
     Assert.That(routine.MoveNext(), Is.True); // WaitForFixedUpdate after motion loop
     Assert.That(routine.MoveNext(), Is.True); // updates demand state & yields WaitForSeconds(30)
-    Assert.That(pBridge.Data.IsDemanding, Is.False);
+    Assert.That(handle.Bridge.Data.IsDemanding, Is.False);
 
     bridge.OnDisable();
     Assert.That(SwivelComponentBridge.ActiveInstances.ContainsKey(802), Is.False);

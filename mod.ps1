@@ -169,8 +169,8 @@ Commands:
                        Options: -Scope <all|client|server|vm> (default: all), -Target <targets>,
                                 -Configuration <Debug|Release> (default: Debug), -Release/-Prod, -Bump, -Version,
                                 -Channel, -SkipCompile, -ShowBuildWarnings, -DryRun,
-                                -Launch <singleplayer|clientServer|clientDedicated|multipeer> + launcher options
-  launch       <mode>  Launch singleplayer, client-server, client-dedicated, or multipeer Valheim processes
+                                -Launch <singleplayer|clientHost|clientServer|clientDedicated|multipeer> + launcher options
+  launch       <mode>  Launch singleplayer, clientHost (LAN host + peer), clientServer, clientDedicated, or multipeer
                        Options: -Config <path>, -Profile <name>, -HostMode <lan|dedicated|external>, -Peers <n>,
                                 -SaveSource <path>, -Host <ip>, -Port <n>, -ServerSaveDir <path>,
                                 -World <name>, -ServerName <name>, -PeerCharacters <peer1,peer2,...>,
@@ -187,6 +187,11 @@ Commands:
   release      <mod>   Update changelog, build ModSync archive(s), tag, & publish GitHub Release via gh CLI (aliases: r, publish)
                        Options: -Bump <patch|minor|major>, -Version <ver>, -Channel <ch>,
                                 --dry-run (-DryRun), --force-update (-ForceUpdate), -SkipBuild, -SkipCompile
+  release-suite        Plan, bump, pack, or dry-run the modular ValheimVehicles suite release
+                       Options: -All (--all), -ChangedOnly (--changed-only), -Bump <patch|minor|major>,
+                                -DryRun (--dry-run), -Apply (--apply), -Pack (--pack), -Beta (--beta),
+                                -Flavor <modular|all-in-one|lite|beta>, -OutputDir <dir>, -Output <file>,
+                                -IncludePlanned (--include-planned), -BaseRef <ref>
   thunderstore <mod>   Build & publish a mod archive to Thunderstore via tcli (aliases: ts, publish-thunderstore)
                        Options: --dry-run (-DryRun), -SkipBuild, -SkipCompile, -Version <ver>, -Channel <ch>,
                                 -Namespace / -Team <team>, -PackageName <name>, -Repository <url>, -Communities <slugs>,
@@ -205,14 +210,16 @@ Commands:
                                 -IncludeChangelog, -NoRepoBanner, -Copy
   changelog    <mod>   Update folder-scoped Git changelog in src/<mod>/CHANGELOG.md (or README.md)
                        Options: -Version <ver>, -TargetFile <path>, -MaxCommits <n>
+  ai                   Unified AI agents CLI passthrough (alias: agents) — status, workers, wake, prime, load, unload, egpu, stats, commit, pr, changelog
+                       Examples: .\mod.ps1 ai status --gpu | .\mod.ps1 ai wake mac-studio --wait | .\mod.ps1 ai prime | .\mod.ps1 ai egpu status
   commit               Generate an AI semantic commit message from staged changes and commit (alias: c)
                        Options: -AllGPU / --all-gpu, -Verbose / --verbose, -DryRun / --dry-run (print message only)
   pr                   Create or update a GitHub PR with local AI summary & risk table
-                       Options: --base <branch>, --target <branch>, -u / --update, --model <name>,
-                                --title <text>, --draft, --auto-merge, --squash, --skip-summary, --dry-run
-  egpu                 Start, restart, inspect, or stop the secondary Ollama server pinned to an AMD eGPU (port 11435)
-                       Subcommands: start (default), restart, status, stop, stats [reset]
-                       Options: -Status, -Stop, -Port <n>, -GpuFilter <regex>, -VulkanIndex <n>, -FlashAttention, -Foreground
+                       Options: --base <branch>, --target <branch>, -u / --update, --model <name>, --agent, --max-steps <n>,
+                                --title <text>, --draft, --auto-merge, --squash, --allow-dirty, --use-squash-msg, --use-pr-summary, --use-last-run, --skip-summary, --full-diff, --no-cache, --dry-run
+  egpu                 Shortcut for `.\mod.ps1 ai egpu` — manage secondary Ollama server pinned to secondary discrete GPU / eGPU (port 11435)
+                       Subcommands: start (default), restart, status, stop, stats [reset], help
+                       Options: -Status, -Stop, -Port <n>, -Backend <auto|cuda|vulkan>, -GpuFilter <regex>, -CudaDevice <id|uuid>, -VulkanIndex <n>, -FlashAttention, -Foreground, -Help
   translations         Audit, prune, and sync mod translation JSON files via Ollama (aliases: i18n, l10n, sync-translations)
                        Options: --help (or help), --verbose (-v), --context, --only <lang1,lang2>, --fix, --verify, --fix-verify, --verify-file <file>,
                                 --prune-only, --no-prune, --model <name>, --languages <l1,l2>, --export-missing <file>, --import-file <file>, --batch-size <n>
@@ -230,7 +237,10 @@ Examples:
   .\mod.ps1 build-deploy ValheimRAFT
   .\mod.ps1 build-deploy ValheimRAFT -Launch clientServer
   .\mod.ps1 build-deploy help
+  .\mod.ps1 launch singleplayer -World zolraft -AllowCreateWorld
+  .\mod.ps1 launch clientHost -World zolraft -AllowCreateWorld
   .\mod.ps1 launch multipeer -HostMode dedicated -Peers 3 -Character Zol
+  .\mod.ps1 launch multipeer -World zolraft -AllowCreateWorld
   .\mod.ps1 bump ValheimRAFT patch
   .\mod.ps1 release ValheimRAFT --dry-run
   .\mod.ps1 thunderstore ValheimRAFT --dry-run
@@ -239,10 +249,29 @@ Examples:
   .\mod.ps1 nexus ValheimRAFT --dry-run
   .\mod.ps1 nexus-desc ValheimRAFT -Copy
   .\mod.ps1 changelog ValheimRAFT
+  .\mod.ps1 ai status --gpu
+  .\mod.ps1 ai prime
+  .\mod.ps1 ai wake mac-studio --wait
+  .\mod.ps1 ai egpu status
   .\mod.ps1 translations
   .\mod.ps1 translations --fix
   .\mod.ps1 hooks
 "@
+}
+
+function Flatten-CliArgs {
+    param([object[]]$RawArgs)
+    $list = New-Object System.Collections.Generic.List[string]
+    foreach ($arg in @($RawArgs)) {
+        if ($arg -is [System.Array] -and $arg -isnot [string]) {
+            foreach ($nestedArg in $arg) {
+                if ($null -ne $nestedArg) { $list.Add([string]$nestedArg) }
+            }
+        } elseif ($null -ne $arg) {
+            $list.Add([string]$arg)
+        }
+    }
+    return , $list.ToArray()
 }
 
 function Show-DeployHelp {
@@ -257,17 +286,20 @@ Defaults:
   -Configuration Debug
 
 Options:
-  -Scope <all|client|server|vm>   Filter ModSync targets by scope (default: all)
+  -Scope <all|client|server|vm>   Filter ModSync targets / plugin roots by scope (default: all)
   -Target <name1,name2>           Explicit ModSync target name(s) (overrides -Scope)
+  -Modular                        Deploy ValheimVehiclesFull as separate Thunderstore package folders
+  -KeepModules                    Keep other modular suite folders when deploying a single package (default: isolate)
   -Configuration <Debug|Release>  Build configuration folder to sync (default: Debug)
   -Release / -Prod / -Production  Shortcut for -Configuration Release
   -DryRun / -WhatIf               Preview sync without copying files
 
 Examples:
-  .\mod.ps1 deploy ValheimRAFT
-  .\mod.ps1 deploy ValheimRAFT -Scope client
+  .\mod.ps1 deploy ValheimVehiclesFull           # single folder: zolantris-ValheimVehiclesFull
+  .\mod.ps1 deploy ValheimVehiclesFull -Modular  # separate Thunderstore folders per package
+  .\mod.ps1 deploy ValheimRAFT                   # isolated: ModUtils, VehicleCore, ValheimRAFT (prunes other suite add-ons)
+  .\mod.ps1 deploy ValheimRAFT -KeepModules      # updates only ModUtils, VehicleCore, ValheimRAFT in place
   .\mod.ps1 deploy ValheimRAFT -Scope server
-  .\mod.ps1 deploy ValheimRAFT -Target localClient,server
   .\mod.ps1 deploy ValheimRAFT -DryRun
 "@
 }
@@ -294,11 +326,13 @@ Build Options:
   -DryRun / -WhatIf               Preview build & sync without writing files
 
 Deploy Options:
-  -Scope <all|client|server|vm>   Filter ModSync sync targets (default: all)
+  -Scope <all|client|server|vm>   Filter ModSync targets / plugin roots (default: all)
   -Target <name1,name2>           Explicit ModSync target(s), e.g. localClient,server
+  -Modular                        Deploy ValheimVehiclesFull as separate Thunderstore package folders
+  -KeepModules                    Keep other modular suite folders when deploying a single package (default: isolate)
 
 Launch Options (optional — also builds/deploys DirectWorld and starts Valheim):
-  -Launch <singleplayer|clientServer|clientDedicated|multipeer>
+  -Launch <singleplayer|clientHost|clientServer|clientDedicated|multipeer>
   -HostMode <lan|dedicated|external>
   -Profile <name>                 r2modman profile name
   -World <name>                   World name
@@ -312,7 +346,12 @@ Launch Options (optional — also builds/deploys DirectWorld and starts Valheim)
   -SkipAutostart               Skip DirectWorld automatic startup
 
 Examples:
-  .\mod.ps1 build-deploy ValheimRAFT
+  .\mod.ps1 build-deploy ValheimVehiclesFull           # single folder: zolantris-ValheimVehiclesFull
+  .\mod.ps1 build-deploy ValheimVehiclesFull -Modular  # separate Thunderstore folders per package
+  .\mod.ps1 build-deploy ValheimRAFT                   # isolated: ModUtils, VehicleCore, ValheimRAFT
+  .\mod.ps1 build-deploy ValheimRAFT -KeepModules      # keep sibling modular add-on folders
+  .\mod.ps1 build-deploy ValheimRAFT -Launch singleplayer -World zolraft -AllowCreateWorld
+  .\mod.ps1 build-deploy ValheimRAFT -Launch clientHost -World zolraft -AllowCreateWorld
   .\mod.ps1 build-deploy ValheimRAFT -Launch clientServer
   .\mod.ps1 build-deploy ValheimRAFT -Scope server
   .\mod.ps1 build-deploy ValheimRAFT -Target localClient,server -Release
@@ -340,6 +379,16 @@ switch ($cmd) {
             switch ($topic.ToLowerInvariant()) {
                 { $_ -in @("build-deploy", "bd") } { Show-BuildDeployHelp; return }
                 { $_ -in @("deploy", "d", "sync") } { Show-DeployHelp; return }
+                { $_ -in @("ai", "agents") } {
+                    & node (Join-Path $scriptsDir "ai-agents.ts") "help"
+                    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                    return
+                }
+                "egpu" {
+                    & node (Join-Path $scriptsDir "ai-agents.ts") "egpu" "help"
+                    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                    return
+                }
             }
         }
         Show-Help
@@ -406,7 +455,7 @@ switch ($cmd) {
             return
         }
         $parsed = Parse-CliArgs -RawArgs $RemainingArgs -SwitchNames @(
-            "Release", "Prod", "Production", "DryRun", "WhatIf", "Verbose", "Debug"
+            "Modular", "KeepModules", "Release", "Prod", "Production", "DryRun", "WhatIf", "Verbose", "Debug"
         )
         $targets = Resolve-ModTargets -Named $parsed.Named -Positional $parsed.Positional -ExampleCommand "deploy ValheimRAFT"
         $scope = if ($parsed.Named.ContainsKey("Scope")) { [string]$parsed.Named["Scope"] } else { "all" }
@@ -435,14 +484,14 @@ switch ($cmd) {
             return
         }
         $parsed = Parse-CliArgs -RawArgs $RemainingArgs -SwitchNames @(
-            "Release", "Prod", "Production", "SkipCompile", "ShowBuildWarnings", "DryRun", "WhatIf", "Verbose", "Debug",
-            "NoLaunch", "Recreate", "SkipAutostart"
+            "Modular", "KeepModules", "Release", "Prod", "Production", "SkipCompile", "ShowBuildWarnings", "DryRun", "WhatIf", "Verbose", "Debug",
+            "NoLaunch", "Recreate", "SkipAutostart", "AllowCreateWorld", "FollowLogs", "IncludeOriginal"
         )
         $all = $parsed.Named
         $targets = Resolve-ModTargets -Named $all -Positional $parsed.Positional -ExampleCommand "build-deploy ValheimRAFT"
 
         $buildKeys = @("Version", "Channel", "Bump", "Configuration", "Prod", "Production", "SkipCompile", "ShowBuildWarnings", "DryRun")
-        $deployKeys = @("Scope", "Target", "Configuration", "Release", "Prod", "Production", "DryRun", "WhatIf")
+        $deployKeys = @("Scope", "Target", "Modular", "KeepModules", "Configuration", "Release", "Prod", "Production", "DryRun", "WhatIf")
         $launchKeys = @(
             "Launch", "HostMode", "Peers", "Profile", "ProfileRoot", "GamePath", "ServerPath",
             "SaveSource", "ServerSaveDir", "Host", "Port", "World", "Character",
@@ -642,6 +691,20 @@ switch ($cmd) {
         return
     }
 
+    { $_ -in @("release-suite") } {
+        $parsed = Parse-CliArgs -RawArgs $RemainingArgs `
+            -SwitchNames @("All", "ChangedOnly", "DryRun", "Apply", "Pack", "Beta", "IncludePlanned") `
+            -PassThroughFlags @("--all", "--changed-only", "--dry-run", "--apply", "--pack", "--beta", "--include-planned")
+        $params = $parsed.Named
+        $extra = $parsed.PassThrough
+        if ($extra.Count -gt 0) {
+            & (Join-Path $scriptsDir "release-suite.ps1") @params @extra
+        } else {
+            & (Join-Path $scriptsDir "release-suite.ps1") @params
+        }
+        return
+    }
+
     { $_ -in @("thunderstore", "ts", "publish-thunderstore") } {
         $parsed = Parse-CliArgs -RawArgs $RemainingArgs `
             -SwitchNames @("DryRun", "SkipBuild", "SkipCompile", "Nsfw", "AutoInstallTcli", "Verbose", "Debug") `
@@ -763,32 +826,22 @@ switch ($cmd) {
         return
     }
 
-    "egpu" {
-        $parsed = Parse-CliArgs -RawArgs $RemainingArgs -SwitchNames @("Status", "Stop", "Foreground", "FlashAttention")
-        $params = $parsed.Named
-        $egpuScript = Join-Path $scriptsDir "start-ollama-egpu.ps1"
-        if ($parsed.Positional.Count -gt 0) {
-            $sub = [string]$parsed.Positional[0]
-            if ($sub -ieq "status") {
-                $params["Status"] = $true
-            } elseif ($sub -ieq "stop") {
-                $params["Stop"] = $true
-            } elseif ($sub -ieq "stats") {
-                $statsCmd = if ($parsed.Positional.Count -gt 1) { [string]$parsed.Positional[1] } else { "summary" }
-                & node (Join-Path $scriptsDir "ai-gpu-stats.ts") $statsCmd
-                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-                return
-            } elseif ($sub -ieq "restart") {
-                $stopParams = @{}
-                if ($params.ContainsKey("Port")) { $stopParams["Port"] = $params["Port"] }
-                $stopParams["Stop"] = $true
-                & $egpuScript @stopParams
-                Start-Sleep -Milliseconds 400
-            } elseif ($sub -ine "start") {
-                throw "Unknown egpu subcommand '$sub'. Use: start, restart, status, stop, or stats."
-            }
+    { $_ -in @("ai", "agents") } {
+        $aiAgentsScript = Join-Path $scriptsDir "ai-agents.ts"
+        $aiArgs = @(Flatten-CliArgs -RawArgs $RemainingArgs)
+        if ($aiArgs.Count -gt 0) {
+            & node $aiAgentsScript @aiArgs
+        } else {
+            & node $aiAgentsScript
         }
-        & $egpuScript @params
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        return
+    }
+
+    "egpu" {
+        $aiAgentsScript = Join-Path $scriptsDir "ai-agents.ts"
+        $egpuArgs = @("egpu") + @(Flatten-CliArgs -RawArgs $RemainingArgs)
+        & node $aiAgentsScript @egpuArgs
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         return
     }
@@ -806,23 +859,20 @@ switch ($cmd) {
     }
 
     { $_ -in @("translations", "i18n", "l10n", "sync-translations") } {
-        $pythonCmd = Get-Command python3 -ErrorAction SilentlyContinue
-        if (-not $pythonCmd) {
-            $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+        $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+        if (-not $nodeCmd) {
+            throw "Node.js not found on PATH. Install Node.js (see .node-version) to run translation sync."
         }
-        if (-not $pythonCmd) {
-            throw "Python 3 not found on PATH. Install python3 to run translation sync."
-        }
-        $scriptPath = Join-Path (Join-Path $scriptsDir "translations") "sync-translations.py"
-        $pyArgs = @($scriptPath)
+        $scriptPath = Join-Path (Join-Path $scriptsDir "translations") "sync-translations.ts"
+        $nodeArgs = @($scriptPath)
         if ($RemainingArgs -and $RemainingArgs.Count -gt 0) {
             $forwarded = @($RemainingArgs | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })
             if ($forwarded.Count -eq 1 -and $forwarded[0] -ieq "help") {
                 $forwarded = @("--help")
             }
-            $pyArgs += $forwarded
+            $nodeArgs += $forwarded
         }
-        & $pythonCmd.Source @pyArgs
+        & $nodeCmd.Source @nodeArgs
         if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
         }

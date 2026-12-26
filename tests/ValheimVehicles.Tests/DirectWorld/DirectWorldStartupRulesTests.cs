@@ -34,4 +34,21 @@ public class DirectWorldStartupRulesTests
       DirectWorldStartupRules.CanStart(enabled, role, playerName, worldName),
       Is.True);
   }
+
+  [TestCase(DirectWorldRole.LanHost, true, "zolraft", true)]
+  [TestCase(DirectWorldRole.LanHost, false, "zolraft", false)]
+  [TestCase(DirectWorldRole.LanHost, true, "", false)]
+  [TestCase(DirectWorldRole.LanHost, true, "   ", false)]
+  [TestCase(DirectWorldRole.ClientJoin, true, "zolraft", false)]
+  [TestCase(DirectWorldRole.Disabled, true, "zolraft", false)]
+  public void ShouldCreateMissingWorld_OnlyAllowsLanHostWithFlagAndWorldName(
+    DirectWorldRole role,
+    bool allowCreateWorld,
+    string worldName,
+    bool expected)
+  {
+    Assert.That(
+      DirectWorldStartupRules.ShouldCreateMissingWorld(role, allowCreateWorld, worldName),
+      Is.EqualTo(expected));
+  }
 }

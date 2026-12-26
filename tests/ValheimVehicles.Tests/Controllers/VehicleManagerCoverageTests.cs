@@ -1,3 +1,5 @@
+using PowerSystem.Config;
+using PowerSystem.Enums;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -18,16 +20,17 @@ using ValheimVehicles.Constants;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Enums;
 using ValheimVehicles.Helpers;
-using ValheimVehicles.Integrations.PowerSystem;
+using PowerSystem.Services;
 using ValheimVehicles.Interfaces;
 using ValheimVehicles.Prefabs;
 using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Enums;
-using ValheimVehicles.SharedScripts.PowerSystem.Compute;
+using PowerSystem.Compute;
 using ValheimVehicles.Tests.RailSystem;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
+using Zolantris.ModUtils.Power;
 
 namespace ValheimVehicles.Tests.Controllers;
 
@@ -107,6 +110,8 @@ public class VehicleManagerCoverageTests
   private static InitializationState _hookBaseVehicleInitState = InitializationState.Created;
   private static long _hookSessionId = 42L;
   private static bool _hookForceIsOwner = true;
+  private Dictionary<FieldInfo, object?>? _savedVehicleGuiMenuConfigFields;
+  private HashSet<string>? _savedVehicleGuiMenuBoundKeys;
 
   private static ZDO? GetNvZdo(ZNetView? nv) => nv != null ? (ZDO?)ZNetViewZdoField.GetValue(nv) : null;
   private static void SetNvZdo(ZNetView nv, ZDO? zdo) => ZNetViewZdoField.SetValue(nv, zdo);
@@ -126,7 +131,14 @@ public class VehicleManagerCoverageTests
     if (PropulsionConfig.DefaultPhysicsMode == null)
       PropulsionConfig.DefaultPhysicsMode = cfg.Bind("Propulsion", "DefaultPhysicsMode", VehiclePhysicsMode.ForceSyncedRigidbody, "Physics mode");
     if (VehicleGlobalConfig.EnableShipInWaterSounds == null) new VehicleGlobalConfig().OnBindConfig(cfg);
-    if (VehicleGuiMenuConfig.VehicleDebugMenuEnabled == null) new VehicleGuiMenuConfig().OnBindConfig(cfg);
+    if (VehicleGuiMenuConfig.VehicleDebugMenuEnabled == null)
+    {
+      _savedVehicleGuiMenuConfigFields = SnapshotStaticFields(typeof(VehicleGuiMenuConfig));
+      var boundKeys = (HashSet<string>?)typeof(Zolantris.ModUtils.BepInExConfigUtils)
+        .GetField("BoundKeys", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null);
+      if (boundKeys != null) _savedVehicleGuiMenuBoundKeys = new HashSet<string>(boundKeys, StringComparer.Ordinal);
+      new VehicleGuiMenuConfig().OnBindConfig(cfg);
+    }
     if (PhysicsConfig.VehicleLandTreadVerticalOffset == null) new PhysicsConfig().OnBindConfig(cfg);
     if (PrefabConfig.StartingPiece == null) new PrefabConfig().OnBindConfig(cfg);
     if (PowerSystemConfig.LandVehicle_InternalEitrCapacity == null) new PowerSystemConfig().OnBindConfig(cfg);
@@ -135,6 +147,24 @@ public class VehicleManagerCoverageTests
   [OneTimeTearDown]
   public void OneTimeTearDown()
   {
+    if (_savedVehicleGuiMenuConfigFields != null)
+    {
+      foreach (var kv in _savedVehicleGuiMenuConfigFields)
+        kv.Key.SetValue(null, kv.Value);
+      _savedVehicleGuiMenuConfigFields = null;
+    }
+    if (_savedVehicleGuiMenuBoundKeys != null)
+    {
+      var boundKeys = (HashSet<string>?)typeof(Zolantris.ModUtils.BepInExConfigUtils)
+        .GetField("BoundKeys", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null);
+      if (boundKeys != null)
+      {
+        boundKeys.Clear();
+        foreach (var key in _savedVehicleGuiMenuBoundKeys)
+          boundKeys.Add(key);
+      }
+      _savedVehicleGuiMenuBoundKeys = null;
+    }
     try
     {
       if (File.Exists(_tempConfigPath)) File.Delete(_tempConfigPath);
@@ -143,6 +173,17 @@ public class VehicleManagerCoverageTests
     {
       // Best-effort cleanup
     }
+  }
+
+  private static Dictionary<FieldInfo, object?> SnapshotStaticFields(Type type)
+  {
+    var dict = new Dictionary<FieldInfo, object?>();
+    foreach (var field in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+    {
+      if (field.IsLiteral || field.IsInitOnly) continue;
+      dict[field] = field.GetValue(null);
+    }
+    return dict;
   }
 
   [SetUp]
@@ -185,6 +226,7 @@ public class VehicleManagerCoverageTests
     SetStaticField(typeof(ZDOMan), "s_instance", _origZdoMan);
     SetStaticField(typeof(ZNetScene), "s_instance", _origZNetScene);
     SetStaticField(typeof(ZNet), "m_instance", _origZNet);
+    PowerServiceRegistry.Reset();
 
     _unity.Dispose();
   }
@@ -201,6 +243,7 @@ public class VehicleManagerCoverageTests
       VehicleGuiMenuConfig.VehicleDebugMenuEnabled.Value = false;
 
     ClearPowerSystemRegistry();
+    PowerServiceRegistry.Register(PowerNetworkService.Instance);
 
     HookZdosById.Clear();
     HookSceneInstances.Clear();
@@ -960,14 +1003,22 @@ public class VehicleManagerCoverageTests
   [Test]
   public void IsBallastCapable_And_IsFlightCapable_ReflectConfigAndVariant()
   {
-    WaterConfig.WaterBallastEnabled.Value = true;
-    Assert.That(VehicleManager.IsBallastCapable(VehicleVariant.All), Is.True);
-    Assert.That(VehicleManager.IsBallastCapable(VehicleVariant.Sub), Is.True);
-    Assert.That(VehicleManager.IsBallastCapable(VehicleVariant.Water), Is.True);
-    Assert.That(VehicleManager.IsBallastCapable(VehicleVariant.Land), Is.False);
+    Zolantris.ModUtils.Interfaces.WaterZoneServiceRegistry.Register(WaterZoneServiceImpl.Instance);
+    try
+    {
+      WaterConfig.WaterBallastEnabled.Value = true;
+      Assert.That(VehicleManager.IsBallastCapable(VehicleVariant.All), Is.True);
+      Assert.That(VehicleManager.IsBallastCapable(VehicleVariant.Sub), Is.True);
+      Assert.That(VehicleManager.IsBallastCapable(VehicleVariant.Water), Is.True);
+      Assert.That(VehicleManager.IsBallastCapable(VehicleVariant.Land), Is.False);
 
-    WaterConfig.WaterBallastEnabled.Value = false;
-    Assert.That(VehicleManager.IsBallastCapable(VehicleVariant.All), Is.False);
+      WaterConfig.WaterBallastEnabled.Value = false;
+      Assert.That(VehicleManager.IsBallastCapable(VehicleVariant.All), Is.False);
+    }
+    finally
+    {
+      Zolantris.ModUtils.Interfaces.WaterZoneServiceRegistry.Reset();
+    }
 
     PropulsionConfig.AllowFlight.Value = true;
     Assert.That(VehicleManager.IsFlightCapable(VehicleVariant.All), Is.True);
@@ -1069,39 +1120,47 @@ public class VehicleManagerCoverageTests
     parent.PiecesController.m_dockAnchor = parent.gameObject.AddComponent<RopeAnchorComponent>();
     child.PiecesController.m_dockAnchor = child.gameObject.AddComponent<RopeAnchorComponent>();
 
-    // When AddNewPiece does NOT assign MBParentId (stays 0), AddVehicleParent bails cleanly
-    _hookAddNewPieceAssignParentId = 0;
-    VehicleManager.AddVehicleParent(parent, child, isForceDocked: true);
-    Assert.That(_hookAddNewPieceCalls, Is.EqualTo(1));
-    Assert.That(child.ParentManagerId, Is.EqualTo(0));
+    Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Register(VehicleTools.Services.ToolsService.Instance);
+    try
+    {
+      // When AddNewPiece does NOT assign MBParentId (stays 0), AddVehicleParent bails cleanly
+      _hookAddNewPieceAssignParentId = 0;
+      VehicleManager.AddVehicleParent(parent, child, isForceDocked: true);
+      Assert.That(_hookAddNewPieceCalls, Is.EqualTo(1));
+      Assert.That(child.ParentManagerId, Is.EqualTo(0));
 
-    // When AddNewPiece assigns MBParentId = 2001, full parenting succeeds
-    _hookAddNewPieceAssignParentId = 2001;
-    VehicleManager.AddVehicleParent(parent, child, isForceDocked: true);
-    Assert.That(child.ParentManagerId, Is.EqualTo(2001));
-    Assert.That(child.Config.ForceDocked, Is.True);
-    Assert.That(_hookSaveConfigCalls, Is.EqualTo(1));
-    Assert.That(_hookTryAddOrRemoveFrozenSyncCalls, Is.EqualTo(1));
-    Assert.That(_hookDockAddPointCalls, Is.EqualTo(1));
-    Assert.That(VehicleManager.VehicleChildToParentMap[2002], Is.EqualTo(2001));
+      // When AddNewPiece assigns MBParentId = 2001, full parenting succeeds
+      _hookAddNewPieceAssignParentId = 2001;
+      VehicleManager.AddVehicleParent(parent, child, isForceDocked: true);
+      Assert.That(child.ParentManagerId, Is.EqualTo(2001));
+      Assert.That(child.Config.ForceDocked, Is.True);
+      Assert.That(_hookSaveConfigCalls, Is.EqualTo(1));
+      Assert.That(_hookTryAddOrRemoveFrozenSyncCalls, Is.EqualTo(1));
+      Assert.That(_hookDockAddPointCalls, Is.EqualTo(1));
+      Assert.That(VehicleManager.VehicleChildToParentMap[2002], Is.EqualTo(2001));
 
-    // RemoveVehicleParent guards
-    VehicleManager.RemoveVehicleParent(null!);
-    var childNoZdo = CreateBareVehicleManager("NoZdoChild", 0, 0u, withValidZdo: false);
-    childNoZdo.PiecesController = CreatePiecesControllerWithColliders();
-    childNoZdo.MovementController = CreateMovementController(childNoZdo.gameObject);
-    VehicleManager.RemoveVehicleParent(childNoZdo);
-    Assert.That(_hookRemoveVehicleDataCalls, Is.EqualTo(0));
+      // RemoveVehicleParent guards
+      VehicleManager.RemoveVehicleParent(null!);
+      var childNoZdo = CreateBareVehicleManager("NoZdoChild", 0, 0u, withValidZdo: false);
+      childNoZdo.PiecesController = CreatePiecesControllerWithColliders();
+      childNoZdo.MovementController = CreateMovementController(childNoZdo.gameObject);
+      VehicleManager.RemoveVehicleParent(childNoZdo);
+      Assert.That(_hookRemoveVehicleDataCalls, Is.EqualTo(0));
 
-    // RemoveVehicleParent valid path
-    VehicleManager.RemoveVehicleParent(child);
-    Assert.That(_hookRemoveVehicleDataCalls, Is.EqualTo(1));
-    Assert.That(child.Config.ForceDocked, Is.False);
-    Assert.That(child.VehicleParent, Is.Null);
-    Assert.That(_hookTryAddOrRemoveFrozenSyncCalls, Is.EqualTo(2));
-    Assert.That(_hookDockRemoveAllRopesCalls, Is.EqualTo(1));
-    Assert.That(_hookSaveConfigCalls, Is.EqualTo(2));
-    Assert.That(VehicleManager.VehicleChildToParentMap.ContainsKey(2002), Is.False);
+      // RemoveVehicleParent valid path
+      VehicleManager.RemoveVehicleParent(child);
+      Assert.That(_hookRemoveVehicleDataCalls, Is.EqualTo(1));
+      Assert.That(child.Config.ForceDocked, Is.False);
+      Assert.That(child.VehicleParent, Is.Null);
+      Assert.That(_hookTryAddOrRemoveFrozenSyncCalls, Is.EqualTo(2));
+      Assert.That(_hookDockRemoveAllRopesCalls, Is.EqualTo(1));
+      Assert.That(_hookSaveConfigCalls, Is.EqualTo(2));
+      Assert.That(VehicleManager.VehicleChildToParentMap.ContainsKey(2002), Is.False);
+    }
+    finally
+    {
+      Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Reset();
+    }
   }
 
   [Test]
@@ -1155,9 +1214,9 @@ public class VehicleManagerCoverageTests
     vm.Config.CustomFloatationHeight = 3.5f;
 
     vm.OnVehicleConfigChange();
-    Assert.That(vm.LandMovementController.treadWidthXScale, Is.EqualTo(2.0f));
-    Assert.That(vm.LandMovementController.maxTreadLength, Is.EqualTo(10.0f));
-    Assert.That(vm.LandMovementController.maxTreadWidth, Is.EqualTo(4.0f));
+    Assert.That(vm.LandMovementController.TreadWidthXScale, Is.EqualTo(2.0f));
+    Assert.That(vm.LandMovementController.MaxTreadLength, Is.EqualTo(10.0f));
+    Assert.That(vm.LandMovementController.MaxTreadWidth, Is.EqualTo(4.0f));
     Assert.That(vm.FloatCollider!.transform.localPosition.y, Is.EqualTo(3.5f));
     Assert.That(_hookForceRebuildBoundsCalls, Is.EqualTo(1));
 
@@ -1319,9 +1378,18 @@ public class VehicleManagerCoverageTests
     vmFreshLand.MovementController = CreateMovementController(vmFreshLand.gameObject);
     vmFreshLand.PiecesController = CreatePiecesControllerWithColliders("FreshLandPieces");
     Assert.That(vmFreshLand.LandMovementController, Is.Null);
-    vmFreshLand.InitializeLandMovementController();
+    var prevLandService = global::Zolantris.ModUtils.Interfaces.LandVehicleServiceRegistry.Current;
+    global::Zolantris.ModUtils.Interfaces.LandVehicleServiceRegistry.Register(global::VehicleLand.Services.LandVehicleService.Instance);
+    try
+    {
+      vmFreshLand.InitializeLandMovementController();
+    }
+    finally
+    {
+      global::Zolantris.ModUtils.Interfaces.LandVehicleServiceRegistry.Register(prevLandService);
+    }
     Assert.That(vmFreshLand.LandMovementController, Is.Not.Null);
-    Assert.That(vmFreshLand.LandMovementController!.pieceController, Is.SameAs(vmFreshLand.PiecesController));
+    Assert.That(((VehicleLandMovementController)vmFreshLand.LandMovementController!).pieceController, Is.SameAs(vmFreshLand.PiecesController));
   }
 
   [Test]
@@ -1497,6 +1565,10 @@ public class VehicleManagerCoverageTests
   [Test]
   public void LandVehiclePower_GetSetInternalEitr_StorageTotals_Consume_Charge_AndHudText()
   {
+    var savedProvider = global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.ConfigProvider;
+    global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.ConfigProvider = PowerSystemConfig.GetLandVehiclePowerConfig;
+    try
+    {
     PowerSystemConfig.LandVehicle_InternalEitrCapacity.Value = 100f;
     var vm = CreateBareVehicleManager("PowerTank", 5001, 501u, activate: true);
     vm.SetVehicleVariant(VehicleVariant.Land);
@@ -1608,5 +1680,18 @@ public class VehicleManagerCoverageTests
     // Already full -> returns 0
     vm.SetLandVehicleInternalEitr(100f);
     Assert.That(vm.ChargeLandVehicleInternalEitrFromOnboardGenerators(1f), Is.EqualTo(0f));
+
+    // Free-energy fallback when PowerSystem is inactive
+    PowerServiceRegistry.Reset();
+    vm.GetOnboardPowerStorageTotals(out var freeE, out var freeCap);
+    Assert.That(freeE, Is.EqualTo(0f));
+    Assert.That(freeCap, Is.EqualTo(0f));
+    vm.ConsumeOnboardPowerStorageEnergy(10f);
+    Assert.That(vm.ChargeLandVehicleInternalEitrFromOnboardGenerators(1f), Is.EqualTo(0f));
+    }
+    finally
+    {
+      global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.ConfigProvider = savedProvider;
+    }
   }
 }

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 using Logger = Jotunn.Logger;
 
 namespace YggdrasilTerrain.Config;

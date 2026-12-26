@@ -17,7 +17,7 @@ using ValheimVehicles.Patches;
 using ValheimVehicles.Prefabs;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.UI;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Controllers;
 
@@ -114,11 +114,13 @@ public class VehicleOnboardControllerCoverageTests
 
     _harmony = new Harmony($"com.valheimvehicles.tests.onboardcov.{Guid.NewGuid():N}");
     InstallPatches(_harmony);
+    Zolantris.ModUtils.Interfaces.WaterZoneServiceRegistry.Register(WaterZoneServiceImpl.Instance);
   }
 
   [TearDown]
   public void TearDown()
   {
+    Zolantris.ModUtils.Interfaces.WaterZoneServiceRegistry.Reset();
     ResetState();
     LocalPlayerField.SetValue(null, _origLocalPlayer);
     GameCameraInstanceField.SetValue(null, _origGameCamera);
@@ -243,7 +245,7 @@ public class VehicleOnboardControllerCoverageTests
       prefix: new HarmonyMethod(typeof(VehicleOnboardControllerCoverageTests), nameof(IsServerPrefix)));
 
     harmony.Patch(
-      AccessTools.Method(typeof(WaterZoneUtils), nameof(WaterZoneUtils.UpdateDepthValues), new[] { typeof(Character), typeof(LiquidType) }),
+      AccessTools.Method(typeof(VehicleUnderwater.Helpers.UnderwaterZoneUtils), nameof(VehicleUnderwater.Helpers.UnderwaterZoneUtils.UpdateDepthValues), new[] { typeof(Character), typeof(LiquidType) }),
       prefix: new HarmonyMethod(typeof(VehicleOnboardControllerCoverageTests), nameof(SkipUpdateDepthValuesPrefix)));
     harmony.Patch(
       AccessTools.Method(typeof(WaterZoneUtils), nameof(WaterZoneUtils.IsOnboard), new[] { typeof(Character) }),

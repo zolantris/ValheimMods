@@ -16,6 +16,9 @@
 
   <ItemGroup>
     <Reference Remove="0Harmony" />
+    <Reference Include="UnityEngine">
+      <HintPath>$(ManagedDataPath)\UnityEngine.dll</HintPath>
+    </Reference>
     <Reference Include="UnityEngine.UI">
       <HintPath>$(ManagedDataPath)\UnityEngine.UI.dll</HintPath>
     </Reference>
@@ -31,11 +34,29 @@
     <Reference Include="UnityEngine.AssetBundleModule">
       <HintPath>$(ManagedDataPath)\UnityEngine.AssetBundleModule.dll</HintPath>
     </Reference>
+    <Reference Include="SoftReferenceableAssets">
+      <HintPath>$(ManagedDataPath)\SoftReferenceableAssets.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.TerrainModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.TerrainModule.dll</HintPath>
+    </Reference>
+    <Reference Include="assembly_guiutils">
+      <HintPath>$(ManagedDataPath)\assembly_guiutils.dll</HintPath>
+    </Reference>
     <ProjectReference Include="..\ValheimMods.TestKit\ValheimMods.TestKit.csproj" />
     <ProjectReference Include="..\..\src\NUnity\NUnity.csproj" SetTargetFramework="TargetFramework=net8.0" />
+    <ProjectReference Include="..\..\src\NUnity.StubGen\NUnity.StubGen.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\DirectWorld\DirectWorld.csproj" />
     <ProjectReference Include="..\..\src\MultiPeer\MultiPeer.csproj" />
-    <ProjectReference Include="..\..\src\ValheimVehicles\ValheimVehicles.csproj" />
+    <ProjectReference Include="..\..\src\VehicleCore\VehicleCore.csproj" />
+    <ProjectReference Include="..\..\src\PowerSystem\PowerSystem.csproj" />
+    <ProjectReference Include="..\..\src\VehicleRails\VehicleRails.csproj" />
+    <ProjectReference Include="..\..\src\VehicleLogistics\VehicleLogistics.csproj" />
+    <ProjectReference Include="..\..\src\VehicleTools\VehicleTools.csproj" />
+    <ProjectReference Include="..\..\src\VehicleUnderwater\VehicleUnderwater.csproj" />
+    <ProjectReference Include="..\..\src\Cannons\Cannons.csproj" />
+    <ProjectReference Include="..\..\src\VehicleLand\VehicleLand.csproj" />
+    <ProjectReference Include="..\..\src\ValheimRAFT\ValheimRAFT.csproj" />
   </ItemGroup>
 
   <Target Name="GenerateStubbedUnityAssemblies" AfterTargets="Build">
@@ -50,5 +71,8 @@
     <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.TextRenderingModule.dll&quot; &quot;$(TargetDir)UnityEngine.TextRenderingModule.dll&quot;" />
     <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.InputLegacyModule.dll&quot; &quot;$(TargetDir)UnityEngine.InputLegacyModule.dll&quot;" />
     <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.IMGUIModule.dll&quot; &quot;$(TargetDir)UnityEngine.IMGUIModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.ParticleSystemModule.dll&quot; &quot;$(TargetDir)UnityEngine.ParticleSystemModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.TerrainModule.dll&quot; &quot;$(TargetDir)UnityEngine.TerrainModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.AssetBundleModule.dll&quot; &quot;$(TargetDir)UnityEngine.AssetBundleModule.dll&quot;" />
   </Target>
 </Project>

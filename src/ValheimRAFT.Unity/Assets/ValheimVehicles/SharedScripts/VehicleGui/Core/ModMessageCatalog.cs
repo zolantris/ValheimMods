@@ -30,38 +30,71 @@ public sealed class ModMessage
 /// </summary>
 public static class ModMessageCatalog
 {
-  public const string V7ModularSplitMessageId = "v7-modular-split";
+  public const string V7ModularSplitReleasedMessageId = "v7-modular-split-released";
 
   private static readonly IReadOnlyList<ModMessage> _messages = new[]
   {
     new ModMessage(
-      V7ModularSplitMessageId,
-      "Heads up: v7 Modular Split",
-      "The next major release (v7) splits ValheimRAFT into smaller packages.\n\n" +
-      "- **ValheimRAFT** becomes the lite raft / water-vehicle only package.\n" +
-      "- **ValheimVehicles** becomes the everything install. Install it if you want the full feature set you have today.\n" +
-      "- Servers and all clients must install the same packages and versions.\n\n" +
-      "Your vehicles, pieces and saved data are designed to be kept. Pieces from a missing package show as placeholders that tell you what to install. Keep a world backup before any major update.\n\n" +
-      "[Read the migration plan](https://github.com/zolantris/ValheimMods/blob/main/docs/epics/modular-lib-migration.md)")
+      V7ModularSplitReleasedMessageId,
+      "v7 Modular Split Is Here!",
+      "The **v7 modular split** is now live — ValheimRAFT has been split into smaller, independent packages.\n\n" +
+      "- **Want the full ValheimVehicles experience?** We recommend installing **ValheimVehiclesFull** (`zolantris-ValheimVehiclesFull`) for the complete suite, or mixing and matching individual add-on mods (`VehicleLand`, `Cannons`, `PowerSystem`, `Logistics`, `VehicleRails`, `VehicleTools`, and `VehicleUnderwater`).\n" +
+      "- **Just want rafts and water vehicles?** You can stay with your current **ValheimRAFT** package — it is now the lite raft / water-vehicle install.\n" +
+      "- **Multiplayer:** Servers and all clients must install the same packages and versions.\n\n" +
+      "Your existing vehicles, pieces, and saved data are preserved. Pieces from uninstalled add-ons remain safely preserved as placeholders telling you which package to install, and restore automatically once that package is added. Keep a world backup before any major update.\n\n" +
+      "[View ValheimVehiclesFull & package list](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimVehiclesFull/README.md)")
   };
 
-  private static readonly IReadOnlyList<ModMessage> _upcomingChanges = new[]
+  private static readonly IReadOnlyList<ModMessage> _upcomingChanges = System.Array.Empty<ModMessage>();
+
+  private static readonly object RuntimeLock = new object();
+  private static readonly List<ModMessage> _runtimeMessages = new List<ModMessage>();
+
+  public static void RegisterRuntimeMessage(ModMessage message)
   {
-    new ModMessage(
-      "upcoming-v7-packages",
-      "v7: Modular packages",
-      "- ValheimRAFT: lite raft / water-vehicle package.\n" +
-      "- ValheimVehicles: complete install (no code, pulls in every add-on).\n" +
-      "- Optional add-ons: Cannons, Power System, Logistics, Rails, Land Vehicles, Vehicle Tools and Underwater.\n" +
-      "- ValheimRAFTBETA is deprecated once ValheimVehicles-Beta and v7 are published."),
-    new ModMessage(
-      "upcoming-v7-compat",
-      "v7: Existing worlds keep loading",
-      "- Existing `ValheimVehicles_*` prefab names and saved data keys are not renamed.\n" +
-      "- Pieces from packages you have not installed are preserved and restored once you install them.")
-  };
+    if (message == null || string.IsNullOrWhiteSpace(message.Id)) return;
+    lock (RuntimeLock)
+    {
+      for (var i = 0; i < _runtimeMessages.Count; i++)
+      {
+        if (string.Equals(_runtimeMessages[i].Id, message.Id, System.StringComparison.Ordinal))
+        {
+          _runtimeMessages[i] = message;
+          return;
+        }
+      }
 
-  public static IReadOnlyList<ModMessage> Messages => _messages;
+      _runtimeMessages.Add(message);
+    }
+  }
+
+  public static void ClearRuntimeMessages()
+  {
+    lock (RuntimeLock)
+    {
+      _runtimeMessages.Clear();
+    }
+  }
+
+  public static IReadOnlyList<ModMessage> Messages
+  {
+    get
+    {
+      lock (RuntimeLock)
+      {
+        if (_runtimeMessages.Count == 0)
+        {
+          return _messages;
+        }
+
+        var combined = new List<ModMessage>(_messages.Count + _runtimeMessages.Count);
+        combined.AddRange(_messages);
+        combined.AddRange(_runtimeMessages);
+        return combined;
+      }
+    }
+  }
+
   public static IReadOnlyList<ModMessage> UpcomingChanges => _upcomingChanges;
 }
 }

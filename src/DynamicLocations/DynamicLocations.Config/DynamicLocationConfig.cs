@@ -3,7 +3,7 @@ using System.Linq;
 using BepInEx.Configuration;
 using DynamicLocations.Controllers;
 using DynamicLocations.Patches;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace DynamicLocations.Config;
 

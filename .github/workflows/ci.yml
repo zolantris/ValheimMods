@@ -43,7 +43,7 @@ jobs:
 
           dotnet_changed=$(git diff --name-only "$base_ref...HEAD" -- '*.cs' '*.csproj' '*.sln' '*.props' '*.targets' 'tests/**' 'scripts/test-mods.ps1' 'scripts/test-mods.mjs' 'scripts/tests/test-coverage-gate.ps1' '.github/workflows/tests.yml' '.github/workflows/build-release.yml' '.github/workflows/ci.yml')
           node_changed=$(git diff --name-only "$base_ref...HEAD" -- '*.ts' '*.mjs' 'package.json' 'package-lock.json' 'vitest.config.ts' 'tsconfig.json' '.node-version' '.github/workflows/tests.yml' '.github/workflows/ci.yml')
-          translations_changed=$(git diff --name-only "$base_ref...HEAD" -- ':(glob)**/Translations/**' 'scripts/translations/**' 'scripts/tests/test_sync_translations.py' '.github/workflows/translations-check.yml' '.github/workflows/ci.yml')
+          translations_changed=$(git diff --name-only "$base_ref...HEAD" -- ':(glob)**/Translations/**' 'scripts/translations/**' 'scripts/tests/sync-translations.test.ts' '.github/workflows/translations-check.yml' '.github/workflows/ci.yml')
 
           echo "dotnet=$([ -n "$dotnet_changed" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "node=$([ -n "$node_changed" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"

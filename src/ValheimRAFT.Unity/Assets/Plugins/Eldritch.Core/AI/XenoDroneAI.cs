@@ -8,7 +8,7 @@ using Eldritch.Core.Nav;
 using Eldritch.Valheim;
 using JetBrains.Annotations;
 using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 using Random = UnityEngine.Random;
 namespace Eldritch.Core
 {
@@ -479,56 +479,6 @@ namespace Eldritch.Core
         var closestPointOnCurrentTransform = movementController.Rb.ClosestPointOnBounds(primaryTargetPosition);
         DeltaPrimaryTarget = Vector3.Distance(closestPointOnCurrentTransform, primaryTargetPosition);
       }
-    }
-
-    // Keep tight contact and facing during the attack animation
-    private void Update_AttackMovement()
-    {
-      if (!PrimaryTarget) return;
-
-      // Keep head and body aimed for reliable hit boxes
-      animationController.PointHeadTowardTarget(PrimaryTarget);
-
-      var tgtPos = PrimaryTarget.position;
-      var to = tgtPos - transform.position;
-      to.y = 0f;
-
-      // Strongly rotate toward the target every frame
-      movementController.RotateTowardsDirection(to, movementController.GetTurnSpeed());
-
-      // If LOS is blocked, find a quick path to reacquire even during Attack
-      if (!HasClearLOS(tgtPos))
-      {
-        FollowPathOrChase(tgtPos);
-        return;
-      }
-
-      // Desired strike distance for reliable arm/tail colliders
-      var desiredHug = attackHugDistance > 0f ? attackHugDistance : movementController.closeRange;
-      desiredHug = Mathf.Max(0.35f, desiredHug);
-
-      // If we drifted out of range, micro-chase to keep contact
-      if (DeltaPrimaryTarget > desiredHug)
-      {
-        Vector3? vel = null;
-        if (PrimaryTargetRB)
-        {
-          try { vel = PrimaryTargetRB.linearVelocity; }
-          catch { vel = null; }
-        }
-        movementController.MoveChaseTarget(tgtPos, vel, movementController.closeTurnSpeed);
-        return;
-      }
-
-      // If we’re much too far (e.g., the target dodged away), do a short burst to re-close
-      if (DeltaPrimaryTarget > Mathf.Max(desiredHug * 1.5f, attackChaseDistance))
-      {
-        movementController.MoveChaseTarget(tgtPos, null, movementController.closeTurnSpeed);
-        return;
-      }
-
-      // Otherwise: we are in striking range — brake to avoid sliding past the target mid-swing
-      movementController.BrakeHard();
     }
 
 

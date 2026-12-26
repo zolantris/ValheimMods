@@ -9,8 +9,8 @@ using GenericConfigUtil;
 using NSubstitute;
 using NUnit.Framework;
 using ServerSync;
-using Zolantris.Shared;
-using Zolantris.Shared.BepInExAutoDoc;
+using Zolantris.ModUtils;
+using Zolantris.ModUtils.BepInExAutoDoc;
 
 namespace ValheimVehicles.Tests.Shared;
 

@@ -12,12 +12,39 @@
  * - Live out-of-order completion logging while preserving deterministic summary order.
  */
 
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Listr, ProcessOutput } from "listr2";
+import { Listr, ListrLogger, ProcessOutput } from "listr2";
 import {
+  type DiscoveredOllamaWorker,
+  discoverOllamaWorkers,
+  lookupInventoryEndpointByUrl,
+  runWorkStealingPool,
+  type SleepFn,
+  selectModelForWorker,
+  type UdpSendFn,
+  waitForAgentOnline,
+  wakeRemoteAgents,
+} from "./ai-agents.ts";
+import {
+  appendFileSummaryCacheEntry,
+  classifyMechanicalAndFastPathDiffs,
+  compactDiffStat,
+  compactLargeFileDiff,
+  computeFilePatchHash,
+  groupFileDiffsByModule,
+  loadFileSummaryCache,
+  type ModuleReduceChunk,
+  packModuleReduceChunks,
+  resolveFileSummaryCachePath,
+} from "./ai-diff-fastpath.ts";
+import {
+  computeDeferredGpuReadyThreshold,
+  evaluateDeferredGpuReadiness,
+  evaluateGpuUtilizationDelegation,
   evaluateSecondaryGpuRouting,
   loadGpuRoutingConfig,
   recordGpuComboRun,
@@ -48,6 +75,7 @@ export interface GpuVramInfo {
   IsDiscrete?: boolean;
   FreeGb: number;
   TotalGb: number;
+  UtilizationPct?: number;
 }
 
 export interface DetectedGpuInventory {
@@ -114,6 +142,7 @@ export interface CrossFileConnection {
 
 export interface BatchedDiffSummaryResult {
   FormattedSummaries: string;
+  ReducedSummaries?: string;
   FileEntries: FileSummaryEntry[];
   IntraConnections: CrossFileConnection[];
   ActionableRisks: Array<{
@@ -123,6 +152,14 @@ export interface BatchedDiffSummaryResult {
     Risk: string;
   }>;
   BatchCount: number;
+  FastPathStats?: {
+    cacheHits: number;
+    docsManifests: number;
+    mechanicalMoves: number;
+    pureMoves: number;
+    tests: number;
+    translations: number;
+  };
 }
 
 export interface CrossFileAnalysisResult {
@@ -262,7 +299,15 @@ export function writeAiStderr(
 }
 
 export const DEFAULT_TRANSLATION_MODEL_TIERS: readonly string[] = [
+  "qwen4:35b-a3b",
+  "qwen3.6:35b-a3b",
+  "qwen3.5:35b",
+  "gemma4:26b",
+  "glm-4.7-flash",
   "qwen3.8:27b",
+  "gpt-oss:20b",
+  "gemma4:12b",
+  "qwen3.5:9b",
   "qwen3:32b",
   "qwen2.5:32b",
   "gemma3:27b",
@@ -271,6 +316,7 @@ export const DEFAULT_TRANSLATION_MODEL_TIERS: readonly string[] = [
   "gemma3:12b",
   "qwen3:8b",
   "qwen2.5:7b",
+  "gemma4:e4b",
   "gemma3:4b",
   "qwen2.5-coder:14b",
   "llama3.1:8b",
@@ -285,29 +331,43 @@ export function getDefaultRoutingTiers(
   if (profile === "Translation") {
     return [
       {
-        MinFreeVramGb: 11.0,
-        Model: "qwen3:14b",
+        MinFreeVramGb: 32.0,
+        Model: "qwen4:35b-a3b",
+        Name: "Ultra",
+        NumCtx: 16384,
+        UseGpu: true,
+      },
+      {
+        MinFreeVramGb: 18.0,
+        Model: "gemma4:26b",
+        Name: "High24",
+        NumCtx: 16384,
+        UseGpu: true,
+      },
+      {
+        MinFreeVramGb: 12.5,
+        Model: "gemma4:12b",
         Name: "High",
         NumCtx: 8192,
         UseGpu: true,
       },
       {
         MinFreeVramGb: 6.0,
-        Model: "qwen3:8b",
+        Model: "qwen3.5:9b",
         Name: "Medium",
         NumCtx: 8192,
         UseGpu: true,
       },
       {
         MinFreeVramGb: 3.0,
-        Model: "gemma3:4b",
+        Model: "gemma4:e4b",
         Name: "Compact",
         NumCtx: 8192,
         UseGpu: true,
       },
       {
         MinFreeVramGb: 0.0,
-        Model: "qwen2.5:7b",
+        Model: "qwen3.5:9b",
         Name: "Fallback",
         NumCtx: 8192,
         UseGpu: false,
@@ -318,29 +378,50 @@ export function getDefaultRoutingTiers(
   if (profile === "Analysis") {
     return [
       {
-        MinFreeVramGb: 11.0,
-        Model: "qwen2.5-coder:14b",
+        MinFreeVramGb: 46.0,
+        Model: "qwen4:35b-a3b",
+        Name: "Flagship",
+        NumCtx: 16384,
+        UseGpu: true,
+      },
+      {
+        MinFreeVramGb: 32.0,
+        Model: "qwen4:35b-a3b",
+        Name: "Ultra",
+        NumCtx: 16384,
+        UseGpu: true,
+      },
+      {
+        MinFreeVramGb: 18.0,
+        Model: "hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0",
+        Name: "High24",
+        NumCtx: 16384,
+        UseGpu: true,
+      },
+      {
+        MinFreeVramGb: 13.5,
+        Model: "gemma4:12b",
         Name: "High",
-        NumCtx: 8192,
+        NumCtx: 16384,
         UseGpu: true,
       },
       {
         MinFreeVramGb: 8.0,
-        Model: "qwen2.5-coder:14b",
+        Model: "qwen3.5:9b",
         Name: "Medium",
         NumCtx: 8192,
         UseGpu: true,
       },
       {
         MinFreeVramGb: 5.0,
-        Model: "qwen2.5-coder:7b",
+        Model: "qwen3.5:9b",
         Name: "Compact",
         NumCtx: 8192,
         UseGpu: true,
       },
       {
         MinFreeVramGb: 0.0,
-        Model: "qwen2.5-coder:14b",
+        Model: "gemma4:12b",
         Name: "Fallback",
         NumCtx: 8192,
         UseGpu: false,
@@ -350,29 +431,50 @@ export function getDefaultRoutingTiers(
 
   return [
     {
-      MinFreeVramGb: 11.0,
-      Model: "qwen2.5-coder:14b",
+      MinFreeVramGb: 46.0,
+      Model: "qwen4:35b-a3b",
+      Name: "Flagship",
+      NumCtx: 16384,
+      UseGpu: true,
+    },
+    {
+      MinFreeVramGb: 32.0,
+      Model: "qwen4:35b-a3b",
+      Name: "Ultra",
+      NumCtx: 16384,
+      UseGpu: true,
+    },
+    {
+      MinFreeVramGb: 18.0,
+      Model: "hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0",
+      Name: "High24",
+      NumCtx: 16384,
+      UseGpu: true,
+    },
+    {
+      MinFreeVramGb: 13.5,
+      Model: "gemma4:12b",
       Name: "High",
-      NumCtx: 8192,
+      NumCtx: 16384,
       UseGpu: true,
     },
     {
       MinFreeVramGb: 5.5,
-      Model: "qwen2.5-coder:7b",
+      Model: "qwen3.5:9b",
       Name: "Medium",
       NumCtx: 8192,
       UseGpu: true,
     },
     {
       MinFreeVramGb: 2.5,
-      Model: "qwen2.5-coder:3b",
+      Model: "qwen3.5:4b",
       Name: "Compact",
       NumCtx: 8192,
       UseGpu: true,
     },
     {
       MinFreeVramGb: 0.0,
-      Model: "qwen2.5-coder:7b",
+      Model: "qwen3.5:9b",
       Name: "Fallback",
       NumCtx: 8192,
       UseGpu: false,
@@ -431,8 +533,298 @@ export function normalizeOllamaHost(
   return host;
 }
 
+export function getLocalLanIpv4s(): string[] {
+  const ips: string[] = [];
+  try {
+    const interfaces = os.networkInterfaces();
+    for (const entries of Object.values(interfaces)) {
+      if (!entries) continue;
+      for (const entry of entries) {
+        if (entry.family !== "IPv4" || entry.internal) continue;
+        if (
+          entry.address.startsWith("169.254.") ||
+          entry.address === "0.0.0.0"
+        ) {
+          continue;
+        }
+        if (!ips.includes(entry.address)) {
+          ips.push(entry.address);
+        }
+      }
+    }
+  } catch {
+    // Ignore interface enumeration failures and fall back to loopback.
+  }
+  return ips;
+}
+
 export function getOllamaHost(env: NodeJS.ProcessEnv = process.env): string {
   return normalizeOllamaHost(env.OLLAMA_HOST, "http://127.0.0.1:11434");
+}
+
+function isLocalOllamaHostname(
+  hostname: string,
+  localLanIps: string[],
+): boolean {
+  const lower = hostname.toLowerCase();
+  if (lower === "127.0.0.1" || lower === "localhost" || lower === "0.0.0.0") {
+    return true;
+  }
+  return localLanIps.includes(hostname);
+}
+
+export async function resolvePrimaryOllamaHost(
+  options: {
+    env?: NodeJS.ProcessEnv;
+    fetchImpl?: typeof fetch;
+    probeTimeoutMs?: number;
+    localLanIps?: string[];
+  } = {},
+): Promise<string> {
+  const {
+    env = process.env,
+    fetchImpl = fetch,
+    probeTimeoutMs = 1000,
+    localLanIps = getLocalLanIpv4s(),
+  } = options;
+
+  const explicit = env.OLLAMA_HOST?.trim();
+  if (explicit) {
+    return normalizeOllamaHost(explicit, "http://127.0.0.1:11434");
+  }
+
+  const loopback = "http://127.0.0.1:11434";
+  try {
+    await fetchJson(
+      `${loopback}/api/tags`,
+      { method: "GET" },
+      probeTimeoutMs,
+      fetchImpl,
+    );
+    return loopback;
+  } catch {
+    // Fall through to probe local LAN IPs (e.g. Ollama bound via start-ollama-egpu.ps1 -BindHost auto).
+  }
+
+  for (const ip of localLanIps) {
+    const candidate = `http://${ip}:11434`;
+    try {
+      await fetchJson(
+        `${candidate}/api/tags`,
+        { method: "GET" },
+        probeTimeoutMs,
+        fetchImpl,
+      );
+      return candidate;
+    } catch {
+      // Try next local interface.
+    }
+  }
+
+  return loopback;
+}
+
+const DEFAULT_WOL_WAIT_MS = 15_000;
+const DEFAULT_WOL_POLL_INTERVAL_MS = 1_000;
+const failedWakeRemoteAgentIds = new Set<string>();
+
+export function resetFailedWakeRemoteAgentCache(): void {
+  failedWakeRemoteAgentIds.clear();
+}
+
+export async function discoverRemoteOllamaPeers(
+  options: {
+    env?: NodeJS.ProcessEnv;
+    knownUrls?: string[];
+    configPath?: string;
+    fetchImpl?: typeof fetch;
+    probeTimeoutMs?: number;
+    includeLocal?: boolean;
+    logPrefix?: string;
+    wakeRemote?: boolean;
+    wakeWaitTimeoutMs?: number;
+    wakePollIntervalMs?: number;
+    sendWolFn?: UdpSendFn;
+    sleepFn?: SleepFn;
+    localLanIps?: string[];
+  } = {},
+): Promise<DiscoveredOllamaWorker[]> {
+  const {
+    env = process.env,
+    knownUrls = [],
+    configPath,
+    fetchImpl = fetch,
+    probeTimeoutMs = 800,
+    includeLocal = false,
+    logPrefix = "ai",
+    wakeRemote,
+    wakeWaitTimeoutMs,
+    wakePollIntervalMs = DEFAULT_WOL_POLL_INTERVAL_MS,
+    sendWolFn,
+    sleepFn,
+    localLanIps,
+  } = options;
+  const known = new Set(
+    knownUrls
+      .filter(Boolean)
+      .map((u) => u.trim().replace(/\/+$/, "").toLowerCase()),
+  );
+
+  const autoWolEnv = env.AI_AUTO_WOL?.trim().toLowerCase();
+  const autoWolDisabledByEnv = Boolean(
+    autoWolEnv && DISABLED_HOST_VALUES.has(autoWolEnv),
+  );
+  const isTestEnv = Boolean(env.VITEST || process.env.VITEST);
+  const shouldWake = autoWolDisabledByEnv
+    ? false
+    : wakeRemote !== undefined
+      ? wakeRemote
+      : Boolean(sendWolFn) || !isTestEnv;
+
+  let resolvedWaitMs = DEFAULT_WOL_WAIT_MS;
+  if (wakeWaitTimeoutMs !== undefined) {
+    resolvedWaitMs = Math.max(0, wakeWaitTimeoutMs);
+  } else if (env.AI_WOL_WAIT_SEC?.trim()) {
+    const parsedSec = Number.parseFloat(env.AI_WOL_WAIT_SEC.trim());
+    if (Number.isFinite(parsedSec) && parsedSec >= 0) {
+      resolvedWaitMs = Math.round(parsedSec * 1000);
+    }
+  }
+
+  let wakeResult: Awaited<ReturnType<typeof wakeRemoteAgents>> | null = null;
+  if (shouldWake) {
+    wakeResult = await wakeRemoteAgents({
+      configPath,
+      localLanIps,
+      sendFn: sendWolFn,
+    });
+  }
+
+  const filterWorkers = (workers: DiscoveredOllamaWorker[]) =>
+    workers.filter(
+      (w) =>
+        (includeLocal || !w.isLocal) &&
+        !known.has(w.url.trim().replace(/\/+$/, "").toLowerCase()),
+    );
+
+  let all = await discoverOllamaWorkers({
+    configPath,
+    env,
+    fetchFn: fetchImpl,
+    localLanIps,
+    probeTimeoutMs,
+  });
+
+  if (
+    shouldWake &&
+    wakeResult &&
+    wakeResult.woken.length > 0 &&
+    resolvedWaitMs > 0
+  ) {
+    const onlineAgentIds = new Set(
+      all.map((w) => w.agentId).filter((id): id is string => Boolean(id)),
+    );
+    const wokenIds = new Set(wakeResult.woken.map((w) => w.id));
+    const missingAgents = wakeResult.agents.filter((agent) => {
+      if (!wokenIds.has(agent.id)) return false;
+      if (onlineAgentIds.has(agent.id)) return false;
+      if (failedWakeRemoteAgentIds.has(agent.id)) return false;
+      const allEndpointsKnown = (agent.endpoints || []).every((ep) =>
+        known.has(ep.url.trim().replace(/\/+$/, "").toLowerCase()),
+      );
+      return !allEndpointsKnown;
+    });
+
+    if (missingAgents.length > 0) {
+      const waitSecLabel = Math.max(1, Math.round(resolvedWaitMs / 1000));
+      process.stderr.write(
+        `[${logPrefix}] Waking sleeping LAN peer(s) (${missingAgents.map((a) => a.id).join(", ")}) via Wake-on-LAN (waiting up to ${waitSecLabel}s)...\n`,
+      );
+      const waitResults = await Promise.all(
+        missingAgents.map(async (agent) => {
+          const waited = await waitForAgentOnline(agent, wakeResult.defaults, {
+            fetchFn: fetchImpl,
+            pollIntervalMs: wakePollIntervalMs,
+            sleepFn,
+            timeoutMs: resolvedWaitMs,
+          });
+          return { agent, waited };
+        }),
+      );
+      let anyWoke = false;
+      for (const { agent, waited } of waitResults) {
+        if (waited.online) {
+          failedWakeRemoteAgentIds.delete(agent.id);
+          anyWoke = true;
+          process.stderr.write(
+            `[${logPrefix}] LAN peer ${agent.id} woke up in ${(waited.elapsedMs / 1000).toFixed(1)}s\n`,
+          );
+        } else {
+          failedWakeRemoteAgentIds.add(agent.id);
+          process.stderr.write(
+            `[${logPrefix}] LAN peer ${agent.id} did not respond within ${waitSecLabel}s; continuing with available workers.\n`,
+          );
+        }
+      }
+      if (anyWoke) {
+        all = await discoverOllamaWorkers({
+          configPath,
+          env,
+          fetchFn: fetchImpl,
+          localLanIps,
+          probeTimeoutMs,
+        });
+      }
+    }
+  }
+
+  return filterWorkers(all);
+}
+
+export async function invokeDynamicSwarmPool<TItem, TResult>(options: {
+  items: TItem[];
+  preferredModels?: string[];
+  env?: NodeJS.ProcessEnv;
+  configPath?: string;
+  fetchImpl?: typeof fetch;
+  probeTimeoutMs?: number;
+  execute: (
+    item: TItem,
+    index: number,
+    worker: DiscoveredOllamaWorker,
+    selectedModel: string,
+  ) => Promise<TResult>;
+  onWorkerFailed?: (worker: DiscoveredOllamaWorker, error: unknown) => void;
+}) {
+  const {
+    items,
+    preferredModels = [],
+    env = process.env,
+    configPath,
+    fetchImpl = fetch,
+    probeTimeoutMs = 800,
+    execute,
+    onWorkerFailed,
+  } = options;
+  const workers = await discoverOllamaWorkers({
+    configPath,
+    env,
+    fetchFn: fetchImpl,
+    probeTimeoutMs,
+  });
+  const poolResult = await runWorkStealingPool({
+    execute: (item, index, worker) => {
+      const model = selectModelForWorker(worker, preferredModels);
+      return execute(item, index, worker, model);
+    },
+    items,
+    onWorkerFailed,
+    workers,
+  });
+  return {
+    ...poolResult,
+    workers,
+  };
 }
 
 const DISABLED_HOST_VALUES = new Set(["none", "off", "false", "0", "disabled"]);
@@ -451,6 +843,7 @@ export async function resolveSecondaryOllamaHost(options: {
   discreteGpuCount: number;
   fetchImpl?: typeof fetch;
   probeTimeoutMs?: number;
+  localLanIps?: string[];
 }): Promise<{ host: string; autoDiscovered: boolean }> {
   const {
     env = process.env,
@@ -458,6 +851,7 @@ export async function resolveSecondaryOllamaHost(options: {
     discreteGpuCount,
     fetchImpl = fetch,
     probeTimeoutMs = 1500,
+    localLanIps = getLocalLanIpv4s(),
   } = options;
 
   const raw = env.AI_SECONDARY_OLLAMA_HOST?.trim();
@@ -469,22 +863,33 @@ export async function resolveSecondaryOllamaHost(options: {
   }
 
   // When 2+ discrete GPUs are present (e.g. dedicated NVIDIA GPU + AMD eGPU) and primary
-  // is on the default local port 11434, auto-discover a running secondary Ollama on 11435.
+  // is on local port 11434 (loopback or local LAN IP), auto-discover a running secondary Ollama on 11435.
+  const hostMatch = /^https?:\/\/([^:/]+):11434$/i.exec(primaryHost);
   if (
     discreteGpuCount >= 2 &&
-    /^https?:\/\/(127\.0\.0\.1|localhost|0\.0\.0\.0):11434$/i.test(primaryHost)
+    hostMatch &&
+    isLocalOllamaHostname(hostMatch[1], localLanIps)
   ) {
-    const candidate = "http://127.0.0.1:11435";
-    try {
-      await fetchJson(
-        `${candidate}/api/tags`,
-        { method: "GET" },
-        probeTimeoutMs,
-        fetchImpl,
-      );
-      return { autoDiscovered: true, host: candidate };
-    } catch {
-      return { autoDiscovered: false, host: "" };
+    const primaryHostname =
+      hostMatch[1] === "0.0.0.0" ? "127.0.0.1" : hostMatch[1];
+    const candidates = [
+      `http://${primaryHostname}:11435`,
+      "http://127.0.0.1:11435",
+      ...localLanIps.map((ip) => `http://${ip}:11435`),
+    ].filter((value, idx, arr) => arr.indexOf(value) === idx);
+
+    for (const candidate of candidates) {
+      try {
+        await fetchJson(
+          `${candidate}/api/tags`,
+          { method: "GET" },
+          probeTimeoutMs,
+          fetchImpl,
+        );
+        return { autoDiscovered: true, host: candidate };
+      } catch {
+        // Try next candidate.
+      }
     }
   }
 
@@ -506,6 +911,297 @@ function findNvidiaSmi(): string | null {
   return null;
 }
 
+export interface NvidiaCardSnapshot {
+  index: number;
+  name: string;
+  uuid: string;
+  utilizationPct: number;
+  memoryUsedGb: number;
+  memoryTotalGb: number;
+  temperatureC: number;
+  powerW: number;
+  ollamaProcessCount: number;
+}
+
+export interface ScheduledGpuWorkSummary {
+  gpuName: string;
+  gpuIndex: number;
+  host: string;
+  model: string;
+  batchesDone: number;
+  filesDone: number;
+  avgTokPerSec: number;
+}
+
+export interface CardTelemetrySummary {
+  index: number;
+  name: string;
+  uuid: string;
+  samples: number;
+  avgUtilPct: number;
+  peakUtilPct: number;
+  startVramGb: number;
+  peakVramGb: number;
+  totalVramGb: number;
+  peakPowerW: number;
+  peakTempC: number;
+  ollamaSeen: boolean;
+  maxOllamaProcs: number;
+  scheduledBatches: number;
+  scheduledFiles: number;
+  scheduledModel: string;
+  scheduledHost: string;
+  avgTokPerSec: number;
+  mismatch: boolean;
+  mismatchReason: string;
+}
+
+export function parseNvidiaTelemetryCsv(
+  gpuCsv: string,
+  appsCsv = "",
+): NvidiaCardSnapshot[] {
+  const ollamaCountByUuid = new Map<string, number>();
+  for (const line of appsCsv.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const parts = trimmed.split(",").map((p) => p.trim());
+    if (parts.length < 3) continue;
+    const uuid = parts[0];
+    const procName = parts.slice(2).join(",").toLowerCase();
+    if (procName.includes("llama-server") || procName.includes("ollama")) {
+      ollamaCountByUuid.set(uuid, (ollamaCountByUuid.get(uuid) ?? 0) + 1);
+    }
+  }
+
+  const snapshots: NvidiaCardSnapshot[] = [];
+  for (const line of gpuCsv.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const parts = trimmed.split(",").map((p) => p.trim());
+    if (parts.length < 6) continue;
+    const index = Number.parseInt(parts[0], 10);
+    const name = parts[1];
+    const uuid = parts[2];
+    const util = Number.parseFloat(parts[3]);
+    const usedMb = Number.parseFloat(parts[4]);
+    const totalMb = Number.parseFloat(parts[5]);
+    const tempC = parts.length >= 7 ? Number.parseFloat(parts[6]) : 0;
+    const powerW = parts.length >= 8 ? Number.parseFloat(parts[7]) : 0;
+    if (
+      !Number.isFinite(index) ||
+      !Number.isFinite(usedMb) ||
+      !Number.isFinite(totalMb)
+    ) {
+      continue;
+    }
+    snapshots.push({
+      index,
+      memoryTotalGb: Math.round((totalMb / 1024) * 100) / 100,
+      memoryUsedGb: Math.round((usedMb / 1024) * 100) / 100,
+      name,
+      ollamaProcessCount: ollamaCountByUuid.get(uuid) ?? 0,
+      powerW: Number.isFinite(powerW) ? Math.round(powerW * 10) / 10 : 0,
+      temperatureC: Number.isFinite(tempC) ? Math.round(tempC) : 0,
+      utilizationPct: Number.isFinite(util) ? Math.round(util) : 0,
+      uuid,
+    });
+  }
+  return snapshots;
+}
+
+function execFileTextAsync(
+  file: string,
+  args: string[],
+  timeoutMs = 2000,
+): Promise<string> {
+  return new Promise((resolve) => {
+    execFile(
+      file,
+      args,
+      { encoding: "utf8", timeout: timeoutMs },
+      (err, stdout) => {
+        if (err) {
+          resolve("");
+          return;
+        }
+        resolve(typeof stdout === "string" ? stdout : String(stdout ?? ""));
+      },
+    );
+  });
+}
+
+export async function sampleNvidiaCardTelemetryAsync(): Promise<
+  NvidiaCardSnapshot[]
+> {
+  const smiPath = findNvidiaSmi();
+  if (!smiPath) return [];
+  const [gpuCsv, appsCsv] = await Promise.all([
+    execFileTextAsync(smiPath, [
+      "--query-gpu=index,name,uuid,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw",
+      "--format=csv,noheader,nounits",
+    ]),
+    execFileTextAsync(smiPath, [
+      "--query-compute-apps=gpu_uuid,pid,process_name",
+      "--format=csv,noheader",
+    ]),
+  ]);
+  if (!gpuCsv.trim()) return [];
+  return parseNvidiaTelemetryCsv(gpuCsv, appsCsv);
+}
+
+export function summarizeCardTelemetry(
+  sampleBatches: NvidiaCardSnapshot[][],
+  scheduledWork: ScheduledGpuWorkSummary[],
+): CardTelemetrySummary[] {
+  const byIndex = new Map<
+    number,
+    {
+      index: number;
+      name: string;
+      uuid: string;
+      totalVramGb: number;
+      samples: number;
+      utilSum: number;
+      peakUtilPct: number;
+      startVramGb: number;
+      peakVramGb: number;
+      peakPowerW: number;
+      peakTempC: number;
+      ollamaSeen: boolean;
+      maxOllamaProcs: number;
+    }
+  >();
+
+  for (const batch of sampleBatches) {
+    for (const snap of batch) {
+      const existing = byIndex.get(snap.index);
+      if (!existing) {
+        byIndex.set(snap.index, {
+          index: snap.index,
+          maxOllamaProcs: snap.ollamaProcessCount,
+          name: snap.name,
+          ollamaSeen: snap.ollamaProcessCount > 0,
+          peakPowerW: snap.powerW,
+          peakTempC: snap.temperatureC,
+          peakUtilPct: snap.utilizationPct,
+          peakVramGb: snap.memoryUsedGb,
+          samples: 1,
+          startVramGb: snap.memoryUsedGb,
+          totalVramGb: snap.memoryTotalGb,
+          utilSum: snap.utilizationPct,
+          uuid: snap.uuid,
+        });
+      } else {
+        existing.samples += 1;
+        existing.utilSum += snap.utilizationPct;
+        if (snap.utilizationPct > existing.peakUtilPct) {
+          existing.peakUtilPct = snap.utilizationPct;
+        }
+        if (snap.memoryUsedGb > existing.peakVramGb) {
+          existing.peakVramGb = snap.memoryUsedGb;
+        }
+        if (snap.powerW > existing.peakPowerW) {
+          existing.peakPowerW = snap.powerW;
+        }
+        if (snap.temperatureC > existing.peakTempC) {
+          existing.peakTempC = snap.temperatureC;
+        }
+        if (snap.ollamaProcessCount > 0) {
+          existing.ollamaSeen = true;
+          if (snap.ollamaProcessCount > existing.maxOllamaProcs) {
+            existing.maxOllamaProcs = snap.ollamaProcessCount;
+          }
+        }
+      }
+    }
+  }
+
+  const anyOllamaSeen = Array.from(byIndex.values()).some((c) => c.ollamaSeen);
+  const summaries: CardTelemetrySummary[] = [];
+
+  for (const card of Array.from(byIndex.values()).sort(
+    (a, b) => a.index - b.index,
+  )) {
+    const matched = scheduledWork.find(
+      (w) =>
+        (w.gpuIndex >= 0 && w.gpuIndex === card.index) ||
+        w.gpuName.toLowerCase() === card.name.toLowerCase(),
+    );
+    const scheduledBatches = matched?.batchesDone ?? 0;
+    const scheduledFiles = matched?.filesDone ?? 0;
+    const avgUtilPct =
+      card.samples > 0 ? Math.round(card.utilSum / card.samples) : 0;
+    const vramDeltaGb = Math.max(0, card.peakVramGb - card.startVramGb);
+
+    let mismatch = false;
+    let mismatchReason = "";
+    if (scheduledBatches > 0 && !card.ollamaSeen) {
+      if (anyOllamaSeen && card.peakUtilPct < 20) {
+        mismatch = true;
+        mismatchReason =
+          "scheduled work not observed on this card (llama-server ran on another GPU)";
+      } else if (card.peakUtilPct < 15 && vramDeltaGb < 0.3) {
+        mismatch = true;
+        mismatchReason =
+          "no llama-server process, GPU load, or VRAM growth observed on this card";
+      }
+    }
+
+    summaries.push({
+      avgTokPerSec: matched?.avgTokPerSec ?? 0,
+      avgUtilPct,
+      index: card.index,
+      maxOllamaProcs: card.maxOllamaProcs,
+      mismatch,
+      mismatchReason,
+      name: card.name,
+      ollamaSeen: card.ollamaSeen,
+      peakPowerW: card.peakPowerW,
+      peakTempC: card.peakTempC,
+      peakUtilPct: card.peakUtilPct,
+      peakVramGb: card.peakVramGb,
+      samples: card.samples,
+      scheduledBatches,
+      scheduledFiles,
+      scheduledHost: matched?.host ?? "",
+      scheduledModel: matched?.model ?? "",
+      startVramGb: card.startVramGb,
+      totalVramGb: card.totalVramGb,
+      uuid: card.uuid,
+    });
+  }
+
+  return summaries;
+}
+
+export function formatCardTelemetryReport(
+  summaries: CardTelemetrySummary[],
+  logPrefix: string,
+): string[] {
+  if (summaries.length === 0) return [];
+  const lines = [
+    `[${logPrefix}] Per-card GPU telemetry (scheduled vs observed):`,
+  ];
+  for (const s of summaries) {
+    const schedStr =
+      s.scheduledBatches > 0
+        ? `scheduled ${s.scheduledBatches} batch(es) (${s.scheduledFiles} files, ${s.scheduledModel}${s.avgTokPerSec > 0 ? ` @ ${s.avgTokPerSec.toFixed(1)} tok/s` : ""})`
+        : "scheduled 0 batches (idle/unscheduled)";
+    const ollamaTag = s.ollamaSeen
+      ? `ollama=YES (${s.maxOllamaProcs} proc${s.maxOllamaProcs === 1 ? "" : "s"})`
+      : "ollama=NO";
+    const statusTag = s.mismatch
+      ? ` [MISMATCH: ${s.mismatchReason}]`
+      : s.scheduledBatches > 0
+        ? " [OK]"
+        : "";
+    lines.push(
+      `  - [GPU ${s.index}] ${s.name}: ${schedStr} | observed: avg ${s.avgUtilPct}% / peak ${s.peakUtilPct}% util, VRAM ${s.startVramGb.toFixed(1)}->${s.peakVramGb.toFixed(1)}/${s.totalVramGb.toFixed(1)} GB, peak ${s.peakPowerW.toFixed(0)}W, ${s.peakTempC}C, ${ollamaTag}${statusTag}`,
+    );
+  }
+  return lines;
+}
+
 export function getNvidiaGpuVramInfo(logPrefix = "ai"): GpuVramInfo[] {
   const smiPath = findNvidiaSmi();
   if (!smiPath) {
@@ -519,7 +1215,7 @@ export function getNvidiaGpuVramInfo(logPrefix = "ai"): GpuVramInfo[] {
     const out = execFileSync(
       smiPath,
       [
-        "--query-gpu=index,name,memory.free,memory.total",
+        "--query-gpu=index,name,memory.free,memory.total,utilization.gpu",
         "--format=csv,noheader,nounits",
       ],
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 },
@@ -531,19 +1227,25 @@ export function getNvidiaGpuVramInfo(logPrefix = "ai"): GpuVramInfo[] {
       const idx = Number.parseInt(parts[0].trim(), 10);
       const freeMb = Number.parseInt(parts[2].trim(), 10);
       const totalMb = Number.parseInt(parts[3].trim(), 10);
+      const utilRaw =
+        parts.length >= 5 ? Number.parseInt(parts[4].trim(), 10) : Number.NaN;
       if (
         Number.isFinite(idx) &&
         Number.isFinite(freeMb) &&
         Number.isFinite(totalMb)
       ) {
-        gpus.push({
+        const gpu: GpuVramInfo = {
           FreeGb: Math.round((freeMb / 1024) * 100) / 100,
           Index: idx,
           IsDiscrete: true,
           Name: parts[1].trim(),
           TotalGb: Math.round((totalMb / 1024) * 100) / 100,
           Vendor: "NVIDIA",
-        });
+        };
+        if (Number.isFinite(utilRaw) && utilRaw >= 0 && utilRaw <= 100) {
+          gpu.UtilizationPct = utilRaw;
+        }
+        gpus.push(gpu);
       }
     }
     return gpus;
@@ -915,8 +1617,53 @@ export function selectRoutingTier(options: {
   return tiers[tiers.length - 1];
 }
 
+const KNOWN_MOE_PARAMS_B: ReadonlyArray<[RegExp, number]> = [
+  [/nemotron-labs-cascade-3-30b/i, 30],
+  [/qwen3-coder-next/i, 80],
+  [/glm-4\.7-flash/i, 30],
+  [/nemotron-3(?:\.5)?-super/i, 120],
+  [/nemotron-3\.5-lightning/i, 30],
+  [/nemotron-3-nano/i, 30],
+];
+
+const KNOWN_MOE_WEIGHT_GB: ReadonlyArray<[RegExp, number]> = [
+  [/nemotron-labs-cascade-3-30b.*(?:iq4_xs|iq4_nl|q4_0)/i, 18.2],
+  [/nemotron-labs-cascade-3-30b.*iq3_m/i, 19.5],
+  [/nemotron-labs-cascade-3-30b.*q4_k_s/i, 22.4],
+  [/nemotron-labs-cascade-3-30b/i, 18.5],
+  [/qwen3-coder-next/i, 48.0],
+  [/qwen4:35b-a3b/i, 36.5],
+  [/qwen3\.6:35b-a3b/i, 21.5],
+  [/qwen3-coder:30b/i, 18.6],
+  [/glm-4\.7-flash/i, 19.0],
+  [/nemotron-3\.5-lightning/i, 20.0],
+  [/nemotron-3-nano/i, 19.0],
+  [/gemma4:26b/i, 17.0],
+  [/gpt-oss:20b/i, 13.8],
+  [/gemma4:12b/i, 8.0],
+  [/gemma4:e4b/i, 6.6],
+];
+
 /**
- * Estimates model weights in GB from exact /api/tags size_bytes (preferred) or model tag name.
+ * Estimates total model parameter count (in billions) including untagged MoE models.
+ */
+export function estimateModelParamsB(modelName: string): number {
+  const name = String(modelName || "");
+  for (const [pattern, paramsB] of KNOWN_MOE_PARAMS_B) {
+    if (pattern.test(name)) {
+      return paramsB;
+    }
+  }
+  const match = name.match(/:(\d+(?:\.\d+)?)b\b/i);
+  if (match) {
+    return Number.parseFloat(match[1]);
+  }
+  return 0;
+}
+
+/**
+ * Estimates model weights in GB from exact /api/tags size_bytes (preferred), known MoE
+ * footprints, or model tag parameter count.
  */
 export function estimateModelVramGb(
   modelName: string,
@@ -925,7 +1672,13 @@ export function estimateModelVramGb(
   if (modelSizeBytes > 0) {
     return Math.round((modelSizeBytes / 1024 ** 3) * 100) / 100;
   }
-  const match = String(modelName || "").match(/:(\d+(?:\.\d+)?)b\b/i);
+  const name = String(modelName || "");
+  for (const [pattern, weightGb] of KNOWN_MOE_WEIGHT_GB) {
+    if (pattern.test(name)) {
+      return weightGb;
+    }
+  }
+  const match = name.match(/:(\d+(?:\.\d+)?)b\b/i);
   if (match) {
     const paramsB = Number.parseFloat(match[1]);
     // Typical Q4_K_M quantization is ~0.64 GB per billion parameters
@@ -935,7 +1688,8 @@ export function estimateModelVramGb(
 }
 
 /**
- * Estimates KV cache VRAM per parallel slot (GB) for GQA transformer models (e.g. Qwen2.5).
+ * Estimates KV cache VRAM per parallel slot (GB) for dense GQA transformers and
+ * sparse/hybrid-attention MoE models.
  */
 export function estimateKvCachePerSlotGb(
   modelName: string,
@@ -943,17 +1697,39 @@ export function estimateKvCachePerSlotGb(
   kvCacheType = "f16",
 ): number {
   const ctxFactor = Math.max(1024, Number(numCtx) || 8192) / 8192;
-  const match = String(modelName || "").match(/:(\d+(?:\.\d+)?)b\b/i);
-  const paramsB = match ? Number.parseFloat(match[1]) : 7;
+  const name = String(modelName || "");
 
-  // Baseline FP16 KV cache at 8192 ctx for Qwen2.5 GQA architectures:
-  // 32B ~ 2.6 GB, 14B ~ 1.6 GB, 7B ~ 0.5 GB, 3B ~ 0.35 GB, 1.5B ~ 0.2 GB
   let fp16At8k: number;
-  if (paramsB >= 28) fp16At8k = 2.6;
-  else if (paramsB >= 12) fp16At8k = 1.6;
-  else if (paramsB >= 6) fp16At8k = 0.5;
-  else if (paramsB >= 2.5) fp16At8k = 0.35;
-  else fp16At8k = 0.2;
+  if (/nemotron-labs-cascade-3-30b/i.test(name)) {
+    // Hybrid 23 Mamba-2 + 23 MoE + 6 Attention layers -> very compact KV cache
+    fp16At8k = 0.35;
+  } else if (/qwen4:35b-a3b/i.test(name)) {
+    // Hybrid linear + sparse attention MoE
+    fp16At8k = 0.6;
+  } else if (/qwen3-coder-next/i.test(name)) {
+    fp16At8k = 0.85;
+  } else if (/gpt-oss:20b/i.test(name)) {
+    fp16At8k = 0.45;
+  } else if (/gemma4:26b/i.test(name)) {
+    fp16At8k = 0.65;
+  } else if (
+    /qwen3-coder:30b|qwen3\.6:35b-a3b|qwen3\.5:35b|glm-4\.7-flash|nemotron-3|-a\d+(?:\.\d+)?b\b/i.test(
+      name,
+    )
+  ) {
+    fp16At8k = 0.75;
+  } else {
+    const match = name.match(/:(\d+(?:\.\d+)?)b\b/i);
+    const paramsB = match ? Number.parseFloat(match[1]) : 7;
+
+    // Baseline FP16 KV cache at 8192 ctx for Qwen2.5 GQA architectures:
+    // 32B ~ 2.6 GB, 14B ~ 1.6 GB, 7B ~ 0.5 GB, 3B ~ 0.35 GB, 1.5B ~ 0.2 GB
+    if (paramsB >= 28) fp16At8k = 2.6;
+    else if (paramsB >= 12) fp16At8k = 1.6;
+    else if (paramsB >= 6) fp16At8k = 0.5;
+    else if (paramsB >= 2.5) fp16At8k = 0.35;
+    else fp16At8k = 0.2;
+  }
 
   const type = String(kvCacheType || "f16")
     .trim()
@@ -1045,6 +1821,105 @@ export function computeVramSafeConcurrency(
 }
 
 /**
+ * Resolves the safe maximum parallel slot cap for an Ollama host.
+ *
+ * Defaults to 1 slot unless:
+ * - it is the local host (remote peers stay at 1 slot),
+ * - single-slot mega-context mode is not active,
+ * - no other GPU/peer workers are sharing the run (multi-GPU/peer runs keep
+ *   1 slot per physical GPU so hardware parallelism replaces single-GPU queue
+ *   contention), AND
+ * - `OLLAMA_NUM_PARALLEL` is explicitly set to a value > 1 so the client does
+ *   not pile multiple concurrent HTTP requests into a 1-slot Ollama server.
+ */
+export function resolveHostMaxSlotsCap(options: {
+  isLocalHost: boolean;
+  preferSingleMegaSlot?: boolean;
+  hasPeerWorkers?: boolean;
+  ollamaNumParallel?: string;
+  maxSlotsCap?: number;
+}): { maxSlotsCap: number; reason: string } {
+  const {
+    isLocalHost,
+    preferSingleMegaSlot = false,
+    hasPeerWorkers = false,
+    ollamaNumParallel = "",
+    maxSlotsCap = 4,
+  } = options;
+
+  if (!isLocalHost) {
+    return { maxSlotsCap: 1, reason: "remote host" };
+  }
+  if (preferSingleMegaSlot) {
+    return { maxSlotsCap: 1, reason: "single mega-slot mode" };
+  }
+  if (hasPeerWorkers) {
+    return { maxSlotsCap: 1, reason: "multi-GPU/peer mode (1 slot per GPU)" };
+  }
+
+  const parsedParallel = Number.parseInt(
+    String(ollamaNumParallel || "").trim(),
+    10,
+  );
+  if (Number.isFinite(parsedParallel) && parsedParallel > 1) {
+    const cap = Math.max(1, Math.min(maxSlotsCap, parsedParallel));
+    return {
+      maxSlotsCap: cap,
+      reason: `OLLAMA_NUM_PARALLEL=${parsedParallel}`,
+    };
+  }
+
+  return {
+    maxSlotsCap: 1,
+    reason: "OLLAMA_NUM_PARALLEL not verified > 1",
+  };
+}
+
+/**
+ * Caps a host's slot count so it never claims more initial slots than leave
+ * at least 1 batch for each other active GPU/peer sharing the same queue.
+ */
+export function computeFairHostSlotCount(options: {
+  requestedSlots: number;
+  totalBatches: number;
+  otherActiveHostCount: number;
+  sharesQueueWithPeers: boolean;
+}): number {
+  const base = Math.max(1, Math.floor(options.requestedSlots));
+  const batches = Math.max(0, Math.floor(options.totalBatches));
+  const peers = Math.max(0, Math.floor(options.otherActiveHostCount));
+  if (batches === 0) return 1;
+  if (!options.sharesQueueWithPeers || peers === 0) {
+    return Math.max(1, Math.min(base, batches));
+  }
+  const maxWithoutStarvingPeers = Math.max(1, batches - peers);
+  return Math.max(1, Math.min(base, maxWithoutStarvingPeers));
+}
+
+/**
+ * Interleaves worker specs round-robin across GPU/peer groups by slot index
+ * (Slot 1 of every GPU/peer before Slot 2 of any GPU/peer) so no single GPU
+ * greedily drains the shared queue before other GPUs start.
+ */
+export function interleaveWorkerSpecsRoundRobin<T>(
+  groups: ReadonlyArray<{ workers: ReadonlyArray<T> }>,
+): T[] {
+  const maxSlots = groups.reduce(
+    (max, group) => Math.max(max, group.workers.length),
+    0,
+  );
+  const interleaved: T[] = [];
+  for (let slotIdx = 0; slotIdx < maxSlots; slotIdx++) {
+    for (const group of groups) {
+      if (slotIdx < group.workers.length) {
+        interleaved.push(group.workers[slotIdx]);
+      }
+    }
+  }
+  return interleaved;
+}
+
+/**
  * Determines whether a file diff is "simple" enough to route to a secondary
  * Ollama queue (e.g. builtin AMD iGPU running a smaller model) in parallel with
  * the primary NVIDIA GPU.
@@ -1066,6 +1941,115 @@ export function isSimpleFileForSecondary(
   return chars <= Math.floor(maxSimpleChars * 0.5);
 }
 
+const modelsWithoutThinkSupport = new Set<string>();
+
+export function isThinkingCapableModel(modelName: string): boolean {
+  return /gemma4|nemotron|qwen3|qwen4|deepseek-r1|qwq|gpt-oss|glm-4/i.test(
+    String(modelName || ""),
+  );
+}
+
+export function resetModelsWithoutThinkSupportCache(): void {
+  modelsWithoutThinkSupport.clear();
+}
+
+function shouldDisableThinkForModel(modelName: string): boolean {
+  return (
+    isThinkingCapableModel(modelName) &&
+    !modelsWithoutThinkSupport.has(modelName)
+  );
+}
+
+function isBatchTimeoutOrTransportError(err: unknown): boolean {
+  if (!err) return false;
+  const name = err instanceof Error ? err.name : "";
+  const msg = err instanceof Error ? err.message : String(err);
+  if (name === "AbortError" || name === "TimeoutError") return true;
+  return /\b(?:aborted|HTTP\s+404|ECONNREFUSED|ECONNRESET|ETIMEDOUT|fetch failed|network)\b/i.test(
+    msg,
+  );
+}
+
+function isPureConnectionError(errMsg: string): boolean {
+  return /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|fetch failed|network|ENOTFOUND|EHOSTUNREACH)\b/i.test(
+    errMsg,
+  );
+}
+
+function isPureHttp500Only(errMsg: string): boolean {
+  return /\bHTTP\s+5\d\d\b/i.test(errMsg) && !isPureConnectionError(errMsg);
+}
+
+export function selectFallbackModelForHost(
+  installedModels: Array<{ name: string; size: number }>,
+  failedModels: Set<string>,
+  freeVramGb: number | null,
+  _profile: RoutingProfile,
+): string | null {
+  const failedLower = new Set(
+    Array.from(failedModels, (m) => m.trim().toLowerCase()),
+  );
+  const candidates = installedModels.filter(
+    (m) => m.name && !failedLower.has(m.name.trim().toLowerCase()),
+  );
+  if (candidates.length === 0) return null;
+  const preferredTiers = [
+    "gemma4:12b",
+    "qwen3.5:9b",
+    "qwen4:35b-a3b",
+    "qwen3.6:35b-a3b",
+    "qwen2.5-coder:14b",
+    "qwen2.5-coder:7b",
+    "gemma4:26b",
+    "qwen3:14b",
+    "qwen3:8b",
+  ];
+  return selectPreferredOllamaModel({
+    availableVramGb: freeVramGb,
+    installedModels: candidates,
+    preferredTiers,
+  });
+}
+
+export function assignQueueDirectionsByModelQuality(
+  specs: Array<{
+    model: string;
+    pullFromBack: boolean;
+    queueLabel: string;
+    sharesPrimaryQueue: boolean;
+  }>,
+): void {
+  const shared = specs.filter((s) => s.sharesPrimaryQueue);
+  if (shared.length < 2) return;
+  const paramCounts = shared.map((s) => estimateModelParamsB(s.model));
+  const maxParamsB = Math.max(...paramCounts);
+  if (maxParamsB < 12) return;
+  const hasGap = paramCounts.some((p) => p > 0 && p < maxParamsB * 0.75);
+  if (!hasGap) return;
+
+  for (let i = 0; i < shared.length; i += 1) {
+    const paramsB = paramCounts[i];
+    if (paramsB >= maxParamsB * 0.75) {
+      shared[i].pullFromBack = false;
+    } else if (paramsB > 0) {
+      shared[i].pullFromBack = true;
+    }
+  }
+}
+
+export function isWeakAnalysisWorker(options: {
+  env?: NodeJS.ProcessEnv;
+  maxPeerParamsB: number;
+  profile: RoutingProfile;
+  workerParamsB: number;
+}): boolean {
+  const { env = process.env, maxPeerParamsB, profile, workerParamsB } = options;
+  if (profile !== "Analysis") return false;
+  if (env.AI_ALLOW_WEAK_ANALYSIS_PROD === "1") return false;
+  if (maxPeerParamsB < 12) return false;
+  return workerParamsB > 0 && workerParamsB <= 8;
+}
+
 async function fetchOllamaChat(
   url: string,
   payload: Record<string, unknown>,
@@ -1078,22 +2062,44 @@ async function fetchOllamaChat(
       elapsedSec: number;
       tokPerSec: number;
       filesEmitted: number;
+      phase?: "thinking" | "generating";
     }) => void;
   } = {},
 ): Promise<Record<string, unknown>> {
   const { signal: externalSignal, fetchImpl = fetch, onProgress } = options;
+  const modelKey = String(payload.model || "");
   if (!onProgress) {
-    return fetchJson(
-      url,
-      {
-        body: JSON.stringify(payload),
-        headers: { "Content-Type": "application/json; charset=utf-8" },
-        method: "POST",
-        signal: externalSignal,
-      },
-      timeoutMs,
-      fetchImpl,
-    );
+    try {
+      return await fetchJson(
+        url,
+        {
+          body: JSON.stringify(payload),
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+          method: "POST",
+          signal: externalSignal,
+        },
+        timeoutMs,
+        fetchImpl,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (payload.think === false && /400/.test(msg) && /think/i.test(msg)) {
+        if (modelKey) modelsWithoutThinkSupport.add(modelKey);
+        const { think: _omit, ...withoutThink } = payload;
+        return fetchJson(
+          url,
+          {
+            body: JSON.stringify(withoutThink),
+            headers: { "Content-Type": "application/json; charset=utf-8" },
+            method: "POST",
+            signal: externalSignal,
+          },
+          timeoutMs,
+          fetchImpl,
+        );
+      }
+      throw err;
+    }
   }
 
   const controller = new AbortController();
@@ -1106,13 +2112,38 @@ async function fetchOllamaChat(
   }
 
   try {
-    const resp = await fetchImpl(url, {
-      body: JSON.stringify({ ...payload, stream: true }),
+    let activePayload = payload;
+    let resp = await fetchImpl(url, {
+      body: JSON.stringify({ ...activePayload, stream: true }),
       headers: { "Content-Type": "application/json; charset=utf-8" },
       method: "POST",
       signal: controller.signal,
     });
+    if (!resp.ok && activePayload.think === false && resp.status === 400) {
+      const errBody = await resp.text().catch(() => "");
+      if (/think/i.test(errBody)) {
+        if (modelKey) modelsWithoutThinkSupport.add(modelKey);
+        const { think: _omit, ...withoutThink } = activePayload;
+        activePayload = withoutThink;
+        resp = await fetchImpl(url, {
+          body: JSON.stringify({ ...activePayload, stream: true }),
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+          method: "POST",
+          signal: controller.signal,
+        });
+      } else {
+        throw new Error(
+          `HTTP ${resp.status} ${resp.statusText}${errBody ? `: ${errBody.slice(0, 200)}` : ""}`,
+        );
+      }
+    }
     if (!resp.ok) {
+      if (resp.status === 400) {
+        const errBody = await resp.text().catch(() => "");
+        throw new Error(
+          `HTTP ${resp.status} ${resp.statusText}${errBody ? `: ${errBody.slice(0, 200)}` : ""}`,
+        );
+      }
       throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
     }
     if (!resp.body) {
@@ -1124,7 +2155,9 @@ async function fetchOllamaChat(
     let buffer = "";
     let fullContent = "";
     let tokenChunks = 0;
+    let thinkingChunks = 0;
     let firstTokenMs = 0;
+    let firstThinkMs = 0;
     let lastChunk: Record<string, unknown> = {};
     let lastEmitMs = 0;
 
@@ -1144,7 +2177,9 @@ async function fetchOllamaChat(
           continue;
         }
         lastChunk = obj;
-        const msgObj = obj.message as { content?: string } | undefined;
+        const msgObj = obj.message as
+          | { content?: string; thinking?: string }
+          | undefined;
         if (msgObj?.content) {
           fullContent += msgObj.content;
           tokenChunks += 1;
@@ -1158,8 +2193,24 @@ async function fetchOllamaChat(
             onProgress({
               elapsedSec: genSec,
               filesEmitted,
+              phase: "generating",
               tokens: tokenChunks,
               tokPerSec: tokenChunks / genSec,
+            });
+          }
+        } else if (msgObj?.thinking) {
+          thinkingChunks += 1;
+          const now = Date.now();
+          if (!firstThinkMs) firstThinkMs = now;
+          if (now - lastEmitMs >= 250) {
+            lastEmitMs = now;
+            const thinkSec = Math.max(0.05, (now - firstThinkMs) / 1000);
+            onProgress({
+              elapsedSec: thinkSec,
+              filesEmitted: 0,
+              phase: "thinking",
+              tokens: thinkingChunks,
+              tokPerSec: thinkingChunks / thinkSec,
             });
           }
         }
@@ -1213,6 +2264,12 @@ async function fetchJson(
       signal: controller.signal,
     });
     if (!resp.ok) {
+      if (resp.status === 400) {
+        const errBody = await resp.text().catch(() => "");
+        throw new Error(
+          `HTTP ${resp.status} ${resp.statusText}${errBody ? `: ${errBody.slice(0, 200)}` : ""}`,
+        );
+      }
       throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
     }
     return (await resp.json()) as Record<string, unknown>;
@@ -1265,21 +2322,55 @@ export async function getEffectiveFreeVramGb(
   return primaryGpu;
 }
 
+const HIGH_TIER_FALLBACK_PATTERNS: readonly RegExp[] = [
+  /^qwen4(?::|$)/i,
+  /nemotron-labs-cascade-3/i,
+  /qwen3-coder-next/i,
+  /^qwen3\.6(?::|$)/i,
+  /qwen3-coder/i,
+  /glm-4\.7-flash/i,
+  /nemotron-3/i,
+  /gemma4:26b/i,
+  /qwen3\.5:(35b|27b)/i,
+  /^qwen3\.8(?::|$)/i,
+  /gemma4:12b/i,
+  /qwen3\.5:9b/i,
+  /devstral-small-2/i,
+  /^gpt-oss(?::|$)/i,
+  /deepseek-r1.*:(32b|14b)/i,
+  /qwen3.*:(32b|30b|14b)/i,
+  /qwen.*coder.*:(32b|30b|14b)/i,
+  /qwen.*coder.*:(7b|3b)/i,
+];
+
+const COMPACT_TIER_FALLBACK_PATTERNS: readonly RegExp[] = [
+  /qwen3\.5:(9b|4b)/i,
+  /gemma4:(12b|e4b)/i,
+  /qwen3:(8b|4b)/i,
+  /qwen.*coder.*:(7b|3b|1\.5b)/i,
+];
+
+const HIGH_TIER_NAMES = new Set(["Flagship", "Ultra", "High24", "High"]);
+
 async function resolveOllamaModel(options: {
   ollamaHost: string;
   desiredModel: string;
+  preferredModels?: readonly string[];
   profile: RoutingProfile;
   useCpuOffload: boolean;
   tierName: string;
+  freeVramGb?: number | null;
   logPrefix: string;
   fetchImpl?: typeof fetch;
 }): Promise<{ model: string; sizeBytes: number }> {
   const {
     ollamaHost,
     desiredModel,
+    preferredModels = [],
     profile,
     useCpuOffload,
     tierName,
+    freeVramGb = null,
     logPrefix,
     fetchImpl = fetch,
   } = options;
@@ -1296,24 +2387,68 @@ async function resolveOllamaModel(options: {
 
   let resolved = desiredModel;
   if (availableNames.length > 0 && !availableNames.includes(resolved)) {
+    let candidateModels = models;
+    if (!useCpuOffload && freeVramGb != null && freeVramGb > 0) {
+      // Reserve realistic KV cache + compute buffer headroom so fallback models
+      // never spill into Shared GPU memory (system RAM) on 16GB display GPUs.
+      const budgetGb = Math.max(1, freeVramGb - 2.5);
+      const fitting = models.filter((m) => {
+        const weightGb = estimateModelVramGb(m.name, Number(m.size || 0));
+        // Multimodal gemma4:12b loads vision encoder + larger KV cache (~11+ GB active).
+        const effectiveGb = /gemma4:12b/i.test(m.name)
+          ? Math.max(weightGb, 11.0)
+          : weightGb;
+        return effectiveGb <= budgetGb;
+      });
+      if (fitting.length > 0) {
+        candidateModels = fitting;
+      }
+    }
+    const candidateNames = candidateModels.map((m) => m.name);
+
     let fallback: string | undefined;
-    if (profile === "Analysis") {
-      for (const pattern of [
-        /qwen.*coder.*:(30b|32b)/i,
-        /deepseek-r1.*:(32b|14b)/i,
-        /qwen3.*:(30b|32b|14b)/i,
-        /qwen.*coder.*:(14b|7b)/i,
-      ]) {
-        fallback = availableNames.find((n) => pattern.test(n));
+    for (const pref of preferredModels) {
+      const exact = candidateNames.find(
+        (n) => n.toLowerCase() === pref.toLowerCase(),
+      );
+      if (exact) {
+        fallback = exact;
+        break;
+      }
+    }
+
+    if (!fallback && profile === "Translation") {
+      const nonCoder = candidateNames.filter(
+        (n) => !n.toLowerCase().includes("coder"),
+      );
+      const pool = nonCoder.length > 0 ? nonCoder : candidateNames;
+      for (const tierModel of DEFAULT_TRANSLATION_MODEL_TIERS) {
+        const match = pool.find(
+          (n) => n.toLowerCase() === tierModel.toLowerCase(),
+        );
+        if (match) {
+          fallback = match;
+          break;
+        }
+      }
+      if (!fallback) {
+        fallback = pool[0];
+      }
+    } else if (!fallback && (useCpuOffload || !HIGH_TIER_NAMES.has(tierName))) {
+      for (const pattern of COMPACT_TIER_FALLBACK_PATTERNS) {
+        fallback = candidateNames.find((n) => pattern.test(n));
         if (fallback) break;
       }
-    } else if (useCpuOffload || tierName !== "High") {
-      fallback = availableNames.find((n) =>
-        /qwen.*coder.*:(7b|3b|1\.5b)/i.test(n),
-      );
+    } else if (!fallback) {
+      for (const pattern of HIGH_TIER_FALLBACK_PATTERNS) {
+        fallback = candidateNames.find((n) => pattern.test(n));
+        if (fallback) break;
+      }
     }
+
     if (!fallback) {
-      fallback = availableNames.find((n) => /qwen.*coder/i.test(n));
+      fallback =
+        candidateNames.find((n) => /qwen.*coder/i.test(n)) ?? candidateNames[0];
     }
     if (fallback) {
       process.stderr.write(
@@ -1338,7 +2473,9 @@ function formatGpuTargetLabel(
   const base = useCpuOffload
     ? "CPU/iGPU fallback (num_gpu=0)"
     : gpu
-      ? `GPU ${gpu.Index} (${gpu.Name})`
+      ? gpu.Index >= 0
+        ? gpu.Name
+        : gpu.Name
       : "Default GPU";
   return hostLabel ? `${base} @ ${hostLabel}` : base;
 }
@@ -1360,6 +2497,48 @@ function logDetectedGpus(
   }
 }
 
+export function resolveAdaptiveNumCtx(options: {
+  baseNumCtx: number;
+  freeVramGb: number | null;
+  modelName: string;
+  numCtxOverride: number;
+  promptChars: number;
+  tierName: string;
+  useCpuOffload: boolean;
+}): number {
+  const {
+    baseNumCtx,
+    freeVramGb,
+    modelName,
+    numCtxOverride,
+    promptChars,
+    useCpuOffload,
+  } = options;
+  if (numCtxOverride > 0) return numCtxOverride;
+  if (useCpuOffload || freeVramGb == null || freeVramGb <= 0) {
+    return baseNumCtx;
+  }
+  const neededTokens = Math.ceil(promptChars / 3.5) + 2500;
+  if (neededTokens <= baseNumCtx) return baseNumCtx;
+
+  const candidates =
+    freeVramGb >= 46 ? [65536, 32768] : freeVramGb >= 22 ? [32768] : [];
+  if (candidates.length === 0) return baseNumCtx;
+
+  const weightsGb = estimateModelVramGb(modelName);
+  const fitting = candidates
+    .filter((ctx) => {
+      const kvGb = estimateKvCachePerSlotGb(modelName, ctx, "f16");
+      return weightsGb + kvGb + 1.5 <= freeVramGb;
+    })
+    .sort((a, b) => a - b);
+
+  if (fitting.length === 0) return baseNumCtx;
+  const smallestEnough = fitting.find((ctx) => ctx >= neededTokens);
+  const chosen = smallestEnough ?? fitting[fitting.length - 1];
+  return Math.max(baseNumCtx, chosen);
+}
+
 export async function invokeTieredChat(options: {
   systemPrompt: string;
   userPrompt: string;
@@ -1379,6 +2558,8 @@ export async function invokeTieredChat(options: {
   primaryGpuOverride?: GpuVramInfo | null;
   secondaryGpuOverride?: GpuVramInfo | null;
   preferSecondaryHost?: boolean;
+  quietDiscovery?: boolean;
+  remoteConfigPath?: string;
 }): Promise<TieredChatResult> {
   const {
     systemPrompt,
@@ -1399,9 +2580,11 @@ export async function invokeTieredChat(options: {
     primaryGpuOverride = undefined,
     secondaryGpuOverride = undefined,
     preferSecondaryHost = false,
+    quietDiscovery = false,
+    remoteConfigPath = undefined,
   } = options;
 
-  const primaryHost = getOllamaHost(env);
+  const primaryHost = await resolvePrimaryOllamaHost({ env, fetchImpl });
   const routingTiers = getRoutingTiers({ env, logPrefix, profile, tiersFile });
 
   let discreteGpus: GpuVramInfo[];
@@ -1426,13 +2609,33 @@ export async function invokeTieredChat(options: {
         }
       : assignPrimaryAndSecondaryGpus({ discreteGpus, env, integratedGpus });
 
-  const integratedGpu = assigned.integratedGpu;
-  const primaryGpu = await getEffectiveFreeVramGb(
-    assigned.primaryGpu,
-    primaryHost,
-    logPrefix,
-    fetchImpl,
-  );
+  const primaryHostMatch = /^https?:\/\/([^:/]+)/i.exec(primaryHost);
+  const primaryIsLocalHost =
+    primaryGpuOverride !== undefined ||
+    !primaryHostMatch ||
+    isLocalOllamaHostname(primaryHostMatch[1], getLocalLanIpv4s());
+
+  const remotePrimaryMeta = primaryIsLocalHost
+    ? null
+    : lookupInventoryEndpointByUrl(primaryHost, remoteConfigPath);
+  const integratedGpu = primaryIsLocalHost ? assigned.integratedGpu : null;
+  const primaryGpu = primaryIsLocalHost
+    ? await getEffectiveFreeVramGb(
+        assigned.primaryGpu,
+        primaryHost,
+        logPrefix,
+        fetchImpl,
+      )
+    : {
+        FreeGb: remotePrimaryMeta?.vramGb ?? 48,
+        Index: -1,
+        IsDiscrete: true,
+        Name: remotePrimaryMeta?.gpu
+          ? `${remotePrimaryMeta.gpu} [${remotePrimaryMeta.agentId}]`
+          : (remotePrimaryMeta?.label ?? `Remote (${primaryHost})`),
+        TotalGb: remotePrimaryMeta?.vramGb ?? 48,
+        Vendor: "Integrated" as GpuVendor,
+      };
 
   const secondaryHostInfo = await resolveSecondaryOllamaHost({
     discreteGpuCount: discreteGpus.length,
@@ -1451,12 +2654,15 @@ export async function invokeTieredChat(options: {
     );
   }
 
-  logDetectedGpus(logPrefix, discreteGpus, integratedGpus);
-  if (secondaryHostInfo.autoDiscovered) {
+  if (!quietDiscovery) {
+    logDetectedGpus(logPrefix, discreteGpus, integratedGpus);
+  }
+  if (!quietDiscovery && secondaryHostInfo.autoDiscovered) {
     process.stderr.write(
       `[${logPrefix}] Auto-discovered secondary Ollama instance at ${secondaryHost}\n`,
     );
   } else if (
+    !quietDiscovery &&
     discreteGpus.length >= 2 &&
     !secondaryHost &&
     !DISABLED_HOST_VALUES.has(
@@ -1479,6 +2685,8 @@ export async function invokeTieredChat(options: {
     gpu: GpuVramInfo | null;
     tier: RoutingTier;
     isSecondary: boolean;
+    preferredModels?: readonly string[];
+    isRemotePeer?: boolean;
   }
 
   const primaryCandidate: ChatCandidate = {
@@ -1515,9 +2723,34 @@ export async function invokeTieredChat(options: {
           primaryTierIdx >= 0 &&
           secondaryTierIdx < primaryTierIdx));
 
-    if (preferSecondaryHost || preferSecondaryByEnv || secondaryHasBetterTier) {
+    const utilDelegation = evaluateGpuUtilizationDelegation({
+      env,
+      primaryUtilPct: primaryGpu?.UtilizationPct,
+      secondaryUtilPct: secondaryGpu?.UtilizationPct,
+    });
+    const preferSecondaryByUtil =
+      secondaryGpu != null &&
+      secondaryTier.UseGpu &&
+      utilDelegation.delegateToSecondary;
+
+    if (
+      preferSecondaryHost ||
+      preferSecondaryByEnv ||
+      secondaryHasBetterTier ||
+      preferSecondaryByUtil
+    ) {
       candidates.unshift(secondaryCandidate);
       if (
+        !quietDiscovery &&
+        preferSecondaryByUtil &&
+        !preferSecondaryHost &&
+        !preferSecondaryByEnv
+      ) {
+        process.stderr.write(
+          `[${logPrefix}] Delegating to idle secondary ${formatGpuTargetLabel(secondaryGpu, false)} at ${secondaryHost} (${utilDelegation.reason})\n`,
+        );
+      } else if (
+        !quietDiscovery &&
         secondaryHasBetterTier &&
         !preferSecondaryHost &&
         !preferSecondaryByEnv
@@ -1531,6 +2764,74 @@ export async function invokeTieredChat(options: {
     }
   }
 
+  const shouldDiscoverRemotePeers =
+    primaryGpuOverride === undefined &&
+    secondaryGpuOverride === undefined &&
+    (Boolean(remoteConfigPath) || !(env.VITEST || process.env.VITEST));
+  if (shouldDiscoverRemotePeers) {
+    const remotePeers = await discoverRemoteOllamaPeers({
+      configPath: remoteConfigPath,
+      env,
+      fetchImpl,
+      knownUrls: [primaryHost, secondaryHost],
+      logPrefix,
+    });
+    const bestLocalIdx = candidates.reduce((bestIdx, cand) => {
+      const idx = routingTiers.indexOf(cand.tier);
+      return cand.tier.UseGpu && idx >= 0 && idx < bestIdx ? idx : bestIdx;
+    }, routingTiers.length);
+
+    for (const peer of remotePeers) {
+      const peerVramGb = peer.vramGb ?? 0;
+      const peerGpu: GpuVramInfo | null =
+        peerVramGb > 0
+          ? {
+              FreeGb: peerVramGb,
+              Index: -1,
+              IsDiscrete: true,
+              Name: peer.gpu ? `${peer.gpu} [${peer.id}]` : peer.label,
+              TotalGb: peerVramGb,
+              Vendor: peer.unifiedMemory ? "Integrated" : "NVIDIA",
+            }
+          : null;
+      const peerTier = peerGpu
+        ? selectRoutingTier({
+            integratedGpu: null,
+            primaryGpu: peerGpu,
+            tiers: routingTiers,
+          })
+        : primaryTier;
+      const peerPrefs = [
+        peer.configuredModel,
+        ...(peer.preferredModels ?? []),
+      ].filter((m): m is string => Boolean(m));
+      const peerCandidate: ChatCandidate = {
+        gpu: peerGpu,
+        host: peer.url,
+        isRemotePeer: true,
+        isSecondary: true,
+        preferredModels: peerPrefs,
+        tier: peerTier,
+      };
+      const peerTierIdx = routingTiers.indexOf(peerTier);
+      const promoteRemotePeer =
+        (profile === "Analysis" || profile === "Commit") &&
+        (peerTier.Name === "Flagship" || peerTier.Name === "Ultra") &&
+        peerTierIdx >= 0 &&
+        peerTierIdx < bestLocalIdx;
+      if (promoteRemotePeer) {
+        candidates.unshift(peerCandidate);
+        if (!quietDiscovery) {
+          process.stderr.write(
+            `[${logPrefix}] Preferring LAN peer ${peer.id} (${peer.url}, ${peerTier.Name} tier) for ${profile}\n`,
+          );
+        }
+      } else {
+        candidates.push(peerCandidate);
+      }
+    }
+  }
+
   let activeCandidate = candidates[0];
   let model = modelOverride.trim() || activeCandidate.tier.Model;
   let lastResolveError = "";
@@ -1539,17 +2840,22 @@ export async function invokeTieredChat(options: {
   for (const candidate of candidates) {
     const candidateUseCpu = !candidate.tier.UseGpu;
     const candidateDesiredModel =
-      (candidate.isSecondary && !modelOverride.trim()
+      modelOverride.trim() ||
+      (candidate.isRemotePeer && candidate.preferredModels?.[0]
+        ? candidate.preferredModels[0]
+        : "") ||
+      (candidate.isSecondary && !candidate.isRemotePeer
         ? env.AI_SECONDARY_MODEL?.trim()
         : "") ||
-      modelOverride.trim() ||
       candidate.tier.Model;
     try {
       const resolved = await resolveOllamaModel({
         desiredModel: candidateDesiredModel,
         fetchImpl,
+        freeVramGb: candidate.gpu?.FreeGb ?? null,
         logPrefix: candidate.isSecondary ? `${logPrefix}:secondary` : logPrefix,
         ollamaHost: candidate.host,
+        preferredModels: candidate.preferredModels,
         profile,
         tierName: candidate.tier.Name,
         useCpuOffload: candidateUseCpu,
@@ -1571,12 +2877,26 @@ export async function invokeTieredChat(options: {
   const ollamaHost = activeCandidate.host;
   const selectedTier = activeCandidate.tier;
   const useCpuOffload = !selectedTier.UseGpu;
-  const numCtx = numCtxOverride > 0 ? numCtxOverride : selectedTier.NumCtx;
+  const promptChars = systemPrompt.length + userPrompt.length;
+  const numCtx = resolveAdaptiveNumCtx({
+    baseNumCtx: selectedTier.NumCtx,
+    freeVramGb: activeCandidate.gpu?.FreeGb ?? null,
+    modelName: model,
+    numCtxOverride,
+    promptChars,
+    tierName: selectedTier.Name,
+    useCpuOffload,
+  });
   const selectedTarget = formatGpuTargetLabel(
     activeCandidate.gpu,
     useCpuOffload,
     activeCandidate.isSecondary ? ollamaHost : undefined,
   );
+  if (numCtxOverride <= 0 && numCtx > selectedTier.NumCtx) {
+    process.stderr.write(
+      `[${logPrefix}] Scaling num_ctx ${selectedTier.NumCtx} -> ${numCtx} for large prompt (${promptChars} chars) on ${selectedTarget}\n`,
+    );
+  }
 
   if (!resolvedOk) {
     return {
@@ -1590,9 +2910,11 @@ export async function invokeTieredChat(options: {
     };
   }
 
-  process.stderr.write(
-    `[${logPrefix}] Selected tier: ${selectedTier.Name} | Target: ${selectedTarget} | Model: ${model}\n`,
-  );
+  if (!quietDiscovery) {
+    process.stderr.write(
+      `[${logPrefix}] Selected tier: ${selectedTier.Name} | Target: ${selectedTarget} | Model: ${model}\n`,
+    );
+  }
   appendAiRunLog(
     {
       details: {
@@ -1642,6 +2964,7 @@ export async function invokeTieredChat(options: {
   let response: Record<string, unknown> = {};
   if (useListr) {
     let chatError: unknown = null;
+    let chatAborted = false;
     const listr = new Listr(
       [
         {
@@ -1659,9 +2982,13 @@ export async function invokeTieredChat(options: {
                 timeoutSec * 1000,
                 {
                   fetchImpl,
-                  onProgress: ({ tokens, tokPerSec }) => {
-                    liveStatus = `generating ${tokens} tok (${tokPerSec.toFixed(1)} tok/s)`;
+                  onProgress: ({ phase, tokens, tokPerSec }) => {
+                    liveStatus =
+                      phase === "thinking"
+                        ? `thinking: ${tokens} tok @ ${tokPerSec.toFixed(1)} tok/s`
+                        : `generating ${tokens} tok (${tokPerSec.toFixed(1)} tok/s)`;
                   },
+                  signal: task.signal,
                 },
               );
               const elapsedSec = (Date.now() - startMs) / 1000;
@@ -1672,6 +2999,7 @@ export async function invokeTieredChat(options: {
               task.title = `[${selectedTarget} | ${model}] Completed '${taskDescription}' in ${elapsedSec.toFixed(2)}s${tpsTag}`;
             } catch (err) {
               chatError = err;
+              chatAborted = Boolean(task.signal?.aborted);
               throw err;
             } finally {
               clearInterval(tick);
@@ -1684,7 +3012,9 @@ export async function invokeTieredChat(options: {
         exitOnError: false,
         renderer: "default",
         rendererOptions: {
-          processOutput: new ProcessOutput(process.stderr, process.stderr),
+          logger: new ListrLogger({
+            processOutput: new ProcessOutput(process.stderr, process.stderr),
+          }),
         },
       },
     );
@@ -1692,6 +3022,26 @@ export async function invokeTieredChat(options: {
     if (chatError) {
       const msg =
         chatError instanceof Error ? chatError.message : String(chatError);
+      const elapsedSec = (Date.now() - startMs) / 1000;
+      const isAborted =
+        chatAborted ||
+        (chatError instanceof Error && chatError.name === "AbortError") ||
+        /\baborted\b/i.test(msg);
+      appendAiRunLog(
+        {
+          details: {
+            elapsed_s: elapsedSec.toFixed(2),
+            error: msg,
+            host: ollamaHost,
+            model,
+            task: taskDescription,
+            tier: selectedTier.Name,
+          },
+          event: isAborted ? "chat:cancelled" : "chat:error",
+          logPrefix,
+        },
+        { env },
+      );
       return {
         Content: "",
         Error: `Failed to generate response (${msg})`,
@@ -1734,6 +3084,24 @@ export async function invokeTieredChat(options: {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const elapsedSec = (Date.now() - startMs) / 1000;
+      const isAborted =
+        (err instanceof Error && err.name === "AbortError") ||
+        /\baborted\b/i.test(msg);
+      appendAiRunLog(
+        {
+          details: {
+            elapsed_s: elapsedSec.toFixed(2),
+            error: msg,
+            host: ollamaHost,
+            model,
+            task: taskDescription,
+            tier: selectedTier.Name,
+          },
+          event: isAborted ? "chat:cancelled" : "chat:error",
+          logPrefix,
+        },
+        { env },
+      );
       process.stderr.write(
         `[${logPrefix}] Failed '${taskDescription}' after ${elapsedSec.toFixed(2)}s\n`,
       );
@@ -1831,9 +3199,146 @@ export async function invokeTieredChat(options: {
   };
 }
 
+function extractAddedOrRemovedBody(
+  chunk: string,
+  kind: "added" | "deleted",
+): string | null {
+  const headerMarker =
+    kind === "deleted" ? "deleted file mode " : "new file mode ";
+  if (!chunk.includes(headerMarker)) return null;
+  const lines = chunk.split("\n");
+  const bodyLines: string[] = [];
+  let inHunk = false;
+  const prefix = kind === "deleted" ? "-" : "+";
+  for (const line of lines) {
+    if (line.startsWith("@@ ")) {
+      inHunk = true;
+      continue;
+    }
+    if (!inHunk) continue;
+    if (line.startsWith(prefix)) {
+      bodyLines.push(line.slice(1));
+    } else if (line.startsWith("\\ No newline at end of file")) {
+      bodyLines.push(line);
+    } else if (line.length > 0) {
+      return null;
+    }
+  }
+  return bodyLines.length > 0 ? bodyLines.join("\n") : null;
+}
+
+export function compactPureMoveDiffs(diffText: string): string {
+  if (!diffText?.trim()) return diffText;
+  const normalized = diffText.replace(/\r\n/g, "\n");
+  const parts = normalized
+    .split(/(?=^diff --git )/m)
+    .filter((p) => p.length > 0);
+  if (parts.length === 0) return diffText;
+
+  const deletedByBody = new Map<
+    string,
+    Array<{ index: number; path: string }>
+  >();
+  const addedEntries: Array<{ index: number; path: string; body: string }> = [];
+
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i];
+    if (!part.startsWith("diff --git ")) continue;
+    const firstLine = part.split("\n", 1)[0];
+    const m = firstLine.match(/^diff --git a\/(.+?) b\/(.+)$/);
+    if (!m) continue;
+
+    const deletedBody = extractAddedOrRemovedBody(part, "deleted");
+    if (deletedBody !== null) {
+      const list = deletedByBody.get(deletedBody) || [];
+      list.push({ index: i, path: m[1].trim() });
+      deletedByBody.set(deletedBody, list);
+      continue;
+    }
+
+    const addedBody = extractAddedOrRemovedBody(part, "added");
+    if (addedBody !== null) {
+      addedEntries.push({ body: addedBody, index: i, path: m[2].trim() });
+    }
+  }
+
+  const dropIndices = new Set<number>();
+  const replacements = new Map<number, string>();
+
+  for (const added of addedEntries) {
+    const candidates = deletedByBody.get(added.body);
+    if (!candidates || candidates.length === 0) continue;
+    const matched = candidates.shift()!;
+    dropIndices.add(matched.index);
+    replacements.set(
+      added.index,
+      `diff --git a/${matched.path} b/${added.path}\nsimilarity index 100%\nrename from ${matched.path}\nrename to ${added.path}\n`,
+    );
+  }
+
+  if (dropIndices.size === 0 && replacements.size === 0) {
+    return diffText;
+  }
+
+  const out: string[] = [];
+  for (let i = 0; i < parts.length; i += 1) {
+    if (dropIndices.has(i)) continue;
+    out.push(replacements.get(i) ?? parts[i]);
+  }
+  return out.join("");
+}
+
+export function parsePureMoveDiff(
+  chunk: string,
+): { fromPath: string; toPath: string } | null {
+  if (!chunk || chunk.includes("\n@@ ") || chunk.startsWith("@@ ")) {
+    return null;
+  }
+  const simMatch = chunk.match(/^similarity index 100%\s*$/m);
+  const fromMatch = chunk.match(/^rename from (.+)$/m);
+  const toMatch = chunk.match(/^rename to (.+)$/m);
+  if (!simMatch || !fromMatch || !toMatch) {
+    return null;
+  }
+  return {
+    fromPath: fromMatch[1].trim(),
+    toPath: toMatch[1].trim(),
+  };
+}
+
+export function formatPureMoveGroupLines(
+  moves: Array<{ fromPath: string; toPath: string }>,
+): string[] {
+  const groups = new Map<
+    string,
+    { fromDir: string; toDir: string; count: number; sample: string }
+  >();
+  for (const move of moves) {
+    const fromDir = path.posix.dirname(move.fromPath.replaceAll("\\", "/"));
+    const toDir = path.posix.dirname(move.toPath.replaceAll("\\", "/"));
+    const key = `${fromDir} -> ${toDir}`;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      groups.set(key, {
+        count: 1,
+        fromDir,
+        sample: `${move.fromPath} -> ${move.toPath}`,
+        toDir,
+      });
+    }
+  }
+  return [...groups.values()].map((g) =>
+    g.count === 1
+      ? `- [refactor] Moved ${g.sample} (no content changes)`
+      : `- [refactor] Moved ${g.count} files: ${g.fromDir} -> ${g.toDir} (no content changes)`,
+  );
+}
+
 export function splitUnifiedDiffByFile(diffText: string): FileDiff[] {
   if (!diffText?.trim()) return [];
-  const normalized = diffText.replace(/\r\n/g, "\n");
+  const normalized = compactPureMoveDiffs(diffText).replace(/\r\n/g, "\n");
   const parts = normalized.split(/(?=^diff --git )/m);
   const files: FileDiff[] = [];
   for (const part of parts) {
@@ -1896,6 +3401,7 @@ interface SingleFileSummaryResult {
   PromptTokens: number;
   EvalTokens: number;
   TokensPerSec: string;
+  ErrorMessage?: string;
 }
 
 const ALLOWED_CONNECTION_TYPES = new Set<CrossFileConnectionType>([
@@ -1967,7 +3473,16 @@ function parseCleanJsonObject(raw: string): Record<string, unknown> {
   let clean = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
   const fence = clean.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
   if (fence) clean = fence[1].trim();
-  return JSON.parse(clean) as Record<string, unknown>;
+  try {
+    return JSON.parse(clean) as Record<string, unknown>;
+  } catch (err) {
+    const start = clean.indexOf("{");
+    const end = clean.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      return JSON.parse(clean.slice(start, end + 1)) as Record<string, unknown>;
+    }
+    throw err;
+  }
 }
 
 const BATCH_FILE_SYSTEM_PROMPT = `You are a senior software engineer summarizing multiple file diffs in a single batch AND identifying cross-file connections between them.
@@ -2115,6 +3630,7 @@ async function summarizeSingleFile(options: {
     elapsedSec: number;
     tokPerSec: number;
     filesEmitted: number;
+    phase?: "thinking" | "generating";
   }) => void;
 }): Promise<SingleFileSummaryResult> {
   const {
@@ -2129,7 +3645,7 @@ async function summarizeSingleFile(options: {
     fetchImpl = fetch,
     onProgress,
   } = options;
-  const payload = {
+  const payload: Record<string, unknown> = {
     format: FILE_SCHEMA,
     keep_alive: "2m",
     messages: [
@@ -2140,11 +3656,14 @@ async function summarizeSingleFile(options: {
     options: {
       num_ctx: numCtx,
       num_gpu: useCpuOffload ? 0 : 999,
-      num_predict: 640,
+      num_predict: 1536,
       temperature: 0.2,
     },
     stream: false,
   };
+  if (shouldDisableThinkForModel(model)) {
+    payload.think = false;
+  }
 
   const startMs = Date.now();
   try {
@@ -2177,7 +3696,8 @@ async function summarizeSingleFile(options: {
       RiskText: entry.RiskText,
       TokensPerSec: tps,
     };
-  } catch {
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
     const fallbackLine = `- \`${filePath}\`: [summary unavailable; see diff stat]`;
     return {
       ElapsedSec: (Date.now() - startMs) / 1000,
@@ -2191,6 +3711,7 @@ async function summarizeSingleFile(options: {
         Summary: "[summary unavailable; see diff stat]",
         UserImpact: "",
       },
+      ErrorMessage: errMsg,
       EvalTokens: 0,
       Line: fallbackLine,
       PromptTokens: 0,
@@ -2254,6 +3775,7 @@ async function summarizeFileBatch<
     elapsedSec: number;
     tokPerSec: number;
     filesEmitted: number;
+    phase?: "thinking" | "generating";
   }) => void;
 }): Promise<{
   resultsByPath: Map<string, SingleFileSummaryResult>;
@@ -2300,7 +3822,7 @@ async function summarizeFileBatch<
     .join("\n\n");
   const userContent = `Files in batch (${batch.length}):\n${fileListBlock}\n\n${diffsBlock}`;
 
-  const payload = {
+  const payload: Record<string, unknown> = {
     format: BATCH_FILE_SCHEMA,
     keep_alive: "2m",
     messages: [
@@ -2311,13 +3833,17 @@ async function summarizeFileBatch<
     options: {
       num_ctx: numCtx,
       num_gpu: useCpuOffload ? 0 : 999,
-      num_predict: Math.min(2048, batch.length * 350 + 300),
+      num_predict: Math.min(4096, batch.length * 512 + 512),
       temperature: 0.2,
     },
     stream: false,
   };
+  if (shouldDisableThinkForModel(model)) {
+    payload.think = false;
+  }
 
   const startMs = Date.now();
+  const deadlineMs = startMs + timeoutSec * 1000;
   try {
     const resp = await fetchOllamaChat(
       `${ollamaHost}/api/chat`,
@@ -2375,16 +3901,21 @@ async function summarizeFileBatch<
     }
 
     for (const missing of missingItems) {
-      if (signal.aborted) break;
+      if (signal.aborted || Date.now() >= deadlineMs) break;
+      const remainingSec = Math.max(
+        15,
+        Math.ceil((deadlineMs - Date.now()) / 1000),
+      );
       const single = await summarizeSingleFile({
         fetchImpl,
         filePath: missing.Path,
         model,
         numCtx,
         ollamaHost,
+        onProgress,
         patch: missing.Patch,
         signal,
-        timeoutSec,
+        timeoutSec: remainingSec,
         useCpuOffload,
       });
       resultsByPath.set(missing.Path, single);
@@ -2394,24 +3925,485 @@ async function summarizeFileBatch<
       parsed.intra_batch_connections,
     );
     return { intraConnections, resultsByPath };
-  } catch {
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    const shouldSkipSingleFallback =
+      signal.aborted ||
+      isBatchTimeoutOrTransportError(err) ||
+      Date.now() >= deadlineMs - 5000;
+    if (shouldSkipSingleFallback) {
+      const elapsedSec = (Date.now() - startMs) / 1000;
+      for (const item of batch) {
+        const fallbackLine = `- \`${item.Path}\`: [summary unavailable; see diff stat]`;
+        resultsByPath.set(item.Path, {
+          ElapsedSec: elapsedSec / batch.length,
+          Entry: {
+            ChangeType: "chore",
+            Line: fallbackLine,
+            Path: item.Path,
+            RiskArea: "",
+            RiskLevel: "None",
+            RiskText: "",
+            Summary: "[summary unavailable; see diff stat]",
+            UserImpact: "",
+          },
+          ErrorMessage: errMsg,
+          EvalTokens: 0,
+          Line: fallbackLine,
+          PromptTokens: 0,
+          RiskArea: "",
+          RiskLevel: "None",
+          RiskText: "",
+          TokensPerSec: "err",
+        });
+      }
+      return { intraConnections: [], resultsByPath };
+    }
     for (const item of batch) {
-      if (signal.aborted) break;
+      if (signal.aborted || Date.now() >= deadlineMs) break;
+      const remainingSec = Math.max(
+        15,
+        Math.ceil((deadlineMs - Date.now()) / 1000),
+      );
       const single = await summarizeSingleFile({
         fetchImpl,
         filePath: item.Path,
         model,
         numCtx,
         ollamaHost,
+        onProgress,
         patch: item.Patch,
         signal,
-        timeoutSec,
+        timeoutSec: remainingSec,
         useCpuOffload,
       });
       resultsByPath.set(item.Path, single);
     }
     return { intraConnections: [], resultsByPath };
   }
+}
+
+export function shouldSpeculativelyRaceBatch(options: {
+  workerHost: string;
+  candidateHost: string;
+  queueLabel: string;
+  secondaryPeerMode: boolean;
+  workerDone: boolean;
+  candidateDone: boolean;
+  candidateRaced: boolean;
+  hostTokPerSec: Map<string, number>;
+}): boolean {
+  const {
+    workerHost,
+    candidateHost,
+    queueLabel,
+    secondaryPeerMode,
+    workerDone,
+    candidateDone,
+    candidateRaced,
+    hostTokPerSec,
+  } = options;
+  if (
+    workerDone ||
+    candidateDone ||
+    candidateRaced ||
+    candidateHost === workerHost
+  ) {
+    return false;
+  }
+  const canSpeculate =
+    queueLabel === "primary" || queueLabel === "deferred" || secondaryPeerMode;
+  if (!canSpeculate) return false;
+
+  const workerTps = hostTokPerSec.get(workerHost);
+  const candidateTps = hostTokPerSec.get(candidateHost);
+  if (workerTps !== undefined && candidateTps !== undefined) {
+    // Only let a strictly faster GPU race a slower GPU's tail batch.
+    return workerTps > candidateTps;
+  }
+
+  // Before both speeds are measured, allow local primary/secondary peer GPUs to race a tail batch,
+  // but keep remote LAN peers from blindly piling onto an already-running local batch.
+  return (
+    queueLabel === "primary" ||
+    queueLabel === "secondary" ||
+    queueLabel === "deferred"
+  );
+}
+
+const MODULE_REDUCE_SYSTEM_PROMPT = `You are a senior software engineer rolling up per-file change summaries grouped by module/directory into concise module summaries.
+Return ONLY valid JSON matching the schema.
+
+Rules:
+- Emit ONE entry in "modules" per module section in the input (keep distinct subsystems separate).
+- module_key: exact module key from the "### Module: <key>" header.
+- area: concise subsystem/module name (<= 48 chars).
+- summary: 1-2 crisp sentences capturing the net change in that module. Drop noise and repetitive churn.
+- user_facing: 0-4 short bullets (<= 140 chars each) describing net user/player-facing changes. Return [] if internal only.
+- technical: 0-3 short bullets (<= 140 chars each) describing architecture, refactors, scripts, or test updates.
+- new_prefabs: any newly added player-facing prefabs/pieces evidenced in the summaries. Return [] if none.`;
+
+const MODULE_REDUCE_SCHEMA = {
+  properties: {
+    modules: {
+      items: {
+        properties: {
+          area: { type: "string" },
+          module_key: { type: "string" },
+          new_prefabs: {
+            items: { type: "string" },
+            maxItems: 6,
+            type: "array",
+          },
+          summary: { type: "string" },
+          technical: { items: { type: "string" }, maxItems: 3, type: "array" },
+          user_facing: {
+            items: { type: "string" },
+            maxItems: 4,
+            type: "array",
+          },
+        },
+        required: [
+          "module_key",
+          "area",
+          "summary",
+          "user_facing",
+          "technical",
+          "new_prefabs",
+        ],
+        type: "object",
+      },
+      type: "array",
+    },
+  },
+  required: ["modules"],
+  type: "object",
+};
+
+interface ReduceWorkerSpec {
+  host: string;
+  label: string;
+  model: string;
+  numCtx: number;
+  useCpuOffload: boolean;
+}
+
+function formatModuleReduceEntry(
+  raw: Record<string, unknown>,
+  fallbackKey: string,
+  fallbackFileCount?: number,
+): string {
+  const modKey = String(raw.module_key || fallbackKey).trim();
+  const area = String(raw.area || modKey).trim();
+  const summary = String(raw.summary || "")
+    .replace(/\r?\n/g, " ")
+    .trim();
+  const userFacing = Array.isArray(raw.user_facing)
+    ? raw.user_facing.map((s) => String(s || "").trim()).filter(Boolean)
+    : [];
+  const technical = Array.isArray(raw.technical)
+    ? raw.technical.map((s) => String(s || "").trim()).filter(Boolean)
+    : [];
+  const newPrefabs = Array.isArray(raw.new_prefabs)
+    ? raw.new_prefabs.map((s) => String(s || "").trim()).filter(Boolean)
+    : [];
+
+  const countTag = fallbackFileCount ? `, ${fallbackFileCount} files` : "";
+  const lines: string[] = [
+    `- **${area}** (${modKey}${countTag}): ${summary || "Updated module files."}`,
+  ];
+  for (const u of userFacing) lines.push(`  - [user] ${u}`);
+  for (const p of newPrefabs) lines.push(`  - [prefab] ${p}`);
+  for (const t of technical) lines.push(`  - [tech] ${t}`);
+  return lines.join("\n");
+}
+
+function formatChunkReduceOutput(
+  content: string,
+  chunk: ModuleReduceChunk,
+): string[] {
+  const parsed = parseCleanJsonObject(content);
+  if (Array.isArray(parsed.modules) && parsed.modules.length > 0) {
+    return parsed.modules
+      .filter((m): m is Record<string, unknown> =>
+        Boolean(m && typeof m === "object"),
+      )
+      .map((m, idx) =>
+        formatModuleReduceEntry(
+          m,
+          chunk.moduleKeys[idx] || chunk.moduleKeys.join(", "),
+        ),
+      );
+  }
+  return [
+    formatModuleReduceEntry(
+      parsed,
+      chunk.moduleKeys.join(", "),
+      chunk.fileCount,
+    ),
+  ];
+}
+
+function formatChunkReduceFallback(chunk: ModuleReduceChunk): string {
+  const fallbackSamples = chunk.entries.slice(0, 4).map((e) => `  ${e.Line}`);
+  const label =
+    chunk.moduleKeys.length <= 3
+      ? chunk.moduleKeys.join(", ")
+      : `${chunk.moduleKeys.slice(0, 3).join(", ")} +${chunk.moduleKeys.length - 3} more`;
+  return `- **${label}** (${chunk.fileCount} files):\n${fallbackSamples.join("\n")}${chunk.entries.length > 4 ? `\n  ... and ${chunk.entries.length - 4} more files` : ""}`;
+}
+
+function packItemsByModule<T extends { Path: string; Patch: string }>(
+  items: T[],
+  maxBatchChars: number,
+  maxFilesPerBatch: number,
+): T[][] {
+  const byModule = groupFileDiffsByModule(items);
+  const fullBatches: T[][] = [];
+  const singletons: T[] = [];
+  for (const modItems of byModule.values()) {
+    const modBatches = packFileDiffsIntoBatches(
+      modItems,
+      maxBatchChars,
+      maxFilesPerBatch,
+    );
+    for (const batch of modBatches) {
+      if (batch.length === 1) {
+        singletons.push(batch[0]);
+      } else {
+        fullBatches.push(batch);
+      }
+    }
+  }
+  if (singletons.length > 0) {
+    fullBatches.push(
+      ...packFileDiffsIntoBatches(singletons, maxBatchChars, maxFilesPerBatch),
+    );
+  }
+  return fullBatches;
+}
+
+async function buildHierarchicalReducedSummaries(options: {
+  actionableRisks: Array<{
+    Area: string;
+    File: string;
+    Level: string;
+    Risk: string;
+  }>;
+  env: NodeJS.ProcessEnv;
+  fastPathGroupLines: string[];
+  fetchImpl?: typeof fetch;
+  formattedSummaries: string;
+  llmEntries: FileSummaryEntry[];
+  logPrefix: string;
+  maxFinalReduceChars: number;
+  modelOverride: string;
+  primaryGpuOverride?: GpuVramInfo | null;
+  profile: RoutingProfile;
+  pureMoveGroupLines: string[];
+  reduceWorkers?: ReduceWorkerSpec[];
+  tiersFile: string;
+  timeoutSec: number;
+  verboseLog: boolean;
+}): Promise<string | undefined> {
+  const {
+    actionableRisks,
+    env,
+    fastPathGroupLines,
+    fetchImpl = fetch,
+    formattedSummaries,
+    llmEntries,
+    logPrefix,
+    maxFinalReduceChars,
+    modelOverride,
+    primaryGpuOverride,
+    profile,
+    pureMoveGroupLines,
+    reduceWorkers = [],
+    tiersFile,
+    timeoutSec,
+    verboseLog,
+  } = options;
+
+  if (formattedSummaries.length <= maxFinalReduceChars) {
+    return undefined;
+  }
+
+  const staticPrefixChars = [...pureMoveGroupLines, ...fastPathGroupLines].join(
+    "\n",
+  ).length;
+  const plan = packModuleReduceChunks(llmEntries, {
+    maxChunkChars: 12000,
+    maxFinalChars: Math.max(256, maxFinalReduceChars - staticPrefixChars),
+  });
+  if (!plan.needsReduce) {
+    return undefined;
+  }
+
+  const reduceStartMs = Date.now();
+  const totalChunks = plan.chunks.length;
+  const blocksByChunk = new Array<string[]>(totalChunks);
+  let completedChunks = 0;
+
+  if (reduceWorkers.length > 0) {
+    const queue = [...plan.chunks];
+    const useListr = shouldUseListrUi(env);
+    const runPool = async (onChunkDone?: () => void) => {
+      await Promise.all(
+        reduceWorkers.map(async (worker) => {
+          while (true) {
+            const chunk = queue.shift();
+            if (!chunk) break;
+            const payload: Record<string, unknown> = {
+              format: MODULE_REDUCE_SCHEMA,
+              keep_alive: "2m",
+              messages: [
+                { content: MODULE_REDUCE_SYSTEM_PROMPT, role: "system" },
+                {
+                  content: `Modules in chunk (${chunk.moduleKeys.join(", ")}; ${chunk.fileCount} files):\n\n${chunk.text}`,
+                  role: "user",
+                },
+              ],
+              model: worker.model,
+              options: {
+                num_ctx: worker.numCtx,
+                num_gpu: worker.useCpuOffload ? 0 : 999,
+                num_predict: 1536,
+                temperature: 0.2,
+              },
+              stream: false,
+            };
+            if (shouldDisableThinkForModel(worker.model)) {
+              payload.think = false;
+            }
+            try {
+              const resp = await fetchOllamaChat(
+                `${worker.host}/api/chat`,
+                payload,
+                timeoutSec * 1000,
+                { fetchImpl },
+              );
+              const messageObj = resp?.message as
+                | { content?: string }
+                | undefined;
+              const raw = messageObj?.content ? String(messageObj.content) : "";
+              blocksByChunk[chunk.chunkIndex] = formatChunkReduceOutput(
+                raw,
+                chunk,
+              );
+            } catch {
+              blocksByChunk[chunk.chunkIndex] = [
+                formatChunkReduceFallback(chunk),
+              ];
+            }
+            completedChunks += 1;
+            onChunkDone?.();
+          }
+        }),
+      );
+    };
+
+    if (useListr) {
+      const listr = new Listr(
+        [
+          {
+            task: async (_ctx, task) => {
+              await runPool(() => {
+                task.title = `Rolling up ${llmEntries.length} file summaries (${completedChunks}/${totalChunks} chunks done, ${reduceWorkers.length} GPU${reduceWorkers.length === 1 ? "" : "s"})`;
+              });
+              const sec = ((Date.now() - reduceStartMs) / 1000).toFixed(1);
+              task.title = `Rolled up ${llmEntries.length} file summaries in ${totalChunks} chunk(s) (${sec}s)`;
+            },
+            title: `Rolling up ${llmEntries.length} file summaries (0/${totalChunks} chunks done, ${reduceWorkers.length} GPU${reduceWorkers.length === 1 ? "" : "s"})`,
+          },
+        ],
+        {
+          exitOnError: false,
+          renderer: "default",
+        },
+      );
+      await listr.run();
+    } else {
+      process.stderr.write(
+        `[${logPrefix}] Hierarchical reduce: rolling up ${llmEntries.length} file summaries in ${totalChunks} chunk(s) across ${reduceWorkers.length} GPU(s)...\n`,
+      );
+      await runPool();
+      const sec = ((Date.now() - reduceStartMs) / 1000).toFixed(1);
+      process.stderr.write(
+        `[${logPrefix}] Hierarchical reduce done: ${totalChunks} chunk(s) in ${sec}s\n`,
+      );
+    }
+  } else {
+    process.stderr.write(
+      `[${logPrefix}] Hierarchical reduce: rolling up ${llmEntries.length} file summaries in ${totalChunks} chunk(s)...\n`,
+    );
+    for (const chunk of plan.chunks) {
+      process.stderr.write(
+        `[${logPrefix}] Rolling up chunk ${chunk.chunkIndex + 1}/${totalChunks} (${chunk.moduleKeys.length} module(s), ${chunk.fileCount} files)...\n`,
+      );
+      const chatRes = await invokeTieredChat({
+        env,
+        fetchImpl,
+        jsonSchema: MODULE_REDUCE_SCHEMA,
+        logPrefix: `${logPrefix}:reduce`,
+        modelOverride,
+        primaryGpuOverride,
+        profile,
+        systemPrompt: MODULE_REDUCE_SYSTEM_PROMPT,
+        taskDescription: `Rolling up chunk ${chunk.chunkIndex + 1}/${totalChunks}`,
+        temperature: 0.2,
+        tiersFile,
+        timeoutSec,
+        userPrompt: `Modules in chunk (${chunk.moduleKeys.join(", ")}; ${chunk.fileCount} files):\n\n${chunk.text}`,
+        verboseLog,
+      });
+      if (chatRes.Success && chatRes.Content) {
+        try {
+          blocksByChunk[chunk.chunkIndex] = formatChunkReduceOutput(
+            chatRes.Content,
+            chunk,
+          );
+          continue;
+        } catch {
+          // Fall through to deterministic fallback
+        }
+      }
+      blocksByChunk[chunk.chunkIndex] = [formatChunkReduceFallback(chunk)];
+    }
+  }
+
+  const reducedModuleBlocks = blocksByChunk.flat().filter(Boolean);
+  const riskLines = actionableRisks.map((r) => {
+    const area = r.Area ? ` [${r.Area}]` : "";
+    return `- [${r.Level}] \`${r.File}\`${area}: ${r.Risk}`;
+  });
+  const sections: string[] = [
+    ...pureMoveGroupLines,
+    ...fastPathGroupLines,
+    ...reducedModuleBlocks,
+    ...plan.passthroughLines.slice(0, 20),
+  ];
+  if (riskLines.length > 0) {
+    sections.push("", "High/Medium Risks (preserved verbatim):", ...riskLines);
+  }
+
+  const combined = sections.join("\n").trim();
+  if (combined.length <= maxFinalReduceChars) {
+    return combined;
+  }
+
+  const riskBlock =
+    riskLines.length > 0
+      ? `\n\nHigh/Medium Risks (preserved verbatim):\n${riskLines.join("\n")}`
+      : "";
+  const bodyBudget = Math.max(256, maxFinalReduceChars - riskBlock.length - 48);
+  const baseBody = [
+    ...pureMoveGroupLines,
+    ...fastPathGroupLines,
+    ...reducedModuleBlocks,
+    ...plan.passthroughLines.slice(0, 20),
+  ].join("\n");
+  return `${baseBody.slice(0, bodyBudget)}\n... [reduced summaries capped]${riskBlock}`;
 }
 
 export async function invokeBatchedDiffSummary(options: {
@@ -2426,12 +4418,19 @@ export async function invokeBatchedDiffSummary(options: {
   maxCharsPerBatch?: number;
   maxFilesPerBatch?: number;
   maxConcurrency?: number;
+  maxFinalReduceChars?: number;
+  enableFastPath?: boolean;
+  useFileCache?: boolean;
+  fileCachePath?: string;
   riskLogPath?: string;
   verboseLog?: boolean;
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
   primaryGpuOverride?: GpuVramInfo | null;
   secondaryGpuOverride?: GpuVramInfo | null;
+  gpuTelemetrySampler?: () => Promise<NvidiaCardSnapshot[]>;
+  deferredGpuPollIntervalMs?: number;
+  workerRecoveryCooldownMs?: number;
 }): Promise<BatchedDiffSummaryResult | null> {
   const {
     diffText,
@@ -2445,13 +4444,37 @@ export async function invokeBatchedDiffSummary(options: {
     maxCharsPerBatch = 0,
     maxFilesPerBatch = 12,
     maxConcurrency = 0,
+    maxFinalReduceChars = 18000,
+    enableFastPath,
+    useFileCache,
+    fileCachePath = undefined,
     riskLogPath = "",
     verboseLog = false,
     env = process.env,
     fetchImpl = fetch,
     primaryGpuOverride = undefined,
     secondaryGpuOverride = undefined,
+    gpuTelemetrySampler = undefined,
+    deferredGpuPollIntervalMs = undefined,
+    workerRecoveryCooldownMs = undefined,
   } = options;
+  const effectiveRecoveryCooldownMs =
+    workerRecoveryCooldownMs !== undefined
+      ? Math.max(0, workerRecoveryCooldownMs)
+      : Number.parseInt(env.AI_WORKER_RECOVERY_COOLDOWN_MS || "30000", 10) ||
+        30000;
+  const effectiveEnableFastPath =
+    enableFastPath !== undefined
+      ? enableFastPath
+      : env.AI_FULL_DIFF !== "1" && env.AI_FULL_DIFF?.toLowerCase() !== "true";
+  const effectiveUseFileCache =
+    useFileCache !== undefined
+      ? useFileCache
+      : env.AI_NO_FILE_CACHE !== "1" &&
+        env.AI_NO_FILE_CACHE?.toLowerCase() !== "true";
+  const resolvedFileCachePath = effectiveUseFileCache
+    ? (fileCachePath ?? resolveFileSummaryCachePath(env))
+    : "";
 
   if (!diffText || diffText.length <= maxSinglePassChars) {
     if (verboseLog) {
@@ -2462,17 +4485,250 @@ export async function invokeBatchedDiffSummary(options: {
     return null;
   }
 
-  const fileDiffs = splitUnifiedDiffByFile(diffText);
-  if (fileDiffs.length < 2) {
-    if (verboseLog) {
-      process.stderr.write(
-        `[${logPrefix}][verbose] Single-pass mode: only ${fileDiffs.length} file(s) in diff\n`,
-      );
+  const allFileDiffs = splitUnifiedDiffByFile(diffText);
+  const pureMoves: Array<{ fromPath: string; toPath: string }> = [];
+  const fileDiffs: FileDiff[] = [];
+  for (const fd of allFileDiffs) {
+    const pureMove = parsePureMoveDiff(fd.Diff);
+    if (pureMove) {
+      pureMoves.push(pureMove);
+    } else {
+      fileDiffs.push(fd);
     }
-    return null;
   }
 
-  let ollamaHost = getOllamaHost(env);
+  const pureMoveEntries: FileSummaryEntry[] = pureMoves.map((m) => ({
+    ChangeType: "refactor",
+    Line: `- ${m.toPath} [refactor]: Moved from ${m.fromPath} (no content changes)`,
+    Path: m.toPath,
+    RiskArea: "",
+    RiskLevel: "None",
+    RiskText: "",
+    Summary: `Moved from ${m.fromPath} (no content changes)`,
+    UserImpact: "",
+  }));
+  const pureMoveGroupLines = formatPureMoveGroupLines(pureMoves);
+
+  if (pureMoves.length > 0) {
+    process.stderr.write(
+      `[${logPrefix}] Skipped LLM for ${pureMoves.length} pure move(s) (summarized by folder move pattern)\n`,
+    );
+  }
+
+  if (fileDiffs.length === 0 && pureMoves.length > 0) {
+    return {
+      ActionableRisks: [],
+      BatchCount: 0,
+      FastPathStats: {
+        cacheHits: 0,
+        docsManifests: 0,
+        mechanicalMoves: 0,
+        pureMoves: pureMoves.length,
+        tests: 0,
+        translations: 0,
+      },
+      FileEntries: pureMoveEntries,
+      FormattedSummaries: pureMoveGroupLines.join("\n"),
+      IntraConnections: [],
+    };
+  }
+
+  if (fileDiffs.length < 2) {
+    if (pureMoves.length === 0) {
+      if (verboseLog) {
+        process.stderr.write(
+          `[${logPrefix}][verbose] Single-pass mode: only ${fileDiffs.length} file(s) in diff\n`,
+        );
+      }
+      return null;
+    }
+  }
+
+  const fastPath = classifyMechanicalAndFastPathDiffs(fileDiffs, {
+    enableFastPath: effectiveEnableFastPath,
+  });
+  const fastPathTotal =
+    fastPath.stats.mechanicalMoves +
+    fastPath.stats.translations +
+    fastPath.stats.tests +
+    fastPath.stats.docsManifests;
+  if (fastPathTotal > 0) {
+    const parts: string[] = [];
+    if (fastPath.stats.mechanicalMoves > 0) {
+      parts.push(`${fastPath.stats.mechanicalMoves} mechanical move(s)`);
+    }
+    if (fastPath.stats.translations > 0) {
+      parts.push(`${fastPath.stats.translations} translation(s)`);
+    }
+    if (fastPath.stats.tests > 0) {
+      parts.push(`${fastPath.stats.tests} test(s)`);
+    }
+    if (fastPath.stats.docsManifests > 0) {
+      parts.push(`${fastPath.stats.docsManifests} doc/manifest(s)`);
+    }
+    process.stderr.write(
+      `[${logPrefix}] Fast-path collapsed ${fastPathTotal} file(s) (${parts.join(", ")})\n`,
+    );
+  }
+
+  const llmFileDiffs = fastPath.llmFiles;
+  if (llmFileDiffs.length === 0) {
+    const allEntries = [...pureMoveEntries, ...fastPath.fastPathEntries];
+    const formattedSummaries = [
+      ...pureMoveGroupLines,
+      ...fastPath.fastPathGroupLines,
+    ].join("\n");
+    return {
+      ActionableRisks: [],
+      BatchCount: 0,
+      FastPathStats: {
+        cacheHits: 0,
+        docsManifests: fastPath.stats.docsManifests,
+        mechanicalMoves: fastPath.stats.mechanicalMoves,
+        pureMoves: pureMoves.length,
+        tests: fastPath.stats.tests,
+        translations: fastPath.stats.translations,
+      },
+      FileEntries: allEntries,
+      FormattedSummaries: formattedSummaries,
+      IntraConnections: [],
+    };
+  }
+
+  interface WorkItem {
+    Index: number;
+    Path: string;
+    Patch: string;
+    PatchHash: string;
+    TotalLines: number;
+    AddedLines: number;
+    RemovedLines: number;
+    RawChars: number;
+    Truncated: boolean;
+    Simple: boolean;
+  }
+
+  const modelQualityBucket = (m: string): "small" | "standard" => {
+    const paramsB = estimateModelParamsB(m);
+    return profile === "Analysis" && paramsB > 0 && paramsB <= 8
+      ? "small"
+      : "standard";
+  };
+
+  const items: WorkItem[] = llmFileDiffs.map((f, index) => {
+    const diffLines = f.Diff.split("\n");
+    const addedLines = diffLines.filter((l) => /^\+[^+]/.test(l)).length;
+    const removedLines = diffLines.filter((l) => /^-[^-]/.test(l)).length;
+    const rawChars = f.Diff.length;
+    const compacted = compactLargeFileDiff(f.Diff, maxCharsPerFile);
+    return {
+      AddedLines: addedLines,
+      Index: index,
+      Patch: compacted.patch,
+      PatchHash: computeFilePatchHash(f.Path, compacted.patch, "standard"),
+      Path: f.Path,
+      RawChars: rawChars,
+      RemovedLines: removedLines,
+      Simple: isSimpleFileForSecondary(f),
+      TotalLines: diffLines.length,
+      Truncated: compacted.truncated,
+    };
+  });
+
+  const summaryByIndex: Array<FileSummaryEntry | undefined> = new Array(
+    items.length,
+  );
+  const intraConnections: CrossFileConnection[] = [];
+  const actionableRisks: Array<{
+    File: string;
+    Level: string;
+    Area: string;
+    Risk: string;
+  }> = [];
+
+  const fileCache = resolvedFileCachePath
+    ? loadFileSummaryCache(resolvedFileCachePath)
+    : new Map<string, FileSummaryEntry>();
+  const uncachedItems: WorkItem[] = [];
+  let cacheHits = 0;
+
+  for (const item of items) {
+    const cached = fileCache.get(item.PatchHash);
+    if (cached) {
+      cacheHits += 1;
+      summaryByIndex[item.Index] = cached;
+      if (
+        (cached.RiskLevel === "Medium" || cached.RiskLevel === "High") &&
+        cached.RiskText
+      ) {
+        actionableRisks.push({
+          Area: cached.RiskArea,
+          File: item.Path,
+          Level: cached.RiskLevel,
+          Risk: cached.RiskText,
+        });
+      }
+    } else {
+      uncachedItems.push(item);
+    }
+  }
+
+  if (cacheHits > 0) {
+    process.stderr.write(
+      `[${logPrefix}] Reused ${cacheHits}/${items.length} cached file summary entry(ies)\n`,
+    );
+  }
+
+  if (uncachedItems.length === 0) {
+    const llmEntries = summaryByIndex.filter((e): e is FileSummaryEntry =>
+      Boolean(e),
+    );
+    const allEntries = [
+      ...pureMoveEntries,
+      ...fastPath.fastPathEntries,
+      ...llmEntries,
+    ];
+    const formattedSummaries = [
+      ...pureMoveGroupLines,
+      ...fastPath.fastPathGroupLines,
+      ...llmEntries.map((e) => e.Line),
+    ].join("\n");
+    const reducedSummaries = await buildHierarchicalReducedSummaries({
+      actionableRisks,
+      env,
+      fastPathGroupLines: fastPath.fastPathGroupLines,
+      fetchImpl,
+      formattedSummaries,
+      llmEntries,
+      logPrefix,
+      maxFinalReduceChars,
+      modelOverride,
+      primaryGpuOverride,
+      profile,
+      pureMoveGroupLines,
+      tiersFile,
+      timeoutSec,
+      verboseLog,
+    });
+    return {
+      ActionableRisks: actionableRisks,
+      BatchCount: 0,
+      FastPathStats: {
+        cacheHits,
+        docsManifests: fastPath.stats.docsManifests,
+        mechanicalMoves: fastPath.stats.mechanicalMoves,
+        pureMoves: pureMoves.length,
+        tests: fastPath.stats.tests,
+        translations: fastPath.stats.translations,
+      },
+      FileEntries: allEntries,
+      FormattedSummaries: formattedSummaries,
+      IntraConnections: [],
+      ReducedSummaries: reducedSummaries,
+    };
+  }
+
+  let ollamaHost = await resolvePrimaryOllamaHost({ env, fetchImpl });
   const routingTiers = getRoutingTiers({ env, logPrefix, profile, tiersFile });
 
   let discreteGpus: GpuVramInfo[];
@@ -2497,13 +4753,33 @@ export async function invokeBatchedDiffSummary(options: {
         }
       : assignPrimaryAndSecondaryGpus({ discreteGpus, env, integratedGpus });
 
-  const integratedGpu = assigned.integratedGpu;
-  let primaryGpu = await getEffectiveFreeVramGb(
-    assigned.primaryGpu,
-    ollamaHost,
-    logPrefix,
-    fetchImpl,
-  );
+  const primaryHostMatch = /^https?:\/\/([^:/]+)/i.exec(ollamaHost);
+  const primaryIsLocalHost =
+    primaryGpuOverride !== undefined ||
+    !primaryHostMatch ||
+    isLocalOllamaHostname(primaryHostMatch[1], getLocalLanIpv4s());
+
+  const remotePrimaryMeta = primaryIsLocalHost
+    ? null
+    : lookupInventoryEndpointByUrl(ollamaHost);
+  const integratedGpu = primaryIsLocalHost ? assigned.integratedGpu : null;
+  let primaryGpu = primaryIsLocalHost
+    ? await getEffectiveFreeVramGb(
+        assigned.primaryGpu,
+        ollamaHost,
+        logPrefix,
+        fetchImpl,
+      )
+    : {
+        FreeGb: remotePrimaryMeta?.vramGb ?? 48,
+        Index: -1,
+        IsDiscrete: true,
+        Name: remotePrimaryMeta?.gpu
+          ? `${remotePrimaryMeta.gpu} [${remotePrimaryMeta.agentId}]`
+          : (remotePrimaryMeta?.label ?? `Remote (${ollamaHost})`),
+        TotalGb: remotePrimaryMeta?.vramGb ?? 48,
+        Vendor: "Integrated" as GpuVendor,
+      };
   let secondaryGpu: GpuVramInfo | null = assigned.secondaryGpu;
 
   if (primaryGpuOverride === undefined && secondaryGpuOverride === undefined) {
@@ -2517,10 +4793,120 @@ export async function invokeBatchedDiffSummary(options: {
     primaryHost: ollamaHost,
   });
   let secondaryHost = secondaryHostInfo.host;
+  const hadSecondaryHostInitially = Boolean(secondaryHost);
   if (secondaryHostInfo.autoDiscovered) {
     process.stderr.write(
       `[${logPrefix}] Auto-discovered secondary Ollama instance at ${secondaryHost}\n`,
     );
+  }
+  let secondaryRemotePeer: DiscoveredOllamaWorker | null = null;
+  let extraRemotePeers: DiscoveredOllamaWorker[] = [];
+  if (primaryGpuOverride === undefined && secondaryGpuOverride === undefined) {
+    const remotePeers = await discoverRemoteOllamaPeers({
+      env,
+      fetchImpl,
+      includeLocal: !primaryIsLocalHost,
+      knownUrls: [ollamaHost, secondaryHost],
+      logPrefix,
+    });
+    if (remotePeers.length > 0) {
+      const summary = remotePeers
+        .map((p) => `${p.id} (${p.url}, ${p.models.length} models)`)
+        .join(", ");
+      process.stderr.write(
+        `[${logPrefix}] Swarm: ${remotePeers.length} remote LAN peer(s) online: ${summary}\n`,
+      );
+      if (!secondaryHost) {
+        secondaryRemotePeer = remotePeers[0];
+        secondaryHost = secondaryRemotePeer.url;
+        if (secondaryRemotePeer.vramGb && secondaryRemotePeer.vramGb > 0) {
+          secondaryGpu = {
+            FreeGb: secondaryRemotePeer.vramGb,
+            Index: -1,
+            IsDiscrete: true,
+            Name: secondaryRemotePeer.gpu
+              ? `${secondaryRemotePeer.gpu} [${secondaryRemotePeer.id}]`
+              : secondaryRemotePeer.label,
+            TotalGb: secondaryRemotePeer.vramGb,
+            Vendor: secondaryRemotePeer.unifiedMemory ? "Integrated" : "NVIDIA",
+          };
+        }
+        process.stderr.write(
+          `[${logPrefix}] Using remote LAN peer ${secondaryRemotePeer.id} as secondary worker (${secondaryHost})\n`,
+        );
+        extraRemotePeers = remotePeers.slice(1);
+      } else {
+        extraRemotePeers = remotePeers;
+      }
+    }
+  }
+
+  const forceAllGpus =
+    env.AI_FORCE_ALL_GPUS === "1" ||
+    env.AI_FORCE_ALL_GPUS?.toLowerCase() === "true";
+  let deferredBusyGpu: {
+    gpu: GpuVramInfo;
+    host: string;
+    initialUtilPct: number;
+    role: "primary" | "secondary";
+  } | null = null;
+  const utilDelegation = evaluateGpuUtilizationDelegation({
+    env,
+    primaryUtilPct: primaryGpu?.UtilizationPct,
+    secondaryUtilPct: secondaryGpu?.UtilizationPct,
+  });
+  if (
+    !forceAllGpus &&
+    secondaryHost &&
+    secondaryGpu &&
+    utilDelegation.delegateToSecondary
+  ) {
+    const effSecGpu = await getEffectiveFreeVramGb(
+      secondaryGpu,
+      secondaryHost,
+      logPrefix,
+      fetchImpl,
+    );
+    const secTier = selectRoutingTier({
+      integratedGpu,
+      primaryGpu: effSecGpu,
+      tiers: routingTiers,
+    });
+    if (secTier.UseGpu) {
+      if (primaryGpu) {
+        deferredBusyGpu = {
+          gpu: primaryGpu,
+          host: ollamaHost,
+          initialUtilPct: primaryGpu.UtilizationPct ?? 0,
+          role: "primary",
+        };
+      }
+      const busyPrimaryName = primaryGpu?.Name ?? "primary GPU";
+      process.stderr.write(
+        `[${logPrefix}] Delegating batched summary to idle secondary ${formatGpuTargetLabel(effSecGpu, false)} at ${secondaryHost} (${utilDelegation.reason}; watching ${busyPrimaryName} to join if it frees up mid-run; set AI_FORCE_ALL_GPUS=1 to force all GPUs)\n`,
+      );
+      ollamaHost = secondaryHost;
+      primaryGpu = effSecGpu;
+      secondaryHost = "";
+      secondaryGpu = null;
+    }
+  } else if (
+    !forceAllGpus &&
+    secondaryHost &&
+    secondaryGpu &&
+    utilDelegation.skipBusySecondary
+  ) {
+    deferredBusyGpu = {
+      gpu: secondaryGpu,
+      host: secondaryHost,
+      initialUtilPct: secondaryGpu.UtilizationPct ?? 0,
+      role: "secondary",
+    };
+    process.stderr.write(
+      `[${logPrefix}] Deferring busy secondary ${secondaryGpu.Name} (${utilDelegation.reason}; watching to join if it frees up mid-run; set AI_FORCE_ALL_GPUS=1 to force all GPUs).\n`,
+    );
+    secondaryHost = "";
+    secondaryGpu = null;
   }
 
   let selectedTier = selectRoutingTier({
@@ -2537,6 +4923,7 @@ export async function invokeBatchedDiffSummary(options: {
     const resolved = await resolveOllamaModel({
       desiredModel: model,
       fetchImpl,
+      freeVramGb: primaryGpu?.FreeGb ?? null,
       logPrefix,
       ollamaHost,
       profile,
@@ -2569,14 +4956,17 @@ export async function invokeBatchedDiffSummary(options: {
       useCpuOffload = !selectedTier.UseGpu;
       const fallbackDesired =
         modelOverride.trim() ||
+        secondaryRemotePeer?.configuredModel ||
         env.AI_SECONDARY_MODEL?.trim() ||
         selectedTier.Model;
       try {
         const resolved = await resolveOllamaModel({
           desiredModel: fallbackDesired,
           fetchImpl,
+          freeVramGb: primaryGpu?.FreeGb ?? null,
           logPrefix,
           ollamaHost,
+          preferredModels: secondaryRemotePeer?.preferredModels,
           profile,
           tierName: selectedTier.Name,
           useCpuOffload,
@@ -2604,10 +4994,7 @@ export async function invokeBatchedDiffSummary(options: {
 
   const routingConfig = loadGpuRoutingConfig({ env });
   const slotConfig = resolveGpuSlotConfig(routingConfig);
-  const modelParamMatch = String(model || "").match(/:(\d+(?:\.\d+)?)b\b/i);
-  const modelParamsB = modelParamMatch
-    ? Number.parseFloat(modelParamMatch[1])
-    : 0;
+  const modelParamsB = estimateModelParamsB(model);
   const preferSingleMegaSlot =
     !useCpuOffload &&
     !env.AI_MAP_CONCURRENCY &&
@@ -2619,33 +5006,40 @@ export async function invokeBatchedDiffSummary(options: {
   const perFileNumCtx = preferSingleMegaSlot
     ? slotConfig.singleSlotNumCtx
     : slotConfig.multiSlotNumCtx;
-  const concurrencyInfo = computeVramSafeConcurrency({
+  const soloPrimarySlotCap = resolveHostMaxSlotsCap({
+    hasPeerWorkers: false,
+    isLocalHost: primaryIsLocalHost,
+    ollamaNumParallel: env.OLLAMA_NUM_PARALLEL || "",
+    preferSingleMegaSlot,
+  });
+  let concurrencyInfo = computeVramSafeConcurrency({
     envConcurrency: env.AI_MAP_CONCURRENCY || "",
     freeVramGb: primaryGpu ? primaryGpu.FreeGb : 0,
     kvCacheType: env.OLLAMA_KV_CACHE_TYPE || "f16",
     maxConcurrencyOverride: maxConcurrency,
-    maxSlotsCap: preferSingleMegaSlot ? 1 : 4,
+    maxSlotsCap: soloPrimarySlotCap.maxSlotsCap,
     modelName: model,
     modelSizeBytes,
     numCtx: perFileNumCtx,
     ollamaNumParallel: env.OLLAMA_NUM_PARALLEL || "",
     useCpuOffload,
   });
-  const primaryConcurrency = Math.max(
+  let primaryConcurrency = Math.max(
     1,
     Math.min(concurrencyInfo.concurrency, fileDiffs.length),
   );
 
-  // Optional secondary Ollama instance (either a discrete eGPU peer like Radeon VII 16GB
-  // or a builtin iGPU on another port via AI_SECONDARY_OLLAMA_HOST / auto-discovered :11435)
-  const secondaryPeerMode = isSecondaryPeerMode(secondaryGpu, env);
+  // Optional secondary Ollama instance (remote LAN peer, discrete eGPU peer like
+  // RTX 3090 Ti 24GB / Radeon VII 16GB, or builtin iGPU via AI_SECONDARY_OLLAMA_HOST / :11435)
+  const secondaryPeerMode =
+    Boolean(secondaryRemotePeer) || isSecondaryPeerMode(secondaryGpu, env);
   let secondaryModel = "";
   let secondaryConcurrency = 0;
   let secondaryUseCpuOffload = false;
   let secondaryReason = "";
   if (secondaryHost) {
     try {
-      if (secondaryGpu) {
+      if (secondaryGpu && !secondaryRemotePeer) {
         secondaryGpu = await getEffectiveFreeVramGb(
           secondaryGpu,
           secondaryHost,
@@ -2660,16 +5054,34 @@ export async function invokeBatchedDiffSummary(options: {
           primaryGpu: secondaryGpu,
           tiers: routingTiers,
         });
-        secondaryUseCpuOffload = !secondaryTier.UseGpu;
-        const desiredSecondary =
-          env.AI_SECONDARY_MODEL?.trim() ||
-          modelOverride.trim() ||
-          secondaryTier.Model;
+        secondaryUseCpuOffload = secondaryRemotePeer
+          ? false
+          : !secondaryTier.UseGpu;
+        const remotePrefs = secondaryRemotePeer
+          ? [
+              secondaryRemotePeer.configuredModel,
+              ...(secondaryRemotePeer.preferredModels ?? []),
+              secondaryTier.Model,
+            ].filter((m): m is string => Boolean(m))
+          : [];
+        const desiredSecondary = secondaryRemotePeer
+          ? modelOverride.trim() ||
+            selectModelForWorker(
+              secondaryRemotePeer,
+              remotePrefs,
+              secondaryTier.Model,
+            ) ||
+            secondaryTier.Model
+          : env.AI_SECONDARY_MODEL?.trim() ||
+            modelOverride.trim() ||
+            secondaryTier.Model;
         const secResolved = await resolveOllamaModel({
           desiredModel: desiredSecondary,
           fetchImpl,
+          freeVramGb: secondaryGpu?.FreeGb ?? null,
           logPrefix: `${logPrefix}:secondary`,
           ollamaHost: secondaryHost,
+          preferredModels: remotePrefs,
           profile,
           tierName: secondaryTier.Name,
           useCpuOffload: secondaryUseCpuOffload,
@@ -2690,13 +5102,15 @@ export async function invokeBatchedDiffSummary(options: {
           1,
           Math.min(secConcInfo.concurrency, fileDiffs.length),
         );
-        secondaryReason = `peer, ${secConcInfo.reason}`;
+        secondaryReason = secondaryRemotePeer
+          ? `remote-peer, ${secConcInfo.reason}`
+          : `peer, ${secConcInfo.reason}`;
       } else {
-        const desiredSecondary =
-          env.AI_SECONDARY_MODEL?.trim() || "qwen2.5-coder:3b";
+        const desiredSecondary = env.AI_SECONDARY_MODEL?.trim() || "qwen3.5:4b";
         const secResolved = await resolveOllamaModel({
           desiredModel: desiredSecondary,
           fetchImpl,
+          freeVramGb: secondaryGpu?.FreeGb ?? null,
           logPrefix: `${logPrefix}:secondary`,
           ollamaHost: secondaryHost,
           profile: "Commit",
@@ -2720,6 +5134,166 @@ export async function invokeBatchedDiffSummary(options: {
     }
   }
 
+  const defaultBatchChars = preferSingleMegaSlot
+    ? slotConfig.singleSlotBatchChars
+    : slotConfig.multiSlotBatchChars;
+  const effectiveBatchChars =
+    maxCharsPerBatch > 0
+      ? maxCharsPerBatch
+      : Number.parseInt(env.AI_MAP_BATCH_CHARS || "", 10) || defaultBatchChars;
+
+  let primaryQueue: WorkItem[][];
+  let secondaryQueue: WorkItem[][];
+  let totalBatches: number;
+
+  if (secondaryConcurrency > 0 && secondaryPeerMode) {
+    // Peer dual-GPU mode: use a single dynamic shared queue packed by module so related files
+    // stay together and faster GPUs pull batches immediately when free.
+    const sharedQueue = packItemsByModule(
+      uncachedItems,
+      effectiveBatchChars,
+      maxFilesPerBatch,
+    );
+    const totalDiffChars = uncachedItems.reduce(
+      (acc, it) => acc + it.Patch.length,
+      0,
+    );
+    const totalDiffLines = uncachedItems.reduce(
+      (acc, it) => acc + it.TotalLines,
+      0,
+    );
+    const decision = evaluateSecondaryGpuRouting({
+      env,
+      filesCount: uncachedItems.length,
+      primaryConcurrency,
+      primaryGpuName: primaryGpu?.Name ?? "Primary GPU",
+      secondaryGpuName: secondaryGpu?.Name ?? "Secondary GPU",
+      totalBatches: sharedQueue.length,
+      totalChars: totalDiffChars,
+      totalLines: totalDiffLines,
+    });
+    if (!decision.useSecondary) {
+      secondaryConcurrency = 0;
+      process.stderr.write(
+        `[${logPrefix}] Smart GPU routing: skipping ${secondaryGpu?.Name ?? "secondary GPU"} (${decision.reason}; set AI_FORCE_ALL_GPUS=1 to force all GPUs).\n`,
+      );
+    } else if (verboseLog || decision.mode === "force-all") {
+      process.stderr.write(
+        `[${logPrefix}] Smart GPU routing: using ${secondaryGpu?.Name ?? "secondary GPU"} (${decision.reason}).\n`,
+      );
+    }
+    primaryQueue = sharedQueue;
+    secondaryQueue = sharedQueue;
+    totalBatches = sharedQueue.length;
+  } else {
+    const primaryQueueItems: WorkItem[] = [];
+    const secondaryQueueItems: WorkItem[] = [];
+    for (const item of uncachedItems) {
+      if (secondaryConcurrency > 0 && item.Simple) {
+        secondaryQueueItems.push(item);
+      } else {
+        primaryQueueItems.push(item);
+      }
+    }
+    primaryQueue = packItemsByModule(
+      primaryQueueItems,
+      effectiveBatchChars,
+      maxFilesPerBatch,
+    );
+    secondaryQueue = packItemsByModule(
+      secondaryQueueItems,
+      effectiveBatchChars,
+      maxFilesPerBatch,
+    );
+    totalBatches = primaryQueue.length + secondaryQueue.length;
+  }
+
+  // Resolve eligible extra remote LAN peers now so primary slot capping and fair
+  // batch budgeting account for every active GPU/peer participating in the run.
+  const activeExtraPeers: Array<{
+    peer: DiscoveredOllamaWorker;
+    model: string;
+    displayLabel: string;
+  }> = [];
+  if (extraRemotePeers.length > 0 && totalBatches >= 2) {
+    for (const peer of extraRemotePeers) {
+      const preferredPeerModels = [
+        peer.configuredModel,
+        ...(peer.preferredModels ?? []),
+        "qwen4:35b-a3b",
+        "hf.co/bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF:Q4_0",
+        "qwen3.6:35b-a3b",
+        "qwen3-coder:30b",
+        "qwen3-coder-next",
+        "glm-4.7-flash",
+        "gemma4:26b",
+        "gemma4:12b",
+        secondaryModel,
+        model,
+        "qwen2.5-coder:14b",
+        "qwen2.5-coder:7b",
+      ].filter((m): m is string => Boolean(m));
+      const peerModel = selectModelForWorker(peer, preferredPeerModels, model);
+      if (!peerModel) continue;
+      const peerDisplayLabel = peer.gpu
+        ? `${peer.gpu} [${peer.id}]`
+        : peer.label || peer.id;
+      activeExtraPeers.push({
+        displayLabel: peerDisplayLabel,
+        model: peerModel,
+        peer,
+      });
+    }
+  }
+
+  const hasPeerWorkers =
+    secondaryConcurrency > 0 || activeExtraPeers.length > 0;
+  const finalPrimarySlotCap = resolveHostMaxSlotsCap({
+    hasPeerWorkers,
+    isLocalHost: primaryIsLocalHost,
+    ollamaNumParallel: env.OLLAMA_NUM_PARALLEL || "",
+    preferSingleMegaSlot,
+  });
+  concurrencyInfo = computeVramSafeConcurrency({
+    envConcurrency: env.AI_MAP_CONCURRENCY || "",
+    freeVramGb: primaryGpu ? primaryGpu.FreeGb : 0,
+    kvCacheType: env.OLLAMA_KV_CACHE_TYPE || "f16",
+    maxConcurrencyOverride: maxConcurrency,
+    maxSlotsCap: finalPrimarySlotCap.maxSlotsCap,
+    modelName: model,
+    modelSizeBytes,
+    numCtx: perFileNumCtx,
+    ollamaNumParallel: env.OLLAMA_NUM_PARALLEL || "",
+    useCpuOffload,
+  });
+  const peersSharingPrimaryQueue =
+    (secondaryConcurrency > 0 && primaryQueue === secondaryQueue ? 1 : 0) +
+    activeExtraPeers.length;
+  primaryConcurrency = computeFairHostSlotCount({
+    otherActiveHostCount: peersSharingPrimaryQueue,
+    requestedSlots: concurrencyInfo.concurrency,
+    sharesQueueWithPeers: peersSharingPrimaryQueue > 0,
+    totalBatches: primaryQueue.length,
+  });
+  if (secondaryConcurrency > 1) {
+    const peersSharingSecondaryQueue =
+      primaryQueue === secondaryQueue ? 1 + activeExtraPeers.length : 0;
+    secondaryConcurrency = computeFairHostSlotCount({
+      otherActiveHostCount: peersSharingSecondaryQueue,
+      requestedSlots: secondaryConcurrency,
+      sharesQueueWithPeers: peersSharingSecondaryQueue > 0,
+      totalBatches: secondaryQueue.length,
+    });
+  }
+
+  const primaryConcurrencyReason =
+    !env.AI_MAP_CONCURRENCY &&
+    maxConcurrency <= 0 &&
+    !useCpuOffload &&
+    finalPrimarySlotCap.maxSlotsCap === 1
+      ? `${concurrencyInfo.reason}, capped to 1 slot (${finalPrimarySlotCap.reason})`
+      : concurrencyInfo.reason;
+
   const timeStr = () => new Date().toTimeString().slice(0, 8);
   const mapStartMs = Date.now();
   const secGpuTag = secondaryGpu ? ` ${secondaryGpu.Name},` : "";
@@ -2730,6 +5304,7 @@ export async function invokeBatchedDiffSummary(options: {
   if (
     discreteGpus.length >= 2 &&
     !secondaryHost &&
+    !hadSecondaryHostInitially &&
     !DISABLED_HOST_VALUES.has(
       (env.AI_SECONDARY_OLLAMA_HOST || "").trim().toLowerCase(),
     )
@@ -2738,8 +5313,10 @@ export async function invokeBatchedDiffSummary(options: {
       `[${logPrefix}] Tip: ${discreteGpus.length} discrete GPUs detected (${secondaryGpu?.Name ?? "secondary GPU"} idle); run '.\\mod.ps1 egpu' to start secondary Ollama on :11435 for dual-GPU parallel mode.\n`,
     );
   }
+  const cacheTag = cacheHits > 0 ? `, ${cacheHits} cached` : "";
+  const fastTag = fastPathTotal > 0 ? `, ${fastPathTotal} fast-pathed` : "";
   writeAiStderr(
-    `[${logPrefix}] Map-reduce: summarizing ${fileDiffs.length} files with ${model} (concurrency=${primaryConcurrency}, ${concurrencyInfo.reason}, num_ctx=${perFileNumCtx}, gpu=${!useCpuOffload})${secTag}... (start ${timeStr()})`,
+    `[${logPrefix}] Map-reduce: summarizing ${uncachedItems.length} files${cacheTag}${fastTag} with ${model} (concurrency=${primaryConcurrency}, ${primaryConcurrencyReason}, num_ctx=${perFileNumCtx}, gpu=${!useCpuOffload})${secTag}... (start ${timeStr()})`,
     "Cyan",
   );
   appendAiRunLog(
@@ -2769,147 +5346,8 @@ export async function invokeBatchedDiffSummary(options: {
     },
     { env },
   );
-  appendAiRunLog(
-    {
-      details: {
-        files: fileDiffs.length,
-        primary_conc: primaryConcurrency,
-        primary_gpu: primaryGpu?.Name ?? "Default",
-        primary_host: ollamaHost,
-        primary_model: model,
-        secondary_conc: secondaryConcurrency || undefined,
-        secondary_gpu:
-          secondaryConcurrency > 0
-            ? (secondaryGpu?.Name ?? "Secondary")
-            : undefined,
-        secondary_host: secondaryConcurrency > 0 ? secondaryHost : undefined,
-        secondary_mode:
-          secondaryConcurrency > 0
-            ? secondaryPeerMode
-              ? "peer"
-              : "simple-only"
-            : undefined,
-        secondary_model: secondaryConcurrency > 0 ? secondaryModel : undefined,
-      },
-      event: "map-reduce:start",
-      logPrefix,
-    },
-    { env },
-  );
 
-  interface WorkItem {
-    Index: number;
-    Path: string;
-    Patch: string;
-    TotalLines: number;
-    AddedLines: number;
-    RemovedLines: number;
-    RawChars: number;
-    Truncated: boolean;
-    Simple: boolean;
-  }
-
-  const items: WorkItem[] = fileDiffs.map((f, index) => {
-    const diffLines = f.Diff.split("\n");
-    const addedLines = diffLines.filter((l) => /^\+[^+]/.test(l)).length;
-    const removedLines = diffLines.filter((l) => /^-[^-]/.test(l)).length;
-    const rawChars = f.Diff.length;
-    const truncated = rawChars > maxCharsPerFile;
-    const patch = truncated
-      ? `${f.Diff.slice(0, maxCharsPerFile)}\n... [file diff truncated at ${maxCharsPerFile} chars]`
-      : f.Diff;
-    return {
-      AddedLines: addedLines,
-      Index: index,
-      Patch: patch,
-      Path: f.Path,
-      RawChars: rawChars,
-      RemovedLines: removedLines,
-      Simple: isSimpleFileForSecondary(f),
-      TotalLines: diffLines.length,
-      Truncated: truncated,
-    };
-  });
-
-  const defaultBatchChars = preferSingleMegaSlot
-    ? slotConfig.singleSlotBatchChars
-    : slotConfig.multiSlotBatchChars;
-  const effectiveBatchChars =
-    maxCharsPerBatch > 0
-      ? maxCharsPerBatch
-      : Number.parseInt(env.AI_MAP_BATCH_CHARS || "", 10) || defaultBatchChars;
-
-  let primaryQueue: WorkItem[][];
-  let secondaryQueue: WorkItem[][];
-  let totalBatches: number;
-
-  if (secondaryConcurrency > 0 && secondaryPeerMode) {
-    // Peer dual-GPU mode: use a single dynamic shared queue so faster GPUs (e.g. RTX 5080)
-    // pull batches as soon as they become free instead of sitting idle behind pre-assigned work.
-    const sharedQueue = packFileDiffsIntoBatches(
-      items,
-      effectiveBatchChars,
-      maxFilesPerBatch,
-    );
-    const totalDiffChars = items.reduce((acc, it) => acc + it.RawChars, 0);
-    const totalDiffLines = items.reduce((acc, it) => acc + it.TotalLines, 0);
-    const decision = evaluateSecondaryGpuRouting({
-      env,
-      filesCount: items.length,
-      primaryConcurrency,
-      primaryGpuName: primaryGpu?.Name ?? "Primary GPU",
-      secondaryGpuName: secondaryGpu?.Name ?? "Secondary GPU",
-      totalBatches: sharedQueue.length,
-      totalChars: totalDiffChars,
-      totalLines: totalDiffLines,
-    });
-    if (!decision.useSecondary) {
-      secondaryConcurrency = 0;
-      process.stderr.write(
-        `[${logPrefix}] Smart GPU routing: skipping ${secondaryGpu?.Name ?? "secondary GPU"} (${decision.reason}; set AI_FORCE_ALL_GPUS=1 to force all GPUs).\n`,
-      );
-    } else if (verboseLog || decision.mode === "force-all") {
-      process.stderr.write(
-        `[${logPrefix}] Smart GPU routing: using ${secondaryGpu?.Name ?? "secondary GPU"} (${decision.reason}).\n`,
-      );
-    }
-    primaryQueue = sharedQueue;
-    secondaryQueue = sharedQueue;
-    totalBatches = sharedQueue.length;
-  } else {
-    const primaryQueueItems: WorkItem[] = [];
-    const secondaryQueueItems: WorkItem[] = [];
-    for (const item of items) {
-      if (secondaryConcurrency > 0 && item.Simple) {
-        secondaryQueueItems.push(item);
-      } else {
-        primaryQueueItems.push(item);
-      }
-    }
-    primaryQueue = packFileDiffsIntoBatches(
-      primaryQueueItems,
-      effectiveBatchChars,
-      maxFilesPerBatch,
-    );
-    secondaryQueue = packFileDiffsIntoBatches(
-      secondaryQueueItems,
-      effectiveBatchChars,
-      maxFilesPerBatch,
-    );
-    totalBatches = primaryQueue.length + secondaryQueue.length;
-  }
-
-  const summaryByIndex: Array<FileSummaryEntry | undefined> = new Array(
-    items.length,
-  );
-  const intraConnections: CrossFileConnection[] = [];
-  const actionableRisks: Array<{
-    File: string;
-    Level: string;
-    Area: string;
-    Risk: string;
-  }> = [];
-  let doneCount = 0;
+  let doneCount = cacheHits;
 
   const abortController = new AbortController();
   const onSigInt = () => abortController.abort();
@@ -2919,9 +5357,16 @@ export async function invokeBatchedDiffSummary(options: {
   let batchSeq = 0;
 
   interface WorkerTaskHooks {
-    setTitle: (title: string) => void;
+    onBenched?: (reason: string) => void;
+    onBatchDone?: (
+      filesInBatch: number,
+      batchNum: number,
+      filePaths: string[],
+    ) => void;
+    onModelSwitch?: (newModel: string) => void;
     setOutput: (output: string) => void;
-    onBatchDone?: (filesInBatch: number) => void;
+    setTitle: (title: string) => void;
+    skip?: (reason: string) => void;
   }
 
   interface InFlightBatch {
@@ -2930,14 +5375,56 @@ export async function invokeBatchedDiffSummary(options: {
     batchDesc: string;
     host: string;
     controller: AbortController;
+    racerController?: AbortController;
     raced: boolean;
     done: boolean;
   }
 
   const inFlightBatches = new Map<number, InFlightBatch>();
+  const hostTokPerSec = new Map<string, number>();
+  const activeWorkerHosts = new Set<string>();
+  const hostParamsByUrl = new Map<string, number>();
+  const activeModelByHost = new Map<string, string>();
+  const benchedHosts = new Set<string>();
+  const consecutiveErrorsByHost = new Map<string, number>();
+  const failedModelsByHost = new Map<string, Set<string>>();
+  const hostRecoveryCount = new Map<string, number>();
+  const batchRequeueCount = new Map<string, number>();
+  const MAX_CONSECUTIVE_HOST_ERRORS = 3;
+  const MAX_BATCH_REQUEUES = 2;
+  const MAX_HOST_RECOVERIES = 2;
   let totalPrimaryBatches = 0;
   let totalSecondaryBatches = 0;
+  let totalDeferredBatches = 0;
   let totalSecondaryCancelled = 0;
+  let totalDeferredCancelled = 0;
+  let totalPrimaryFiles = 0;
+  let totalSecondaryFiles = 0;
+  let totalDeferredFiles = 0;
+  const primaryTpsSamples: number[] = [];
+  const secondaryTpsSamples: number[] = [];
+  const deferredTpsSamples: number[] = [];
+  let deferredLiveGpu: GpuVramInfo | null = null;
+  let deferredResolvedModel = "";
+
+  const waveCounts = new Map<number, number>();
+  const waveResolvers = new Map<number, () => void>();
+  const wavePromises = new Map<number, Promise<void>>();
+  const markWaveClaimed = (wave: number) => {
+    const remaining = (waveCounts.get(wave) ?? 0) - 1;
+    waveCounts.set(wave, remaining);
+    if (remaining <= 0) {
+      waveResolvers.get(wave)?.();
+    }
+  };
+  const releaseAllWaves = () => {
+    for (const resolve of waveResolvers.values()) {
+      resolve();
+    }
+  };
+  abortController.signal.addEventListener("abort", releaseAllWaves, {
+    once: true,
+  });
 
   const runWorker = async (
     queue: WorkItem[][],
@@ -2948,33 +5435,62 @@ export async function invokeBatchedDiffSummary(options: {
     queueLabel: string,
     workerDisplayName: string,
     pullFromBack: boolean,
+    slotIndex: number,
     hooks?: WorkerTaskHooks,
+    workerOpts?: { gpuLabel?: string; skipWaveSync?: boolean },
   ) => {
+    const skipWaveSync = Boolean(workerOpts?.skipWaveSync);
+    const titlePrefix = workerDisplayName ? `${workerDisplayName} — ` : "";
+    const telemetryLabel =
+      workerOpts?.gpuLabel || workerDisplayName || workerHost;
+    let activeWorkerModel = workerModel;
+    let workerBenchedReason: string | null = null;
+    let workerDeferredWeakReason: string | null = null;
     let workerFilesDone = 0;
     let workerBatchesDone = 0;
     let workerSpecWins = 0;
     let workerSpecCancelled = 0;
     const workerStartMs = Date.now();
+    let initialWaveSignaled = false;
+    const signalInitialWave = () => {
+      if (!skipWaveSync && !initialWaveSignaled) {
+        initialWaveSignaled = true;
+        markWaveClaimed(slotIndex);
+      }
+    };
 
-    while (!abortController.signal.aborted) {
-      const nextFrom = (q: WorkItem[][]) =>
-        pullFromBack ? q.pop() : q.shift();
-      let batch =
-        nextFrom(queue) ??
-        (fallbackQueue ? nextFrom(fallbackQueue) : undefined);
-      let speculativeTarget: InFlightBatch | null = null;
+    try {
+      if (!skipWaveSync && slotIndex > 0 && !abortController.signal.aborted) {
+        const prevWavePromise = wavePromises.get(slotIndex - 1);
+        if (prevWavePromise) {
+          await prevWavePromise;
+        }
+      }
 
-      if (!batch || batch.length === 0) {
-        // Speculative straggler takeover: if this worker is idle and another host
-        // is still grinding on a batch, race it so a slower GPU can never bottleneck a faster GPU.
-        // In simple-only (iGPU) mode, only primary workers may speculatively take over.
-        const canSpeculate = queueLabel === "primary" || secondaryPeerMode;
-        if (canSpeculate) {
+      while (!abortController.signal.aborted) {
+        if (benchedHosts.has(workerHost)) break;
+        const nextFrom = (q: WorkItem[][]) =>
+          pullFromBack ? q.pop() : q.shift();
+        let batch =
+          nextFrom(queue) ??
+          (fallbackQueue ? nextFrom(fallbackQueue) : undefined);
+        let speculativeTarget: InFlightBatch | null = null;
+
+        if (!batch || batch.length === 0) {
+          // Speculative straggler takeover: only let a faster GPU race a slower GPU's
+          // remaining tail batch (never pile slower peers onto a faster GPU).
           for (const candidate of inFlightBatches.values()) {
             if (
-              !candidate.done &&
-              !candidate.raced &&
-              candidate.host !== workerHost
+              shouldSpeculativelyRaceBatch({
+                candidateDone: candidate.done,
+                candidateHost: candidate.host,
+                candidateRaced: candidate.raced,
+                hostTokPerSec,
+                queueLabel,
+                secondaryPeerMode,
+                workerDone: abortController.signal.aborted,
+                workerHost,
+              })
             ) {
               candidate.raced = true;
               speculativeTarget = candidate;
@@ -2982,129 +5498,557 @@ export async function invokeBatchedDiffSummary(options: {
               break;
             }
           }
+          if (!batch || batch.length === 0) break;
         }
-        if (!batch || batch.length === 0) break;
-      }
 
-      const myBatchNum = speculativeTarget ? speculativeTarget.id : ++batchSeq;
-      const batchStartMs = Date.now();
-      const previewNames = batch
-        .slice(0, 2)
-        .map((b) => path.posix.basename(b.Path.replace(/\\/g, "/")))
-        .join(", ");
-      const moreSuffix = batch.length > 2 ? ` +${batch.length - 2} more` : "";
-      const batchDesc = speculativeTarget
-        ? `Speculative ${speculativeTarget.batchDesc}`
-        : `Batch ${myBatchNum}/${totalBatches} (${batch.length} file${batch.length === 1 ? "" : "s"}: ${previewNames}${moreSuffix})`;
+        // Weak-model Analysis guard: keep <=8B workers off complex Production C# when
+        // unbenched >=12B peers are actively available in the run.
+        const maxPeerParamsB = Math.max(
+          0,
+          ...Array.from(hostParamsByUrl.entries())
+            .filter(([h]) => h !== workerHost && !benchedHosts.has(h))
+            .map(([, p]) => p),
+        );
+        const workerParamsB = estimateModelParamsB(activeWorkerModel);
+        if (
+          !speculativeTarget &&
+          isWeakAnalysisWorker({
+            env,
+            maxPeerParamsB,
+            profile,
+            workerParamsB,
+          }) &&
+          batch.some(
+            (it) => !it.Simple && getFileCategory(it.Path) === "Production",
+          )
+        ) {
+          queue.push(batch);
+          workerDeferredWeakReason = `deferring complex C# to >=12B peers`;
+          break;
+        }
 
-      const batchController = new AbortController();
-      const onGlobalAbort = () => batchController.abort();
-      abortController.signal.addEventListener("abort", onGlobalAbort, {
-        once: true,
-      });
+        const myBatchNum = speculativeTarget
+          ? speculativeTarget.id
+          : ++batchSeq;
+        const batchStartMs = Date.now();
+        const previewNames = batch
+          .slice(0, 2)
+          .map((b) => path.posix.basename(b.Path.replace(/\\/g, "/")))
+          .join(", ");
+        const moreSuffix = batch.length > 2 ? ` +${batch.length - 2} more` : "";
+        const batchDesc = speculativeTarget
+          ? `Speculative ${speculativeTarget.batchDesc}`
+          : `Batch ${myBatchNum}/${totalBatches} (${batch.length} file${batch.length === 1 ? "" : "s"}: ${previewNames}${moreSuffix})`;
 
-      let ownInFlight: InFlightBatch | null = null;
-      if (!speculativeTarget) {
-        ownInFlight = {
-          batch,
-          batchDesc,
-          controller: batchController,
-          done: false,
-          host: workerHost,
-          id: myBatchNum,
-          raced: false,
-        };
-        inFlightBatches.set(myBatchNum, ownInFlight);
-      }
-
-      let livePhase = "prefilling...";
-      let tick: ReturnType<typeof setInterval> | null = null;
-      if (hooks) {
-        hooks.setTitle(`${workerDisplayName} — ${batchDesc} [${livePhase}]`);
-        tick = setInterval(() => {
-          const sec = Math.round((Date.now() - batchStartMs) / 1000);
-          hooks.setTitle(
-            `${workerDisplayName} — ${batchDesc} [${livePhase}] (${sec}s)`,
-          );
-        }, 500);
-        if (typeof tick.unref === "function") tick.unref();
-      }
-
-      let batchOut: {
-        resultsByPath: Map<string, SingleFileSummaryResult>;
-        intraConnections: CrossFileConnection[];
-      };
-      try {
-        batchOut = await summarizeFileBatch({
-          batch,
-          fetchImpl,
-          model: workerModel,
-          numCtx: perFileNumCtx,
-          ollamaHost: workerHost,
-          onProgress: hooks
-            ? ({ tokens, tokPerSec, filesEmitted }) => {
-                const fileProg =
-                  batch.length > 1 && filesEmitted > 0
-                    ? `${Math.min(filesEmitted, batch.length)}/${batch.length} files, `
-                    : "";
-                livePhase = `${fileProg}${tokens} tok @ ${tokPerSec.toFixed(1)} tok/s`;
-              }
-            : undefined,
-          signal: batchController.signal,
-          timeoutSec,
-          useCpuOffload: workerUseCpuOffload,
+        const batchController = new AbortController();
+        const onGlobalAbort = () => batchController.abort();
+        abortController.signal.addEventListener("abort", onGlobalAbort, {
+          once: true,
         });
-      } finally {
-        if (tick) clearInterval(tick);
-        abortController.signal.removeEventListener("abort", onGlobalAbort);
-        if (ownInFlight) {
-          inFlightBatches.delete(myBatchNum);
-        }
-      }
 
-      const tracked = speculativeTarget ?? ownInFlight;
-      const batchElapsedMs = Date.now() - batchStartMs;
-      const batchDiffLines = batch.reduce((acc, it) => acc + it.TotalLines, 0);
-      const batchDiffChars = batch.reduce((acc, it) => acc + it.RawChars, 0);
-      const batchFileTypes = summarizeFileTypes(batch.map((b) => b.Path));
-      const batchCatBreakdown = getChangedFileBreakdown(
-        batch.map((b) => b.Path),
-      );
-      const batchFileCategories = [
-        batchCatBreakdown.Production.length > 0
-          ? `Prod:${batchCatBreakdown.Production.length}`
-          : "",
-        batchCatBreakdown.Tests.length > 0
-          ? `Tests:${batchCatBreakdown.Tests.length}`
-          : "",
-        batchCatBreakdown.Other.length > 0
-          ? `Other:${batchCatBreakdown.Other.length}`
-          : "",
-      ]
-        .filter(Boolean)
-        .join(",");
-      const workerGpuInfo =
-        queueLabel === "secondary" ? secondaryGpu : primaryGpu;
-      if (tracked?.done || batchController.signal.aborted) {
-        workerSpecCancelled += 1;
-        if (queueLabel === "secondary") totalSecondaryCancelled += 1;
+        let ownInFlight: InFlightBatch | null = null;
+        if (speculativeTarget) {
+          speculativeTarget.racerController = batchController;
+          if (speculativeTarget.done) {
+            batchController.abort();
+          }
+        } else {
+          ownInFlight = {
+            batch,
+            batchDesc,
+            controller: batchController,
+            done: false,
+            host: workerHost,
+            id: myBatchNum,
+            raced: false,
+          };
+          inFlightBatches.set(myBatchNum, ownInFlight);
+        }
+
+        // Release the next slot wave now that this worker has synchronously claimed
+        // its initial batch and registered it in `inFlightBatches`.
+        signalInitialWave();
+
+        let livePhase = "prefilling...";
+        let tick: ReturnType<typeof setInterval> | null = null;
+        if (hooks) {
+          hooks.setTitle(`${titlePrefix}${batchDesc} [${livePhase}]`);
+          tick = setInterval(() => {
+            const sec = Math.round((Date.now() - batchStartMs) / 1000);
+            hooks.setTitle(
+              `${titlePrefix}${batchDesc} [${livePhase}] (${sec}s)`,
+            );
+          }, 500);
+          if (typeof tick.unref === "function") tick.unref();
+        }
+
+        let batchOut: {
+          resultsByPath: Map<string, SingleFileSummaryResult>;
+          intraConnections: CrossFileConnection[];
+        };
+        try {
+          batchOut = await summarizeFileBatch({
+            batch,
+            fetchImpl,
+            model: activeWorkerModel,
+            numCtx: perFileNumCtx,
+            ollamaHost: workerHost,
+            onProgress: hooks
+              ? ({ phase, tokens, tokPerSec, filesEmitted }) => {
+                  if (phase === "thinking") {
+                    livePhase = `thinking: ${tokens} tok @ ${tokPerSec.toFixed(1)} tok/s`;
+                    return;
+                  }
+                  const fileProg =
+                    batch.length > 1 && filesEmitted > 0
+                      ? `${Math.min(filesEmitted, batch.length)}/${batch.length} files, `
+                      : "";
+                  livePhase = `${fileProg}${tokens} tok @ ${tokPerSec.toFixed(1)} tok/s`;
+                }
+              : undefined,
+            signal: batchController.signal,
+            timeoutSec,
+            useCpuOffload: workerUseCpuOffload,
+          });
+        } finally {
+          if (tick) clearInterval(tick);
+          abortController.signal.removeEventListener("abort", onGlobalAbort);
+          if (ownInFlight) {
+            inFlightBatches.delete(myBatchNum);
+          }
+          if (
+            speculativeTarget &&
+            speculativeTarget.racerController === batchController
+          ) {
+            speculativeTarget.racerController = undefined;
+          }
+        }
+
+        const tracked = speculativeTarget ?? ownInFlight;
+        const batchElapsedMs = Date.now() - batchStartMs;
+        const batchDiffLines = batch.reduce(
+          (acc, it) => acc + it.TotalLines,
+          0,
+        );
+        const batchDiffChars = batch.reduce(
+          (acc, it) => acc + it.Patch.length,
+          0,
+        );
+        const batchFileTypes = summarizeFileTypes(batch.map((b) => b.Path));
+        const batchCatBreakdown = getChangedFileBreakdown(
+          batch.map((b) => b.Path),
+        );
+        const batchFileCategories = [
+          batchCatBreakdown.Production.length > 0
+            ? `Prod:${batchCatBreakdown.Production.length}`
+            : "",
+          batchCatBreakdown.Tests.length > 0
+            ? `Tests:${batchCatBreakdown.Tests.length}`
+            : "",
+          batchCatBreakdown.Other.length > 0
+            ? `Other:${batchCatBreakdown.Other.length}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(",");
+        const workerGpuInfo =
+          queueLabel === "secondary"
+            ? secondaryGpu
+            : queueLabel === "primary"
+              ? primaryGpu
+              : queueLabel === "deferred"
+                ? (deferredLiveGpu ?? deferredBusyGpu?.gpu ?? null)
+                : null;
+        if (tracked?.done || batchController.signal.aborted) {
+          workerSpecCancelled += 1;
+          if (queueLabel === "secondary") totalSecondaryCancelled += 1;
+          else if (queueLabel === "deferred") totalDeferredCancelled += 1;
+          // Do not record user-initiated SIGINT aborts as GPU speculative cancellations.
+          if (!abortController.signal.aborted) {
+            recordGpuRunStat(
+              {
+                diffChars: batchDiffChars,
+                diffLines: batchDiffLines,
+                elapsedMs: batchElapsedMs,
+                evalTokens: 0,
+                fileCategories: batchFileCategories,
+                filesCount: batch.length,
+                fileTypes: batchFileTypes,
+                gpuName: workerGpuInfo?.Name ?? telemetryLabel,
+                gpuVendor: workerGpuInfo?.Vendor ?? "Unknown",
+                host: workerHost,
+                model: activeWorkerModel,
+                outcome: "cancelled",
+                promptTokens: 0,
+                taskKind: "batch",
+                tokPerSec: 0,
+              },
+              { env },
+            );
+          }
+          appendAiRunLog(
+            {
+              details: {
+                batch: `${myBatchNum}/${totalBatches}`,
+                host: workerHost,
+                model: activeWorkerModel,
+                speculative: "cancelled",
+                worker: telemetryLabel,
+              },
+              event: "map-reduce:batch",
+              logPrefix,
+            },
+            { env },
+          );
+          continue;
+        }
+        const allFilesErrored =
+          batch.length > 0 &&
+          batch.every(
+            (it) => batchOut.resultsByPath.get(it.Path)?.TokensPerSec === "err",
+          );
+        if (allFilesErrored) {
+          const firstErr =
+            batch
+              .map((it) => batchOut.resultsByPath.get(it.Path)?.ErrorMessage)
+              .find(Boolean) ?? "request failed";
+          const errCount = (consecutiveErrorsByHost.get(workerHost) ?? 0) + 1;
+          consecutiveErrorsByHost.set(workerHost, errCount);
+          const otherHealthyHosts = Array.from(activeWorkerHosts).filter(
+            (h) => h !== workerHost && !benchedHosts.has(h),
+          );
+          const batchKey = batch.map((b) => b.Path).join("|");
+          const prevRequeues = batchRequeueCount.get(batchKey) ?? 0;
+
+          if (
+            otherHealthyHosts.length > 0 &&
+            prevRequeues < MAX_BATCH_REQUEUES
+          ) {
+            recordGpuRunStat(
+              {
+                diffChars: batchDiffChars,
+                diffLines: batchDiffLines,
+                elapsedMs: batchElapsedMs,
+                evalTokens: 0,
+                fileCategories: batchFileCategories,
+                filesCount: batch.length,
+                fileTypes: batchFileTypes,
+                gpuName: workerGpuInfo?.Name ?? telemetryLabel,
+                gpuVendor: workerGpuInfo?.Vendor ?? "Unknown",
+                host: workerHost,
+                model: activeWorkerModel,
+                outcome: "error",
+                promptTokens: 0,
+                taskKind: "batch",
+                tokPerSec: 0,
+              },
+              { env },
+            );
+            appendAiRunLog(
+              {
+                details: {
+                  batch: `${myBatchNum}/${totalBatches}`,
+                  elapsed_s: (batchElapsedMs / 1000).toFixed(1),
+                  error: firstErr,
+                  files: batch.length,
+                  host: workerHost,
+                  model: activeWorkerModel,
+                  requeued: prevRequeues + 1,
+                  tok_s: "err",
+                  worker: telemetryLabel,
+                },
+                event: "map-reduce:batch",
+                logPrefix,
+              },
+              { env },
+            );
+            if (!speculativeTarget) {
+              batchRequeueCount.set(batchKey, prevRequeues + 1);
+              // Put back on the shared primary queue so a healthy worker summarizes it
+              primaryQueue.unshift(batch);
+            }
+            if (errCount >= MAX_CONSECUTIVE_HOST_ERRORS) {
+              const pureConnErr = isPureConnectionError(firstErr);
+              const isTimeoutOrTransport =
+                isBatchTimeoutOrTransportError(firstErr);
+
+              // Step 1: Try falling back to another installed model on this same GPU host
+              if (!pureConnErr) {
+                const failedSet =
+                  failedModelsByHost.get(workerHost) ?? new Set<string>();
+                failedSet.add(activeWorkerModel);
+                failedModelsByHost.set(workerHost, failedSet);
+                try {
+                  const installed = await listOllamaModels(
+                    workerHost,
+                    5000,
+                    fetchImpl,
+                  );
+                  const fallbackModel = selectFallbackModelForHost(
+                    installed,
+                    failedSet,
+                    workerGpuInfo?.FreeGb ?? null,
+                    profile,
+                  );
+                  if (fallbackModel) {
+                    const prevModel = activeWorkerModel;
+                    activeWorkerModel = fallbackModel;
+                    activeModelByHost.set(workerHost, fallbackModel);
+                    hostParamsByUrl.set(
+                      workerHost,
+                      estimateModelParamsB(fallbackModel),
+                    );
+                    consecutiveErrorsByHost.set(workerHost, 0);
+                    const switchMsg = `[${logPrefix}] Switching ${telemetryLabel} (${workerHost}) from ${prevModel} to ${fallbackModel} after ${errCount} consecutive errors (${firstErr}).`;
+                    if (!hooks) {
+                      writeAiStderr(switchMsg, "Yellow");
+                    } else {
+                      hooks.onModelSwitch?.(fallbackModel);
+                      hooks.setTitle(
+                        `${titlePrefix}Switched to ${fallbackModel} after ${errCount} errors on ${prevModel}`,
+                      );
+                    }
+                    appendAiRunLog(
+                      {
+                        details: {
+                          consecutive_errors: errCount,
+                          error: firstErr,
+                          fallback_model: fallbackModel,
+                          host: workerHost,
+                          prev_model: prevModel,
+                          worker: telemetryLabel,
+                        },
+                        event: "map-reduce:worker-model-fallback",
+                        logPrefix,
+                      },
+                      { env },
+                    );
+                    continue;
+                  }
+                } catch {
+                  // Host unreachable; fall through to bench/cooldown logic
+                }
+              }
+
+              // Step 2: Mark benched and optionally attempt bounded cooldown recovery
+              benchedHosts.add(workerHost);
+              workerBenchedReason = `${errCount} consecutive errors (${firstErr.slice(0, 60)})`;
+              const benchMsg = `[${logPrefix}] Benching ${telemetryLabel} (${workerHost}) after ${errCount} consecutive batch errors (${firstErr}); reassigning remaining batches to healthy workers.`;
+              if (!hooks) {
+                writeAiStderr(benchMsg, "Yellow");
+              } else {
+                hooks.setTitle(
+                  `⚠ ${titlePrefix}benched: ${workerBenchedReason}`,
+                );
+                hooks.onBenched?.(workerBenchedReason);
+              }
+              appendAiRunLog(
+                {
+                  details: {
+                    consecutive_errors: errCount,
+                    error: firstErr,
+                    host: workerHost,
+                    model: activeWorkerModel,
+                    worker: telemetryLabel,
+                  },
+                  event: "map-reduce:worker-benched",
+                  logPrefix,
+                },
+                { env },
+              );
+
+              const recoveriesSoFar = hostRecoveryCount.get(workerHost) ?? 0;
+              if (
+                isTimeoutOrTransport &&
+                !isPureHttp500Only(firstErr) &&
+                recoveriesSoFar < MAX_HOST_RECOVERIES &&
+                effectiveRecoveryCooldownMs > 0 &&
+                queue.length > 0 &&
+                otherHealthyHosts.length > 0
+              ) {
+                const deadline = Date.now() + effectiveRecoveryCooldownMs;
+                while (
+                  Date.now() < deadline &&
+                  !abortController.signal.aborted &&
+                  queue.length > 0 &&
+                  !allActiveWorkersDone
+                ) {
+                  await new Promise((r) =>
+                    setTimeout(
+                      r,
+                      Math.min(250, Math.max(10, deadline - Date.now())),
+                    ),
+                  );
+                }
+                if (
+                  !abortController.signal.aborted &&
+                  queue.length > 0 &&
+                  !allActiveWorkersDone
+                ) {
+                  try {
+                    await fetchJson(
+                      `${workerHost}/api/tags`,
+                      { method: "GET" },
+                      3000,
+                      fetchImpl,
+                    );
+                    hostRecoveryCount.set(workerHost, recoveriesSoFar + 1);
+                    benchedHosts.delete(workerHost);
+                    consecutiveErrorsByHost.set(workerHost, 0);
+                    workerBenchedReason = null;
+                    appendAiRunLog(
+                      {
+                        details: {
+                          host: workerHost,
+                          model: activeWorkerModel,
+                          recovery: recoveriesSoFar + 1,
+                          worker: telemetryLabel,
+                        },
+                        event: "map-reduce:worker-recovered",
+                        logPrefix,
+                      },
+                      { env },
+                    );
+                    if (hooks) {
+                      hooks.setTitle(
+                        `${titlePrefix}Recovered and rejoining queue (${activeWorkerModel})`,
+                      );
+                    }
+                    continue;
+                  } catch {
+                    // Stay benched
+                  }
+                }
+              }
+              break;
+            }
+            continue;
+          }
+        } else {
+          consecutiveErrorsByHost.set(workerHost, 0);
+        }
+
+        let specOutcome: "won-takeover" | "won-original" | undefined;
+        if (tracked) {
+          tracked.done = true;
+          if (speculativeTarget) {
+            workerSpecWins += 1;
+            specOutcome = "won-takeover";
+            speculativeTarget.controller.abort();
+          } else if (tracked.raced) {
+            workerSpecWins += 1;
+            specOutcome = "won-original";
+            tracked.racerController?.abort();
+          }
+        }
+
+        workerBatchesDone += 1;
+        if (queueLabel === "secondary") {
+          totalSecondaryBatches += 1;
+          totalSecondaryFiles += batch.length;
+        } else if (queueLabel === "primary") {
+          totalPrimaryBatches += 1;
+          totalPrimaryFiles += batch.length;
+        } else if (queueLabel === "deferred") {
+          totalDeferredBatches += 1;
+          totalDeferredFiles += batch.length;
+        }
+        if (batchOut.intraConnections.length > 0) {
+          intraConnections.push(...batchOut.intraConnections);
+        }
+
+        const labelTag = secondaryConcurrency > 0 ? ` [${queueLabel}]` : "";
+        const batchTag = batch.length > 1 ? ` [batch:${batch.length}]` : "";
+        let lastTps = "";
+
+        for (const item of batch) {
+          const resObj = batchOut.resultsByPath.get(item.Path);
+          if (!resObj) continue;
+
+          doneCount += 1;
+          workerFilesDone += 1;
+          lastTps = resObj.TokensPerSec;
+          summaryByIndex[item.Index] = resObj.Entry;
+          if (resolvedFileCachePath && resObj.TokensPerSec !== "err") {
+            const writeBucket = modelQualityBucket(activeWorkerModel);
+            const writeHash =
+              writeBucket === "standard"
+                ? item.PatchHash
+                : computeFilePatchHash(item.Path, item.Patch, writeBucket);
+            appendFileSummaryCacheEntry(
+              resolvedFileCachePath,
+              writeHash,
+              resObj.Entry,
+              { model: activeWorkerModel },
+            );
+          }
+
+          if (
+            (resObj.RiskLevel === "Medium" || resObj.RiskLevel === "High") &&
+            resObj.RiskText
+          ) {
+            actionableRisks.push({
+              Area: resObj.RiskArea,
+              File: item.Path,
+              Level: resObj.RiskLevel,
+              Risk: resObj.RiskText,
+            });
+          }
+
+          if (!hooks) {
+            if (verboseLog) {
+              const truncTag = item.Truncated
+                ? ` [TRUNCATED from ${item.RawChars} chars]`
+                : "";
+              const lineColor: AnsiColor = item.Truncated ? "Yellow" : "Green";
+              writeAiStderr(
+                `[${logPrefix}][verbose] (${doneCount}/${items.length})${labelTag}${batchTag} ${item.Path}: +${item.AddedLines}/-${item.RemovedLines} (${item.TotalLines} diff lines, ${item.RawChars} chars)${truncTag} | ${resObj.ElapsedSec.toFixed(2)}s | in=${resObj.PromptTokens} out=${resObj.EvalTokens} tok (${resObj.TokensPerSec} tok/s)`,
+                lineColor,
+              );
+            } else {
+              writeAiStderr(
+                `[${logPrefix}] Summarized (${doneCount}/${items.length})${labelTag}${batchTag}: ${item.Path} (${resObj.ElapsedSec.toFixed(1)}s)`,
+                "Green",
+              );
+            }
+          }
+        }
+
+        const batchSec = ((Date.now() - batchStartMs) / 1000).toFixed(1);
+        let batchPromptTok = 0;
+        let batchEvalTok = 0;
+        for (const item of batch) {
+          const resObj = batchOut.resultsByPath.get(item.Path);
+          if (resObj) {
+            batchPromptTok += resObj.PromptTokens;
+            batchEvalTok += resObj.EvalTokens;
+          }
+        }
+        const parsedTps = Number.parseFloat(lastTps);
+        if (Number.isFinite(parsedTps) && parsedTps > 0) {
+          hostTokPerSec.set(workerHost, parsedTps);
+          if (queueLabel === "secondary") secondaryTpsSamples.push(parsedTps);
+          else if (queueLabel === "primary") primaryTpsSamples.push(parsedTps);
+          else if (queueLabel === "deferred")
+            deferredTpsSamples.push(parsedTps);
+        }
         recordGpuRunStat(
           {
             diffChars: batchDiffChars,
             diffLines: batchDiffLines,
             elapsedMs: batchElapsedMs,
-            evalTokens: 0,
+            evalTokens: batchEvalTok,
             fileCategories: batchFileCategories,
             filesCount: batch.length,
             fileTypes: batchFileTypes,
-            gpuName: workerGpuInfo?.Name ?? workerDisplayName,
+            gpuName: workerGpuInfo?.Name ?? telemetryLabel,
             gpuVendor: workerGpuInfo?.Vendor ?? "Unknown",
             host: workerHost,
-            model: workerModel,
-            outcome: "cancelled",
-            promptTokens: 0,
+            model: activeWorkerModel,
+            outcome: specOutcome ?? "completed",
+            promptTokens: batchPromptTok,
             taskKind: "batch",
-            tokPerSec: 0,
+            tokPerSec: Number.isFinite(parsedTps) ? parsedTps : 0,
           },
           { env },
         );
@@ -3112,140 +6056,36 @@ export async function invokeBatchedDiffSummary(options: {
           {
             details: {
               batch: `${myBatchNum}/${totalBatches}`,
+              elapsed_s: batchSec,
+              files: batch.length,
               host: workerHost,
-              model: workerModel,
-              speculative: "cancelled",
-              worker: workerDisplayName,
+              model: activeWorkerModel,
+              speculative: specOutcome,
+              tok_s: lastTps && lastTps !== "n/a" ? lastTps : undefined,
+              worker: telemetryLabel,
             },
             event: "map-reduce:batch",
             logPrefix,
           },
           { env },
         );
-        continue;
-      }
-      let specOutcome: "won-takeover" | "won-original" | undefined;
-      if (tracked) {
-        tracked.done = true;
-        if (speculativeTarget) {
-          workerSpecWins += 1;
-          specOutcome = "won-takeover";
-          speculativeTarget.controller.abort();
-        } else if (tracked.raced) {
-          workerSpecWins += 1;
-          specOutcome = "won-original";
+
+        if (hooks) {
+          hooks.onBatchDone?.(
+            batch.length,
+            myBatchNum,
+            batch.map((b) => b.Path),
+          );
+          const tpsSuffix =
+            lastTps && lastTps !== "n/a" ? `, ${lastTps} tok/s` : "";
+          const specSuffix = specOutcome ? ` [${specOutcome}]` : "";
+          hooks.setOutput(
+            `Last: ${previewNames}${moreSuffix} (${batchSec}s${tpsSuffix})${specSuffix}`,
+          );
         }
       }
-
-      workerBatchesDone += 1;
-      if (queueLabel === "secondary") totalSecondaryBatches += 1;
-      else totalPrimaryBatches += 1;
-      if (batchOut.intraConnections.length > 0) {
-        intraConnections.push(...batchOut.intraConnections);
-      }
-
-      const labelTag = secondaryConcurrency > 0 ? ` [${queueLabel}]` : "";
-      const batchTag = batch.length > 1 ? ` [batch:${batch.length}]` : "";
-      let lastTps = "";
-
-      for (const item of batch) {
-        const resObj = batchOut.resultsByPath.get(item.Path);
-        if (!resObj) continue;
-
-        doneCount += 1;
-        workerFilesDone += 1;
-        lastTps = resObj.TokensPerSec;
-        summaryByIndex[item.Index] = resObj.Entry;
-
-        if (
-          (resObj.RiskLevel === "Medium" || resObj.RiskLevel === "High") &&
-          resObj.RiskText
-        ) {
-          actionableRisks.push({
-            Area: resObj.RiskArea,
-            File: item.Path,
-            Level: resObj.RiskLevel,
-            Risk: resObj.RiskText,
-          });
-        }
-
-        if (!hooks) {
-          if (verboseLog) {
-            const truncTag = item.Truncated
-              ? ` [TRUNCATED from ${item.RawChars} chars]`
-              : "";
-            const lineColor: AnsiColor = item.Truncated ? "Yellow" : "Green";
-            writeAiStderr(
-              `[${logPrefix}][verbose] (${doneCount}/${items.length})${labelTag}${batchTag} ${item.Path}: +${item.AddedLines}/-${item.RemovedLines} (${item.TotalLines} diff lines, ${item.RawChars} chars)${truncTag} | ${resObj.ElapsedSec.toFixed(2)}s | in=${resObj.PromptTokens} out=${resObj.EvalTokens} tok (${resObj.TokensPerSec} tok/s)`,
-              lineColor,
-            );
-          } else {
-            writeAiStderr(
-              `[${logPrefix}] Summarized (${doneCount}/${items.length})${labelTag}${batchTag}: ${item.Path} (${resObj.ElapsedSec.toFixed(1)}s)`,
-              "Green",
-            );
-          }
-        }
-      }
-
-      const batchSec = ((Date.now() - batchStartMs) / 1000).toFixed(1);
-      let batchPromptTok = 0;
-      let batchEvalTok = 0;
-      for (const item of batch) {
-        const resObj = batchOut.resultsByPath.get(item.Path);
-        if (resObj) {
-          batchPromptTok += resObj.PromptTokens;
-          batchEvalTok += resObj.EvalTokens;
-        }
-      }
-      const parsedTps = Number.parseFloat(lastTps);
-      recordGpuRunStat(
-        {
-          diffChars: batchDiffChars,
-          diffLines: batchDiffLines,
-          elapsedMs: batchElapsedMs,
-          evalTokens: batchEvalTok,
-          fileCategories: batchFileCategories,
-          filesCount: batch.length,
-          fileTypes: batchFileTypes,
-          gpuName: workerGpuInfo?.Name ?? workerDisplayName,
-          gpuVendor: workerGpuInfo?.Vendor ?? "Unknown",
-          host: workerHost,
-          model: workerModel,
-          outcome: specOutcome ?? "completed",
-          promptTokens: batchPromptTok,
-          taskKind: "batch",
-          tokPerSec: Number.isFinite(parsedTps) ? parsedTps : 0,
-        },
-        { env },
-      );
-      appendAiRunLog(
-        {
-          details: {
-            batch: `${myBatchNum}/${totalBatches}`,
-            elapsed_s: batchSec,
-            files: batch.length,
-            host: workerHost,
-            model: workerModel,
-            speculative: specOutcome,
-            tok_s: lastTps && lastTps !== "n/a" ? lastTps : undefined,
-            worker: workerDisplayName,
-          },
-          event: "map-reduce:batch",
-          logPrefix,
-        },
-        { env },
-      );
-
-      if (hooks) {
-        hooks.onBatchDone?.(batch.length);
-        const tpsSuffix =
-          lastTps && lastTps !== "n/a" ? `, ${lastTps} tok/s` : "";
-        const specSuffix = specOutcome ? ` [${specOutcome}]` : "";
-        hooks.setOutput(
-          `This GPU: ${workerBatchesDone} batch${workerBatchesDone === 1 ? "" : "es"} (${workerFilesDone} files) | Total: ${doneCount}/${items.length} — last: ${previewNames}${moreSuffix} (${batchSec}s${tpsSuffix})${specSuffix}`,
-        );
-      }
+    } finally {
+      signalInitialWave();
     }
 
     if (hooks) {
@@ -3255,11 +6095,23 @@ export async function invokeBatchedDiffSummary(options: {
       if (workerSpecCancelled > 0)
         specNotes.push(`${workerSpecCancelled} cancelled — other GPU won`);
       const specTag = specNotes.length > 0 ? ` [${specNotes.join(", ")}]` : "";
-      hooks.setTitle(
-        workerBatchesDone > 0
-          ? `${workerDisplayName} — ${workerFilesDone} file(s) in ${workerBatchesDone} batch(es) (${workerSec}s)${specTag}`
-          : `${workerDisplayName} — idle (${workerSec}s)${specTag}`,
-      );
+      if (workerBenchedReason) {
+        hooks.setTitle(
+          `⚠ ${titlePrefix}benched: ${workerBenchedReason} (${workerFilesDone} file(s) in ${workerBatchesDone} batch(es), ${workerSec}s)`,
+        );
+        hooks.onBenched?.(workerBenchedReason);
+        hooks.skip?.(workerBenchedReason);
+      } else if (workerDeferredWeakReason) {
+        hooks.setTitle(
+          `${titlePrefix}${workerFilesDone} tail/simple file(s) done; ${workerDeferredWeakReason} (${workerSec}s)`,
+        );
+      } else {
+        hooks.setTitle(
+          workerBatchesDone > 0
+            ? `${titlePrefix}${workerFilesDone} file(s) in ${workerBatchesDone} batch(es) (${workerSec}s)${specTag}`
+            : `${titlePrefix}idle (${workerSec}s)${specTag}`,
+        );
+      }
     }
   };
 
@@ -3271,15 +6123,21 @@ export async function invokeBatchedDiffSummary(options: {
     useCpuOffload: boolean;
     queueLabel: string;
     displayName: string;
+    gpuLabel?: string;
     pullFromBack: boolean;
+    slotIndex: number;
   }
 
   const primaryGpuLabel = primaryGpu
-    ? `GPU ${primaryGpu.Index}: ${primaryGpu.Name}`
-    : "Primary GPU";
-  const secondaryGpuLabel = secondaryGpu
-    ? `GPU ${secondaryGpu.Index}: ${secondaryGpu.Name}`
-    : "Secondary GPU";
+    ? primaryGpu.Name
+    : `Ollama (${ollamaHost})`;
+  const secondaryGpuLabel = secondaryRemotePeer
+    ? secondaryRemotePeer.gpu
+      ? `${secondaryRemotePeer.gpu} [${secondaryRemotePeer.id}]`
+      : secondaryRemotePeer.label
+    : secondaryGpu
+      ? secondaryGpu.Name
+      : `Ollama (${secondaryHost})`;
 
   interface GpuGroupSpec {
     title: string;
@@ -3291,20 +6149,22 @@ export async function invokeBatchedDiffSummary(options: {
     const primaryWorkers: WorkerSpec[] = [];
     for (let i = 0; i < primaryConcurrency; i++) {
       primaryWorkers.push({
-        displayName: `Slot ${i + 1}`,
+        displayName: primaryConcurrency === 1 ? "" : `Slot ${i + 1}`,
         fallbackQueue: primaryQueue === secondaryQueue ? null : secondaryQueue,
+        gpuLabel: primaryGpuLabel,
         host: ollamaHost,
         model,
         pullFromBack: false,
         queue: primaryQueue,
         queueLabel: "primary",
+        slotIndex: i,
         useCpuOffload,
       });
     }
-    const slotLabel =
-      primaryConcurrency === 1 ? "1 slot" : `${primaryConcurrency} slots`;
+    const slotSuffix =
+      primaryConcurrency > 1 ? ` (${primaryConcurrency} slots)` : "";
     gpuGroups.push({
-      title: `${primaryGpuLabel} | ${model} (${slotLabel})`,
+      title: `${primaryGpuLabel} | ${model}${slotSuffix}`,
       workers: primaryWorkers,
     });
   }
@@ -3312,113 +6172,603 @@ export async function invokeBatchedDiffSummary(options: {
     const secondaryWorkers: WorkerSpec[] = [];
     for (let i = 0; i < secondaryConcurrency; i++) {
       secondaryWorkers.push({
-        displayName: `Slot ${i + 1}`,
+        displayName: secondaryConcurrency === 1 ? "" : `Slot ${i + 1}`,
         fallbackQueue:
           primaryQueue === secondaryQueue
             ? null
             : secondaryPeerMode
               ? primaryQueue
               : null,
+        gpuLabel: secondaryGpuLabel,
         host: secondaryHost,
         model: secondaryModel,
         pullFromBack: primaryQueue === secondaryQueue,
         queue: secondaryQueue,
         queueLabel: "secondary",
+        slotIndex: i,
         useCpuOffload: secondaryUseCpuOffload,
       });
     }
-    const slotLabel =
-      secondaryConcurrency === 1 ? "1 slot" : `${secondaryConcurrency} slots`;
+    const slotSuffix =
+      secondaryConcurrency > 1 ? ` (${secondaryConcurrency} slots)` : "";
     gpuGroups.push({
-      title: `${secondaryGpuLabel} | ${secondaryModel} (${slotLabel})`,
+      title: `${secondaryGpuLabel} | ${secondaryModel}${slotSuffix}`,
       workers: secondaryWorkers,
     });
   }
 
-  const workerSpecs: WorkerSpec[] = gpuGroups.flatMap((g) => g.workers);
+  // Add all additional online remote LAN peers to the shared pull queue.
+  for (const activePeer of activeExtraPeers) {
+    gpuGroups.push({
+      title: `${activePeer.displayLabel} | ${activePeer.model}`,
+      workers: [
+        {
+          displayName: "",
+          fallbackQueue:
+            secondaryQueue !== primaryQueue ? secondaryQueue : null,
+          gpuLabel: activePeer.displayLabel,
+          host: activePeer.peer.url,
+          model: activePeer.model,
+          pullFromBack: true,
+          queue: primaryQueue,
+          queueLabel: "peer",
+          slotIndex: 0,
+          useCpuOffload: false,
+        },
+      ],
+    });
+  }
+
+  const allSpecsForQuality: Array<
+    WorkerSpec & { sharesPrimaryQueue: boolean }
+  > = [];
+  for (const group of gpuGroups) {
+    for (const w of group.workers) {
+      allSpecsForQuality.push(
+        Object.assign(w, { sharesPrimaryQueue: w.queue === primaryQueue }),
+      );
+    }
+  }
+  assignQueueDirectionsByModelQuality(allSpecsForQuality);
+
+  const workerSpecs: WorkerSpec[] = interleaveWorkerSpecsRoundRobin(gpuGroups);
+  for (const spec of workerSpecs) {
+    activeWorkerHosts.add(spec.host);
+    activeModelByHost.set(spec.host, spec.model);
+    hostParamsByUrl.set(
+      spec.host,
+      Math.max(
+        hostParamsByUrl.get(spec.host) ?? 0,
+        estimateModelParamsB(spec.model),
+      ),
+    );
+    waveCounts.set(spec.slotIndex, (waveCounts.get(spec.slotIndex) ?? 0) + 1);
+  }
+  for (const wave of waveCounts.keys()) {
+    let resolveWave!: () => void;
+    const promise = new Promise<void>((r) => {
+      resolveWave = r;
+    });
+    waveResolvers.set(wave, resolveWave);
+    wavePromises.set(wave, promise);
+  }
+  const activeTelemetrySampler =
+    gpuTelemetrySampler ??
+    (!(env.VITEST || process.env.VITEST)
+      ? sampleNvidiaCardTelemetryAsync
+      : undefined);
+  const shouldPollCardTelemetry =
+    Boolean(activeTelemetrySampler) &&
+    (primaryGpu?.Vendor === "NVIDIA" ||
+      secondaryGpu?.Vendor === "NVIDIA" ||
+      deferredBusyGpu?.gpu.Vendor === "NVIDIA" ||
+      Boolean(gpuTelemetrySampler && deferredBusyGpu));
+  const telemetryPollIntervalMs =
+    deferredGpuPollIntervalMs && deferredGpuPollIntervalMs > 0
+      ? deferredGpuPollIntervalMs
+      : 2000;
+  const deferredReadyThresholdPct =
+    computeDeferredGpuReadyThreshold(routingConfig);
+  const cardTelemetrySamples: NvidiaCardSnapshot[][] = [];
+  const deferredSampleQueue: NvidiaCardSnapshot[][] = [];
+  let deferredSampleWaiter:
+    | ((snaps: NvidiaCardSnapshot[] | null) => void)
+    | null = null;
+  let remainingActiveWorkers = workerSpecs.length;
+  let allActiveWorkersDone = remainingActiveWorkers === 0;
+  const wakeDeferredWaiter = () => {
+    if (deferredSampleWaiter) {
+      const resolve = deferredSampleWaiter;
+      deferredSampleWaiter = null;
+      resolve(null);
+    }
+  };
+  const pushDeferredSample = (snaps: NvidiaCardSnapshot[]) => {
+    if (allActiveWorkersDone || abortController.signal.aborted) return;
+    if (deferredSampleWaiter) {
+      const resolve = deferredSampleWaiter;
+      deferredSampleWaiter = null;
+      resolve(snaps);
+      return;
+    }
+    if (deferredSampleQueue.length >= 4) {
+      deferredSampleQueue.shift();
+    }
+    deferredSampleQueue.push(snaps);
+  };
+  const waitForNextDeferredSample = (): Promise<
+    NvidiaCardSnapshot[] | null
+  > => {
+    if (deferredSampleQueue.length > 0) {
+      return Promise.resolve(deferredSampleQueue.shift() ?? null);
+    }
+    if (allActiveWorkersDone || abortController.signal.aborted) {
+      return Promise.resolve(null);
+    }
+    return new Promise((resolve) => {
+      deferredSampleWaiter = resolve;
+    });
+  };
+  const markActiveWorkerDone = () => {
+    remainingActiveWorkers -= 1;
+    if (remainingActiveWorkers <= 0) {
+      allActiveWorkersDone = true;
+      wakeDeferredWaiter();
+    }
+  };
+  abortController.signal.addEventListener("abort", wakeDeferredWaiter, {
+    once: true,
+  });
+  let cardTelemetryInFlight = false;
+  const pollCardTelemetry = () => {
+    if (cardTelemetryInFlight || !activeTelemetrySampler) return;
+    cardTelemetryInFlight = true;
+    void activeTelemetrySampler()
+      .then((snaps) => {
+        if (snaps.length > 0) {
+          cardTelemetrySamples.push(snaps);
+          if (deferredBusyGpu) {
+            pushDeferredSample(snaps);
+          }
+        }
+      })
+      .finally(() => {
+        cardTelemetryInFlight = false;
+      });
+  };
+  let cardTelemetryTimer: ReturnType<typeof setInterval> | null = null;
+  if (shouldPollCardTelemetry) {
+    pollCardTelemetry();
+    cardTelemetryTimer = setInterval(
+      pollCardTelemetry,
+      telemetryPollIntervalMs,
+    );
+    if (typeof cardTelemetryTimer.unref === "function") {
+      cardTelemetryTimer.unref();
+    }
+  }
+
+  const runDeferredGpuStandby = async (
+    hooks?: WorkerTaskHooks,
+    setGroupTitle?: (title: string) => void,
+  ) => {
+    if (!deferredBusyGpu || !activeTelemetrySampler) return;
+    const target = deferredBusyGpu;
+    let consecutiveReadyPolls = 0;
+
+    while (!allActiveWorkersDone && !abortController.signal.aborted) {
+      const snaps = await waitForNextDeferredSample();
+      if (allActiveWorkersDone || abortController.signal.aborted || !snaps) {
+        break;
+      }
+      const snap = snaps.find(
+        (s) =>
+          (target.gpu.Index >= 0 && s.index === target.gpu.Index) ||
+          s.name.toLowerCase() === target.gpu.Name.toLowerCase(),
+      );
+      if (!snap) continue;
+
+      const hasWork =
+        primaryQueue.length > 0 ||
+        (secondaryQueue !== primaryQueue && secondaryQueue.length > 0);
+      if (!hasWork) {
+        if (hooks) {
+          hooks.setTitle(
+            `Standby — no queued batches left (${snap.utilizationPct}% util)`,
+          );
+        }
+        continue;
+      }
+
+      const readiness = evaluateDeferredGpuReadiness({
+        config: routingConfig,
+        previousConsecutiveReadyPolls: consecutiveReadyPolls,
+        utilizationPct: snap.utilizationPct,
+      });
+      consecutiveReadyPolls = readiness.consecutiveReadyPolls;
+
+      const liveFreeGb = Math.max(
+        0,
+        Math.round((snap.memoryTotalGb - snap.memoryUsedGb) * 100) / 100,
+      );
+      if (!readiness.ready) {
+        if (hooks) {
+          hooks.setTitle(
+            `Standby — ${readiness.reason}, VRAM ${liveFreeGb.toFixed(1)}/${snap.memoryTotalGb.toFixed(1)} GB free`,
+          );
+        }
+        continue;
+      }
+
+      const refreshedBaseGpu: GpuVramInfo = {
+        ...target.gpu,
+        FreeGb: liveFreeGb,
+        TotalGb:
+          snap.memoryTotalGb > 0 ? snap.memoryTotalGb : target.gpu.TotalGb,
+        UtilizationPct: snap.utilizationPct,
+      };
+      const effDeferredGpu =
+        (await getEffectiveFreeVramGb(
+          refreshedBaseGpu,
+          target.host,
+          `${logPrefix}:deferred`,
+          fetchImpl,
+        )) ?? refreshedBaseGpu;
+      const deferredTier = selectRoutingTier({
+        integratedGpu,
+        primaryGpu: effDeferredGpu,
+        tiers: routingTiers,
+      });
+      if (!deferredTier.UseGpu) {
+        consecutiveReadyPolls = 0;
+        if (hooks) {
+          hooks.setTitle(
+            `Standby — GPU idle (${snap.utilizationPct}%) but VRAM low (${effDeferredGpu.FreeGb.toFixed(1)}/${effDeferredGpu.TotalGb.toFixed(1)} GB free)`,
+          );
+        }
+        continue;
+      }
+
+      const stillHasWork =
+        primaryQueue.length > 0 ||
+        (secondaryQueue !== primaryQueue && secondaryQueue.length > 0);
+      if (
+        !stillHasWork ||
+        allActiveWorkersDone ||
+        abortController.signal.aborted
+      ) {
+        continue;
+      }
+
+      let resolved: { model: string; sizeBytes: number };
+      try {
+        resolved = await resolveOllamaModel({
+          desiredModel: modelOverride.trim() || deferredTier.Model,
+          fetchImpl,
+          freeVramGb: effDeferredGpu.FreeGb,
+          logPrefix: `${logPrefix}:deferred`,
+          ollamaHost: target.host,
+          profile,
+          tierName: deferredTier.Name,
+          useCpuOffload: false,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (hooks) {
+          hooks.setTitle(
+            `Standby — ${target.host} unreachable (${msg.slice(0, 60)})`,
+          );
+        } else {
+          process.stderr.write(
+            `[${logPrefix}] Note: Deferred GPU ${target.gpu.Name} at ${target.host} became idle but could not be reached (${msg}).\n`,
+          );
+        }
+        return;
+      }
+
+      const readyForWork =
+        primaryQueue.length > 0 ||
+        (secondaryQueue !== primaryQueue && secondaryQueue.length > 0);
+      if (
+        !readyForWork ||
+        allActiveWorkersDone ||
+        abortController.signal.aborted
+      ) {
+        continue;
+      }
+
+      deferredLiveGpu = effDeferredGpu;
+      deferredResolvedModel = resolved.model;
+      activeWorkerHosts.add(target.host);
+      setGroupTitle?.(
+        `${effDeferredGpu.Name} | ${resolved.model} (1 slot, joined mid-run)`,
+      );
+      if (!hooks) {
+        writeAiStderr(
+          `[${logPrefix}] Deferred GPU ${effDeferredGpu.Name} at ${target.host} became available mid-run (${readiness.reason}, ${effDeferredGpu.FreeGb.toFixed(1)} GB VRAM free); joining with ${resolved.model}.`,
+          "Cyan",
+        );
+      }
+      appendAiRunLog(
+        {
+          details: {
+            free_vram_gb: effDeferredGpu.FreeGb,
+            gpu: effDeferredGpu.Name,
+            gpu_idx: effDeferredGpu.Index,
+            host: target.host,
+            model: resolved.model,
+            role: target.role,
+            util_pct: snap.utilizationPct,
+          },
+          event: "map-reduce:gpu-joined-midrun",
+          logPrefix,
+        },
+        { env },
+      );
+      await runWorker(
+        primaryQueue,
+        secondaryQueue !== primaryQueue ? secondaryQueue : null,
+        target.host,
+        resolved.model,
+        false,
+        "deferred",
+        hooks ? "Slot 1" : `${effDeferredGpu.Name} (joined)`,
+        true,
+        0,
+        hooks,
+        { skipWaveSync: true },
+      );
+      return;
+    }
+
+    if (!deferredResolvedModel && hooks) {
+      hooks.setTitle(
+        `Standby — stayed busy (0 batches; started at ${target.initialUtilPct}% util)`,
+      );
+    }
+  };
 
   try {
     if (useListr) {
+      const totalIncludedChars = uncachedItems.reduce(
+        (sum, item) => sum + item.Patch.length,
+        0,
+      );
+      const totalIncludedEstTokens = Math.round(totalIncludedChars / 4);
+      const formattedTotalTokens =
+        totalIncludedEstTokens.toLocaleString("en-US");
+      const completedBatchIds = new Set<number>();
+      const completedFilePaths = new Set<string>();
+      const suffixExtras: string[] = [];
+      if (cacheHits > 0) suffixExtras.push(`${cacheHits} cached`);
+      if (fastPathTotal > 0) suffixExtras.push(`${fastPathTotal} fast-path`);
+      const extraTag =
+        suffixExtras.length > 0 ? ` | ${suffixExtras.join(", ")}` : "";
+      const formatOverallTitle = () =>
+        `Progress: ${completedBatchIds.size}/${totalBatches} batches | ${completedFilePaths.size}/${uncachedItems.length} files | ~${formattedTotalTokens} tok${extraTag} (excl. ignored/moves)`;
+
       const listr = new Listr(
-        gpuGroups.map((group) => {
-          let groupBatchesDone = 0;
-          let groupFilesDone = 0;
-          return {
-            task: (_ctx, parentTask) =>
-              parentTask.newListr(
-                group.workers.map((spec) => ({
-                  task: async (_subCtx, task) => {
-                    await runWorker(
-                      spec.queue,
-                      spec.fallbackQueue,
-                      spec.host,
-                      spec.model,
-                      spec.useCpuOffload,
-                      spec.queueLabel,
-                      spec.displayName,
-                      spec.pullFromBack,
+        [
+          {
+            task: (_rootCtx, rootTask) => {
+              const refreshOverall = () => {
+                rootTask.title = formatOverallTitle();
+              };
+              const listrGroups = gpuGroups.map((group) => {
+                let groupTitle = group.title;
+                let groupBatchesDone = 0;
+                let groupFilesDone = 0;
+                const formatGroupCounts = () =>
+                  `${groupTitle} — ${groupBatchesDone} batch${groupBatchesDone === 1 ? "" : "es"}, ${groupFilesDone} file${groupFilesDone === 1 ? "" : "s"} done`;
+                return {
+                  task: (_ctx: unknown, parentTask: typeof rootTask) =>
+                    parentTask.newListr(
+                      group.workers.map((spec) => ({
+                        task: async (
+                          _subCtx: unknown,
+                          task: {
+                            output: string;
+                            skip: (msg?: string) => void;
+                            title: string;
+                          },
+                        ) => {
+                          try {
+                            await runWorker(
+                              spec.queue,
+                              spec.fallbackQueue,
+                              spec.host,
+                              spec.model,
+                              spec.useCpuOffload,
+                              spec.queueLabel,
+                              spec.displayName,
+                              spec.pullFromBack,
+                              spec.slotIndex,
+                              {
+                                onBatchDone: (
+                                  filesInBatch,
+                                  batchNum,
+                                  filePaths,
+                                ) => {
+                                  groupBatchesDone += 1;
+                                  groupFilesDone += filesInBatch;
+                                  completedBatchIds.add(batchNum);
+                                  for (const fp of filePaths) {
+                                    completedFilePaths.add(fp);
+                                  }
+                                  parentTask.title = formatGroupCounts();
+                                  refreshOverall();
+                                },
+                                onBenched: (reason) => {
+                                  parentTask.title = `${groupTitle} — BENCHED (${reason})`;
+                                },
+                                onModelSwitch: (newModel) => {
+                                  groupTitle = `${spec.gpuLabel || group.title.split(" | ")[0]} | ${newModel}${group.workers.length > 1 ? ` (${group.workers.length} slots)` : ""}`;
+                                  parentTask.title = formatGroupCounts();
+                                },
+                                setOutput: (out) => {
+                                  task.output = out;
+                                },
+                                setTitle: (title) => {
+                                  task.title = title;
+                                },
+                                skip: (reason) => {
+                                  task.skip(reason);
+                                },
+                              },
+                              { gpuLabel: spec.gpuLabel },
+                            );
+                          } finally {
+                            markActiveWorkerDone();
+                          }
+                        },
+                        title: spec.displayName
+                          ? `${spec.displayName} — starting...`
+                          : "Starting...",
+                      })),
                       {
-                        onBatchDone: (filesInBatch) => {
-                          groupBatchesDone += 1;
-                          groupFilesDone += filesInBatch;
-                          parentTask.title = `${group.title} — ${groupBatchesDone} batch${groupBatchesDone === 1 ? "" : "es"}, ${groupFilesDone} file${groupFilesDone === 1 ? "" : "s"} done`;
-                        },
-                        setOutput: (out) => {
-                          task.output = out;
-                        },
-                        setTitle: (title) => {
-                          task.title = title;
+                        concurrent: true,
+                        exitOnError: false,
+                        rendererOptions: {
+                          collapseSubtasks: false,
                         },
                       },
-                    );
-                  },
-                  title: `${spec.displayName} — starting...`,
-                })),
-                {
-                  concurrent: true,
-                  exitOnError: false,
-                  rendererOptions: {
-                    collapseSubtasks: false,
-                  },
+                    ),
+                  title: `${groupTitle} — 0 batches, 0 files done`,
+                };
+              });
+              if (deferredBusyGpu && activeTelemetrySampler) {
+                const standbyGpu = deferredBusyGpu;
+                let groupBatchesDone = 0;
+                let groupFilesDone = 0;
+                let standbyBaseTitle = `${standbyGpu.gpu.Name} | standby (busy ${standbyGpu.initialUtilPct}%, watching for <= ${deferredReadyThresholdPct}%)`;
+                listrGroups.push({
+                  task: (_ctx, parentTask) =>
+                    parentTask.newListr(
+                      [
+                        {
+                          task: async (
+                            _subCtx: unknown,
+                            task: { output: string; title: string },
+                          ) => {
+                            await runDeferredGpuStandby(
+                              {
+                                onBatchDone: (
+                                  filesInBatch,
+                                  batchNum,
+                                  filePaths,
+                                ) => {
+                                  groupBatchesDone += 1;
+                                  groupFilesDone += filesInBatch;
+                                  completedBatchIds.add(batchNum);
+                                  for (const fp of filePaths) {
+                                    completedFilePaths.add(fp);
+                                  }
+                                  parentTask.title = `${standbyBaseTitle} — ${groupBatchesDone} batch${groupBatchesDone === 1 ? "" : "es"}, ${groupFilesDone} file${groupFilesDone === 1 ? "" : "s"} done`;
+                                  refreshOverall();
+                                },
+                                setOutput: (out) => {
+                                  task.output = out;
+                                },
+                                setTitle: (title) => {
+                                  task.title = title;
+                                },
+                              },
+                              (newTitle) => {
+                                standbyBaseTitle = newTitle;
+                                parentTask.title = `${standbyBaseTitle} — ${groupBatchesDone} batch${groupBatchesDone === 1 ? "" : "es"}, ${groupFilesDone} file${groupFilesDone === 1 ? "" : "s"} done`;
+                              },
+                            );
+                          },
+                          title: `Standby — watching ${standbyGpu.gpu.Name} (started at ${standbyGpu.initialUtilPct}% util)`,
+                        },
+                      ],
+                      {
+                        concurrent: true,
+                        exitOnError: false,
+                        rendererOptions: {
+                          collapseSubtasks: false,
+                        },
+                      },
+                    ),
+                  title: standbyBaseTitle,
+                });
+              }
+              return rootTask.newListr(listrGroups, {
+                concurrent: true,
+                exitOnError: false,
+                rendererOptions: {
+                  collapseSubtasks: false,
                 },
-              ),
-            title: `${group.title} — 0 batches, 0 files done`,
-          };
-        }),
+              });
+            },
+            title: formatOverallTitle(),
+          },
+        ],
         {
-          concurrent: true,
+          concurrent: false,
           exitOnError: false,
           renderer: "default",
           rendererOptions: {
             collapseSubtasks: false,
-            processOutput: new ProcessOutput(process.stderr, process.stderr),
+            logger: new ListrLogger({
+              processOutput: new ProcessOutput(process.stderr, process.stderr),
+            }),
           },
         },
       );
       await listr.run();
     } else {
-      await Promise.all(
-        workerSpecs.map((spec) =>
-          runWorker(
-            spec.queue,
-            spec.fallbackQueue,
-            spec.host,
-            spec.model,
-            spec.useCpuOffload,
-            spec.queueLabel,
-            spec.displayName,
-            spec.pullFromBack,
-          ),
+      await Promise.all([
+        ...workerSpecs.map((spec) =>
+          (async () => {
+            try {
+              await runWorker(
+                spec.queue,
+                spec.fallbackQueue,
+                spec.host,
+                spec.model,
+                spec.useCpuOffload,
+                spec.queueLabel,
+                spec.displayName,
+                spec.pullFromBack,
+                spec.slotIndex,
+                undefined,
+                { gpuLabel: spec.gpuLabel },
+              );
+            } finally {
+              markActiveWorkerDone();
+            }
+          })(),
         ),
-      );
+        ...(deferredBusyGpu && activeTelemetrySampler
+          ? [runDeferredGpuStandby()]
+          : []),
+      ]);
     }
   } finally {
+    if (cardTelemetryTimer) {
+      clearInterval(cardTelemetryTimer);
+      cardTelemetryTimer = null;
+    }
+    if (shouldPollCardTelemetry && activeTelemetrySampler) {
+      const finalSnaps = await activeTelemetrySampler();
+      if (finalSnaps.length > 0) cardTelemetrySamples.push(finalSnaps);
+    }
     process.removeListener("SIGINT", onSigInt);
     const totalSec = (Date.now() - mapStartMs) / 1000;
+    const joinedDeferredGpu = deferredLiveGpu as GpuVramInfo | null;
+    const finalDeferredBusy = deferredBusyGpu as {
+      gpu: GpuVramInfo;
+      host: string;
+      initialUtilPct: number;
+      role: "primary" | "secondary";
+    } | null;
     const comboLabel =
       secondaryConcurrency > 0
         ? `${primaryGpu?.Name ?? "Primary"} + ${secondaryGpu?.Name ?? "Secondary"}`
-        : `${primaryGpu?.Name ?? "Primary"} (solo)`;
+        : deferredResolvedModel && joinedDeferredGpu
+          ? `${primaryGpu?.Name ?? "Primary"} + ${joinedDeferredGpu.Name} (mid-run)`
+          : `${primaryGpu?.Name ?? "Primary"} (solo)`;
     const allPaths = items.map((i) => i.Path);
     const allBreakdown = getChangedFileBreakdown(allPaths);
     const allCategories = [
@@ -3442,8 +6792,8 @@ export async function invokeBatchedDiffSummary(options: {
         fileTypes: summarizeFileTypes(allPaths),
         logPrefix,
         primaryBatches: totalPrimaryBatches,
-        secondaryBatches: totalSecondaryBatches,
-        secondaryCancelled: totalSecondaryCancelled,
+        secondaryBatches: totalSecondaryBatches + totalDeferredBatches,
+        secondaryCancelled: totalSecondaryCancelled + totalDeferredCancelled,
       },
       { env },
     );
@@ -3464,6 +6814,91 @@ export async function invokeBatchedDiffSummary(options: {
       `[${logPrefix}] Map-reduce finished ${fileDiffs.length} files in ${totalBatches} batch(es) in ${totalSec.toFixed(2)}s (end ${timeStr()})`,
       "Cyan",
     );
+
+    if (cardTelemetrySamples.length > 0) {
+      const avg = (arr: number[]) =>
+        arr.length > 0
+          ? Math.round((arr.reduce((a, b) => a + b) / arr.length) * 10) / 10
+          : 0;
+      const scheduledWork: ScheduledGpuWorkSummary[] = [];
+      if (primaryGpu && primaryGpu.Index >= 0) {
+        scheduledWork.push({
+          avgTokPerSec: avg(primaryTpsSamples),
+          batchesDone: totalPrimaryBatches,
+          filesDone: totalPrimaryFiles,
+          gpuIndex: primaryGpu.Index,
+          gpuName: primaryGpu.Name,
+          host: ollamaHost,
+          model,
+        });
+      }
+      if (secondaryGpu && secondaryGpu.Index >= 0 && secondaryHost) {
+        scheduledWork.push({
+          avgTokPerSec: avg(secondaryTpsSamples),
+          batchesDone: totalSecondaryBatches,
+          filesDone: totalSecondaryFiles,
+          gpuIndex: secondaryGpu.Index,
+          gpuName: secondaryGpu.Name,
+          host: secondaryHost,
+          model: secondaryModel,
+        });
+      }
+      if (
+        joinedDeferredGpu &&
+        joinedDeferredGpu.Index >= 0 &&
+        deferredResolvedModel &&
+        finalDeferredBusy
+      ) {
+        scheduledWork.push({
+          avgTokPerSec: avg(deferredTpsSamples),
+          batchesDone: totalDeferredBatches,
+          filesDone: totalDeferredFiles,
+          gpuIndex: joinedDeferredGpu.Index,
+          gpuName: joinedDeferredGpu.Name,
+          host: finalDeferredBusy.host,
+          model: deferredResolvedModel,
+        });
+      }
+      const cardSummaries = summarizeCardTelemetry(
+        cardTelemetrySamples,
+        scheduledWork,
+      );
+      const reportLines = formatCardTelemetryReport(cardSummaries, logPrefix);
+      const hasMismatch = cardSummaries.some((c) => c.mismatch);
+      for (const line of reportLines) {
+        writeAiStderr(
+          line,
+          line.includes("[MISMATCH:")
+            ? "Yellow"
+            : hasMismatch
+              ? "Default"
+              : "DarkGray",
+        );
+      }
+      for (const c of cardSummaries) {
+        appendAiRunLog(
+          {
+            details: {
+              avg_util: c.avgUtilPct,
+              gpu: c.name,
+              gpu_idx: c.index,
+              mismatch: c.mismatch ? c.mismatchReason : undefined,
+              ollama_procs: c.maxOllamaProcs,
+              ollama_seen: c.ollamaSeen ? "yes" : "no",
+              peak_power_w: c.peakPowerW,
+              peak_util: c.peakUtilPct,
+              peak_vram_gb: c.peakVramGb,
+              scheduled_batches: c.scheduledBatches,
+              scheduled_files: c.scheduledFiles,
+              scheduled_model: c.scheduledModel || undefined,
+            },
+            event: "map-reduce:gpu-card",
+            logPrefix,
+          },
+          { env },
+        );
+      }
+    }
   }
 
   if (actionableRisks.length > 0) {
@@ -3471,16 +6906,17 @@ export async function invokeBatchedDiffSummary(options: {
     const medCount = actionableRisks.filter((r) => r.Level === "Medium").length;
     const alertColor: AnsiColor = highCount > 0 ? "Red" : "Yellow";
 
+    const sorted = [...actionableRisks].sort((a, b) => {
+      const aRank = a.Level === "High" ? 0 : 1;
+      const bRank = b.Level === "High" ? 0 : 1;
+      return aRank - bRank || a.File.localeCompare(b.File);
+    });
+
     if (riskLogPath.trim()) {
       const riskDir = path.dirname(riskLogPath);
       if (riskDir && !fs.existsSync(riskDir)) {
         fs.mkdirSync(riskDir, { recursive: true });
       }
-      const sorted = [...actionableRisks].sort((a, b) => {
-        const aRank = a.Level === "High" ? 0 : 1;
-        const bRank = b.Level === "High" ? 0 : 1;
-        return aRank - bRank || a.File.localeCompare(b.File);
-      });
       const md = [
         `# Per-File Risk Report (${new Date().toISOString().replace("T", " ").slice(0, 19)})`,
         "",
@@ -3502,23 +6938,98 @@ export async function invokeBatchedDiffSummary(options: {
       );
     } else {
       writeAiStderr(
-        `[${logPrefix}] WARNING: Found ${actionableRisks.length} actionable risk(s) (${highCount} High, ${medCount} Medium) across changed files.`,
+        `[${logPrefix}] WARNING: Found ${actionableRisks.length} actionable risk(s) (${highCount} High, ${medCount} Medium) across changed files:`,
         alertColor,
       );
+      for (const r of sorted) {
+        const area = r.Area ? ` (${r.Area})` : "";
+        writeAiStderr(
+          `[${logPrefix}]   - [${r.Level}] ${r.File}${area}: ${r.Risk}`,
+          r.Level === "High" ? "Red" : "Yellow",
+        );
+      }
     }
   }
 
   const fileEntries = summaryByIndex.filter((e): e is FileSummaryEntry =>
     Boolean(e),
   );
-  if (fileEntries.length === 0) return null;
+  if (
+    fileEntries.length === 0 &&
+    pureMoveEntries.length === 0 &&
+    fastPath.fastPathEntries.length === 0
+  ) {
+    return null;
+  }
+
+  const allEntries = [
+    ...pureMoveEntries,
+    ...fastPath.fastPathEntries,
+    ...fileEntries,
+  ];
+  const formattedLines = [
+    ...pureMoveGroupLines,
+    ...fastPath.fastPathGroupLines,
+    ...fileEntries.map((e) => e.Line),
+  ];
+  const formattedSummaries = formattedLines.join("\n");
+  const candidateReduceWorkers: ReduceWorkerSpec[] = [];
+  const seenReduceHosts = new Set<string>();
+  for (const spec of workerSpecs) {
+    if (seenReduceHosts.has(spec.host) || benchedHosts.has(spec.host)) {
+      continue;
+    }
+    seenReduceHosts.add(spec.host);
+    candidateReduceWorkers.push({
+      host: spec.host,
+      label: spec.gpuLabel || spec.host,
+      model: activeModelByHost.get(spec.host) || spec.model,
+      numCtx: perFileNumCtx,
+      useCpuOffload: spec.useCpuOffload,
+    });
+  }
+  const strongReduceWorkers = candidateReduceWorkers.filter(
+    (w) => estimateModelParamsB(w.model) >= 12,
+  );
+  const reduceWorkers =
+    strongReduceWorkers.length > 0
+      ? strongReduceWorkers
+      : candidateReduceWorkers;
+
+  const reducedSummaries = await buildHierarchicalReducedSummaries({
+    actionableRisks,
+    env,
+    fastPathGroupLines: fastPath.fastPathGroupLines,
+    fetchImpl,
+    formattedSummaries,
+    llmEntries: fileEntries,
+    logPrefix,
+    maxFinalReduceChars,
+    modelOverride,
+    primaryGpuOverride,
+    profile,
+    pureMoveGroupLines,
+    reduceWorkers,
+    tiersFile,
+    timeoutSec,
+    verboseLog,
+  });
 
   return {
     ActionableRisks: actionableRisks,
     BatchCount: totalBatches,
-    FileEntries: fileEntries,
-    FormattedSummaries: fileEntries.map((e) => e.Line).join("\n"),
+    FastPathStats: {
+      cacheHits,
+      docsManifests: fastPath.stats.docsManifests,
+      mechanicalMoves: fastPath.stats.mechanicalMoves,
+      pureMoves: pureMoves.length,
+      tests: fastPath.stats.tests,
+      translations: fastPath.stats.translations,
+    },
+    FileEntries: allEntries,
+    FormattedSummaries: formattedSummaries,
     IntraConnections: intraConnections,
+    ReducedSummaries: reducedSummaries,
   };
 }
 
@@ -3736,8 +7247,9 @@ export async function analyzeCrossFileConnections(options: {
   const staticHints = buildStaticCrossFileHints(allPaths);
 
   const sections: string[] = [];
-  if (diffStat.trim()) {
-    sections.push(`Diff stat:\n${diffStat.trim()}`);
+  const compactedDiffStat = compactDiffStat(diffStat);
+  if (compactedDiffStat) {
+    sections.push(`Diff stat:\n${compactedDiffStat}`);
   }
   if (staticHints.length > 0) {
     sections.push(`Static cross-file hints:\n- ${staticHints.join("\n- ")}`);
@@ -3747,10 +7259,54 @@ export async function analyzeCrossFileConnections(options: {
       `Intra-batch connections already observed:\n${formatCrossFileConnectionsContext(intraConnections, [])}`,
     );
   }
-  const summaryBody =
+  const rawSummaryBody =
     fileEntries.length > 0
       ? fileEntries.map((e) => e.Line).join("\n")
       : changesContext;
+  const MAX_CROSS_FILE_SUMMARY_CHARS = 18000;
+  let summaryBody = rawSummaryBody;
+  if (summaryBody.length > MAX_CROSS_FILE_SUMMARY_CHARS) {
+    if (
+      changesContext.trim() &&
+      changesContext.length <= MAX_CROSS_FILE_SUMMARY_CHARS
+    ) {
+      summaryBody = changesContext;
+    } else if (fileEntries.length > 0) {
+      const riskLines = fileEntries
+        .filter((e) => e.RiskLevel === "High" || e.RiskLevel === "Medium")
+        .map((e) => e.Line);
+      const prodLines = fileEntries
+        .filter(
+          (e) =>
+            e.RiskLevel !== "High" &&
+            e.RiskLevel !== "Medium" &&
+            getFileCategory(e.Path) === "Production",
+        )
+        .map((e) => e.Line);
+      const otherLines = fileEntries
+        .filter(
+          (e) =>
+            e.RiskLevel !== "High" &&
+            e.RiskLevel !== "Medium" &&
+            getFileCategory(e.Path) !== "Production",
+        )
+        .map((e) => e.Line);
+      const picked: string[] = [];
+      let used = 0;
+      for (const line of [...riskLines, ...prodLines, ...otherLines]) {
+        if (used + line.length + 1 > MAX_CROSS_FILE_SUMMARY_CHARS) break;
+        picked.push(line);
+        used += line.length + 1;
+      }
+      const omitted = fileEntries.length - picked.length;
+      summaryBody =
+        picked.length > 0
+          ? `${picked.join("\n")}${omitted > 0 ? `\n... and ${omitted} additional file summaries omitted to fit context window` : ""}`
+          : `${rawSummaryBody.slice(0, MAX_CROSS_FILE_SUMMARY_CHARS)}\n... [truncated to fit context window]`;
+    } else {
+      summaryBody = `${rawSummaryBody.slice(0, MAX_CROSS_FILE_SUMMARY_CHARS)}\n... [truncated to fit context window]`;
+    }
+  }
   sections.push(`Per-file summaries / changes:\n${summaryBody}`);
 
   const chatRes = await invokeTieredChat({
@@ -4013,7 +7569,7 @@ export function formatChangeScopeSummary(filePaths: string[] = []): string {
 export function sortDiffByPriority(diffText = ""): string {
   if (!diffText?.trim()) return diffText;
 
-  const chunks = diffText.split(/(?=^diff --git )/m);
+  const chunks = compactPureMoveDiffs(diffText).split(/(?=^diff --git )/m);
   const preamble: string[] = [];
   const prodChunks: string[] = [];
   const otherChunks: string[] = [];

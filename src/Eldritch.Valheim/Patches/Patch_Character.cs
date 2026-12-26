@@ -7,6 +7,7 @@ using UnityEngine;
 
 namespace Eldritch.Valheim
 {
+  [HarmonyPatch]
   public class Patch_Character
   {
     private static bool IsXeno(Character ch)

@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <SolutionDir Condition="'$(SolutionDir)' == ''">$(MSBuildThisFileDirectory)..\..\</SolutionDir>
+    </PropertyGroup>
+    <Import Project="$(SolutionDir)build\valheimvehicles_common.props"/>
+
+    <PropertyGroup>
+        <ProjectGuid>{D6FB7A43-9C5E-4CA5-BE10-2A4F8B6D5C05}</ProjectGuid>
+        <AssemblyName>Cannons</AssemblyName>
+        <RootNamespace>Cannons</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="..\ValheimRAFT.Unity\Assets\ValheimVehicles\SharedScripts\Cannons\**\*.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\ModUtils\ModUtils.csproj"/>
+        <ProjectReference Include="..\ZdoWatcher\ZdoWatcher.csproj"/>
+        <ProjectReference Include="..\VehicleCore\VehicleCore.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+            <_Parameter1>Cannons.Tests</_Parameter1>
+        </AssemblyAttribute>
+        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+            <_Parameter1>ValheimVehicles.Tests</_Parameter1>
+        </AssemblyAttribute>
+    </ItemGroup>
+    <ItemGroup>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles-cannons" LogicalName="valheim-vehicles-cannons" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles-cannons')"/>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles-cannons.manifest" LogicalName="valheim-vehicles-cannons.manifest" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles-cannons.manifest')"/>
+    </ItemGroup>
+    <ItemGroup>
+        <Content Include="Assets\Translations\**\*.json" CopyToOutputDirectory="PreserveNewest"/>
+    </ItemGroup>
+</Project>

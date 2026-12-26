@@ -4,7 +4,7 @@
     <Import Project="$(SolutionDir)build\valheim.props"/>
 
     <ItemGroup Label="Local Dependencies">
-        <ProjectReference Include="..\Shared\Shared.csproj"/>
+        <ProjectReference Include="..\ModUtils\ModUtils.csproj"/>
     </ItemGroup>
 
     <ItemGroup>

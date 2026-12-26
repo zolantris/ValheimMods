@@ -8,8 +8,8 @@ using NSubstitute;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
-using Zolantris.Shared;
-using Zolantris.Shared.Interfaces;
+using Zolantris.ModUtils;
+using Zolantris.ModUtils.Interfaces;
 
 namespace ValheimVehicles.Tests.Shared;
 

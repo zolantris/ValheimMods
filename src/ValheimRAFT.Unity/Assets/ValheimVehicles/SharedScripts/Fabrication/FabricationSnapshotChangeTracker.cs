@@ -22,6 +22,11 @@ namespace ValheimVehicles.SharedScripts.Fabrication
       return true;
     }
 
+    public void Reset()
+    {
+      _lastFingerprints.Clear();
+    }
+
     public static string ComputeFingerprint(StationFabricationSnapshot? snapshot)
     {
       if (snapshot == null) return string.Empty;

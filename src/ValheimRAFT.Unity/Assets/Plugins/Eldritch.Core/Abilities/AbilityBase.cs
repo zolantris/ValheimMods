@@ -1,5 +1,5 @@
 ﻿using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 namespace Eldritch.Core.Abilities
 {
   public abstract class AbilityBase : IAbility
@@ -29,7 +29,11 @@ namespace Eldritch.Core.Abilities
 
     public void Bind(MonoBehaviour mono, IXenoAI ai, IMovementController movement, Core.IAbilityManager abilityManager, IXenoAnimationController anim)
     {
-      throw new System.NotImplementedException();
+      Mono = mono;
+      AI = ai;
+      Movement = movement;
+      Anim = anim;
+      coroutineHandle = new CoroutineHandle(mono);
     }
     public virtual void Unbind()
     {

@@ -5,7 +5,7 @@ using NUnit.Framework;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.Patches;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Controllers;
 
@@ -29,18 +29,23 @@ public class PatchControllerTests
   }
 
   [Test]
-  public void CorePatchTypes_IncludesLogisticsPatchesAndNoDuplicates()
+  public void CorePatchTypes_ExcludesExtractedModulePatchesAndHasNoDuplicates()
   {
-    Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(Logistics_Patches)),
-      "Logistics_Patches must be registered so ZNet.Start initializes LogisticsManager on dedicated servers and clients.");
-    Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(RailNetwork_Patches)),
-      "RailNetwork_Patches must be registered so ZNet.Start initializes RailNetworkController and ZNet.SaveWorld persists trip state.");
+    Assert.That(PatchController.CorePatchTypes, Does.Not.Contain(typeof(RailNetwork_Patches)),
+      "RailNetwork_Patches moved into VehicleRails.");
+    Assert.That(PatchController.CorePatchTypes, Does.Not.Contain(typeof(HarnessFallDamagePatch)),
+      "HarnessFallDamagePatch moved into VehicleTools.");
+    Assert.That(PatchController.CorePatchTypes, Does.Not.Contain(typeof(WaterVolume_WaterPatches)),
+      "Water patches moved into VehicleUnderwater.");
+    Assert.That(PatchController.CorePatchTypes, Does.Not.Contain(typeof(GameCamera_WaterPatches)));
+    Assert.That(PatchController.CorePatchTypes, Does.Not.Contain(typeof(Character_WaterPatches)));
+    Assert.That(PatchController.CorePatchTypes, Does.Not.Contain(typeof(Fireplace_WaterPatches)));
     Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(ZSyncTransform_VehiclePatches)),
       "ZSyncTransform_VehiclePatches must be registered so remote players and creatures sync in vehicle-local space without visual jitter.");
     Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(RPCManager_Patches)));
     Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(ZNet_WorldSession_Patches)));
 #if DEBUG
-    Assert.That(PatchController.CorePatchTypes, Does.Contain(typeof(RailJitterDebugMarkerPatches)));
+    Assert.That(PatchController.CorePatchTypes, Does.Not.Contain(typeof(VehicleRails.Patches.RailJitterDebugMarkerPatches)));
 #endif
 
     var seen = new HashSet<Type>();
@@ -56,7 +61,7 @@ public class PatchControllerTests
     PatchController.ApplyCorePatches(null!);
 
     Assert.That(_patchedTypes, Is.EqualTo(PatchController.CorePatchTypes));
-    Assert.That(_patchedTypes, Does.Contain(typeof(Logistics_Patches)));
+    Assert.That(_patchedTypes, Does.Not.Contain(typeof(RailNetwork_Patches)));
   }
 
   private static int DummyTarget() => 1;

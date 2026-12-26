@@ -1,0 +1,10 @@
+{
+  "name": "ValheimVehicles_Beta",
+  "version_number": "7.0.0",
+  "website_url": "https://github.com/zolantris/ValheimMods",
+  "description": "ValheimVehicles (BETA) all-in-one monolith build containing ValheimRAFT, VehicleCore, PowerSystem, Cannons, Logistics, Land, Rails, Tools, and Underwater. Do not mix with individual modular packages.",
+  "dependencies": [
+    "denikson-BepInExPack_Valheim-5.4.2202",
+    "ValheimModding-Jotunn-2.30.3"
+  ]
+}

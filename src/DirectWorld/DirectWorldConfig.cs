@@ -62,6 +62,10 @@ public class DirectWorldConfig
     IsOpenServer { get; private set; } =
     null!;
 
+  public static ConfigEntry<bool>
+    AllowCreateWorld { get; private set; } =
+    null!;
+
 #endif
 
 #if DEBUG
@@ -113,6 +117,11 @@ public class DirectWorldConfig
       "IsOpenServer",
       false,
       new ConfigDescription("Allow other players to connect to the hosted world"));
+
+    AllowCreateWorld = config.Bind(DirectWorldSection,
+      "AllowCreateWorld",
+      false,
+      new ConfigDescription("Create the target local world automatically when missing (LanHost / singleplayer)."));
 
     IsPublicServer = config.Bind(DirectWorldSection,
       "IsPublicServer",

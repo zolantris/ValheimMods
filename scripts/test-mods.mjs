@@ -14,6 +14,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { validateRegistryFile } from "./validate-packages.mjs";
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -368,6 +370,33 @@ export function resolveDefaultBaseRef(repoRoot) {
   return "";
 }
 
+export function parseGitNameStatusCsFiles(lines = []) {
+  const results = [];
+  for (const raw of lines) {
+    const line = raw?.trim();
+    if (!line) continue;
+
+    let filePath = line;
+    const match = line.match(/^([AMCDTUXB]|R\d{1,3}|C\d{1,3})\t(.+)$/);
+    if (match) {
+      const status = match[1];
+      if (status === "R100") continue;
+      const parts = line.split("\t");
+      filePath =
+        status.startsWith("R") || status.startsWith("C")
+          ? parts[parts.length - 1]
+          : parts[1];
+    }
+
+    if (!filePath) continue;
+    filePath = filePath.replace(/^"|"$/g, "").replace(/\\+/g, "/").trim();
+    if (filePath.toLowerCase().endsWith(".cs")) {
+      results.push(filePath);
+    }
+  }
+  return results;
+}
+
 export function getGitChangedCsFiles(
   repoRoot,
   baseRef = "",
@@ -375,6 +404,7 @@ export function getGitChangedCsFiles(
 ) {
   const { includeLocalChanges = false } = options;
   const changed = new Map(); // lower -> rel
+  const renamedTo = new Map(); // oldLower -> newRel
 
   const addLines = (lines) => {
     for (const f of lines) {
@@ -385,23 +415,42 @@ export function getGitChangedCsFiles(
     }
   };
 
+  const addDiffLines = (diffArgs) => {
+    const res = runGitLines(repoRoot, [
+      "-c",
+      "core.quotepath=false",
+      "-c",
+      "diff.renameLimit=5000",
+      "diff",
+      "--name-status",
+      "-M",
+      "--diff-filter=ACMR",
+      ...diffArgs,
+    ]);
+    if (res.ok) {
+      for (const raw of res.lines) {
+        const line = raw?.trim();
+        if (!line) continue;
+        const match = line.match(/^(R\d{1,3})\t(.+)$/);
+        if (match) {
+          const parts = line.split("\t");
+          if (parts.length >= 3) {
+            const oldPath = parts[1].replace(/^"|"$/g, "").replace(/\\+/g, "/").trim();
+            const newPath = parts[parts.length - 1].replace(/^"|"$/g, "").replace(/\\+/g, "/").trim();
+            if (oldPath.toLowerCase().endsWith(".cs") && newPath.toLowerCase().endsWith(".cs")) {
+              renamedTo.set(oldPath.toLowerCase(), newPath);
+            }
+          }
+        }
+      }
+      addLines(parseGitNameStatusCsFiles(res.lines));
+    }
+    return res;
+  };
+
   const addWorkingTreeChanges = () => {
-    addLines(
-      runGitLines(repoRoot, [
-        "diff",
-        "--name-only",
-        "--diff-filter=ACMR",
-        "HEAD",
-      ]).lines,
-    );
-    addLines(
-      runGitLines(repoRoot, [
-        "diff",
-        "--cached",
-        "--name-only",
-        "--diff-filter=ACMR",
-      ]).lines,
-    );
+    addDiffLines(["HEAD"]);
+    addDiffLines(["--cached"]);
     addLines(
       runGitLines(repoRoot, ["ls-files", "--others", "--exclude-standard"])
         .lines,
@@ -409,26 +458,31 @@ export function getGitChangedCsFiles(
   };
 
   if (baseRef?.trim()) {
-    let res = runGitLines(repoRoot, [
-      "diff",
-      "--name-only",
-      "--diff-filter=ACMR",
-      `${baseRef}...HEAD`,
-    ]);
+    const res = addDiffLines([`${baseRef}...HEAD`]);
     if (!res.ok) {
-      res = runGitLines(repoRoot, [
-        "diff",
-        "--name-only",
-        "--diff-filter=ACMR",
-        baseRef,
-      ]);
+      addDiffLines([baseRef]);
     }
-    addLines(res.lines);
     if (includeLocalChanges) {
       addWorkingTreeChanges();
     }
   } else {
     addWorkingTreeChanges();
+  }
+
+  // Follow rename chains so a file modified in baseRef...HEAD and pure-renamed
+  // in the working tree is evaluated at its live destination path, not the deleted old path.
+  if (renamedTo.size > 0) {
+    const resolved = new Map();
+    for (const rel of changed.values()) {
+      let current = rel;
+      const seen = new Set();
+      while (renamedTo.has(current.toLowerCase()) && !seen.has(current.toLowerCase())) {
+        seen.add(current.toLowerCase());
+        current = renamedTo.get(current.toLowerCase());
+      }
+      resolved.set(current.toLowerCase(), current);
+    }
+    return [...resolved.values()].sort((a, b) => a.localeCompare(b));
   }
 
   return [...changed.values()].sort((a, b) => a.localeCompare(b));
@@ -484,6 +538,314 @@ export function evaluateAbusiveCoverageExclusions(changedFiles = [], repoRoot = 
   };
 }
 
+// --- Unity C# 9.0 Compatibility Policy ---
+
+export function isUnityCSharpSourcePath(relativePath) {
+  if (!relativePath?.trim()) return false;
+  const rel = relativePath.replace(/\\/g, "/").replace(/^\/+/, "");
+  if (!rel.toLowerCase().endsWith(".cs")) return false;
+  if (/(?:^|\/)(?:Library|Temp|Logs|Obj|obj|bin|UserSettings|Generated)\//i.test(rel)) {
+    return false;
+  }
+  return (
+    /^src\/ValheimRAFT\.Unity\//i.test(rel) ||
+    /^src\/ModUtils\//i.test(rel) ||
+    /^src\/Eldritch\.Core\//i.test(rel)
+  );
+}
+
+function getLineNumberAt(text, index) {
+  let line = 1;
+  for (let i = 0; i < index && i < text.length; i++) {
+    if (text.charCodeAt(i) === 10) line++;
+  }
+  return line;
+}
+
+function sanitizeCSharpForUnitySyntaxScan(source, relPath, violations) {
+  const src = source.startsWith("\uFEFF") ? ` ${source.slice(1)}` : source;
+  const out = [];
+  let i = 0;
+  let line = 1;
+  const n = src.length;
+
+  while (i < n) {
+    const ch = src[i];
+    const next = i + 1 < n ? src[i + 1] : "";
+
+    // Line comment
+    if (ch === "/" && next === "/") {
+      out.push(" ", " ");
+      i += 2;
+      while (i < n && src[i] !== "\n") {
+        out.push(src[i] === "\r" ? "\r" : " ");
+        i++;
+      }
+      continue;
+    }
+
+    // Block comment
+    if (ch === "/" && next === "*") {
+      out.push(" ", " ");
+      i += 2;
+      while (i < n) {
+        if (src[i] === "*" && i + 1 < n && src[i + 1] === "/") {
+          out.push(" ", " ");
+          i += 2;
+          break;
+        }
+        if (src[i] === "\n") {
+          line++;
+          out.push("\n");
+        } else {
+          out.push(src[i] === "\r" ? "\r" : " ");
+        }
+        i++;
+      }
+      continue;
+    }
+
+    // Verbatim string literal: @"...", $@"...", @$"..."
+    const isVerbatim =
+      (ch === "@" && next === '"') ||
+      (ch === "$" && next === "@" && i + 2 < n && src[i + 2] === '"') ||
+      (ch === "@" && next === "$" && i + 2 < n && src[i + 2] === '"');
+    if (isVerbatim) {
+      const prefixLen = ch === "@" && next === '"' ? 2 : 3;
+      for (let k = 0; k < prefixLen - 1; k++) out.push(" ");
+      out.push('"');
+      i += prefixLen;
+      while (i < n) {
+        if (src[i] === '"') {
+          if (i + 1 < n && src[i + 1] === '"') {
+            out.push(" ", " ");
+            i += 2;
+            continue;
+          }
+          out.push('"');
+          i++;
+          break;
+        }
+        if (src[i] === "\n") {
+          line++;
+          out.push("\n");
+        } else {
+          out.push(src[i] === "\r" ? "\r" : " ");
+        }
+        i++;
+      }
+      continue;
+    }
+
+    // Raw string literal (C# 11+): """...""" or $"""..."""
+    let rawQuoteStart = -1;
+    if (ch === '"' && next === '"' && i + 2 < n && src[i + 2] === '"') {
+      rawQuoteStart = i;
+    } else if (ch === "$") {
+      let k = i;
+      while (k < n && src[k] === "$") k++;
+      if (k + 2 < n && src[k] === '"' && src[k + 1] === '"' && src[k + 2] === '"') {
+        rawQuoteStart = k;
+      }
+    }
+    if (rawQuoteStart >= 0) {
+      violations.push(
+        `${relPath}:${line} -> Raw string literal ('"""') is C# 11+ and breaks Unity (-langversion:9.0).`,
+      );
+      while (i < rawQuoteStart) {
+        out.push(" ");
+        i++;
+      }
+      let quoteCount = 0;
+      while (i < n && src[i] === '"') {
+        out.push(" ");
+        quoteCount++;
+        i++;
+      }
+      while (i < n) {
+        if (src[i] === '"') {
+          let run = 0;
+          while (i + run < n && src[i + run] === '"') run++;
+          for (let r = 0; r < run; r++) out.push(" ");
+          i += run;
+          if (run >= quoteCount) break;
+          continue;
+        }
+        if (src[i] === "\n") {
+          line++;
+          out.push("\n");
+        } else {
+          out.push(src[i] === "\r" ? "\r" : " ");
+        }
+        i++;
+      }
+      continue;
+    }
+
+    // Regular or interpolated string literal: "...", $"..."
+    if (ch === '"' || (ch === "$" && next === '"')) {
+      if (ch === "$") {
+        out.push(" ");
+        i++;
+      }
+      out.push('"');
+      i++;
+      while (i < n) {
+        if (src[i] === "\\" && i + 1 < n) {
+          if (src[i + 1] === "\n") {
+            line++;
+            out.push(" ", "\n");
+          } else {
+            out.push(" ", " ");
+          }
+          i += 2;
+          continue;
+        }
+        if (src[i] === '"') {
+          out.push('"');
+          i++;
+          break;
+        }
+        if (src[i] === "\n") {
+          line++;
+          out.push("\n");
+          i++;
+          break;
+        }
+        out.push(src[i] === "\r" ? "\r" : " ");
+        i++;
+      }
+      continue;
+    }
+
+    // Char literal: 'a', '\''
+    if (ch === "'") {
+      out.push("'");
+      i++;
+      while (i < n) {
+        if (src[i] === "\\" && i + 1 < n) {
+          out.push(" ", " ");
+          i += 2;
+          continue;
+        }
+        if (src[i] === "'") {
+          out.push("'");
+          i++;
+          break;
+        }
+        if (src[i] === "\n") {
+          line++;
+          out.push("\n");
+          i++;
+          break;
+        }
+        out.push(" ");
+        i++;
+      }
+      continue;
+    }
+
+    if (ch === "\n") line++;
+    out.push(ch);
+    i++;
+  }
+
+  return out.join("");
+}
+
+export function findUnityCSharp9Violations(source, relativePath = "") {
+  const violations = [];
+  if (!source || typeof source !== "string") return violations;
+  const rel = relativePath.replace(/\\/g, "/").replace(/^\/+/, "");
+  const sanitized = sanitizeCSharpForUnitySyntaxScan(source, rel, violations);
+
+  // Rule 1: File-scoped namespaces (C# 10+) - Unity requires block-scoped namespaces with { }
+  const fileScopedNsRe = /\bnamespace\s+[A-Za-z_@][A-Za-z0-9_@.]*\s*;/g;
+  for (const m of sanitized.matchAll(fileScopedNsRe)) {
+    const ln = getLineNumberAt(sanitized, m.index ?? 0);
+    violations.push(
+      `${rel}:${ln} -> File-scoped namespace ('${m[0].replace(/\s+/g, " ").trim()}') is C# 10+ and breaks Unity (-langversion:9.0). Use block-scoped 'namespace ... { ... }' with curly braces instead.`,
+    );
+  }
+
+  // Rule 2: global using directives (C# 10+)
+  const globalUsingRe = /^\s*global\s+using\b/gm;
+  for (const m of sanitized.matchAll(globalUsingRe)) {
+    const ln = getLineNumberAt(sanitized, m.index ?? 0);
+    violations.push(
+      `${rel}:${ln} -> 'global using' directive is C# 10+ and breaks Unity (-langversion:9.0).`,
+    );
+  }
+
+  // Rule 3: record struct (C# 10+)
+  const recordStructRe = /\brecord\s+struct\b/g;
+  for (const m of sanitized.matchAll(recordStructRe)) {
+    const ln = getLineNumberAt(sanitized, m.index ?? 0);
+    violations.push(
+      `${rel}:${ln} -> 'record struct' is C# 10+ and breaks Unity (-langversion:9.0).`,
+    );
+  }
+
+  // Rule 4: file-scoped type modifier (C# 11+)
+  const fileTypeRe =
+    /^\s*file\s+(?:(?:sealed|static|abstract|partial|readonly|ref|unsafe)\s+)*(?:class|struct|interface|enum|record|delegate)\b/gm;
+  for (const m of sanitized.matchAll(fileTypeRe)) {
+    const ln = getLineNumberAt(sanitized, m.index ?? 0);
+    violations.push(
+      `${rel}:${ln} -> 'file'-scoped type modifier is C# 11+ and breaks Unity (-langversion:9.0).`,
+    );
+  }
+
+  // Rule 5: required member modifier (C# 11+)
+  const requiredMemberRe =
+    /^\s*(?:(?:public|internal|private|protected|virtual|override|new|sealed|unsafe|readonly)\s+)+required\b/gm;
+  for (const m of sanitized.matchAll(requiredMemberRe)) {
+    const ln = getLineNumberAt(sanitized, m.index ?? 0);
+    violations.push(
+      `${rel}:${ln} -> 'required' member modifier is C# 11+ and breaks Unity (-langversion:9.0).`,
+    );
+  }
+
+  // Rule 6: Empty collection expression [] (C# 12+)
+  const emptyCollectionExprRe =
+    /(?:=>|(?<![=!<>])=|\breturn)\s*\[\s*\]\s*(?=[;,)])/g;
+  for (const m of sanitized.matchAll(emptyCollectionExprRe)) {
+    const ln = getLineNumberAt(sanitized, m.index ?? 0);
+    violations.push(
+      `${rel}:${ln} -> Collection expression ('[]') is C# 12+ and breaks Unity (-langversion:9.0). Use 'Array.Empty<T>()' or 'new ...()' instead.`,
+    );
+  }
+
+  return violations;
+}
+
+export function evaluateUnityCSharpCompatibility(
+  changedFiles = [],
+  repoRoot = "",
+) {
+  const violations = [];
+  if (!repoRoot) return { Passed: true, Violations: violations };
+
+  const uniqueFiles = [...new Set(changedFiles.filter((f) => f?.trim()))].sort(
+    (a, b) => a.localeCompare(b),
+  );
+
+  for (const file of uniqueFiles) {
+    const rel = file.replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!isUnityCSharpSourcePath(rel)) continue;
+    const fullPath = path.join(repoRoot, rel);
+    if (!fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) continue;
+
+    const src = fs.readFileSync(fullPath, "utf8");
+    violations.push(...findUnityCSharp9Violations(src, rel));
+  }
+
+  return {
+    Passed: violations.length === 0,
+    Violations: violations,
+  };
+}
+
 // --- Changed-File Coverage Gate ---
 
 /**
@@ -505,6 +867,21 @@ export function isNonExecutableCSharpFile(src) {
   }
 
   if (hasClassOrStruct) {
+    // Empty marker Attribute subclasses produce zero Coverlet sequence points.
+    if (/:\s*(?:System\.)?Attribute\b/.test(stripped)) {
+      const withoutAttrs = stripped.replace(/\[[^\]]*\]/g, "");
+      const hasMembers =
+        /\([^)]*\)\s*(?:\{|=>|:)/.test(withoutAttrs) ||
+        /=>/.test(withoutAttrs) ||
+        /\b(?:get|set|init|add|remove)\s*(?:\{|=>)/.test(withoutAttrs) ||
+        /;\s*(?!\s*(?:using|namespace)\b)/.test(
+          withoutAttrs.replace(/\b(?:using|namespace)\s+[^;]+;/g, ""),
+        );
+      if (!hasMembers) {
+        return true;
+      }
+    }
+
     // Only treat [Serializable] field-only DTOs as non-executable; regular classes must be tested.
     if (!/\[\s*(?:System\.)?Serializable\s*\]/.test(stripped)) {
       return false;
@@ -2023,6 +2400,21 @@ runNext();
         }
       }
 
+      const unityCSharpPolicy = evaluateUnityCSharpCompatibility(
+        changedCs,
+        repoRoot,
+      );
+      if (!unityCSharpPolicy.Passed) {
+        writeLine("");
+        writeLine(
+          "[Unity C# 9.0 Policy Violation] Incompatible C# 10+ syntax detected in Unity-compiled file(s):",
+          "red",
+        );
+        for (const v of unityCSharpPolicy.Violations) {
+          writeLine(`  - ${v}`, "red");
+        }
+      }
+
       if (!gate.Passed) {
         throw new Error(
           `Changed-file coverage gate failed (${gate.Failures} file(s) below ${effMin}% minimum).`,
@@ -2033,7 +2425,34 @@ runNext();
           `Coverage exclusion policy failed (${exclusionPolicy.Violations.length} violation(s)).`,
         );
       }
+      if (!unityCSharpPolicy.Passed) {
+        throw new Error(
+          `Unity C# 9.0 compatibility policy failed (${unityCSharpPolicy.Violations.length} violation(s)).`,
+        );
+      }
       writeLine("Changed-file coverage gate passed.", "green");
+    }
+
+    const packagesRegistryPath = path.join(repoRoot, "build", "packages.json");
+    if (fs.existsSync(packagesRegistryPath)) {
+      const pkgResult = validateRegistryFile(packagesRegistryPath, {
+        repoRoot,
+        checkFiles: true,
+      });
+      if (!pkgResult.valid) {
+        writeLine("", "red");
+        writeLine("[Package Dependency Invariant Violation]:", "red");
+        for (const err of pkgResult.errors) {
+          writeLine(`  - ${err}`, "red");
+        }
+        throw new Error(
+          `Package dependency validation failed (${pkgResult.errors.length} violation(s)).`,
+        );
+      }
+      writeLine(
+        `Package dependency graph valid (${pkgResult.publishTiers.length} publish tiers).`,
+        "green",
+      );
     }
   } finally {
     if (isDefaultResultsDir) {

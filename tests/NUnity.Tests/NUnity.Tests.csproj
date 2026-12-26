@@ -17,6 +17,9 @@
 
   <ItemGroup>
     <Reference Remove="0Harmony" />
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(ManagedDataPath)\UnityEngine.UIModule.dll</HintPath>
+    </Reference>
     <ProjectReference Include="..\ValheimMods.TestKit\ValheimMods.TestKit.csproj" />
     <ProjectReference Include="..\..\src\NUnity\NUnity.csproj" />
     <ProjectReference Include="..\..\src\NUnity.StubGen\NUnity.StubGen.csproj" ReferenceOutputAssembly="false" />
@@ -28,5 +31,6 @@
     </PropertyGroup>
     <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.CoreModule.dll&quot; &quot;$(TargetDir)UnityEngine.CoreModule.dll&quot;" />
     <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.PhysicsModule.dll&quot; &quot;$(TargetDir)UnityEngine.PhysicsModule.dll&quot;" />
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.UIModule.dll&quot; &quot;$(TargetDir)UnityEngine.UIModule.dll&quot;" />
   </Target>
 </Project>

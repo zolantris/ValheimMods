@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
     <Import Project="$(SolutionDir)build\base.props"/>
     <Import Project="$(SolutionDir)build\valheim.props"/>
 
@@ -10,7 +10,7 @@
 
     <!-- Compiled Shared items  -->
     <ItemGroup>
-        <ProjectReference Include="..\Shared\Shared.csproj"/>
+        <ProjectReference Include="..\ModUtils\ModUtils.csproj"/>
     </ItemGroup>
 
     <!--  requires zdowatcher  -->
@@ -22,5 +22,8 @@
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
         </PackageReference>
+    </ItemGroup>
+    <ItemGroup>
+        <EmbeddedResource Include="README.md" LogicalName="README.md" Condition="Exists('README.md')"/>
     </ItemGroup>
 </Project>

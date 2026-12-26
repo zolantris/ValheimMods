@@ -1,6 +1,6 @@
 ﻿using System.Collections;
 using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 namespace Eldritch.Core
 {
   public class SleepAnimation

@@ -1,7 +1,7 @@
 using System;
 using BepInEx.Configuration;
 using Jotunn.Configs;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 namespace Eldritch.Valheim;
 
 public struct EditableSpawnConfig

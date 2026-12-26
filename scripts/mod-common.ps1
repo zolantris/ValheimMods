@@ -6,7 +6,7 @@ $script:NonModSrcFolders = @(
     "Eldritch.Core",
     "ModSync",
     "ModTesting",
-    "Shared",
+    "ModUtils",
     "SolutionPostBuild",
     "UnityExplorer",
     "ValheimRAFT.Unity",
@@ -766,19 +766,48 @@ function Assert-ModRequiredAssetBundles {
         [string]$RepoRoot = (Get-ValheimRepoRoot)
     )
 
-    if ($ModInfo.Folder -ine "ValheimRAFT" -and $ModInfo.ModName -ine "ValheimRAFT") {
+    $splitBundleMap = @{
+        "VehicleCore"       = @("valheim-vehicles-core", "valheim-vehicles-shaders")
+        "ValheimRAFT"       = @("valheim-vehicles-raft")
+        "VehicleLand"       = @("valheim-vehicles-land")
+        "Cannons"           = @("valheim-vehicles-cannons")
+        "PowerSystem"       = @("valheim-vehicles-power")
+        "VehicleLogistics"  = @("valheim-vehicles-logistics")
+        "VehicleRails"      = @("valheim-vehicles-rails")
+        "VehicleTools"      = @("valheim-vehicles-tools")
+        "VehicleUnderwater" = @("valheim-vehicles-underwater")
+    }
+
+    $bundleKey = $null
+    if ($splitBundleMap.ContainsKey($ModInfo.Folder)) {
+        $bundleKey = $ModInfo.Folder
+    } elseif ($splitBundleMap.ContainsKey($ModInfo.ModName)) {
+        $bundleKey = $ModInfo.ModName
+    }
+
+    if (-not $bundleKey) {
         return
     }
 
-    $requiredFiles = @(
-        (Join-Path $RepoRoot "AssetBundle\valheim-vehicles")
-    )
-
+    $bundleDir = Join-Path $RepoRoot "AssetBundle"
+    $requiredNames = $splitBundleMap[$bundleKey]
+    $requiredFiles = @($requiredNames | ForEach-Object { Join-Path $bundleDir $_ })
     $missing = @($requiredFiles | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) })
-    if ($missing.Count -gt 0) {
-        $missingList = ($missing | ForEach-Object { "  - $_" }) -join "`n"
-        throw "Required ValheimRAFT AssetBundle file(s) are missing:`n$missingList`nBuild/bake the AssetBundles in Unity (Tools -> ValheimVehicles -> Fast AssetBundle Builder) into 'AssetBundle\' before building or releasing ValheimRAFT."
+
+    if ($missing.Count -eq 0) {
+        return
     }
+
+    # Fallback: accept monolithic AssetBundle\valheim-vehicles until the Unity Editor split build has been run.
+    $monolithicPath = Join-Path $bundleDir "valheim-vehicles"
+    if (Test-Path -LiteralPath $monolithicPath -PathType Leaf) {
+        $missingNames = ($requiredNames | ForEach-Object { $_ }) -join ", "
+        Write-Warning "Split AssetBundle(s) [$missingNames] for '$bundleKey' are missing; falling back to monolithic '$monolithicPath'. Run Unity menu 'Tools -> ValheimVehicles -> Build Split AssetBundles' to generate split bundles."
+        return
+    }
+
+    $missingList = ($missing | ForEach-Object { "  - $_" }) -join "`n"
+    throw "Required AssetBundle file(s) for '$bundleKey' are missing (and monolithic fallback '$monolithicPath' was not found):`n$missingList`nBuild the split AssetBundles in Unity (AssetBundle Browser / SplitAssetBundleBuilder via BuildPipeline.BuildAssetBundles) into 'AssetBundle\' before building or releasing."
 }
 
 function Get-ModChangelogGitPaths {
@@ -794,8 +823,8 @@ function Get-ModChangelogGitPaths {
         $fullRef = [System.IO.Path]::GetFullPath($refDir).TrimEnd('\', '/')
         if ($fullRef.StartsWith($rootNorm, [System.StringComparison]::OrdinalIgnoreCase)) {
             $rel = $fullRef.Substring($rootNorm.Length).TrimStart('\', '/').Replace('\', '/')
-            # Include mod-specific companion projects (e.g. ValheimVehicles, Eldritch.Core), skip generic Shared
-            if ($rel -ne "src/Shared" -and -not $paths.Contains($rel)) {
+            # Include mod-specific companion projects (e.g. VehicleCore, Eldritch.Core), skip generic ModUtils
+            if ($rel -ne "src/ModUtils" -and -not $paths.Contains($rel)) {
                 $paths.Add($rel)
             }
         }
@@ -853,4 +882,267 @@ function Get-GitHubRepoSlug {
         return $Matches[1]
     }
     return $null
+}
+
+$script:ValheimLegacyStaleArtifacts = @(
+    "ValheimVehicles.dll",
+    "ValheimVehicles.pdb",
+    "ValheimVehicles.deps.json",
+    "ValheimVehicles.dll.mdb",
+    "Zolantris.Shared.dll",
+    "Zolantris.Shared.pdb",
+    "Zolantris.Shared.deps.json",
+    "Zolantris.Shared.dll.mdb"
+)
+
+$script:ValheimModularSatellites = @(
+    [PSCustomObject]@{ Name = "PowerSystem"; Csproj = "src\PowerSystem\PowerSystem.csproj"; Assembly = "PowerSystem" },
+    [PSCustomObject]@{ Name = "VehicleRails"; Csproj = "src\VehicleRails\VehicleRails.csproj"; Assembly = "VehicleRails" },
+    [PSCustomObject]@{ Name = "VehicleLogistics"; Csproj = "src\VehicleLogistics\VehicleLogistics.csproj"; Assembly = "VehicleLogistics" },
+    [PSCustomObject]@{ Name = "VehicleTools"; Csproj = "src\VehicleTools\VehicleTools.csproj"; Assembly = "VehicleTools" },
+    [PSCustomObject]@{ Name = "VehicleUnderwater"; Csproj = "src\VehicleUnderwater\VehicleUnderwater.csproj"; Assembly = "VehicleUnderwater" },
+    [PSCustomObject]@{ Name = "Cannons"; Csproj = "src\Cannons\Cannons.csproj"; Assembly = "Cannons" },
+    [PSCustomObject]@{ Name = "VehicleLand"; Csproj = "src\VehicleLand\VehicleLand.csproj"; Assembly = "VehicleLand" }
+)
+
+$script:ValheimModularPackageDlls = @{
+    "zolantris-ModUtils"          = @("Zolantris.ModUtils.dll", "ZdoWatcher.dll")
+    "zolantris-ConvexHullLib"     = @("ConvexHullLib.dll")
+    "zolantris-RemoteJsonLib"     = @("RemoteJsonLib.dll")
+    "zolantris-VehicleCore"       = @("VehicleCore.dll", "ConvexHullLib.dll", "DynamicLocations.dll", "ServerSync.dll", "Newtonsoft.Json.dll")
+    "zolantris-PowerSystem"       = @("PowerSystem.dll")
+    "zolantris-ValheimRAFT"       = @("ValheimRAFT.dll")
+    "zolantris-Cannons"           = @("Cannons.dll")
+    "zolantris-Logistics"         = @("VehicleLogistics.dll")
+    "zolantris-VehicleUnderwater" = @("VehicleUnderwater.dll")
+    "zolantris-VehicleLand"       = @("VehicleLand.dll")
+    "zolantris-VehicleRails"      = @("VehicleRails.dll")
+    "zolantris-VehicleTools"      = @("VehicleTools.dll")
+}
+
+function Get-ModularSuitePackages {
+    param([string]$RepoRoot = (Get-ValheimRepoRoot))
+    $registryPath = Join-Path $RepoRoot "build\packages.json"
+    if (-not (Test-Path -LiteralPath $registryPath -PathType Leaf)) { return @() }
+    $registry = Get-Content -LiteralPath $registryPath -Raw | ConvertFrom-Json
+    $result = @()
+    foreach ($p in $registry.packages) {
+        if ($p.status -and $p.status -ine "active") { continue }
+        $id = [string]$p.id
+        $dlls = if ($script:ValheimModularPackageDlls.ContainsKey($id)) {
+            @($script:ValheimModularPackageDlls[$id])
+        } else {
+            @()
+        }
+        $result += [PSCustomObject]@{
+            Id         = $id
+            Guid       = [string]$p.guid
+            Tier       = [string]$p.tier
+            Folder     = [string]$p.folder
+            FolderName = Split-Path -Leaf ([string]$p.folder)
+            Csproj     = if ($p.csproj) { [string]$p.csproj } else { "" }
+            BundledIn  = if ($p.bundledIn) { [string]$p.bundledIn } else { "" }
+            HasCode    = [bool]$p.hasCode
+            DependsOn  = if ($p.dependsOn) { @($p.dependsOn | ForEach-Object { [string]$_ }) } else { @() }
+            DllNames   = $dlls
+        }
+    }
+    return $result
+}
+
+function Get-ModularPackageClosure {
+    param(
+        [Parameter(Mandatory = $true)][string]$PackageId,
+        [Parameter(Mandatory = $true)][object[]]$Packages
+    )
+    $byId = @{}
+    foreach ($p in $Packages) { $byId[$p.Id] = $p }
+    $visited = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $ordered = New-Object System.Collections.Generic.List[object]
+
+    $visit = {
+        param([string]$Id)
+        if ([string]::IsNullOrWhiteSpace($Id)) { return }
+        if (-not $byId.ContainsKey($Id)) { return }
+        $pkg = $byId[$Id]
+        if ($pkg.BundledIn) { return }
+        if (-not $visited.Add($Id)) { return }
+        foreach ($depId in $pkg.DependsOn) {
+            & $visit $depId
+        }
+        if ($pkg.HasCode) {
+            $ordered.Add($pkg)
+        }
+    }
+
+    & $visit $PackageId
+    return @($ordered.ToArray())
+}
+
+function Get-ModularDeployPluginRoots {
+    param(
+        [string]$Scope = "all",
+        [string]$Target = "",
+        [object]$ModSyncCfg = $null,
+        [string]$RepoRoot = (Get-ValheimRepoRoot)
+    )
+    if (-not $ModSyncCfg) {
+        $ModSyncCfg = Get-ModSyncConfig -RepoRoot $RepoRoot
+    }
+
+    $wantClient = $false
+    $wantServer = $false
+    $wantVm = $false
+
+    if (-not [string]::IsNullOrWhiteSpace($Target)) {
+        foreach ($t in ($Target.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+            if ($t -match '(?i)server') { $wantServer = $true }
+            elseif ($t -match '(?i)^vm') { $wantVm = $true }
+            else { $wantClient = $true }
+        }
+    } else {
+        switch ($Scope.ToLowerInvariant()) {
+            "client" { $wantClient = $true }
+            "server" { $wantServer = $true }
+            "vm"     { $wantVm = $true }
+            default  { $wantClient = $true; $wantServer = $true; $wantVm = $true }
+        }
+    }
+
+    $roots = New-Object System.Collections.Generic.List[object]
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+
+    $addRoot = {
+        param([string]$Label, [string]$PathValue, [bool]$RequireProfileParent = $false)
+        if ([string]::IsNullOrWhiteSpace($PathValue)) { return }
+        $norm = $PathValue.Replace('/', '\').TrimEnd('\')
+        if ($RequireProfileParent) {
+            $profileRoot = Split-Path -Parent (Split-Path -Parent $norm)
+            if (-not (Test-Path -LiteralPath $profileRoot -PathType Container)) { return }
+        }
+        if ($seen.Add($norm)) {
+            $roots.Add([PSCustomObject]@{ Label = $Label; Path = $norm })
+        }
+    }
+
+    if ($wantClient) {
+        $clientPlugins = Resolve-ModSyncVars -Value '${clientProfilesPath}/${profile}/BepInEx/plugins' -ModSyncCfg $ModSyncCfg -RepoRoot $RepoRoot
+        if ($clientPlugins -notmatch '\$\{') { & $addRoot "client" $clientPlugins $false }
+    }
+    if ($wantServer) {
+        $serverPlugins = Resolve-ModSyncVars -Value '${serverValheimPath}/BepInEx/plugins' -ModSyncCfg $ModSyncCfg -RepoRoot $RepoRoot
+        if ($serverPlugins -notmatch '\$\{') { & $addRoot "server" $serverPlugins $false }
+    }
+    if ($wantVm) {
+        $vmPlugins = Resolve-ModSyncVars -Value '${sandboxieModClientFolder}/${profile}/BepInEx/plugins' -ModSyncCfg $ModSyncCfg -RepoRoot $RepoRoot
+        if ($vmPlugins -notmatch '\$\{') { & $addRoot "vm" $vmPlugins $true }
+    }
+
+    return @($roots.ToArray())
+}
+
+function Remove-DirectorySafe {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [switch]$WarnOnLock
+    )
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return }
+    try {
+        Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop
+        Write-Host "Removed conflicting folder: $Path" -ForegroundColor DarkGray
+    } catch {
+        if ($WarnOnLock) {
+            Write-Warning "Could not remove folder '$Path' (file may be locked by a running Valheim process): $($_.Exception.Message)"
+        } else {
+            throw
+        }
+    }
+}
+
+function Invoke-Pdb2MdbIfSupported {
+    param(
+        [Parameter(Mandatory = $true)][string]$DllPath,
+        [string]$RepoRoot = (Get-ValheimRepoRoot)
+    )
+    if (-not (Test-Path -LiteralPath $DllPath -PathType Leaf)) { return }
+    $pdbPath = [System.IO.Path]::ChangeExtension($DllPath, ".pdb")
+    if (-not (Test-Path -LiteralPath $pdbPath -PathType Leaf)) { return }
+
+    # Portable PDBs start with "BSJB" and cannot be read by legacy pdb2mdb.exe.
+    $fs = [System.IO.File]::OpenRead($pdbPath)
+    try {
+        $header = New-Object byte[] 4
+        $read = $fs.Read($header, 0, 4)
+        if ($read -eq 4 -and [System.Text.Encoding]::ASCII.GetString($header) -eq "BSJB") {
+            return
+        }
+    } finally {
+        $fs.Dispose()
+    }
+
+    $pdb2mdb = Join-Path $RepoRoot "pdb2mdb.exe"
+    if (-not (Test-Path -LiteralPath $pdb2mdb -PathType Leaf)) { return }
+
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $pdb2mdb $DllPath 2>&1 | Out-Null
+    } catch {
+        Write-Warning "pdb2mdb failed for '$DllPath': $($_.Exception.Message)"
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
+function Find-ModularDllSource {
+    param(
+        [Parameter(Mandatory = $true)][string]$DllName,
+        [Parameter(Mandatory = $true)][object]$Package,
+        [string]$Configuration = "Debug",
+        [string]$RepoRoot = (Get-ValheimRepoRoot)
+    )
+    $asmBase = [System.IO.Path]::GetFileNameWithoutExtension($DllName)
+    $candidates = @(
+        (Join-Path $RepoRoot "build\bin\$($Package.FolderName)\$Configuration\$DllName"),
+        (Join-Path $RepoRoot "build\bin\$asmBase\$Configuration\$DllName"),
+        (Join-Path $RepoRoot "build\bin\ValheimRAFT\$Configuration\$DllName"),
+        (Join-Path $RepoRoot "Dependencies\$DllName")
+    )
+    if ($asmBase -ieq "Zolantris.ModUtils") {
+        $candidates = @(
+            (Join-Path $RepoRoot "build\bin\ModUtils\$Configuration\$DllName")
+        ) + $candidates
+    }
+    if ($asmBase -ieq "VehicleLogistics") {
+        $candidates = @(
+            (Join-Path $RepoRoot "build\bin\VehicleLogistics\$Configuration\$DllName")
+        ) + $candidates
+    }
+    foreach ($c in $candidates) {
+        if (Test-Path -LiteralPath $c -PathType Leaf) { return $c }
+    }
+    return $null
+}
+
+function Remove-StaleValheimArtifacts {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$DirectoryPath,
+        [switch]$WarnOnLock
+    )
+    if (-not (Test-Path -LiteralPath $DirectoryPath -PathType Container)) { return }
+    foreach ($fileName in $script:ValheimLegacyStaleArtifacts) {
+        $candidate = Join-Path $DirectoryPath $fileName
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+        try {
+            Remove-Item -LiteralPath $candidate -Force -ErrorAction Stop
+            Write-Host "Removed stale legacy artifact: $candidate" -ForegroundColor DarkGray
+        } catch {
+            if ($WarnOnLock) {
+                Write-Warning "Could not remove stale artifact '$candidate' (file may be locked by a running Valheim process): $($_.Exception.Message)"
+            } else {
+                throw
+            }
+        }
+    }
 }

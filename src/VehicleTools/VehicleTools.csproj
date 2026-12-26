@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <SolutionDir Condition="'$(SolutionDir)' == ''">$(MSBuildThisFileDirectory)..\..\</SolutionDir>
+    </PropertyGroup>
+    <Import Project="$(SolutionDir)build\valheimvehicles_common.props"/>
+
+    <PropertyGroup>
+        <ProjectGuid>{B4D95E21-7E3C-4A83-9C88-0E2D6F4B3A03}</ProjectGuid>
+        <AssemblyName>VehicleTools</AssemblyName>
+        <RootNamespace>VehicleTools</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup Label="Fabrication Unity SharedScripts">
+        <Compile Include="..\ValheimRAFT.Unity\Assets\ValheimVehicles\SharedScripts\Fabrication\**\*.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\ModUtils\ModUtils.csproj"/>
+        <ProjectReference Include="..\ZdoWatcher\ZdoWatcher.csproj"/>
+        <ProjectReference Include="..\VehicleCore\VehicleCore.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+            <_Parameter1>VehicleTools.Tests</_Parameter1>
+        </AssemblyAttribute>
+        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+            <_Parameter1>ValheimVehicles.Tests</_Parameter1>
+        </AssemblyAttribute>
+    </ItemGroup>
+    <ItemGroup>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles-tools" LogicalName="valheim-vehicles-tools" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles-tools')"/>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles-tools.manifest" LogicalName="valheim-vehicles-tools.manifest" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles-tools.manifest')"/>
+    </ItemGroup>
+    <ItemGroup>
+        <Content Include="Assets\Translations\**\*.json" CopyToOutputDirectory="PreserveNewest"/>
+    </ItemGroup>
+</Project>

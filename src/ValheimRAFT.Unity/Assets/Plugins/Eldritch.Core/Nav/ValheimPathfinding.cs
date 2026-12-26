@@ -1,4 +1,4 @@
-﻿using Zolantris.Shared;
+﻿using Zolantris.ModUtils;
 using System;
 using System.Collections.Generic;
 using Eldritch.Core.Nav;
@@ -34,6 +34,7 @@ namespace Eldritch.Core
 #if !UNITY_EDITOR
   public class ValheimPathfinding
   {
+    public ValheimPathfinding() { }
 #else
   public class ValheimPathfinding : MonoBehaviour, IPathfindingShim
   {

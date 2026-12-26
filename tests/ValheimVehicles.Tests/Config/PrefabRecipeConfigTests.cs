@@ -10,7 +10,7 @@ using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Enums;
 using ValheimVehicles.SharedScripts.Logistics;
 using ValheimVehicles.SharedScripts.RailSystem;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Config;
 
@@ -94,7 +94,16 @@ public class PrefabRecipeConfigTests
     Assert.That(VehiclePrefabs.GetWaterVehicleRequirements(), Is.Not.Empty);
     Assert.That(VehiclePrefabs.GetLandVehicleRequirements(), Is.Not.Empty);
     Assert.That(VehiclePrefabs.GetRailVehicleRequirements(), Is.Not.Empty);
-    Assert.That(VehiclePrefabs.IsRailPieceEnabled(), Is.True);
+    Assert.That(VehiclePrefabs.IsRailPieceEnabled(), Is.False);
+    Zolantris.ModUtils.Interfaces.RailServiceRegistry.Register(VehicleRails.Services.RailNetworkService.Instance);
+    try
+    {
+      Assert.That(VehiclePrefabs.IsRailPieceEnabled(), Is.True);
+    }
+    finally
+    {
+      Zolantris.ModUtils.Interfaces.RailServiceRegistry.Reset();
+    }
   }
 
   [Test]
@@ -327,34 +336,5 @@ public class PrefabRecipeConfigTests
     Assert.That(parsed[1]!.Amount, Is.EqualTo(0));
     Assert.That(parsed[2]!.Item, Is.EqualTo("Stone"));
     Assert.That(parsed[2]!.Amount, Is.EqualTo(1));
-  }
-
-  [Test]
-  public void LogisticsConfig_BindsEnableLogisticsPrefabsAndDefaults()
-  {
-    var tempPath = Path.Combine(Path.GetTempPath(), $"vv_logistics_cfg_{Guid.NewGuid():N}.cfg");
-    try
-    {
-      var cfg = new ConfigFile(tempPath, false);
-      var logisticsConfig = new LogisticsConfig();
-      logisticsConfig.OnBindConfig(cfg);
-
-      Assert.That(LogisticsConfig.EnableLogisticsPrefabs.Value, Is.True);
-      LogisticsConfig.EnableLogisticsPrefabs.Value = false;
-      Assert.That(LogisticsConfig.EnableLogisticsPrefabs.Value, Is.False);
-      LogisticsConfig.EnableLogisticsPrefabs.Value = true;
-
-      var defaults = LogisticsConfig.BuildGlobalDefaults();
-      Assert.That(defaults.DefaultTransferRadius, Is.GreaterThan(0f));
-
-      Assert.That(LogisticsConfig.GetContainerDimensions(LogisticsCrateRole.Supply), Is.EqualTo((6, 4)));
-      Assert.That(LogisticsConfig.GetContainerDimensions(LogisticsCrateRole.Demand), Is.EqualTo((6, 4)));
-      Assert.That(LogisticsConfig.GetContainerDimensions(LogisticsCrateRole.Buffer), Is.EqualTo((6, 4)));
-      Assert.That(LogisticsConfig.GetContainerDimensions((LogisticsCrateRole)99), Is.EqualTo((6, 4)));
-    }
-    finally
-    {
-      if (File.Exists(tempPath)) File.Delete(tempPath);
-    }
   }
 }

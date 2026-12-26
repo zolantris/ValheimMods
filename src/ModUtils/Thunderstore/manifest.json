@@ -1,0 +1,9 @@
+{
+  "name": "ModUtils",
+  "version_number": "1.1.0",
+  "website_url": "https://github.com/zolantris/ValheimMods",
+  "description": "Shared utilities, cross-mod interface contracts, and ZdoWatcher runtime library for ValheimVehicles, PowerSystem, and Zolantris mods.",
+  "dependencies": [
+    "denikson-BepInExPack_Valheim-5.4.2202"
+  ]
+}

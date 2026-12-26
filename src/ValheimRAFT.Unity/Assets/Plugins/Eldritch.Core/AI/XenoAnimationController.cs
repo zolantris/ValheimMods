@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using JetBrains.Annotations;
 using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 using Random = UnityEngine.Random;
 // ReSharper disable ArrangeNamespaceBody
 // ReSharper disable NamespaceStyle
@@ -226,68 +226,6 @@ namespace Eldritch.Core
     //     ikRelay.SetReceiver(this);
     //     
     // }
-
-    private Coroutine _debugTailRoutine;
-    private float[] _savedLayerWeights;
-
-    private void SaveLayerWeights()
-    {
-      if (!animator) return;
-      var layers = animator.layerCount;
-      _savedLayerWeights = new float[layers];
-      for (var i = 0; i < layers; i++) _savedLayerWeights[i] = animator.GetLayerWeight(i);
-    }
-
-    private void RestoreLayerWeights()
-    {
-      if (!animator || _savedLayerWeights == null) return;
-      var layers = Mathf.Min(animator.layerCount, _savedLayerWeights.Length);
-      for (var i = 0; i < layers; i++) animator.SetLayerWeight(i, _savedLayerWeights[i]);
-    }
-
-    private AnimationClip GetDominantClipOnLayer(int layer)
-    {
-      if (!animator) return null;
-
-      var infos = animator.GetCurrentAnimatorClipInfo(layer);
-      AnimationClip best = null;
-      var bestW = -1f;
-      for (var i = 0; i < infos.Length; i++)
-      {
-        if (infos[i].clip && infos[i].weight > bestW)
-        {
-          bestW = infos[i].weight;
-          best = infos[i].clip;
-        }
-      }
-
-      // During transition, also consider next state
-      if (animator.IsInTransition(layer))
-      {
-        var next = animator.GetNextAnimatorClipInfo(layer);
-        for (var i = 0; i < next.Length; i++)
-        {
-          if (next[i].clip && next[i].weight > bestW)
-          {
-            bestW = next[i].weight;
-            best = next[i].clip;
-          }
-        }
-      }
-      return best;
-    }
-
-    private void PlayTailAttackOnce()
-    {
-      TailAttackManualAnimation_Start();
-    }
-
-    // Right-click the component header to run these
-    [ContextMenu("Debug/Tail Attack ▶")]
-    private void Debug_TailAttack_0_8s()
-    {
-      PlayTailAttackOnce();
-    }
 
     private void OnEnable()
     {

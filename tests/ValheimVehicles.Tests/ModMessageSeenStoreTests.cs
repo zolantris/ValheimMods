@@ -191,4 +191,64 @@ public class ModMessageSeenStoreTests
       Assert.That(MarkdownDocumentParser.Parse(message.Markdown), Is.Not.Empty);
     }
   }
+
+  [Test]
+  public void Catalog_V7Announcement_UsesNewIdAndExplainsFullMixAndMatchAndRaftOptions()
+  {
+    var v7Message = System.Linq.Enumerable.FirstOrDefault(
+      ModMessageCatalog.Messages,
+      m => m.Id == ModMessageCatalog.V7ModularSplitReleasedMessageId);
+
+    Assert.That(v7Message, Is.Not.Null);
+    Assert.That(v7Message!.Id, Is.Not.EqualTo("v7-modular-split"));
+    Assert.That(v7Message.Title, Does.Contain("v7").IgnoreCase);
+    Assert.That(v7Message.Markdown, Does.Contain("ValheimVehiclesFull"));
+    Assert.That(v7Message.Markdown, Does.Contain("mix").IgnoreCase);
+    Assert.That(v7Message.Markdown, Does.Contain("ValheimRAFT"));
+
+    // Clients who already dismissed the v6 pre-release notice must still be prompted for the v7 release notice.
+    var store = new ModMessageSeenStore(new MemoryFileStore
+    {
+      Content = "{\"seenMessages\":{\"v7-modular-split\":\"6.0.3\"}}"
+    });
+    Assert.That(store.IsSeen(ModMessageCatalog.V7ModularSplitReleasedMessageId), Is.False);
+    Assert.That(store.CountUnseen(ModMessageCatalog.Messages), Is.GreaterThanOrEqualTo(1));
+
+    // Shipped v7 items are no longer listed as upcoming.
+    Assert.That(ModMessageCatalog.UpcomingChanges, Is.Empty);
+  }
+
+  [Test]
+  [NonParallelizable]
+  public void Catalog_RuntimeMessages_RegisterUpdateAndClear()
+  {
+    ModMessageCatalog.ClearRuntimeMessages();
+    try
+    {
+      var baseCount = ModMessageCatalog.Messages.Count;
+
+      // Null or blank ID is ignored.
+      ModMessageCatalog.RegisterRuntimeMessage(null!);
+      ModMessageCatalog.RegisterRuntimeMessage(new ModMessage("   ", "Blank", "Body"));
+      Assert.That(ModMessageCatalog.Messages.Count, Is.EqualTo(baseCount));
+
+      // Registering a new runtime message appends it to Messages.
+      ModMessageCatalog.RegisterRuntimeMessage(new ModMessage("runtime-1", "Title 1", "Body 1"));
+      Assert.That(ModMessageCatalog.Messages.Count, Is.EqualTo(baseCount + 1));
+
+      // Registering with an existing ID replaces the previous entry in-place.
+      ModMessageCatalog.RegisterRuntimeMessage(new ModMessage("runtime-1", "Title 1 Updated", "Body 1 Updated"));
+      Assert.That(ModMessageCatalog.Messages.Count, Is.EqualTo(baseCount + 1));
+      var updated = System.Linq.Enumerable.First(ModMessageCatalog.Messages, m => m.Id == "runtime-1");
+      Assert.That(updated.Title, Is.EqualTo("Title 1 Updated"));
+
+      // Clearing removes all runtime messages.
+      ModMessageCatalog.ClearRuntimeMessages();
+      Assert.That(ModMessageCatalog.Messages.Count, Is.EqualTo(baseCount));
+    }
+    finally
+    {
+      ModMessageCatalog.ClearRuntimeMessages();
+    }
+  }
 }

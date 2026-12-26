@@ -1,0 +1,18 @@
+{
+  "valheim_vehicles_wheel_ballast_controls": "to ballast",
+  "valheim_vehicles_water_mask_eraser": "Water Mesh Eraser",
+  "valheim_vehicles_water_mask_eraser_desc": "Deletes custom water displacement meshes overlapping or inside the eraser area.",
+  "valheim_vehicles_water_zone_ui_title": "Water Mask Configurator",
+  "valheim_vehicles_water_zone_ui_active_masks_header": "Active Water Masks (click to edit):",
+  "valheim_vehicles_water_zone_ui_editing_placeholder": "Editing: Mask #1",
+  "valheim_vehicles_water_zone_ui_delete_mask": "Delete Selected Water Mask",
+  "valheim_vehicles_water_zone_ui_close": "Close",
+  "valheim_vehicles_water_zone_ui_close_and_hide_masks": "Close & Hide Masks",
+  "valheim_vehicles_water_zone_ui_no_active_masks": "No active water masks found nearby.",
+  "valheim_vehicles_water_zone_ui_error_mask_missing": "Water mask no longer exists",
+  "valheim_vehicles_water_zone_ui_error_update_failed": "Failed to update water zone mode",
+  "valheim_vehicles_water_zone_ui_error_delete_failed": "Failed to delete water mask",
+  "valheim_vehicles_water_zone_ui_status_saved": "Saved",
+  "valheim_vehicles_water_zone_ui_editing_format": "Editing: {0}",
+  "valheim_vehicles_water_zone_ui_active_badge_format": "{0}  [Active]"
+}

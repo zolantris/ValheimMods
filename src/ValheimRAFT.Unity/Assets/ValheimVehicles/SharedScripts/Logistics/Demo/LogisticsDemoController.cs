@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using UnityEngine;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.SharedScripts.Logistics
 {
@@ -20,7 +20,6 @@ namespace ValheimVehicles.SharedScripts.Logistics
   /// 2. Singular and complex multi-crate Logistics transfers (Supply, Demand, Buffer, Collector).
   /// 3. Collector crate ground-item vacuuming with AllowAll / AllowList / ExcludeList filters.
   /// </summary>
-  [ExcludeFromCodeCoverage]
   public class LogisticsDemoController : MonoBehaviour
   {
     [Header("Beam Material & Live Tuning")]

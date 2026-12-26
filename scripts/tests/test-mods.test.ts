@@ -20,16 +20,21 @@ import {
   convertToRepoRelativePath,
   evaluateAbusiveCoverageExclusions,
   evaluateChangedFileCoverageGate,
+  evaluateUnityCSharpCompatibility,
+  findUnityCSharp9Violations,
   formatCoverageBar,
   formatLineRanges,
   formatTruncatedRanges,
   getGitChangedCsFiles,
   getModuleGroupName,
   getRepoRoot,
+  isNonExecutableCSharpFile,
+  isUnityCSharpSourcePath,
   main,
   normalizeDefineConstants,
   parseArgs,
   parseCoberturaCoverage,
+  parseGitNameStatusCsFiles,
   resolveConfigurations,
   resolveDefaultBaseRef,
   resolveDotnetExe,
@@ -1296,6 +1301,73 @@ describe("CI parity: auto base-ref detection, working-tree union, --ci, and excl
     ]);
   });
 
+  it("parseGitNameStatusCsFiles skips pure R100 renames and keeps destinations of modified renames/copies", () => {
+    const parsed = parseGitNameStatusCsFiles([
+      "R100\tsrc/Old/Moved.cs\tsrc/New/Moved.cs",
+      "R099\tsrc/Old/Tweaked.cs\tsrc/New/Tweaked.cs",
+      "C100\tsrc/Old/Orig.cs\tsrc/New/Copied.cs",
+      "A\tsrc/New/Added.cs",
+      "M\t\"src\\\\Mod\\\\Quoted.cs\"",
+      "M\tREADME.md",
+      "src/Plain/Path.cs",
+      "",
+    ]);
+    assert.deepEqual(parsed, [
+      "src/New/Tweaked.cs",
+      "src/New/Copied.cs",
+      "src/New/Added.cs",
+      "src/Mod/Quoted.cs",
+      "src/Plain/Path.cs",
+    ]);
+  });
+
+  it("getGitChangedCsFiles skips R100 in baseRef...HEAD but still includes it if modified locally", () => {
+    spawnSyncMock
+      .mockReturnValueOnce({
+        status: 0,
+        stdout: [
+          "R100\tsrc/Old/PureMove.cs\tsrc/New/PureMove.cs",
+          "R100\tsrc/Old/MovedThenEdited.cs\tsrc/New/MovedThenEdited.cs",
+          "R085\tsrc/Old/ModifiedMove.cs\tsrc/New/ModifiedMove.cs",
+          "M\tsrc/Mod/Edited.cs",
+        ].join("\n"),
+      })
+      .mockReturnValueOnce({
+        status: 0,
+        stdout: "M\tsrc/New/MovedThenEdited.cs\n",
+      })
+      .mockReturnValueOnce({ status: 0, stdout: "" })
+      .mockReturnValueOnce({ status: 0, stdout: "" });
+
+    const files = getGitChangedCsFiles("C:/repo", "origin/main", {
+      includeLocalChanges: true,
+    });
+    assert.deepEqual(files, [
+      "src/Mod/Edited.cs",
+      "src/New/ModifiedMove.cs",
+      "src/New/MovedThenEdited.cs",
+    ]);
+  });
+
+  it("getGitChangedCsFiles remaps files modified in baseRef...HEAD and pure-renamed locally", () => {
+    spawnSyncMock
+      .mockReturnValueOnce({
+        status: 0,
+        stdout: "M\tsrc/Old/ModAndMoved.cs\n",
+      })
+      .mockReturnValueOnce({
+        status: 0,
+        stdout: "R100\tsrc/Old/ModAndMoved.cs\tsrc/New/ModAndMoved.cs\n",
+      })
+      .mockReturnValueOnce({ status: 0, stdout: "" })
+      .mockReturnValueOnce({ status: 0, stdout: "" });
+
+    const files = getGitChangedCsFiles("C:/repo", "origin/main", {
+      includeLocalChanges: true,
+    });
+    assert.deepEqual(files, ["src/New/ModAndMoved.cs"]);
+  });
+
   it("parseArgs supports --ci, -CI, --uncommitted-only, and respects explicit -c override", () => {
     const ci = parseArgs(["--ci"]);
     assert.equal(ci.ci, true);
@@ -1355,6 +1427,47 @@ describe("CI parity: auto base-ref detection, working-tree union, --ci, and excl
     } finally {
       fs.rmSync(tmp, { force: true, recursive: true });
     }
+  });
+
+  it("isNonExecutableCSharpFile treats empty Attribute marker classes as non-executable but rejects attributes with members", () => {
+    const emptyAttr = `
+using System;
+namespace Zolantris.ModUtils
+{
+  [AttributeUsage(AttributeTargets.Field)]
+  public sealed class SkipValidationAttribute : Attribute
+  {
+  }
+}`;
+    const attrWithCtor = `
+using System;
+public sealed class TagAttribute : Attribute
+{
+  public string Name { get; }
+  public TagAttribute(string name) { Name = name; }
+}`;
+    const attrWithField = `
+using System;
+public sealed class FlagAttribute : Attribute
+{
+  public bool Enabled;
+}`;
+    const attrWithProperty = `
+using System;
+public sealed class PropAttribute : Attribute
+{
+  public int Value { get; set; }
+}`;
+    const regularEmptyClass = `
+public sealed class RegularEmptyClass
+{
+}`;
+
+    assert.equal(isNonExecutableCSharpFile(emptyAttr), true);
+    assert.equal(isNonExecutableCSharpFile(attrWithCtor), false);
+    assert.equal(isNonExecutableCSharpFile(attrWithField), false);
+    assert.equal(isNonExecutableCSharpFile(attrWithProperty), false);
+    assert.equal(isNonExecutableCSharpFile(regularEmptyClass), false);
   });
 
   it("main() auto-detects origin/main on feature branches even when working tree is clean, and respects --uncommitted-only", () => {
@@ -1423,5 +1536,305 @@ describe("CI parity: auto base-ref detection, working-tree union, --ci, and excl
       stdoutSpy.mockRestore();
       fs.rmSync(root, { force: true, recursive: true });
     }
+  });
+});
+
+describe("Unity C# 9.0 compatibility policy (src/ValheimRAFT.Unity/**)", () => {
+  beforeEach(() => {
+    spawnSyncMock.mockReset();
+  });
+
+  it("isUnityCSharpSourcePath targets Unity, ModUtils, and Eldritch.Core .cs files while excluding caches and non-Unity mods", () => {
+    assert.equal(
+      isUnityCSharpSourcePath(
+        "src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/Foo.cs",
+      ),
+      true,
+    );
+    assert.equal(
+      isUnityCSharpSourcePath(
+        "src\\ValheimRAFT.Unity\\Assets\\Editor\\Tool.cs",
+      ),
+      true,
+    );
+    assert.equal(
+      isUnityCSharpSourcePath("src/ModUtils/Zolantris.ModUtils/Helper.cs"),
+      true,
+    );
+    assert.equal(
+      isUnityCSharpSourcePath("src/Eldritch.Core/AI/Drone.cs"),
+      true,
+    );
+
+    assert.equal(
+      isUnityCSharpSourcePath("src/ValheimRAFT.Unity/Library/PackageCache/Foo.cs"),
+      false,
+    );
+    assert.equal(
+      isUnityCSharpSourcePath("src/ValheimRAFT.Unity/Temp/Generated.cs"),
+      false,
+    );
+    assert.equal(
+      isUnityCSharpSourcePath("src/ModUtils/obj/Debug/Auto.cs"),
+      false,
+    );
+    assert.equal(
+      isUnityCSharpSourcePath("src/Eldritch.Core/Generated/BuildInfo.g.cs"),
+      false,
+    );
+    assert.equal(
+      isUnityCSharpSourcePath("src/ValheimRAFT.Unity/Assets/Prefab.prefab"),
+      false,
+    );
+    assert.equal(
+      isUnityCSharpSourcePath("src/VehicleCore/VehicleCorePlugin.cs"),
+      false,
+    );
+    assert.equal(
+      isUnityCSharpSourcePath("tests/ValheimVehicles.Tests/FooTests.cs"),
+      false,
+    );
+  });
+
+  it("findUnityCSharp9Violations rejects file-scoped namespaces and C# 10+ syntax while allowing valid C# 9.0", () => {
+    const validCs9 = `\uFEFFusing System;
+// namespace Fake.InLineComment;
+/* namespace Fake.InBlockComment;
+   """not raw in comment""" */
+namespace ValheimVehicles.SharedScripts.Demo
+{
+  public class ValidComponent
+  {
+    private const string CommentLike = "namespace Fake.InString;";
+    private const string VerbatimLike = @"namespace Fake.InVerbatim; ""quoted""";
+    private const string EscapedVerbatimQuote = @"""";
+    private readonly int[] _items = Array.Empty<int>();
+    public bool Check(bool required) => required && _items.Length == 0;
+  }
+}
+`;
+    assert.deepEqual(
+      findUnityCSharp9Violations(
+        validCs9,
+        "src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/ValidComponent.cs",
+      ),
+      [],
+    );
+
+    const fileScopedCs10 = `\uFEFFusing UnityEngine;
+
+namespace ValheimVehicles.SharedScripts.Bad;
+
+public class BadComponent : MonoBehaviour
+{
+}
+`;
+    const nsViolations = findUnityCSharp9Violations(
+      fileScopedCs10,
+      "src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/BadComponent.cs",
+    );
+    assert.equal(nsViolations.length, 1);
+    assert.ok(nsViolations[0].includes(":3 -> File-scoped namespace"));
+
+    const modernFeatures = `global using System;
+namespace Demo.Modern
+{
+  public readonly record struct Point(int X, int Y);
+  file class Helper {}
+  public class Holder
+  {
+    public required string Name { get; set; }
+    public string Text => """raw text""";
+    public int[] Empty() => [];
+  }
+}
+`;
+    const modernViolations = findUnityCSharp9Violations(
+      modernFeatures,
+      "src/ValheimRAFT.Unity/Assets/Modern.cs",
+    );
+    assert.ok(modernViolations.some((v) => v.includes("global using")));
+    assert.ok(modernViolations.some((v) => v.includes("record struct")));
+    assert.ok(modernViolations.some((v) => v.includes("'file'-scoped")));
+    assert.ok(modernViolations.some((v) => v.includes("'required' member")));
+    assert.ok(modernViolations.some((v) => v.includes("Raw string literal")));
+    assert.ok(modernViolations.some((v) => v.includes("Collection expression")));
+  });
+
+  it("evaluateUnityCSharpCompatibility rejects bad changed Unity files and ignores non-Unity C# 12 files", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "valheim-unity-cs9-"));
+    try {
+      fs.mkdirSync(
+        path.join(tmp, "src", "ValheimRAFT.Unity", "Assets", "ValheimVehicles", "SharedScripts"),
+        { recursive: true },
+      );
+      fs.mkdirSync(path.join(tmp, "src", "VehicleCore"), { recursive: true });
+
+      fs.writeFileSync(
+        path.join(
+          tmp,
+          "src",
+          "ValheimRAFT.Unity",
+          "Assets",
+          "ValheimVehicles",
+          "SharedScripts",
+          "Good.cs",
+        ),
+        "namespace ValheimVehicles.SharedScripts\n{\n  public class Good {}\n}\n",
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(
+          tmp,
+          "src",
+          "ValheimRAFT.Unity",
+          "Assets",
+          "ValheimVehicles",
+          "SharedScripts",
+          "Bad.cs",
+        ),
+        "namespace ValheimVehicles.SharedScripts;\npublic class Bad {}\n",
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(tmp, "src", "VehicleCore", "AllowedCs12.cs"),
+        "namespace VehicleCore;\npublic class AllowedCs12 {}\n",
+        "utf8",
+      );
+
+      const good = evaluateUnityCSharpCompatibility(
+        [
+          "src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/Good.cs",
+          "src/VehicleCore/AllowedCs12.cs",
+        ],
+        tmp,
+      );
+      assert.equal(good.Passed, true);
+      assert.equal(good.Violations.length, 0);
+
+      const bad = evaluateUnityCSharpCompatibility(
+        [
+          "src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/Bad.cs",
+          "src/VehicleCore/AllowedCs12.cs",
+        ],
+        tmp,
+      );
+      assert.equal(bad.Passed, false);
+      assert.equal(bad.Violations.length, 1);
+      assert.ok(bad.Violations[0].includes("Bad.cs:1"));
+    } finally {
+      fs.rmSync(tmp, { force: true, recursive: true });
+    }
+  });
+
+  it("main() fails the changed-file gate when a changed Unity file uses a file-scoped namespace even at 100% coverage", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "valheim-unity-gate-"));
+    const projDir = path.join(root, "tests", "Sample.Tests");
+    const unityFile = path.join(
+      root,
+      "src",
+      "ValheimRAFT.Unity",
+      "Assets",
+      "ValheimVehicles",
+      "SharedScripts",
+      "BadNamespace.cs",
+    );
+    fs.mkdirSync(projDir, { recursive: true });
+    fs.mkdirSync(path.dirname(unityFile), { recursive: true });
+    fs.writeFileSync(path.join(projDir, "Sample.Tests.csproj"), "<Project />", "utf8");
+    fs.writeFileSync(
+      unityFile,
+      "namespace ValheimVehicles.SharedScripts;\npublic class BadNamespace { public int X() => 1; }\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(root, "tests", "test-coverage.json"),
+      JSON.stringify({
+        enforceChangedFilesMin: true,
+        enforceGlobalMin: false,
+        excludePatterns: [],
+        includePatterns: ["src/**/*.cs"],
+        minLineCoverage: 90,
+        targetLineCoverage: 95,
+      }),
+      "utf8",
+    );
+
+    const output: string[] = [];
+    const stdoutSpy = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation((chunk) => {
+        output.push(String(chunk));
+        return true;
+      });
+
+    try {
+      spawnSyncMock.mockImplementation((cmd, args) => {
+        if (cmd === "dotnet" && args[0] === "--version") return { status: 0 };
+        if (cmd === "dotnet" && args[0] === "build") return { status: 0 };
+        if (cmd === "dotnet" && args[0] === "test") {
+          const resIdx = args.indexOf("--results-directory");
+          const resDir = args[resIdx + 1];
+          const xml = `<coverage><sources><source>${root}</source></sources><packages><package><classes><class filename="src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/BadNamespace.cs"><lines><line number="2" hits="1"/></lines></class></classes></package></packages></coverage>`;
+          fs.writeFileSync(
+            path.join(resDir, "coverage.cobertura.xml"),
+            xml,
+            "utf8",
+          );
+          return { status: 0 };
+        }
+        if (cmd === "git") {
+          if (args.includes("HEAD")) {
+            return {
+              status: 0,
+              stdout:
+                "src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/BadNamespace.cs\n",
+            };
+          }
+          return { status: 0, stdout: "" };
+        }
+        return { status: 0, stdout: "" };
+      });
+
+      assert.throws(
+        () => main(["--uncommitted-only"], root),
+        /Unity C# 9\.0 compatibility policy failed/,
+      );
+      const text = output.join("");
+      assert.ok(text.includes("[Unity C# 9.0 Policy Violation]"));
+      assert.ok(text.includes("File-scoped namespace"));
+    } finally {
+      stdoutSpy.mockRestore();
+      fs.rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("all existing repo Unity C# files under src/ValheimRAFT.Unity/Assets, src/ModUtils, and src/Eldritch.Core pass C# 9.0 checks", () => {
+    const roots = [
+      path.join(repoRoot, "src", "ValheimRAFT.Unity", "Assets"),
+      path.join(repoRoot, "src", "ModUtils"),
+      path.join(repoRoot, "src", "Eldritch.Core"),
+    ];
+    const relFiles: string[] = [];
+    const walk = (dir: string) => {
+      if (!fs.existsSync(dir)) return;
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (/^(obj|bin|Library|Temp|Logs|Generated)$/i.test(entry.name)) {
+            continue;
+          }
+          walk(full);
+        } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".cs")) {
+          relFiles.push(convertToRepoRelativePath(full, repoRoot));
+        }
+      }
+    };
+    for (const r of roots) walk(r);
+
+    assert.ok(relFiles.length > 0, "Expected Unity C# files in repository.");
+    const res = evaluateUnityCSharpCompatibility(relFiles, repoRoot);
+    assert.deepEqual(res.Violations, []);
+    assert.equal(res.Passed, true);
   });
 });

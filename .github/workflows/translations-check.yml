@@ -15,18 +15,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
+          node-version-file: ".node-version"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Run translation script unit tests
-        run: python3 -m unittest scripts/tests/test_sync_translations.py
+        run: npx vitest run scripts/tests/sync-translations.test.ts
 
       - name: Audit translations
         id: audit
         continue-on-error: true
-        run: python3 scripts/translations/sync-translations.py --markdown-report translation-report.md
+        run: node scripts/translations/sync-translations.ts --markdown-report translation-report.md
 
       - name: Post or update PR comment
         if: github.event_name == 'pull_request' && always()

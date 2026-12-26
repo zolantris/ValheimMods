@@ -4,7 +4,7 @@ description: Use when creating, refactoring, or testing Python CLI tools and aut
 
 # Python Automation Script & Package Structure
 
-Follow this template for all non-trivial Python CLI tools in `scripts/` (reference implementation: `scripts/translations/`):
+Follow this template for all non-trivial Python CLI tools in `scripts/` (reference implementation: `scripts/testgen/`):
 
 ## 1. Self-Contained Package Layout
 

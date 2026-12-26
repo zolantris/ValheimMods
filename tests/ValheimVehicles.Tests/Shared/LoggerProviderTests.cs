@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using BepInEx.Logging;
 using NUnit.Framework;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Shared;
 
@@ -227,7 +227,7 @@ public class LoggerProviderTests
     var sharedAsm = typeof(LoggerProvider).Assembly;
     var testAsm = typeof(LoggerProviderTests).Assembly;
 
-    // Eldritch registers first for Zolantris.Shared assembly; ValheimRAFT registers second for test assembly
+    // Eldritch registers first for Zolantris.ModUtils assembly; ValheimRAFT registers second for test assembly
     LoggerProvider.Setup(eldritchSource, sharedAsm);
     LoggerProvider.Setup(raftSource, testAsm);
 
@@ -244,8 +244,8 @@ public class LoggerProviderTests
     Assert.That(raftLogs[0], Does.Contain("raft-message"));
     Assert.That(eldritchLogs, Is.Empty);
 
-    // Call originating from Zolantris.Shared assembly routes to Eldritch (not overridden by ValheimRAFT)
-    Zolantris.Shared.ModIntegrations.ConditionalImporter.ImportConditionally("eldritch.mod", "Missing.Type");
+    // Call originating from Zolantris.ModUtils assembly routes to Eldritch (not overridden by ValheimRAFT)
+    Zolantris.ModUtils.ModIntegrations.ConditionalImporter.ImportConditionally("eldritch.mod", "Missing.Type");
     Assert.That(eldritchLogs, Has.Count.EqualTo(1));
     Assert.That(eldritchLogs[0], Does.StartWith("Eldritch:"));
     Assert.That(raftLogs, Has.Count.EqualTo(1));

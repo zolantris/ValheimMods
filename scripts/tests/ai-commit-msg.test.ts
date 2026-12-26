@@ -43,7 +43,14 @@ vi.mock("../ai-ollama-tier.ts", async () => {
   };
 });
 
-import { main, parseArgs, runGit } from "../ai-commit-msg.ts";
+import {
+  computeStagedDiffHash,
+  loadCommitSummaryCache,
+  main,
+  parseArgs,
+  runGit,
+  saveCommitSummaryCache,
+} from "../ai-commit-msg.ts";
 
 class ExitError extends Error {
   code: number;
@@ -94,6 +101,7 @@ describe("ai-commit-msg.ts", () => {
       commit: true,
       commitMsgFile: ".git/COMMIT_EDITMSG",
       commitSource: "message",
+      noCache: false,
       verbose: true,
     });
 
@@ -106,12 +114,14 @@ describe("ai-commit-msg.ts", () => {
         "-Commit",
         "-Verbose",
         "-AllGPU",
+        "--no-cache",
       ]),
     ).toEqual({
       allGpu: true,
       commit: true,
       commitMsgFile: "msg.txt",
       commitSource: "template",
+      noCache: true,
       verbose: true,
     });
 
@@ -278,7 +288,8 @@ describe("ai-commit-msg.ts", () => {
       .mockReturnValueOnce(" src/a.ts | 2 +-\n")
       .mockReturnValueOnce("src/a.ts\n")
       .mockReturnValueOnce("diff --git a/src/a.ts b/src/a.ts\n+hello\n")
-      .mockReturnValueOnce("");
+      .mockReturnValueOnce("") // rev-parse --git-dir
+      .mockReturnValueOnce(""); // git commit
     invokePerFileDiffSummaryMock.mockResolvedValueOnce("");
     invokeTieredChatMock.mockResolvedValueOnce({
       Content: JSON.stringify({
@@ -377,8 +388,10 @@ describe("ai-commit-msg.ts", () => {
       });
       await main([]);
       const userPrompt = (
-        invokeTieredChatMock.mock.calls[0]?.[0] as { userPrompt: string }
-      ).userPrompt;
+        invokeTieredChatMock.mock.calls[0]?.[0] as
+          | { userPrompt?: string }
+          | undefined
+      )?.userPrompt;
       expect(userPrompt).toContain("[diff truncated at 10 chars]");
     } finally {
       if (prevMax === undefined) delete process.env.AI_COMMIT_MAX_DIFF_CHARS;
@@ -391,7 +404,9 @@ describe("ai-commit-msg.ts", () => {
     execFileSyncMock
       .mockReturnValueOnce(" src/A.ts | 10 +\n src/B.ts | 5 +\n")
       .mockReturnValueOnce("src/A.ts\nsrc/B.ts\n")
-      .mockReturnValueOnce("diff --git a/src/A.ts b/src/A.ts\n+a\ndiff --git a/src/B.ts b/src/B.ts\n+b\n");
+      .mockReturnValueOnce(
+        "diff --git a/src/A.ts b/src/A.ts\n+a\ndiff --git a/src/B.ts b/src/B.ts\n+b\n",
+      );
 
     invokeBatchedDiffSummaryMock.mockResolvedValueOnce({
       ActionableRisks: [],
@@ -418,7 +433,8 @@ describe("ai-commit-msg.ts", () => {
           UserImpact: "",
         },
       ],
-      FormattedSummaries: "- `src/A.ts` [fix]: fixed bug\n- `src/B.ts` [test]: added test",
+      FormattedSummaries:
+        "- `src/A.ts` [fix]: fixed bug\n- `src/B.ts` [test]: added test",
       IntraConnections: [],
     });
     analyzeCrossFileConnectionsMock.mockResolvedValueOnce({
@@ -432,7 +448,8 @@ describe("ai-commit-msg.ts", () => {
         },
       ],
       Error: "",
-      FormattedContext: "Cross-file connections & implications:\n- [test_coverage] `src/A.ts` <-> `src/B.ts`: Test pair | Implication: B verifies A fix",
+      FormattedContext:
+        "Cross-file connections & implications:\n- [test_coverage] `src/A.ts` <-> `src/B.ts`: Test pair | Implication: B verifies A fix",
       Model: "intra-batch",
       Success: true,
       SystemImplications: [],
@@ -452,9 +469,173 @@ describe("ai-commit-msg.ts", () => {
 
     await main([]);
     const userPrompt = (
-      invokeTieredChatMock.mock.calls[0]?.[0] as { userPrompt: string }
-    ).userPrompt;
+      invokeTieredChatMock.mock.calls[0]?.[0] as
+        | { userPrompt?: string }
+        | undefined
+    )?.userPrompt;
     expect(userPrompt).toContain("Cross-file connections & implications:");
     expect(userPrompt).toContain("B verifies A fix");
+  });
+
+  it("caches map-reduce summaries and cross-file context so retries skip re-summarizing after failure", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-commit-cache-"));
+    try {
+      const diffStat = " src/A.ts | 10 +\n src/B.ts | 5 +\n";
+      const stagedFiles = "src/A.ts\nsrc/B.ts\n";
+      const rawDiff =
+        "diff --git a/src/A.ts b/src/A.ts\n+a\ndiff --git a/src/B.ts b/src/B.ts\n+b\n";
+
+      // Run 1: map-reduce and cross-file succeed, but final commit chat fails (e.g., timeout)
+      execFileSyncMock
+        .mockReturnValueOnce(diffStat)
+        .mockReturnValueOnce(stagedFiles)
+        .mockReturnValueOnce(rawDiff)
+        .mockReturnValueOnce(`${tmpDir}\n`);
+
+      invokeBatchedDiffSummaryMock.mockResolvedValueOnce({
+        ActionableRisks: [],
+        BatchCount: 2,
+        FileEntries: [],
+        FormattedSummaries:
+          "- `src/A.ts` [fix]: fixed bug\n- `src/B.ts` [test]: added test",
+        IntraConnections: [],
+      });
+      analyzeCrossFileConnectionsMock.mockResolvedValueOnce({
+        Connections: [],
+        Error: "",
+        FormattedContext:
+          "Cross-file connections & implications:\n- pair A & B",
+        Model: "qwen4:35b-a3b",
+        Success: true,
+        SystemImplications: [],
+        Target: "mac-studio",
+        Tier: "Flagship",
+      });
+      invokeTieredChatMock.mockResolvedValueOnce({
+        Content: "",
+        Error: "timeout",
+        Model: "gemma4:12b",
+        Success: false,
+      });
+
+      await expect(main([])).rejects.toMatchObject({ code: 0 });
+      expect(invokeBatchedDiffSummaryMock).toHaveBeenCalledTimes(1);
+      expect(analyzeCrossFileConnectionsMock).toHaveBeenCalledTimes(1);
+
+      // Cache file should be persisted
+      const cachePath = path.join(tmpDir, "ai-commit-summary-cache.json");
+      expect(fs.existsSync(cachePath)).toBe(true);
+
+      // Run 2: retry with exact same staged diff -> skips map-reduce and cross-file completely!
+      execFileSyncMock
+        .mockReturnValueOnce(diffStat)
+        .mockReturnValueOnce(stagedFiles)
+        .mockReturnValueOnce(rawDiff)
+        .mockReturnValueOnce(`${tmpDir}\n`);
+      invokeTieredChatMock.mockResolvedValueOnce({
+        Content: JSON.stringify({
+          body: "",
+          breaking: false,
+          scope: "scripts",
+          subject: "recover commit from cached summaries",
+          type: "fix",
+        }),
+        Error: "",
+        Model: "qwen4:35b-a3b",
+        Success: true,
+      });
+
+      await main([]);
+      expect(invokeBatchedDiffSummaryMock).toHaveBeenCalledTimes(1);
+      expect(analyzeCrossFileConnectionsMock).toHaveBeenCalledTimes(1);
+      expect(stderrSpy).toHaveBeenCalledWith(
+        expect.stringContaining("Reusing cached map-reduce summaries"),
+      );
+      expect(stdoutSpy).toHaveBeenCalledWith(
+        "fix(scripts): recover commit from cached summaries\n",
+      );
+      const retryPrompt = (
+        invokeTieredChatMock.mock.calls[1]?.[0] as
+          | { userPrompt?: string }
+          | undefined
+      )?.userPrompt;
+      expect(retryPrompt).toContain("fixed bug");
+      expect(retryPrompt).toContain("pair A & B");
+
+      // Run 3: --no-cache bypasses cache and re-runs map-reduce
+      execFileSyncMock
+        .mockReturnValueOnce(diffStat)
+        .mockReturnValueOnce(stagedFiles)
+        .mockReturnValueOnce(rawDiff)
+        .mockReturnValueOnce(`${tmpDir}\n`);
+      invokeBatchedDiffSummaryMock.mockResolvedValueOnce({
+        ActionableRisks: [],
+        BatchCount: 1,
+        FileEntries: [],
+        FormattedSummaries: "- `src/A.ts` [fix]: fresh summary",
+        IntraConnections: [],
+      });
+      invokeTieredChatMock.mockResolvedValueOnce({
+        Content: JSON.stringify({
+          body: "",
+          breaking: false,
+          scope: "scripts",
+          subject: "fresh run ignores cache",
+          type: "fix",
+        }),
+        Error: "",
+        Model: "qwen4:35b-a3b",
+        Success: true,
+      });
+
+      await main(["--no-cache"]);
+      expect(invokeBatchedDiffSummaryMock).toHaveBeenCalledTimes(2);
+      const lastBatchArgs = invokeBatchedDiffSummaryMock.mock.calls.at(
+        -1,
+      )?.[0] as { useFileCache?: boolean } | undefined;
+      expect(lastBatchArgs?.useFileCache).toBe(false);
+    } finally {
+      fs.rmSync(tmpDir, { force: true, recursive: true });
+    }
+  });
+
+  it("invalidates summary cache when diff hash changes or cache is expired", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-commit-hash-"));
+    try {
+      const cachePath = path.join(tmpDir, "ai-commit-summary-cache.json");
+      const hashA = computeStagedDiffHash("statA", "diffA");
+      const hashB = computeStagedDiffHash("statB", "diffB");
+      expect(hashA).not.toBe(hashB);
+
+      saveCommitSummaryCache(cachePath, {
+        batchedSummaries: {
+          ActionableRisks: [],
+          BatchCount: 1,
+          FileEntries: [],
+          FormattedSummaries: "summary A",
+          IntraConnections: [],
+        },
+        createdAt: "2026-12-26T00:00:00.000Z",
+        crossFileContext: "",
+        diffHash: hashA,
+        stagedFiles: ["src/a.ts"],
+        version: 1,
+      });
+
+      expect(
+        loadCommitSummaryCache(cachePath, hashA, {
+          nowMs: Date.parse("2026-12-26T01:00:00.000Z"),
+        })?.batchedSummaries?.FormattedSummaries,
+      ).toBe("summary A");
+      expect(loadCommitSummaryCache(cachePath, hashB)).toBeNull();
+      expect(
+        loadCommitSummaryCache(cachePath, hashA, {
+          maxAgeMs: 1000,
+          nowMs: Date.parse("2026-12-26T01:00:00.000Z"),
+        }),
+      ).toBeNull();
+    } finally {
+      fs.rmSync(tmpDir, { force: true, recursive: true });
+    }
   });
 });

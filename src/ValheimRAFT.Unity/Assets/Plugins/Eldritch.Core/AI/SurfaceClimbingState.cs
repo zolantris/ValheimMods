@@ -5,7 +5,7 @@ using System;
 using System.Collections.Generic;
 using Eldritch.Core.Nav;
 using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace Eldritch.Core
 {

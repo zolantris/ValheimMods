@@ -5,7 +5,7 @@
   using System.Diagnostics.CodeAnalysis;
   using JetBrains.Annotations;
   using UnityEngine;
-  using Zolantris.Shared;
+  using Zolantris.ModUtils;
 
 #endregion
 

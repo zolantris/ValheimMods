@@ -25,6 +25,7 @@ export type LaunchCommand =
 export type LaunchMode =
   | "singleplayer"
   | "clientServer"
+  | "clientHost"
   | "clientDedicated"
   | "multipeer"
   | "normal"
@@ -165,6 +166,12 @@ function normalizeLaunchMode(mode: string): LaunchMode {
     return "singleplayer";
   if (normalized === "dedicated" || normalized === "clientdedicated")
     return "clientDedicated";
+  if (
+    normalized === "clienthost" ||
+    normalized === "lanhost" ||
+    normalized === "p2p"
+  )
+    return "clientHost";
   if (normalized === "clientserver") return "clientServer";
   if (normalized === "multipeer") return "multipeer";
   throw new Error(`Unsupported launch mode '${mode}'.`);
@@ -544,8 +551,10 @@ export function printLauncherHelp(): void {
       "  Copy .valheim-launcher.Example.json to create one.",
       "",
       "Examples:",
-      "  .\\mod.ps1 launch clientServer",
-      "  .\\mod.ps1 build-deploy ValheimRAFT -Launch clientServer",
+      "  .\\mod.ps1 launch singleplayer -World zolraft -AllowCreateWorld",
+      "  .\\mod.ps1 launch clientHost -World zolraft -AllowCreateWorld     # first player hosts LAN + 1 peer",
+      "  .\\mod.ps1 launch clientServer -World zolraft -AllowCreateWorld   # dedicated server + 1 client",
+      "  .\\mod.ps1 build-deploy ValheimRAFT -Launch singleplayer -World zolraft -AllowCreateWorld",
       "  .\\mod.ps1 launch multipeer -Peers 2 -World zoltest -PeerCharacters MP-A,MP-B",
     ].join("\n"),
   );
@@ -706,6 +715,28 @@ export function parseLauncherArgs(args: string[]): LauncherOptions {
     options.adminCharacters = cliOptions.admin as string[];
   }
 
+  // First-player LAN host mode (`clientHost` or `clientServer -HostMode lan`)
+  if (
+    options.mode === "clientHost" ||
+    (options.mode === "clientServer" &&
+      String(cliOptions.hostMode ?? "").toLowerCase() === "lan")
+  ) {
+    options.mode = "multipeer";
+    options.hostMode = "lan";
+    options.includeOriginal = true;
+    if (cliOptions.peers === undefined) {
+      options.peers = 1;
+    }
+    if (options.peerCharacters.length < options.peers) {
+      const defaultsForPeers = ["MP-A", "MP-B", "MP-C", "MP-D"];
+      for (let i = options.peerCharacters.length; i < options.peers; i += 1) {
+        options.peerCharacters.push(
+          defaultsForPeers[i] ?? `MP-${i + 1}`,
+        );
+      }
+    }
+  }
+
   return validateOptions(options);
 }
 
@@ -722,6 +753,7 @@ function validateOptions(options: LauncherOptions): LauncherOptions {
     ![
       "singleplayer",
       "clientServer",
+      "clientHost",
       "clientDedicated",
       "multipeer",
       "normal",
@@ -961,6 +993,7 @@ export function writeDirectWorldConfig(
   const isJoin = role === "client";
   const updated = updateIni(current, {
     DirectWorld: {
+      AllowCreateWorld: role === "host" && options.allowCreateWorld,
       DirectWorldEnabled: !options.skipAutostart,
       DirectWorldName: role === "host" ? options.world : "",
       DirectWorldPassword: options.password,

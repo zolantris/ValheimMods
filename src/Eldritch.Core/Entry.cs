@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 // ReSharper disable ArrangeNamespaceBody
 // ReSharper disable NamespaceStyle
 namespace Eldritch.Core

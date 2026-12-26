@@ -4,7 +4,7 @@ using BepInEx.Logging;
 using NUnit.Framework;
 using UnityEngine;
 using ValheimVehicles.Components;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.Components;
 

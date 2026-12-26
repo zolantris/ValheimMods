@@ -7,7 +7,7 @@ using Jotunn.Entities;
 using Jotunn.Managers;
 using UnityEngine;
 using UnityEngine.U2D;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 namespace Eldritch.Valheim;
 
 public static class EldritchPrefabRegistry

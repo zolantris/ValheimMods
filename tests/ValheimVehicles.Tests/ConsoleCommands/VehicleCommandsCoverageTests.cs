@@ -24,7 +24,7 @@ using ValheimVehicles.Tests.RailSystem;
 using ValheimVehicles.UI;
 using ValheimVehicles.UI.State;
 using ZdoWatcher;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace ValheimVehicles.Tests.ConsoleCommands;
 
@@ -161,6 +161,8 @@ public class VehicleCommandsCoverageTests
   private static Queue<long> _hookStopwatchQueue = new();
   private static int _hookClaimOwnershipCalls;
   private static int _hookPieceCount;
+  private Dictionary<FieldInfo, object?>? _savedVehicleGuiMenuConfigFields;
+  private HashSet<string>? _savedVehicleGuiMenuBoundKeys;
 
   [OneTimeSetUp]
   public void OneTimeSetUp()
@@ -169,7 +171,13 @@ public class VehicleCommandsCoverageTests
     var cfg = new ConfigFile(_tempConfigPath, false) { SaveOnConfigSet = false };
 
     if (VehicleGuiMenuConfig.AllowDebugCommandsForNonAdmins == null)
+    {
+      _savedVehicleGuiMenuConfigFields = SnapshotStaticFields(typeof(VehicleGuiMenuConfig));
+      var boundKeys = (HashSet<string>?)typeof(Zolantris.ModUtils.BepInExConfigUtils)
+        .GetField("BoundKeys", AnyStatic)?.GetValue(null);
+      if (boundKeys != null) _savedVehicleGuiMenuBoundKeys = new HashSet<string>(boundKeys, StringComparer.Ordinal);
       new VehicleGuiMenuConfig().OnBindConfig(cfg);
+    }
     if (RailConfig.RailSelfDestructMaxPiecesForPlayers == null)
       new RailConfig().OnBindConfig(cfg);
   }
@@ -177,6 +185,24 @@ public class VehicleCommandsCoverageTests
   [OneTimeTearDown]
   public void OneTimeTearDown()
   {
+    if (_savedVehicleGuiMenuConfigFields != null)
+    {
+      foreach (var kv in _savedVehicleGuiMenuConfigFields)
+        kv.Key.SetValue(null, kv.Value);
+      _savedVehicleGuiMenuConfigFields = null;
+    }
+    if (_savedVehicleGuiMenuBoundKeys != null)
+    {
+      var boundKeys = (HashSet<string>?)typeof(Zolantris.ModUtils.BepInExConfigUtils)
+        .GetField("BoundKeys", AnyStatic)?.GetValue(null);
+      if (boundKeys != null)
+      {
+        boundKeys.Clear();
+        foreach (var key in _savedVehicleGuiMenuBoundKeys)
+          boundKeys.Add(key);
+      }
+      _savedVehicleGuiMenuBoundKeys = null;
+    }
     try
     {
       if (File.Exists(_tempConfigPath)) File.Delete(_tempConfigPath);
@@ -185,6 +211,17 @@ public class VehicleCommandsCoverageTests
     {
       // Best-effort cleanup
     }
+  }
+
+  private static Dictionary<FieldInfo, object?> SnapshotStaticFields(Type type)
+  {
+    var dict = new Dictionary<FieldInfo, object?>();
+    foreach (var field in type.GetFields(AnyStatic))
+    {
+      if (field.IsLiteral || field.IsInitOnly) continue;
+      dict[field] = field.GetValue(null);
+    }
+    return dict;
   }
 
   [SetUp]
@@ -212,11 +249,13 @@ public class VehicleCommandsCoverageTests
 
     _harmony = new Harmony($"com.valheimvehicles.tests.vehiclecommands.{Guid.NewGuid():N}");
     InstallPatches();
+    Zolantris.ModUtils.Interfaces.WaterZoneServiceRegistry.Register(WaterZoneServiceImpl.Instance);
   }
 
   [TearDown]
   public void TearDown()
   {
+    Zolantris.ModUtils.Interfaces.WaterZoneServiceRegistry.Reset();
     _harmony?.UnpatchAll(_harmony.Id);
 
     ResetState();
@@ -1296,8 +1335,17 @@ public class VehicleCommandsCoverageTests
     Assert.That(LocalAdminPermission.FakeAdminOverride, Is.True);
     cmd.Run(new[] { "setFakeAdmin", "reset" });
 
-    cmd.Run(new[] { "recover" });
-    Assert.That(_hookRecoverRaftCalls, Is.EqualTo(1));
+    var prevRaftService = global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Current;
+    global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(global::ValheimRAFT.Services.RaftVehicleService.Instance);
+    try
+    {
+      cmd.Run(new[] { "recover" });
+      Assert.That(_hookRecoverRaftCalls, Is.EqualTo(1));
+    }
+    finally
+    {
+      global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(prevRaftService);
+    }
 
     cmd.Run(new[] { "toggleOceanSway" });
     Assert.That(_hookSendToggleOceanSwayCalls, Is.EqualTo(1));
@@ -1641,10 +1689,19 @@ public class VehicleCommandsCoverageTests
     // Calling again after >= 5000ms stops old coroutine and starts new one
     _hookOverrideStopwatchElapsed = true;
     _hookStopwatchQueue = new Queue<long>(new long[] { 6000L });
-    VehicleCommands.ToggleCreativeMode();
+    var elapsedField = typeof(Stopwatch).GetField("_elapsed", BindingFlags.Instance | BindingFlags.NonPublic);
+    elapsedField?.SetValue(VehicleCommands._creativeModeTimer, Stopwatch.Frequency * 6L);
+    try
+    {
+      VehicleCommands.ToggleCreativeMode();
+    }
+    finally
+    {
+      _hookOverrideStopwatchElapsed = false;
+      elapsedField?.SetValue(VehicleCommands._creativeModeTimer, 0L);
+    }
     Assert.That(HookStoppedCoroutines, Does.Contain("CreativeModeCoroutine"));
     Assert.That(HookStartedCoroutines.Count, Is.EqualTo(2));
-    _hookOverrideStopwatchElapsed = false;
 
     // Run CreativeModeCoroutine: turning ON creative mode -> lerps and syncs player (including kinematic player branch)
     var creativeMethod = typeof(VehicleCommands).GetMethod("CreativeModeCoroutine", AnyStatic)!;

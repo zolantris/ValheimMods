@@ -1,3 +1,4 @@
+using PowerSystem.Config;
 using System;
 using System.Collections.Generic;
 using System.Runtime.Serialization;
@@ -284,7 +285,7 @@ public partial class VehicleMovementControllerCoverageTests
     // Anchored returns 0
     rig.Movement.vehicleAnchorState = AnchorState.Anchored;
     Assert.That(rig.Movement.GetLandVehicleSpeedInput(), Is.EqualTo(0f));
-    Assert.That(rig.Movement.GetLandVehicleSpeed(), Is.EqualTo(VehicleLandMovementController.AccelerationType.Stop));
+    Assert.That(rig.Movement.GetLandVehicleSpeed(), Is.EqualTo((int)VehicleLandMovementController.AccelerationType.Stop));
     rig.Movement.vehicleAnchorState = AnchorState.Idle;
 
     // UpdateLandVehicleHeightIfBelowGround lifts vehicle when below ground
@@ -293,24 +294,34 @@ public partial class VehicleMovementControllerCoverageTests
     rig.Movement.UpdateLandVehicleHeightIfBelowGround();
     Assert.That(_physics.GetOrCreateState(rig.Body).MovePositionCalls, Is.GreaterThanOrEqualTo(1));
 
-    // UpdateVehicleLandSpeed with power disabled (DoNotRequirePower = true)
-    PowerSystemConfig.LandVehicle_DoNotRequirePower.Value = true;
-    rig.Movement.RPC_SpeedChange(0L, (int)Ship.Speed.Full);
-    rig.RootGo.transform.position = Vector3.zero;
-    rig.Movement.UpdateVehicleLandSpeed();
-    rig.RootGo.transform.position = new Vector3(5f, 0f, 0f);
-    rig.Movement.UpdateVehicleLandSpeed();
-    Assert.That(landCtrl.inputMovement, Is.EqualTo(PropulsionConfig.VehicleLandSpeedFull.Value));
+    var prevPowerConfigProvider = PowerSystemConfig.GetLandVehiclePowerConfig;
+    var savedProvider = global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.ConfigProvider;
+    global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.ConfigProvider = prevPowerConfigProvider;
+    try
+    {
+      // UpdateVehicleLandSpeed with power disabled (DoNotRequirePower = true)
+      PowerSystemConfig.LandVehicle_DoNotRequirePower.Value = true;
+      rig.Movement.RPC_SpeedChange(0L, (int)Ship.Speed.Full);
+      rig.RootGo.transform.position = Vector3.zero;
+      rig.Movement.UpdateVehicleLandSpeed();
+      rig.RootGo.transform.position = new Vector3(5f, 0f, 0f);
+      rig.Movement.UpdateVehicleLandSpeed();
+      Assert.That(landCtrl.inputMovement, Is.EqualTo(PropulsionConfig.VehicleLandSpeedFull.Value));
 
-    // With power required and 0 Eitr -> zeroes inputMovement and inputTurnForce
-    PowerSystemConfig.LandVehicle_DoNotRequirePower.Value = false;
-    rig.Movement.UpdateVehicleLandSpeed();
-    Assert.That(landCtrl.inputMovement, Is.EqualTo(0f));
-    Assert.That(landCtrl.inputTurnForce, Is.EqualTo(0f));
+      // With power required and 0 Eitr -> zeroes inputMovement and inputTurnForce
+      PowerSystemConfig.LandVehicle_DoNotRequirePower.Value = false;
+      rig.Movement.UpdateVehicleLandSpeed();
+      Assert.That(landCtrl.inputMovement, Is.EqualTo(0f));
+      Assert.That(landCtrl.inputTurnForce, Is.EqualTo(0f));
 
-    // Land vehicle Update() branch
-    rig.Movement.CanAnchor = true;
-    InvokePrivate(rig.Movement, "Update");
+      // Land vehicle Update() branch
+      rig.Movement.CanAnchor = true;
+      InvokePrivate(rig.Movement, "Update");
+    }
+    finally
+    {
+      global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.ConfigProvider = savedProvider;
+    }
   }
 
   [Test]

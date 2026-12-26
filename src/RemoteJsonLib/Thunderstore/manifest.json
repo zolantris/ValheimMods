@@ -1,0 +1,9 @@
+{
+  "name": "RemoteJsonLib",
+  "version_number": "1.0.0",
+  "website_url": "https://github.com/zolantris/ValheimMods",
+  "description": "Standalone read-only HTTP JSON download library with URL, Content-Type, byte-size, timeout, and JSON validation guards.",
+  "dependencies": [
+    "denikson-BepInExPack_Valheim-5.4.2202"
+  ]
+}

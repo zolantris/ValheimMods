@@ -3,7 +3,7 @@ using Jotunn.Managers;
 using ServerSync;
 using UnityEngine;
 using UnityEngine.U2D;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace Eldritch.Valheim;
 

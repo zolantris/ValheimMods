@@ -1,3 +1,4 @@
+using PowerSystem.UI;
 using System;
 using System.IO;
 using BepInEx.Configuration;
@@ -31,10 +32,6 @@ public class LocalizedUiPanelHelperTests
   [Test]
   public void ResolveText_ReturnsLocalizedWhenNonEmpty_AndFallbackWhenBlank()
   {
-    Assert.That(LogisticsUIPanel.ResolveText("Localized", "Fallback"), Is.EqualTo("Localized"));
-    Assert.That(LogisticsUIPanel.ResolveText("   ", "Fallback"), Is.EqualTo("Fallback"));
-    Assert.That(LogisticsUIPanel.ResolveText(null, "Fallback"), Is.EqualTo("Fallback"));
-
     Assert.That(HarnessConfiguratorPanel.ResolveText("Harness", "Fallback"), Is.EqualTo("Harness"));
     Assert.That(HarnessConfiguratorPanel.ResolveText("", "Fallback"), Is.EqualTo("Fallback"));
 

@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <SolutionDir Condition="'$(SolutionDir)' == ''">$(MSBuildThisFileDirectory)..\..\</SolutionDir>
+    </PropertyGroup>
+    <Import Project="$(SolutionDir)build\valheimvehicles_common.props"/>
+
+    <PropertyGroup>
+        <ProjectGuid>{7C4D8E21-5F3B-4A96-8D12-3B6A9E0C4F55}</ProjectGuid>
+        <AssemblyName>PowerSystem</AssemblyName>
+        <RootNamespace>PowerSystem</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup Label="PowerSystem Unity SharedScripts">
+        <Compile Include="..\ValheimRAFT.Unity\Assets\ValheimVehicles\SharedScripts\PowerSystem\**\*.cs"/>
+        <Compile Remove="..\ValheimRAFT.Unity\Assets\ValheimVehicles\SharedScripts\PowerSystem\Demo\**"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\ModUtils\ModUtils.csproj"/>
+        <ProjectReference Include="..\ZdoWatcher\ZdoWatcher.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+            <_Parameter1>PowerSystem.Tests</_Parameter1>
+        </AssemblyAttribute>
+        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+            <_Parameter1>ValheimVehicles.Tests</_Parameter1>
+        </AssemblyAttribute>
+    </ItemGroup>
+    <ItemGroup>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles-power" LogicalName="valheim-vehicles-power" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles-power')"/>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles-power.manifest" LogicalName="valheim-vehicles-power.manifest" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles-power.manifest')"/>
+    </ItemGroup>
+    <ItemGroup>
+        <Content Include="Assets\Translations\**\*.json" CopyToOutputDirectory="PreserveNewest"/>
+    </ItemGroup>
+</Project>

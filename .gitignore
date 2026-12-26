@@ -14,6 +14,9 @@
 # Local Valheim launcher configuration
 .valheim-launcher.json
 
+# Local LAN AI agents & Wake-on-LAN inventory (contains local IPs/MACs)
+scripts/ai-agents.local.json
+
 # intellij cannot be committed as it breaks whenever switching branchs or ide versions of rider. 
 .idea/
 
@@ -427,3 +430,6 @@ coverage
 build/build-ready/  
 # translations --verify feedback
 .tmp-translation-verify.json
+
+
+**/PublicAPI.*.txt

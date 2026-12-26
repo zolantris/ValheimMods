@@ -14,6 +14,7 @@ public enum MarkdownBlockKind
   Paragraph,
   BulletItem,
   CodeBlock,
+  MermaidDiagram,
   Image,
   ExternalLink,
   SubReadmeLink,
@@ -40,6 +41,7 @@ public sealed class MarkdownBlock
   public MarkdownBlockKind Kind { get; set; }
   public int HeadingLevel { get; set; }
   public string Text { get; set; } = string.Empty;
+  public string CodeLanguage { get; set; } = string.Empty;
   public string Url { get; set; } = string.Empty;
   public int? ImageWidth { get; set; }
   public bool IsVideoLink { get; set; }
@@ -60,6 +62,10 @@ public static class MarkdownDocumentParser
   private static readonly Regex HtmlCellRegex = new(@"<(?<tag>td|th)\b[^>]*>(?<body>.*?)</\k<tag>>", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Singleline);
   private static readonly Regex HtmlTagStripRegex = new(@"<[^>]+>", RegexOptions.Compiled);
   private static readonly Regex HtmlCommentRegex = new(@"<!--.*?-->", RegexOptions.Compiled | RegexOptions.Singleline);
+  private static readonly Regex HtmlStrongRegex = new(@"<(?:strong|b)\b[^>]*>(?<text>.*?)</(?:strong|b)>", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Singleline);
+  private static readonly Regex HtmlEmRegex = new(@"<(?:em|i)\b[^>]*>(?<text>.*?)</(?:em|i)>", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Singleline);
+  private static readonly Regex HtmlCodeRegex = new(@"<code\b[^>]*>(?<text>.*?)</code>", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Singleline);
+  private static readonly Regex HorizontalWhitespaceRegex = new(@"[ \t]+", RegexOptions.Compiled);
   private static readonly Regex InlineLinkRegex = new(@"\[(?<label>[^\]]+)\]\((?<url>[^)]+)\)", RegexOptions.Compiled);
   private static readonly Regex BoldRegex = new(@"\*\*(?<text>.+?)\*\*", RegexOptions.Compiled);
   private static readonly Regex ItalicUnderscoreRegex = new(@"(?<!\w)_(?<text>[^_]+)_(?!\w)", RegexOptions.Compiled);
@@ -111,9 +117,11 @@ public static class MarkdownDocumentParser
 
     var lines = normalized.Split('\n');
     var inCodeBlock = false;
+    var codeFenceLanguage = string.Empty;
     var codeLines = new List<string>();
     var pendingKind = (MarkdownBlockKind?)null;
     var pendingText = new List<string>();
+    string? pendingAlertPrefix = null;
 
     void FlushPending()
     {
@@ -125,24 +133,32 @@ public static class MarkdownDocumentParser
       pendingText.Clear();
     }
 
+    void FlushAlertIfUnconsumed()
+    {
+      if (pendingAlertPrefix != null)
+      {
+        blocks.Add(CreateFormattedBlock(MarkdownBlockKind.Paragraph, pendingAlertPrefix.TrimEnd()));
+        pendingAlertPrefix = null;
+      }
+    }
+
     foreach (var rawLine in lines)
     {
       var trimmed = rawLine.Trim();
       if (trimmed.StartsWith("```", StringComparison.Ordinal))
       {
         FlushPending();
+        FlushAlertIfUnconsumed();
         if (inCodeBlock)
         {
-          blocks.Add(new MarkdownBlock
-          {
-            Kind = MarkdownBlockKind.CodeBlock,
-            Text = string.Join("\n", codeLines)
-          });
+          blocks.Add(CreateCodeOrMermaidBlock(codeFenceLanguage, codeLines));
           codeLines.Clear();
+          codeFenceLanguage = string.Empty;
           inCodeBlock = false;
         }
         else
         {
+          codeFenceLanguage = trimmed.Substring(3).Trim();
           inCodeBlock = true;
         }
         continue;
@@ -163,6 +179,41 @@ public static class MarkdownDocumentParser
       // Ignore Markdown reference-style comments: [//]: # (...)
       if (trimmed.StartsWith("[//]: #", StringComparison.Ordinal)) continue;
 
+      if (IsHorizontalRule(trimmed))
+      {
+        FlushPending();
+        FlushAlertIfUnconsumed();
+        continue;
+      }
+
+      if (trimmed.StartsWith(">", StringComparison.Ordinal))
+      {
+        var quoteContent = trimmed.Length > 1 && trimmed[1] == ' '
+          ? trimmed.Substring(2).Trim()
+          : trimmed.Substring(1).Trim();
+        if (TryNormalizeAlertMarker(quoteContent, out var alertLabel))
+        {
+          FlushPending();
+          pendingAlertPrefix = alertLabel;
+          continue;
+        }
+
+        if (string.IsNullOrWhiteSpace(quoteContent))
+        {
+          FlushPending();
+          continue;
+        }
+
+        trimmed = pendingAlertPrefix != null
+          ? $"{pendingAlertPrefix} {quoteContent}"
+          : quoteContent;
+        pendingAlertPrefix = null;
+      }
+      else
+      {
+        FlushAlertIfUnconsumed();
+      }
+
       if (trimmed.StartsWith("__HTML_TR_", StringComparison.Ordinal) && trimmed.EndsWith("__", StringComparison.Ordinal))
       {
         FlushPending();
@@ -177,6 +228,33 @@ public static class MarkdownDocumentParser
       if (TableWrapperTagRegex.IsMatch(trimmed))
       {
         FlushPending();
+        continue;
+      }
+
+      // Markdown pipe table row: | col1 | col2 | (checked before standalone <img> so cells with <img> parse cleanly)
+      if (trimmed.StartsWith("|", StringComparison.Ordinal) && trimmed.EndsWith("|", StringComparison.Ordinal))
+      {
+        FlushPending();
+        if (IsPipeTableSeparator(trimmed))
+        {
+          if (blocks.Count > 0 && blocks[blocks.Count - 1].Kind == MarkdownBlockKind.TableRow)
+          {
+            var prevCells = blocks[blocks.Count - 1].Cells;
+            for (var ci = 0; ci < prevCells.Count; ci++)
+            {
+              prevCells[ci].IsHeader = true;
+            }
+          }
+          continue;
+        }
+
+        var pipeCells = trimmed.Trim('|').Split('|');
+        var rowBlock = new MarkdownBlock { Kind = MarkdownBlockKind.TableRow };
+        foreach (var rawCell in pipeCells)
+        {
+          rowBlock.Cells.Add(ParseTableCell(rawCell.Trim(), isHeader: false));
+        }
+        if (rowBlock.Cells.Count > 0) blocks.Add(rowBlock);
         continue;
       }
 
@@ -198,39 +276,10 @@ public static class MarkdownDocumentParser
         continue;
       }
 
-      // Markdown pipe table row: | col1 | col2 |
-      if (trimmed.StartsWith("|", StringComparison.Ordinal) && trimmed.EndsWith("|", StringComparison.Ordinal))
+      if (TryParseHeading(trimmed, out var headingLevel, out var headingText))
       {
         FlushPending();
-        if (IsPipeTableSeparator(trimmed)) continue;
-        var pipeCells = trimmed.Trim('|').Split('|');
-        var rowBlock = new MarkdownBlock { Kind = MarkdownBlockKind.TableRow };
-        foreach (var rawCell in pipeCells)
-        {
-          rowBlock.Cells.Add(new MarkdownTableCell { Text = FormatCellText(rawCell.Trim()) });
-        }
-        if (rowBlock.Cells.Count > 0) blocks.Add(rowBlock);
-        continue;
-      }
-
-      if (trimmed.StartsWith("### ", StringComparison.Ordinal))
-      {
-        FlushPending();
-        blocks.Add(CreateFormattedBlock(MarkdownBlockKind.Heading, trimmed.Substring(4).Trim(), 3));
-        continue;
-      }
-
-      if (trimmed.StartsWith("## ", StringComparison.Ordinal))
-      {
-        FlushPending();
-        blocks.Add(CreateFormattedBlock(MarkdownBlockKind.Heading, trimmed.Substring(3).Trim(), 2));
-        continue;
-      }
-
-      if (trimmed.StartsWith("# ", StringComparison.Ordinal))
-      {
-        FlushPending();
-        blocks.Add(CreateFormattedBlock(MarkdownBlockKind.Heading, trimmed.Substring(2).Trim(), 1));
+        blocks.Add(CreateFormattedBlock(MarkdownBlockKind.Heading, headingText, headingLevel));
         continue;
       }
 
@@ -239,6 +288,14 @@ public static class MarkdownDocumentParser
         FlushPending();
         pendingKind = MarkdownBlockKind.BulletItem;
         pendingText.Add(trimmed.Substring(2).Trim());
+        continue;
+      }
+
+      if (IsOrderedListItem(trimmed))
+      {
+        FlushPending();
+        pendingKind = MarkdownBlockKind.Paragraph;
+        pendingText.Add(trimmed);
         continue;
       }
 
@@ -305,17 +362,25 @@ public static class MarkdownDocumentParser
     }
 
     FlushPending();
+    FlushAlertIfUnconsumed();
 
     if (inCodeBlock && codeLines.Count > 0)
     {
-      blocks.Add(new MarkdownBlock
-      {
-        Kind = MarkdownBlockKind.CodeBlock,
-        Text = string.Join("\n", codeLines)
-      });
+      blocks.Add(CreateCodeOrMermaidBlock(codeFenceLanguage, codeLines));
     }
 
     return blocks;
+  }
+
+  private static MarkdownBlock CreateCodeOrMermaidBlock(string language, List<string> codeLines)
+  {
+    var isMermaid = string.Equals(language, "mermaid", StringComparison.OrdinalIgnoreCase);
+    return new MarkdownBlock
+    {
+      Kind = isMermaid ? MarkdownBlockKind.MermaidDiagram : MarkdownBlockKind.CodeBlock,
+      CodeLanguage = language,
+      Text = string.Join("\n", codeLines)
+    };
   }
 
   private static MarkdownBlock CreateFormattedBlock(MarkdownBlockKind kind, string rawText, int headingLevel = 0)
@@ -325,6 +390,10 @@ public static class MarkdownDocumentParser
     {
       var label = m.Groups["label"].Value.Trim();
       var url = m.Groups["url"].Value.Trim();
+      if (url.StartsWith("#", StringComparison.Ordinal))
+      {
+        return label;
+      }
       links.Add(new MarkdownInlineLink { Label = label, Url = url });
       return $"<color=#78B8FF>{label}</color>";
     });
@@ -332,7 +401,7 @@ public static class MarkdownDocumentParser
     var formatted = BoldRegex.Replace(withLinks, "<b>${text}</b>");
     formatted = ItalicUnderscoreRegex.Replace(formatted, "<i>${text}</i>");
     formatted = InlineCodeRegex.Replace(formatted, "<color=#9BE7A8>${text}</color>");
-    formatted = formatted
+    formatted = DecodeBasicHtmlEntities(formatted)
       .Replace(":warning:", "⚠")
       .Replace(":brain:", "💡")
       .Replace(":information_source:", "ℹ");
@@ -353,24 +422,121 @@ public static class MarkdownDocumentParser
     {
       var isHeader = string.Equals(cellMatch.Groups["tag"].Value, "th", StringComparison.OrdinalIgnoreCase);
       var inner = cellMatch.Groups["body"].Value.Trim();
-      var cell = new MarkdownTableCell { IsHeader = isHeader };
-
-      var imgMatch = HtmlImgRegex.Match(inner);
-      if (imgMatch.Success)
-      {
-        cell.ImageUrl = imgMatch.Groups["src"].Value.Trim();
-        var wMatch = HtmlAttrWidthRegex.Match(imgMatch.Value);
-        if (wMatch.Success && int.TryParse(wMatch.Groups["w"].Value, out var w)) cell.ImageWidth = w;
-        var altMatch = HtmlAttrAltRegex.Match(imgMatch.Value);
-        cell.ImageAlt = altMatch.Success ? altMatch.Groups["alt"].Value.Trim() : string.Empty;
-        inner = HtmlImgRegex.Replace(inner, string.Empty);
-      }
-
-      cell.Text = FormatCellText(HtmlTagStripRegex.Replace(HtmlBrRegex.Replace(inner, "\n"), " ").Trim());
-      block.Cells.Add(cell);
+      block.Cells.Add(ParseTableCell(inner, isHeader));
     }
 
     return block;
+  }
+
+  private static MarkdownTableCell ParseTableCell(string inner, bool isHeader)
+  {
+    var cell = new MarkdownTableCell { IsHeader = isHeader };
+
+    var imgMatch = HtmlImgRegex.Match(inner);
+    if (imgMatch.Success)
+    {
+      cell.ImageUrl = imgMatch.Groups["src"].Value.Trim();
+      var wMatch = HtmlAttrWidthRegex.Match(imgMatch.Value);
+      if (wMatch.Success && int.TryParse(wMatch.Groups["w"].Value, out var w)) cell.ImageWidth = w;
+      var altMatch = HtmlAttrAltRegex.Match(imgMatch.Value);
+      cell.ImageAlt = altMatch.Success ? altMatch.Groups["alt"].Value.Trim() : string.Empty;
+      inner = HtmlImgRegex.Replace(inner, string.Empty);
+    }
+
+    var normalized = HtmlBrRegex.Replace(inner, "\n");
+    normalized = HtmlStrongRegex.Replace(normalized, "**${text}**");
+    normalized = HtmlEmRegex.Replace(normalized, "_${text}_");
+    normalized = HtmlCodeRegex.Replace(normalized, "`${text}`");
+    normalized = HtmlTagStripRegex.Replace(normalized, string.Empty);
+    normalized = DecodeBasicHtmlEntities(normalized);
+    normalized = HorizontalWhitespaceRegex.Replace(normalized, " ").Trim();
+
+    cell.Text = FormatCellText(normalized);
+    return cell;
+  }
+
+  private static string DecodeBasicHtmlEntities(string text)
+  {
+    return text
+      .Replace("&amp;", "&")
+      .Replace("&lt;", "<")
+      .Replace("&gt;", ">")
+      .Replace("&quot;", "\"")
+      .Replace("&#39;", "'");
+  }
+
+  private static bool TryParseHeading(string line, out int level, out string text)
+  {
+    var count = 0;
+    while (count < line.Length && count < 6 && line[count] == '#')
+    {
+      count++;
+    }
+
+    if (count > 0 && count < line.Length && line[count] == ' ')
+    {
+      level = count;
+      text = line.Substring(count + 1).Trim();
+      return true;
+    }
+
+    level = 0;
+    text = string.Empty;
+    return false;
+  }
+
+  private static bool IsHorizontalRule(string line)
+  {
+    if (line.Length < 3) return false;
+    var marker = '\0';
+    var count = 0;
+    for (var i = 0; i < line.Length; i++)
+    {
+      var c = line[i];
+      if (c == ' ') continue;
+      if (c != '-' && c != '*' && c != '_') return false;
+      if (marker == '\0') marker = c;
+      else if (c != marker) return false;
+      count++;
+    }
+
+    return count >= 3;
+  }
+
+  private static bool IsOrderedListItem(string line)
+  {
+    var i = 0;
+    while (i < line.Length && char.IsDigit(line[i]))
+    {
+      i++;
+    }
+
+    return i > 0 && i + 1 < line.Length && line[i] == '.' && line[i + 1] == ' ';
+  }
+
+  private static bool TryNormalizeAlertMarker(string text, out string prefix)
+  {
+    switch (text.ToUpperInvariant())
+    {
+      case "[!NOTE]":
+        prefix = "**Note:**";
+        return true;
+      case "[!TIP]":
+        prefix = "**Tip:**";
+        return true;
+      case "[!IMPORTANT]":
+        prefix = "**Important:**";
+        return true;
+      case "[!WARNING]":
+        prefix = "**Warning:**";
+        return true;
+      case "[!CAUTION]":
+        prefix = "**Caution:**";
+        return true;
+      default:
+        prefix = string.Empty;
+        return false;
+    }
   }
 
   private static string FormatCellText(string raw)

@@ -45,6 +45,13 @@ public class UnityMathAndHierarchyModuleTests
         // Second UseModule call is an idempotent no-op.
         _harness.UseModule(_module);
         Assert.That(leaf.transform.root, Is.SameAs(root.transform));
+
+        // lossyScale multiplies LocalScale down the hierarchy.
+        root.transform.localScale = new Vector3(2f, 3f, 4f);
+        mid.transform.localScale = new Vector3(0.5f, 2f, 1f);
+        leaf.transform.localScale = new Vector3(3f, 1f, 0.5f);
+        Assert.That(root.transform.lossyScale, Is.EqualTo(new Vector3(2f, 3f, 4f)));
+        Assert.That(leaf.transform.lossyScale, Is.EqualTo(new Vector3(3f, 6f, 2f)));
     }
 
     [Test]
@@ -72,6 +79,17 @@ public class UnityMathAndHierarchyModuleTests
         // Slerp handles zero-length input quaternions safely.
         var slerpedZero = Quaternion.Slerp(qZero, qZero, 0.5f);
         Assert.That(Quaternion.Angle(Quaternion.identity, slerpedZero), Is.EqualTo(0f).Within(0.1f));
+
+        // SlerpUnclamped extrapolates beyond [0, 1] and supports RotateTowards.
+        var extrapolated = Quaternion.SlerpUnclamped(Quaternion.identity, qFloats, 1.5f);
+        Assert.That(Quaternion.Angle(Quaternion.identity, extrapolated), Is.EqualTo(135f).Within(0.5f));
+        var stepped = Quaternion.RotateTowards(Quaternion.identity, qFloats, 30f);
+        Assert.That(Quaternion.Angle(Quaternion.identity, stepped), Is.EqualTo(30f).Within(0.5f));
+
+        // Bounds.ClosestPoint clamps coordinates to the AABB.
+        var bounds = new Bounds(Vector3.zero, new Vector3(2f, 4f, 6f));
+        Assert.That(bounds.ClosestPoint(new Vector3(5f, -10f, 1f)), Is.EqualTo(new Vector3(1f, -2f, 1f)));
+        Assert.That(bounds.ClosestPoint(new Vector3(0.5f, 0.5f, -0.5f)), Is.EqualTo(new Vector3(0.5f, 0.5f, -0.5f)));
 
         // LookRotation handles normal, zero forward, zero up, and collinear up vectors.
         var lookRight = Quaternion.LookRotation(Vector3.right, Vector3.up);

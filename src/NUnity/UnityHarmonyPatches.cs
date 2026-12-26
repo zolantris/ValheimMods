@@ -38,6 +38,9 @@ internal static class UnityHarmonyPatches
         Patch(harmony, AccessTools.Method(typeof(UnityEngine.Object), "CompareBaseObjects", new[] { typeof(UnityEngine.Object), typeof(UnityEngine.Object) }), nameof(Obj_CompareBaseObjects));
         Patch(harmony, AccessTools.Method(typeof(UnityEngine.Object), "GetName"), nameof(Obj_GetName));
         Patch(harmony, AccessTools.Method(typeof(UnityEngine.Object), "SetName", new[] { typeof(string) }), nameof(Obj_SetName));
+        TryPatch(harmony, AccessTools.PropertyGetter(typeof(UnityEngine.Object), nameof(UnityEngine.Object.hideFlags)), nameof(Obj_GetHideFlags));
+        TryPatch(harmony, AccessTools.PropertySetter(typeof(UnityEngine.Object), nameof(UnityEngine.Object.hideFlags)), nameof(Obj_SetHideFlags));
+        Patch(harmony, AccessTools.Method(typeof(UnityEngine.Object), nameof(UnityEngine.Object.GetInstanceID)), nameof(Obj_GetInstanceID));
         Patch(harmony, AccessTools.Method(typeof(UnityEngine.Object), nameof(UnityEngine.Object.Destroy), new[] { typeof(UnityEngine.Object), typeof(float) }), nameof(Obj_DestroyDelayed));
         Patch(harmony, AccessTools.Method(typeof(UnityEngine.Object), nameof(UnityEngine.Object.Destroy), new[] { typeof(UnityEngine.Object) }), nameof(Obj_Destroy));
         Patch(harmony, AccessTools.Method(typeof(UnityEngine.Object), nameof(UnityEngine.Object.DestroyImmediate), new[] { typeof(UnityEngine.Object), typeof(bool) }), nameof(Obj_DestroyImmediate2));
@@ -281,6 +284,28 @@ internal static class UnityHarmonyPatches
     private static bool Obj_SetName(UnityEngine.Object __instance, string name)
     {
         Registry.SetName(__instance, name);
+        return false;
+    }
+
+    private static bool Obj_GetHideFlags(UnityEngine.Object __instance, ref HideFlags __result)
+    {
+        __result = ActiveRegistry != null &&
+                   ActiveRegistry.TryGetCustomProperty("NUnity.Object.hideFlags", __instance, out var raw) &&
+                   raw is HideFlags flags
+            ? flags
+            : HideFlags.None;
+        return false;
+    }
+
+    private static bool Obj_SetHideFlags(UnityEngine.Object __instance, HideFlags value)
+    {
+        ActiveRegistry?.SetCustomProperty("NUnity.Object.hideFlags", __instance, value);
+        return false;
+    }
+
+    private static bool Obj_GetInstanceID(UnityEngine.Object __instance, ref int __result)
+    {
+        __result = ActiveRegistry != null ? ActiveRegistry.GetInstanceId(__instance) : RuntimeHelpers.GetHashCode(__instance);
         return false;
     }
 

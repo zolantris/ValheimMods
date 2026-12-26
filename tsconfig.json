@@ -9,5 +9,8 @@
     "target": "es2022",
     "types": ["node"]
   },
-  "include": ["scripts/launcher/valheim-launcher.ts"]
+  "include": [
+    "scripts/launcher/valheim-launcher.ts",
+    "scripts/translations/**/*.ts"
+  ]
 }

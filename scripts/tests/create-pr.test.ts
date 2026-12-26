@@ -11,6 +11,7 @@ const {
   invokeBatchedDiffSummaryMock,
   invokePerFileDiffSummaryMock,
   invokeTieredChatMock,
+  runPrResearchAgentMock,
   sortDiffByPriorityMock,
 } = vi.hoisted(() => ({
   analyzeCrossFileConnectionsMock: vi.fn(async () => ({
@@ -28,11 +29,21 @@ const {
   invokeBatchedDiffSummaryMock: vi.fn(),
   invokePerFileDiffSummaryMock: vi.fn(),
   invokeTieredChatMock: vi.fn(),
+  runPrResearchAgentMock: vi.fn(async () => ({
+    findings: "Agent findings summary",
+    stepsUsed: 2,
+    toolCalls: ["list_map_modules"],
+  })),
   sortDiffByPriorityMock: vi.fn((diff: string) => diff),
 }));
 
 vi.mock("node:child_process", () => ({
   execFileSync: execFileSyncMock,
+}));
+
+vi.mock("../pr-agent.ts", () => ({
+  formatFileSummaryCacheAsMap: vi.fn(() => ""),
+  runPrResearchAgent: runPrResearchAgentMock,
 }));
 
 vi.mock("../ai-ollama-tier.ts", () => ({
@@ -46,6 +57,7 @@ vi.mock("../ai-ollama-tier.ts", () => ({
 
 import {
   buildCherryPickBranchName,
+  buildPrRunArtifactPaths,
   buildSquashBackupBranchName,
   formatBulletLines,
   formatPrDescriptionMarkdown,
@@ -53,11 +65,16 @@ import {
   formatRisksMarkdown,
   formatSquashCommitMessage,
   getDefaultPrTitle,
+  isDirtySquashAllowed,
+  loadPrRuntimeConfig,
   main,
   parsePrCliArgs,
+  parseSavedPrSummaryMarkdown,
   replaceMarkerOrHeadingSection,
   resolveCommitSpecs,
+  resolvePrRuntimeConfigPath,
   resolvePrTitle,
+  sanitizePrRunSlug,
   showUsage,
   updatePrBodySections,
 } from "../create-pr.ts";
@@ -663,6 +680,7 @@ describe("create-pr.ts main() workflow", () => {
       .mockReturnValueOnce("feat: a\nfeat: b\n") // log subjects
       .mockReturnValueOnce("2 files changed\n") // diff --stat
       .mockReturnValueOnce("small diff\n") // git diff (small)
+      .mockReturnValueOnce("") // in-flight status --porcelain
       .mockReturnValueOnce("abc1234\n") // merge-base
       .mockReturnValueOnce("") // git branch backup/pre-squash-... HEAD
       .mockReturnValueOnce("") // reset --soft
@@ -765,6 +783,7 @@ describe("create-pr.ts main() workflow", () => {
       .mockReturnValueOnce("feat: a\n") // log subjects
       .mockReturnValueOnce("1 file changed\n") // diff --stat
       .mockReturnValueOnce("small diff\n") // git diff
+      .mockReturnValueOnce("") // in-flight status --porcelain
       .mockReturnValueOnce("abc1234\n") // merge-base
       .mockReturnValueOnce("") // git branch backup/... HEAD
       .mockReturnValueOnce("") // reset --soft
@@ -812,7 +831,7 @@ describe("create-pr.ts main() workflow", () => {
     assert.equal(deleteBackupCall, undefined);
     assert.match(
       stderrChunks.join(""),
-      /Restore with: git reset --hard backup\/pre-squash-feat-fail-push-/,
+      /Restore safely with: git reset --soft backup\/pre-squash-feat-fail-push-/,
     );
   });
 
@@ -1347,5 +1366,589 @@ describe("create-pr.ts main() workflow", () => {
         c[1][1] === "remove",
     );
     assert.ok(removeCall, "expected worktree cleanup on cherry-pick conflict");
+  });
+
+  it("parses --full-diff and --no-cache flags and forwards ReducedSummaries and flags", async () => {
+    const parsed = parsePrCliArgs(["--full-diff", "--no-cache"]);
+    assert.equal(parsed.fullDiff, true);
+    assert.equal(parsed.noCache, true);
+
+    setArgs(["--dry-run", "--full-diff", "--no-cache"]);
+    const hugeDiff = `diff --git a/src/A.cs b/src/A.cs\n${"+line\n".repeat(5000)}`;
+    const commits = Array.from({ length: 12 }, (_, i) => `feat: commit ${i}`);
+    execFileSyncMock
+      .mockReturnValueOnce("feat/mega\n") // rev-parse HEAD
+      .mockReturnValueOnce("") // git fetch origin main
+      .mockReturnValueOnce(`${commits.join("\n")}\n`) // git log subjects
+      .mockReturnValueOnce(
+        [
+          ...Array.from(
+            { length: 80 },
+            (_, i) => ` src/Mod/F${i}.cs | 20 ++--`,
+          ),
+          " 80 files changed, 800 insertions(+)",
+        ].join("\n"),
+      ) // git diff --stat
+      .mockReturnValueOnce(hugeDiff); // git diff
+
+    invokeBatchedDiffSummaryMock.mockResolvedValueOnce({
+      ActionableRisks: [],
+      BatchCount: 4,
+      FileEntries: [
+        {
+          ChangeType: "feat",
+          Line: "- `src/A.cs` [feat]: full line",
+          Path: "src/A.cs",
+          RiskArea: "",
+          RiskLevel: "None",
+          RiskText: "",
+          Summary: "full line",
+          UserImpact: "",
+        },
+        {
+          ChangeType: "feat",
+          Line: "- `src/B.cs` [feat]: full line b",
+          Path: "src/B.cs",
+          RiskArea: "",
+          RiskLevel: "None",
+          RiskText: "",
+          Summary: "full line b",
+          UserImpact: "",
+        },
+      ],
+      FormattedSummaries: "- FULL UNREDUCED MAP SUMMARY",
+      IntraConnections: [],
+      ReducedSummaries: "- COMPACT REDUCED SUMMARY",
+    });
+
+    invokeTieredChatMock.mockResolvedValueOnce({
+      Content: JSON.stringify({
+        breaking_changes: [],
+        feature_groups: [{ area: "Core", changes: ["Ship mega update"] }],
+        new_prefabs: [],
+        risks: [],
+        technical_changes: [],
+        title: "feat(core): ship mega update",
+      }),
+      Success: true,
+    });
+
+    await main();
+
+    const mapCallArgs = invokeBatchedDiffSummaryMock.mock.calls.at(-1)?.[0] as
+      | { enableFastPath?: boolean; useFileCache?: boolean }
+      | undefined;
+    assert.equal(mapCallArgs?.enableFastPath, false);
+    assert.equal(mapCallArgs?.useFileCache, false);
+
+    const connCallArgs = analyzeCrossFileConnectionsMock.mock.calls.at(
+      -1,
+    )?.[0] as { changesContext?: string; diffStat?: string } | undefined;
+    assert.match(connCallArgs?.changesContext || "", /COMPACT REDUCED SUMMARY/);
+    assert.match(connCallArgs?.changesContext || "", /Commit history overview/);
+    assert.match(connCallArgs?.diffStat || "", /By module\/directory/);
+  });
+
+  it("parses --agent and --max-steps flags and runs agentic research without batched map-reduce", async () => {
+    const parsed = parsePrCliArgs(["--agent", "--max-steps", "12"]);
+    assert.equal(parsed.agent, true);
+    assert.equal(parsed.maxSteps, 12);
+    assert.throws(() => parsePrCliArgs(["--max-steps"]), /Missing value for/);
+
+    invokeBatchedDiffSummaryMock.mockClear();
+    runPrResearchAgentMock.mockClear();
+    runPrResearchAgentMock.mockResolvedValueOnce({
+      findings: "Verified Ship.cs buoyancy fix via agent.",
+      stepsUsed: 3,
+      toolCalls: ["list_map_modules", "read_map_module"],
+    });
+
+    setArgs(["--agent", "--max-steps", "6", "--dry-run", "--no-cache"]);
+    execFileSyncMock
+      .mockReturnValueOnce("feat/agent-pr\n")
+      .mockReturnValueOnce("")
+      .mockReturnValueOnce("fix: buoyancy\n")
+      .mockReturnValueOnce(" src/Ship.cs | 10 ++--\n 1 file changed\n");
+    invokeTieredChatMock.mockResolvedValueOnce({
+      Content: JSON.stringify({
+        breaking_changes: [],
+        feature_groups: [{ area: "Ships", changes: ["Fix buoyancy"] }],
+        new_prefabs: [],
+        risks: [],
+        technical_changes: [],
+        title: "fix(ships): fix buoyancy",
+      }),
+      Success: true,
+    });
+
+    await main();
+
+    assert.equal(invokeBatchedDiffSummaryMock.mock.calls.length, 0);
+    assert.equal(runPrResearchAgentMock.mock.calls.length, 1);
+    const agentCall = runPrResearchAgentMock.mock.calls[0]?.[0] as
+      | { maxSteps?: number }
+      | undefined;
+    assert.equal(agentCall?.maxSteps, 6);
+    const summaryPrompt = (
+      invokeTieredChatMock.mock.calls.at(-1)?.[0] as
+        | { userPrompt?: string }
+        | undefined
+    )?.userPrompt;
+    assert.match(
+      summaryPrompt || "",
+      /Verified Ship\.cs buoyancy fix via agent/,
+    );
+  });
+
+  it("parses dirty-squash flags and reads runtime config and env overrides", () => {
+    const parsed = parsePrCliArgs([
+      "--allow-dirty",
+      "--use-squash-msg",
+      "--squash-msg-file",
+      "custom/msg.txt",
+    ]);
+    assert.equal(parsed.allowDirty, true);
+    assert.equal(parsed.squashMsgFile, "custom/msg.txt");
+    assert.throws(
+      () => parsePrCliArgs(["--squash-msg-file"]),
+      /Missing value for/,
+    );
+    assert.equal(parsePrCliArgs(["--ignore-dirty"]).allowDirty, true);
+
+    assert.equal(resolvePrRuntimeConfigPath({ VITEST: "true" }), "");
+    assert.ok(
+      resolvePrRuntimeConfigPath({
+        PR_CONFIG_PATH: "./my-pr-config.json",
+      }).endsWith("my-pr-config.json"),
+    );
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pr-cfg-test-"));
+    try {
+      const cfgPath = path.join(tmpDir, "pr-config.json");
+      assert.deepEqual(loadPrRuntimeConfig(cfgPath), {});
+      assert.equal(
+        isDirtySquashAllowed({ allowDirty: true }, {}, cfgPath),
+        true,
+      );
+      assert.equal(
+        isDirtySquashAllowed(
+          { allowDirty: false },
+          { PR_ALLOW_DIRTY_SQUASH: "1" },
+          cfgPath,
+        ),
+        true,
+      );
+      assert.equal(
+        isDirtySquashAllowed({ allowDirty: false }, {}, cfgPath),
+        false,
+      );
+
+      fs.writeFileSync(cfgPath, '{"allowDirtySquash": true}', "utf8");
+      assert.equal(
+        isDirtySquashAllowed({ allowDirty: false }, {}, cfgPath),
+        true,
+      );
+
+      fs.writeFileSync(cfgPath, "{bad json", "utf8");
+      assert.deepEqual(loadPrRuntimeConfig(cfgPath), {});
+    } finally {
+      fs.rmSync(tmpDir, { force: true, recursive: true });
+    }
+  });
+
+  it("uses git commit-tree for dirty --squash --allow-dirty and supports live mid-run config", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pr-dirty-squash-"));
+    const prevCfg = process.env.PR_CONFIG_PATH;
+    try {
+      const cfgPath = path.join(tmpDir, "pr-config.json");
+      const savedMsgPath = path.join(tmpDir, "saved-squash.txt");
+      fs.writeFileSync(
+        savedMsgPath,
+        "fix(core): reused squash message\n\nTechnical Changes:\n- Kept working tree intact\n",
+        "utf8",
+      );
+      fs.writeFileSync(cfgPath, '{"allowDirtySquash": true}', "utf8");
+      process.env.PR_CONFIG_PATH = cfgPath;
+
+      // Case 1: Dirty at startup + allowed via live config + reused saved squash message
+      setArgs(["--squash", "--squash-msg-file", savedMsgPath]);
+      execFileSyncMock
+        .mockReturnValueOnce("feat/dirty-ok\n") // rev-parse HEAD
+        .mockReturnValueOnce(" M tests/InFlightTests.cs\n") // startup status --porcelain
+        .mockReturnValueOnce("") // fetch
+        .mockReturnValueOnce("fix: part 1\nfix: part 2\n") // log subjects
+        .mockReturnValueOnce("1 file changed\n") // diff --stat
+        .mockReturnValueOnce("small diff\n") // git diff
+        .mockReturnValueOnce(" M tests/InFlightTests.cs\n") // in-flight status --porcelain
+        .mockReturnValueOnce("base1234\n") // merge-base
+        .mockReturnValueOnce("") // git branch backup/... HEAD
+        .mockReturnValueOnce("squashed5678\n") // git commit-tree HEAD^{tree}
+        .mockReturnValueOnce("") // git reset --soft squashed5678
+        .mockReturnValueOnce("") // git push --force-with-lease
+        .mockReturnValueOnce(
+          JSON.stringify({
+            body: "## Description\nOld\n\n## Risks\nOld",
+            number: 99,
+            state: "OPEN",
+            url: "https://github.com/org/repo/pull/99",
+          }),
+        ) // gh pr view
+        .mockReturnValueOnce("") // gh pr edit
+        .mockReturnValueOnce(""); // git branch -D backup/...
+
+      invokeTieredChatMock.mockClear();
+      invokeTieredChatMock.mockResolvedValueOnce({
+        Content: JSON.stringify({
+          breaking_changes: [],
+          feature_groups: [{ area: "Core", changes: ["Fix thing"] }],
+          new_prefabs: [],
+          risks: [],
+          technical_changes: [],
+        }),
+        Success: true,
+      });
+
+      await main();
+
+      // Reused saved message -> only 1 chat call (generatePrSummary), NOT generateSquashCommitMessage
+      assert.equal(invokeTieredChatMock.mock.calls.length, 1);
+
+      const commitTreeCall = execFileSyncMock.mock.calls.find(
+        (c) =>
+          c[0] === "git" && Array.isArray(c[1]) && c[1][0] === "commit-tree",
+      );
+      assert.ok(commitTreeCall, "expected git commit-tree");
+      assert.equal(commitTreeCall[1][1], "HEAD^{tree}");
+      assert.equal(commitTreeCall[1][2], "-p");
+      assert.equal(commitTreeCall[1][3], "base1234");
+
+      const regularCommitCall = execFileSyncMock.mock.calls.find(
+        (c) => c[0] === "git" && Array.isArray(c[1]) && c[1][0] === "commit",
+      );
+      assert.equal(regularCommitCall, undefined);
+
+      const softResetCall = execFileSyncMock.mock.calls.find(
+        (c) =>
+          c[0] === "git" &&
+          Array.isArray(c[1]) &&
+          c[1][0] === "reset" &&
+          c[1][1] === "--soft" &&
+          c[1][2] === "squashed5678",
+      );
+      assert.ok(softResetCall, "expected git reset --soft squashed5678");
+
+      // Case 2: Clean at startup, dirtied mid-run, config disallows in non-TTY -> aborts safely
+      fs.writeFileSync(cfgPath, '{"allowDirtySquash": false}', "utf8");
+      setArgs(["--squash", "--squash-msg-file", savedMsgPath]);
+      execFileSyncMock
+        .mockReturnValueOnce("feat/dirty-midrun\n") // rev-parse HEAD
+        .mockReturnValueOnce("") // startup status (clean)
+        .mockReturnValueOnce("") // fetch
+        .mockReturnValueOnce("fix: part 1\n") // log subjects
+        .mockReturnValueOnce("1 file changed\n") // diff --stat
+        .mockReturnValueOnce("small diff\n") // git diff
+        .mockReturnValueOnce(" M src/ModifiedMidRun.cs\n"); // in-flight status (now dirty!)
+      invokeTieredChatMock.mockResolvedValueOnce({
+        Content: JSON.stringify({
+          breaking_changes: [],
+          feature_groups: [{ area: "Core", changes: ["Fix"] }],
+          new_prefabs: [],
+          risks: [],
+          technical_changes: [],
+        }),
+        Success: true,
+      });
+
+      await assert.rejects(
+        () => main(),
+        /became dirty with uncommitted local changes during run.*--allow-dirty --use-squash-msg/s,
+      );
+    } finally {
+      if (prevCfg === undefined) delete process.env.PR_CONFIG_PATH;
+      else process.env.PR_CONFIG_PATH = prevCfg;
+      fs.rmSync(tmpDir, { force: true, recursive: true });
+    }
+  });
+
+  it("builds branch-scoped aliased .pr-risks run paths so previous runs are preserved", () => {
+    assert.equal(
+      sanitizePrRunSlug("epic/modular lib/migration!"),
+      "epic-modular-lib-migration",
+    );
+    assert.equal(sanitizePrRunSlug("///"), "head");
+
+    const fixed = new Date(2026, 11, 26, 8, 35, 12);
+    const paths = buildPrRunArtifactPaths("epic/modular-lib-migration", {
+      now: fixed,
+      repoRoot: "/repo",
+    });
+    assert.equal(paths.runId, "20261226-083512");
+    assert.equal(paths.globalLatestDir, path.join("/repo", ".pr-risks"));
+    assert.equal(
+      paths.branchLatestDir,
+      path.join("/repo", ".pr-risks", "runs", "epic-modular-lib-migration"),
+    );
+    assert.equal(
+      paths.runDir,
+      path.join(
+        "/repo",
+        ".pr-risks",
+        "runs",
+        "epic-modular-lib-migration",
+        "20261226-083512",
+      ),
+    );
+  });
+
+  it("parses --use-pr-summary, --pr-summary-file, and --use-last-run combo flags", () => {
+    const useSummary = parsePrCliArgs(["--use-pr-summary"]);
+    assert.ok(useSummary.prSummaryFile?.endsWith("latest-pr-summary.md"));
+    assert.equal(useSummary.useLastRun, false);
+
+    const customSummary = parsePrCliArgs([
+      "--pr-summary-file",
+      "custom/summary.md",
+    ]);
+    assert.equal(customSummary.prSummaryFile, "custom/summary.md");
+    assert.throws(
+      () => parsePrCliArgs(["--pr-summary-file"]),
+      /Missing value for/,
+    );
+
+    const lastRun = parsePrCliArgs(["--use-last-run"]);
+    assert.equal(lastRun.useLastRun, true);
+    assert.ok(lastRun.prSummaryFile?.endsWith("latest-pr-summary.md"));
+    assert.ok(lastRun.squashMsgFile?.endsWith("latest-squash-msg.txt"));
+    assert.ok(lastRun.mapFile?.endsWith("latest-map.txt"));
+    assert.equal(lastRun.skipConnections, true);
+
+    const explicitBefore = parsePrCliArgs([
+      "--pr-summary-file",
+      "a/pr.md",
+      "--squash-msg-file",
+      "a/squash.txt",
+      "--map-file",
+      "a/map.txt",
+      "--use-last-run",
+    ]);
+    assert.equal(explicitBefore.prSummaryFile, "a/pr.md");
+    assert.equal(explicitBefore.squashMsgFile, "a/squash.txt");
+    assert.equal(explicitBefore.mapFile, "a/map.txt");
+
+    const explicitAfter = parsePrCliArgs([
+      "--use-last-run",
+      "--pr-summary-file",
+      "b/pr.md",
+      "--squash-msg-file",
+      "b/squash.txt",
+      "--map-file",
+      "b/map.txt",
+    ]);
+    assert.equal(explicitAfter.prSummaryFile, "b/pr.md");
+    assert.equal(explicitAfter.squashMsgFile, "b/squash.txt");
+    assert.equal(explicitAfter.mapFile, "b/map.txt");
+  });
+
+  it("parses saved PR summary markdown with title, description, and risks", () => {
+    const full = parseSavedPrSummaryMarkdown(
+      [
+        "# refactor!: split monolith into modules",
+        "",
+        "## Description",
+        "### ✨ User-Facing Changes",
+        "- Added VehicleStation UI",
+        "",
+        "## Risks",
+        "| Risk Description | Risk Type | Risk Level |",
+        "| --- | --- | --- |",
+        "| Duplicate contracts | data_corruption | 🔴 High |",
+        "",
+      ].join("\n"),
+    );
+    assert.equal(full.title, "refactor!: split monolith into modules");
+    assert.equal(
+      full.description,
+      "### ✨ User-Facing Changes\n- Added VehicleStation UI",
+    );
+    assert.match(full.risksMarkdown, /Duplicate contracts/);
+
+    const noRisks = parseSavedPrSummaryMarkdown(
+      "# feat: add docking\r\n\r\n## Description\r\n- Docking UI\r\n",
+    );
+    assert.equal(noRisks.title, "feat: add docking");
+    assert.equal(noRisks.description, "- Docking UI");
+    assert.equal(noRisks.risksMarkdown, "No risks identified.");
+
+    const plain = parseSavedPrSummaryMarkdown(
+      "# chore: cleanup\n\nRemoved unused helpers.",
+    );
+    assert.equal(plain.title, "chore: cleanup");
+    assert.equal(plain.description, "Removed unused helpers.");
+    assert.equal(plain.risksMarkdown, "No risks identified.");
+
+    const empty = parseSavedPrSummaryMarkdown("   ");
+    assert.deepEqual(empty, {
+      description: "",
+      risksMarkdown: "No risks identified.",
+      title: "",
+    });
+  });
+
+  it("replays saved dry-run artifacts with zero LLM calls via --use-last-run --squash --allow-dirty", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pr-last-run-"));
+    try {
+      const savedSummaryPath = path.join(tmpDir, "pr-summary.md");
+      const savedSquashPath = path.join(tmpDir, "squash-msg.txt");
+      fs.writeFileSync(
+        savedSummaryPath,
+        [
+          "# refactor!: exact saved title",
+          "",
+          "## Description",
+          "### ✨ User-Facing Changes",
+          "- Exact saved description bullet",
+          "",
+          "## Risks",
+          "| Risk Description | Risk Type | Risk Level |",
+          "| --- | --- | --- |",
+          "| Exact saved risk | build | 🔴 High |",
+          "",
+        ].join("\n"),
+        "utf8",
+      );
+      fs.writeFileSync(
+        savedSquashPath,
+        "refactor!: exact saved title\n\nTechnical Changes:\n- Saved squash body\n",
+        "utf8",
+      );
+
+      let capturedBody = "";
+      setArgs([
+        "--use-last-run",
+        "--squash",
+        "--allow-dirty",
+        "--pr-summary-file",
+        savedSummaryPath,
+        "--squash-msg-file",
+        savedSquashPath,
+      ]);
+      execFileSyncMock.mockImplementation((cmd: string, args: string[]) => {
+        if (cmd === "git") {
+          if (args[0] === "rev-parse" && args[1] === "--abbrev-ref") {
+            return "feat/replay-last-run\n";
+          }
+          if (args[0] === "status") return " M tests/Wip.cs\n";
+          if (args[0] === "fetch") return "";
+          if (args[0] === "log") return "feat: 1\nfeat: 2\n";
+          if (args[0] === "merge-base") return "base9999\n";
+          if (args[0] === "branch") return "";
+          if (args[0] === "commit-tree") return "squashed8888\n";
+          if (args[0] === "reset") return "";
+          if (args[0] === "push") return "";
+        }
+        if (cmd === "gh") {
+          if (args[0] === "pr" && args[1] === "view") {
+            throw Object.assign(new Error("no PR"), {
+              status: 1,
+              stderr: "no pull requests found",
+            });
+          }
+          if (args[0] === "pr" && args[1] === "create") {
+            const bodyIdx = args.indexOf("--body-file");
+            if (bodyIdx >= 0 && args[bodyIdx + 1]) {
+              capturedBody = fs.readFileSync(args[bodyIdx + 1], "utf8");
+            }
+            return "https://github.com/org/repo/pull/123\n";
+          }
+        }
+        return "";
+      });
+
+      invokeTieredChatMock.mockClear();
+      invokeBatchedDiffSummaryMock.mockClear();
+      analyzeCrossFileConnectionsMock.mockClear();
+      runPrResearchAgentMock.mockClear();
+
+      await main();
+
+      assert.equal(invokeTieredChatMock.mock.calls.length, 0);
+      assert.equal(invokeBatchedDiffSummaryMock.mock.calls.length, 0);
+      assert.equal(analyzeCrossFileConnectionsMock.mock.calls.length, 0);
+      assert.equal(runPrResearchAgentMock.mock.calls.length, 0);
+
+      const createCall = execFileSyncMock.mock.calls.find(
+        (c) =>
+          c[0] === "gh" &&
+          Array.isArray(c[1]) &&
+          c[1][0] === "pr" &&
+          c[1][1] === "create",
+      );
+      assert.ok(createCall, "expected gh pr create");
+      const titleIdx = createCall[1].indexOf("--title");
+      assert.equal(createCall[1][titleIdx + 1], "refactor!: exact saved title");
+      assert.match(capturedBody, /Exact saved description bullet/);
+      assert.match(capturedBody, /Exact saved risk/);
+
+      const commitTreeCall = execFileSyncMock.mock.calls.find(
+        (c) =>
+          c[0] === "git" && Array.isArray(c[1]) && c[1][0] === "commit-tree",
+      );
+      assert.ok(commitTreeCall, "expected git commit-tree");
+      assert.equal(commitTreeCall[1][1], "HEAD^{tree}");
+      assert.equal(commitTreeCall[1][3], "base9999");
+
+      const diffCall = execFileSyncMock.mock.calls.find(
+        (c) => c[0] === "git" && Array.isArray(c[1]) && c[1][0] === "diff",
+      );
+      assert.equal(diffCall, undefined);
+    } finally {
+      fs.rmSync(tmpDir, { force: true, recursive: true });
+    }
+  });
+
+  it("fails fast when saved PR summary or squash message is missing for --use-pr-summary / --use-last-run", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pr-last-run-miss-"));
+    try {
+      const missingSummary = path.join(tmpDir, "missing-summary.md");
+      const existingSummary = path.join(tmpDir, "summary.md");
+      const missingSquash = path.join(tmpDir, "missing-squash.txt");
+      fs.writeFileSync(
+        existingSummary,
+        "# feat: saved\n\n## Description\n- Ok\n",
+        "utf8",
+      );
+
+      setArgs(["--pr-summary-file", missingSummary]);
+      execFileSyncMock
+        .mockReturnValueOnce("feat/missing\n") // rev-parse HEAD
+        .mockReturnValueOnce("") // fetch
+        .mockReturnValueOnce("") // push -u origin feat/missing
+        .mockReturnValueOnce("feat: 1\n"); // log subjects
+      await assert.rejects(
+        () => main(),
+        /Saved PR summary not found.*--use-pr-summary \/ --use-last-run/,
+      );
+
+      setArgs([
+        "--use-last-run",
+        "--squash",
+        "--allow-dirty",
+        "--pr-summary-file",
+        existingSummary,
+        "--squash-msg-file",
+        missingSquash,
+      ]);
+      execFileSyncMock
+        .mockReturnValueOnce("feat/missing-squash\n")
+        .mockReturnValueOnce(" M wip.cs\n")
+        .mockReturnValueOnce("")
+        .mockReturnValueOnce("feat: 1\n");
+      await assert.rejects(
+        () => main(),
+        /Saved squash commit message not found.*--squash --dry-run/,
+      );
+    } finally {
+      fs.rmSync(tmpDir, { force: true, recursive: true });
+    }
   });
 });

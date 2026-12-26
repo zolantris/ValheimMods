@@ -4,6 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "vitest";
 import {
+  computeDeferredGpuReadyThreshold,
+  evaluateDeferredGpuReadiness,
+  evaluateGpuUtilizationDelegation,
   evaluateSecondaryGpuRouting,
   formatGpuComboTable,
   formatGpuStatsTable,
@@ -280,5 +283,216 @@ describe("SQLite GPU benchmark stats and smart routing", () => {
     } finally {
       fs.rmSync(tmpDir, { force: true, recursive: true });
     }
+  });
+
+  it("uses tok/s on matching scope so truncated large diffs on primary never falsely skip a fast secondary GPU (e.g. RTX 3090 Ti)", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "gpu-stats-3090-"));
+    try {
+      const dbPath = path.join(tmpDir, "stats.sqlite");
+
+      // Reproduce the real-world bug: primary RTX 5080 has large-tier rows with
+      // inflated raw diffChars (~110k chars truncated down to ~6k tokens in 8s -> 13k chars/s),
+      // while secondary RTX 3090 Ti has normal small/medium batches (~17.6 tok/s, ~874 chars/s).
+      for (let i = 0; i < 6; i++) {
+        recordGpuRunStat(
+          {
+            diffChars: 110000,
+            diffLines: 2600,
+            elapsedMs: 8500,
+            evalTokens: 420,
+            filesCount: 2,
+            gpuName: "NVIDIA GeForce RTX 5080",
+            gpuVendor: "NVIDIA",
+            host: "http://127.0.0.1:11434",
+            model: "qwen2.5-coder:14b",
+            outcome: "completed",
+            promptTokens: 6500,
+            taskKind: "batch",
+            tokPerSec: 60,
+          },
+          { dbPath },
+        );
+      }
+      for (let i = 0; i < 6; i++) {
+        recordGpuRunStat(
+          {
+            diffChars: 35000,
+            diffLines: 900,
+            elapsedMs: 40000,
+            evalTokens: 500,
+            filesCount: 5,
+            gpuName: "NVIDIA GeForce RTX 3090 Ti",
+            gpuVendor: "NVIDIA",
+            host: "http://127.0.0.1:11435",
+            model: "qwen2.5-coder:14b",
+            outcome: "completed",
+            promptTokens: 5000,
+            taskKind: "batch",
+            tokPerSec: 17.6,
+          },
+          { dbPath },
+        );
+      }
+
+      // 4-batch commit (large tier by totalChars/files): 3090 Ti (17.6 tok/s vs 60 tok/s -> 3.41x)
+      // finishes 1 batch before 5080 finishes all 4 batches, so it MUST be used.
+      const decision = evaluateSecondaryGpuRouting({
+        config: {
+          busyUtilizationPct: 80,
+          idleUtilizationPct: 25,
+          maxCancelRate: 0.6,
+          minBatchesForSecondary: 2,
+          minBenchmarksPerGpu: 5,
+          minQueueTokensForSecondary: 1000,
+          minSpeedRatio: 0.25,
+          mode: "smart",
+          recentWindowSize: 40,
+        },
+        dbPath,
+        filesCount: 19,
+        primaryConcurrency: 1,
+        primaryGpuName: "NVIDIA GeForce RTX 5080",
+        secondaryGpuName: "NVIDIA GeForce RTX 3090 Ti",
+        totalBatches: 4,
+        totalChars: 80000,
+        totalLines: 1900,
+      });
+
+      assert.equal(decision.useSecondary, true);
+      assert.match(decision.reason, /speeds up this workload/);
+    } finally {
+      fs.rmSync(tmpDir, { force: true, recursive: true });
+    }
+  });
+
+  it("delegates to idle secondary when primary is >= 80% busy and skips busy secondary when primary is idle", () => {
+    const offloadToSec = evaluateGpuUtilizationDelegation({
+      config: { busyUtilizationPct: 80, idleUtilizationPct: 25 },
+      primaryUtilPct: 85,
+      secondaryUtilPct: 10,
+    });
+    assert.equal(offloadToSec.delegateToSecondary, true);
+    assert.equal(offloadToSec.skipBusySecondary, false);
+    assert.match(offloadToSec.reason, /primary GPU busy/);
+
+    const skipBusySec = evaluateGpuUtilizationDelegation({
+      config: { busyUtilizationPct: 80, idleUtilizationPct: 25 },
+      primaryUtilPct: 5,
+      secondaryUtilPct: 92,
+    });
+    assert.equal(skipBusySec.delegateToSecondary, false);
+    assert.equal(skipBusySec.skipBusySecondary, true);
+    assert.match(skipBusySec.reason, /secondary GPU busy/);
+
+    // Both moderately active or both idle -> keep normal routing
+    const bothIdle = evaluateGpuUtilizationDelegation({
+      config: { busyUtilizationPct: 80, idleUtilizationPct: 25 },
+      primaryUtilPct: 12,
+      secondaryUtilPct: 4,
+    });
+    assert.equal(bothIdle.delegateToSecondary, false);
+    assert.equal(bothIdle.skipBusySecondary, false);
+
+    // Both busy -> do not swap
+    const bothBusy = evaluateGpuUtilizationDelegation({
+      config: { busyUtilizationPct: 80, idleUtilizationPct: 25 },
+      primaryUtilPct: 90,
+      secondaryUtilPct: 85,
+    });
+    assert.equal(bothBusy.delegateToSecondary, false);
+    assert.equal(bothBusy.skipBusySecondary, false);
+  });
+
+  it("computes deferred GPU ready threshold with hysteresis and bounds", () => {
+    assert.equal(
+      computeDeferredGpuReadyThreshold({
+        busyUtilizationPct: 80,
+        idleUtilizationPct: 25,
+      }),
+      50,
+    );
+    assert.equal(
+      computeDeferredGpuReadyThreshold({
+        busyUtilizationPct: 60,
+        idleUtilizationPct: 20,
+      }),
+      40,
+    );
+    assert.equal(
+      computeDeferredGpuReadyThreshold({
+        busyUtilizationPct: 80,
+        idleUtilizationPct: 60,
+      }),
+      60,
+    );
+  });
+
+  it("requires consecutive cooled polls for deferred GPU readiness and resets on spikes or invalid values", () => {
+    const cfg = { busyUtilizationPct: 80, idleUtilizationPct: 25 };
+
+    // Busy -> 0/2
+    const busy1 = evaluateDeferredGpuReadiness({
+      config: cfg,
+      previousConsecutiveReadyPolls: 0,
+      utilizationPct: 85,
+    });
+    assert.equal(busy1.ready, false);
+    assert.equal(busy1.readyThresholdPct, 50);
+    assert.equal(busy1.consecutiveReadyPolls, 0);
+    assert.match(busy1.reason, /still busy/);
+
+    // First cooled poll -> 1/2 (not ready yet)
+    const cool1 = evaluateDeferredGpuReadiness({
+      config: cfg,
+      previousConsecutiveReadyPolls: busy1.consecutiveReadyPolls,
+      utilizationPct: 40,
+    });
+    assert.equal(cool1.ready, false);
+    assert.equal(cool1.consecutiveReadyPolls, 1);
+    assert.match(cool1.reason, /1\/2/);
+
+    // Busy spike resets streak -> 0/2
+    const spike = evaluateDeferredGpuReadiness({
+      config: cfg,
+      previousConsecutiveReadyPolls: cool1.consecutiveReadyPolls,
+      utilizationPct: 82,
+    });
+    assert.equal(spike.ready, false);
+    assert.equal(spike.consecutiveReadyPolls, 0);
+
+    // Two consecutive cooled polls -> ready
+    const coolAgain1 = evaluateDeferredGpuReadiness({
+      config: cfg,
+      previousConsecutiveReadyPolls: spike.consecutiveReadyPolls,
+      utilizationPct: 20,
+    });
+    assert.equal(coolAgain1.ready, false);
+    assert.equal(coolAgain1.consecutiveReadyPolls, 1);
+
+    const coolAgain2 = evaluateDeferredGpuReadiness({
+      config: cfg,
+      previousConsecutiveReadyPolls: coolAgain1.consecutiveReadyPolls,
+      utilizationPct: 18,
+    });
+    assert.equal(coolAgain2.ready, true);
+    assert.equal(coolAgain2.consecutiveReadyPolls, 2);
+    assert.match(coolAgain2.reason, /cooled/);
+
+    // Undefined / NaN reset safely
+    const undefRes = evaluateDeferredGpuReadiness({
+      config: cfg,
+      previousConsecutiveReadyPolls: 1,
+      utilizationPct: undefined,
+    });
+    assert.equal(undefRes.ready, false);
+    assert.equal(undefRes.consecutiveReadyPolls, 0);
+
+    const nanRes = evaluateDeferredGpuReadiness({
+      config: cfg,
+      previousConsecutiveReadyPolls: 1,
+      utilizationPct: Number.NaN,
+    });
+    assert.equal(nanRes.ready, false);
+    assert.equal(nanRes.consecutiveReadyPolls, 0);
   });
 });

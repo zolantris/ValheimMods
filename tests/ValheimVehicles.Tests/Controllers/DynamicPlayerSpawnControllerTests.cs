@@ -18,7 +18,7 @@ using NUnity;
 using UnityEngine;
 using ValheimVehicles.Tests.RailSystem;
 using ZdoWatcher;
-using Zolantris.Shared.Debug;
+using Zolantris.ModUtils.Debug;
 
 namespace ValheimVehicles.Tests.Controllers;
 

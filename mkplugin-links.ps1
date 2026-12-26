@@ -1,7 +1,7 @@
 $unityAssets = "src/ValheimRAFT.Unity/Assets"
 $links = @(
     @{ Link = "$unityAssets/Plugins/Eldritch.Core"; Target = "src/Eldritch.Core" },
-    @{ Link = "$unityAssets/Plugins/Zolantris.Shared"; Target = "src/Shared" -replace '\.', '/' }
+    @{ Link = "$unityAssets/Plugins/Zolantris.ModUtils"; Target = "src/ModUtils" }
 )
 
 foreach ($l in $links)

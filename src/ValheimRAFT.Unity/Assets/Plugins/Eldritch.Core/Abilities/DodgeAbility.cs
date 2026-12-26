@@ -4,7 +4,7 @@
 using System;
 using System.Collections;
 using UnityEngine;
-using Zolantris.Shared;
+using Zolantris.ModUtils;
 
 namespace Eldritch.Core.Abilities
 {
@@ -40,25 +40,6 @@ namespace Eldritch.Core.Abilities
     public void RecomputeSelfExtent()
     {
       _selfHalfExtentXZ = ComputeSelfHalfExtentXZ(_rb);
-    }
-
-    private static Vector3 GetTargetCenter(Rigidbody targetRb, Collider[] colsIfNoRb, Vector3 fallbackNear)
-    {
-      if (targetRb != null) return targetRb.worldCenterOfMass;
-
-      if (colsIfNoRb != null && colsIfNoRb.Length > 0)
-      {
-        var b = new Bounds(colsIfNoRb[0].bounds.center, Vector3.zero);
-        for (var i = 0; i < colsIfNoRb.Length; i++)
-        {
-          var c = colsIfNoRb[i];
-          if (!c || !c.enabled) continue;
-          b.Encapsulate(c.bounds);
-        }
-        return b.center;
-      }
-
-      return fallbackNear; // last resort
     }
 
     // -------------------- Public API --------------------
@@ -193,65 +174,6 @@ namespace Eldritch.Core.Abilities
     }
 
     // -------------------- Helpers --------------------
-
-    private static Vector3 ClosestPointOnTarget(
-      Rigidbody targetRb,
-      Collider[] targetColsIfNoRb,
-      Vector3 to,
-      bool preferRigidBodyBounds)
-    {
-      if (targetRb != null)
-      {
-        if (preferRigidBodyBounds)
-        {
-          // Fast: AABB-based closest point of the RB's attached colliders
-          return targetRb.ClosestPointOnBounds(to);
-        }
-
-        // Accurate: iterate child colliders (allocation happens only when leap is triggered)
-        var cols = targetRb.GetComponentsInChildren<Collider>();
-        if (cols != null && cols.Length > 0)
-        {
-          var best = to;
-          var bestDist = float.PositiveInfinity;
-          for (var i = 0; i < cols.Length; i++)
-          {
-            var c = cols[i];
-            if (!c || !c.enabled) continue;
-            var p = c.ClosestPoint(to);
-            var d = (p - to).sqrMagnitude;
-            if (d < bestDist)
-            {
-              bestDist = d;
-              best = p;
-            }
-          }
-          return best;
-        }
-      }
-
-      // No Rigidbody: use provided colliders (only gathered by caller if RB is missing)
-      if (targetColsIfNoRb != null && targetColsIfNoRb.Length > 0)
-      {
-        var best = to;
-        var bestDist = float.PositiveInfinity;
-        for (var i = 0; i < targetColsIfNoRb.Length; i++)
-        {
-          var c = targetColsIfNoRb[i];
-          if (!c || !c.enabled) continue;
-          var p = c.ClosestPoint(to);
-          var d = (p - to).sqrMagnitude;
-          if (d < bestDist)
-          {
-            bestDist = d;
-            best = p;
-          }
-        }
-        return best;
-      }
-
-      return to;
-    }
 
     /// <summary>
     /// Conservative radius on XZ plane from COM to farthest collider corner.

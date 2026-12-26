@@ -120,14 +120,14 @@ public static class GameLibsAssemblyResolver
   }
 
   /// <summary>
-  /// Sets Zolantris.Shared.LoggerProvider.ActiveLogLevel = LogLevel.None (0) via reflection
+  /// Sets Zolantris.ModUtils.LoggerProvider.ActiveLogLevel = LogLevel.None (0) via reflection
   /// so headless tests never hit UnityEngine.Debug.Log or Time.realtimeSinceStartup ICalls.
   /// </summary>
   public static void TrySilenceGameLogger()
   {
     try
     {
-      var loggerType = Type.GetType("Zolantris.Shared.LoggerProvider, Shared", throwOnError: false);
+      var loggerType = Type.GetType("Zolantris.ModUtils.LoggerProvider, Zolantris.ModUtils", throwOnError: false);
       if (loggerType == null)
       {
         return;

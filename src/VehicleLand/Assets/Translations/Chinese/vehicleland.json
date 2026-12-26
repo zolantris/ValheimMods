@@ -1,0 +1,7 @@
+{
+  "valheim_vehicles_custom_tread_distance": "履带间距工具",
+  "valheim_vehicles_custom_tread_distance_desc": "用于设置特定载具履带的间距。放置两个方块来定义履带间距，替代全局设置。履带将以此间距为中心。",
+  "valheim_vehicles_config_tread_distance_desc": "履带距离（履带之间的距离）影响物理效果。较低的值会使车辆更像摩托车。可以使用负值以允许重叠。",
+  "valheim_vehicles_config_treads_scale_desc": "履带比例使每个履带更宽或更窄",
+  "valheim_vehicles_treads_max_length": "履带最大长度（前到后）"
+}

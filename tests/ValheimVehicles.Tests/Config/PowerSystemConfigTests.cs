@@ -1,3 +1,6 @@
+using PowerSystem.Integrations;
+using PowerSystem.Enums;
+using PowerSystem.Config;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -7,11 +10,12 @@ using NUnit.Framework;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Integrations;
-using ValheimVehicles.Integrations.PowerSystem;
+using PowerSystem.Services;
 using ValheimVehicles.SharedScripts;
-using ValheimVehicles.SharedScripts.Logistics;
-using ValheimVehicles.SharedScripts.PowerSystem;
-using ValheimVehicles.SharedScripts.PowerSystem.Compute;
+using Zolantris.ModUtils;
+using Zolantris.ModUtils;
+using PowerSystem.SharedScripts;
+using PowerSystem.Compute;
 
 namespace ValheimVehicles.Tests.Config;
 
@@ -160,7 +164,8 @@ public class PowerSystemConfigTests
     var inactiveDemanding = 0;
 
     PowerNetworkControllerIntegration.GetNetworkHealthStatusEnumeration(null, ref status, ref poweredOrInactive, ref inactiveDemanding);
-    Assert.That(status, Is.EqualTo(ModTranslations.Power_NetworkInfo_NetworkFullPower));
+    Assert.That(status, Is.EqualTo(global::Zolantris.ModUtils.Power.PowerLocalization.Localize(
+      global::Zolantris.ModUtils.Power.PowerLocalization.Key_NetworkFullPower, "Full Power")));
 
     var inactiveConsumer = new PowerConsumerData { IsDemanding = true };
     inactiveConsumer.SetActive(false);
@@ -171,12 +176,14 @@ public class PowerSystemConfigTests
     activeConsumer.SetActive(true);
     PowerNetworkControllerIntegration.GetNetworkHealthStatusEnumeration(activeConsumer, ref status, ref poweredOrInactive, ref inactiveDemanding);
     Assert.That(inactiveDemanding, Is.EqualTo(1));
-    Assert.That(status, Is.EqualTo(ModTranslations.Power_NetworkInfo_NetworkPartialPower));
+    Assert.That(status, Is.EqualTo(global::Zolantris.ModUtils.Power.PowerLocalization.Localize(
+      global::Zolantris.ModUtils.Power.PowerLocalization.Key_NetworkPartialPower, "Partial Power")));
 
     poweredOrInactive = 0;
     inactiveDemanding = 0;
     PowerNetworkControllerIntegration.GetNetworkHealthStatusEnumeration(activeConsumer, ref status, ref poweredOrInactive, ref inactiveDemanding);
-    Assert.That(status, Is.EqualTo(ModTranslations.Power_NetworkInfo_NetworkLowPower));
+    Assert.That(status, Is.EqualTo(global::Zolantris.ModUtils.Power.PowerLocalization.Localize(
+      global::Zolantris.ModUtils.Power.PowerLocalization.Key_NetworkLowPower, "Low Power")));
 
     // Exercise RecordNetworkDemandHistory with consumer, charge conduit, and drain conduit
     const string testNetId = "power_test_history_net";
