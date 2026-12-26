@@ -2363,6 +2363,8 @@ describe("multipeer window title and layout persistence", () => {
       "clientServer",
       "-World",
       "zolraft",
+      "-Character",
+      "HostChar",
     ]);
     assert.equal(defaultClientServer.mode, "clientServer");
     assert.equal(defaultClientServer.hostMode, "dedicated");
