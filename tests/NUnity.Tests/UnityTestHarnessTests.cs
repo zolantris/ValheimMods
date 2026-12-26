@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using NSubstitute;
 using NUnit.Framework;
@@ -654,6 +655,117 @@ public class UnityTestHarnessTests
         Assert.That(go == null, Is.True);
         Assert.That(spy == null, Is.True);
         Assert.That(spy.OnDestroyCalls, Is.EqualTo(1));
+    }
+
+    [RequireComponent(typeof(BoxCollider))]
+    private sealed class BoxColliderRequiringBehaviour : MonoBehaviour
+    {
+    }
+
+    [Test]
+    public void UnityObjectRegistry_DirectRegistrationNamesAndHierarchyActivity_CoverAllBranches()
+    {
+        var registry = _unity!.Registry;
+
+        // RegisterComponent on an unregistered GameObject initializes component list & tracks object
+        var unregGo = (GameObject)RuntimeHelpers.GetUninitializedObject(typeof(GameObject));
+        var unregComp = (MarkerComponent)RuntimeHelpers.GetUninitializedObject(typeof(MarkerComponent));
+        registry.RegisterComponent(unregGo, unregComp);
+        Assert.That(registry.TryGetComponents(unregGo, out var comps), Is.True);
+        Assert.That(comps, Does.Contain(unregComp));
+        Assert.That(registry.TryGetOwner(unregComp, out var owner), Is.True);
+        Assert.That(owner, Is.SameAs(unregGo));
+
+        // GetOrCreateTransformState creates and caches state for an unregistered Transform
+        var unregTr = (Transform)RuntimeHelpers.GetUninitializedObject(typeof(Transform));
+        var trState1 = registry.GetOrCreateTransformState(unregTr);
+        var trState2 = registry.GetOrCreateTransformState(unregTr);
+        Assert.That(trState1, Is.Not.Null);
+        Assert.That(trState2, Is.SameAs(trState1));
+
+        // GetName returns string.Empty for an unknown object
+        var unknownObj = (MarkerComponent)RuntimeHelpers.GetUninitializedObject(typeof(MarkerComponent));
+        Assert.That(registry.GetName(unknownObj), Is.EqualTo(string.Empty));
+
+        // GetName / SetName on a registered Component delegate to its owning GameObject
+        var namedGo = new GameObject("OriginalName");
+        var ownedComp = namedGo.AddComponent<MarkerComponent>();
+        Assert.That(registry.GetName(ownedComp), Is.EqualTo("OriginalName"));
+        registry.SetName(ownedComp, "RenamedViaComp");
+        Assert.That(registry.GetName(namedGo), Is.EqualTo("RenamedViaComp"));
+        Assert.That(registry.GetName(ownedComp), Is.EqualTo("RenamedViaComp"));
+
+        // IsActiveInHierarchy returns true when activeSelf is true and no Transform is registered
+        registry.SetActiveSelf(unregGo, true);
+        Assert.That(registry.IsActiveInHierarchy(unregGo), Is.True);
+
+        // IsActiveInHierarchy returns false when an ancestor is inactive or destroyed
+        var parentGo = new GameObject("Parent");
+        var childGo = new GameObject("Child");
+        childGo.transform.SetParent(parentGo.transform, false);
+        Assert.That(registry.IsActiveInHierarchy(childGo), Is.True);
+
+        parentGo.SetActive(false);
+        Assert.That(registry.IsActiveInHierarchy(childGo), Is.False);
+
+        parentGo.SetActive(true);
+        UnityEngine.Object.Destroy(parentGo);
+        Assert.That(registry.IsActiveInHierarchy(childGo), Is.False);
+    }
+
+    [Test]
+    public void UnityUiHarnessModule_CanvasRendererRequiresRectTransformAndNullRegistryGuards_Work()
+    {
+        var ui = new UnityUiHarnessModule();
+        _unity!.UseModule(ui);
+
+        // CanvasRenderer triggers RectTransform upgrade and tracks color/alpha
+        var crGo = new GameObject("CanvasRendererHost");
+        var cr = crGo.AddComponent<CanvasRenderer>();
+        Assert.That(crGo.transform, Is.InstanceOf<RectTransform>());
+        Assert.That(cr.GetColor(), Is.EqualTo(Color.white));
+        Assert.That(cr.GetAlpha(), Is.EqualTo(1f).Within(1e-5f));
+
+        cr.SetAlpha(0.35f);
+        Assert.That(cr.GetAlpha(), Is.EqualTo(0.35f).Within(1e-5f));
+        var alphaOnlyColor = cr.GetColor();
+        Assert.That(alphaOnlyColor.r, Is.EqualTo(1f).Within(1e-5f));
+        Assert.That(alphaOnlyColor.g, Is.EqualTo(1f).Within(1e-5f));
+        Assert.That(alphaOnlyColor.b, Is.EqualTo(1f).Within(1e-5f));
+        Assert.That(alphaOnlyColor.a, Is.EqualTo(0.35f).Within(1e-5f));
+
+        cr.SetColor(new Color(0.2f, 0.4f, 0.6f, 0.8f));
+        var setColor = cr.GetColor();
+        Assert.That(setColor.r, Is.EqualTo(0.2f).Within(1e-5f));
+        Assert.That(setColor.g, Is.EqualTo(0.4f).Within(1e-5f));
+        Assert.That(setColor.b, Is.EqualTo(0.6f).Within(1e-5f));
+        Assert.That(cr.GetAlpha(), Is.EqualTo(0.8f).Within(1e-5f));
+
+        cr.SetAlpha(0.5f);
+        var updatedColor = cr.GetColor();
+        Assert.That(updatedColor.r, Is.EqualTo(0.2f).Within(1e-5f));
+        Assert.That(updatedColor.g, Is.EqualTo(0.4f).Within(1e-5f));
+        Assert.That(updatedColor.b, Is.EqualTo(0.6f).Within(1e-5f));
+        Assert.That(updatedColor.a, Is.EqualTo(0.5f).Within(1e-5f));
+
+        // Non-RectTransform RequireComponent does not upgrade transform
+        var nonUiGo = new GameObject("NonUiHost");
+        nonUiGo.AddComponent<BoxColliderRequiringBehaviour>();
+        Assert.That(nonUiGo.transform, Is.Not.InstanceOf<RectTransform>());
+
+        // EnsureRectTransform fallback creates & registers a RectTransform when none exists
+        var unregGo = (GameObject)RuntimeHelpers.GetUninitializedObject(typeof(GameObject));
+        var createdRt = unregGo.AddComponent<RectTransform>();
+        Assert.That(createdRt, Is.InstanceOf<RectTransform>());
+        Assert.That(_unity.Registry.TryGetTransform(unregGo, out var storedTr), Is.True);
+        Assert.That(storedTr, Is.SameAs(createdRt));
+
+        // Null-registry guards after ui.Reset()
+        ui.Reset();
+        var noUiGo = new GameObject("NoUi");
+        Assert.That(noUiGo.transform.GetSiblingIndex(), Is.EqualTo(0));
+        var noUiGo2 = new GameObject("NoUi2");
+        Assert.That(noUiGo2.AddComponent<MarkerComponent>(), Is.Not.Null);
     }
 
     [Test]
