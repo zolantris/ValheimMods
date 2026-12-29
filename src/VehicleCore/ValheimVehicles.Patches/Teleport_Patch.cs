@@ -77,7 +77,6 @@ public class Teleport_Patch
         localPortalPos,
         localPortalRot == default ? Quaternion.identity : localPortalRot,
         exitDistance);
-      UpdateReferencePositionIfLocal(__instance, pos);
     }
   }
 

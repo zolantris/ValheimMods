@@ -41,6 +41,8 @@ public class PlayerSpawnController : MonoBehaviour
   private static Player? player => Player.m_localPlayer;
   public static Coroutine? MoveToLogoutRoutine;
   public static Coroutine? MoveToSpawnRoutine;
+  internal Coroutine? SaveBedSpawnRoutine;
+  internal const string MarkSpawnRpc = "DynamicLocations_MarkSpawn";
 
   private static readonly FieldInfo? CharacterBodyField =
     typeof(Character).GetField("m_body", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -54,6 +56,10 @@ public class PlayerSpawnController : MonoBehaviour
     typeof(Player).GetField("m_teleportTargetPos", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
   private static readonly MethodInfo? BedIsMineMethod =
     typeof(Bed).GetMethod("IsMine", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+  private static readonly FieldInfo? BedNetViewField =
+    typeof(Bed).GetField("m_nview", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+  private static readonly FieldInfo? BedSpawnPointField =
+    typeof(Bed).GetField("m_spawnPoint", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
   private static readonly MethodInfo? ZoneSystemPokeLocalZoneMethod =
     typeof(ZoneSystem).GetMethod("PokeLocalZone", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
@@ -63,6 +69,8 @@ public class PlayerSpawnController : MonoBehaviour
   private static void SetPlayerTeleportCooldown(Player target, float value) => PlayerTeleportCooldownField?.SetValue(target, value);
   private static void SetPlayerTeleportTargetPos(Player target, Vector3 value) => PlayerTeleportTargetPosField?.SetValue(target, value);
   private static bool IsBedMine(Bed bed) => BedIsMineMethod != null && (bool)BedIsMineMethod.Invoke(bed, null)!;
+  internal static ZNetView? GetBedNetView(Bed bed) => BedNetViewField?.GetValue(bed) as ZNetView;
+  internal static Transform? GetBedSpawnPointTransform(Bed bed) => BedSpawnPointField?.GetValue(bed) as Transform;
   private static void PokeLocalZone(ZoneSystem zoneSystem, object zone) => ZoneSystemPokeLocalZoneMethod?.Invoke(zoneSystem, [zone]);
 
   public sealed class UnityPlayerSpawnHost : IPlayerSpawnHost
@@ -189,6 +197,11 @@ public class PlayerSpawnController : MonoBehaviour
 
     ResetRoutine(ref MoveToLogoutRoutine);
     ResetRoutine(ref MoveToSpawnRoutine);
+    if (SaveBedSpawnRoutine != null)
+    {
+      StopCoroutine(SaveBedSpawnRoutine);
+      SaveBedSpawnRoutine = null;
+    }
   }
 
   private bool MovePlayerToZdoComplete;
@@ -283,7 +296,22 @@ public class PlayerSpawnController : MonoBehaviour
  
   public void AddDynamicPoint(ZDO zdo, LocationVariation locationVariationType)
   {
-    zdo.Set(ZdoVarKeys.DynamicLocationsPoint, 1);
+    if (zdo.GetInt(ZdoVarKeys.DynamicLocationsPoint) != 1)
+    {
+      zdo.Set(ZdoVarKeys.DynamicLocationsPoint, 1);
+    }
+  }
+
+  internal static void MarkSpawnZdoAsOwner(ZNetView? nview)
+  {
+    if (nview == null || !nview.IsValid() || !nview.IsOwner()) return;
+    var zdo = nview.GetZDO();
+    if (zdo == null || ZdoWatchController.Instance == null) return;
+    if (ZdoWatchController.Instance.GetOrCreatePersistentID(zdo) == 0) return;
+    if (zdo.GetInt(ZdoVarKeys.DynamicLocationsPoint) != 1)
+    {
+      zdo.Set(ZdoVarKeys.DynamicLocationsPoint, 1);
+    }
   }
 
  
@@ -322,13 +350,106 @@ public class PlayerSpawnController : MonoBehaviour
       return false;
     }
 
-    PersistDynamicPoint(zdo, LocationVariation.Spawn, out _);
+    if (!ZdoWatchController.GetPersistentID(zdo, out _) && zdo.IsOwner())
+    {
+      PersistDynamicPoint(zdo, LocationVariation.Spawn, out _);
+    }
+
+    var spawnPoint = GetBedSpawnPointTransform(bed) != null ? bed.GetSpawnPoint() : bed.transform.position;
+    var localOffset = PlayerSpawnPositionCore.ComputeLocalBedSpawnOffset(
+      bed.transform.position,
+      bed.transform.rotation,
+      spawnPoint);
 
     var wasSuccessful = LocationController.SetLocationTypeData(
-      LocationVariation.Spawn, player, zdo,
-      bed.transform.position - player.transform.position);
+      LocationVariation.Spawn, player, zdo, localOffset);
 
     return wasSuccessful;
+  }
+
+  public Coroutine? BeginSyncBedSpawnPoint(Bed bed)
+  {
+    if (bed == null) return null;
+    if (SaveBedSpawnRoutine != null)
+    {
+      StopCoroutine(SaveBedSpawnRoutine);
+      SaveBedSpawnRoutine = null;
+    }
+
+    SaveBedSpawnRoutine = StartCoroutine(SaveBedWhenReady(bed));
+    return SaveBedSpawnRoutine;
+  }
+
+  internal IEnumerator SaveBedWhenReady(Bed bed)
+  {
+    var state = new BedSpawnSyncState
+    {
+      Elapsed = 0f,
+      SinceLastRequest = BedSpawnSyncCore.DefaultRetryIntervalSeconds,
+      ReadyHoldElapsed = 0f
+    };
+
+    try
+    {
+      while (true)
+      {
+        if (bed == null) yield break;
+        var nview = GetBedNetView(bed);
+        if (nview == null || !nview.IsValid()) yield break;
+        var zdo = nview.GetZDO();
+        if (zdo == null) yield break;
+
+        var isOwner = nview.IsOwner();
+        if (isOwner && IsBedMine(bed))
+        {
+          MarkSpawnZdoAsOwner(nview);
+        }
+
+        var isReady = BedSpawnSyncCore.IsBedSpawnReady(
+          IsBedMine(bed),
+          zdo.GetInt(ZdoVarKeys.DynamicLocationsPoint),
+          ZdoWatchController.GetPersistentID(zdo, out _));
+
+        var action = BedSpawnSyncCore.Step(ref state, Time.deltaTime, isOwner, isReady);
+        switch (action)
+        {
+          case BedSpawnSyncAction.SaveNow:
+            SyncBedSpawnPoint(zdo, bed);
+            yield break;
+          case BedSpawnSyncAction.TimedOut:
+            Logger.LogWarning(
+              $"[DynamicLocations] Timed out waiting for bed {zdo.m_uid} ownership/persistent ID sync.");
+            yield break;
+          case BedSpawnSyncAction.ClaimOwnershipAndMark:
+            nview.ClaimOwnership();
+            if (nview.IsOwner())
+            {
+              MarkSpawnZdoAsOwner(nview);
+            }
+            else
+            {
+              nview.InvokeRPC(MarkSpawnRpc);
+            }
+            break;
+          case BedSpawnSyncAction.RequestOwnerMark:
+            if (isOwner)
+            {
+              MarkSpawnZdoAsOwner(nview);
+            }
+            else
+            {
+              nview.InvokeRPC(MarkSpawnRpc);
+            }
+            break;
+        }
+
+        yield return null;
+      }
+    }
+    finally
+    {
+      SaveBedSpawnRoutine = null;
+    }
   }
 
   /// <summary>

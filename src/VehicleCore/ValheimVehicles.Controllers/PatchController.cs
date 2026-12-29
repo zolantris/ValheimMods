@@ -93,6 +93,7 @@ public static class PatchController
     if (Chainloader.PluginInfos.ContainsKey("zolantris.DynamicLocations"))
     {
       HarmonyHelper.TryPatchAll(_harmonyInstance, typeof(DynamicLocations_Game_LogoutPatch));
+      HarmonyHelper.TryPatchAll(_harmonyInstance, typeof(VehicleBed_Patch));
     }
   }
 

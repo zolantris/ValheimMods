@@ -411,7 +411,10 @@ public class LocationController : MonoBehaviour
       return null;
     }
 
-    zdo.Set(ZdoVarKeys.DynamicLocationsPoint, 1);
+    if (zdo.GetInt(ZdoVarKeys.DynamicLocationsPoint) != 1)
+    {
+      zdo.Set(ZdoVarKeys.DynamicLocationsPoint, 1);
+    }
 
     if (player.m_customData.TryGetValue(saveKey, out var zdoString))
     {

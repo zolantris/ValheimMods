@@ -26,15 +26,19 @@
       return __instance.m_zdo != null;
     }
 
-    [ExcludeFromCodeCoverage(Justification = "Harmony postfix glue around Valheim ZNetView.Awake.")]
     [HarmonyPatch(typeof(ZNetView), "Awake")]
     [HarmonyPostfix]
     private static void ZNetView_Awake(ZNetView __instance)
     {
       if (__instance.m_zdo == null) return;
 
-      // for any vehicle like components
-      BasePieceActivatorComponent.InitPiece(__instance);
+      // Defer container piece parenting until after Container.Awake so mods like Valheim Plus
+      // see an unparented chest during Container.Awake and apply their configured inventory size.
+      var container = __instance.GetComponent<Container>();
+      if (container == null || container.m_nview != null)
+      {
+        BasePieceActivatorComponent.InitPiece(__instance);
+      }
 
       // other components
       CultivatableComponent.InitPiece(__instance);

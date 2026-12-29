@@ -1558,4 +1558,68 @@ public class HarnessMechanismComponentTests
     noNvHarness2.ReleaseHarness(localPullPlayer);
     Assert.That(noNvHarness2.BeltPlayerId, Is.Zero);
   }
+
+  [Test]
+  public void NegativePlayerId_SupportsAttachSuppressionSelfPullBlockStaleReleaseAndDestroy()
+  {
+    const long negativeId = -424242L;
+    const long otherId = 101L;
+
+    var (harness, _, store, _) = CreateHarness(validNetView: true, isOwner: true);
+    Assert.That(harness.BeltPlayerId, Is.Zero);
+
+    var (negPlayer, negRb, _, _) = CreatePlayer(negativeId, new Vector3(0f, 0.75f, 4f), setAsLocal: true);
+    var (otherPlayer, _, _, _) = CreatePlayer(otherId, new Vector3(0f, 0.75f, 2f), setAsLocal: false);
+
+    // Attach succeeds and enables fall-damage suppression + ActiveHarnessByPlayer registration
+    Assert.That(harness.Interact(negPlayer, hold: false, alt: false), Is.True);
+    Assert.That(harness.BeltPlayerId, Is.EqualTo(negativeId));
+    Assert.That(HarnessMechanismComponent.ShouldSuppressFallDamage(negPlayer), Is.True);
+    var activeMap = (Dictionary<long, HarnessMechanismComponent>)ActiveHarnessByPlayerField.GetValue(null)!;
+    Assert.That(activeMap.TryGetValue(negativeId, out var active), Is.True);
+    Assert.That(active, Is.SameAs(harness));
+
+    // Another player cannot steal the harness occupied by a negative player ID
+    Assert.That(harness.Interact(otherPlayer, hold: false, alt: false), Is.True);
+    Assert.That(harness.BeltPlayerId, Is.EqualTo(negativeId));
+    Assert.That(PlayerMessages, Has.Some.Matches<(Player, MessageHud.MessageType, string)>(m => m.Item3 == "$msg_inuse"));
+
+    // Self-pull works for negative player ID
+    Assert.That(harness.RequestSelfPull(negPlayer), Is.True);
+    Assert.That(negRb.isKinematic, Is.True);
+
+    // LateUpdate re-resolves a temporarily missing negative-ID player
+    var (harness2, _, store2, _) = CreateHarness(validNetView: true, isOwner: true);
+    PlayersById.Remove(negativeId);
+    store2.Bools[HarnessMechanismComponent.Key_BeltActive] = true;
+    store2.Longs[HarnessMechanismComponent.Key_PlayerId] = negativeId;
+    _unity.StepUpdate(0.02f);
+    Assert.That(HarnessMechanismComponent.ShouldSuppressFallDamage(negPlayer), Is.False);
+    PlayersById[negativeId] = negPlayer;
+    _unity.StepLateUpdate();
+    Assert.That(HarnessMechanismComponent.ShouldSuppressFallDamage(negPlayer), Is.True);
+
+    // Stale occupant cleanup releases a missing negative-ID occupant after grace period
+    PlayersById.Remove(negativeId);
+    _unity.StepUpdate(1.5f);
+    Assert.That(harness2.BeltPlayerId, Is.EqualTo(negativeId));
+    _unity.StepUpdate(2.0f);
+    Assert.That(harness2.BeltPlayerId, Is.Zero);
+    Assert.That(HarnessMechanismComponent.ShouldSuppressFallDamage(negPlayer), Is.False);
+
+    // Re-attach and verify OnDestroy cleans up SuppressedPlayers and ActiveHarnessByPlayer
+    PlayersById[negativeId] = negPlayer;
+    store2.Bools[HarnessMechanismComponent.Key_BeltActive] = true;
+    store2.Longs[HarnessMechanismComponent.Key_PlayerId] = negativeId;
+    _unity.StepUpdate(0.02f);
+    Assert.That(HarnessMechanismComponent.ShouldSuppressFallDamage(negPlayer), Is.True);
+    UnityEngine.Object.DestroyImmediate(harness2.gameObject);
+    Assert.That(HarnessMechanismComponent.ShouldSuppressFallDamage(negPlayer), Is.False);
+    Assert.That(activeMap.ContainsKey(negativeId), Is.False);
+
+    // Explicit release clears negative-ID state
+    harness.ReleaseHarness(negPlayer);
+    Assert.That(harness.BeltPlayerId, Is.Zero);
+    Assert.That(store.Bools[HarnessMechanismComponent.Key_BeltActive], Is.False);
+  }
 }

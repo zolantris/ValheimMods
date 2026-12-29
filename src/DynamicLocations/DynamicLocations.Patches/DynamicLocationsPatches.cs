@@ -13,30 +13,57 @@ namespace DynamicLocations.Patches;
 
 public class DynamicLocationsPatches
 {
-  [ExcludeFromCodeCoverage(Justification = "Harmony patch adapter for Valheim Bed.Interact.")]
+  [HarmonyPatch(typeof(Bed), "Awake")]
+  [HarmonyPostfix]
+  internal static void RegisterMarkSpawn(Bed __instance)
+  {
+    if (__instance == null) return;
+    var nview = PlayerSpawnController.GetBedNetView(__instance);
+    if (nview == null || !nview.IsValid()) return;
+    nview.Register(PlayerSpawnController.MarkSpawnRpc, _ =>
+    {
+      PlayerSpawnController.MarkSpawnZdoAsOwner(nview);
+    });
+  }
+
   [HarmonyPatch(typeof(Bed), "Interact")]
   [HarmonyPostfix]
-  private static void OnSpawnPointUpdated(Bed __instance)
+  internal static void OnSpawnPointUpdated(Bed __instance, bool repeat, bool alt)
   {
-    // todo compare if the current bed zdo is the players otherwise update it.
-    var currentSpawnPoint =
-      Game.instance.GetPlayerProfile().GetCustomSpawnPoint();
+    if (__instance == null) return;
+    var nview = PlayerSpawnController.GetBedNetView(__instance);
+    if (nview == null || !nview.IsValid()) return;
+    var localPlayer = Player.m_localPlayer;
+    var game = Game.instance;
+    if (localPlayer == null || game == null) return;
 
-    var character = Player.m_localPlayer as Character;
-    if (character.InInterior())
+    var profile = game.GetPlayerProfile();
+    if (profile == null) return;
+
+    var bedSpawnPoint = PlayerSpawnController.GetBedSpawnPointTransform(__instance) != null
+      ? __instance.GetSpawnPoint()
+      : __instance.transform.position;
+    var inInterior = (localPlayer as Character).InInterior();
+    if (inInterior && DynamicLocationsConfig.IsDebug)
     {
-      if (DynamicLocationsConfig.IsDebug)
-      {
-        Logger.LogDebug(
-          "Cannot dynamic spawn inside dungeon or building. InIniterior returned true, must skip.");
-      }
+      Logger.LogDebug(
+        "Cannot dynamic spawn inside dungeon or building. InIniterior returned true, must skip.");
+    }
 
+    if (!BedSpawnSyncCore.ShouldTrackBedInteraction(
+          repeat,
+          alt,
+          inInterior,
+          profile.HaveCustomSpawnPoint(),
+          profile.GetCustomSpawnPoint(),
+          bedSpawnPoint))
+    {
       return;
     }
 
     var spawnController = PlayerSpawnController.Instance;
-    if (!spawnController) return;
-    spawnController?.SyncBedSpawnPoint(__instance.m_nview.GetZDO(), __instance);
+    if (spawnController == null) return;
+    spawnController.BeginSyncBedSpawnPoint(__instance);
   }
 
   // [HarmonyPatch(typeof(PlayerProfile), "SetLogoutPoint")]
