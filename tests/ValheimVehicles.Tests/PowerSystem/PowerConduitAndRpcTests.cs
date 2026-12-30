@@ -151,9 +151,14 @@ public class PowerConduitAndRpcTests
     PatchPrefix(AccessTools.PropertyGetter(typeof(Collider), nameof(Collider.isTrigger)), nameof(ReturnTrue));
     PatchPrefix(AccessTools.Method(typeof(PowerNetworkRebuildScheduler), nameof(PowerNetworkRebuildScheduler.Trigger)), nameof(Skip));
     PatchPrefix(AccessTools.Method(typeof(PowerTransferVisualPool), nameof(PowerTransferVisualPool.EnqueueTransferEvents)), nameof(Skip));
+    PatchPrefix(AccessTools.Method(typeof(PowerTransferVisualPool), nameof(PowerTransferVisualPool.EnqueueDirectTransferBeam)), nameof(OnDirectTransferBeam));
     PatchPrefix(AccessTools.Method(typeof(global::Zolantris.ModUtils.EitrTransferBeamController), nameof(global::Zolantris.ModUtils.EitrTransferBeamController.Initialize)), nameof(Skip));
     PatchAllOverloads(typeof(PowerRpcEntity), nameof(PowerRpcEntity.Send), nameof(RpcSend));
+    _directBeamEnqueueCalls = 0;
   }
+
+  private static int _directBeamEnqueueCalls;
+  private static bool OnDirectTransferBeam() { _directBeamEnqueueCalls++; return false; }
 
   [TearDown]
   public void TearDown()
@@ -460,5 +465,98 @@ public class PowerConduitAndRpcTests
     // Client notify
     var notifyRpc = typeof(PowerSystemRPC).GetMethod("RPC_Client_NotifyZDOsChanged", BindingFlags.Static | BindingFlags.NonPublic)!;
     Drain((IEnumerator)notifyRpc.Invoke(null, new object[] { 1L, BuildPkg(w => { w.Write("net_1"); w.Write(1); WriteZdoid(w, zdo.m_uid); }) })!);
+
+    // Request_PowerZDOsChangedToNearbyPlayers: individual fallback branches for Storages, Conduits, and Pylons
+    ZNetPeersField.SetValue(ZNet.instance, new List<ZNetPeer> { peer });
+    var sendBefore = _rpcSendCalls;
+    var storageOnly = new PowerSimulationData();
+    storageOnly.Storages.Add(new PowerStorageData(zdo));
+    PowerSystemRPC.Request_PowerZDOsChangedToNearbyPlayers("net_s", new List<ZDOID> { zdo.m_uid }, storageOnly, 40f);
+    Assert.That(_rpcSendCalls, Is.EqualTo(sendBefore + 1));
+
+    var conduitOnly = new PowerSimulationData();
+    conduitOnly.Conduits.Add(new PowerConduitData(zdo));
+    PowerSystemRPC.Request_PowerZDOsChangedToNearbyPlayers("net_c", new List<ZDOID> { zdo.m_uid }, conduitOnly, 40f);
+    Assert.That(_rpcSendCalls, Is.EqualTo(sendBefore + 2));
+
+    var pylonOnly = new PowerSimulationData();
+    pylonOnly.Pylons.Add(new PowerPylonData(zdo));
+    PowerSystemRPC.Request_PowerZDOsChangedToNearbyPlayers("net_p", new List<ZDOID> { zdo.m_uid }, pylonOnly, 40f);
+    Assert.That(_rpcSendCalls, Is.EqualTo(sendBefore + 3));
+
+    // Broadcast_DirectTransferBeam: zero-distance early exit
+    _directBeamEnqueueCalls = 0;
+    sendBefore = _rpcSendCalls;
+    PowerSystemRPC.Broadcast_DirectTransferBeam(Vector3.zero, Vector3.zero, true, Vector3.forward, Vector3.back);
+    Assert.That(_directBeamEnqueueCalls, Is.EqualTo(0));
+    Assert.That(_rpcSendCalls, Is.EqualTo(sendBefore));
+
+    // Broadcast_DirectTransferBeam: ZNet.instance == null enqueues locally only
+    var savedZNet = ZNetInstanceField.GetValue(null);
+    try
+    {
+      ZNetInstanceField.SetValue(null, null);
+      PowerSystemRPC.Broadcast_DirectTransferBeam(Vector3.zero, new Vector3(5f, 0f, 0f), true, Vector3.right, Vector3.left);
+      Assert.That(_directBeamEnqueueCalls, Is.EqualTo(1));
+      Assert.That(_rpcSendCalls, Is.EqualTo(sendBefore));
+    }
+    finally
+    {
+      ZNetInstanceField.SetValue(null, savedZNet);
+    }
+
+    // Broadcast_DirectTransferBeam: non-dedicated with empty peers enqueues locally and stops
+    _fakeIsDedicated = false;
+    ZNetPeersField.SetValue(ZNet.instance, new List<ZNetPeer>());
+    PowerSystemRPC.Broadcast_DirectTransferBeam(Vector3.zero, new Vector3(5f, 0f, 0f), false, Vector3.right, Vector3.left);
+    Assert.That(_directBeamEnqueueCalls, Is.EqualTo(2));
+    Assert.That(_rpcSendCalls, Is.EqualTo(sendBefore));
+
+    // Broadcast_DirectTransferBeam: filters null/unready/far peers and sends only to in-range peer (both non-dedicated & dedicated)
+    var unreadyPeer = (ZNetPeer)RuntimeHelpers.GetUninitializedObject(typeof(ZNetPeer));
+    unreadyPeer.m_uid = 700L;
+    unreadyPeer.m_refPos = Vector3.zero;
+    var farBeamPeer = (ZNetPeer)RuntimeHelpers.GetUninitializedObject(typeof(ZNetPeer));
+    farBeamPeer.m_uid = 701L;
+    farBeamPeer.m_refPos = new Vector3(500f, 0f, 0f);
+    var nearToPeer = (ZNetPeer)RuntimeHelpers.GetUninitializedObject(typeof(ZNetPeer));
+    nearToPeer.m_uid = 702L;
+    nearToPeer.m_refPos = new Vector3(10f, 0f, 0f);
+    ZNetPeersField.SetValue(ZNet.instance, new List<ZNetPeer> { null!, farBeamPeer, nearToPeer });
+    _fakePeerReady = true;
+    PowerSystemRPC.Broadcast_DirectTransferBeam(new Vector3(200f, 0f, 0f), new Vector3(12f, 0f, 0f), true, Vector3.up, Vector3.down, 20f);
+    Assert.That(_directBeamEnqueueCalls, Is.EqualTo(3));
+    Assert.That(_rpcSendCalls, Is.EqualTo(sendBefore + 1));
+
+    _fakeIsDedicated = true;
+    _fakePeerReady = false;
+    ZNetPeersField.SetValue(ZNet.instance, new List<ZNetPeer> { unreadyPeer });
+    PowerSystemRPC.Broadcast_DirectTransferBeam(Vector3.zero, new Vector3(5f, 0f, 0f), true, Vector3.up, Vector3.down, 20f);
+    Assert.That(_directBeamEnqueueCalls, Is.EqualTo(3));
+    Assert.That(_rpcSendCalls, Is.EqualTo(sendBefore + 1));
+
+    // RPC_PowerSystem_BroadcastDirectTransferBeam: dedicated/null guard & non-dedicated enqueue
+    var directBeamRpc = typeof(PowerSystemRPC).GetMethod("RPC_PowerSystem_BroadcastDirectTransferBeam", BindingFlags.Static | BindingFlags.NonPublic)!;
+    var beamPkg = BuildPkg(w =>
+    {
+      w.Write(0f); w.Write(0f); w.Write(0f);
+      w.Write(5f); w.Write(0f); w.Write(0f);
+      w.Write(true);
+      w.Write(1f); w.Write(0f); w.Write(0f);
+      w.Write(-1f); w.Write(0f); w.Write(0f);
+    });
+    _fakeIsDedicated = true;
+    Drain((IEnumerator)directBeamRpc.Invoke(null, new object[] { 1L, beamPkg })!);
+    Assert.That(_directBeamEnqueueCalls, Is.EqualTo(3));
+
+    _fakeIsDedicated = false;
+    beamPkg.SetPos(0);
+    Drain((IEnumerator)directBeamRpc.Invoke(null, new object[] { 1L, beamPkg })!);
+    Assert.That(_directBeamEnqueueCalls, Is.EqualTo(4));
+
+    if (PowerTransferVisualPool.Instance != null)
+    {
+      UnityEngine.Object.DestroyImmediate(PowerTransferVisualPool.Instance.gameObject);
+    }
   }
 }

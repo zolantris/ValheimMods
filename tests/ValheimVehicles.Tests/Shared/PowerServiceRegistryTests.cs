@@ -107,7 +107,7 @@ public class PowerServiceRegistryTests
       Assert.That(def.InternalEitrCapacity, Is.EqualTo(LandVehiclePowerConfig.Default.InternalEitrCapacity));
       Assert.That(global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.RequirePower, Is.EqualTo(LandVehiclePowerConfig.Default.RequirePower));
       Assert.That(global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.InternalEitrCapacity, Is.GreaterThanOrEqualTo(0f));
-      Assert.That(global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.MechanismSwitchDefaultAction, Is.EqualTo(global::ValheimVehicles.SharedScripts.MechanismAction.CommandsHud));
+      Assert.That(global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.MechanismSwitchDefaultAction, Is.EqualTo(global::ValheimVehicles.SharedScripts.MechanismAction.None));
       Assert.That(global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.SwivelEnergyDrain, Is.Null);
       Assert.That(global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.SwivelsRequirePower, Is.Null);
 

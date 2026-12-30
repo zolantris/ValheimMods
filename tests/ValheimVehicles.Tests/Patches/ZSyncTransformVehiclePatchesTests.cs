@@ -620,4 +620,94 @@ public class ZSyncTransformVehiclePatchesTests
     ZNetSceneInstanceField.SetValue(null, null);
     Assert.That(ZSyncTransform_VehiclePatches.TryResolveObserverVehicleAnchor(vehicleUid, "", out _, out _), Is.False);
   }
+
+  [Test]
+  public void OwnerEdgeClimbingPlayer_EncodesVehicleRelativePoseWithoutDynamicAttachJoint()
+  {
+    var vehicleUid = new ZDOID(701L, 1u);
+    var (vehicleGo, manager, piecesGo, pieces, _, _, _) = CreateVehicleRig(vehicleUid);
+    piecesGo.transform.position = new Vector3(40f, 5f, -15f);
+    piecesGo.transform.rotation = Quaternion.identity;
+
+    var (charGo, player, sync, _, _, zdo) = CreateCharacterRig("EdgeClimber", new ZDOID(702L, 1u), ownerId: 100L, isPlayer: true);
+
+    // Configure an active edge-climbing player attached to a dynamic client-local attach point
+    var hullComp = (ConvexHullComponent)FormatterServices.GetUninitializedObject(typeof(ConvexHullComponent));
+    _unity.Registry.RegisterComponent(piecesGo, hullComp);
+    hullComp.parentTransform = piecesGo.transform;
+    pieces.convexHullComponent = hullComp;
+
+    var climbComp = charGo.AddComponent<VehicleEdgeClimbComponent>();
+    var dynamicAttach = new GameObject(VehicleEdgeClimbComponent.AttachPointObjectName).transform;
+    dynamicAttach.SetParent(piecesGo.transform, false);
+    dynamicAttach.localPosition = new Vector3(0f, 1.5f, 4.38f);
+    charGo.transform.position = dynamicAttach.position;
+    charGo.transform.rotation = dynamicAttach.rotation;
+
+    typeof(Player).GetField("m_attached", AnyMember)!.SetValue(player, true);
+    typeof(Player).GetField("m_attachPoint", AnyMember)!.SetValue(player, dynamicAttach);
+    typeof(VehicleEdgeClimbComponent).GetProperty(nameof(VehicleEdgeClimbComponent.CurrentState), AnyMember)!.SetValue(climbComp, global::ValheimVehicles.SharedScripts.EdgeClimb.EdgeClimbState.Climbing);
+    typeof(VehicleEdgeClimbComponent).GetField("_activeVehicle", AnyMember)!.SetValue(climbComp, manager);
+
+    var parent = ZDOID.None;
+    var attachJoint = "stale";
+    var relPos = Vector3.zero;
+    var relRot = Quaternion.identity;
+    var relVel = Vector3.zero;
+    var result = false;
+
+    var runOriginal = ZSyncTransform_VehiclePatches.ZSyncTransform_GetRelativePosition_Prefix(
+      sync,
+      zdo,
+      ref parent,
+      ref attachJoint,
+      ref relPos,
+      ref relRot,
+      ref relVel,
+      ref result);
+
+    Assert.That(runOriginal, Is.False, "Edge-climbing owner should encode pose relative to VehicleManager rather than vanilla dynamic attachJoint.");
+    Assert.That(result, Is.True);
+    Assert.That(parent, Is.EqualTo(vehicleUid));
+    Assert.That(attachJoint, Is.EqualTo(string.Empty));
+    Assert.That(Vector3.Distance(relPos, new Vector3(0f, 1.5f, 4.38f)), Is.LessThan(1e-3f));
+    Assert.That(vehicleGo, Is.Not.Null);
+  }
+
+  [Test]
+  public void OwnerTeleportingCharacter_SkipsVehicleRelativeEncodingAndClearsVelocityState()
+  {
+    var vehicleUid = new ZDOID(710L, 1u);
+    var (_, _, piecesGo, _, _, _, _) = CreateVehicleRig(vehicleUid);
+    piecesGo.transform.position = new Vector3(20f, 5f, 10f);
+
+    var (charGo, player, sync, _, _, zdo) = CreateCharacterRig("TeleportingOwner", new ZDOID(711L, 1u), ownerId: 100L, isPlayer: true);
+    charGo.transform.SetParent(piecesGo.transform, worldPositionStays: false);
+
+    var parent = ZDOID.None;
+    var attachJoint = string.Empty;
+    var relPos = Vector3.zero;
+    var relRot = Quaternion.identity;
+    var relVel = Vector3.zero;
+    var result = false;
+
+    // Seed owner velocity state while not teleporting.
+    Assert.That(
+      ZSyncTransform_VehiclePatches.ZSyncTransform_GetRelativePosition_Prefix(
+        sync, zdo, ref parent, ref attachJoint, ref relPos, ref relRot, ref relVel, ref result),
+      Is.False);
+    Assert.That(ZSyncTransform_VehiclePatches.TrackedOwnerCount, Is.EqualTo(1));
+
+    // Once teleporting begins, fall through to vanilla and clear OwnerVelocityStates.
+    typeof(Player).GetField("m_teleporting", AnyMember)!.SetValue(player, true);
+    parent = ZDOID.None;
+    result = false;
+    Assert.That(
+      ZSyncTransform_VehiclePatches.ZSyncTransform_GetRelativePosition_Prefix(
+        sync, zdo, ref parent, ref attachJoint, ref relPos, ref relRot, ref relVel, ref result),
+      Is.True);
+    Assert.That(ZSyncTransform_VehiclePatches.TrackedOwnerCount, Is.EqualTo(0));
+    Assert.That(parent, Is.EqualTo(ZDOID.None));
+    Assert.That(result, Is.False);
+  }
 }

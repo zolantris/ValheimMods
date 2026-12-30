@@ -23,6 +23,10 @@ namespace PowerSystem.Services
   {
     public static PowerNetworkService Instance { get; } = new PowerNetworkService();
     internal static Action<ZDO, string, float> SetZdoFloat = PowerZdoDeltaWriter.SetDelta;
+    internal static Action<IReadOnlyList<PowerTransferVisualEvent>, float> DispatchTransferVisualEvents =
+      PowerSystemRPC.Broadcast_PowerTransferVisuals;
+    internal static Action<Vector3, Vector3, bool, Vector3, Vector3, float> DispatchDirectTransferBeam =
+      PowerSystemRPC.Broadcast_DirectTransferBeam;
 
     public bool IsPowerSystemActive => true;
 
@@ -280,6 +284,18 @@ namespace PowerSystem.Services
         }
         remaining -= take;
         consumed += take;
+      }
+
+      // Drain from any connected Eitr Drain Plates when storage cannot cover the request.
+      for (var i = 0; i < simData.Conduits.Count && remaining > 0f; i++)
+      {
+        var conduit = simData.Conduits[i];
+        if (conduit == null || conduit.Mode != PowerConduitMode.Drain) continue;
+        var drained = conduit.SimulateConduit(remaining, 1f);
+        if (drained <= 0f) continue;
+
+        remaining -= drained;
+        consumed += drained;
       }
 
       return consumed;
@@ -556,6 +572,123 @@ namespace PowerSystem.Services
       }
 
       return totalTransferred;
+    }
+
+    public void EmitNodePowerTransferVisual(
+      string networkId,
+      int vehiclePersistentId,
+      Vector3 targetTopPosition,
+      Vector3 targetBottomPosition,
+      float maxRange,
+      float energyTransferred)
+    {
+      if (float.IsNaN(energyTransferred) || float.IsInfinity(energyTransferred) || energyTransferred <= 0f)
+      {
+        return;
+      }
+
+      if (TryResolveNodeTransferSourcePosition(
+            networkId,
+            vehiclePersistentId,
+            targetTopPosition,
+            maxRange,
+            out var sourcePos))
+      {
+        var events = new List<PowerTransferVisualEvent>(1)
+        {
+          new PowerTransferVisualEvent(sourcePos, targetTopPosition, isChargingVehicle: true, energyTransferred)
+        };
+        DispatchTransferVisualEvents(events, Mathf.Max(60f, maxRange));
+      }
+
+      if ((targetBottomPosition - targetTopPosition).sqrMagnitude > 0.0001f)
+      {
+        DispatchDirectTransferBeam(
+          targetTopPosition,
+          targetBottomPosition,
+          true,
+          Vector3.down,
+          Vector3.down,
+          Mathf.Max(60f, maxRange));
+      }
+    }
+
+    internal static bool TryResolveNodeTransferSourcePosition(
+      string networkId,
+      int vehiclePersistentId,
+      Vector3 targetPosition,
+      float maxRange,
+      out Vector3 sourcePosition)
+    {
+      sourcePosition = Vector3.zero;
+      var safeRange = maxRange > 0f && !float.IsNaN(maxRange) && !float.IsInfinity(maxRange) ? maxRange : 0f;
+
+      if (!string.IsNullOrEmpty(networkId) &&
+          PowerSystemClusterManager.TryBuildPowerNetworkSimData(networkId, out var simData) &&
+          simData != null)
+      {
+        var networkSource = PowerTransferPathRouter.FindNearestPylonOrStorage(
+          targetPosition,
+          safeRange,
+          string.Empty,
+          simData.Pylons,
+          simData.Storages);
+        if (networkSource != null)
+        {
+          sourcePosition = networkSource.Position;
+          return true;
+        }
+
+        // Fallback to the nearest in-range Eitr Drain Plate when no pylon or storage is present.
+        PowerConduitData? bestConduit = null;
+        var bestConduitSqr = safeRange * safeRange;
+        for (var i = 0; i < simData.Conduits.Count; i++)
+        {
+          var conduit = simData.Conduits[i];
+          if (conduit == null || conduit.Mode != PowerConduitMode.Drain) continue;
+          var sqr = (conduit.Position - targetPosition).sqrMagnitude;
+          if (sqr <= bestConduitSqr)
+          {
+            bestConduitSqr = sqr;
+            bestConduit = conduit;
+          }
+        }
+
+        if (bestConduit != null)
+        {
+          sourcePosition = bestConduit.Position;
+          return true;
+        }
+      }
+
+      if (vehiclePersistentId != 0)
+      {
+        var allPylons = PowerSystemRegistry.GetAllPylons();
+        var onboardStorages = new List<PowerStorageData>();
+        var allStorages = PowerSystemRegistry.GetAllStorages();
+        for (var i = 0; i < allStorages.Count; i++)
+        {
+          var storage = allStorages[i];
+          var zdo = storage?.zdo;
+          if (storage == null || zdo == null || !zdo.IsValid()) continue;
+          if (zdo.GetInt(PowerZdoVars.MBParentIdHash, 0) != vehiclePersistentId) continue;
+          onboardStorages.Add(storage);
+        }
+
+        var vehicleSource = PowerTransferPathRouter.FindNearestPylonOrStorage(
+          targetPosition,
+          safeRange,
+          string.Empty,
+          allPylons,
+          onboardStorages);
+        if (vehicleSource != null)
+        {
+          sourcePosition = vehicleSource.Position;
+          return true;
+        }
+      }
+
+      return false;
     }
 
     public void RegisterClusterParticipant(IPowerClusterParticipant participant)

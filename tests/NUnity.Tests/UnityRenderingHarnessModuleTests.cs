@@ -75,6 +75,7 @@ public class UnityRenderingHarnessModuleTests
         lr.receiveShadows = false;
         lr.useWorldSpace = true;
         lr.loop = true;
+        lr.textureMode = LineTextureMode.Tile;
         lr.positionCount = 2;
         lr.SetPosition(0, new Vector3(1f, 2f, 3f));
         lr.SetPosition(1, new Vector3(4f, 5f, 6f));
@@ -91,6 +92,7 @@ public class UnityRenderingHarnessModuleTests
         Assert.That(lr.receiveShadows, Is.False);
         Assert.That(lr.useWorldSpace, Is.True);
         Assert.That(lr.loop, Is.True);
+        Assert.That(lr.textureMode, Is.EqualTo(LineTextureMode.Tile));
         Assert.That(lr.positionCount, Is.EqualTo(2));
         Assert.That(lr.GetPosition(0), Is.EqualTo(new Vector3(1f, 2f, 3f)));
         Assert.That(lr.GetPosition(1), Is.EqualTo(new Vector3(4f, 5f, 6f)));
@@ -103,6 +105,26 @@ public class UnityRenderingHarnessModuleTests
         lr.positionCount = 1;
         Assert.That(lr.positionCount, Is.EqualTo(1));
         Assert.That(lr.GetPosition(5), Is.EqualTo(Vector3.zero));
+        Assert.That(lr.GetPosition(-1), Is.EqualTo(Vector3.zero));
+
+        lr.positionCount = 3;
+        lr.SetPositions(new[] { new Vector3(7f, 8f, 9f), new Vector3(10f, 11f, 12f), new Vector3(13f, 14f, 15f) });
+        Assert.That(lr.positionCount, Is.EqualTo(3));
+        Assert.That(lr.GetPosition(2), Is.EqualTo(new Vector3(13f, 14f, 15f)));
+
+        lr.positionCount = 2;
+        lr.SetPositions(new[] { Vector3.right, Vector3.up, Vector3.forward, Vector3.one });
+        Assert.That(lr.positionCount, Is.EqualTo(2));
+        Assert.That(lr.GetPosition(0), Is.EqualTo(Vector3.right));
+        Assert.That(lr.GetPosition(1), Is.EqualTo(Vector3.up));
+
+        lr.sortingOrder = 12;
+        Assert.That(lr.sortingOrder, Is.EqualTo(12));
+        Assert.That(lr.bounds, Is.EqualTo(new Bounds(Vector3.zero, Vector3.one)));
+
+        var altShader = Shader.Find("Unlit/Color");
+        mat.shader = altShader;
+        Assert.That(mat.shader, Is.SameAs(altShader));
     }
 
     [Test]

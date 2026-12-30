@@ -1,11 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using ValheimVehicles.UI.State;
 using Jotunn.Managers;
 using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Controllers;
 using ValheimVehicles.Integrations.RailSystem;
+using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
+using ValheimVehicles.SharedScripts.Docking;
 using ValheimVehicles.SharedScripts.UI;
 using ValheimVehicles.SharedScripts.VehicleGui;
 using Zolantris.ModUtils.Interfaces;
@@ -24,7 +29,8 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
   public enum StationTab
   {
     Overview = 0,
-    Builder = 1
+    Vehicles = 1,
+    Builder = 2
   }
 
   private const int PanelSortingOrder = 520;
@@ -68,6 +74,7 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
   internal Action<bool>? BlockInputProvider;
   internal Func<Transform, GameObject?>? WoodpanelFactoryProvider;
   internal Action? OpenVehiclePanelProvider;
+  internal Action<int>? OpenDockedVehiclePanelProvider;
   internal Func<float>? UnscaledTimeProvider;
 
   private VehicleGuiWidgets? _widgetsBacking;
@@ -92,8 +99,12 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
   private string _dockOffsetXInput = "0";
   private string _dockOffsetYInput = "0";
   private string _dockOffsetZInput = "0";
+  private string _dockChannelsInput = StationDockConstants.DefaultDockChannel;
   private string _statusMessage = string.Empty;
   private Color _statusColor = Color.white;
+  private readonly GuiListState _vehiclesListState = new();
+  private StationDockSortField _vehiclesSortField = StationDockSortField.Distance;
+  private Transform? _vehiclesRowsRoot;
 
   public bool IsOpen => _isOpen;
   public StationTab ActiveTab => _activeTab;
@@ -193,6 +204,8 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
     _needsRebuild = false;
     _statusMessage = string.Empty;
     _statusColor = Color.white;
+    _vehiclesListState.Reset(sortAscending: true);
+    _vehiclesSortField = StationDockSortField.Distance;
     SyncInputsFromStation(stationId);
 
     _isOpen = true;
@@ -215,6 +228,8 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
     _isOpen = false;
     _needsRebuild = false;
     _activeTab = StationTab.Overview;
+    _vehiclesListState.Reset(sortAscending: true);
+    _vehiclesSortField = StationDockSortField.Distance;
     FabricationServiceRegistry.Current.ClearScrapHighlight();
     FabricationServiceRegistry.Current.ResetBuilderSnapshotTracker();
 
@@ -248,11 +263,13 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
     if (VehicleStationComponent.ActiveById.TryGetValue(stationId, out var station) && station != null)
     {
       _stationNameInput = station.StationName;
+      _dockChannelsInput = station.DockChannels;
       SyncDockOffsetInputs(station.DockOffset);
       return;
     }
 
     _stationNameInput = string.Empty;
+    _dockChannelsInput = StationDockConstants.DefaultDockChannel;
     SyncDockOffsetInputs(RailServiceRegistry.Current.DefaultStationDockOffset);
   }
 
@@ -524,6 +541,12 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
       _activeTab == StationTab.Overview,
       () => SwitchTab(StationTab.Overview));
 
+    Widgets.CreateSubTabButton(
+      _tabBarRoot,
+      ResolveText(ModTranslations.StationUI_TabVehicles, "Vehicles"),
+      _activeTab == StationTab.Vehicles,
+      () => SwitchTab(StationTab.Vehicles));
+
     if (hasFabrication)
     {
       Widgets.CreateSubTabButton(
@@ -562,8 +585,180 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
       return;
     }
 
+    if (_activeTab == StationTab.Vehicles)
+    {
+      BuildVehiclesTab(station!);
+      ApplyStatusText();
+      return;
+    }
+
     BuildOverviewTab(station!);
     ApplyStatusText();
+  }
+
+  private void BuildVehiclesTab(VehicleStationComponent station)
+  {
+    if (_contentRoot == null) return;
+    _vehiclesRowsRoot = null;
+
+    var sortFieldLabel = _vehiclesSortField == StationDockSortField.Distance
+      ? ResolveText(ModTranslations.DockUI_SortDistance, "Sort: Distance")
+      : ResolveText(ModTranslations.DockUI_SortName, "Sort: Name");
+
+    var sortRow = VehicleGuiWidgets.CreateRow(_contentRoot);
+    Widgets.CreateButton(
+      sortRow,
+      sortFieldLabel,
+      160f,
+      () =>
+      {
+        _vehiclesSortField = _vehiclesSortField == StationDockSortField.Distance
+          ? StationDockSortField.Name
+          : StationDockSortField.Distance;
+        RebuildContent();
+      },
+      true,
+      true);
+
+    VehicleGuiListComponent.CreateListControls(
+      _contentRoot,
+      _vehiclesListState,
+      sortFieldLabel,
+      ResolveText(ModTranslations.StationUI_SearchVehiclesPlaceholder, "Search vehicles..."),
+      () => RebuildVehicleRows(station));
+
+    var rowsObj = new GameObject("StationVehicleRows", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+    rowsObj.transform.SetParent(_contentRoot, false);
+    var vl = rowsObj.GetComponent<VerticalLayoutGroup>();
+    vl.spacing = 6f;
+    vl.childControlWidth = true;
+    vl.childControlHeight = true;
+    vl.childForceExpandWidth = true;
+    vl.childForceExpandHeight = false;
+    rowsObj.GetComponent<LayoutElement>().flexibleWidth = 1f;
+    _vehiclesRowsRoot = rowsObj.transform;
+
+    RebuildVehicleRows(station);
+  }
+
+  private void RebuildVehicleRows(VehicleStationComponent station)
+  {
+    if (_vehiclesRowsRoot == null) return;
+    ClearChildren(_vehiclesRowsRoot);
+
+    var isAdmin = LocalAdminPermission.IsLocalPlayerAdmin(SynchronizationManagerAdminProvider.Instance);
+    var allCandidates = VehicleDockController.BuildStationVehicleCandidates(station, DockingConfig.DockRangeMeters);
+    var visibleCandidates = new List<StationDockCandidate>(allCandidates.Count);
+    for (var i = 0; i < allCandidates.Count; i++)
+    {
+      var c = allCandidates[i];
+      if (!StationDockQueryCore.IsStationVehicleVisibleInCurrentScope(c, currentScopeOnly: false, isAdmin: isAdmin))
+      {
+        continue;
+      }
+
+      if (!c.IsChannelCompatible && !c.IsDockedHere && isAdmin)
+      {
+        c.StatusBadge = StationDockQueryCore.FormatAdminChannelMismatchBadge(c.DockChannels);
+      }
+
+      visibleCandidates.Add(c);
+    }
+
+    var filtered = StationDockListCore.FilterAndSort(visibleCandidates, _vehiclesListState, _vehiclesSortField);
+
+    if (filtered.Count == 0)
+    {
+      Widgets.CreateWrappedText(
+        _vehiclesRowsRoot,
+        ResolveText(ModTranslations.StationUI_NoVehiclesFound, "No vehicles found."),
+        16,
+        VehicleGuiWidgets.ParagraphColor);
+      return;
+    }
+
+    var requireClamp = DockingConfig.IsDockClampRequiredOnVehicle;
+    for (var i = 0; i < filtered.Count; i++)
+    {
+      var candidate = filtered[i];
+      var row = VehicleGuiListComponent.CreateHorizontalRow(_vehiclesRowsRoot, 44f);
+      var distText = string.Format(CultureInfo.InvariantCulture, "{0:0}m", Mathf.Max(0f, candidate.DistanceMeters));
+      var variant = string.IsNullOrWhiteSpace(candidate.VariantLabel) ? "Vehicle" : candidate.VariantLabel;
+      var info = $"{candidate.DisplayName} [{variant}] — {distText} — {candidate.StatusBadge}";
+      var infoColor = candidate.IsDockedHere
+        ? VehicleGuiWidgets.SuccessColor
+        : candidate.IsInRange
+          ? Color.white
+          : VehicleGuiWidgets.ParagraphColor;
+      var label = Widgets.CreateText(row, info, 16, infoColor);
+      label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+      VehicleGuiListComponent.AddActionSpacer(row);
+
+      var vehicleId = candidate.VehiclePersistentId;
+      var vehicleName = candidate.DisplayName;
+      if (candidate.IsDockedHere)
+      {
+        Widgets.CreateButton(
+          row,
+          ResolveText(ModTranslations.DockUI_UndockButton, "Undock"),
+          110f,
+          () =>
+          {
+            if (VehicleDockController.TryUndockVehicleFromStation(vehicleId, out var errorReason))
+            {
+              SetSaved($"undocked={vehicleName}");
+              RebuildContent();
+            }
+            else
+            {
+              SetError(errorReason);
+            }
+          },
+          true,
+          true);
+
+        Widgets.CreateButton(
+          row,
+          ResolveText(ModTranslations.DockUI_UndockAndExitButton, "Undock & Exit"),
+          145f,
+          () =>
+          {
+            if (VehicleDockController.TryUndockAndExitVehicleFromStation(vehicleId, out var errorReason))
+            {
+              SetSaved($"undockExit={vehicleName}");
+              RebuildContent();
+            }
+            else
+            {
+              SetError(errorReason);
+            }
+          },
+          true,
+          true);
+      }
+      else if (StationDockQueryCore.CanStationDockCandidate(candidate, requireClamp))
+      {
+        Widgets.CreateButton(
+          row,
+          ResolveText(ModTranslations.StationUI_DockHereButton, "Dock Here"),
+          120f,
+          () =>
+          {
+            if (VehicleDockController.TryDockVehicleAtStation(vehicleId, station.StationId, out var errorReason))
+            {
+              SetSaved($"docked={vehicleName}");
+              RebuildContent();
+            }
+            else
+            {
+              SetError(errorReason);
+            }
+          },
+          true,
+          true);
+      }
+    }
   }
 
   private void BuildOverviewTab(VehicleStationComponent station)
@@ -580,20 +775,46 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
       Color.white);
 
     string powerSummary;
+    var fabService = FabricationServiceRegistry.Current;
     if (!PowerServiceRegistry.IsPowerSystemActive)
     {
-      powerSummary = ResolveText(
-        ModTranslations.StationUI_PowerFreePower,
-        "Power: Free Power (PowerSystem not installed)");
+      if (fabService.IsFabricationActive && fabService.IsSurtlingCorePowerEnabled)
+      {
+        fabService.GetStationChargeStatus(station.StationId, out var coreCharge, out var maxCharge);
+        powerSummary = string.Format(
+          "Power: Surtling Core Charge ({0:0} / {1:0})",
+          coreCharge,
+          maxCharge);
+      }
+      else
+      {
+        powerSummary = ResolveText(
+          ModTranslations.StationUI_PowerFreePower,
+          "Power: Free Power (PowerSystem not installed)");
+      }
     }
     else
     {
       var networkId = station.FindNearbyPowerNetworkId();
-      powerSummary = string.IsNullOrWhiteSpace(networkId)
-        ? ResolveText(ModTranslations.StationUI_PowerNoNetwork, "Power Network: None nearby")
-        : string.Format(
-          ResolveText(ModTranslations.StationUI_PowerNetworkFormat, "Power Network: {0}"),
-          networkId);
+      if (fabService.IsFabricationActive && fabService.IsSurtlingCorePowerEnabled)
+      {
+        fabService.GetStationChargeStatus(station.StationId, out var coreCharge, out var maxCharge);
+        powerSummary = string.IsNullOrWhiteSpace(networkId)
+          ? string.Format("Power Network: None nearby | Core Charge: {0:0} / {1:0}", coreCharge, maxCharge)
+          : string.Format(
+              "{0} | Core Charge: {1:0} / {2:0}",
+              string.Format(ResolveText(ModTranslations.StationUI_PowerNetworkFormat, "Power Network: {0}"), networkId),
+              coreCharge,
+              maxCharge);
+      }
+      else
+      {
+        powerSummary = string.IsNullOrWhiteSpace(networkId)
+          ? ResolveText(ModTranslations.StationUI_PowerNoNetwork, "Power Network: None nearby")
+          : string.Format(
+              ResolveText(ModTranslations.StationUI_PowerNetworkFormat, "Power Network: {0}"),
+              networkId);
+      }
     }
 
     Widgets.CreateWrappedText(_contentRoot, powerSummary, 16, Color.cyan);
@@ -615,52 +836,69 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
       true,
       true);
 
-    // Dock offset section
+    // Docking channels section (multi-channel, defaults to "default")
     Widgets.CreateText(
       _contentRoot,
-      ResolveText(ModTranslations.RailUI_BoardingDockOffset, "Boarding Dock Offset"),
+      ResolveText(ModTranslations.DockUI_ChannelsLabel, "Docking Channels:"),
       16,
       VehicleGuiWidgets.HeadingColor);
-    var offsetRow = VehicleGuiWidgets.CreateRow(_contentRoot);
-    CreateInputField(offsetRow, "DockOffsetXInput", _dockOffsetXInput, "X", 95f, val => _dockOffsetXInput = val);
-    CreateInputField(offsetRow, "DockOffsetYInput", _dockOffsetYInput, "Y", 95f, val => _dockOffsetYInput = val);
-    CreateInputField(offsetRow, "DockOffsetZInput", _dockOffsetZInput, "Z", 95f, val => _dockOffsetZInput = val);
+    var channelsRow = VehicleGuiWidgets.CreateRow(_contentRoot);
+    CreateInputField(
+      channelsRow,
+      "StationDockChannelsInput",
+      _dockChannelsInput,
+      ResolveText(ModTranslations.DockUI_ChannelsPlaceholder, "default (comma-separated)"),
+      0f,
+      val => _dockChannelsInput = val);
     Widgets.CreateButton(
-      offsetRow,
+      channelsRow,
       ResolveText(ModTranslations.StationUI_ApplyButton, "Apply"),
       110f,
-      () => ApplyDockOffset(station),
+      () => ApplyDockChannels(station),
       true,
       true);
     Widgets.CreateButton(
-      offsetRow,
+      channelsRow,
       ResolveText(ModTranslations.RailUI_ResetButton, "Reset"),
       110f,
-      () => ResetDockOffset(station),
+      () => ResetDockChannels(station),
       true,
       true);
 
-    // Dock yaw rotation section
-    var normalizedYaw = VehicleStationComponent.NormalizeYawDegrees(station.DockYawOffset);
-    Widgets.CreateText(
+    // Shared Docking Configurator (Dock Point Offset, Dock Yaw, Min Clearance, Entry/Exit, Visualizer)
+    VehicleDockConfiguratorWidgets.Render(
       _contentRoot,
-      string.Format(
-        ResolveText(ModTranslations.RailUI_DockVehicleRotationFormat, "Dock Vehicle Rotation (Y-Axis: {0}°):"),
-        normalizedYaw.ToString("F0", CultureInfo.InvariantCulture)),
-      16,
-      VehicleGuiWidgets.HeadingColor);
-    var yawRow = VehicleGuiWidgets.CreateRow(_contentRoot);
-    Widgets.CreateButton(yawRow, "-90°", 80f, () => ApplyDockYaw(station, normalizedYaw - 90f), true, true);
-    Widgets.CreateButton(yawRow, "-15°", 80f, () => ApplyDockYaw(station, normalizedYaw - 15f), true, true);
-    Widgets.CreateButton(yawRow, "+15°", 80f, () => ApplyDockYaw(station, normalizedYaw + 15f), true, true);
-    Widgets.CreateButton(yawRow, "+90°", 80f, () => ApplyDockYaw(station, normalizedYaw + 90f), true, true);
-    Widgets.CreateButton(
-      yawRow,
-      ResolveText(ModTranslations.RailUI_ResetButton, "Reset"),
-      100f,
-      () => ApplyDockYaw(station, 0f),
-      true,
-      true);
+      Widgets,
+      new VehicleDockConfiguratorWidgets.ConfiguratorCallbacks
+      {
+        HeaderTitle = ResolveText(ModTranslations.RailUI_BoardingDockOffset, "Station Docking Defaults & Safety"),
+        ShowDockPointOffset = true,
+        ShowDockYaw = true,
+        ShowMinClearance = false,
+        ShowKeepOutBox = true,
+        ShowAutoDockZone = true,
+        Profile = station.GetDockingProfile(),
+        DefaultDockOffset = RailServiceRegistry.Current.DefaultStationDockOffset,
+        OnApplyDockOffset = next =>
+        {
+          station.ApplyDockOffset(next, persistToZdo: true);
+          SyncDockOffsetInputs(station.DockOffset);
+        },
+        OnApplyDockYaw = next => station.ApplyDockYawOffset(next, persistToZdo: true),
+        OnToggleKeepOutBox = next => station.ApplyKeepOutBoxEnabled(next, persistToZdo: true),
+        OnApplyKeepOutBoxOffset = next => station.ApplyKeepOutBoxOffset(next, persistToZdo: true),
+        OnApplyKeepOutBoxSize = next => station.ApplyKeepOutBoxSize(next, persistToZdo: true),
+        OnApplyKeepOutBoxYaw = next => station.ApplyKeepOutBoxYawOffset(next, persistToZdo: true),
+        OnApplyEntryExitOffset = next => station.ApplyEntryExitOffset(next, persistToZdo: true),
+        OnApplyExitYaw = next => station.ApplyExitYawOffset(next, persistToZdo: true),
+        OnToggleAutoDock = next => station.ApplyAutoDockEnabled(next, persistToZdo: true),
+        OnApplyAutoDockRadius = next => station.ApplyAutoDockRadius(next, persistToZdo: true),
+        OnApplySafeDockRadius = next => station.ApplySafeDockRadius(next, persistToZdo: true),
+        OnToggleVisualize = next => station.SetVisualizeDockPoints(next),
+        OnSaved = SetSaved,
+        OnError = SetError,
+        OnRequestRebuild = RebuildContent
+      });
 
     // Shortcut to VehicleCore's main Vehicle Panel
     var actionsRow = VehicleGuiWidgets.CreateRow(_contentRoot);
@@ -671,6 +909,17 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
       OpenVehiclePanelFromStation,
       true,
       true);
+
+    if (global::ValheimVehicles.Services.VehicleStationDockRegistry.TryGetDockedVehicleAtStation(station.StationId, out var dockedVehicleId))
+    {
+      Widgets.CreateButton(
+        actionsRow,
+        ResolveText(ModTranslations.DockUI_ManageDockedVehicleButton, "Manage Docked Vehicle"),
+        260f,
+        () => OpenDockedVehiclePanel(dockedVehicleId),
+        true,
+        true);
+    }
 
     // Optional module notes
     if (!FabricationServiceRegistry.IsFabricationActive)
@@ -768,6 +1017,34 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
     RebuildContent();
   }
 
+  internal void ApplyDockChannels(VehicleStationComponent station)
+  {
+    if (station == null)
+    {
+      SetError(ResolveText(ModTranslations.StationUI_ErrorStationUnavailable, "Station is no longer available."));
+      return;
+    }
+
+    station.ApplyDockChannels(_dockChannelsInput, persistToZdo: true);
+    _dockChannelsInput = station.DockChannels;
+    SetSaved($"dockChannels={station.DockChannels}");
+    RebuildContent();
+  }
+
+  internal void ResetDockChannels(VehicleStationComponent station)
+  {
+    if (station == null)
+    {
+      SetError(ResolveText(ModTranslations.StationUI_ErrorStationUnavailable, "Station is no longer available."));
+      return;
+    }
+
+    station.ApplyDockChannels(StationDockConstants.DefaultDockChannel, persistToZdo: true);
+    _dockChannelsInput = station.DockChannels;
+    SetSaved($"dockChannels={station.DockChannels}");
+    RebuildContent();
+  }
+
   internal void OpenVehiclePanelFromStation()
   {
     ClosePanel();
@@ -778,6 +1055,20 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
     }
 
     VehicleUIPanel.Instance.OpenPanel();
+  }
+
+  internal void OpenDockedVehiclePanel(int dockedVehicleId)
+  {
+    ClosePanel();
+    if (OpenDockedVehiclePanelProvider != null)
+    {
+      OpenDockedVehiclePanelProvider(dockedVehicleId);
+      return;
+    }
+
+    VehicleUIPanel.Instance.OpenPanel(
+      global::ValheimVehicles.UI.State.VehicleGuiTab.Docking,
+      vehicleNetId: dockedVehicleId);
   }
 
   public void SetStatus(string message)

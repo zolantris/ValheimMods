@@ -85,6 +85,9 @@
       }
 
       public const string MBRopeAnchor = "MBRopeAnchor";
+      public static readonly string VehicleHaulHandle = $"{ValheimVehiclesPrefix}_VehicleHaulHandle";
+      public static readonly string VehicleRecallTool = $"{ValheimVehiclesPrefix}_VehicleRecallTool";
+      public static readonly string VehicleRecallBeacon = $"{ValheimVehiclesPrefix}_VehicleRecallBeacon";
 
 
       public static readonly string ValheimVehiclesPrefix = "ValheimVehicles";

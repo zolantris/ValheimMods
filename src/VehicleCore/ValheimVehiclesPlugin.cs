@@ -78,6 +78,9 @@ public class ValheimVehiclesPlugin : BaseUnityPlugin
     "VehicleGlobal:Updates",
     "Gui",
     "Input",
+    "Edge Climb",
+    "Docking",
+    "Docking: Client",
     "Mod: PieceOverlap"
   ];
 
@@ -364,6 +367,8 @@ public class ValheimVehiclesPlugin : BaseUnityPlugin
     VehicleGlobalConfig.BindConfig(config, ModConfigSync);
     GuiConfig.BindConfig(config, ModConfigSync);
     InputsConfig.BindConfig(config, ModConfigSync);
+    EdgeClimbConfig.BindConfig(config, ModConfigSync);
+    DockingConfig.BindConfig(config, ModConfigSync);
 
     // Sub-Mods
     Mod_PieceOverlapConfig.BindConfig(config, ModConfigSync);

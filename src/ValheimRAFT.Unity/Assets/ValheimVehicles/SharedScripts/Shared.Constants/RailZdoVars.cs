@@ -54,6 +54,17 @@ namespace ValheimVehicles.Shared.Constants
     public const string RailStationName = "ValheimVehicles_RailStationName";
     public const string RailDockOffset = "ValheimVehicles_RailDockOffset";
     public const string RailDockYawOffset = "ValheimVehicles_RailDockYawOffset";
+    public const string StationMinDockClearance = "ValheimVehicles_StationMinDockClearance";
+    public const string StationEntryExitOffset = "ValheimVehicles_StationEntryExitOffset";
+    public const string StationExitYawOffset = "ValheimVehicles_StationExitYawOffset";
+    public const string StationAutoDockEnabled = "ValheimVehicles_StationAutoDockEnabled";
+    public const string StationAutoDockRadius = "ValheimVehicles_StationAutoDockRadius";
+    public const string StationSafeDockRadius = "ValheimVehicles_StationSafeDockRadius";
+    public const string StationKeepOutBoxEnabled = "ValheimVehicles_StationKeepOutBoxEnabled";
+    public const string StationKeepOutBoxOffset = "ValheimVehicles_StationKeepOutBoxOffset";
+    public const string StationKeepOutBoxSize = "ValheimVehicles_StationKeepOutBoxSize";
+    public const string StationKeepOutBoxYawOffset = "ValheimVehicles_StationKeepOutBoxYawOffset";
+    public const string StationDockChannels = "ValheimVehicles_StationDockChannels";
     public const string RailStationNetworkId = "ValheimVehicles_RailStationNetworkId";
     public const string RailStationLines = "ValheimVehicles_RailStationLines";
 

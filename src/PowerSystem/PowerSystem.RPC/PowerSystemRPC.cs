@@ -39,6 +39,7 @@ namespace PowerSystem.RPC
     // node settings & transfer visuals
     private static PowerRpcEntity UpdatePowerNodeSettings_RPC;
     private static PowerRpcEntity BroadcastPowerTransferVisuals_RPC;
+    private static PowerRpcEntity BroadcastDirectTransferBeam_RPC;
 
     public static void RegisterAll()
     {
@@ -58,6 +59,7 @@ namespace PowerSystem.RPC
       // node settings & transfer visuals
       UpdatePowerNodeSettings_RPC = PowerRpcManager.RegisterRPC(nameof(RPC_PowerSystem_UpdateNodeSettings), RPC_PowerSystem_UpdateNodeSettings);
       BroadcastPowerTransferVisuals_RPC = PowerRpcManager.RegisterRPC(nameof(RPC_PowerSystem_BroadcastTransferVisuals), RPC_PowerSystem_BroadcastTransferVisuals);
+      BroadcastDirectTransferBeam_RPC = PowerRpcManager.RegisterRPC(nameof(RPC_PowerSystem_BroadcastDirectTransferBeam), RPC_PowerSystem_BroadcastDirectTransferBeam);
     }
 
     public static void Request_UpdatePowerNodeSettings(ZDOID zdoid, PowerSharingMode sharingMode, string channel)
@@ -192,6 +194,64 @@ namespace PowerSystem.RPC
       LoggerProvider.LogDebugDebounced(
         $"[PowerTransferVisuals] Client received {events.Count} transfer visual event(s) from sender={sender}.");
       PowerTransferVisualPool.EnsureInstance().EnqueueTransferEvents(events);
+    }
+
+    public static void Broadcast_DirectTransferBeam(
+      Vector3 fromPosition,
+      Vector3 toPosition,
+      bool isChargingVehicle,
+      Vector3 startDirection,
+      Vector3 endDirection,
+      float range = 60f)
+    {
+      if ((toPosition - fromPosition).sqrMagnitude <= 0.0001f) return;
+
+      if (!ZNet.instance)
+      {
+        PowerTransferVisualPool.EnsureInstance().EnqueueDirectTransferBeam(
+          fromPosition, toPosition, isChargingVehicle, startDirection, endDirection);
+        return;
+      }
+
+      if (!ZNet.instance.IsDedicated())
+      {
+        PowerTransferVisualPool.EnsureInstance().EnqueueDirectTransferBeam(
+          fromPosition, toPosition, isChargingVehicle, startDirection, endDirection);
+      }
+
+      var peers = ZNet.instance.m_peers;
+      if (peers == null || peers.Count == 0) return;
+
+      var pkg = new ZPackage();
+      pkg.Write(fromPosition);
+      pkg.Write(toPosition);
+      pkg.Write(isChargingVehicle);
+      pkg.Write(startDirection);
+      pkg.Write(endDirection);
+
+      var rangeSqr = range * range;
+      foreach (var peer in peers)
+      {
+        if (peer == null || !peer.IsReady()) continue;
+        var refPos = peer.m_refPos;
+        if ((fromPosition - refPos).sqrMagnitude <= rangeSqr ||
+            (toPosition - refPos).sqrMagnitude <= rangeSqr)
+        {
+          BroadcastDirectTransferBeam_RPC.Send(peer.m_uid, pkg);
+        }
+      }
+    }
+
+    private static IEnumerator RPC_PowerSystem_BroadcastDirectTransferBeam(long sender, ZPackage pkg)
+    {
+      if (!ZNet.instance || ZNet.instance.IsDedicated()) yield break;
+      var fromPos = pkg.ReadVector3();
+      var toPos = pkg.ReadVector3();
+      var isCharging = pkg.ReadBool();
+      var startDir = pkg.ReadVector3();
+      var endDir = pkg.ReadVector3();
+      PowerTransferVisualPool.EnsureInstance().EnqueueDirectTransferBeam(
+        fromPos, toPos, isCharging, startDir, endDir);
     }
 
     public static void Request_PowerZDOsChangedToNearbyPlayers(string networkId, List<ZDOID> zdos, PowerSimulationData simData, float range = 40f)

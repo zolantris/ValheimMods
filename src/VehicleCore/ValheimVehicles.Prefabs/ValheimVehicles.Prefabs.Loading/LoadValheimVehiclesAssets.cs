@@ -335,6 +335,10 @@ public class LoadValheimVehicleAssets : ILoadAssets
       var beamShader = assetBundle.LoadAsset<Shader>("S_EitrTransferBeam.shader");
       if (beamShader != null) EitrTransferBeamMaterial = new Material(beamShader);
     }
+    if (EitrTransferBeamMaterial != null)
+    {
+      EitrTransferBeamMaterial.renderQueue = EitrTransferBeamController.RuntimeBeamRenderQueue;
+    }
 
     StorageSupply = assetBundle.LoadAsset<GameObject>("storage-supply.prefab");
     StorageDemand = assetBundle.LoadAsset<GameObject>("storage-demand.prefab");
@@ -579,6 +583,10 @@ public class LoadValheimVehicleAssets : ILoadAssets
         Mechanism_Power_Activator_Plate = moduleBundle.LoadAsset<GameObject>("mechanism_activator_plate.prefab") ?? Mechanism_Power_Activator_Plate;
         Mechanism_PowerPylon = moduleBundle.LoadAsset<GameObject>("mechanism_power_pylon.prefab") ?? Mechanism_PowerPylon;
         EitrTransferBeamMaterial = moduleBundle.LoadAsset<Material>("M_EitrTransferBeam.mat") ?? EitrTransferBeamMaterial;
+        if (EitrTransferBeamMaterial != null)
+        {
+          EitrTransferBeamMaterial.renderQueue = EitrTransferBeamController.RuntimeBeamRenderQueue;
+        }
         break;
     }
   }

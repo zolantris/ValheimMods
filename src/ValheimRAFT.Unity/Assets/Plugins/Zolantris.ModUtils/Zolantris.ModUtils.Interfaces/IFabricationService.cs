@@ -21,6 +21,12 @@ namespace Zolantris.ModUtils.Interfaces
     void BuildStationBuilderTab(Transform contentRoot, string stationId, Action onChanged, Action<string> setStatus);
     bool ShouldRefreshBuilderTab(string stationId, bool isBuilderTabActive, float now);
     void ResetBuilderSnapshotTracker();
+
+    bool IsSurtlingCorePowerEnabled { get; }
+    void GetStationChargeStatus(string stationId, out float currentCharge, out float maxCharge);
+    bool TryUseChargeItemOnStation(string stationId, string itemPrefabName, Func<bool> tryConsumeOneItem, Action<string>? notifyPlayer);
+    string GetStationPowerHoverLine(string stationId);
+    void OnVehicleStationDestroyed(string stationId, Vector3 worldPosition, bool isServer);
   }
 
   /// <summary>
@@ -49,6 +55,20 @@ namespace Zolantris.ModUtils.Interfaces
     public bool ShouldRefreshBuilderTab(string stationId, bool isBuilderTabActive, float now) => false;
 
     public void ResetBuilderSnapshotTracker() { }
+
+    public bool IsSurtlingCorePowerEnabled => false;
+
+    public void GetStationChargeStatus(string stationId, out float currentCharge, out float maxCharge)
+    {
+      currentCharge = 0f;
+      maxCharge = 0f;
+    }
+
+    public bool TryUseChargeItemOnStation(string stationId, string itemPrefabName, Func<bool> tryConsumeOneItem, Action<string>? notifyPlayer) => false;
+
+    public string GetStationPowerHoverLine(string stationId) => string.Empty;
+
+    public void OnVehicleStationDestroyed(string stationId, Vector3 worldPosition, bool isServer) { }
   }
 
   /// <summary>

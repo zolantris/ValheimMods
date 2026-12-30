@@ -208,6 +208,10 @@ public static class VehicleScrapController
     var nearbyContainers = VehicleFabricationController.FindNearbyContainers(station);
     var freeSlots = CountFreeSlots(nearbyContainers, vehicle);
     ScrapSlotCalculator.PopulateSlotRequirements(manifest, freeSlots, LookupMaxStackSize);
+    manifest.RequiredPowerEitr = StationPowerCore.ComputeScrapPowerCost(
+      manifest.PieceCount,
+      0,
+      FabricationConfig.GetPowerConfig());
 
     return manifest;
   }
@@ -257,9 +261,25 @@ public static class VehicleScrapController
 
     LoggerProvider.LogMessage($"[VehicleScrap] Backup saved before scrapping: {backupPath}");
 
+    var scrapPowerConfig = FabricationConfig.GetPowerConfig();
+    if (!VehicleFabricationController.TryAcquireStationPower(
+          stationId,
+          manifest.RequiredPowerEitr,
+          scrapPowerConfig,
+          out var powerReservation,
+          out var powerError))
+    {
+      var snap = VehicleFabricationController.StateMachine.GetOrCreateStation(stationId);
+      snap.StatusMessage = powerError;
+      VehicleFabricationController.Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      LoggerProvider.LogWarning($"[VehicleScrap] Scrap aborted for vehicle {vehiclePersistentId}: {powerError}");
+      return;
+    }
+
     if (!VehicleFabricationController.StateMachine.TryBeginScrap(
           stationId, vehiclePersistentId, manifest.PieceCount, out var error))
     {
+      powerReservation.Refund();
       LoggerProvider.LogWarning($"[VehicleScrap] Scrap rejected for vehicle {vehiclePersistentId}: {error}");
       return;
     }
@@ -364,7 +384,8 @@ public static class VehicleScrapController
       VehiclePersistentId = vehiclePersistentId,
       PieceCount = pieceZdos.Count,
       RefundResources = refundResources,
-      OnboardContainerItems = onboardStacks
+      OnboardContainerItems = onboardStacks,
+      RequiredPowerEitr = StationPowerCore.ComputeScrapPowerCost(pieceZdos.Count, 0, FabricationConfig.GetPowerConfig())
     };
     ScrapSlotCalculator.PopulateSlotRequirements(manifest, freeSlots, LookupMaxStackSize);
 
@@ -392,9 +413,25 @@ public static class VehicleScrapController
 
     LoggerProvider.LogMessage($"[VehicleScrap] ZDO backup saved before scrapping: {backupPath}");
 
+    var zdoScrapPowerConfig = FabricationConfig.GetPowerConfig();
+    if (!VehicleFabricationController.TryAcquireStationPower(
+          stationId,
+          manifest.RequiredPowerEitr,
+          zdoScrapPowerConfig,
+          out var zdoPowerReservation,
+          out var zdoPowerError))
+    {
+      var snap = VehicleFabricationController.StateMachine.GetOrCreateStation(stationId);
+      snap.StatusMessage = zdoPowerError;
+      VehicleFabricationController.Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      LoggerProvider.LogWarning($"[VehicleScrap] ZDO scrap aborted for vehicle {vehiclePersistentId}: {zdoPowerError}");
+      return;
+    }
+
     if (!VehicleFabricationController.StateMachine.TryBeginScrap(
           stationId, vehiclePersistentId, pieceZdos.Count, out var error))
     {
+      zdoPowerReservation.Refund();
       LoggerProvider.LogWarning($"[VehicleScrap] ZDO scrap rejected for vehicle {vehiclePersistentId}: {error}");
       return;
     }

@@ -1,0 +1,46 @@
+<Project>
+  <!--
+    Shared NUnity.StubGen caching target for all test projects.
+    - When scripts/test-mods.mjs pre-warms StubbedUnityCacheDir, each test project simply
+      copies the already-stripped DLLs (SkipUnchangedFiles=true) with zero process spawns.
+    - When building standalone (e.g. `dotnet test` or IDE), MSBuild runs NUnity.StubGen
+      incrementally using Inputs/Outputs so unchanged DLLs are never re-stripped.
+  -->
+  <Target Name="CopyCachedStubbedUnityAssemblies"
+          AfterTargets="Build"
+          Condition="'$(IsTestProject)' == 'true' And '@(StubbedUnityAssembly)' != '' And '$(StubbedUnityCacheDir)' != '' And Exists('$(StubbedUnityCacheDir)')">
+    <ItemGroup>
+      <_CachedStubbedDlls Include="@(StubbedUnityAssembly->'$(StubbedUnityCacheDir)\%(Identity)')"
+                           Condition="Exists('$(StubbedUnityCacheDir)\%(Identity)')" />
+      <_MissingStubbedDlls Include="@(StubbedUnityAssembly)"
+                           Condition="!Exists('$(StubbedUnityCacheDir)\%(Identity)')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_CachedStubbedDlls)"
+          DestinationFolder="$(TargetDir)"
+          SkipUnchangedFiles="true"
+          Condition="'@(_CachedStubbedDlls)' != ''" />
+    <Error Condition="'@(_MissingStubbedDlls)' != ''"
+           Text="Missing cached stubbed Unity assemblies in '$(StubbedUnityCacheDir)': @(_MissingStubbedDlls)." />
+  </Target>
+
+  <Target Name="BuildStubGenIfMissing"
+          Condition="'$(IsTestProject)' == 'true' And '@(StubbedUnityAssembly)' != '' And ('$(StubbedUnityCacheDir)' == '' Or !Exists('$(StubbedUnityCacheDir)'))">
+    <PropertyGroup>
+      <_StubGenExe>$(MSBuildThisFileDirectory)..\src\NUnity.StubGen\bin\$(Configuration)\net8.0\NUnity.StubGen.dll</_StubGenExe>
+    </PropertyGroup>
+    <Exec Condition="!Exists('$(_StubGenExe)')"
+          Command="dotnet build &quot;$(MSBuildThisFileDirectory)..\src\NUnity.StubGen\NUnity.StubGen.csproj&quot; -c $(Configuration)" />
+  </Target>
+
+  <Target Name="GenerateStubbedUnityAssemblies"
+          AfterTargets="Build"
+          DependsOnTargets="BuildStubGenIfMissing"
+          Condition="'$(IsTestProject)' == 'true' And '@(StubbedUnityAssembly)' != '' And ('$(StubbedUnityCacheDir)' == '' Or !Exists('$(StubbedUnityCacheDir)'))"
+          Inputs="$(ManagedDataPath)\%(StubbedUnityAssembly.Identity);$(MSBuildThisFileDirectory)..\src\NUnity.StubGen\bin\$(Configuration)\net8.0\NUnity.StubGen.dll"
+          Outputs="$(TargetDir)%(StubbedUnityAssembly.Identity)">
+    <PropertyGroup>
+      <_StubGenExe>$(MSBuildThisFileDirectory)..\src\NUnity.StubGen\bin\$(Configuration)\net8.0\NUnity.StubGen.dll</_StubGenExe>
+    </PropertyGroup>
+    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\%(StubbedUnityAssembly.Identity)&quot; &quot;$(TargetDir)%(StubbedUnityAssembly.Identity)&quot;" />
+  </Target>
+</Project>

@@ -12,6 +12,35 @@ namespace Zolantris.ModUtils
   [RequireComponent(typeof(LineRenderer))]
   public class EitrTransferBeamController : MonoBehaviour
   {
+    public const int DefaultBeamRenderQueue = 2889;
+    public const int BeamRenderQueue = DefaultBeamRenderQueue;
+    public const int MinBeamRenderQueue = 2000;
+    public const int MaxBeamRenderQueue = 4000;
+    public const int BeamSortingOrder = 10;
+
+    private static int _runtimeBeamRenderQueue = DefaultBeamRenderQueue;
+
+    public static int RuntimeBeamRenderQueue => _runtimeBeamRenderQueue;
+
+    public static event Action<int>? OnBeamRenderQueueChanged;
+
+    public static int SetRuntimeBeamRenderQueue(int renderQueue)
+    {
+      var clamped = Mathf.Clamp(renderQueue, MinBeamRenderQueue, MaxBeamRenderQueue);
+      if (_runtimeBeamRenderQueue == clamped)
+      {
+        return _runtimeBeamRenderQueue;
+      }
+
+      _runtimeBeamRenderQueue = clamped;
+      OnBeamRenderQueueChanged?.Invoke(clamped);
+      return _runtimeBeamRenderQueue;
+    }
+
+    public static void ResetRuntimeBeamRenderQueue()
+    {
+      SetRuntimeBeamRenderQueue(DefaultBeamRenderQueue);
+    }
     public static readonly int ColorShaderId = Shader.PropertyToID("_Color");
     public static readonly int ScrollSpeedShaderId = Shader.PropertyToID("_ScrollSpeed");
     public static readonly int IntensityShaderId = Shader.PropertyToID("_Intensity");
@@ -55,6 +84,7 @@ namespace Zolantris.ModUtils
       lr.numCapVertices = 2;
       lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
       lr.receiveShadows = false;
+      lr.sortingOrder = BeamSortingOrder;
       if (sharedMaterial != null)
       {
         lr.sharedMaterial = sharedMaterial;

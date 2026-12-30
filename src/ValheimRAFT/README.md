@@ -85,6 +85,8 @@ flowchart TD
 - Physical wood/chain ship anchors that stop and hold your vessel when reaching the seabed or land (synced across clients).
 - Extendable boarding ramps (normal and wide) with automatic sea collision.
 - Tiered structural masts (levels 1–3) for rigging custom sail layouts.
+- Universal **Vehicle Edge Grab & Convex-Hull Climbing**: swim up to any vehicle edge, press `E` / `Use`, climb 360° around the hull perimeter, and mantle onto the deck ([Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-edge-climb.md)).
+- **Unified Vehicle Docking:** Two-phase rotate-then-translate docking at Plains-tier Vehicle Stations (`90°`/`45°` level world alignment, kinematic zero-damage lock, HUD prompt & hotkey, and Vehicle-to-Vehicle / Rail towing) ([Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-docking.md)).
 - Flight support and full VehicleCore physics, Vehicle Hammer, and Vehicle GUI integration.
 
 ## Prefabs
@@ -102,43 +104,142 @@ All water-vehicle pieces are found in the **Vehicle Hammer** build menu (provide
   <tbody>
     <tr>
       <td><strong>V4 Hull Bows</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_bow_center_wood.png" width="64" alt="V4 Hull Bows"/></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_bow_center_wood.png" width="64" alt="V4 Hull Bow Center Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_bow_curved_left_wood.png" width="64" alt="V4 Hull Bow Curved Left Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_bow_curved_right_wood.png" width="64" alt="V4 Hull Bow Curved Right Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_bow_tri_left_wood.png" width="64" alt="V4 Hull Bow Triangle Left Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_bow_tri_right_wood.png" width="64" alt="V4 Hull Bow Triangle Right Wood"/>
+        <br/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_bow_center_iron.png" width="64" alt="V4 Hull Bow Center Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_bow_curved_left_iron.png" width="64" alt="V4 Hull Bow Curved Left Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_bow_curved_right_iron.png" width="64" alt="V4 Hull Bow Curved Right Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_bow_tri_left_iron.png" width="64" alt="V4 Hull Bow Triangle Left Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_bow_tri_right_iron.png" width="64" alt="V4 Hull Bow Triangle Right Iron"/>
+      </td>
       <td>Wood and Iron hull bow pieces (Left, Center, Right; Curved and Triangle variants). Affects vehicle floatation based on your hull floatation config.</td>
     </tr>
     <tr>
       <td><strong>V4 Hull Aft</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_aft_center_wood.png" width="64" alt="V4 Hull Aft"/></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_aft_center_wood.png" width="64" alt="V4 Hull Aft Center Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_aft_left_wood.png" width="64" alt="V4 Hull Aft Left Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_aft_right_wood.png" width="64" alt="V4 Hull Aft Right Wood"/>
+        <br/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_aft_center_iron.png" width="64" alt="V4 Hull Aft Center Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_aft_left_iron.png" width="64" alt="V4 Hull Aft Left Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_aft_right_iron.png" width="64" alt="V4 Hull Aft Right Iron"/>
+      </td>
       <td>Wood and Iron hull stern/aft pieces (Left, Center, Right variants) for sealing the rear of V4 ship hulls.</td>
     </tr>
     <tr>
       <td><strong>V4 Hull Sides &amp; Ribs</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_wood.png" width="64" alt="V4 Hull Sides"/></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_wood.png" width="64" alt="V4 Hull Side Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_iron.png" width="64" alt="V4 Hull Side Iron"/>
+      </td>
       <td>Wood and Iron side ribs and angled hull sections for shaping custom vessels.</td>
     </tr>
     <tr>
       <td><strong>V4 Hull Floors &amp; Slabs (2x2 &amp; 4x4)</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_4x4_wood.png" width="64" alt="V4 Hull Floor 4x4"/></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_2x2_wood.png" width="64" alt="V4 Hull Floor 2x2 Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_4x4_wood.png" width="64" alt="V4 Hull Floor 4x4 Wood"/>
+        <br/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_2x2_iron.png" width="64" alt="V4 Hull Floor 2x2 Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_4x4_iron.png" width="64" alt="V4 Hull Floor 4x4 Iron"/>
+      </td>
       <td>Wood and Iron flat hull deck and bottom slabs used to form watertight ship floors.</td>
     </tr>
     <tr>
       <td><strong>V4 Hull Keels (2x4)</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_keel_4x2_left_wood.png" width="64" alt="V4 Hull Keels"/></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_keel_4x2_left_wood.png" width="64" alt="V4 Hull Keel Left Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_keel_4x2_right_wood.png" width="64" alt="V4 Hull Keel Right Wood"/>
+        <br/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_keel_4x2_left_iron.png" width="64" alt="V4 Hull Keel Left Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_keel_4x2_right_iron.png" width="64" alt="V4 Hull Keel Right Iron"/>
+      </td>
       <td>Left and Right Wood and Iron keel pieces (2x4) for building the lower centerline of V4 hulls.</td>
     </tr>
     <tr>
       <td><strong>V4 Hull Rib Expanders</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_expander_left_wood.png" width="64" alt="V4 Hull Rib Expanders"/></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_expander_left_wood.png" width="64" alt="V4 Hull Rib Expander Left Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_expander_right_wood.png" width="64" alt="V4 Hull Rib Expander Right Wood"/>
+        <br/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_expander_left_iron.png" width="64" alt="V4 Hull Rib Expander Left Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rib_expander_right_iron.png" width="64" alt="V4 Hull Rib Expander Right Iron"/>
+      </td>
       <td>Left and Right Wood and Iron hull expanders that widen and seal smoothly with other V4 hull pieces.</td>
     </tr>
     <tr>
       <td><strong>V4 Hull Walls (2x1, 2x2, 4x4)</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_4x4_wood.png" width="64" alt="V4 Hull Walls"/></td>
-      <td>Wood and Iron hull walls in 2x1, 2x2, and 4x4 sizes, plus matching hull seals and railings.</td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_2x1_wood.png" width="64" alt="V4 Hull Wall 2x1 Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_2x2_wood.png" width="64" alt="V4 Hull Wall 2x2 Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_4x4_wood.png" width="64" alt="V4 Hull Wall 4x4 Wood"/>
+        <br/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_2x1_iron.png" width="64" alt="V4 Hull Wall 2x1 Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_2x2_iron.png" width="64" alt="V4 Hull Wall 2x2 Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_4x4_iron.png" width="64" alt="V4 Hull Wall 4x4 Iron"/>
+      </td>
+      <td>Wood and Iron hull walls in 2x1, 2x2, and 4x4 sizes, plus matching hull seals and railings below.</td>
+    </tr>
+    <tr>
+      <td><strong>V4 Hull Seals</strong></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_bow_left_wood.png" width="64" alt="V4 Hull Seal Bow Left Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_bow_right_wood.png" width="64" alt="V4 Hull Seal Bow Right Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_corner_left_wood.png" width="64" alt="V4 Hull Seal Corner Left Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_corner_right_wood.png" width="64" alt="V4 Hull Seal Corner Right Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_expander_left_wood.png" width="64" alt="V4 Hull Seal Expander Left Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_expander_right_wood.png" width="64" alt="V4 Hull Seal Expander Right Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_tri_bow_left_wood.png" width="64" alt="V4 Hull Seal Triangle Bow Left Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_tri_bow_right_wood.png" width="64" alt="V4 Hull Seal Triangle Bow Right Wood"/>
+        <br/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_bow_left_iron.png" width="64" alt="V4 Hull Seal Bow Left Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_bow_right_iron.png" width="64" alt="V4 Hull Seal Bow Right Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_corner_left_iron.png" width="64" alt="V4 Hull Seal Corner Left Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_corner_right_iron.png" width="64" alt="V4 Hull Seal Corner Right Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_expander_left_iron.png" width="64" alt="V4 Hull Seal Expander Left Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_expander_right_iron.png" width="64" alt="V4 Hull Seal Expander Right Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_tri_bow_left_iron.png" width="64" alt="V4 Hull Seal Triangle Bow Left Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_seal_tri_bow_right_iron.png" width="64" alt="V4 Hull Seal Triangle Bow Right Iron"/>
+      </td>
+      <td>Wood and Iron hull seal pieces (Bow, Corner, Expander, and Triangle Bow; Left and Right variants) for closing gaps along V4 hulls.</td>
+    </tr>
+    <tr>
+      <td><strong>V4 Hull Rails</strong></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rail_straight_wood.png" width="64" alt="V4 Hull Rail Straight Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rail_connector_wood.png" width="64" alt="V4 Hull Rail Connector Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rail_25deg_wood.png" width="64" alt="V4 Hull Rail 25deg Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rail_45deg_wood.png" width="64" alt="V4 Hull Rail 45deg Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rail_corner_wood.png" width="64" alt="V4 Hull Rail Corner Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rail_prow_corner_left_wood.png" width="64" alt="V4 Hull Rail Prow Corner Left Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rail_prow_corner_right_wood.png" width="64" alt="V4 Hull Rail Prow Corner Right Wood"/>
+        <br/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rail_straight_iron.png" width="64" alt="V4 Hull Rail Straight Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rail_connector_iron.png" width="64" alt="V4 Hull Rail Connector Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rail_25deg_iron.png" width="64" alt="V4 Hull Rail 25deg Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rail_45deg_iron.png" width="64" alt="V4 Hull Rail 45deg Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rail_corner_iron.png" width="64" alt="V4 Hull Rail Corner Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rail_prow_corner_left_iron.png" width="64" alt="V4 Hull Rail Prow Corner Left Iron"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_rail_prow_corner_right_iron.png" width="64" alt="V4 Hull Rail Prow Corner Right Iron"/>
+      </td>
+      <td>Wood and Iron hull railings (Straight, Connector, 25deg, 45deg, Corner, and Left/Right Prow Corner variants).</td>
     </tr>
     <tr>
       <td><strong>Window Porthole Walls &amp; Floors</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_window_porthole_iron_4x4.png" width="64" alt="Window Porthole Wall"/></td>
-      <td>Reinforced Wood and Iron porthole walls (2x2, 4x4, 8x4) and floors (4x4) for protected visibility. Half the health of solid hull pieces.</td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_window_porthole_iron_2x2.png" width="64" alt="Window Porthole Wall 2x2"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_window_porthole_iron_4x4.png" width="64" alt="Window Porthole Wall 4x4"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_window_porthole_iron_6x4.png" width="64" alt="Window Porthole Wall 6x4"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_wall_window_porthole_iron_8x4.png" width="64" alt="Window Porthole Wall 8x4"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_floor_window_porthole_iron_4x4.png" width="64" alt="Window Porthole Floor 4x4"/>
+      </td>
+      <td>Reinforced Iron porthole walls (2x2, 4x4, 6x4, 8x4) and floors (4x4) for protected visibility. Half the health of solid hull pieces.</td>
     </tr>
     <tr>
       <td><strong>Rudder (Basic)</strong></td>
@@ -147,12 +248,18 @@ All water-vehicle pieces are found in the **Vehicle Hammer** build menu (provide
     </tr>
     <tr>
       <td><strong>Rudder (Advanced Single)</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/rudder_advanced_single_wood.png" width="64" alt="Advanced Single Rudder"/></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/rudder_advanced_single_wood.png" width="64" alt="Advanced Single Rudder Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/rudder_advanced_single_iron.png" width="64" alt="Advanced Single Rudder Iron"/>
+      </td>
       <td>Larger single rudder in Wood or Iron variants (<code>Propulsion</code> tab, 20 FineWood). Turns with steering wheel input.</td>
     </tr>
     <tr>
       <td><strong>Rudder (Advanced Twin)</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/rudder_advanced_double_iron.png" width="64" alt="Advanced Twin Rudder"/></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/rudder_advanced_double_wood.png" width="64" alt="Advanced Twin Rudder Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/rudder_advanced_double_iron.png" width="64" alt="Advanced Twin Rudder Iron"/>
+      </td>
       <td>Double-blade rudder in Wood or Iron variants (<code>Propulsion</code> tab, 20 FineWood). Turns with steering wheel input.</td>
     </tr>
     <tr>
@@ -177,17 +284,27 @@ All water-vehicle pieces are found in the **Vehicle Hammer** build menu (provide
     </tr>
     <tr>
       <td><strong>Custom Sail (3 or 4 Corners)</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/customsail.png" width="64" alt="Custom Sail"/></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/customsail.png" width="64" alt="Custom Sail 4-Corner"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/customsail_tri.png" width="64" alt="Custom Sail 3-Corner"/>
+      </td>
       <td>Prefab ID: <code>MBSail</code> / <code>ValheimVehicles_SailCreator</code>. Place 3 or 4 corner points to generate a custom sail. Area contributes to total Tier 1 sailing force.</td>
     </tr>
     <tr>
       <td><strong>Tiered Masts (Levels 1–3)</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/mast_level_1.png" width="64" alt="Tiered Mast"/></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/mast_level_1.png" width="64" alt="Tiered Mast Level 1"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/mast_level_2.png" width="64" alt="Tiered Mast Level 2"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/mast_level_3.png" width="64" alt="Tiered Mast Level 3"/>
+      </td>
       <td>Structural masts with rotational yardarms (<code>Structure</code> tab, 20 RoundLog) for rigging custom sails.</td>
     </tr>
     <tr>
       <td><strong>Ship Anchor (Wood &amp; Chain)</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/anchor_full_wood.png" width="64" alt="Ship Anchor"/></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/anchor_full_wood.png" width="64" alt="Ship Anchor Wood"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/anchor.png" width="64" alt="Ship Anchor"/>
+      </td>
       <td>Prefab ID: <code>ValheimVehicles_ShipAnchor_Wood</code> (<code>Propulsion</code> tab, 20 RoundLog, 3 Chain). Physically anchors the ship when lowered to terrain or seabed (synced in multiplayer). Required to stop immediately on water.</td>
     </tr>
     <tr>
@@ -213,7 +330,10 @@ Legacy V2/V3 hull ribs, corners, prows, hull centers, hull walls, and wood hull 
   <tbody>
     <tr>
       <td><strong>Hull Slab (Iron 2x2 &amp; 4x4)</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_slab_iron_2x2.png" width="64" alt="Legacy Iron Hull Slab"/></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_slab_iron_2x2.png" width="64" alt="Legacy Iron Hull Slab 2x2"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/hull_slab_iron_4x4.png" width="64" alt="Legacy Iron Hull Slab 4x4"/>
+      </td>
       <td>Deprecated legacy hull slabs kept temporarily for older saves. Use V4 Hull Floors instead.</td>
     </tr>
   </tbody>
@@ -264,6 +384,8 @@ Custom sail patterns and logos can be loaded from the mod's `Assets` folder insi
 ## Tutorials
 
 - [Valheim RAFT Basics](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_Basics.md)
+- [Vehicle Edge Grab & Convex-Hull Climbing](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-edge-climb.md)
+- [Unified Vehicle Docking Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-docking.md)
 - [Vehicle Storage & Saving](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_VehicleStorage.md)
 - [Vehicle Commands Interface](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_VehicleCommandsInterface.md)
 - [Video: Swivels Tutorial](https://youtu.be/wtnUCGz2zek)

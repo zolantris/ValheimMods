@@ -147,7 +147,9 @@ public class CannonsPluginAndServiceTests
     var csCtor = AccessTools.Constructor(csType, new[] { typeof(string) });
     if (csCtor != null)
     {
-      _staticCtorGuard.Patch(csCtor, prefix: skip);
+      _staticCtorGuard.Patch(
+        csCtor,
+        prefix: new HarmonyMethod(typeof(CannonsPluginAndServiceTests), nameof(ConfigSync_Ctor_Prefix)));
     }
     var isLockedSetter = AccessTools.PropertySetter(csType, nameof(ServerSync.ConfigSync.IsLocked));
     if (isLockedSetter != null)
@@ -156,6 +158,12 @@ public class CannonsPluginAndServiceTests
         isLockedSetter,
         prefix: new HarmonyMethod(typeof(CannonsPluginAndServiceTests), nameof(ConfigSync_SetIsLocked_Prefix)));
     }
+  }
+
+  private static bool ConfigSync_Ctor_Prefix(ServerSync.ConfigSync __instance, string __0)
+  {
+    ValheimMods.TestKit.ServerSyncTestHelper.InitializeHeadlessFields(__instance, __0);
+    return false;
   }
 
   private static bool ConfigSync_SetIsLocked_Prefix(bool value)

@@ -1622,4 +1622,70 @@ public class HarnessMechanismComponentTests
     Assert.That(harness.BeltPlayerId, Is.Zero);
     Assert.That(store.Bools[HarnessMechanismComponent.Key_BeltActive], Is.False);
   }
+
+  [Test]
+  public void VehicleHarness_OffCenterAnchorAllowsFullVehicleMovementAndEnforcesAdditionalDistanceBeyondBounds()
+  {
+    var vehicleGo = new GameObject("LongVehicle");
+    var piecesController = (VehiclePiecesController)RuntimeHelpers.GetUninitializedObject(typeof(VehiclePiecesController));
+    _unity.Registry.RegisterComponent(vehicleGo, piecesController);
+    // Vehicle spans x:[-4,4], y:[-2,2], z:[-12,12]. extents.magnitude is ~12.8m.
+    BoundsByVehicle[piecesController] = new Bounds(Vector3.zero, new Vector3(8f, 4f, 24f));
+
+    // Mount harness near the bow (z = +9). Walking to stern (z = -11) is 20m from the anchor.
+    var (harness, _, _, harnessGo) = CreateHarness(position: new Vector3(0f, 0f, 9f));
+    harnessGo.transform.SetParent(vehicleGo.transform, worldPositionStays: true);
+    var (player, rb, _, _) = CreatePlayer(91L, new Vector3(0f, 0f, 9f), setAsLocal: true);
+
+    Assert.That(harness.IsOnVehicle, Is.True);
+    harness.SetMaxDistance(0f);
+    Assert.That(harness.Interact(player, hold: false, alt: false), Is.True);
+
+    // Standing near the stern (still inside vehicle bounds, 20m from bow anchor) must NOT pull or wind back.
+    player.transform.position = new Vector3(0f, 0f, -11f);
+    _unity.StepFixedUpdate(0.02f);
+    Assert.That(rb.isKinematic, Is.False);
+
+    // With additional distance 5m beyond vehicle bounds:
+    harness.SetMaxDistance(5f);
+    // 4m beyond stern (z = -16, 25m from bow anchor) must NOT pull back.
+    player.transform.position = new Vector3(0f, 0f, -16f);
+    _unity.StepFixedUpdate(0.02f);
+    Assert.That(rb.isKinematic, Is.False);
+
+    // Bounce mode clamps at 5m beyond stern (z = -17), not relative to anchor.
+    harness.SetBounceAtMaxDistance(true);
+    player.transform.position = new Vector3(0f, 0f, -20f);
+    rb.linearVelocity = new Vector3(0f, 0f, -10f);
+    _unity.StepFixedUpdate(0.02f);
+    _rbModule.SimulateStep();
+    Assert.That(rb.isKinematic, Is.False);
+    Assert.That(rb.linearVelocity.z, Is.GreaterThan(0f));
+    Assert.That(player.transform.position.z, Is.EqualTo(-17f).Within(1e-3f));
+
+    // Non-bounce mode winds back once exceeding 5m beyond stern.
+    harness.SetBounceAtMaxDistance(false);
+    player.transform.position = new Vector3(0f, 0f, -18f);
+    _unity.StepFixedUpdate(0.02f);
+    Assert.That(rb.isKinematic, Is.True);
+  }
+
+  [Test]
+  public void VehicleHarness_WithEmptyBounds_UsesSafeFallbackInsteadOfSnappingAtZero()
+  {
+    var vehicleGo = new GameObject("UnbuiltVehicle");
+    var piecesController = (VehiclePiecesController)RuntimeHelpers.GetUninitializedObject(typeof(VehiclePiecesController));
+    _unity.Registry.RegisterComponent(vehicleGo, piecesController);
+    BoundsByVehicle[piecesController] = new Bounds(Vector3.zero, Vector3.zero);
+
+    var (harness, _, _, harnessGo) = CreateHarness(position: Vector3.zero);
+    harnessGo.transform.SetParent(vehicleGo.transform, worldPositionStays: true);
+    var (player, rb, _, _) = CreatePlayer(92L, new Vector3(0f, 0f, 3f), setAsLocal: true);
+
+    harness.SetMaxDistance(0f);
+    Assert.That(harness.Interact(player, hold: false, alt: false), Is.True);
+
+    _unity.StepFixedUpdate(0.02f);
+    Assert.That(rb.isKinematic, Is.False);
+  }
 }

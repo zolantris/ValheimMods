@@ -15,14 +15,23 @@ vi.mock("node:child_process", () => ({
 }));
 
 import {
+  buildProjectsInParallel,
+  buildTestInvocationArgs,
+  canSkipRestore,
   cleanupOrphanedRunDirs,
+  clearFailuresReport,
+  collectProjectStubbedUnityAssemblies,
+  computeProjectCacheKey,
+  computeShardCount,
   convertGlobToRegex,
   convertToRepoRelativePath,
   evaluateAbusiveCoverageExclusions,
   evaluateChangedFileCoverageGate,
   evaluateUnityCSharpCompatibility,
+  extractFailureOutput,
   findUnityCSharp9Violations,
   formatCoverageBar,
+  formatFailureReport,
   formatLineRanges,
   formatTruncatedRanges,
   getGitChangedCsFiles,
@@ -35,13 +44,18 @@ import {
   parseArgs,
   parseCoberturaCoverage,
   parseGitNameStatusCsFiles,
+  readTestCacheEntry,
   resolveConfigurations,
   resolveDefaultBaseRef,
   resolveDotnetExe,
   resolvePathTestFilter,
+  stripAnsi,
   testGlobMatch,
   testPathMatchesCoveragePolicy,
+  warmStubbedUnityCache,
   withBuildLock,
+  writeFailuresReport,
+  writeTestCacheEntry,
 } from "../test-mods.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1470,6 +1484,40 @@ public sealed class RegularEmptyClass
     assert.equal(isNonExecutableCSharpFile(regularEmptyClass), false);
   });
 
+  it("isNonExecutableCSharpFile treats const-only static classes as non-executable but rejects static readonly fields and members", () => {
+    const constOnly = `
+namespace ValheimVehicles.Shared.Constants
+{
+  public static class FabricationZdoVars
+  {
+    public const string BuildZoneOffset = "ValheimVehicles_Fab_BuildZoneOffset";
+    public const string Tricky = "a;b => c (d)";
+  }
+}`;
+    const withStaticReadonly = `
+public static class HashVars
+{
+  public const string Key = "foo";
+  public static readonly int KeyHash = Key.GetStableHashCode();
+}`;
+    const withMethod = `
+public static class HelperVars
+{
+  public const string Key = "foo";
+  public static int Get() => 1;
+}`;
+    const withProperty = `
+public static class PropVars
+{
+  public const string Key = "foo";
+  public static string Value { get { return Key; } }
+}`;
+    assert.equal(isNonExecutableCSharpFile(constOnly), true);
+    assert.equal(isNonExecutableCSharpFile(withStaticReadonly), false);
+    assert.equal(isNonExecutableCSharpFile(withMethod), false);
+    assert.equal(isNonExecutableCSharpFile(withProperty), false);
+  });
+
   it("main() auto-detects origin/main on feature branches even when working tree is clean, and respects --uncommitted-only", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "valheim-autobase-"));
     const projDir = path.join(root, "tests", "Sample.Tests");
@@ -1836,5 +1884,470 @@ namespace Demo.Modern
     const res = evaluateUnityCSharpCompatibility(relFiles, repoRoot);
     assert.deepEqual(res.Violations, []);
     assert.equal(res.Passed, true);
+  });
+});
+
+describe("Test runner speed, caching, StubGen, and vstest helpers", () => {
+  beforeEach(() => {
+    spawnSyncMock.mockReset();
+  });
+
+  it("parses --no-cache and --force flags", () => {
+    assert.equal(parseArgs([]).noCache, false);
+    assert.equal(parseArgs(["--no-cache"]).noCache, true);
+    assert.equal(parseArgs(["-NoCache"]).noCache, true);
+    assert.equal(parseArgs(["--force"]).noCache, true);
+    assert.equal(parseArgs(["-Force"]).noCache, true);
+  });
+
+  it("collectProjectStubbedUnityAssemblies extracts and sorts unique items", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stub-items-"));
+    try {
+      const csproj = path.join(dir, "Sample.Tests.csproj");
+      fs.writeFileSync(
+        csproj,
+        `<Project>
+  <ItemGroup>
+    <StubbedUnityAssembly Include="UnityEngine.PhysicsModule.dll" />
+    <StubbedUnityAssembly Include="UnityEngine.CoreModule.dll" />
+    <StubbedUnityAssembly Include="UnityEngine.CoreModule.dll" />
+  </ItemGroup>
+</Project>`,
+        "utf8",
+      );
+      assert.deepEqual(collectProjectStubbedUnityAssemblies(csproj), [
+        "UnityEngine.CoreModule.dll",
+        "UnityEngine.PhysicsModule.dll",
+      ]);
+      assert.deepEqual(
+        collectProjectStubbedUnityAssemblies(path.join(dir, "missing.csproj")),
+        [],
+      );
+    } finally {
+      fs.rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("canSkipRestore returns true only when project.assets.json is present and up to date across transitive references", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "skip-restore-"));
+    try {
+      const refDir = path.join(dir, "ref");
+      const refCsproj = path.join(refDir, "Ref.csproj");
+      const refObjDir = path.join(refDir, "obj");
+      const refAssets = path.join(refObjDir, "project.assets.json");
+      const csproj = path.join(dir, "A.csproj");
+      const objDir = path.join(dir, "obj");
+      const assets = path.join(objDir, "project.assets.json");
+
+      fs.mkdirSync(refDir, { recursive: true });
+      fs.writeFileSync(refCsproj, "<Project />", "utf8");
+      fs.writeFileSync(
+        csproj,
+        '<Project><ItemGroup><ProjectReference Include="ref\\Ref.csproj" /></ItemGroup></Project>',
+        "utf8",
+      );
+      assert.equal(canSkipRestore([]), false);
+      assert.equal(canSkipRestore([csproj]), false);
+
+      fs.mkdirSync(objDir, { recursive: true });
+      fs.writeFileSync(assets, "{}", "utf8");
+      const past = new Date(Date.now() - 10_000);
+      const now = new Date();
+      fs.utimesSync(csproj, past, past);
+      fs.utimesSync(assets, now, now);
+      // Missing transitive project.assets.json invalidates skip-restore
+      assert.equal(canSkipRestore([csproj]), false);
+
+      fs.mkdirSync(refObjDir, { recursive: true });
+      fs.writeFileSync(refAssets, "{}", "utf8");
+      fs.utimesSync(refCsproj, past, past);
+      fs.utimesSync(refAssets, now, now);
+      assert.equal(canSkipRestore([csproj]), true);
+
+      // Stale transitive project.assets.json invalidates skip-restore
+      fs.utimesSync(refAssets, past, past);
+      fs.utimesSync(refCsproj, now, now);
+      assert.equal(canSkipRestore([csproj]), false);
+
+      // Restore transitive freshness, then verify newer root csproj invalidates skip-restore
+      fs.utimesSync(refCsproj, past, past);
+      fs.utimesSync(refAssets, now, now);
+      fs.utimesSync(assets, past, past);
+      fs.utimesSync(csproj, now, now);
+      assert.equal(canSkipRestore([csproj]), false);
+    } finally {
+      fs.rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("computeShardCount avoids sharding tiny projects and scales on high-core machines", () => {
+    assert.equal(computeShardCount({ cpuCount: 32, testClassCount: 1 }), 1);
+    assert.equal(computeShardCount({ cpuCount: 32, testClassCount: 9 }), 1);
+    assert.equal(computeShardCount({ cpuCount: 1, testClassCount: 40 }), 1);
+    assert.equal(computeShardCount({ cpuCount: 32, testClassCount: 12 }), 4);
+    assert.equal(computeShardCount({ cpuCount: 32, testClassCount: 60 }), 16);
+    assert.equal(computeShardCount({ cpuCount: 8, testClassCount: 60 }), 8);
+  });
+
+  it("buildTestInvocationArgs uses dotnet vstest when shadow dll exists and falls back to dotnet test otherwise", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vstest-args-"));
+    try {
+      const dllPath = path.join(dir, "MyMod.Tests.dll");
+      const runsettings = path.join(dir, "coverlet.runsettings");
+      fs.writeFileSync(runsettings, "<RunSettings />", "utf8");
+
+      // Without built DLL -> falls back to dotnet test
+      const fallback = buildTestInvocationArgs({
+        config: "Debug",
+        filter: "FullyQualifiedName~Foo",
+        managedProp: "libs",
+        projBase: "MyMod.Tests",
+        projFull: path.join(dir, "MyMod.Tests.csproj"),
+        resultsDir: path.join(dir, "res"),
+        runsettings,
+        shadowBinDir: dir,
+        slnDirProp: `${dir}/`,
+        useShadowBin: true,
+      });
+      assert.equal(fallback.mode, "test");
+      assert.equal(fallback.args[0], "test");
+      assert.ok(fallback.args.includes("--filter"));
+
+      // With built DLL + --no-coverage -> uses dotnet vstest directly (no MSBuild evaluation)
+      fs.writeFileSync(dllPath, "dll", "utf8");
+      const vstest = buildTestInvocationArgs({
+        config: "Debug",
+        filter: "FullyQualifiedName~Foo",
+        isCi: true,
+        managedProp: "libs",
+        noCoverage: true,
+        projBase: "MyMod.Tests",
+        projFull: path.join(dir, "MyMod.Tests.csproj"),
+        resultsDir: path.join(dir, "res"),
+        runsettings,
+        shadowBinDir: dir,
+        slnDirProp: `${dir}/`,
+        useShadowBin: true,
+      });
+      assert.equal(vstest.mode, "vstest");
+      assert.equal(vstest.args[0], "vstest");
+      assert.equal(vstest.args[1], dllPath);
+      assert.ok(vstest.args.includes(`--TestAdapterPath:${dir}`));
+      assert.ok(vstest.args.includes("--TestCaseFilter:FullyQualifiedName~Foo"));
+      assert.ok(vstest.args.includes("--logger:console;verbosity=normal"));
+    } finally {
+      fs.rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("buildProjectsInParallel restores via temp sln on cold checkout and builds via BuildInParallel traversal file", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "batch-build-"));
+    try {
+      const p1 = path.join(dir, "A.Tests.csproj");
+      const p2 = path.join(dir, "B.Tests.csproj");
+      fs.writeFileSync(p1, "<Project />", "utf8");
+      fs.writeFileSync(p2, "<Project />", "utf8");
+
+      let capturedSln = "";
+      let capturedXml = "";
+      spawnSyncMock.mockImplementation((_cmd, args) => {
+        if (args[0] === "restore" && args[1].endsWith(".sln")) {
+          capturedSln = fs.readFileSync(args[1], "utf8");
+        }
+        if (args[0] === "build" && args[1].endsWith(".proj")) {
+          capturedXml = fs.readFileSync(args[1], "utf8");
+        }
+        return { status: 0 };
+      });
+
+      buildProjectsInParallel({
+        config: "Debug",
+        dotnetExe: "dotnet",
+        managedProp: "libs",
+        projPaths: [p1, p2],
+        slnDirProp: `${dir}/`,
+        stubbedUnityCacheDir: path.join(dir, "stub-cache"),
+        traversalDir: dir,
+      });
+
+      assert.equal(spawnSyncMock.mock.calls.length, 2);
+      const restoreArgs = spawnSyncMock.mock.calls[0][1];
+      assert.equal(restoreArgs[0], "restore");
+      assert.ok(restoreArgs[1].endsWith(".sln"));
+      assert.ok(capturedSln.includes(path.resolve(p1)));
+      assert.ok(capturedSln.includes(path.resolve(p2)));
+      assert.equal(fs.existsSync(restoreArgs[1]), false);
+
+      const buildArgs = spawnSyncMock.mock.calls[1][1];
+      assert.equal(buildArgs[0], "build");
+      assert.ok(buildArgs.includes("-m"));
+      assert.ok(buildArgs.includes("--no-restore"));
+      assert.ok(
+        buildArgs.some((a: string) => a.startsWith("-p:StubbedUnityCacheDir=")),
+      );
+      assert.ok(capturedXml.includes('BuildInParallel="true"'));
+      assert.ok(capturedXml.includes(p1));
+      assert.ok(capturedXml.includes(p2));
+      // Traversal file should be cleaned up
+      assert.equal(fs.existsSync(buildArgs[1]), false);
+
+      // Warm checkout (noRestore: true) skips dotnet restore and still passes --no-restore
+      spawnSyncMock.mockReset();
+      spawnSyncMock.mockReturnValue({ status: 0 });
+      buildProjectsInParallel({
+        config: "Debug",
+        dotnetExe: "dotnet",
+        managedProp: "libs",
+        noRestore: true,
+        projPaths: [p1, p2],
+        slnDirProp: `${dir}/`,
+        stubbedUnityCacheDir: path.join(dir, "stub-cache"),
+        traversalDir: dir,
+      });
+      assert.equal(spawnSyncMock.mock.calls.length, 1);
+      const warmArgs = spawnSyncMock.mock.calls[0][1];
+      assert.equal(warmArgs[0], "build");
+      assert.ok(warmArgs.includes("--no-restore"));
+      assert.equal(fs.existsSync(warmArgs[1]), false);
+    } finally {
+      fs.rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("computeProjectCacheKey responds to dependency changes and ignores bin/obj", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "cache-key-"));
+    try {
+      const libDir = path.join(root, "src", "MyLib");
+      const testDir = path.join(root, "tests", "MyLib.Tests");
+      const libsDir = path.join(root, "libs");
+      fs.mkdirSync(libDir, { recursive: true });
+      fs.mkdirSync(path.join(libDir, "obj"), { recursive: true });
+      fs.mkdirSync(testDir, { recursive: true });
+      fs.mkdirSync(libsDir, { recursive: true });
+
+      const libCsproj = path.join(libDir, "MyLib.csproj");
+      const libCs = path.join(libDir, "Foo.cs");
+      const testCsproj = path.join(testDir, "MyLib.Tests.csproj");
+      const testCs = path.join(testDir, "FooTests.cs");
+      fs.writeFileSync(libCsproj, "<Project />", "utf8");
+      fs.writeFileSync(libCs, "class Foo { int X = 1; }", "utf8");
+      fs.writeFileSync(
+        testCsproj,
+        '<Project><ItemGroup><ProjectReference Include="..\\..\\src\\MyLib\\MyLib.csproj" /></ItemGroup></Project>',
+        "utf8",
+      );
+      fs.writeFileSync(testCs, "class FooTests {}", "utf8");
+      fs.writeFileSync(path.join(libsDir, "UnityEngine.CoreModule.dll"), "v1", "utf8");
+
+      const baseKey = computeProjectCacheKey({
+        config: "Debug",
+        managedDataPath: libsDir,
+        projFull: testCsproj,
+        repoRoot: root,
+      });
+
+      // obj/ changes do NOT invalidate cache key
+      fs.writeFileSync(path.join(libDir, "obj", "temp.cs"), "// noise", "utf8");
+      const afterObjKey = computeProjectCacheKey({
+        config: "Debug",
+        managedDataPath: libsDir,
+        projFull: testCsproj,
+        repoRoot: root,
+      });
+      assert.equal(afterObjKey, baseKey);
+
+      // Transitive dependency source change DOES invalidate cache key
+      fs.writeFileSync(libCs, "class Foo { int X = 2; }", "utf8");
+      const afterLibKey = computeProjectCacheKey({
+        config: "Debug",
+        managedDataPath: libsDir,
+        projFull: testCsproj,
+        repoRoot: root,
+      });
+      assert.notEqual(afterLibKey, baseKey);
+
+      // Configuration change DOES invalidate cache key
+      const releaseKey = computeProjectCacheKey({
+        config: "Release",
+        managedDataPath: libsDir,
+        projFull: testCsproj,
+        repoRoot: root,
+      });
+      assert.notEqual(releaseKey, afterLibKey);
+    } finally {
+      fs.rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("readTestCacheEntry and writeTestCacheEntry round-trip coverage XML safely", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "test-cache-rw-"));
+    try {
+      const cacheDir = path.join(dir, "cache");
+      const srcXml = path.join(dir, "coverage.cobertura.xml");
+      fs.writeFileSync(srcXml, "<coverage />", "utf8");
+
+      assert.equal(
+        readTestCacheEntry(cacheDir, "Demo.Tests", "Debug", "abc").hit,
+        false,
+      );
+
+      writeTestCacheEntry(cacheDir, "Demo.Tests", "Debug", "abc", {
+        coverageXmlPaths: [srcXml],
+      });
+
+      const hit = readTestCacheEntry(cacheDir, "Demo.Tests", "Debug", "abc", {
+        requireCoverage: true,
+      });
+      assert.equal(hit.hit, true);
+      assert.equal(hit.coverageFiles.length, 1);
+      assert.equal(fs.readFileSync(hit.coverageFiles[0], "utf8"), "<coverage />");
+
+      assert.equal(
+        readTestCacheEntry(cacheDir, "Demo.Tests", "Debug", "different").hit,
+        false,
+      );
+    } finally {
+      fs.rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("warmStubbedUnityCache reuses fresh cached DLLs without re-running StubGen", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "stub-cache-"));
+    try {
+      const stubProjDir = path.join(root, "src", "NUnity.StubGen");
+      const stubBinDir = path.join(stubProjDir, "bin", "Debug", "net8.0");
+      const libsDir = path.join(root, "libs");
+      const cacheDir = path.join(root, "tests", ".cache", "stubbed-unity", "Debug");
+      fs.mkdirSync(stubBinDir, { recursive: true });
+      fs.mkdirSync(libsDir, { recursive: true });
+      fs.writeFileSync(path.join(stubProjDir, "NUnity.StubGen.csproj"), "<Project />", "utf8");
+      fs.writeFileSync(path.join(stubBinDir, "NUnity.StubGen.dll"), "exe", "utf8");
+      fs.writeFileSync(path.join(stubBinDir, "NUnity.dll"), "lib", "utf8");
+      fs.writeFileSync(path.join(libsDir, "UnityEngine.CoreModule.dll"), "unity", "utf8");
+
+      spawnSyncMock.mockImplementation((_cmd, args) => {
+        const outPath = args[2];
+        fs.writeFileSync(outPath, "stubbed-unity", "utf8");
+        return { status: 0 };
+      });
+
+      const first = warmStubbedUnityCache({
+        cacheDir,
+        config: "Debug",
+        dotnetExe: "dotnet",
+        managedDataPath: libsDir,
+        repoRoot: root,
+        stubDllNames: ["UnityEngine.CoreModule.dll"],
+      });
+      assert.deepEqual(first, { built: 1, skipped: 0, usedCache: true });
+      assert.equal(spawnSyncMock.mock.calls.length, 1);
+
+      const second = warmStubbedUnityCache({
+        cacheDir,
+        config: "Debug",
+        dotnetExe: "dotnet",
+        managedDataPath: libsDir,
+        repoRoot: root,
+        stubDllNames: ["UnityEngine.CoreModule.dll"],
+      });
+      assert.deepEqual(second, { built: 0, skipped: 1, usedCache: true });
+      assert.equal(spawnSyncMock.mock.calls.length, 1);
+    } finally {
+      fs.rmSync(root, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("Failure summary & report file helpers", () => {
+  it("stripAnsi removes ANSI color codes", () => {
+    assert.equal(stripAnsi("\x1b[31mFailed!\x1b[0m text"), "Failed! text");
+    assert.equal(stripAnsi(""), "");
+  });
+
+  it("extractFailureOutput extracts multiple dotnet test failure blocks without passing noise", () => {
+    const stdout = [
+      "Test run for ValheimVehicles.Tests.dll (.NETCoreApp,Version=v8.0)",
+      "Starting test execution, please wait...",
+      "  \x1b[31mFailed\x1b[0m MyTests.AlphaTest [12 ms]",
+      "  Error Message:",
+      "   Expected: 1",
+      "   But was:  2",
+      "  Stack Trace:",
+      "     at MyTests.AlphaTest() in Alpha.cs:line 10",
+      "  Failed MyTests.BetaTest [4 ms]",
+      "  Error Message:",
+      "   NullReferenceException",
+      "Failed!  - Failed:     2, Passed:   100, Skipped:     0, Total:   102, Duration: 1 s",
+      "Results File: some.trx",
+    ].join("\r\n");
+
+    const extracted = extractFailureOutput(stdout, "");
+    assert.ok(extracted.includes("Failed MyTests.AlphaTest [12 ms]"));
+    assert.ok(extracted.includes("Expected: 1"));
+    assert.ok(extracted.includes("Failed MyTests.BetaTest [4 ms]"));
+    assert.ok(extracted.includes("NullReferenceException"));
+    assert.ok(!extracted.includes("Starting test execution"));
+    assert.ok(!extracted.includes("Results File:"));
+    assert.ok(!extracted.includes("\x1b["));
+  });
+
+  it("extractFailureOutput falls back to stderr and stdout tail when no Failed blocks exist", () => {
+    const extracted = extractFailureOutput(
+      "line 1\nFatal crash in testhost",
+      "Unhandled exception",
+    );
+    assert.ok(extracted.includes("Stderr:\nUnhandled exception"));
+    assert.ok(extracted.includes("Fatal crash in testhost"));
+  });
+
+  it("extractFailureOutput returns placeholder when both streams are empty", () => {
+    assert.equal(extractFailureOutput("", ""), "(No failure output captured)");
+  });
+
+  it("formatFailureReport formats all failed shards cleanly", () => {
+    const report = formatFailureReport([
+      {
+        projBase: "ValheimVehicles.Tests [shard 5/16]",
+        config: "Debug",
+        code: 1,
+        stdout: "  Failed FooTests.Bar [3 ms]\n  Error Message:\n   boom\nFailed! - Failed: 1",
+        stderr: "",
+      },
+      {
+        projBase: "VehicleTools.Tests",
+        config: "Debug",
+        code: 2,
+        stdout: "",
+        stderr: "Process exited unexpectedly",
+      },
+    ]);
+    assert.ok(
+      report.includes("=== Test Failures Summary (2 shard(s)/project(s)) ==="),
+    );
+    assert.ok(
+      report.includes("--- ValheimVehicles.Tests [shard 5/16] (Debug, exit code 1) ---"),
+    );
+    assert.ok(report.includes("Failed FooTests.Bar [3 ms]"));
+    assert.ok(report.includes("--- VehicleTools.Tests (Debug, exit code 2) ---"));
+    assert.ok(report.includes("Process exited unexpectedly"));
+    assert.equal(formatFailureReport([]), "");
+  });
+
+  it("writeFailuresReport creates parent dirs and clearFailuresReport removes stale file", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vv-failures-"));
+    try {
+      const reportPath = path.join(tmp, ".results", "last-failures.txt");
+      writeFailuresReport(reportPath, "=== Test Failures Summary (1 shard(s)/project(s)) ===\n");
+      assert.equal(fs.existsSync(reportPath), true);
+      assert.ok(
+        fs.readFileSync(reportPath, "utf8").includes("Test Failures Summary"),
+      );
+      clearFailuresReport(reportPath);
+      assert.equal(fs.existsSync(reportPath), false);
+      // Idempotent when already deleted
+      clearFailuresReport(reportPath);
+    } finally {
+      fs.rmSync(tmp, { force: true, recursive: true });
+    }
   });
 });

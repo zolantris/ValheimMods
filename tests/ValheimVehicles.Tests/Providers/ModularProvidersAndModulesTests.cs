@@ -296,7 +296,6 @@ public class ModularProvidersAndModulesTests
     Assert.That(raft.BoardingRampComponents, Is.Empty);
     Assert.That(raft.AnchorMechanismComponents, Is.Empty);
     Assert.That(raft.AnchorPieces, Is.Empty);
-    Assert.That(tools.DockAnchor, Is.Null);
     Assert.That(tools.LadderComponents, Is.Empty);
   }
 

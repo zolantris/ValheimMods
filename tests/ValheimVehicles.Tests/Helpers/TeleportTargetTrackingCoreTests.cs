@@ -169,4 +169,59 @@ public class TeleportTargetTrackingCoreTests
     Assert.That(exitPos, Is.EqualTo(new Vector3(0f, 1f, 2f)));
     Assert.That(exitRot, Is.EqualTo(Quaternion.identity));
   }
+
+  [Test]
+  public void ComputeVehicleDirectPose_AppliesVehicleAndLocalPoseWithoutPortalClearance()
+  {
+    var (pos, rot) = TeleportTargetTrackingCore.ComputeVehicleDirectPose(
+      new Vector3(100f, 10f, 200f),
+      YawQuaternion(90f),
+      new Vector3(0f, 1.029f, -1f),
+      YawQuaternion(90f));
+
+    // Local (0, 1.029, -1) rotated +90Y => (-1, 1.029, 0) => world (99, 11.029, 200) (no +1m Y added)
+    Assert.That(pos.x, Is.EqualTo(99f).Within(1e-4f));
+    Assert.That(pos.y, Is.EqualTo(11.029f).Within(1e-4f));
+    Assert.That(pos.z, Is.EqualTo(200f).Within(1e-4f));
+    Assert.That(Mathf.Abs(rot.y), Is.EqualTo(1f).Within(1e-4f));
+
+    var (badPos, badRot) = TeleportTargetTrackingCore.ComputeVehicleDirectPose(
+      new Vector3(float.NaN, 0f, 0f),
+      new Quaternion(float.NaN, 0f, 0f, 1f),
+      new Vector3(0f, float.PositiveInfinity, 0f),
+      new Quaternion(0f, float.NaN, 0f, 1f));
+    Assert.That(badPos, Is.EqualTo(Vector3.zero));
+    Assert.That(badRot, Is.EqualTo(Quaternion.identity));
+  }
+
+  [Test]
+  public void FromEulerDegrees_InverseSafe_NormalizeSafe_AndExtractUprightYawRotation_HandleValidAndDegenerateInputs()
+  {
+    var yaw90 = TeleportTargetTrackingCore.FromEulerDegrees(new Vector3(0f, 90f, 0f));
+    var rotatedBack = yaw90 * new Vector3(0f, 0f, -2f);
+    Assert.That(rotatedBack.x, Is.EqualTo(-2f).Within(1e-4f));
+    Assert.That(rotatedBack.y, Is.EqualTo(0f).Within(1e-4f));
+    Assert.That(rotatedBack.z, Is.EqualTo(0f).Within(1e-4f));
+
+    var invYaw90 = TeleportTargetTrackingCore.InverseSafe(yaw90);
+    var roundTrip = yaw90 * invYaw90;
+    Assert.That(Mathf.Abs(Quaternion.Dot(roundTrip, Quaternion.identity)), Is.EqualTo(1f).Within(1e-4f));
+
+    Assert.That(TeleportTargetTrackingCore.FromEulerDegrees(new Vector3(float.NaN, 0f, 0f)), Is.EqualTo(Quaternion.identity));
+    Assert.That(TeleportTargetTrackingCore.NormalizeSafe(new Quaternion(0f, 0f, 0f, 0f)), Is.EqualTo(Quaternion.identity));
+    Assert.That(TeleportTargetTrackingCore.NormalizeSafe(new Quaternion(float.NaN, 0f, 0f, 1f)), Is.EqualTo(Quaternion.identity));
+
+    // Pitched + rolled + yawed vehicle rotation extracts pure upright yaw
+    var tiltedYaw90 = TeleportTargetTrackingCore.FromEulerDegrees(new Vector3(15f, 90f, -12f));
+    var upright = TeleportTargetTrackingCore.ExtractUprightYawRotation(tiltedYaw90);
+    Assert.That(upright.x, Is.EqualTo(0f).Within(1e-5f));
+    Assert.That(upright.z, Is.EqualTo(0f).Within(1e-5f));
+    var uprightForward = upright * Vector3.forward;
+    Assert.That(uprightForward.x, Is.EqualTo(1f).Within(1e-3f));
+    Assert.That(uprightForward.z, Is.EqualTo(0f).Within(1e-3f));
+
+    // Straight-up / straight-down forward vector falls back cleanly to identity
+    var pitch90 = TeleportTargetTrackingCore.FromEulerDegrees(new Vector3(90f, 0f, 0f));
+    Assert.That(TeleportTargetTrackingCore.ExtractUprightYawRotation(pitch90), Is.EqualTo(Quaternion.identity));
+  }
 }

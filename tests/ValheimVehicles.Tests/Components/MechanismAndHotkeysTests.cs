@@ -105,7 +105,7 @@ public class MechanismAndHotkeysTests
   }
 
   [Test]
-  public void MechanismSwitch_ResolveIntendedAction_VehicleParent_SelectsCommandsHud()
+  public void MechanismSwitch_ResolveIntendedAction_VehicleParent_SelectsDefaultAction()
   {
     var decision = MechanismSwitchCore.ResolveIntendedAction(
       targetSwivelId: 0,
@@ -113,10 +113,10 @@ public class MechanismAndHotkeysTests
       hasClosestSwivel: false,
       closestSwivelDistance: float.PositiveInfinity,
       parentComponentName: PrefabNames.WaterVehicleShip,
-      defaultAction: MechanismAction.CreativeMode);
+      defaultAction: MechanismAction.None);
 
     Assert.That(decision.Kind, Is.EqualTo(MechanismIntendedActionKind.SelectAction));
-    Assert.That(decision.Action, Is.EqualTo(MechanismAction.CommandsHud));
+    Assert.That(decision.Action, Is.EqualTo(MechanismAction.None));
   }
 
   [Test]
@@ -183,30 +183,19 @@ public class MechanismAndHotkeysTests
       Is.EqualTo(expected));
   }
 
-  [TestCase(false, 0, false, false)]
-  [TestCase(true, 0, false, true)]
-  [TestCase(false, 123, false, true)]
-  [TestCase(false, 0, true, true)]
+  [TestCase(false, false, 0, false)]
+  [TestCase(true, false, 0, true)]
+  [TestCase(false, true, 0, true)]
+  [TestCase(false, false, 123, true)]
   public void MechanismSwitch_IsCurrentlyDocked_ChecksAllConditions(
+    bool isDockingOrDocked,
     bool hasVehicleParent,
     int parentId,
-    bool forceDocked,
     bool expected)
   {
     Assert.That(
-      MechanismSwitchCore.IsCurrentlyDocked(hasVehicleParent, parentId, forceDocked),
+      MechanismSwitchCore.IsCurrentlyDocked(isDockingOrDocked, hasVehicleParent, parentId),
       Is.EqualTo(expected));
-  }
-
-  [Test]
-  public void MechanismSwitch_ComputeDockBoxCastStartPoint_OffsetsByBoundsExtentsY()
-  {
-    var pos = new Vector3(10f, 5f, -3f);
-    var bounds = new Bounds(Vector3.zero, new Vector3(4f, 6f, 8f));
-
-    var startPoint = MechanismSwitchCore.ComputeDockBoxCastStartPoint(pos, bounds);
-
-    Assert.That(startPoint, Is.EqualTo(new Vector3(10f, 8f, -3f)));
   }
 
   [TestCase(false, 0f, MechanismIkMode.ClearAndZeroWeight)]
@@ -230,7 +219,7 @@ public class MechanismAndHotkeysTests
     {
       SelectedAction = MechanismAction.CommandsHud,
       CurrentActionPrefix = "Action:",
-      ActionLabel = "Commands HUD",
+      ActionLabel = "Open Vehicle GUI",
       AltActionLabel = "[Shift+E] Configure",
       AltHoldActionLabel = "[Hold Shift+E] Swivel UI",
       NoMechanismNearbyLabel = "No mechanism nearby",
@@ -238,7 +227,7 @@ public class MechanismAndHotkeysTests
       HasPowerConsumer = false
     });
 
-    Assert.That(text, Is.EqualTo("Action: Commands HUD\n[Shift+E] Configure"));
+    Assert.That(text, Is.EqualTo("Action: Open Vehicle GUI\n[Shift+E] Configure"));
   }
 
   [Test]

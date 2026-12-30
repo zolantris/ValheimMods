@@ -31,6 +31,7 @@ export type LaunchMode =
   | "normal"
   | "dedicated";
 export type HostMode = "lan" | "dedicated" | "external";
+export type ClientMode = "client" | "lanHost" | "singleplayer";
 
 export interface LauncherOptions {
   command: LaunchCommand;
@@ -177,6 +178,18 @@ function normalizeLaunchMode(mode: string): LaunchMode {
   throw new Error(`Unsupported launch mode '${mode}'.`);
 }
 
+function normalizeClientMode(clientMode: string): ClientMode {
+  const normalized = clientMode.toLowerCase();
+  if (normalized === "client") return "client";
+  if (normalized === "lanhost" || normalized === "clienthost" || normalized === "p2p")
+    return "lanHost";
+  if (normalized === "singleplayer" || normalized === "normal")
+    return "singleplayer";
+  throw new Error(
+    `Unsupported clientMode '${clientMode}'. Expected 'client', 'lanHost', or 'singleplayer'.`,
+  );
+}
+
 function loadLauncherConfig(args: string[]): Partial<LauncherOptions> {
   const config = findConfigPath(args);
   if (!fs.existsSync(config.path)) {
@@ -197,6 +210,7 @@ function loadLauncherConfig(args: string[]): Partial<LauncherOptions> {
   }
 
   const allowed = new Set([
+    "clientMode",
     "mode",
     "hostMode",
     "profileRoot",
@@ -232,7 +246,20 @@ function loadLauncherConfig(args: string[]): Partial<LauncherOptions> {
   if (unknown.length > 0) {
     throw new Error(`Unknown launcher config field(s): ${unknown.join(", ")}`);
   }
-  if (typeof parsed.mode === "string") {
+  if (typeof parsed.clientMode === "string") {
+    const clientMode = normalizeClientMode(parsed.clientMode);
+    delete parsed.clientMode;
+    if (clientMode === "singleplayer") {
+      parsed.mode = "singleplayer";
+    } else if (clientMode === "lanHost") {
+      parsed.mode = "clientHost";
+      parsed.hostMode = "lan";
+    } else {
+      const peerCount =
+        typeof parsed.peers === "number" ? parsed.peers : 1;
+      parsed.mode = peerCount > 1 ? "multipeer" : "clientServer";
+    }
+  } else if (typeof parsed.mode === "string") {
     parsed.mode = normalizeLaunchMode(parsed.mode);
   }
   return parsed as Partial<LauncherOptions>;
@@ -1146,7 +1173,12 @@ export function refreshCloneRuntime(
     if (!fs.existsSync(sourceDirectory)) {
       continue;
     }
-    fs.cpSync(sourceDirectory, path.join(cloneProfile, relativeDirectory), {
+    const destinationDirectory = path.join(cloneProfile, relativeDirectory);
+    if (fs.existsSync(destinationDirectory)) {
+      assertPathWithin(cloneProfile, destinationDirectory);
+      fs.rmSync(destinationDirectory, { force: true, recursive: true });
+    }
+    fs.cpSync(sourceDirectory, destinationDirectory, {
       force: true,
       recursive: true,
     });

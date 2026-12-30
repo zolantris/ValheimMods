@@ -212,6 +212,7 @@ internal sealed class RailDemoHarnessModule : IUnityHarnessModule
     Patch(_ownHarmony, AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.material)), nameof(Rend_SetSharedMaterial));
     Patch(_ownHarmony, AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.shadowCastingMode)), nameof(NoOp));
     Patch(_ownHarmony, AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.receiveShadows)), nameof(NoOp));
+    Patch(_ownHarmony, AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.sortingOrder)), nameof(NoOp));
     Patch(_ownHarmony, AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.lightProbeUsage)), nameof(NoOp));
     Patch(_ownHarmony, AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.reflectionProbeUsage)), nameof(NoOp));
     Patch(_ownHarmony, AccessTools.Method(typeof(Renderer), nameof(Renderer.GetPropertyBlock), new[] { typeof(MaterialPropertyBlock) }), nameof(NoOp));

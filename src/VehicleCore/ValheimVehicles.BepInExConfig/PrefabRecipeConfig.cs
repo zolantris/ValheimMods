@@ -20,6 +20,33 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
   private const string SectionNameRecipeEnabled = "RecipeConfig: Enabled";
   private const string SectionNameHullMaterial = "RecipeConfig: HullMaterial";
   private const string HullMaterialRecipePrefix = "hull_base_recipe_";
+
+  public sealed class RecipeTierRange
+  {
+    public int MinQuality { get; }
+    public int MaxQuality { get; }
+    public RequirementConfig[] Requirements { get; }
+
+    public RecipeTierRange(int minQuality, int maxQuality, RequirementConfig[] requirements)
+    {
+      MinQuality = minQuality;
+      MaxQuality = maxQuality;
+      Requirements = requirements;
+    }
+  }
+
+  /// <summary>
+  /// Default tiered recipe strings using the format:
+  /// <c>Min-Max:Item,Amount[,Recover][,AmountPerLevel]|...;Min-Max:...</c>
+  /// (also supports <c>N:</c> for a single quality and <c>N+:</c> for open-ended ranges).
+  /// </summary>
+  public static readonly Dictionary<string, string> DefaultTieredRequirements = new()
+  {
+    {
+      PrefabNames.VehicleRecallTool,
+      "1-3:Bronze,1,false,1|SurtlingCore,1,false,1;4-6:FlametalNew,1,false,1|Eitr,1,false,1"
+    }
+  };
   public static ConfigEntry<float> HullMaterialIronRatio = null!;
   public static ConfigEntry<float> HullMaterialBronzeRatio = null!;
   public static ConfigEntry<float> HullMaterialWoodRatio = null!;
@@ -108,9 +135,15 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
     },
     {
       PrefabNames.VehicleStation, [
-        new RequirementConfig { Item = "Copper", Amount = 6, Recover = true },
+        new RequirementConfig { Item = "Copper", Amount = 3, Recover = true },
         new RequirementConfig { Item = "BlackMetal", Amount = 6, Recover = true },
-        new RequirementConfig { Item = "Eitr", Amount = 4, Recover = true }
+        new RequirementConfig { Item = "SurtlingCore", Amount = 1, Recover = true }
+      ]
+    },
+    {
+      PrefabNames.DockAttachpoint, [
+        new RequirementConfig { Item = "Iron", Amount = 2, Recover = true },
+        new RequirementConfig { Item = "IronNails", Amount = 4, Recover = true }
       ]
     },
     {
@@ -205,6 +238,18 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
     {
       PrefabNames.Mechanism_ToggleSwitch, [
         new RequirementConfig { Item = "Wood", Amount = 2, Recover = true }
+      ]
+    },
+    {
+      PrefabNames.VehicleRecallTool, [
+        new RequirementConfig { Item = "Bronze", Amount = 1, Recover = false, AmountPerLevel = 1 },
+        new RequirementConfig { Item = "SurtlingCore", Amount = 1, Recover = false, AmountPerLevel = 1 }
+      ]
+    },
+    {
+      PrefabNames.VehicleRecallBeacon, [
+        new RequirementConfig { Item = "Bronze", Amount = 6, Recover = true },
+        new RequirementConfig { Item = "SurtlingCore", Amount = 2, Recover = true }
       ]
     },
     // hull materials
@@ -355,11 +400,14 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
     {
       var prefabName = kvp.Key;
       var defaultArray = kvp.Value;
-      var defaultString = ToConfigString(defaultArray);
+      var defaultString = DefaultTieredRequirements.TryGetValue(prefabName, out var tieredDefault)
+        ? tieredDefault
+        : ToConfigString(defaultArray);
 
       var description = isFirst
         ? $"Recipe requirements for {prefabName}.\n" +
           "Format: ItemName,Amount[,Recover][,AmountPerLevel]|... (e.g., BlackPowder,2,true|Bronze,1,true)\n" +
+          "Optional upgrade tier ranges: Min-Max:Item,Amount[,Recover][,AmountPerLevel]|...;Min-Max:... (also supports N: or N+:).\n" +
           "Recover is optional (defaults true). AmountPerLevel is optional (defaults 0). Amount is clamped between 0 and 100. No decimals are allowed. Set to 'disabled' or 'none' (or use [RecipeConfig: Enabled]) to disable this recipe."
         : $"Recipe requirements for {prefabName}. Set to 'disabled' or 'none' to disable.";
 
@@ -411,20 +459,133 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
 
   public static RequirementConfig[] GetRequirements(string prefabName)
   {
+    return GetRequirementsForQuality(prefabName, 1, out _);
+  }
+
+  public static RequirementConfig[] GetRequirementsForQuality(string prefabName, int targetQuality, out int tierStartQuality)
+  {
+    tierStartQuality = 1;
+    var quality = targetQuality < 1 ? 1 : targetQuality;
+    string? rawValue = null;
+
     if (RecipeRequirementConfigs.TryGetValue(prefabName, out var entry))
     {
-      var val = entry.Value?.Trim();
-      if (IsDisabledRecipeValue(val)) return [];
-      if (!string.IsNullOrEmpty(val))
+      rawValue = entry.Value?.Trim();
+      if (IsDisabledRecipeValue(rawValue)) return [];
+    }
+
+    if (string.IsNullOrEmpty(rawValue) && DefaultTieredRequirements.TryGetValue(prefabName, out var tieredDefault))
+    {
+      rawValue = tieredDefault;
+    }
+
+    if (!string.IsNullOrEmpty(rawValue))
+    {
+      var tiers = ParseTieredRequirements(rawValue!);
+      if (tiers.Length > 0)
       {
-        var parsed = ParseRequirements(val!);
-        if (parsed.Length > 0)
-          return parsed!;
+        RecipeTierRange? matched = null;
+        for (var i = 0; i < tiers.Length; i++)
+        {
+          if (quality >= tiers[i].MinQuality && quality <= tiers[i].MaxQuality)
+          {
+            matched = tiers[i];
+            break;
+          }
+        }
+
+        // Clamp to nearest boundary tier if quality falls outside configured ranges.
+        if (matched == null)
+        {
+          matched = quality < tiers[0].MinQuality ? tiers[0] : tiers[tiers.Length - 1];
+        }
+
+        tierStartQuality = matched.MinQuality;
+        return matched.Requirements;
       }
     }
 
     // Fallback to in-memory default array
     return DefaultRequirements.TryGetValue(prefabName, out var def) ? def : [];
+  }
+
+  public static RecipeTierRange[] ParseTieredRequirements(string configValue)
+  {
+    if (string.IsNullOrWhiteSpace(configValue) || IsDisabledRecipeValue(configValue))
+      return [];
+
+    var segments = configValue.Split(';');
+    var tiers = new List<RecipeTierRange>(segments.Length);
+
+    for (var i = 0; i < segments.Length; i++)
+    {
+      var segment = segments[i].Trim();
+      if (string.IsNullOrEmpty(segment)) continue;
+
+      var colonIdx = segment.IndexOf(':');
+      if (colonIdx > 0 && TryParseTierRange(segment.Substring(0, colonIdx).Trim(), out var minQ, out var maxQ))
+      {
+        var reqs = ParseRequirements(segment.Substring(colonIdx + 1).Trim());
+        if (reqs.Length > 0)
+        {
+          tiers.Add(new RecipeTierRange(minQ, maxQ, reqs!));
+        }
+      }
+      else
+      {
+        var reqs = ParseRequirements(segment);
+        if (reqs.Length > 0)
+        {
+          tiers.Add(new RecipeTierRange(1, int.MaxValue, reqs!));
+        }
+      }
+    }
+
+    return tiers.ToArray();
+  }
+
+  private static bool TryParseTierRange(string rangeText, out int minQuality, out int maxQuality)
+  {
+    minQuality = 1;
+    maxQuality = int.MaxValue;
+    if (string.IsNullOrWhiteSpace(rangeText)) return false;
+
+    if (rangeText.EndsWith("+", StringComparison.Ordinal))
+    {
+      if (int.TryParse(rangeText.Substring(0, rangeText.Length - 1).Trim(), out var openMin) && openMin >= 1)
+      {
+        minQuality = openMin;
+        maxQuality = int.MaxValue;
+        return true;
+      }
+
+      return false;
+    }
+
+    var dashIdx = rangeText.IndexOf('-');
+    if (dashIdx > 0)
+    {
+      var left = rangeText.Substring(0, dashIdx).Trim();
+      var right = rangeText.Substring(dashIdx + 1).Trim();
+      if (int.TryParse(left, out var parsedMin) && int.TryParse(right, out var parsedMax) &&
+          parsedMin >= 1 && parsedMax >= parsedMin)
+      {
+        minQuality = parsedMin;
+        maxQuality = parsedMax;
+        return true;
+      }
+
+      return false;
+    }
+
+    if (int.TryParse(rangeText, out var single) && single >= 1)
+    {
+      minQuality = single;
+      maxQuality = single;
+      return true;
+    }
+
+    return false;
   }
 
   // Parser supporting: Item,Amount[,Recover][,AmountPerLevel]

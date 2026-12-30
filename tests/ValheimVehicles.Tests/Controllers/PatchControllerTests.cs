@@ -10,6 +10,7 @@ using Zolantris.ModUtils;
 namespace ValheimVehicles.Tests.Controllers;
 
 [TestFixture]
+[NonParallelizable]
 public class PatchControllerTests
 {
   private List<Type> _patchedTypes = null!;

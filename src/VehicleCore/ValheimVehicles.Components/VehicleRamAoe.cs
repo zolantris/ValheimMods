@@ -62,7 +62,7 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
   public bool CanHitWhileHauling = true;
   public float DamageIncreasePercentagePerTier = 1;
   public float MaxVelocityMultiplier = 1f;
-  public bool HasMaxDamageCap = RamConfig.HasMaximumDamageCap.Value;
+  public bool HasMaxDamageCap = RamConfig.HasMaximumDamageCap != null && RamConfig.HasMaximumDamageCap.Value;
   public HitData.DamageTypes selfDamage;
   public Collider[] selfHitColliders = new Collider[50];
 
@@ -759,8 +759,16 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
     return ready;
   }
 
+  public bool IsVehicleStationDockedNoDamage()
+  {
+    return m_vehicle != null &&
+           m_vehicle.DockController != null &&
+           m_vehicle.DockController.IsStationDockedNoDamageActive;
+  }
+
   public override void OnCollisionEnterHandler(Collision collision)
   {
+    if (IsVehicleStationDockedNoDamage()) return;
     if (!IsReady()) return;
     if (ShouldIgnore(collision.collider)) return;
     if (!UpdateDamageFromVelocity(
@@ -770,6 +778,7 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
 
   public override void OnCollisionStayHandler(Collision collision)
   {
+    if (IsVehicleStationDockedNoDamage()) return;
     if (!IsReady()) return;
     if (ShouldIgnore(collision.collider)) return;
     if (!UpdateDamageFromVelocity(
@@ -779,6 +788,7 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
 
   public override void OnTriggerEnterHandler(Collider collider)
   {
+    if (IsVehicleStationDockedNoDamage()) return;
     if (!IsReady()) return;
     if (ShouldIgnore(collider)) return;
     if (!UpdateDamageFromVelocityCollider(collider)) return;
@@ -787,6 +797,7 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
 
   public override void OnTriggerStayHandler(Collider collider)
   {
+    if (IsVehicleStationDockedNoDamage()) return;
     if (!IsReady()) return;
     if (ShouldIgnore(collider)) return;
     if (!UpdateDamageFromVelocityCollider(collider)) return;

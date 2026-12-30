@@ -315,7 +315,7 @@ Bound in `VehicleToolsPlugin.Awake()` via `RecallConfig.BindConfig(Config, ModCo
 | `AllowChargePlateAutoCharge` | `bool` | `true` | Auto trickle-charge uncharged tools while standing on a Charge Plate |
 | `AllowFreeChargeWhenPowerSystemMissing` | `bool` | `false` | Allow free recharge when `PowerSystem` is not installed |
 | `RecallChannelDurationSeconds` | `float` | `3f` | Channel duration before teleport executes |
-| `RecallCooldownSeconds` | `float` | `15f` | Per-player cooldown between recalls |
+| `RecallCooldownSeconds` | `float` | `1f` | Per-player cooldown between recalls |
 | `CancelChannelOnDamage` | `bool` | `true` | Abort channel (no charge spent) when player takes damage |
 | `MaxChannelDriftLandMeters` | `float` | `1.0f` | Allowed horizontal drift while channeling on land |
 | `MaxChannelDriftWaterMeters` | `float` | `2.5f` | Allowed horizontal drift while channeling in water |

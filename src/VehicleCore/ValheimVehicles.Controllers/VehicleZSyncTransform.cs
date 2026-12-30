@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
@@ -273,29 +273,63 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
     }
 
     var wrotePoseOrVelocity = false;
-    if (m_syncPosition)
-    {
-      var position = GetPosition();
-      if (!m_positionCached.Equals(position))
-      {
-        zdo.SetPosition(position);
-        wrotePoseOrVelocity = true;
-      }
-      var velocity = GetVelocity();
-      if (!m_velocityCached.Equals(velocity))
-      {
-        zdo.Set(ZDOVars.s_velHash, velocity);
-        wrotePoseOrVelocity = true;
-      }
-      m_positionCached = position;
-      m_velocityCached = velocity;
-    }
+    var dockPos = Vector3.zero;
+    var dockRot = Quaternion.identity;
+    var hasAuthoritativeDockPose =
+      _vehicleManager != null &&
+      _vehicleManager.DockController != null &&
+      _vehicleManager.DockController.TryGetAuthoritativeStationDockPose(out dockPos, out dockRot);
 
-    if (m_syncRotation && transform.hasChanged)
+    if (hasAuthoritativeDockPose)
     {
-      var rot = (bool)(Object)m_body ? m_body.rotation : transform.rotation;
-      zdo.SetRotation(rot);
-      wrotePoseOrVelocity = true;
+      if (m_syncPosition)
+      {
+        if (!m_positionCached.Equals(dockPos) || Vector3.SqrMagnitude(zdo.GetPosition() - dockPos) > 0.000025f)
+        {
+          zdo.SetPosition(dockPos);
+          wrotePoseOrVelocity = true;
+        }
+        if (!m_velocityCached.Equals(Vector3.zero))
+        {
+          zdo.Set(ZDOVars.s_velHash, Vector3.zero);
+          wrotePoseOrVelocity = true;
+        }
+        m_positionCached = dockPos;
+        m_velocityCached = Vector3.zero;
+      }
+
+      if (m_syncRotation && (transform.hasChanged || Quaternion.Angle(zdo.GetRotation(), dockRot) > 0.01f))
+      {
+        zdo.SetRotation(dockRot);
+        wrotePoseOrVelocity = true;
+      }
+    }
+    else
+    {
+      if (m_syncPosition)
+      {
+        var position = GetPosition();
+        if (!m_positionCached.Equals(position))
+        {
+          zdo.SetPosition(position);
+          wrotePoseOrVelocity = true;
+        }
+        var velocity = GetVelocity();
+        if (!m_velocityCached.Equals(velocity))
+        {
+          zdo.Set(ZDOVars.s_velHash, velocity);
+          wrotePoseOrVelocity = true;
+        }
+        m_positionCached = position;
+        m_velocityCached = velocity;
+      }
+
+      if (m_syncRotation && transform.hasChanged)
+      {
+        var rot = (bool)(Object)m_body ? m_body.rotation : transform.rotation;
+        zdo.SetRotation(rot);
+        wrotePoseOrVelocity = true;
+      }
     }
 
     if (m_syncScale && transform.hasChanged)
@@ -768,6 +802,22 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
     m_wasOwner = false;
     m_lastUpdateFrame = Time.frameCount;
 
+    if (_vehicleManager != null &&
+        _vehicleManager.DockController != null &&
+        _vehicleManager.DockController.TryGetAuthoritativeStationDockPose(out var dockPos, out var dockRot))
+    {
+      MakeBodyKinematicSafe(m_body, RigidbodyInterpolation.Interpolate);
+      m_isKinematicBody = true;
+      m_useGravity = false;
+      IsManagingNonOwnerPiecesSync = true;
+      if (_clientSyncCore.SnapshotCount > 0)
+      {
+        _clientSyncCore.Reset();
+      }
+      _vehicleManager.DockController.HoldNonOwnerStationDockPose(m_body, dockPos, dockRot);
+      return;
+    }
+
     var shouldBeKinematic = VehicleServerOwnershipCore.ShouldNonOwnerVehicleBeKinematic(
       IsDedicatedServer(),
       IsRailVehicle(),
@@ -785,15 +835,16 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
       return;
     }
 
-    IsManagingNonOwnerPiecesSync = false;
     m_isKinematicBody = m_body.isKinematic;
 
     if (m_isKinematicBody)
     {
+      IsManagingNonOwnerPiecesSync = true;
       KinematicClientSync(zdo, dt);
       return;
     }
 
+    IsManagingNonOwnerPiecesSync = false;
     NonKinematicSync(zdo, dt);
   }
 

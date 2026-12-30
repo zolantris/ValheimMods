@@ -1,5 +1,5 @@
 {
-  "mode": "clientServer",
+  "clientMode": "client",
   "hostMode": "dedicated",
   "profileRoot": "C:\\Users\\zol\\AppData\\Roaming\\r2modmanPlus-local\\Valheim\\profiles",
   "profile": "deepnorth",

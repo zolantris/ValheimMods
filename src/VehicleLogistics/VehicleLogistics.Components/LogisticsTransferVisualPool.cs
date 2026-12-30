@@ -37,6 +37,7 @@ public class LogisticsTransferVisualPool : MonoBehaviour
   private readonly List<ActiveBeam> _pool = new(32);
   private readonly RaycastHit[] _raycastHits = new RaycastHit[8];
   private Material? _sharedBeamMaterial;
+  private Material? _ownedBeamMaterial;
 
   private Transform? _currentIgnoredSrcRoot;
   private Transform? _currentIgnoredDstRoot;
@@ -52,14 +53,34 @@ public class LogisticsTransferVisualPool : MonoBehaviour
     }
     Instance = this;
     _segmentBlockedCallback = IsSegmentBlockedByObstacle;
+    EitrTransferBeamController.OnBeamRenderQueueChanged += HandleBeamRenderQueueChanged;
+  }
+
+  private void HandleBeamRenderQueueChanged(int renderQueue)
+  {
+    if (_ownedBeamMaterial != null)
+    {
+      _ownedBeamMaterial.renderQueue = renderQueue;
+    }
+    else if (_sharedBeamMaterial != null)
+    {
+      _sharedBeamMaterial.renderQueue = renderQueue;
+    }
   }
 
   private void OnDestroy()
   {
+    EitrTransferBeamController.OnBeamRenderQueueChanged -= HandleBeamRenderQueueChanged;
     if (Instance == this)
     {
       Instance = null;
     }
+    if (_ownedBeamMaterial != null)
+    {
+      Destroy(_ownedBeamMaterial);
+      _ownedBeamMaterial = null;
+    }
+    _sharedBeamMaterial = null;
     for (var i = 0; i < _pool.Count; i++)
     {
       if (_pool[i].Root != null) Destroy(_pool[i].Root);
@@ -216,6 +237,12 @@ public class LogisticsTransferVisualPool : MonoBehaviour
     var dt = Time.deltaTime;
     var cam = Camera.main;
 
+    if (_ownedBeamMaterial != null)
+    {
+      Destroy(_ownedBeamMaterial);
+      _ownedBeamMaterial = null;
+    }
+    _sharedBeamMaterial = null;
     for (var i = 0; i < _pool.Count; i++)
     {
       var b = _pool[i];
@@ -297,6 +324,12 @@ public class LogisticsTransferVisualPool : MonoBehaviour
 
   private ActiveBeam? AcquireBeam(int maxPool)
   {
+    if (_ownedBeamMaterial != null)
+    {
+      Destroy(_ownedBeamMaterial);
+      _ownedBeamMaterial = null;
+    }
+    _sharedBeamMaterial = null;
     for (var i = 0; i < _pool.Count; i++)
     {
       if (!_pool[i].Active) return _pool[i];
@@ -334,16 +367,36 @@ public class LogisticsTransferVisualPool : MonoBehaviour
 
   private Material GetOrCreateBeamMaterial()
   {
-    if (_sharedBeamMaterial != null) return _sharedBeamMaterial;
-
-    if (LoadValheimVehicleAssets.EitrTransferBeamMaterial != null)
+    var targetQueue = EitrTransferBeamController.RuntimeBeamRenderQueue;
+    if (_sharedBeamMaterial != null)
     {
-      _sharedBeamMaterial = LoadValheimVehicleAssets.EitrTransferBeamMaterial;
+      _sharedBeamMaterial.renderQueue = targetQueue;
+      return _sharedBeamMaterial;
+    }
+
+    var sourceMat = LoadValheimVehicleAssets.EitrTransferBeamMaterial;
+    if (sourceMat != null)
+    {
+      if (sourceMat.renderQueue == targetQueue)
+      {
+        _sharedBeamMaterial = sourceMat;
+        return _sharedBeamMaterial;
+      }
+
+      _ownedBeamMaterial = new Material(sourceMat)
+      {
+        renderQueue = targetQueue
+      };
+      _sharedBeamMaterial = _ownedBeamMaterial;
       return _sharedBeamMaterial;
     }
 
     var shader = Shader.Find("Custom/EitrTransferBeam") ?? Shader.Find("Sprites/Default");
-    _sharedBeamMaterial = new Material(shader);
+    _ownedBeamMaterial = new Material(shader)
+    {
+      renderQueue = targetQueue
+    };
+    _sharedBeamMaterial = _ownedBeamMaterial;
     return _sharedBeamMaterial;
   }
 }

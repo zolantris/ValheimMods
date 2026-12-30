@@ -36,8 +36,33 @@ public readonly struct LogisticsTransferVisualEvent
   }
 }
 
+public readonly struct LogisticsCollectorPullVisualEvent
+{
+  public readonly Vector3 CrateConnectionPos;
+  public readonly Vector3 ItemStartPos;
+  public readonly string ItemPrefabName;
+  public readonly int PullCount;
+  public readonly float Duration;
+
+  public LogisticsCollectorPullVisualEvent(
+    Vector3 crateConnectionPos,
+    Vector3 itemStartPos,
+    string itemPrefabName,
+    int pullCount,
+    float duration)
+  {
+    CrateConnectionPos = crateConnectionPos;
+    ItemStartPos = itemStartPos;
+    ItemPrefabName = itemPrefabName ?? string.Empty;
+    PullCount = pullCount;
+    Duration = duration;
+  }
+}
+
 public static class LogisticsRPC
 {
+  private const int MaxVisualEventsPerPacket = 64;
+
   private static RPCEntity _requestUpdateCrateConfigRpc = null!;
   private static RPCEntity _requestClearLoopFlagRpc = null!;
   private static RPCEntity _syncServerPresetsRpc = null!;
@@ -48,7 +73,8 @@ public static class LogisticsRPC
   private static RPCEntity _takeItemsAckRpc = null!;
   private static RPCEntity _tryAddItemsRpc = null!;
   private static RPCEntity _addItemsAckRpc = null!;
-  private static RPCEntity _broadcastTransferVisualsRpc = null!;
+  private static RPCEntity? _broadcastTransferVisualsRpc;
+  private static RPCEntity? _broadcastCollectorPullVisualsRpc;
   private static RPCEntity _syncCrateStateRpc = null!;
 
   public static void RegisterAll()
@@ -64,7 +90,32 @@ public static class LogisticsRPC
     _tryAddItemsRpc = RPCManager.RegisterRPC(nameof(RPC_Logistics_TryAddItems), RPC_Logistics_TryAddItems);
     _addItemsAckRpc = RPCManager.RegisterRPC(nameof(RPC_Logistics_AddItemsAck), RPC_Logistics_AddItemsAck);
     _broadcastTransferVisualsRpc = RPCManager.RegisterRPC(nameof(RPC_Logistics_BroadcastTransferVisuals), RPC_Logistics_BroadcastTransferVisuals);
+    _broadcastCollectorPullVisualsRpc = RPCManager.RegisterRPC(nameof(RPC_Logistics_BroadcastCollectorPullVisuals), RPC_Logistics_BroadcastCollectorPullVisuals);
     _syncCrateStateRpc = RPCManager.RegisterRPC(nameof(RPC_Logistics_SyncCrateState), RPC_Logistics_SyncCrateState);
+  }
+
+  private static void EnsureRegistered()
+  {
+    if (_broadcastCollectorPullVisualsRpc == null || _broadcastTransferVisualsRpc == null)
+    {
+      RegisterAll();
+    }
+
+    if (ZRoutedRpc.instance != null && !RPCManager.HasRegistered)
+    {
+      RPCManager.RegisterAllRPCs();
+    }
+  }
+
+  private static LogisticsTransferVisualPool? ResolveVisualPoolForClient()
+  {
+    if (LogisticsTransferVisualPool.Instance != null)
+    {
+      return LogisticsTransferVisualPool.Instance;
+    }
+
+    LogisticsManager.EnsureInstance();
+    return LogisticsTransferVisualPool.Instance;
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
@@ -175,13 +226,15 @@ public static class LogisticsRPC
     _addItemsAckRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper.")]
   public static void BroadcastTransferVisuals(IReadOnlyList<LogisticsTransferVisualEvent> events)
   {
-    if (ZNet.instance == null || !ZNet.instance.IsServer() || events == null || events.Count == 0) return;
+    if (ZNet.instance == null || !ZNet.instance.IsServer() || ZRoutedRpc.instance == null || events == null || events.Count == 0) return;
+    EnsureRegistered();
+
+    var count = Mathf.Min(events.Count, MaxVisualEventsPerPacket);
     var pkg = new ZPackage();
-    pkg.Write(events.Count);
-    for (var i = 0; i < events.Count; i++)
+    pkg.Write(count);
+    for (var i = 0; i < count; i++)
     {
       var e = events[i];
       pkg.Write(e.FromPos);
@@ -191,7 +244,29 @@ public static class LogisticsRPC
       pkg.Write((int)e.SourceRole);
       pkg.Write((int)e.DestRole);
     }
-    _broadcastTransferVisualsRpc.Send(ZRoutedRpc.Everybody, pkg);
+    _broadcastTransferVisualsRpc!.Send(ZRoutedRpc.Everybody, pkg);
+  }
+
+  public static void BroadcastCollectorPullVisuals(IReadOnlyList<LogisticsCollectorPullVisualEvent> events)
+  {
+    if (events == null || events.Count == 0 || ZNet.instance == null || ZRoutedRpc.instance == null) return;
+    EnsureRegistered();
+
+    var count = Mathf.Min(events.Count, MaxVisualEventsPerPacket);
+    var pkg = new ZPackage();
+    pkg.Write(count);
+    for (var i = 0; i < count; i++)
+    {
+      var e = events[i];
+      pkg.Write(e.CrateConnectionPos);
+      pkg.Write(e.ItemStartPos);
+      pkg.Write(e.ItemPrefabName);
+      pkg.Write(e.PullCount);
+      pkg.Write(e.Duration);
+    }
+
+    // Do not echo locally: the owning peer already spawned its beam directly in LogisticsItemVacuumController.
+    _broadcastCollectorPullVisualsRpc!.Send(ZRoutedRpc.Everybody, pkg, canRunOnClient: false);
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC transport wrapper; routing rules are tested in LogisticsMultiplayerSyncHelper.")]
@@ -323,14 +398,17 @@ public static class LogisticsRPC
     yield break;
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper.")]
   private static IEnumerator RPC_Logistics_BroadcastTransferVisuals(long sender, ZPackage pkg)
   {
+    if (pkg == null) yield break;
+    if (ZNet.instance != null && ZNet.instance.IsDedicated()) yield break;
+
     var count = pkg.ReadInt();
     if (count <= 0) yield break;
 
-    var events = new List<LogisticsTransferVisualEvent>(Mathf.Min(count, 64));
-    for (var i = 0; i < count; i++)
+    var safeCount = Mathf.Min(count, MaxVisualEventsPerPacket);
+    var events = new List<LogisticsTransferVisualEvent>(safeCount);
+    for (var i = 0; i < safeCount; i++)
     {
       var from = pkg.ReadVector3();
       var to = pkg.ReadVector3();
@@ -341,7 +419,34 @@ public static class LogisticsRPC
       events.Add(new LogisticsTransferVisualEvent(from, to, item, qty, srcRole, dstRole));
     }
 
-    LogisticsTransferVisualPool.Instance?.EnqueueVisualEvents(events);
+    ResolveVisualPoolForClient()?.EnqueueVisualEvents(events);
+  }
+
+  private static IEnumerator RPC_Logistics_BroadcastCollectorPullVisuals(long sender, ZPackage pkg)
+  {
+    if (pkg == null) yield break;
+    if (ZNet.instance != null && ZNet.instance.IsDedicated()) yield break;
+    if (sender == 0L || (ZNet.instance != null && sender == ZNet.GetUID())) yield break;
+
+    var count = pkg.ReadInt();
+    if (count <= 0) yield break;
+
+    var pool = ResolveVisualPoolForClient();
+    if (pool == null) yield break;
+
+    var safeCount = Mathf.Min(count, MaxVisualEventsPerPacket);
+    for (var i = 0; i < safeCount; i++)
+    {
+      var crateConnPos = pkg.ReadVector3();
+      var itemStartPos = pkg.ReadVector3();
+      var itemPrefabName = pkg.ReadString();
+      var pullCount = pkg.ReadInt();
+      var duration = pkg.ReadSingle();
+      var label = pullCount > 0 && !string.IsNullOrEmpty(itemPrefabName)
+        ? $"+{pullCount} {itemPrefabName}"
+        : itemPrefabName;
+      pool.SpawnCollectorPullBeam(crateConnPos, itemStartPos, label, duration);
+    }
   }
 
   [ExcludeFromCodeCoverage(Justification = "Unity/Valheim routed-RPC callback wrapper; routing rules are tested in LogisticsMultiplayerSyncHelper.")]

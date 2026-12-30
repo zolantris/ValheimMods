@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 using UnityEngine.UI;
+using ValheimVehicles.SharedScripts.UI;
 using Object = UnityEngine.Object;
 
 // ReSharper disable ArrangeNamespaceBody
@@ -117,6 +119,172 @@ namespace ValheimVehicles.SharedScripts.VehicleGui
       txt.alignment = centerText ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
       StretchRect((RectTransform)txt.transform, centerText ? 10f : 14f, 4f);
       return btn;
+    }
+
+    public Dropdown CreateDropdown(
+      Transform parent,
+      List<string> options,
+      int selectedIndex,
+      float width,
+      Action<int> onChanged)
+    {
+      var safeOptions = options ?? new List<string>();
+      var buttonHeight = VehicleGuiLayoutDefaults.DropdownButtonHeight;
+      var itemHeight = VehicleGuiLayoutDefaults.DropdownItemHeight;
+      var fontSize = VehicleGuiLayoutDefaults.DropdownFontSize;
+      var minFontSize = VehicleGuiLayoutDefaults.DropdownMinFontSize;
+
+      var go = new GameObject("Dropdown", typeof(RectTransform), typeof(Image), typeof(Dropdown), typeof(LayoutElement));
+      go.transform.SetParent(parent, false);
+
+      var le = go.GetComponent<LayoutElement>();
+      le.minHeight = buttonHeight;
+      le.preferredHeight = buttonHeight;
+      le.flexibleHeight = 0f;
+      if (width > 0f)
+      {
+        le.minWidth = width;
+        le.preferredWidth = width;
+        le.flexibleWidth = 0f;
+      }
+      else
+      {
+        le.flexibleWidth = 1f;
+      }
+
+      var bg = go.GetComponent<Image>();
+      bg.color = TabInactiveColor;
+
+      var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+      labelGo.transform.SetParent(go.transform, false);
+      var captionText = labelGo.GetComponent<Text>();
+      captionText.font = GetFont();
+      captionText.fontSize = fontSize;
+      captionText.resizeTextForBestFit = true;
+      captionText.resizeTextMinSize = minFontSize;
+      captionText.resizeTextMaxSize = fontSize;
+      captionText.color = Color.white;
+      captionText.alignment = TextAnchor.MiddleLeft;
+      captionText.horizontalOverflow = HorizontalWrapMode.Wrap;
+      captionText.verticalOverflow = VerticalWrapMode.Truncate;
+      var labelRect = (RectTransform)labelGo.transform;
+      labelRect.anchorMin = Vector2.zero;
+      labelRect.anchorMax = Vector2.one;
+      labelRect.offsetMin = new Vector2(12f, 4f);
+      labelRect.offsetMax = new Vector2(-32f, -4f);
+
+      var arrowGo = new GameObject("Arrow", typeof(RectTransform), typeof(Text));
+      arrowGo.transform.SetParent(go.transform, false);
+      var arrowText = arrowGo.GetComponent<Text>();
+      arrowText.font = GetFont();
+      arrowText.fontSize = 14;
+      arrowText.color = Color.white;
+      arrowText.alignment = TextAnchor.MiddleCenter;
+      arrowText.text = "▼";
+      var arrowRect = (RectTransform)arrowGo.transform;
+      arrowRect.anchorMin = new Vector2(1f, 0f);
+      arrowRect.anchorMax = new Vector2(1f, 1f);
+      arrowRect.offsetMin = new Vector2(-28f, 0f);
+      arrowRect.offsetMax = new Vector2(-6f, 0f);
+
+      var templateGo = new GameObject("Template", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
+      templateGo.transform.SetParent(go.transform, false);
+      var templateRect = (RectTransform)templateGo.transform;
+      templateRect.anchorMin = new Vector2(0f, 0f);
+      templateRect.anchorMax = new Vector2(1f, 0f);
+      templateRect.pivot = new Vector2(0.5f, 1f);
+      templateRect.anchoredPosition = new Vector2(0f, -2f);
+      templateRect.sizeDelta = new Vector2(0f, VehicleGuiLayoutDefaults.ComputeDropdownTemplateHeight(safeOptions.Count, itemHeight));
+      templateGo.GetComponent<Image>().color = PanelColor;
+
+      var viewportGo = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
+      viewportGo.transform.SetParent(templateGo.transform, false);
+      var viewportRect = (RectTransform)viewportGo.transform;
+      StretchRect(viewportRect, 0f, 0f);
+
+      var contentGo = new GameObject("Content", typeof(RectTransform));
+      contentGo.transform.SetParent(viewportGo.transform, false);
+      var contentRect = (RectTransform)contentGo.transform;
+      contentRect.anchorMin = new Vector2(0f, 1f);
+      contentRect.anchorMax = new Vector2(1f, 1f);
+      contentRect.pivot = new Vector2(0.5f, 1f);
+      contentRect.sizeDelta = new Vector2(0f, itemHeight + 8f);
+
+      var itemGo = new GameObject("Item", typeof(RectTransform), typeof(Toggle));
+      itemGo.transform.SetParent(contentGo.transform, false);
+      var itemRect = (RectTransform)itemGo.transform;
+      itemRect.anchorMin = new Vector2(0f, 0.5f);
+      itemRect.anchorMax = new Vector2(1f, 0.5f);
+      itemRect.sizeDelta = new Vector2(0f, itemHeight);
+
+      var itemBgGo = new GameObject("Item Background", typeof(RectTransform), typeof(Image));
+      itemBgGo.transform.SetParent(itemGo.transform, false);
+      StretchRect((RectTransform)itemBgGo.transform, 0f, 0f);
+      var itemBgImg = itemBgGo.GetComponent<Image>();
+      itemBgImg.color = TabInactiveColor;
+
+      var itemCheckGo = new GameObject("Item Checkmark", typeof(RectTransform), typeof(Image));
+      itemCheckGo.transform.SetParent(itemGo.transform, false);
+      StretchRect((RectTransform)itemCheckGo.transform, 0f, 0f);
+      var itemCheckImg = itemCheckGo.GetComponent<Image>();
+      itemCheckImg.color = TabActiveColor;
+
+      var itemLabelGo = new GameObject("Item Label", typeof(RectTransform), typeof(Text));
+      itemLabelGo.transform.SetParent(itemGo.transform, false);
+      var itemText = itemLabelGo.GetComponent<Text>();
+      itemText.font = GetFont();
+      itemText.fontSize = fontSize;
+      itemText.resizeTextForBestFit = true;
+      itemText.resizeTextMinSize = minFontSize;
+      itemText.resizeTextMaxSize = fontSize;
+      itemText.color = Color.white;
+      itemText.alignment = TextAnchor.MiddleLeft;
+      itemText.horizontalOverflow = HorizontalWrapMode.Wrap;
+      itemText.verticalOverflow = VerticalWrapMode.Truncate;
+      var itemLabelRect = (RectTransform)itemLabelGo.transform;
+      itemLabelRect.anchorMin = Vector2.zero;
+      itemLabelRect.anchorMax = Vector2.one;
+      itemLabelRect.offsetMin = new Vector2(12f, 2f);
+      itemLabelRect.offsetMax = new Vector2(-10f, -2f);
+
+      var itemToggle = itemGo.GetComponent<Toggle>();
+      itemToggle.targetGraphic = itemBgImg;
+      itemToggle.graphic = itemCheckImg;
+      itemToggle.isOn = true;
+
+      var scrollRect = templateGo.GetComponent<ScrollRect>();
+      scrollRect.content = contentRect;
+      scrollRect.viewport = viewportRect;
+      scrollRect.horizontal = false;
+      scrollRect.vertical = true;
+      scrollRect.movementType = ScrollRect.MovementType.Clamped;
+      scrollRect.scrollSensitivity = 25f;
+
+      var dropdown = go.GetComponent<Dropdown>();
+      dropdown.targetGraphic = bg;
+      dropdown.template = templateRect;
+      dropdown.captionText = captionText;
+      dropdown.itemText = itemText;
+      dropdown.ClearOptions();
+      dropdown.AddOptions(safeOptions);
+
+      var clampedIndex = safeOptions.Count > 0 ? Mathf.Clamp(selectedIndex, 0, safeOptions.Count - 1) : 0;
+      dropdown.SetValueWithoutNotify(clampedIndex);
+      dropdown.RefreshShownValue();
+      if (safeOptions.Count > 0)
+      {
+        captionText.text = safeOptions[clampedIndex];
+      }
+
+      templateGo.SetActive(false);
+
+      dropdown.onValueChanged.AddListener(idx =>
+      {
+        _onInteracted?.Invoke();
+        onChanged(idx);
+      });
+
+      return dropdown;
     }
 
     [ExcludeFromCodeCoverage( /* Justification = "Unity uGUI glue; layout rules are covered by MarkdownRenderPlanner and VehicleGuiLabels tests." */)]

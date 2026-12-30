@@ -96,6 +96,7 @@ public abstract class SpriteNames
   public const string RailVehicleControls = "rail_vehicle_controls";
   public const string PowerPylon = "mechanism_power_pylon";
   public const string PylonTowerMapIcon = "pylon_tower_icon";
+  public const string RecallBeaconMapIcon = "recall-beacon-map-icon";
   public const string VehicleStation = "vehicle_station"; // non-icon is just prefab
   public const string VehicleStationMapIcon = "commute";
   public const string PowerSourceCoal = "mechanism_power_source_coal";

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using ValheimVehicles.Services;
+using ValheimVehicles.SharedScripts.Docking;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.Tests.RailSystem;
@@ -164,5 +165,96 @@ public class RailStationTableCoreTests
       RailStationTableSort.Name,
       true);
     Assert.That(filteredDests.ConvertAll(d => d.Id), Is.EqualTo(new[] { "b" }));
+  }
+
+  [Test]
+  public void BuildUnifiedVehicleRows_CombinesRailAndNonRailVehicles_FiltersScopeAndSearch_AndSorts()
+  {
+    var railConnected = new RailCarState { CarId = "rail-1", Name = "Express Train" };
+    var railRemote = new RailCarState { CarId = "rail-2", Name = "Remote Freight" };
+    var connectedIds = new HashSet<string> { "rail-1" };
+
+    var waterNear = new StationDockCandidate
+    {
+      TargetKind = StationDockTargetKind.Vehicle,
+      TargetId = "vehicle_101",
+      VehiclePersistentId = 101,
+      DisplayName = "Viking Longship",
+      VariantLabel = "Water",
+      DistanceMeters = 9f,
+      IsInRange = true,
+      HasDockClamp = true,
+      StatusBadge = "In Range"
+    };
+    var landDocked = new StationDockCandidate
+    {
+      TargetKind = StationDockTargetKind.Vehicle,
+      TargetId = "vehicle_102",
+      VehiclePersistentId = 102,
+      DisplayName = "Iron Rover",
+      VariantLabel = "Land",
+      DistanceMeters = 4f,
+      IsInRange = true,
+      IsDockedHere = true,
+      HasDockClamp = true,
+      StatusBadge = "Docked Here"
+    };
+    var airFar = new StationDockCandidate
+    {
+      TargetKind = StationDockTargetKind.Vehicle,
+      TargetId = "vehicle_103",
+      VehiclePersistentId = 103,
+      DisplayName = "Sky Cruiser",
+      VariantLabel = "Air",
+      DistanceMeters = 120f,
+      IsInRange = false,
+      HasDockClamp = true,
+      StatusBadge = "Out of Range"
+    };
+
+    // Current scope keeps connected rail car + in-range/docked water & land vehicles, excludes remote rail & far airship
+    var currentRows = RailStationTableCore.BuildUnifiedVehicleRows(
+      new[] { railConnected, railRemote },
+      connectedIds,
+      car => car.CarId == "rail-1" ? 15f : 200f,
+      _ => "Docked",
+      new[] { waterNear, landDocked, airFar },
+      string.Empty,
+      RailStationTableSort.Distance,
+      true,
+      currentNetworkOrRangeOnly: true);
+
+    Assert.That(currentRows.Count, Is.EqualTo(3));
+    Assert.That(currentRows.ConvertAll(r => r.DisplayName), Is.EqualTo(new[] { "Iron Rover", "Viking Longship", "Express Train" }));
+    Assert.That(currentRows[0].IsRailVehicle, Is.False);
+    Assert.That(currentRows[1].IsRailVehicle, Is.False);
+    Assert.That(currentRows[2].IsRailVehicle, Is.True);
+
+    // All scope includes remote rail car and out-of-range airship
+    var allRows = RailStationTableCore.BuildUnifiedVehicleRows(
+      new[] { railConnected, railRemote },
+      connectedIds,
+      car => car.CarId == "rail-1" ? 15f : 200f,
+      _ => "Docked",
+      new[] { waterNear, landDocked, airFar },
+      string.Empty,
+      RailStationTableSort.Name,
+      true,
+      currentNetworkOrRangeOnly: false);
+    Assert.That(allRows.Count, Is.EqualTo(5));
+
+    // Search matches variant label ("water")
+    var waterSearch = RailStationTableCore.BuildUnifiedVehicleRows(
+      new[] { railConnected },
+      connectedIds,
+      _ => 15f,
+      _ => "Docked",
+      new[] { waterNear, landDocked },
+      "water",
+      RailStationTableSort.Name,
+      true,
+      currentNetworkOrRangeOnly: false);
+    Assert.That(waterSearch.Count, Is.EqualTo(1));
+    Assert.That(waterSearch[0].DisplayName, Is.EqualTo("Viking Longship"));
   }
 }

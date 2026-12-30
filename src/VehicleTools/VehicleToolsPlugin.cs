@@ -11,9 +11,14 @@ using ValheimVehicles.Patches;
 using ValheimVehicles.Prefabs;
 using ValheimVehicles.Providers;
 using ValheimVehicles.RPC;
+using VehicleTools.Config;
+using VehicleTools.Controllers;
 using VehicleTools.Integrations;
+using VehicleTools.Patches;
 using VehicleTools.Prefabs;
+using VehicleTools.RPC;
 using VehicleTools.Services;
+using VehicleTools.UI;
 using ZdoWatcher;
 using Zolantris.ModUtils;
 using Zolantris.ModUtils.Interfaces;
@@ -75,6 +80,7 @@ public class VehicleToolsPlugin : BaseUnityPlugin
     if (Config != null)
     {
       FabricationConfig.BindConfig(Config, ModConfigSync);
+      RecallConfig.BindConfig(Config, ModConfigSync);
     }
 
     var toolsBundle = AssetBundleRegistry.TryLoadAndRegisterEmbeddedBundle(
@@ -91,11 +97,17 @@ public class VehicleToolsPlugin : BaseUnityPlugin
     FabricationServiceRegistry.Register(FabricationService.Instance);
     VehiclePieceModuleRegistry.Register(ToolsPieceModule.Id, () => new ToolsPieceModule());
     RPCManager.RegisterModuleRegistrar(FabricationRPC.RegisterAll);
+    RPCManager.RegisterModuleRegistrar(VehicleRecallRPC.RegisterAll);
+    RecallWaterUse_Patches.OnRecallToolUsed = VehicleRecallController.HandleToolUse;
+    VehicleRecallController.OnOpenConfiguratorRequested = item => VehicleRecallUIPanel.EnsureInstance().Open(item);
     PrefabRegistryController.RegisterModule(ToolsPrefabs.Instance);
 
     HarmonyInstance = new Harmony(ModGuid);
     HarmonyHelper.TryPatchAll(HarmonyInstance, typeof(HarnessFallDamagePatch));
     HarmonyHelper.TryPatchAll(HarmonyInstance, typeof(FabricationWearNTear_Patches));
+    HarmonyHelper.TryPatchAll(HarmonyInstance, typeof(RecallRepairBlock_Patches));
+    HarmonyHelper.TryPatchAll(HarmonyInstance, typeof(RecallUpgradeTier_Patches));
+    HarmonyHelper.TryPatchAll(HarmonyInstance, typeof(RecallWaterUse_Patches));
 
     LoggerProvider.LogInfo($"Plugin {ModName} {Version} initialized.");
   }
@@ -108,6 +120,9 @@ public class VehicleToolsPlugin : BaseUnityPlugin
     ToolsServiceRegistry.Unregister(ToolsService.Instance);
     FabricationServiceRegistry.Unregister(FabricationService.Instance);
     VehiclePieceModuleRegistry.Unregister(ToolsPieceModule.Id);
+    VehicleRecallController.OnOpenConfiguratorRequested = null;
+    VehicleRecallItemRegistry.UnsubscribeFromRecipeChanges();
+    VehicleRecallBeaconPrefab.UnsubscribeFromRecipeChanges();
     AssetBundleRegistry.UnregisterPrefabModule(ToolsPrefabs.Instance.ModuleId);
 
     if (HarmonyInstance != null)

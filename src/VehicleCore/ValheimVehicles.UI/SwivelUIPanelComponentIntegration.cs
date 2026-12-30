@@ -9,8 +9,10 @@ using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
 using ValheimVehicles.Helpers;
 using ValheimVehicles.Integrations;
+using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
+using ValheimVehicles.SharedScripts.Docking;
 using ValheimVehicles.SharedScripts.Helpers;
 using ValheimVehicles.SharedScripts.UI;
 using ValheimVehicles.SharedScripts.VehicleGui;
@@ -50,6 +52,12 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
 
   private GuiListState? _swivelListStateBacking;
   private GuiListState _swivelListState => _swivelListStateBacking ??= new GuiListState(sortAscending: true);
+
+  private GuiListState? _dockStationListStateBacking;
+  private GuiListState _dockStationListState => _dockStationListStateBacking ??= new GuiListState(sortAscending: true);
+
+  private Transform? _dockStationRowsRoot;
+  private Text? _dockStationSelectionSummaryText;
 
   private List<SwivelComponent>? _availableSwivelsBacking;
   private List<SwivelComponent> _availableSwivels =>
@@ -155,15 +163,20 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     _mechanismSwitch = mechanismSwitch;
     _mechanismConfigBacking = null;
     _swivelListState.Reset(sortAscending: true);
+    _dockStationListState.Reset(sortAscending: true);
     _swivelRowsRoot = null;
     _swivelSelectionSummaryText = null;
     _clearConnectionButton = null;
+    _dockStationRowsRoot = null;
+    _dockStationSelectionSummaryText = null;
 
     if (_mechanismSwitch != null)
     {
       _mechanismConfig.SelectedAction = _mechanismSwitch.SelectedAction;
       _mechanismConfig.TargetSwivelId = _mechanismSwitch.TargetSwivelId;
       _mechanismConfig.TargetSwivel = ResolveSwivel(_mechanismConfig.TargetSwivelId) ?? _mechanismSwitch.TargetSwivel;
+      _mechanismConfig.DockRole = _mechanismSwitch.DockRole;
+      _mechanismConfig.TargetStationId = _mechanismSwitch.TargetStationId ?? string.Empty;
       RefreshAvailableSwivels();
     }
     else
@@ -176,8 +189,13 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       CurrentSwivel = ResolveSwivel(_mechanismConfig.TargetSwivelId);
     }
 
+    var effectiveTab = tab == SwivelPanelTab.Config &&
+      !SwivelPanelState.ShowsSwivelConfigTab(_mechanismSwitch != null, _mechanismConfig.SelectedAction)
+      ? SwivelPanelTab.Connection
+      : tab;
+
     LoadCurrentSwivelConfig();
-    _state.Open(tab);
+    _state.Open(effectiveTab);
     EnsureUnifiedPanel();
     if (panelRoot == null) return;
 
@@ -230,9 +248,12 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
   {
     _isOpen = false;
     _swivelListState.Reset(sortAscending: true);
+    _dockStationListState.Reset(sortAscending: true);
     _swivelRowsRoot = null;
     _swivelSelectionSummaryText = null;
     _clearConnectionButton = null;
+    _dockStationRowsRoot = null;
+    _dockStationSelectionSummaryText = null;
     if (panelRoot != null)
     {
       panelRoot.SetActive(false);
@@ -418,7 +439,7 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     hl.childForceExpandWidth = false;
     hl.childForceExpandHeight = false;
 
-    var title = Widgets.CreateText(header.transform, ResolveText(ModTranslations.Swivel_PanelTitle, "Swivel Controls"), 24, Color.white);
+    var title = Widgets.CreateText(header.transform, ResolveText(ModTranslations.Swivel_PanelTitle, "Mechanism Toggle Controls"), 24, Color.white);
     var titleLe = title.gameObject.AddComponent<LayoutElement>();
     titleLe.flexibleWidth = 1f;
     titleLe.minHeight = 38f;
@@ -579,12 +600,25 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     _swivelRowsRoot = null;
     _swivelSelectionSummaryText = null;
     _clearConnectionButton = null;
+    _dockStationRowsRoot = null;
+    _dockStationSelectionSummaryText = null;
 
     VehicleGuiWidgets.ClearChildren(_tabBarRoot);
     VehicleGuiWidgets.ClearChildren(_contentRoot);
 
+    var showSwivelConfigTab = SwivelPanelState.ShowsSwivelConfigTab(
+      _mechanismSwitch != null,
+      _mechanismConfig.SelectedAction);
+    if (!showSwivelConfigTab && _state.ActiveTab == SwivelPanelTab.Config)
+    {
+      _state.SelectTab(SwivelPanelTab.Connection);
+    }
+
     AddUnifiedTabButton(ResolveText(ModTranslations.Swivel_TabConnection, "Connection"), SwivelPanelTab.Connection);
-    AddUnifiedTabButton(ResolveText(ModTranslations.Swivel_TabConfig, "Config"), SwivelPanelTab.Config);
+    if (showSwivelConfigTab)
+    {
+      AddUnifiedTabButton(ResolveText(ModTranslations.Swivel_TabConfig, "Swivel Config"), SwivelPanelTab.Config);
+    }
 
     if (_state.ActiveTab == SwivelPanelTab.Connection)
     {
@@ -626,12 +660,19 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     // Left column: Mechanism Mode selector + Save Connection button
     Widgets.CreateText(leftCol, ResolveText(ModTranslations.Swivel_MechanismMode, "Mechanism Mode"), 20, VehicleGuiWidgets.HeadingColor);
 
-    var actions = GetMechanismActionNames();
-    for (var i = 0; i < actions.Length; i++)
+    var actionOrder = GetOrderedMechanismActions();
+    var actionNames = GetMechanismActionNames();
+    for (var i = 0; i < actionOrder.Length; i++)
     {
-      var action = (MechanismAction)i;
+      var action = actionOrder[i];
+      var actionDisplayName = actionNames[(int)action];
+      if (action == MechanismAction.None)
+      {
+        actionDisplayName = $"{actionDisplayName} (Disabled)";
+      }
+
       var isSelected = _mechanismConfig.SelectedAction == action;
-      var label = isSelected ? $"[SELECTED] {actions[i]}" : actions[i];
+      var label = isSelected ? $"[SELECTED] {actionDisplayName}" : actionDisplayName;
       var actionButton = Widgets.CreateButton(leftCol, label, 0f, () =>
       {
         _mechanismConfig.SelectedAction = action;
@@ -643,6 +684,12 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
         ? VehicleGuiWidgets.TabActiveColor
         : VehicleGuiWidgets.TabInactiveColor;
       _focusables.Add(actionButton.gameObject);
+    }
+
+    if (_mechanismConfig.SelectedAction == MechanismAction.VehicleDock)
+    {
+      BuildMechanismDockSettings(rightCol);
+      return;
     }
 
     if (!SwivelPanelState.UsesSwivelConnection(_mechanismConfig.SelectedAction))
@@ -873,6 +920,13 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     Widgets.CreateText(modeCard, ResolveText(ModTranslations.Swivel_Mode, "Swivel Mode"), 20, VehicleGuiWidgets.HeadingColor);
 
     var modeRow = VehicleGuiWidgets.CreateRow(modeCard);
+    var modeRowLe = modeRow.GetComponent<LayoutElement>();
+    if (modeRowLe != null)
+    {
+      modeRowLe.minHeight = 54f;
+      modeRowLe.preferredHeight = 54f;
+    }
+
     var modes = EnumDisplay.GetSwivelModeNames();
     for (var i = 0; i < modes.Length; i++)
     {
@@ -885,6 +939,27 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
         ShowUnsavedStatus();
         RebuildUnifiedContent();
       });
+      var modeBtnLe = modeBtn.GetComponent<LayoutElement>();
+      if (modeBtnLe != null)
+      {
+        modeBtnLe.minHeight = 50f;
+        modeBtnLe.preferredHeight = 50f;
+      }
+
+      var modeTxt = modeBtn.GetComponentInChildren<Text>();
+      if (modeTxt != null)
+      {
+        modeTxt.fontSize = 15;
+        modeTxt.resizeTextForBestFit = true;
+        modeTxt.resizeTextMinSize = 11;
+        modeTxt.resizeTextMaxSize = 15;
+        modeTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+        modeTxt.verticalOverflow = VerticalWrapMode.Truncate;
+        var txtRect = (RectTransform)modeTxt.transform;
+        txtRect.offsetMin = new Vector2(6f, 4f);
+        txtRect.offsetMax = new Vector2(-6f, -4f);
+      }
+
       _focusables.Add(modeBtn.gameObject);
     }
 
@@ -1435,13 +1510,17 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     {
       SelectedAction = _mechanismConfig.SelectedAction,
       TargetSwivelId = _mechanismConfig.TargetSwivelId,
-      TargetSwivel = CurrentSwivel
+      TargetSwivel = CurrentSwivel,
+      DockRole = _mechanismConfig.DockRole,
+      TargetStationId = _mechanismConfig.TargetStationId ?? string.Empty
     };
 
     CommitConnection(_mechanismSwitch, config);
     _mechanismSwitch.SelectedAction = config.SelectedAction;
     _mechanismSwitch.TargetSwivelId = config.TargetSwivelId;
     _mechanismSwitch.TargetSwivel = CurrentSwivel;
+    _mechanismSwitch.DockRole = config.DockRole;
+    _mechanismSwitch.TargetStationId = config.TargetStationId;
     _state.MarkConnectionSaved();
 
 #if DEBUG
@@ -1545,11 +1624,214 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     _statusText.color = VehicleGuiWidgets.SuccessColor;
   }
 
+  private void BuildMechanismDockSettings(Transform rightCol)
+  {
+    Widgets.CreateText(
+      rightCol,
+      ResolveText(ModTranslations.Switch_DockSettingsHeader, "Vehicle Docking Settings"),
+      20,
+      VehicleGuiWidgets.HeadingColor);
+
+    Widgets.CreateText(
+      rightCol,
+      ResolveText(ModTranslations.Switch_DockRoleLabel, "Dock Relationship:"),
+      16,
+      VehicleGuiWidgets.ParagraphColor);
+
+    var hasBoundStation = !string.IsNullOrWhiteSpace(_mechanismConfig.TargetStationId);
+    var roleRow = VehicleGuiWidgets.CreateRow(rightCol);
+
+    var isChildRole = _mechanismConfig.DockRole == VehicleDockRole.Child;
+    var childLabel = ResolveText(ModTranslations.Switch_DockRoleChild, "Child (Dock to Parent)");
+    var childBtn = Widgets.CreateButton(
+      roleRow,
+      isChildRole ? $"[SELECTED] {childLabel}" : childLabel,
+      0f,
+      () =>
+      {
+        _mechanismConfig.DockRole = VehicleDockRole.Child;
+        _state.MarkConnectionEdited();
+        ShowUnsavedStatus();
+        RebuildUnifiedContent();
+      },
+      true,
+      centerText: true);
+    childBtn.GetComponent<Image>().color = isChildRole ? VehicleGuiWidgets.TabActiveColor : VehicleGuiWidgets.TabInactiveColor;
+    _focusables.Add(childBtn.gameObject);
+
+    var isParentRole = _mechanismConfig.DockRole == VehicleDockRole.Parent;
+    var parentLabel = ResolveText(ModTranslations.Switch_DockRoleParent, "Parent (Pull Other Vehicle to Dock)");
+    var parentBtn = Widgets.CreateButton(
+      roleRow,
+      isParentRole ? $"[SELECTED] {parentLabel}" : parentLabel,
+      0f,
+      () =>
+      {
+        _mechanismConfig.DockRole = VehicleDockRole.Parent;
+        _mechanismConfig.TargetStationId = string.Empty;
+        _state.MarkConnectionEdited();
+        ShowUnsavedStatus();
+        RebuildUnifiedContent();
+      },
+      !hasBoundStation,
+      centerText: true);
+    parentBtn.GetComponent<Image>().color = isParentRole && !hasBoundStation
+      ? VehicleGuiWidgets.TabActiveColor
+      : VehicleGuiWidgets.TabInactiveColor;
+    _focusables.Add(parentBtn.gameObject);
+
+    if (hasBoundStation)
+    {
+      Widgets.CreateWrappedText(
+        rightCol,
+        ResolveText(ModTranslations.Switch_DockRoleStationHint, "Binding a Vehicle Station always treats the station as Parent."),
+        14,
+        Color.gray);
+    }
+
+    var stationHeaderRow = VehicleGuiWidgets.CreateRow(rightCol);
+    var stationLabel = Widgets.CreateText(
+      stationHeaderRow,
+      ResolveText(ModTranslations.Switch_TargetStationLabel, "Target Vehicle Station:"),
+      18,
+      VehicleGuiWidgets.HeadingColor);
+    stationLabel.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+    var autoBtn = Widgets.CreateButton(
+      stationHeaderRow,
+      string.IsNullOrWhiteSpace(_mechanismConfig.TargetStationId)
+        ? $"[SELECTED] {ResolveText(ModTranslations.Switch_TargetStationAuto, "Auto (Nearest Vehicle / Station)")}"
+        : ResolveText(ModTranslations.Switch_TargetStationAuto, "Auto (Nearest Vehicle / Station)"),
+      260f,
+      () =>
+      {
+        _mechanismConfig.TargetStationId = string.Empty;
+        _state.MarkConnectionEdited();
+        ShowUnsavedStatus();
+        RebuildUnifiedContent();
+      },
+      true,
+      centerText: true);
+    autoBtn.GetComponent<Image>().color = string.IsNullOrWhiteSpace(_mechanismConfig.TargetStationId)
+      ? VehicleGuiWidgets.TabActiveColor
+      : VehicleGuiWidgets.TabInactiveColor;
+    _focusables.Add(autoBtn.gameObject);
+
+    var currentTargetSummary = string.IsNullOrWhiteSpace(_mechanismConfig.TargetStationId)
+      ? ResolveText(ModTranslations.Switch_TargetStationAuto, "Auto (Nearest Vehicle / Station)")
+      : $"Bound Station: {_mechanismConfig.TargetStationId}";
+    _dockStationSelectionSummaryText = Widgets.CreateWrappedText(rightCol, currentTargetSummary, 15, VehicleGuiWidgets.ParagraphColor);
+
+    var searchInput = VehicleGuiListComponent.CreateListControls(
+      rightCol,
+      _dockStationListState,
+      ResolveText(ModTranslations.DockUI_SortDistance, "Sort: Distance"),
+      ResolveText(ModTranslations.Switch_TargetStationSearchPlaceholder, "Search stations..."),
+      RebuildMechanismDockStationRows);
+    _focusables.Add(searchInput.gameObject);
+
+    var rowsContainer = new GameObject("DockStationRows", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+    rowsContainer.transform.SetParent(rightCol, false);
+    var rowsLayout = rowsContainer.GetComponent<VerticalLayoutGroup>();
+    rowsLayout.spacing = 6f;
+    rowsLayout.childControlWidth = true;
+    rowsLayout.childControlHeight = true;
+    rowsLayout.childForceExpandWidth = true;
+    rowsLayout.childForceExpandHeight = false;
+    rowsContainer.GetComponent<LayoutElement>().flexibleWidth = 1f;
+    _dockStationRowsRoot = rowsContainer.transform;
+
+    RebuildMechanismDockStationRows();
+  }
+
+  private void RebuildMechanismDockStationRows()
+  {
+    if (_dockStationRowsRoot == null || _mechanismSwitch == null) return;
+    VehicleGuiWidgets.ClearChildren(_dockStationRowsRoot);
+
+    var switchPos = _mechanismSwitch.transform.position;
+    var candidates = new List<StationDockCandidate>();
+    foreach (var kvp in VehicleStationComponent.ActiveById)
+    {
+      var station = kvp.Value;
+      if (station == null) continue;
+      var dist = Vector3.Distance(switchPos, station.transform.position);
+      candidates.Add(new StationDockCandidate
+      {
+        TargetKind = StationDockTargetKind.Station,
+        TargetId = station.StationId,
+        DisplayName = string.IsNullOrWhiteSpace(station.StationName) ? station.StationId : station.StationName,
+        VariantLabel = "Station",
+        WorldPosition = station.transform.position,
+        DistanceMeters = dist,
+        IsInRange = dist <= DockingConfig.DockRangeMeters,
+        IsDockedHere = string.Equals(station.StationId, _mechanismConfig.TargetStationId, StringComparison.Ordinal),
+        StatusBadge = string.Equals(station.StationId, _mechanismConfig.TargetStationId, StringComparison.Ordinal) ? "Bound" : "Station"
+      });
+    }
+
+    var filtered = StationDockListCore.FilterAndSort(candidates, _dockStationListState, StationDockSortField.Distance);
+    if (filtered.Count == 0)
+    {
+      Widgets.CreateWrappedText(_dockStationRowsRoot, "No Vehicle Stations found.", 15, Color.gray);
+      return;
+    }
+
+    for (var i = 0; i < filtered.Count; i++)
+    {
+      var station = filtered[i];
+      var isSelected = string.Equals(station.TargetId, _mechanismConfig.TargetStationId, StringComparison.Ordinal);
+      var row = VehicleGuiListComponent.CreateHorizontalRow(_dockStationRowsRoot, 46f);
+      row.gameObject.name = $"SwitchDockStationRow_{station.TargetId}";
+
+      var distText = $"{Mathf.RoundToInt(Mathf.Max(0f, station.DistanceMeters))}m";
+      var labelText = isSelected
+        ? $"[SELECTED] {station.DisplayName} ({distText})"
+        : $"{station.DisplayName} ({distText})";
+      var label = Widgets.CreateText(row, labelText, 16, isSelected ? VehicleGuiWidgets.SuccessColor : Color.white);
+      label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+      VehicleGuiListComponent.AddActionSpacer(row);
+
+      var stationId = station.TargetId;
+      var selectBtn = Widgets.CreateButton(
+        row,
+        isSelected ? "Selected" : "Bind Station",
+        140f,
+        () =>
+        {
+          _mechanismConfig.TargetStationId = stationId;
+          _mechanismConfig.DockRole = VehicleDockRole.Child;
+          _state.MarkConnectionEdited();
+          ShowUnsavedStatus();
+          RebuildUnifiedContent();
+        },
+        !isSelected,
+        centerText: true);
+      _focusables.Add(selectBtn.gameObject);
+    }
+  }
+
+  private static MechanismAction[] GetOrderedMechanismActions()
+  {
+    return
+    [
+      MechanismAction.None,
+      MechanismAction.VehicleDock,
+      MechanismAction.SwivelActivateMode,
+      MechanismAction.SwivelEditMode,
+      MechanismAction.FireCannonGroup,
+      MechanismAction.CommandsHud,
+      MechanismAction.CreativeMode,
+      MechanismAction.ColliderEditMode
+    ];
+  }
+
   private static string[] GetMechanismActionNames()
   {
     return
     [
-      ResolveText(ModTranslations.Swivel_ActionCommandsHud, "Commands HUD"),
+      ResolveText(ModTranslations.Swivel_ActionCommandsHud, "Open Vehicle GUI"),
       ResolveText(ModTranslations.Swivel_ActionCreativeMode, "Creative Mode"),
       ResolveText(ModTranslations.Swivel_ActionColliderEdit, "Collider Edit"),
       ResolveText(ModTranslations.Swivel_ActionSwivelEdit, "Edit Swivel"),

@@ -17,6 +17,8 @@ namespace ValheimVehicles.Services
       {
         case VehicleGuiTab.LocalSettings:
           return "Local Settings";
+        case VehicleGuiTab.Docking:
+          return "Docking";
         case VehicleGuiTab.Snapshots:
           return "Snapshots";
         case VehicleGuiTab.ModInfo:
@@ -69,6 +71,7 @@ namespace ValheimVehicles.Services
       => new[]
       {
         VehicleGuiTab.LocalSettings,
+        VehicleGuiTab.Docking,
         VehicleGuiTab.Snapshots,
         VehicleGuiTab.ModInfo,
         VehicleGuiTab.Debugger,

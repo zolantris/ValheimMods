@@ -88,7 +88,7 @@ flowchart LR
      1. **Free Power Bypass** (only if `!PowerServiceRegistry.IsPowerSystemActive && !RequirePowerWithoutPowerSystem`): succeeds with `StationPowerSource.FreePower`.
      2. **Priority 1 — `PowerSystem` Eitr Network** (only if `PowerServiceRegistry.IsPowerSystemActive` and connected network(s) have `availableNetworkEitr >= requiredEnergy`): atomically reserves and consumes `requiredEnergy` via `IPowerService.TryReserveNetworkEnergy(...)`.
      3. **Priority 2 — Station Surtling Core Charge** (if `EnableSurtlingCorePower` and `stationCoreCharge >= requiredEnergy`): deducts `requiredEnergy` from `ValheimVehicles_Fab_StationCoreCharge` on the station ZDO.
-     4. **Priority 3 — Legacy Coal Fallback** (optional; only if `AllowCoalFallback` is explicitly enabled and `availableCoal >= requiredCoal`): consumes Coal atomically alongside build resources.
+   - **Coal Fallback Removed**: Coal is **not** supported as a power source for Vehicle Stations. Existing `CoalPerEitrUnit` / `AllowCoalFallback` paths are retired from station power resolution so `PowerSystem` Eitr and Surtling Cores are the sole supported energy sources.
    - **Why pure-priority instead of split-draining?** If a player's Eitr network is temporarily 5 units short, silently burning their stored Surtling Core charge would be surprising. Pure priority guarantees the UI can accurately preview the exact source (`Using: Eitr Network` vs `Using: Station Core Charge`) before the player clicks Build or Scrap.
 4. **Fix Existing `PowerSystem` Gaps While Integrating**:
    - **Actual Eitr Consumption**: Currently `VehicleFabricationController.Server_StartFabrication` / `Server_StartFabricationZdo` checks `availableEitr >= RequiredPowerEitr` but never calls `IPowerService.TryReserveNetworkEnergy` / `TryConsumeNetworkEnergy`. This spec wires real reservation + automatic `RefundReservation` on any downstream failure (missing resources, failed ZDO write, or state machine rejection).
@@ -97,7 +97,9 @@ flowchart LR
    - **In-World Hotbar Use**: Using a `SurtlingCore` (`1–8` hotbar) on the Vehicle Station charges `+1` core directly (classic Valheim Smelter/Kiln interaction), rejecting if already full so no core is ever wasted.
    - **Station UI Buttons**: `Charge (+1 Core)` and `Charge (Fill)` buttons in the Builder tab (and Overview when `VehicleTools` is active) pull `SurtlingCore` from nearby containers / player inventory.
    - **No Wasted Cores on Overfill**: Charging is blocked when `currentCharge >= MaxStationCharge` (or when `MaxStationCharge - currentCharge < MinChargeHeadroom`, configurable; default allows topping off whenever `currentCharge < MaxStationCharge`, clamping to `MaxStationCharge` and warning if partial). To avoid wasting a core for 2 missing charge, `Charge (Fill)` only consumes as many **whole** cores as fit without wasting more than half a core (or strictly `floor((max - current) / chargePerCore)` when `current > 0` and at least 1 full core fits, with `+1 Core` allowed whenever `current < max`).
-   - **Dismantle Refund**: When a Vehicle Station is destroyed/deconstructed (`WearNTear.m_onDestroyed`), drop `floor(StationCoreCharge / ChargePerSurtlingCore)` `SurtlingCore` items at the station position (configurable via `RefundUnspentCoresOnDestroy`, default `true`).
+   - **Dismantle Refund (Zero-Dupe Invariant)**: When a Vehicle Station is destroyed/deconstructed (`WearNTear.m_onDestroyed`), drop `floor(StationCoreCharge / ChargePerSurtlingCore)` `SurtlingCore` items at the station position (configurable via `RefundUnspentCoresOnDestroy`, default `true`).
+     - **`PowerSystem` Safety**: `PowerSystem` **never** writes into or "charges" `ValheimVehicles_Fab_StationCoreCharge`. Network Eitr and Station Core Charge are strictly separate pools (Priority 1 draws directly from `PowerNetworkEitr`; Priority 2 draws from player-inserted `StationCoreCharge`). Therefore, dismantling a station connected to a `PowerSystem` network can **never** duplicate or convert free/network Eitr into refunded Surtling Cores.
+     - *(Note: Generating Surtling Cores or Refined Eitr from `PowerSystem` Eitr is handled separately by the dedicated Object Synthesizer spec: [powersystem-object-synthesizer-spec.md](../powersystem/powersystem-object-synthesizer-spec.md).)*
 
 ---
 
@@ -117,8 +119,7 @@ namespace ValheimVehicles.SharedScripts.Fabrication
     None = 0,
     FreePower = 1,
     PowerNetworkEitr = 2,
-    StationCoreCharge = 3,
-    CoalFallback = 4
+    StationCoreCharge = 3
   }
 
   public enum StationChargeRejectionReason
@@ -140,7 +141,6 @@ namespace ValheimVehicles.SharedScripts.Fabrication
     public float AvailableStationCharge;
     public float MaxStationCharge;
     public int CoresNeededToMeetRequirement;
-    public int RequiredCoalFallback;
   }
 
   public struct StationChargeResult
@@ -157,7 +157,7 @@ namespace ValheimVehicles.SharedScripts.Fabrication
 
 Extend existing models:
 - `FabricationPowerConfig`:
-  - Existing: `BaseEitrCost`, `EitrPerPiece`, `EitrPerComplexPiece`, `CoalPerEitrUnit`, `AllowCoalFallback`.
+  - Existing: `BaseEitrCost`, `EitrPerPiece`, `EitrPerComplexPiece`. (Retire `CoalPerEitrUnit` and `AllowCoalFallback` from station power evaluation.)
   - New:
     - `bool EnableSurtlingCorePower` (default `true`)
     - `bool RequirePowerWithoutPowerSystem` (default `true`)
@@ -190,14 +190,13 @@ Located at `src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/Fabricati
   - Returns `0f` if `!config.RequirePowerForScrap` or `pieceCount <= 0`.
   - Computes `raw = ComputeBuildPowerCost(pieceCount, complexPieceCount, config)`.
   - Returns `(float)Math.Ceiling(Math.Max(SanitizeNonNegative(config.MinScrapPowerCost), raw * SanitizeNonNegative(config.ScrapPowerMultiplier)))`.
-- `StationPowerEvaluation EvaluatePower(float requiredEnergy, bool isPowerSystemActive, float availableNetworkEitr, float currentStationCharge, int availableCoal, FabricationPowerConfig config)`:
+- `StationPowerEvaluation EvaluatePower(float requiredEnergy, bool isPowerSystemActive, float availableNetworkEitr, float currentStationCharge, FabricationPowerConfig config)`:
   - Resolves priority strictly:
     1. `requiredEnergy <= 0f` → `HasSufficientPower = true`, `SelectedSource = FreePower`.
     2. `!isPowerSystemActive && !config.RequirePowerWithoutPowerSystem` → `HasSufficientPower = true`, `SelectedSource = FreePower`.
     3. `isPowerSystemActive && availableNetworkEitr >= requiredEnergy` → `HasSufficientPower = true`, `SelectedSource = PowerNetworkEitr`.
     4. `config.EnableSurtlingCorePower && currentStationCharge >= requiredEnergy` → `HasSufficientPower = true`, `SelectedSource = StationCoreCharge`.
-    5. `config.AllowCoalFallback && requiredCoal > 0 && availableCoal >= requiredCoal` → `HasSufficientPower = true`, `SelectedSource = CoalFallback`.
-    6. Otherwise → `HasSufficientPower = false`, `SelectedSource = None`, and computes `CoresNeededToMeetRequirement = ceil((requiredEnergy - currentStationCharge) / ChargePerSurtlingCore)` (when `EnableSurtlingCorePower` is true and `ChargePerSurtlingCore > 0`).
+    5. Otherwise → `HasSufficientPower = false`, `SelectedSource = None`, and computes `CoresNeededToMeetRequirement = ceil((requiredEnergy - currentStationCharge) / ChargePerSurtlingCore)` (when `EnableSurtlingCorePower` is true and `ChargePerSurtlingCore > 0`).
 - `StationChargeResult TryAddCores(float currentCharge, int requestedCores, FabricationPowerConfig config, bool isStationBusy = false)`:
   - Rejects with `Disabled` if `!config.EnableSurtlingCorePower` or `ChargePerSurtlingCore <= 0f` or `MaxStationCharge <= 0f`.
   - Rejects with `StationBusy` if `isStationBusy` (optional guard — or allow charging even while idle/pinned; allowing charging anytime except invalid state is even friendlier, while still safe on the server). Let's allow charging in `Idle` and `Pinned` (and reject only if `requestedCores <= 0` → `InvalidAmount`, or `currentCharge >= MaxStationCharge - 0.001f` → `StationFull`).
@@ -268,7 +267,7 @@ Two explicit, cheat-safe RPC paths in `src/VehicleTools/VehicleTools.RPC/Fabrica
 
 #### B. Network Eitr Resolution & Atomic Consumption (`VehicleFabricationController`)
 
-Introduce a unified internal helper `StationPowerReservation` + `TryAcquireStationPower(stationId, requiredEnergy, availableCoal, out StationPowerReservation reservation, out string error)` used by **both** `VehicleFabricationController` (Build) and `VehicleScrapController` (Scrap):
+Introduce a unified internal helper `StationPowerReservation` + `TryAcquireStationPower(stationId, requiredEnergy, out StationPowerReservation reservation, out string error)` used by **both** `VehicleFabricationController` (Build) and `VehicleScrapController` (Scrap):
 
 1. **Resolve Network IDs** (`GetStationPowerNetworkIds(stationId)`):
    - First check `RailServiceRegistry.Current.GetStationConnectedPowerNetworkIds(stationId)`.
@@ -279,7 +278,6 @@ Introduce a unified internal helper `StationPowerReservation` + `TryAcquireStati
    - `FreePower`: no-op reservation.
    - `PowerNetworkEitr`: iterate connected network IDs (starting with the one having the highest available energy; or reserving across connected networks) via `PowerServiceRegistry.Current.TryReserveNetworkEnergy(netId, amount, out var netReservation)`. If total reserved `< requiredEnergy`, refund all partial reservations and fail cleanly.
    - `StationCoreCharge`: deduct from station ZDO via `StationPowerCore.TryDeductStationCharge(...)` and persist immediately; record deducted amount in `StationPowerReservation` so `Refund()` restores it to ZDO if any subsequent step fails.
-   - `CoalFallback`: returns `CoalToConsume` to be folded into the existing `TryConsumeResourcesAtomic` / `TryConsumeResourcesFromContainerZdos` transaction.
 4. **Guarantee Rollback**:
    - Wrap the post-power steps (resource consumption, scrap slot check, scrap backup save, `StateMachine.TryBeginFabrication` / `TryBeginScrap`) so any failure calls `reservation.Refund()` and broadcasts the error status.
 
@@ -338,7 +336,7 @@ All new entries live under `[Vehicle Fabrication]` in `src/VehicleTools/VehicleT
 | Key | Type | Default | Sync | Description |
 |---|---|---|---|---|
 | `EnableSurtlingCorePower` | `bool` | `true` | ServerSync | Allow charging Vehicle Stations with Surtling Cores to power fabrication and disassembly without `PowerSystem` (or as off-grid backup). |
-| `RequirePowerWithoutPowerSystem` | `bool` | `true` | ServerSync | When `PowerSystem` is not installed, require Station Core Charge (or Coal fallback) for building/disassembling vehicles. Set `false` for free power without `PowerSystem`. |
+| `RequirePowerWithoutPowerSystem` | `bool` | `true` | ServerSync | When `PowerSystem` is not installed, require Station Core Charge for building/disassembling vehicles. Set `false` for free power without `PowerSystem`. |
 | `ChargePerSurtlingCore` | `float` | `100f` | ServerSync | Amount of Station Charge added by each Surtling Core (`AcceptableValueRange: 10f..1000f`). |
 | `MaxStationCharge` | `float` | `500f` | ServerSync | Maximum Station Charge stored in a Vehicle Station (`AcceptableValueRange: 50f..5000f`). |
 | `ChargeItemPrefabName` | `string` | `"SurtlingCore"` | ServerSync | Item prefab name accepted to charge a Vehicle Station (default vanilla `SurtlingCore`). |
@@ -346,7 +344,6 @@ All new entries live under `[Vehicle Fabrication]` in `src/VehicleTools/VehicleT
 | `ScrapPowerMultiplier` | `float` | `0.5f` | ServerSync | Fraction of a vehicle's build energy cost required to disassemble it (`AcceptableValueRange: 0f..2f`). |
 | `MinScrapPowerCost` | `float` | `15f` | ServerSync | Minimum energy cost to disassemble a vehicle when `RequirePowerForScrap` is enabled (`AcceptableValueRange: 0f..500f`). |
 | `RefundUnspentCoresOnDestroy` | `bool` | `true` | ServerSync | Drop unspent whole Surtling Cores (`floor(charge / ChargePerSurtlingCore)`) when a Vehicle Station is destroyed/dismantled. |
-| `AllowCoalFallback` *(existing)* | `bool` | `false` *(updated default from `true`)* | ServerSync | Optional legacy fallback to burn Coal from nearby containers when neither Eitr Network nor Station Core Charge is sufficient. |
 
 ---
 
@@ -374,17 +371,17 @@ All new entries live under `[Vehicle Fabrication]` in `src/VehicleTools/VehicleT
   - Hydrate & persist `ValheimVehicles_Fab_StationCoreCharge` on station ZDO.
   - Populate charge & power fields on `StationFabricationSnapshot` during `Server_BroadcastStationState`.
   - Implement `GetStationPowerNetworkIds` with `PowerServiceRegistry.Current.TryFindNearestNetwork(...)` fallback when `VehicleRails` is absent.
-  - Implement `TryAcquireStationPower` + `StationPowerReservation` (real `IPowerService.TryReserveNetworkEnergy` / `RefundReservation`, atomic ZDO charge deduction + rollback, and optional Coal fallback).
+  - Implement `TryAcquireStationPower` + `StationPowerReservation` (real `IPowerService.TryReserveNetworkEnergy` / `RefundReservation` and atomic ZDO charge deduction + rollback).
   - Implement `Server_ChargeStationFromContainers`, `Server_ChargeStationFromPlayerItem`, and `Server_OnStationDestroyed` (whole-core refund drop).
 - Update `src/VehicleTools/VehicleTools.Controllers/VehicleScrapController.cs`:
   - Compute `manifest.RequiredPowerEitr` in `BuildScrapManifest` and `Server_StartScrapZdo`.
   - Validate and reserve/consume power via `VehicleFabricationController.TryAcquireStationPower` before starting scrap, with full refund on abort/rejection.
-- Update `src/VehicleTools/VehicleTools.Controllers/VehicleFabricationZdoCore.cs` to align `ComputeTotalResourceCosts` with `StationPowerSource.CoalFallback` (only folding Coal into item costs when `SelectedSource == StationPowerSource.CoalFallback`).
+- Update `src/VehicleTools/VehicleTools.Controllers/VehicleFabricationZdoCore.cs` to remove Coal from `ComputeTotalResourceCosts` (no Coal fallback for vehicle fabrication or disassembly).
 
 ### Phase 4: Station Builder UI & Localization
 - Update `src/VehicleTools/VehicleTools.UI/VehicleStationBuilderTabView.cs`:
   - Add Station Power & Charge bar + `Charge (+1 Core)` and `Charge (Fill)` buttons on Build and Scrap sub-tabs.
-  - Update Build power readout and button disabled messages to reflect Eitr Network vs Station Core Charge vs Coal.
+  - Update Build power readout and button disabled messages to reflect Eitr Network vs Station Core Charge.
   - Add per-vehicle disassembly energy readout and power gating on the Scrap sub-tab.
 - Add all user-facing strings to `ModTranslations` / `ToolsTranslations` and **English-only** translation JSON files:
   - `src/ValheimRAFT/Assets/Translations/English/valheimraft.json` (for `VehicleStationUIPanel` / `VehicleStationComponent` keys).
@@ -409,7 +406,7 @@ All tests live under `tests/VehicleTools.Tests/` and `tests/ValheimVehicles.Test
     - `PowerSystem` inactive + `RequirePowerWithoutPowerSystem = true` + enough Core Charge → `StationCoreCharge`.
     - `PowerSystem` inactive + `RequirePowerWithoutPowerSystem = true` + insufficient Core Charge → `None` with accurate `CoresNeededToMeetRequirement`.
     - `PowerSystem` inactive + `RequirePowerWithoutPowerSystem = false` → `FreePower`.
-    - Optional Coal fallback only when `AllowCoalFallback = true` and both Eitr and Core Charge are insufficient.
+    - Confirm Coal is never accepted or selected as a power source.
   - `TryAddCores`: single core, fill multiple cores, clamp at `MaxStationCharge`, reject `StationFull`, reject `Disabled`, reject `InvalidAmount`.
   - `TryDeductStationCharge`: exact boundary (`charge == cost`), insufficient charge (unchanged), `NaN`/infinity guards.
   - `ComputeRefundableWholeCores`: `0`, `99.9` → `0`, `100` → `1`, `250` → `2`, invalid `chargePerCore <= 0` → `0`.
@@ -452,8 +449,11 @@ Per `.agents/rules/mod-documentation.md`:
 
 ---
 
-## Open Questions for Alignment
+## Decisions & Open Questions
 
+### Confirmed Decisions
+- **No Coal Fallback**: Coal is explicitly **excluded** from Vehicle Station power (`CoalFallback` / `AllowCoalFallback` removed from station power resolution).
+- **Dismantle Refund Confirmed (`RefundUnspentCoresOnDestroy = true`)**: Destroying a charged Vehicle Station drops `floor(StationCoreCharge / ChargePerSurtlingCore)` `SurtlingCore` items. Because `PowerSystem` never charges `StationCoreCharge`, dismantling a powered station cannot dupe cores from Eitr network energy.
+
+### Remaining Open Question
 1. **Default Surtling Core Charge Value & Cap**: Is `1 Surtling Core = 100 Energy` with a station cap of `500 Energy` (5 cores) — where a ~30-piece raft costs ~80 energy (1 core) and disassembling costs 50% (40 energy) — the right balance, or would you prefer a flat **1 Surtling Core = 1 Build / 1 Disassemble** model by default?
-2. **Legacy Coal Fallback**: Once Surtling Core charging is added, should `AllowCoalFallback` default to **`false`** (so Surtling Cores are the clear vanilla power mechanic, while Coal remains opt-in via config) or stay **`true`** as a secondary fallback?
-3. **Dismantle Refund**: Should destroying a charged Vehicle Station drop unspent whole Surtling Cores (`floor(charge / 100)`) by default (`RefundUnspentCoresOnDestroy = true`)?

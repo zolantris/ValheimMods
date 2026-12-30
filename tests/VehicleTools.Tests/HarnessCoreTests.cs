@@ -986,4 +986,47 @@ public class HarnessCoreTests
       Assert.That(zeroLength.Enabled, Is.False);
     });
   }
+
+  [Test]
+  public void HasValidVehicleBounds_RejectsEmptyAndNonFiniteBounds()
+  {
+    Assert.Multiple(() =>
+    {
+      Assert.That(HarnessCore.HasValidVehicleBounds(new Bounds(Vector3.zero, new Vector3(8f, 4f, 24f))), Is.True);
+      Assert.That(HarnessCore.HasValidVehicleBounds(new Bounds(Vector3.zero, Vector3.zero)), Is.False);
+      Assert.That(HarnessCore.HasValidVehicleBounds(new Bounds(new Vector3(float.NaN, 0f, 0f), new Vector3(6f, 6f, 6f))), Is.False);
+      Assert.That(HarnessCore.HasValidVehicleBounds(new Bounds(new Vector3(0f, float.PositiveInfinity, 0f), new Vector3(6f, 6f, 6f))), Is.False);
+      Assert.That(HarnessCore.HasValidVehicleBounds(new Bounds(Vector3.zero, new Vector3(float.NaN, 6f, 6f))), Is.False);
+      Assert.That(HarnessCore.HasValidVehicleBounds(new Bounds(Vector3.zero, new Vector3(6f, float.PositiveInfinity, 6f))), Is.False);
+    });
+  }
+
+  [Test]
+  public void ComputeDistanceBeyondVehicleBounds_MeasuresDistanceFromBoxSurface()
+  {
+    var bounds = new Bounds(Vector3.zero, new Vector3(8f, 4f, 24f));
+
+    var insideDist = HarnessCore.ComputeDistanceBeyondVehicleBounds(
+      new Vector3(0f, 0f, -11f),
+      bounds,
+      out var insideClosest);
+    var outsideDist = HarnessCore.ComputeDistanceBeyondVehicleBounds(
+      new Vector3(0f, 0f, -15f),
+      bounds,
+      out var outsideClosest);
+    var invalidDist = HarnessCore.ComputeDistanceBeyondVehicleBounds(
+      new Vector3(3f, 4f, 5f),
+      new Bounds(Vector3.zero, Vector3.zero),
+      out var invalidClosest);
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(insideDist, Is.Zero);
+      Assert.That(insideClosest, Is.EqualTo(new Vector3(0f, 0f, -11f)));
+      Assert.That(outsideDist, Is.EqualTo(3f).Within(1e-4f));
+      Assert.That(outsideClosest, Is.EqualTo(new Vector3(0f, 0f, -12f)));
+      Assert.That(invalidDist, Is.Zero);
+      Assert.That(invalidClosest, Is.EqualTo(new Vector3(3f, 4f, 5f)));
+    });
+  }
 }

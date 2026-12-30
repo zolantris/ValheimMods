@@ -45,6 +45,10 @@ public class DynamicLocationsLogoutPatchTests
   {
     _tempConfigPath = Path.Combine(Path.GetTempPath(), $"DynamicLocationsLogoutPatchTests_{Guid.NewGuid():N}.cfg");
     _configFile = new ConfigFile(_tempConfigPath, false) { SaveOnConfigSet = false };
+    var boundKeysField = typeof(Zolantris.ModUtils.BepInExConfigUtils).GetField(
+      "BoundKeys",
+      BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+    (boundKeysField?.GetValue(null) as HashSet<string>)?.Clear();
     DynamicLocationsConfig.BindConfig(_configFile);
   }
 

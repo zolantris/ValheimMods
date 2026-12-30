@@ -51,7 +51,8 @@ public static class PatchController
     typeof(ZNet_WorldSession_Patches),
     typeof(BuildUi_VehicleCategories_Patch),
     typeof(Vagon_Patch),
-    typeof(ShieldGenerator_Patches)
+    typeof(ShieldGenerator_Patches),
+    typeof(EdgeClimb_Patches)
   };
 
   public static void ApplyCorePatches(Harmony harmonyInstance)

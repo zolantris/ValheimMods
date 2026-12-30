@@ -13,6 +13,8 @@ using PowerSystem.Services;
 using PowerSystem.Enums;
 using PowerSystem.SharedScripts;
 using PowerSystem.Compute;
+using ZdoWatcher;
+using ZdoWatcher.ZdoWatcher.Services;
 using Zolantris.ModUtils;
 using Zolantris.ModUtils.Power;
 
@@ -364,5 +366,96 @@ public class PowerDataBridgesTests
     Assert.That(stZdo.IsOwner(), Is.True);
     Assert.That(stZdo.GetFloat(PowerZdoVars.PowerSystem_Energy), Is.EqualTo(275f));
     Assert.That(stZdo.GetFloat(PowerZdoVars.PowerSystem_EnergyCapacity), Is.EqualTo(300f));
+  }
+
+  [Test]
+  public void ResolveWorldPosition_NullOrInvalid_ReturnsZero()
+  {
+    Assert.That(PowerSystemComputeData.ResolveWorldPosition(null), Is.EqualTo(Vector3.zero));
+  }
+
+  [Test]
+  public void ResolveWorldPosition_NonVehiclePiece_ReturnsZdoPosition()
+  {
+    var drainHash = PowerPrefabNames.GetStableHashCode(PowerPrefabNames.Mechanism_Power_Conduit_Drain_Plate);
+    var expected = new Vector3(12f, 3f, -7f);
+    var zdo = CreateZdo(drainHash, expected);
+
+    Assert.That(PowerSystemComputeData.ResolveWorldPosition(zdo), Is.EqualTo(expected));
+  }
+
+  [Test]
+  public void ResolveWorldPosition_VehicleMountedWithStampedOrigin_ReconstructsFromParentAndLocalOffset()
+  {
+    var prevWatch = ZdoWatchController.Instance;
+    try
+    {
+      var watchController = (ZdoWatchController)RuntimeHelpers.GetUninitializedObject(typeof(ZdoWatchController));
+      typeof(UnityEngine.Object)
+        .GetField("m_CachedPtr", BindingFlags.Instance | BindingFlags.NonPublic)
+        ?.SetValue(watchController, new IntPtr(1));
+      var registryField = typeof(ZdoWatchController).GetField("_registry", BindingFlags.Instance | BindingFlags.NonPublic)!;
+      var registry = new PersistentIdRegistry();
+      registryField.SetValue(watchController, registry);
+      ZdoWatchController.Instance = watchController;
+
+      var vehiclePos = new Vector3(100f, 30f, 200f);
+      var vehicleRot = Quaternion.Euler(0f, 90f, 0f);
+      var parentZdo = CreateZdo("ValheimVehicles_WaterVehicleShip".GetStableHashCode(), vehiclePos);
+      parentZdo.SetRotation(vehicleRot);
+      var vehicleId = 4242;
+      registry.Register(vehicleId, parentZdo.m_uid);
+
+      var drainHash = PowerPrefabNames.GetStableHashCode(PowerPrefabNames.Mechanism_Power_Conduit_Drain_Plate);
+      // Simulate VehiclePiecesController.ForceUpdateAllPiecePositions stamping piece ZDO to vehicle origin.
+      var plateZdo = CreateZdo(drainHash, vehiclePos);
+      var localOffset = new Vector3(3f, 1.5f, -2f);
+      plateZdo.Set(PowerZdoVars.MBParentIdKey, vehicleId);
+      plateZdo.Set(PowerZdoVars.MBPositionHash, localOffset);
+
+      var expectedWorld = vehiclePos + vehicleRot * localOffset;
+      var resolved = PowerSystemComputeData.ResolveWorldPosition(plateZdo);
+      Assert.That(Vector3.Distance(resolved, expectedWorld), Is.LessThan(0.001f));
+
+      var conduitData = new PowerConduitData(plateZdo);
+      Assert.That(Vector3.Distance(conduitData.Position, expectedWorld), Is.LessThan(0.001f));
+    }
+    finally
+    {
+      ZdoWatchController.Instance = prevWatch;
+    }
+  }
+
+  [Test]
+  public void ResolveWorldPosition_VehicleMountedMissingLocalOffset_FallsBackToZdoPosition()
+  {
+    var prevWatch = ZdoWatchController.Instance;
+    try
+    {
+      var watchController = (ZdoWatchController)RuntimeHelpers.GetUninitializedObject(typeof(ZdoWatchController));
+      typeof(UnityEngine.Object)
+        .GetField("m_CachedPtr", BindingFlags.Instance | BindingFlags.NonPublic)
+        ?.SetValue(watchController, new IntPtr(1));
+      var registryField = typeof(ZdoWatchController).GetField("_registry", BindingFlags.Instance | BindingFlags.NonPublic)!;
+      var registry = new PersistentIdRegistry();
+      registryField.SetValue(watchController, registry);
+      ZdoWatchController.Instance = watchController;
+
+      var vehiclePos = new Vector3(50f, 10f, 60f);
+      var parentZdo = CreateZdo("ValheimVehicles_WaterVehicleShip".GetStableHashCode(), vehiclePos);
+      const int vehicleId = 4243;
+      registry.Register(vehicleId, parentZdo.m_uid);
+
+      var drainHash = PowerPrefabNames.GetStableHashCode(PowerPrefabNames.Mechanism_Power_Conduit_Drain_Plate);
+      var platePos = new Vector3(52f, 11f, 63f);
+      var plateZdo = CreateZdo(drainHash, platePos);
+      plateZdo.Set(PowerZdoVars.MBParentIdKey, vehicleId);
+
+      Assert.That(PowerSystemComputeData.ResolveWorldPosition(plateZdo), Is.EqualTo(platePos));
+    }
+    finally
+    {
+      ZdoWatchController.Instance = prevWatch;
+    }
   }
 }

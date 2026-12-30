@@ -407,6 +407,10 @@ public class SwivelUIPanelComponentIntegrationTests
     Assert.That(panel.IsOpen, Is.True);
     var root = panel.CanvasRoot!.transform;
 
+    // Verify panel title uses "Mechanism Toggle Controls".
+    var headerTexts = root.GetComponentsInChildren<Text>(true).Select(t => t.text).ToList();
+    Assert.That(headerTexts, Has.Member("Mechanism Toggle Controls"));
+
     // Select swivel2 from nearby rows, clear connection, re-select swivel1, and save connection.
     FindButtonByText(root, "Select").onClick.Invoke();
     Assert.That(panel.State.HasUnsavedConnectionChanges, Is.True);
@@ -416,15 +420,24 @@ public class SwivelUIPanelComponentIntegrationTests
     Assert.That(savedConnections[0].TargetSwivelId, Is.EqualTo(0));
     Assert.That(panel.State.HasUnsavedConnectionChanges, Is.False);
 
-    // Switch to Config tab with no swivel selected -> shows unavailable card.
-    FindButtonByText(root, "Config").onClick.Invoke();
+    // Switch to SwivelConfig tab with no swivel selected -> shows unavailable card.
+    Assert.That(HasButtonByText(root, "Swivel Config"), Is.True);
+    FindButtonByText(root, "Swivel Config").onClick.Invoke();
     Assert.That(panel.State.ActiveTab, Is.EqualTo(SwivelPanelTab.Config));
 
-    // Switch back to Connection tab, switch action to non-swivel mode (Commands HUD).
+    // Switch back to Connection tab, switch action to non-swivel mode (Open Vehicle GUI).
     FindButtonByText(root, "Connection").onClick.Invoke();
-    FindButtonByText(root, "Commands HUD").onClick.Invoke();
+    FindButtonByText(root, "Open Vehicle GUI").onClick.Invoke();
+    // SwivelConfig tab is hidden for non-swivel modes.
+    Assert.That(HasButtonByText(root, "Swivel Config"), Is.False);
     FindButtonByText(root, "Save Connection").onClick.Invoke();
     Assert.That(savedConnections[1].SelectedAction, Is.EqualTo(MechanismAction.CommandsHud));
+
+    // Opening a non-swivel mechanism with SwivelPanelTab.Config falls back to Connection tab.
+    var noneMech = CreateMechanismSwitch(Vector3.zero, MechanismAction.None, 0, null);
+    panel.BindUnified(noneMech, SwivelPanelTab.Config);
+    Assert.That(panel.State.ActiveTab, Is.EqualTo(SwivelPanelTab.Connection));
+    Assert.That(HasButtonByText(root, "Swivel Config"), Is.False);
 
     // Error toast when mechanism becomes invalid.
     panel.IsMechanismValidProvider = _ => false;
@@ -669,6 +682,45 @@ public class SwivelUIPanelComponentIntegrationTests
       {
         znetIsServerField.SetValue(null, prevIsServer);
       }
+    }
+  }
+
+  [Test]
+  public void SwivelModeButtons_WrapAndUseSmallerBestFitText()
+  {
+    var panel = CreatePanel(out _);
+    var swivel = CreateSwivel();
+    panel.BindTo(swivel);
+
+    var root = panel.CanvasRoot!.transform;
+
+    var modeCard = root.GetComponentsInChildren<Transform>(true)
+      .First(t => t.name == "SwivelModeCard");
+    var expectedModes = global::ValheimVehicles.SharedScripts.Helpers.EnumDisplay.GetSwivelModeNames();
+    var modeButtons = modeCard.GetComponentsInChildren<Button>(true)
+      .Where(b => b.GetComponentInChildren<Text>(true) is Text t && expectedModes.Contains(t.text))
+      .ToList();
+
+    Assert.That(modeButtons.Count, Is.EqualTo(expectedModes.Length));
+    var modeRowLe = modeButtons[0].transform.parent.GetComponent<LayoutElement>();
+    Assert.That(modeRowLe.minHeight, Is.EqualTo(54f));
+    Assert.That(modeRowLe.preferredHeight, Is.EqualTo(54f));
+
+    foreach (var btn in modeButtons)
+    {
+      var btnLe = btn.GetComponent<LayoutElement>();
+      var txt = btn.GetComponentInChildren<Text>(true);
+      Assert.Multiple(() =>
+      {
+        Assert.That(btnLe.minHeight, Is.EqualTo(50f));
+        Assert.That(btnLe.preferredHeight, Is.EqualTo(50f));
+        Assert.That(txt.fontSize, Is.EqualTo(15));
+        Assert.That(txt.resizeTextForBestFit, Is.True);
+        Assert.That(txt.resizeTextMinSize, Is.EqualTo(11));
+        Assert.That(txt.resizeTextMaxSize, Is.EqualTo(15));
+        Assert.That(txt.horizontalOverflow, Is.EqualTo(HorizontalWrapMode.Wrap));
+        Assert.That(txt.verticalOverflow, Is.EqualTo(VerticalWrapMode.Truncate));
+      });
     }
   }
 }

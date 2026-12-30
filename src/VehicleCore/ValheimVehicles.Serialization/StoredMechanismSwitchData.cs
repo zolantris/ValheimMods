@@ -10,7 +10,7 @@ namespace ValheimVehicles.Serialization;
 [Serializable]
 public class StoredMechanismSwitchData
 {
-  public MechanismAction SelectedAction = MechanismAction.CommandsHud;
+  public MechanismAction SelectedAction = MechanismAction.None;
 
   /// <summary>
   /// Saved persistent ID of the target swivel on the vehicle (0 if unconnected).

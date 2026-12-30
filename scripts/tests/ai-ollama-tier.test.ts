@@ -4138,6 +4138,105 @@ rename to src/New/Mech.cs
     );
   });
 
+  it("sends think:false in analyzeCrossFileConnections for thinking-capable models and reports timeout context", async () => {
+    resetModelsWithoutThinkSupportCache();
+    let sentThink: unknown = "unset";
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "qwen4:35b-a3b" }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/chat")) {
+        const body = JSON.parse(String(init?.body || "{}")) as {
+          think?: boolean;
+        };
+        sentThink = body.think;
+        return new Response(
+          JSON.stringify({
+            message: {
+              content: JSON.stringify({
+                connections: [],
+                system_implications: [],
+              }),
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const conn = await analyzeCrossFileConnections({
+      changesContext: "- src/A.cs [fix]: tweak",
+      env: { OLLAMA_HOST: "http://127.0.0.1:11434" },
+      fetchImpl: mockFetch,
+      filePaths: ["src/A.cs", "src/B.cs"],
+      logPrefix: "conn-think",
+      modelOverride: "qwen4:35b-a3b",
+      primaryGpuOverride: {
+        FreeGb: 32,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "Test GPU",
+        TotalGb: 64,
+        Vendor: "Apple",
+      },
+    });
+
+    assert.equal(conn.Success, true);
+    assert.equal(sentThink, false);
+
+    // Timeout produces a clear contextual AbortError message instead of generic "This operation was aborted"
+    const hangingFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "qwen4:35b-a3b" }],
+          }),
+          { status: 200 },
+        );
+      }
+      return await new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(
+            Object.assign(new Error("This operation was aborted"), {
+              name: "AbortError",
+            }),
+          );
+        });
+      });
+    };
+
+    const timedOut = await invokeTieredChat({
+      disableThink: true,
+      env: { OLLAMA_HOST: "http://127.0.0.1:11434" },
+      fetchImpl: hangingFetch,
+      logPrefix: "conn-timeout",
+      modelOverride: "qwen4:35b-a3b",
+      primaryGpuOverride: {
+        FreeGb: 32,
+        Index: 0,
+        IsDiscrete: true,
+        Name: "Test GPU",
+        TotalGb: 64,
+        Vendor: "Apple",
+      },
+      quietDiscovery: true,
+      systemPrompt: "sys",
+      timeoutSec: 0.05,
+      userPrompt: "usr",
+    });
+
+    assert.equal(timedOut.Success, false);
+    assert.match(timedOut.Error, /timed out after .*s \(aborted\)/i);
+  });
+
   it("handles thinking-capable models, think:false HTTP 400 retry, and batch timeout short-circuiting", async () => {
     resetModelsWithoutThinkSupportCache();
     assert.equal(isThinkingCapableModel("gemma4:12b"), true);

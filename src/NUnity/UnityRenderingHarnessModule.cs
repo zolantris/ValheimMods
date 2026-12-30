@@ -33,6 +33,7 @@ public sealed class UnityRenderingHarnessModule : IUnityHarnessModule
         public Material[]? SharedMaterials;
         public ShadowCastingMode ShadowCastingMode = ShadowCastingMode.On;
         public bool ReceiveShadows = true;
+        public int SortingOrder;
         public Bounds Bounds = new(Vector3.zero, Vector3.one);
     }
 
@@ -46,6 +47,7 @@ public sealed class UnityRenderingHarnessModule : IUnityHarnessModule
         public Color EndColor = Color.white;
         public bool UseWorldSpace = true;
         public bool Loop;
+        public LineTextureMode TextureMode = LineTextureMode.Stretch;
     }
 
     private static UnityRenderingHarnessModule? _active;
@@ -182,12 +184,15 @@ public sealed class UnityRenderingHarnessModule : IUnityHarnessModule
         PatchStrip(harmony, AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.shadowCastingMode)), nameof(Rend_SetShadowCastingMode));
         PatchStrip(harmony, AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.receiveShadows)), nameof(Rend_GetReceiveShadows));
         PatchStrip(harmony, AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.receiveShadows)), nameof(Rend_SetReceiveShadows));
+        PatchStrip(harmony, AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.sortingOrder)), nameof(Rend_GetSortingOrder));
+        PatchStrip(harmony, AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.sortingOrder)), nameof(Rend_SetSortingOrder));
         PatchStrip(harmony, AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.bounds)), nameof(Rend_GetBounds));
 
         // LineRenderer
         PatchStrip(harmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.positionCount)), nameof(LR_GetPositionCount));
         PatchStrip(harmony, AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.positionCount)), nameof(LR_SetPositionCount));
         PatchStrip(harmony, AccessTools.Method(typeof(LineRenderer), nameof(LineRenderer.SetPosition), new[] { typeof(int), typeof(Vector3) }), nameof(LR_SetPosition));
+        PatchStrip(harmony, AccessTools.Method(typeof(LineRenderer), nameof(LineRenderer.SetPositions), new[] { typeof(Vector3[]) }), nameof(LR_SetPositions));
         PatchStrip(harmony, AccessTools.Method(typeof(LineRenderer), nameof(LineRenderer.GetPosition), new[] { typeof(int) }), nameof(LR_GetPosition));
         PatchStrip(harmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.startWidth)), nameof(LR_GetStartWidth));
         PatchStrip(harmony, AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.startWidth)), nameof(LR_SetStartWidth));
@@ -203,6 +208,8 @@ public sealed class UnityRenderingHarnessModule : IUnityHarnessModule
         PatchStrip(harmony, AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.useWorldSpace)), nameof(LR_SetUseWorldSpace));
         PatchStrip(harmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.loop)), nameof(LR_GetLoop));
         PatchStrip(harmony, AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.loop)), nameof(LR_SetLoop));
+        PatchStrip(harmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.textureMode)), nameof(LR_GetTextureMode));
+        PatchStrip(harmony, AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.textureMode)), nameof(LR_SetTextureMode));
     }
 
     public void Reset()
@@ -500,6 +507,18 @@ public sealed class UnityRenderingHarnessModule : IUnityHarnessModule
         return false;
     }
 
+    private static bool Rend_GetSortingOrder(Renderer __instance, ref int __result)
+    {
+        __result = _active != null ? _active.GetOrCreateRendererState(__instance).SortingOrder : 0;
+        return false;
+    }
+
+    private static bool Rend_SetSortingOrder(Renderer __instance, int value)
+    {
+        if (_active != null) _active.GetOrCreateRendererState(__instance).SortingOrder = value;
+        return false;
+    }
+
     private static bool Rend_GetBounds(Renderer __instance, ref Bounds __result)
     {
         __result = _active != null ? _active.GetOrCreateRendererState(__instance).Bounds : new Bounds(Vector3.zero, Vector3.zero);
@@ -528,6 +547,19 @@ public sealed class UnityRenderingHarnessModule : IUnityHarnessModule
         var list = _active.GetOrCreateLineRendererState(__instance).Positions;
         while (list.Count <= index) list.Add(Vector3.zero);
         list[index] = position;
+        return false;
+    }
+
+    private static bool LR_SetPositions(LineRenderer __instance, Vector3[] positions)
+    {
+        if (_active == null || positions == null) return false;
+        var list = _active.GetOrCreateLineRendererState(__instance).Positions;
+        var copyCount = Math.Min(list.Count, positions.Length);
+        for (var i = 0; i < copyCount; i++)
+        {
+            list[i] = positions[i];
+        }
+
         return false;
     }
 
@@ -620,6 +652,20 @@ public sealed class UnityRenderingHarnessModule : IUnityHarnessModule
     private static bool LR_SetLoop(LineRenderer __instance, bool value)
     {
         if (_active != null) _active.GetOrCreateLineRendererState(__instance).Loop = value;
+        return false;
+    }
+
+    private static bool LR_GetTextureMode(LineRenderer __instance, ref LineTextureMode __result)
+    {
+        __result = _active != null
+            ? _active.GetOrCreateLineRendererState(__instance).TextureMode
+            : LineTextureMode.Stretch;
+        return false;
+    }
+
+    private static bool LR_SetTextureMode(LineRenderer __instance, LineTextureMode value)
+    {
+        if (_active != null) _active.GetOrCreateLineRendererState(__instance).TextureMode = value;
         return false;
     }
 }

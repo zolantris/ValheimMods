@@ -70,6 +70,7 @@ public class ZdoWatchControllerTests
   private static readonly Dictionary<object, List<ZDOID>> PeerForceSentZdos = new();
   private static readonly Dictionary<ZDO, ZNetView> FakeSceneInstances = new();
   private static readonly Dictionary<(ZDO Zdo, int Hash), int> FakeZdoInts = new();
+  private static readonly List<ZDO> CreatedFakeZdos = new();
 
   private UnityTestHarness _unity = null!;
   private Harmony _harmony = null!;
@@ -167,20 +168,44 @@ public class ZdoWatchControllerTests
 
   private static bool ZdoGetIntPrefix(ZDO __instance, int __0, int __1, ref int __result)
   {
-    __result = FakeZdoInts.TryGetValue((__instance, __0), out var value) ? value : __1;
+    if (FakeZdoInts.TryGetValue((__instance, __0), out var value))
+    {
+      __result = value;
+      return false;
+    }
+
+    __result = __instance != null && __instance.m_uid != ZDOID.None
+      ? ZDOExtraData.GetInt(__instance.m_uid, __0, __1)
+      : __1;
     return false;
   }
 
   private static bool ZdoSetIntPrefix(ZDO __instance, int __0, int __1, bool __2)
   {
     FakeZdoInts[(__instance, __0)] = __1;
+    if (__instance != null && __instance.m_uid != ZDOID.None)
+    {
+      ZDOExtraData.Set(__instance.m_uid, __0, __1);
+    }
     return false;
+  }
+
+  private static void ReleaseCreatedFakeZdos()
+  {
+    foreach (var zdo in CreatedFakeZdos)
+    {
+      if (zdo != null && zdo.m_uid != ZDOID.None)
+      {
+        ZDOExtraData.Release(zdo, zdo.m_uid);
+      }
+    }
+    CreatedFakeZdos.Clear();
   }
 
   private void PatchPrefix(MethodBase? target, string prefixName)
   {
     if (target == null) return;
-    _harmony.Patch(target, prefix: new HarmonyMethod(typeof(ZdoWatchControllerTests), prefixName));
+    _harmony.Patch(target, prefix: new HarmonyMethod(typeof(ZdoWatchControllerTests), prefixName) { priority = Priority.First });
   }
 
   private static ZDO CreateFakeZdo(ZDOID uid, int persistentId = 0, bool saveClone = false)
@@ -188,6 +213,18 @@ public class ZdoWatchControllerTests
     var zdo = (ZDO)RuntimeHelpers.GetUninitializedObject(typeof(ZDO));
     zdo.m_uid = uid;
     ZdoSaveCloneProp.SetValue(zdo, saveClone);
+    CreatedFakeZdos.Add(zdo);
+    if (uid != ZDOID.None)
+    {
+      if (persistentId != 0)
+      {
+        ZDOExtraData.Set(uid, ZdoVarController.PersistentUidHash, persistentId);
+      }
+      else
+      {
+        ZDOExtraData.Release(zdo, uid);
+      }
+    }
     if (persistentId != 0)
     {
       FakeZdoInts[(zdo, ZdoVarController.PersistentUidHash)] = persistentId;
@@ -269,6 +306,7 @@ public class ZdoWatchControllerTests
     PeerForceSentZdos.Clear();
     FakeSceneInstances.Clear();
     FakeZdoInts.Clear();
+    ReleaseCreatedFakeZdos();
 
     _fakeNetworkManager = (NetworkManager)RuntimeHelpers.GetUninitializedObject(typeof(NetworkManager));
     NetworkManagerInstanceField?.SetValue(null, _fakeNetworkManager);
@@ -344,6 +382,7 @@ public class ZdoWatchControllerTests
     PeerForceSentZdos.Clear();
     FakeSceneInstances.Clear();
     FakeZdoInts.Clear();
+    ReleaseCreatedFakeZdos();
     _fakeNetworkManager = null;
 
     _unity.Dispose();

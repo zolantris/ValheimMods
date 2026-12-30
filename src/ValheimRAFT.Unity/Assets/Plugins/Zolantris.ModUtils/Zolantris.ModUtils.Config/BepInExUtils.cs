@@ -195,37 +195,12 @@ namespace Zolantris.ModUtils
         Synchronized = s.Synchronize
       };
 
-      var cmType = FindConfigurationManagerAttributesType();
+      var cmType = ConfigHelpers.FindConfigurationManagerAttributesType();
       var cmAttr = BuildConfigurationManagerAttributes(cmType, meta);
 
       var tags = cmAttr != null ? new object[] { meta, cmAttr } : new object[] { meta };
 
       return new ConfigDescription(description ?? string.Empty, s.AcceptableValues, tags);
-    }
-
-    private static Type FindConfigurationManagerAttributesType()
-    {
-      var candidates = new[]
-      {
-        "ConfigurationManager.Attributes.ConfigurationManagerAttributes, ConfigurationManager",
-        "ConfigurationManager.ConfigurationManagerAttributes, ConfigurationManager",
-        "ConfigurationManager.ConfigurationManagerAttributes, BepInEx.ConfigurationManager"
-      };
-      foreach (var n in candidates)
-      {
-        var t = Type.GetType(n, false);
-        if (t != null) return t;
-      }
-      foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-      {
-        try
-        {
-          var t = asm.GetTypes().FirstOrDefault(x => x.Name == "ConfigurationManagerAttributes");
-          if (t != null && !t.IsAbstract) return t;
-        }
-        catch {}
-      }
-      return null;
     }
 
     private static object BuildConfigurationManagerAttributes(Type cmAttrType, BepInExConfigSettings.UiMetaTag meta)
@@ -234,19 +209,15 @@ namespace Zolantris.ModUtils
       var attr = Activator.CreateInstance(cmAttrType);
       if (attr == null) return null;
 
-      void Set(string name, object val)
-      {
-        var p = cmAttrType.GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
-        p?.SetValue(attr, val, null);
-      }
+      void Set(string name, object val) => ConfigHelpers.SetMemberIfWritable(cmAttrType, attr, name, val);
 
+      if (meta.IsAdmin) Set("IsAdminOnly", true); // Jötunn’s copy supports this; set before ReadOnly so explicit ReadOnly wins
       if (!string.IsNullOrEmpty(meta.Category)) Set("Category", meta.Category);
       if (meta.Order.HasValue) Set("Order", meta.Order.Value);
       if (meta.ReadOnly.HasValue) Set("ReadOnly", meta.ReadOnly.Value);
       if (!string.IsNullOrEmpty(meta.Tooltip)) Set("Tooltip", meta.Tooltip);
       if (meta.Hidden == true) Set("Browsable", false);
       if (meta.IsAdvanced) Set("IsAdvanced", true);
-      if (meta.IsAdmin) Set("IsAdminOnly", true); // Jötunn’s copy supports this
       return attr;
     }
   }

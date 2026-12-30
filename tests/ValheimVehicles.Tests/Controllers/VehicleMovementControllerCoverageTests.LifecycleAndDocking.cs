@@ -265,13 +265,12 @@ public partial class VehicleMovementControllerCoverageTests
   }
 
   [Test]
-  public void DockingAndFrozenSync_TryUpdateVehicleDockPosition_AndFrozenSyncTransitions()
+  public void DockingAndFrozenSync_FrozenSyncTransitionsAndDistanceChecks()
   {
     var parentRig = CreateVehicleRig(zdoId: 10);
     var childRig = CreateVehicleRig(zdoId: 11, isLandVehicle: true);
 
     // Without VehicleParent -> returns false
-    Assert.That(childRig.Movement.TryUpdateVehicleDockPosition(), Is.False);
     Assert.That(childRig.Movement.IsVehicleParentWithinDockDistance(), Is.False);
     Assert.That(childRig.Movement.TrySyncVehicleToParent(childRig.NView), Is.False);
 
@@ -280,57 +279,23 @@ public partial class VehicleMovementControllerCoverageTests
     childRig.Movement.TryAddOrRemoveFrozenSync();
     Assert.That(childRig.Movement.m_frozenSync, Is.Not.Null);
 
-    // Dock anchors
-    var parentAnchor = (RopeAnchorComponent)FormatterServices.GetUninitializedObject(typeof(RopeAnchorComponent));
-    _unity.Registry.RegisterComponent(parentRig.RootGo, parentAnchor);
-    var parentAttach = new GameObject("parent_attach");
-    parentAttach.transform.position = new Vector3(10f, 0f, 0f);
-    parentAnchor.m_attachpoint = parentAttach.transform;
-    parentRig.Pieces.m_dockAnchor = parentAnchor;
+    // FrozenSync transitions: unfreeze -> freeze when parent is attached
+    Assert.That(childRig.Movement.TryUpdateFrozenSyncFromVelocity(), Is.True);
+    Assert.That(childRig.Movement.m_frozenSync!.isFrozen, Is.True);
+    Assert.That(childRig.Body.isKinematic, Is.True);
 
-    var childAnchor = (RopeAnchorComponent)FormatterServices.GetUninitializedObject(typeof(RopeAnchorComponent));
-    _unity.Registry.RegisterComponent(childRig.RootGo, childAnchor);
-    var childAttach = new GameObject("child_attach");
-    childAttach.transform.position = Vector3.zero;
-    childAnchor.m_attachpoint = childAttach.transform;
-    childRig.Pieces.m_dockAnchor = childAnchor;
-
-    Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Register(VehicleTools.Services.ToolsService.Instance);
-    try
-    {
-      // Non-kinematic body cannot dock
-      childRig.Body.isKinematic = false;
-      Assert.That(childRig.Movement.TryUpdateVehicleDockPosition(), Is.False);
-
-      // Kinematic body moves toward target anchor
-      childRig.Body.isKinematic = true;
-      Assert.That(childRig.Movement.TryUpdateVehicleDockPosition(), Is.True);
-      Assert.That(_physics.GetOrCreateState(childRig.Body).MoveCalls, Is.EqualTo(1));
-
-      // FrozenSync transitions: unfreeze -> freeze when ForceDocked = true
-      childRig.Manager.Config.ForceDocked = true;
-      Assert.That(childRig.Movement.TryUpdateFrozenSyncFromVelocity(), Is.True);
-      Assert.That(childRig.Movement.m_frozenSync!.isFrozen, Is.True);
-      Assert.That(childRig.Body.isKinematic, Is.True);
-
-      // Frozen and low parent velocity -> calls TryUpdateVehicleDockPosition
-      parentRig.Body.linearVelocity = Vector3.zero;
-      Assert.That(childRig.Movement.TryUpdateFrozenSyncFromVelocity(), Is.False);
-    }
-    finally
-    {
-      Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Reset();
-    }
-
-    // Frozen and high parent velocity -> runs FixedUpdate
+    // Frozen runs FixedUpdate
     parentRig.Body.linearVelocity = new Vector3(10f, 0f, 0f);
     Assert.That(childRig.Movement.TryUpdateFrozenSyncFromVelocity(), Is.False);
 
-    // Unfreeze when ForceDocked = false
-    childRig.Manager.Config.ForceDocked = false;
+    // Unfreeze when VehicleParent cleared
+    childRig.Manager.VehicleParent = null;
     Assert.That(childRig.Movement.TryUpdateFrozenSyncFromVelocity(), Is.False);
     Assert.That(childRig.Movement.m_frozenSync.isFrozen, Is.False);
     Assert.That(childRig.Body.isKinematic, Is.False);
+
+    // Restore parent for distance checks
+    childRig.Manager.VehicleParent = parentRig.Manager;
 
     // Within dock distance check
     childRig.RootGo.transform.position = Vector3.zero;
@@ -388,6 +353,18 @@ public partial class VehicleMovementControllerCoverageTests
     rig.RootGo.transform.rotation = Quaternion.Euler(120f, 15f, 120f);
     DrainCoroutine(rig.Movement.FixShipRotation());
     Assert.That(rig.Body.linearVelocity, Is.EqualTo(Vector3.zero));
+
+    // When vehicle is docked, both FixShipRotation and UpdateLandVehicleHeightIfBelowGround skip cleanly
+    var dockCtrl = rig.Manager.GetOrAddDockController();
+    typeof(VehicleDockController).GetField("_currentPhase", AnyMember)!
+      .SetValue(dockCtrl, global::ValheimVehicles.SharedScripts.Docking.StationDockPhase.Docked);
+    var dockedPos = new Vector3(10f, -5f, 10f);
+    rig.RootGo.transform.position = dockedPos;
+    rig.Body.position = dockedPos;
+    rig.RootGo.transform.rotation = Quaternion.Euler(120f, 15f, 120f);
+    DrainCoroutine(rig.Movement.FixShipRotation());
+    rig.Movement.UpdateLandVehicleHeightIfBelowGround();
+    Assert.That(rig.Body.position, Is.EqualTo(dockedPos));
   }
 
   [Test]

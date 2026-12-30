@@ -347,7 +347,9 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
     PlayerHarnessGlobalPullShortcut = config.BindUnique(PrefabConfigKey,
       "PlayerHarnessGlobalPullShortcut", new KeyboardShortcut(KeyCode.Space, KeyCode.LeftControl),
       ConfigHelpers.CreateConfigDescription(
-        "Custom keyboard or mouse shortcut to pull yourself back to the harness while equipped. Defaults to LeftCtrl + Space. Controller players can also use Crouch + Jump."));
+        "Custom keyboard or mouse shortcut to pull yourself back to the harness while equipped. Defaults to LeftCtrl + Space. Controller players can also use Crouch + Jump.",
+        isSynchronized: false,
+        isAdvanced: false));
 
     PlayerHarnessEnableLineHotkeys = config.BindUnique(PrefabConfigKey,
       "PlayerHarnessEnableLineHotkeys", true,
@@ -357,7 +359,9 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
     PlayerHarnessHoverToggleShortcut = config.BindUnique(PrefabConfigKey,
       "PlayerHarnessHoverToggleShortcut", new KeyboardShortcut(KeyCode.E, KeyCode.LeftShift),
       ConfigHelpers.CreateConfigDescription(
-        "Hold this shortcut while tethered for PlayerHarnessHoverHoldDurationSeconds to activate Hover Mode (freeze in air). Press again to instantly deactivate Hover Mode. Defaults to LeftShift + E."));
+        "Hold this shortcut while tethered for PlayerHarnessHoverHoldDurationSeconds to activate Hover Mode (freeze in air). Press again to instantly deactivate Hover Mode. Defaults to LeftShift + E.",
+        isSynchronized: false,
+        isAdvanced: false));
 
     PlayerHarnessHoverHoldDurationSeconds = config.BindUnique(PrefabConfigKey,
       "PlayerHarnessHoverHoldDurationSeconds", 2.5f,
@@ -368,12 +372,16 @@ public class PrefabConfig : BepInExBaseConfig<PrefabConfig>
     PlayerHarnessAscendShortcut = config.BindUnique(PrefabConfigKey,
       "PlayerHarnessAscendShortcut", new KeyboardShortcut(KeyCode.W, KeyCode.LeftShift),
       ConfigHelpers.CreateConfigDescription(
-        "Hold this shortcut while in Hover Mode to ascend on the harness line until back at normal height. Defaults to LeftShift + W."));
+        "Hold this shortcut while in Hover Mode to ascend on the harness line until back at normal height. Defaults to LeftShift + W.",
+        isSynchronized: false,
+        isAdvanced: false));
 
     PlayerHarnessDescendShortcut = config.BindUnique(PrefabConfigKey,
       "PlayerHarnessDescendShortcut", new KeyboardShortcut(KeyCode.S, KeyCode.LeftShift),
       ConfigHelpers.CreateConfigDescription(
-        "Hold this shortcut while in Hover Mode to descend on the harness line until reaching the harness limit. Defaults to LeftShift + S."));
+        "Hold this shortcut while in Hover Mode to descend on the harness line until reaching the harness limit. Defaults to LeftShift + S.",
+        isSynchronized: false,
+        isAdvanced: false));
 
     PlayerHarnessClimbSpeed = config.BindUnique(PrefabConfigKey,
       "PlayerHarnessClimbSpeed", 3f,

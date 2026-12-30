@@ -20,11 +20,17 @@ public class InputsConfig : BepInExBaseConfig<InputsConfig>
   public static ConfigEntry<bool> LogisticsPanelBlocksGameInput = null!;
   public static ConfigEntry<KeyboardShortcut> VehicleHammerGuiShortcut = null!;
   public static ConfigEntry<string> VehicleHammerGuiGamepadShortcut = null!;
+  public static ConfigEntry<KeyboardShortcut> StationDockKeyboardShortcut = null!;
+  public static ConfigEntry<string> StationDockGamepadShortcut = null!;
+  public static ConfigEntry<bool> StationDockUseValheimJumpBinding = null!;
 
   public static readonly KeyboardShortcut DefaultVehicleHammerGuiShortcut =
     new(KeyCode.Mouse2, KeyCode.LeftShift);
 
   public const string DefaultVehicleHammerGuiGamepadShortcut = "JoyAltKeys+JoyRemove";
+  public static readonly KeyboardShortcut DefaultStationDockKeyboardShortcut = new(KeyCode.Space);
+  public const string DefaultStationDockGamepadShortcut = "JoyButtonY";
+  public const bool DefaultStationDockUseValheimJumpBinding = true;
   public const bool DefaultPanelsBlockGameInput = true;
   public const bool DefaultPanelsBlockGameInputForController = true;
 
@@ -81,6 +87,33 @@ public class InputsConfig : BepInExBaseConfig<InputsConfig>
       DefaultVehicleHammerGuiGamepadShortcut,
       ConfigHelpers.CreateConfigDescription(
         "Gamepad hotkey to toggle the Vehicle GUI panel while holding the Vehicle Hammer. Supports a single Valheim ZInput button name (e.g. JoyButtonY) or a '+'-separated modifier chord (e.g. JoyAltKeys+JoyRemove, JoyLTrigger+JoyButtonY), or Unity KeyCode names (e.g. JoystickButton3). Leave empty or set to None to disable.",
+        false,
+        false));
+
+    StationDockKeyboardShortcut = config.BindUnique(
+      "Input",
+      "StationDockKeyboardShortcut",
+      DefaultStationDockKeyboardShortcut,
+      ConfigHelpers.CreateConfigDescription(
+        "Keyboard shortcut to dock/undock when near a Vehicle Station. Defaults to Space (Jump). Set to None to disable.",
+        false,
+        false));
+
+    StationDockGamepadShortcut = config.BindUnique(
+      "Input",
+      "StationDockGamepadShortcut",
+      DefaultStationDockGamepadShortcut,
+      ConfigHelpers.CreateConfigDescription(
+        "Gamepad button or '+'-separated chord (e.g. JoyButtonY, JoyLTrigger+JoyButtonY, JoystickButton3) to dock/undock near a Vehicle Station. Set to None to disable.",
+        false,
+        false));
+
+    StationDockUseValheimJumpBinding = config.BindUnique(
+      "Input",
+      "StationDockUseValheimJumpBinding",
+      DefaultStationDockUseValheimJumpBinding,
+      ConfigHelpers.CreateConfigDescription(
+        "When StationDockKeyboardShortcut is at its default (Space), also match Valheim's remapped 'Jump' binding automatically.",
         false,
         false));
 

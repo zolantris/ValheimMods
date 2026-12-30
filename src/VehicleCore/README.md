@@ -51,9 +51,10 @@ flowchart TD
 ```
 
 - **V2 Vehicle Physics & Convex Hull Engine:** Stable onboard collision, chunk boundaries, custom floatation markers, and `ConvexHullLib` mesh generation.
+- **Vehicle Edge Grab & Convex-Hull Climbing:** Swimming players can grab the outer convex-hull edge of any vehicle (`Water`, `Land`, `Air`, `Sub`, `Rail`), climb 360° around the perimeter, and mantle onto the deck ([Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-edge-climb.md)).
 - **Vehicle Hammer & Custom Categories:** Centralized piece table shared across all VehicleCore add-ons.
 - **Vehicle GUI:** In-game panel with **Docs** (embedded per-mod README reader), **Changelog**, **Announcements / Mod Messages**, **Upcoming Changes**, **Binary Validation** (dependency & version health), and **Vehicle Snapshots**.
-- **Vehicle Station:** Centralized land-placed dock for vehicle fabrication, scrapping, docking, and map features.
+- **Vehicle Station & Unified Vehicle Docking:** Land-placed Plains-tier dock (`Copper x3`, `BlackMetal x6`, `SurtlingCore x1`) for universal two-phase world-aligned docking (`90°`/`45°` yaw snap, kinematic zero-damage lock, HUD hotkey, `Docking` tab, and Rail/Vehicle towing) plus fabrication, scrapping, and logistics ([Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-docking.md)).
 - **Swivels & Mechanism Toggles:** Rotate or move linked prefabs remotely with configurable power requirements (falls back to free power when `PowerSystem` is not installed).
 - **Rams, Piers & Dirt Floors:** Ramming stakes/blades, ocean-floor extending piers, and cultivatable dirt floors.
 - **ServerSync Config & PlanBuild Support:** Server-synced configuration via BepInEx and optional PlanBuild local-position blueprint fixes (`fixPlanBuildPositionIssues`).
@@ -96,7 +97,12 @@ flowchart TD
     <tr>
       <td><strong>Vehicle Station</strong></td>
       <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/vehicle_station.png" width="64" alt="Vehicle Station"/></td>
-      <td>Prefab ID: <code>ValheimVehicles_VehicleStation</code> (<code>Vehicles</code> tab). Land-placed station for vehicle fabrication, scrapping, docking, snapshots, and rail integration.</td>
+      <td>Prefab ID: <code>ValheimVehicles_VehicleStation</code> (<code>Vehicles</code> tab, 3 Copper, 6 BlackMetal, 1 SurtlingCore). Land-placed station for universal vehicle docking, fabrication, scrapping, snapshots, logistics, and rail integration.</td>
+    </tr>
+    <tr>
+      <td><strong>Vehicle Dock Clamp</strong></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/anchor_dock.png" width="64" alt="Vehicle Dock Clamp"/></td>
+      <td>Prefab ID: <code>ValheimVehicles_DockAttachpoint</code> (<code>Structure</code> tab, 2 Iron, 4 IronNails). Place one or more clamps on vehicles and optionally on piers near a Vehicle Station for deterministic two-phase docking and vehicle-to-vehicle tethering.</td>
     </tr>
     <tr>
       <td><strong>Steering Wheel</strong></td>
@@ -111,7 +117,7 @@ flowchart TD
     <tr>
       <td><strong>Mechanism Toggle Switch</strong></td>
       <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/mechanism_switch.png" width="64" alt="Mechanism Toggle Switch"/></td>
-      <td>Prefab ID: <code>ValheimVehicles_Mechanism_ToggleSwitch</code> (<code>Power</code> tab). Connects to and triggers swivels remotely. Alt-use opens Connection settings; hold-use opens Swivel Config.</td>
+      <td>Prefab ID: <code>ValheimVehicles_Mechanism_ToggleSwitch</code> (<code>Power</code> tab). Defaults to Disabled (<code>None</code>) until configured. Connects to swivels or triggers Vehicle Docking (Child/Parent role + optional Target Station binding). Alt-use opens Connection settings; hold-use opens Swivel Config.</td>
     </tr>
     <tr>
       <td><strong>Vehicle Build Mode Toggle</strong></td>
@@ -140,12 +146,22 @@ flowchart TD
     </tr>
     <tr>
       <td><strong>Ram Stakes (Wood &amp; Iron)</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_stake_tier3_2x4.png" width="64" alt="Ram Stake"/></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_stake_tier1_1x2.png" width="64" alt="Ram Stake Wood 1x2"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_stake_tier1_2x4.png" width="64" alt="Ram Stake Wood 2x4"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_stake_tier3_1x2.png" width="64" alt="Ram Stake Iron 1x2"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_stake_tier3_2x4.png" width="64" alt="Ram Stake Iron 2x4"/>
+      </td>
       <td>Structure tab (1x2 and 2x4 Wood/Iron variants). Deals piercing impact damage to rocks, ships, and creatures on collision.</td>
     </tr>
     <tr>
       <td><strong>Ram Blades (Iron)</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_top.png" width="64" alt="Ram Blade"/></td>
+      <td>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_top.png" width="64" alt="Ram Blade Top"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_left.png" width="64" alt="Ram Blade Left"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_right.png" width="64" alt="Ram Blade Right"/>
+        <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/ram_blade_bottom.png" width="64" alt="Ram Blade Bottom"/>
+      </td>
       <td>Structure tab (top, bottom, left, right variants; 10 Bronze, 70 BronzeNails, 2 Iron). Wide-area armor blades for crushing rocks and ramming enemies.</td>
     </tr>
     <tr>
@@ -215,6 +231,8 @@ When loading a v6 save with only a subset of v7 add-ons installed, `VehicleCore`
 ## Configuration and Tutorials
 
 - [Auto-generated Config Reference](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/ValheimRAFT_AutoDoc.md)
+- [Vehicle Edge Grab & Convex-Hull Climbing](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-edge-climb.md)
+- [Unified Vehicle Docking Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-docking.md)
 - [Official BepInEx Configuration Manager](https://thunderstore.io/c/valheim/p/Azumatt/Official_BepInEx_ConfigurationManager/)
 - [Vehicle Commands Interface](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_VehicleCommandsInterface.md)
 - [Vehicle Storage & Saving](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_VehicleStorage.md)

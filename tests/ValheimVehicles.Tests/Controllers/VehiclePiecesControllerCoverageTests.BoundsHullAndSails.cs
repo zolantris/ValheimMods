@@ -350,6 +350,11 @@ public partial class VehiclePiecesControllerCoverageTests
 
       var wheelGo = new GameObject("WheelForAnchor");
       p._steeringWheelPiece = AttachUninitialized<SteeringWheelComponent>(wheelGo);
+      var hoverText = AttachUninitialized<HoverFadeText>(wheelGo);
+      typeof(HoverFadeText)
+        .GetField("UpdateTextCoroutine", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+        .SetValue(hoverText, new global::Zolantris.ModUtils.CoroutineHandle(hoverText));
+      p._steeringWheelPiece.steeringWheelHoverText = hoverText;
       p.UpdateAnchorState(AnchorState.Anchored);
       p.UpdateAnchorState(AnchorState.Anchored); // same state is no-op
     }

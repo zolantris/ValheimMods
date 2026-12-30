@@ -10,7 +10,7 @@ Note that [ValheimRAFT](https://github.com/zolantris/ValheimMods/blob/main/src/V
 
 - **Player Safety Harness:** Fall-damage protection tether with auto-rewind, hang-glide bounce mode, hover line controls, and global pull-back hotkey.
 - **Ropes & Ladders:** Visual rope anchors and auto-extending climbable rope ladders that reach terrain or the seabed.
-- **Vehicle Docking:** Attach and release smaller vehicles (such as land vehicles) on ships or airships.
+- **Vehicle Docking Visuals:** Optional decorative mooring ropes between docked `ValheimVehicles_DockAttachpoint` clamps (dock clamps and core docking logic now ship natively in `VehicleCore`; see the [Unified Vehicle Docking Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-docking.md)).
 - **Vehicle Fabrication & Scrapping:** Hologram preview controls, concurrent batch fabrication with Eitr lightning VFX, timestamped vehicle snapshots in `SavedVehicles`, and scrap container filtering with automatic backups under `SavedVehicles/Scrap`.
 
 ## Prefabs
@@ -35,14 +35,14 @@ Note that [ValheimRAFT](https://github.com/zolantris/ValheimMods/blob/main/src/V
       <td>Prefab ID: <code>MBRopeAnchor</code> (<code>Structure</code> tab, 1 Iron, 4 IronNails). Attaches decorative ropes to target prefabs (re-attach to the same target to disconnect). Decorative only — does not affect ship physics.</td>
     </tr>
     <tr>
+      <td><strong>Haul Handle</strong></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/rope_anchor.png" width="64" alt="Haul Handle"/></td>
+      <td>Prefab ID: <code>ValheimVehicles_VehicleHaulHandle</code> (<code>Structure</code> tab, 2 Wood). Lightweight early-game handle dedicated to hauling vehicles by hand.</td>
+    </tr>
+    <tr>
       <td><strong>Rope Ladder</strong></td>
       <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/rope_ladder.png" width="64" alt="Rope Ladder"/></td>
       <td>Prefab ID: <code>MBRopeLadder</code> (<code>Structure</code> tab, 10 Wood). Climbable ladder that automatically extends down to the ground or seafloor as terrain changes.</td>
-    </tr>
-    <tr>
-      <td><strong>Vehicle Dock Attachpoint</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/anchor_dock.png" width="64" alt="Vehicle Dock Attachpoint"/></td>
-      <td>Prefab ID: <code>ValheimVehicles_DockAttachpoint</code> (<code>Structure</code> tab, 2 Iron, 4 IronNails). Allows docking and undocking a land vehicle to a water or air vehicle.</td>
     </tr>
   </tbody>
 </table>

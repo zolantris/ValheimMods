@@ -47,6 +47,58 @@ public class PrefabRecipeConfigTests
   }
 
   [Test]
+  public void AllRecallPrefabs_HaveDefaultRecipesAndEnabledToggles()
+  {
+    var expectedPrefabs = new[]
+    {
+      PrefabNames.VehicleRecallTool,
+      PrefabNames.VehicleRecallBeacon
+    };
+
+    foreach (var prefab in expectedPrefabs)
+    {
+      Assert.That(PrefabRecipeConfig.DefaultRequirements.ContainsKey(prefab), Is.True,
+        $"Missing default requirements for {prefab}");
+      Assert.That(PrefabRecipeConfig.RecipeRequirementConfigs.ContainsKey(prefab), Is.True,
+        $"Missing requirement config for {prefab}");
+      Assert.That(PrefabRecipeConfig.RecipeEnabledConfigs.ContainsKey(prefab), Is.True,
+        $"Missing enabled config for {prefab}");
+      Assert.That(PrefabRecipeConfig.IsRecipeEnabled(prefab), Is.True, $"Expected {prefab} to be enabled by default");
+      Assert.That(PrefabRecipeConfig.GetRequirements(prefab).Length, Is.GreaterThan(0),
+        $"Expected non-empty requirements for {prefab}");
+    }
+
+    var toolReqs = PrefabRecipeConfig.GetRequirements(PrefabNames.VehicleRecallTool);
+    Assert.That(toolReqs, Has.Some.Matches<Jotunn.Configs.RequirementConfig>(r => r.Item == "Bronze" && r.Amount == 1 && r.AmountPerLevel == 1 && !r.Recover));
+    Assert.That(toolReqs, Has.Some.Matches<Jotunn.Configs.RequirementConfig>(r => r.Item == "SurtlingCore" && r.Amount == 1 && r.AmountPerLevel == 1 && !r.Recover));
+
+    var beaconReqs = PrefabRecipeConfig.GetRequirements(PrefabNames.VehicleRecallBeacon);
+    Assert.That(beaconReqs, Has.Some.Matches<Jotunn.Configs.RequirementConfig>(r => r.Item == "Bronze" && r.Amount == 6 && r.Recover));
+    Assert.That(beaconReqs, Has.Some.Matches<Jotunn.Configs.RequirementConfig>(r => r.Item == "SurtlingCore" && r.Amount == 2 && r.Recover));
+
+    // Tiered ranges live inline in the single VehicleRecallTool recipe entry (no biome-specific keys).
+    var q1 = PrefabRecipeConfig.GetRequirementsForQuality(PrefabNames.VehicleRecallTool, 1, out var start1);
+    Assert.That(start1, Is.EqualTo(1));
+    Assert.That(q1, Has.Some.Matches<Jotunn.Configs.RequirementConfig>(r => r.Item == "Bronze" && r.Amount == 1 && r.AmountPerLevel == 1 && !r.Recover));
+    Assert.That(q1, Has.Some.Matches<Jotunn.Configs.RequirementConfig>(r => r.Item == "SurtlingCore" && r.Amount == 1 && r.AmountPerLevel == 1 && !r.Recover));
+
+    var q4 = PrefabRecipeConfig.GetRequirementsForQuality(PrefabNames.VehicleRecallTool, 4, out var start4);
+    Assert.That(start4, Is.EqualTo(4));
+    Assert.That(q4, Has.Some.Matches<Jotunn.Configs.RequirementConfig>(r => r.Item == "FlametalNew" && r.Amount == 1 && r.AmountPerLevel == 1 && !r.Recover));
+    Assert.That(q4, Has.Some.Matches<Jotunn.Configs.RequirementConfig>(r => r.Item == "Eitr" && r.Amount == 1 && r.AmountPerLevel == 1 && !r.Recover));
+
+    // Supports single-level (N:), open-ended (N+:), and range (Min-Max:) segments.
+    var parsed = PrefabRecipeConfig.ParseTieredRequirements("1-2:Wood,1,true,1;3:Bronze,2,false;4+:FlametalNew,3,false,1");
+    Assert.That(parsed.Length, Is.EqualTo(3));
+    Assert.That(parsed[0].MinQuality, Is.EqualTo(1));
+    Assert.That(parsed[0].MaxQuality, Is.EqualTo(2));
+    Assert.That(parsed[1].MinQuality, Is.EqualTo(3));
+    Assert.That(parsed[1].MaxQuality, Is.EqualTo(3));
+    Assert.That(parsed[2].MinQuality, Is.EqualTo(4));
+    Assert.That(parsed[2].MaxQuality, Is.EqualTo(int.MaxValue));
+  }
+
+  [Test]
   public void AllRailAndChestPrefabs_HaveDefaultRecipesAndEnabledToggles()
   {
     var expectedPrefabs = new[]
@@ -151,19 +203,21 @@ public class PrefabRecipeConfigTests
   }
 
   [Test]
-  public void VehicleStationAndRailPylonTower_RequireMistlandsMaterials()
+  public void VehicleStation_RequiresPlainsMaterials_AndRailPylonTower_RequiresMistlandsMaterials()
   {
-    var expectedItems = new[] { "Copper", "BlackMetal", "Eitr" };
+    // Vehicle Station is Plains tier: Copper x3, BlackMetal x6, SurtlingCore x1 (no Eitr).
+    var stationReqs = PrefabRecipeConfig.GetRequirements(PrefabNames.VehicleStation);
+    Assert.That(stationReqs, Has.Some.Matches<Jotunn.Configs.RequirementConfig>(r => r.Item == "Copper" && r.Amount == 3 && r.Recover));
+    Assert.That(stationReqs, Has.Some.Matches<Jotunn.Configs.RequirementConfig>(r => r.Item == "BlackMetal" && r.Amount == 6 && r.Recover));
+    Assert.That(stationReqs, Has.Some.Matches<Jotunn.Configs.RequirementConfig>(r => r.Item == "SurtlingCore" && r.Amount == 1 && r.Recover));
+    Assert.That(stationReqs, Has.None.Matches<Jotunn.Configs.RequirementConfig>(r => r.Item == "Eitr"));
 
-    foreach (var prefab in new[] { PrefabNames.VehicleStation, RailPrefabNames.RailRelaySpire })
+    var spireReqs = PrefabRecipeConfig.GetRequirements(RailPrefabNames.RailRelaySpire);
+    foreach (var item in new[] { "Copper", "BlackMetal", "Eitr" })
     {
-      var reqs = PrefabRecipeConfig.GetRequirements(prefab);
-      foreach (var item in expectedItems)
-      {
-        Assert.That(reqs,
-          Has.Some.Matches<Jotunn.Configs.RequirementConfig>(r => r.Item == item && r.Amount > 0 && r.Recover),
-          $"Expected {prefab} recipe to require {item}");
-      }
+      Assert.That(spireReqs,
+        Has.Some.Matches<Jotunn.Configs.RequirementConfig>(r => r.Item == item && r.Amount > 0 && r.Recover),
+        $"Expected {RailPrefabNames.RailRelaySpire} recipe to require {item}");
     }
   }
 
@@ -336,5 +390,42 @@ public class PrefabRecipeConfigTests
     Assert.That(parsed[1]!.Amount, Is.EqualTo(0));
     Assert.That(parsed[2]!.Item, Is.EqualTo("Stone"));
     Assert.That(parsed[2]!.Amount, Is.EqualTo(1));
+  }
+
+  [Test]
+  public void BindConfig_RegistersAllRecipeRequirementsTogglesAndHullRatiosWithServerSync()
+  {
+    PrefabRecipeConfig.RecipeRequirementConfigs.Clear();
+    PrefabRecipeConfig.RecipeEnabledConfigs.Clear();
+    var tempPath = Path.Combine(Path.GetTempPath(), $"vv_recipe_sync_{Guid.NewGuid():N}.cfg");
+    var cfg = new ConfigFile(tempPath, false);
+    var sync = ValheimMods.TestKit.ServerSyncTestHelper.CreateHeadlessConfigSync("RecipeSyncTest");
+
+    try
+    {
+      PrefabRecipeConfig.BindConfig(cfg, sync);
+
+      var registered = ValheimMods.TestKit.ServerSyncTestHelper.GetRegisteredConfigEntries(sync);
+      Assert.That(registered, Contains.Item(PrefabRecipeConfig.HullMaterialIronRatio));
+      Assert.That(registered, Contains.Item(PrefabRecipeConfig.HullMaterialBronzeRatio));
+      Assert.That(registered, Contains.Item(PrefabRecipeConfig.HullMaterialWoodRatio));
+      Assert.That(registered, Contains.Item(PrefabRecipeConfig.HullMaterialYggdrasilWoodRatio));
+      Assert.That(registered, Contains.Item(PrefabRecipeConfig.HullMaterialNailsRatio));
+
+      foreach (var entry in PrefabRecipeConfig.RecipeRequirementConfigs.Values)
+      {
+        Assert.That(registered, Contains.Item(entry), $"Missing ServerSync for recipe requirement {entry.Definition.Key}");
+      }
+
+      foreach (var entry in PrefabRecipeConfig.RecipeEnabledConfigs.Values)
+      {
+        Assert.That(registered, Contains.Item(entry), $"Missing ServerSync for recipe toggle {entry.Definition.Key}");
+      }
+    }
+    finally
+    {
+      ServerSyncConfigSyncUtil.ResetForTesting();
+      if (File.Exists(tempPath)) File.Delete(tempPath);
+    }
   }
 }

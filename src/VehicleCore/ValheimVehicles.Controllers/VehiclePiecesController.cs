@@ -232,7 +232,6 @@
     public SteeringWheelComponent? SteeringWheelPiece => _steeringWheelPiece;
 
     // Optional fallback backing fields used only when the owning add-on piece module is absent.
-    private Component? _fallbackDockAnchor;
     private List<ZNetView>? _fallbackAnchorPieces;
     private List<Component>? _fallbackBoardingRamps;
     private List<ZNetView>? _fallbackHullPieces;
@@ -242,15 +241,57 @@
     private List<Component>? _fallbackRudderPieces;
     private List<Component>? _fallbackSailPieces;
 
-    // only one is allowed — delegated to IToolsPieceModule when registered
-    internal Component? m_dockAnchor
+    // Native VehicleCore dock clamps attached to this vehicle (supports multiple clamps per vehicle).
+    internal List<VehicleDockClampComponent> m_dockClamps = [];
+
+    public VehicleDockClampComponent? PrimaryDockClamp
     {
-      get => PieceModuleHost.ToolsModule != null ? PieceModuleHost.ToolsModule.DockAnchor : _fallbackDockAnchor;
-      set
+      get
       {
-        if (PieceModuleHost.ToolsModule != null) PieceModuleHost.ToolsModule.DockAnchor = value;
-        else _fallbackDockAnchor = value;
+        if (m_dockClamps == null) return null;
+        for (var i = 0; i < m_dockClamps.Count; i++)
+        {
+          if (m_dockClamps[i] != null) return m_dockClamps[i];
+        }
+
+        return null;
       }
+    }
+
+    public void RegisterDockClamp(VehicleDockClampComponent clamp)
+    {
+      if (clamp == null) return;
+      m_dockClamps ??= new List<VehicleDockClampComponent>();
+      if (!m_dockClamps.Contains(clamp))
+      {
+        m_dockClamps.Add(clamp);
+      }
+    }
+
+    public void UnregisterDockClamp(VehicleDockClampComponent clamp)
+    {
+      if (clamp == null || m_dockClamps == null) return;
+      m_dockClamps.Remove(clamp);
+    }
+
+    public List<global::ValheimVehicles.SharedScripts.Docking.DockClampPose> GetDockClampPoses()
+    {
+      m_dockClamps ??= new List<VehicleDockClampComponent>();
+      var poses = new List<global::ValheimVehicles.SharedScripts.Docking.DockClampPose>(m_dockClamps.Count);
+      for (var i = m_dockClamps.Count - 1; i >= 0; i--)
+      {
+        if (m_dockClamps[i] == null)
+        {
+          m_dockClamps.RemoveAt(i);
+        }
+      }
+
+      for (var i = 0; i < m_dockClamps.Count; i++)
+      {
+        poses.Add(m_dockClamps[i].ToDockClampPose(i));
+      }
+
+      return poses;
     }
 
     private Bounds BaseControllerHullBounds;
@@ -1228,6 +1269,9 @@
 
             wheel.InitializeControls(netView, Manager);
             break;
+          case VehicleDockClampComponent dockClamp:
+            dockClamp.BindToVehicle(this);
+            break;
           case TeleportWorld portal:
             if (!m_portals.Contains(netView))
               m_portals.Add(netView);
@@ -1275,6 +1319,10 @@
             break;
           case TeleportWorld portal:
             m_portals.Remove(netView);
+            break;
+          case VehicleDockClampComponent dockClamp:
+            UnregisterDockClamp(dockClamp);
+            dockClamp.UnbindFromVehicle(this);
             break;
         }
       }

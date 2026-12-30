@@ -84,6 +84,25 @@ public class PrefabConfigTests
   }
 
   [Test]
+  public void PlayerHarnessShortcuts_AreNotSynchronizedWithServerSync()
+  {
+    var shortcuts = new ConfigEntryBase[]
+    {
+      PrefabConfig.PlayerHarnessGlobalPullShortcut,
+      PrefabConfig.PlayerHarnessHoverToggleShortcut,
+      PrefabConfig.PlayerHarnessAscendShortcut,
+      PrefabConfig.PlayerHarnessDescendShortcut
+    };
+
+    foreach (var entry in shortcuts)
+    {
+      var uiMeta = System.Linq.Enumerable.OfType<Zolantris.ModUtils.ConfigHelpers.UiMetaTag>(entry.Description.Tags);
+      Assert.That(System.Linq.Enumerable.First(uiMeta).Synchronized, Is.False,
+        $"{entry.Definition.Key} must be client-only so ServerSync does not fail deserializing KeyboardShortcut.");
+    }
+  }
+
+  [Test]
   public void StartingPieceConfigs_FireOnStartingPieceConfigChanged_WhenSwapped()
   {
     var changeCount = 0;

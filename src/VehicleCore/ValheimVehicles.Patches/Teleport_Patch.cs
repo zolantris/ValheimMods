@@ -21,6 +21,8 @@ namespace ValheimVehicles.Patches;
 [HarmonyPatch]
 public class Teleport_Patch
 {
+  private const string TeleportPointChildName = "teleport_point";
+
   private readonly struct TeleportTargetState
   {
     public readonly ZDOID TargetPortalId;
@@ -28,19 +30,22 @@ public class Teleport_Patch
     public readonly Vector3 LocalPortalPosition;
     public readonly Quaternion LocalPortalRotation;
     public readonly float ExitDistance;
+    public readonly bool UseDirectOffset;
 
     public TeleportTargetState(
       ZDOID targetPortalId,
       int parentVehicleId,
       Vector3 localPortalPosition,
       Quaternion localPortalRotation,
-      float exitDistance)
+      float exitDistance,
+      bool useDirectOffset = false)
     {
       TargetPortalId = targetPortalId;
       ParentVehicleId = parentVehicleId;
       LocalPortalPosition = localPortalPosition;
       LocalPortalRotation = localPortalRotation;
       ExitDistance = exitDistance;
+      UseDirectOffset = useDirectOffset;
     }
   }
 
@@ -48,36 +53,109 @@ public class Teleport_Patch
   private static readonly Dictionary<Player, TeleportTargetState> m_teleportState = new();
   private static readonly Dictionary<Player, Coroutine> m_activeCoroutines = new();
 
-  public static void TeleportToObject(Player __instance, Vector3 pos,
+  /// <summary>
+  /// Reads a vehicle-mounted piece's local rotation from its ZDO.
+  /// VehiclePiecesController stores piece local rotations in <see cref="VehicleZdoVars.MBRotationVecHash"/>
+  /// (Euler angles), while legacy/fabricated ZDOs may also populate <see cref="VehicleZdoVars.MBRotationHash"/>.
+  /// </summary>
+  public static Quaternion GetVehiclePieceLocalRotation(ZDO? zdo)
+  {
+    if (zdo == null || !zdo.IsValid()) return Quaternion.identity;
+
+    if (zdo.GetVec3(VehicleZdoVars.MBRotationVecHash, out var euler))
+    {
+      return TeleportTargetTrackingCore.FromEulerDegrees(euler);
+    }
+
+    if (zdo.GetQuaternion(VehicleZdoVars.MBRotationHash, out var quat))
+    {
+      return TeleportTargetTrackingCore.NormalizeSafe(quat);
+    }
+
+    return Quaternion.identity;
+  }
+
+  /// <summary>
+  /// Finds the <c>teleport_point</c> child transform on a piece/beacon prefab or live instance,
+  /// checking direct children first and falling back to a recursive hierarchy scan.
+  /// </summary>
+  public static Transform? FindTeleportPointChild(Transform? root)
+  {
+    if (root == null) return null;
+
+    var direct = root.Find(TeleportPointChildName);
+    if (direct != null) return direct;
+
+    for (var i = 0; i < root.childCount; i++)
+    {
+      var child = root.GetChild(i);
+      if (child == null) continue;
+      if (child.name == TeleportPointChildName) return child;
+
+      var nested = FindTeleportPointChild(child);
+      if (nested != null) return nested;
+    }
+
+    return null;
+  }
+
+  /// <summary>
+  /// Returns true when <paramref name="pieceTransform"/> is parented under either the loaded
+  /// vehicle root transform or its <see cref="VehiclePiecesController"/> pieces container
+  /// (which is instantiated as a separate root GameObject in-game).
+  /// </summary>
+  public static bool IsTransformMountedOnVehicle(
+    Transform? pieceTransform,
+    Transform? vehicleTransform,
+    VehicleManager? vehicleManager)
+  {
+    if (pieceTransform == null) return false;
+    if (vehicleTransform != null && pieceTransform.IsChildOf(vehicleTransform))
+    {
+      return true;
+    }
+
+    var piecesContainer = vehicleManager != null && vehicleManager.PiecesController != null
+      ? vehicleManager.PiecesController.GetPiecesContainer()
+      : null;
+    return piecesContainer != null && pieceTransform.IsChildOf(piecesContainer);
+  }
+
+  public static bool TeleportToObject(Player __instance, Vector3 pos,
     Quaternion rot,
     ZDOID objectId,
     int parentVehicleId = 0,
     Vector3 localPortalPos = default,
     Quaternion localPortalRot = default,
-    float exitDistance = TeleportTargetTrackingCore.DefaultExitDistance)
+    float exitDistance = TeleportTargetTrackingCore.DefaultExitDistance,
+    bool useDirectOffset = false)
   {
     // very important, without this the player gets deactivated or destroyed if the source vehicle unloads
-    if (__instance != null && __instance.transform.parent != null)
+    if (__instance != null)
     {
-      __instance.transform.SetParent(null);
+      DetachPlayerFromSourceVehicle(__instance);
     }
 
-    if (__instance != null && __instance.TeleportTo(pos, rot, true))
+    if (__instance == null || !__instance.TeleportTo(pos, rot, true))
     {
-      if (!TeleportTargetTrackingCore.ShouldTrackVehiclePortal(parentVehicleId))
-      {
-        ClearTeleportTracking(__instance);
-        return;
-      }
-
-      m_teleportTarget[__instance] = objectId;
-      m_teleportState[__instance] = new TeleportTargetState(
-        objectId,
-        parentVehicleId,
-        localPortalPos,
-        localPortalRot == default ? Quaternion.identity : localPortalRot,
-        exitDistance);
+      return false;
     }
+
+    if (!TeleportTargetTrackingCore.ShouldTrackVehiclePortal(parentVehicleId))
+    {
+      ClearTeleportTracking(__instance);
+      return true;
+    }
+
+    m_teleportTarget[__instance] = objectId;
+    m_teleportState[__instance] = new TeleportTargetState(
+      objectId,
+      parentVehicleId,
+      localPortalPos,
+      localPortalRot == default ? Quaternion.identity : localPortalRot,
+      exitDistance,
+      useDirectOffset);
+    return true;
   }
 
   public static void TeleportToActivePosition(TeleportWorld __instance,
@@ -98,7 +176,7 @@ public class Teleport_Patch
     if (player == null) return;
 
     // very important, without this the player gets deactivated or destroyed if the source vehicle unloads
-    if (player.transform.parent != null) player.transform.SetParent(null);
+    DetachPlayerFromSourceVehicle(player);
 
     var parentVehicleId = targetPortalZdo.GetInt(VehicleZdoVars.MBParentId, 0);
     if (!TeleportTargetTrackingCore.ShouldTrackVehiclePortal(parentVehicleId))
@@ -117,7 +195,7 @@ public class Teleport_Patch
     }
 
     var localPortalPos = targetPortalZdo.GetVec3(VehicleZdoVars.MBPositionHash, Vector3.zero);
-    var localPortalRot = targetPortalZdo.GetQuaternion(VehicleZdoVars.MBRotationHash, Quaternion.identity);
+    var localPortalRot = GetVehiclePieceLocalRotation(targetPortalZdo);
     var state = new TeleportTargetState(
       targetPortalZdo.m_uid,
       parentVehicleId,
@@ -136,7 +214,7 @@ public class Teleport_Patch
           isTeleportWorld: true);
 
     // very important, without this the player gets deactivated
-    if (player.transform.parent != null) player.transform.SetParent(null);
+    DetachPlayerFromSourceVehicle(player);
 
     TeleportToObject(
       player,
@@ -209,13 +287,93 @@ public class Teleport_Patch
     if (__instance == null || !m_teleportState.TryGetValue(__instance, out var state))
       return __instance != null ? __instance.m_teleportTargetPos : Vector3.zero;
 
-    if (TryResolveVehiclePortalExit(state, out _, out var livePos, out _))
+    if (TryResolveVehiclePortalExit(state, out _, out var livePos, out var liveRot))
     {
-      SyncPlayerAndReference(__instance, livePos);
+      SyncPlayerAndReference(__instance, livePos, liveRot);
+      ApplyPlayerPose(__instance, livePos, liveRot);
       return livePos;
     }
 
     return __instance.m_teleportTargetPos;
+  }
+
+  private static void ApplyPlayerPose(Player player, Vector3 targetPos, Quaternion? targetRot = null)
+  {
+    if (player == null || !TeleportTargetTrackingCore.IsFinite(targetPos)) return;
+    player.transform.position = targetPos;
+    Quaternion? uprightRot = null;
+    if (targetRot.HasValue && TeleportTargetTrackingCore.IsFinite(targetRot.Value))
+    {
+      uprightRot = TeleportTargetTrackingCore.ExtractUprightYawRotation(targetRot.Value);
+      player.transform.rotation = uprightRot.Value;
+    }
+
+    if (player.m_body != null)
+    {
+      player.m_body.position = targetPos;
+      if (uprightRot.HasValue)
+      {
+        player.m_body.rotation = uprightRot.Value;
+      }
+      if (!player.m_body.isKinematic)
+      {
+        player.m_body.linearVelocity = Vector3.zero;
+        player.m_body.angularVelocity = Vector3.zero;
+      }
+    }
+    Physics.SyncTransforms();
+  }
+
+  private static void DetachPlayerFromSourceVehicle(Player player)
+  {
+    if (player == null) return;
+
+    var parentPieces = player.transform.parent != null
+      ? player.transform.parent.GetComponentInParent<VehiclePiecesController>()
+      : null;
+
+    if (player.transform.parent != null)
+    {
+      player.transform.SetParent(null);
+    }
+
+    player.m_lastGroundBody = null;
+
+    if (player.m_nview != null && player.m_nview.IsValid())
+    {
+      var onboardData = VehicleOnboardController.GetOnboardCharacterData(player);
+      if (onboardData != null && onboardData.OnboardController != null)
+      {
+        onboardData.OnboardController.m_localPlayers.Remove(player);
+        if (onboardData.OnboardController.PiecesController != null)
+        {
+          onboardData.OnboardController.PiecesController.RemoveTempPiece(player.m_nview);
+        }
+
+        if (Player.m_localPlayer == player && onboardData.OnboardController.MovementController != null)
+        {
+          ValheimBaseGameShip.s_currentShips.Remove(onboardData.OnboardController.MovementController);
+        }
+
+        player.InNumShipVolumes = Mathf.Max(0, player.InNumShipVolumes - 1);
+      }
+
+      VehicleOnboardController.CharacterOnboardDataItems.Remove(player.GetZDOID());
+    }
+
+    if (parentPieces != null && parentPieces.OnboardController != null)
+    {
+      parentPieces.OnboardController.m_localPlayers.Remove(player);
+      if (player.m_nview != null)
+      {
+        parentPieces.RemoveTempPiece(player.m_nview);
+      }
+
+      if (Player.m_localPlayer == player && parentPieces.OnboardController.MovementController != null)
+      {
+        ValheimBaseGameShip.s_currentShips.Remove(parentPieces.OnboardController.MovementController);
+      }
+    }
   }
 
   private static void UpdateReferencePositionIfLocal(Player player, Vector3 targetPos)
@@ -228,10 +386,14 @@ public class Teleport_Patch
     }
   }
 
-  private static void SyncPlayerAndReference(Player player, Vector3 livePos)
+  private static void SyncPlayerAndReference(Player player, Vector3 livePos, Quaternion? liveRot = null)
   {
     if (player == null || !TeleportTargetTrackingCore.IsFinite(livePos)) return;
     player.m_teleportTargetPos = livePos;
+    if (liveRot.HasValue && TeleportTargetTrackingCore.IsFinite(liveRot.Value))
+    {
+      player.m_teleportTargetRot = TeleportTargetTrackingCore.ExtractUprightYawRotation(liveRot.Value);
+    }
     UpdateReferencePositionIfLocal(player, livePos);
     var playerZdo = player.m_nview != null && player.m_nview.IsValid()
       ? player.m_nview.GetZDO()
@@ -291,10 +453,24 @@ public class Teleport_Patch
     var isPortalMountedOnVehicle = TeleportTargetTrackingCore.IsPortalMountedOnLoadedVehicle(
       portalNv != null,
       vehicleNv != null,
-      portalNv != null && vehicleNv != null && portalNv.transform.IsChildOf(vehicleNv.transform));
+      IsTransformMountedOnVehicle(
+        portalNv != null ? portalNv.transform : null,
+        vehicleNv != null ? vehicleNv.transform : null,
+        vehicleManager));
 
     if (isPortalMountedOnVehicle && portalNv != null)
     {
+      if (state.UseDirectOffset)
+      {
+        var teleportPoint = FindTeleportPointChild(portalNv.transform);
+        if (teleportPoint != null)
+        {
+          liveExitPos = teleportPoint.position;
+          liveExitRot = teleportPoint.rotation;
+          return true;
+        }
+      }
+
       var tp = portalNv.GetComponent<TeleportWorld>();
       var effectiveExit = tp != null ? tp.m_exitDistance : state.ExitDistance;
       var (resolvedPos, resolvedRot) = TeleportTargetTrackingCore.ResolveLiveTarget(
@@ -303,7 +479,7 @@ public class Teleport_Patch
         portalZdo != null ? portalZdo.GetPosition() : Vector3.zero,
         portalZdo != null ? portalZdo.GetRotation() : Quaternion.identity,
         effectiveExit,
-        isTeleportWorld: tp != null);
+        isTeleportWorld: !state.UseDirectOffset && tp != null);
       liveExitPos = resolvedPos;
       liveExitRot = resolvedRot;
       return true;
@@ -311,12 +487,18 @@ public class Teleport_Patch
 
     if (vehicleNv != null)
     {
-      (liveExitPos, liveExitRot) = TeleportTargetTrackingCore.ComputeVehiclePortalExitPose(
-        vehicleNv.transform.position,
-        vehicleNv.transform.rotation,
-        state.LocalPortalPosition,
-        state.LocalPortalRotation,
-        state.ExitDistance);
+      (liveExitPos, liveExitRot) = state.UseDirectOffset
+        ? TeleportTargetTrackingCore.ComputeVehicleDirectPose(
+            vehicleNv.transform.position,
+            vehicleNv.transform.rotation,
+            state.LocalPortalPosition,
+            state.LocalPortalRotation)
+        : TeleportTargetTrackingCore.ComputeVehiclePortalExitPose(
+            vehicleNv.transform.position,
+            vehicleNv.transform.rotation,
+            state.LocalPortalPosition,
+            state.LocalPortalRotation,
+            state.ExitDistance);
       return true;
     }
 
@@ -334,22 +516,34 @@ public class Teleport_Patch
               out var railPos,
               out var railRot))
         {
-          (liveExitPos, liveExitRot) = TeleportTargetTrackingCore.ComputeVehiclePortalExitPose(
-            railPos,
-            railRot,
-            state.LocalPortalPosition,
-            state.LocalPortalRotation,
-            state.ExitDistance);
+          (liveExitPos, liveExitRot) = state.UseDirectOffset
+            ? TeleportTargetTrackingCore.ComputeVehicleDirectPose(
+                railPos,
+                railRot,
+                state.LocalPortalPosition,
+                state.LocalPortalRotation)
+            : TeleportTargetTrackingCore.ComputeVehiclePortalExitPose(
+                railPos,
+                railRot,
+                state.LocalPortalPosition,
+                state.LocalPortalRotation,
+                state.ExitDistance);
           return true;
         }
       }
 
-      (liveExitPos, liveExitRot) = TeleportTargetTrackingCore.ComputeVehiclePortalExitPose(
-        vehicleZdo.GetPosition(),
-        vehicleZdo.GetRotation(),
-        state.LocalPortalPosition,
-        state.LocalPortalRotation,
-        state.ExitDistance);
+      (liveExitPos, liveExitRot) = state.UseDirectOffset
+        ? TeleportTargetTrackingCore.ComputeVehicleDirectPose(
+            vehicleZdo.GetPosition(),
+            vehicleZdo.GetRotation(),
+            state.LocalPortalPosition,
+            state.LocalPortalRotation)
+        : TeleportTargetTrackingCore.ComputeVehiclePortalExitPose(
+            vehicleZdo.GetPosition(),
+            vehicleZdo.GetRotation(),
+            state.LocalPortalPosition,
+            state.LocalPortalRotation,
+            state.ExitDistance);
       return true;
     }
 
@@ -361,7 +555,7 @@ public class Teleport_Patch
         portalZdo.GetPosition(),
         portalZdo.GetRotation(),
         state.ExitDistance,
-        isTeleportWorld: true);
+        isTeleportWorld: !state.UseDirectOffset);
       return true;
     }
 
@@ -377,6 +571,11 @@ public class Teleport_Patch
 
     if (hadBody)
     {
+      if (!wasKinematic)
+      {
+        player!.m_body.linearVelocity = Vector3.zero;
+        player!.m_body.angularVelocity = Vector3.zero;
+      }
       player!.m_body.isKinematic = true;
     }
 
@@ -392,22 +591,23 @@ public class Teleport_Patch
       {
         if (player == null) yield break;
 
-        if (!TryResolveVehiclePortalExit(state, out var vehicleManager, out var liveExitPos, out _))
+        if (!TryResolveVehiclePortalExit(state, out var vehicleManager, out var liveExitPos, out var liveExitRot))
         {
           break;
         }
 
         var zoneId = ZoneSystem.GetZone(liveExitPos);
         ZoneSystem.instance.PokeLocalZone(zoneId);
-        SyncPlayerAndReference(player, liveExitPos);
-        player.transform.position = liveExitPos;
+        SyncPlayerAndReference(player, liveExitPos, liveExitRot);
+        ApplyPlayerPose(player, liveExitPos, liveExitRot);
 
         var piecesController = vehicleManager != null && vehicleManager.Instance != null
           ? vehicleManager.Instance.PiecesController
           : null;
-        var isVehicleReady = piecesController != null &&
-          (((BasePiecesController)piecesController).IsInitialPieceActivationComplete ||
-           piecesController.IsActivationComplete);
+        var isVehicleReady = vehicleManager == null ||
+          (piecesController != null &&
+           (((BasePiecesController)piecesController).IsInitialPieceActivationComplete ||
+            piecesController.IsActivationComplete));
 
         if (isVehicleReady && ZoneSystem.instance.IsZoneLoaded(zoneId))
         {
@@ -419,10 +619,10 @@ public class Teleport_Patch
 
       timer.Stop();
 
-      if (player != null && TryResolveVehiclePortalExit(state, out var finalVehicleManager, out var finalPos, out _))
+      if (player != null && TryResolveVehiclePortalExit(state, out var finalVehicleManager, out var finalPos, out var finalRot))
       {
-        player.transform.position = finalPos;
-        SyncPlayerAndReference(player, finalPos);
+        ApplyPlayerPose(player, finalPos, finalRot);
+        SyncPlayerAndReference(player, finalPos, finalRot);
 
         if (finalVehicleManager != null &&
             finalVehicleManager.Instance != null &&
@@ -438,10 +638,38 @@ public class Teleport_Patch
     {
       if (player != null && player.m_body != null)
       {
+        player.m_body.position = player.transform.position;
+        Physics.SyncTransforms();
         player.m_body.isKinematic = wasKinematic;
       }
       ClearTeleportTracking(player);
     }
+  }
+
+  public static bool TeleportToVehicle(
+    Player player,
+    Vector3 targetWorldPos,
+    Quaternion targetWorldRot,
+    int parentVehicleId,
+    Vector3 localBeaconOffset,
+    Quaternion localBeaconRotation = default,
+    ZDOID beaconZdoId = default)
+  {
+    if (player == null || parentVehicleId == 0) return false;
+
+    // Detach player from any current vehicle or seat before teleporting.
+    DetachPlayerFromSourceVehicle(player);
+
+    return TeleportToObject(
+      player,
+      targetWorldPos,
+      targetWorldRot == default ? Quaternion.identity : targetWorldRot,
+      beaconZdoId,
+      parentVehicleId,
+      localBeaconOffset,
+      localBeaconRotation == default ? Quaternion.identity : localBeaconRotation,
+      0f,
+      useDirectOffset: true);
   }
 
   private static void SetIsTeleporting(Player __instance, bool isTeleporting)

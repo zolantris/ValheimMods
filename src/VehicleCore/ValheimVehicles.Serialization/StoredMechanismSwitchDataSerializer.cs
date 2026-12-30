@@ -17,7 +17,7 @@ namespace ValheimVehicles.Serialization;
 /// </summary>
 public static class StoredMechanismSwitchDataSerializer
 {
-  public static MechanismAction ParseAction(string? actionString, MechanismAction fallback = MechanismAction.CommandsHud)
+  public static MechanismAction ParseAction(string? actionString, MechanismAction fallback = MechanismAction.None)
   {
     if (string.IsNullOrWhiteSpace(actionString)) return fallback;
     return Enum.TryParse(actionString, out MechanismAction parsed) ? parsed : fallback;
@@ -44,7 +44,7 @@ public static class StoredMechanismSwitchDataSerializer
 
     return new StoredMechanismSwitchData
     {
-      SelectedAction = ParseAction(rawAction, MechanismAction.CommandsHud),
+      SelectedAction = ParseAction(rawAction, MechanismAction.None),
       TargetSwivelPersistentId = targetSwivelId
     };
   }
@@ -226,7 +226,7 @@ public static class StoredMechanismSwitchDataSerializer
     IReadOnlyDictionary<int, int>? oldToNewPersistentIdMap,
     IReadOnlyDictionary<int, int>? switchToSwivelReverseIndex = null)
   {
-    var action = switchData != null ? switchData.SelectedAction : MechanismAction.CommandsHud;
+    var action = switchData != null ? switchData.SelectedAction : MechanismAction.None;
     var savedTargetSwivelId = switchData != null ? switchData.TargetSwivelPersistentId : 0;
 
     if (savedTargetSwivelId == 0 &&

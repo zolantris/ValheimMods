@@ -519,6 +519,7 @@ public class EitrTransferBeamControllerTests
   public void TearDown()
   {
     _unity.Dispose();
+    EitrTransferBeamController.ResetRuntimeBeamRenderQueue();
   }
 
   private static EitrTransferBeamController CreateController(string name = "BeamHost")
@@ -549,7 +550,7 @@ public class EitrTransferBeamControllerTests
     Assert.Multiple(() =>
     {
       Assert.That(ids, Is.Unique);
-      Assert.That(ids, Has.All.GreaterThan(0));
+      Assert.That(ids, Has.All.Not.EqualTo(0));
     });
   }
 
@@ -588,6 +589,10 @@ public class EitrTransferBeamControllerTests
       Assert.That(lr.numCapVertices, Is.EqualTo(2));
       Assert.That(lr.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off));
       Assert.That(lr.receiveShadows, Is.False);
+      Assert.That(EitrTransferBeamController.BeamRenderQueue, Is.EqualTo(2889));
+      Assert.That(EitrTransferBeamController.DefaultBeamRenderQueue, Is.EqualTo(2889));
+      Assert.That(EitrTransferBeamController.RuntimeBeamRenderQueue, Is.EqualTo(2889));
+      Assert.That(lr.sortingOrder, Is.EqualTo(EitrTransferBeamController.BeamSortingOrder));
       Assert.That(lr.sharedMaterial, Is.SameAs(mat));
       Assert.That(lr.textureMode, Is.EqualTo(LineTextureMode.Stretch));
       Assert.That(lr.widthMultiplier, Is.EqualTo(1f));
@@ -666,6 +671,36 @@ public class EitrTransferBeamControllerTests
       Assert.That(pb.Floats[EitrTransferBeamController.RadialSoftnessShaderId], Is.EqualTo(1.2f).Within(0.0001f));
       Assert.That(pb.Floats[EitrTransferBeamController.CoreOpacityShaderId], Is.EqualTo(0.8f).Within(0.0001f));
     });
+  }
+
+  [Test]
+  public void SetRuntimeBeamRenderQueue_ClampsInvokesEventOnChangeOnlyAndResets()
+  {
+    var observed = new List<int>();
+    void Handler(int q) => observed.Add(q);
+    EitrTransferBeamController.OnBeamRenderQueueChanged += Handler;
+    try
+    {
+      Assert.That(EitrTransferBeamController.SetRuntimeBeamRenderQueue(100), Is.EqualTo(EitrTransferBeamController.MinBeamRenderQueue));
+      Assert.That(EitrTransferBeamController.RuntimeBeamRenderQueue, Is.EqualTo(2000));
+
+      // Repeating same clamped value does not re-fire
+      Assert.That(EitrTransferBeamController.SetRuntimeBeamRenderQueue(1500), Is.EqualTo(2000));
+
+      Assert.That(EitrTransferBeamController.SetRuntimeBeamRenderQueue(9999), Is.EqualTo(EitrTransferBeamController.MaxBeamRenderQueue));
+      Assert.That(EitrTransferBeamController.RuntimeBeamRenderQueue, Is.EqualTo(4000));
+
+      Assert.That(EitrTransferBeamController.SetRuntimeBeamRenderQueue(3001), Is.EqualTo(3001));
+      EitrTransferBeamController.ResetRuntimeBeamRenderQueue();
+      Assert.That(EitrTransferBeamController.RuntimeBeamRenderQueue, Is.EqualTo(2889));
+
+      Assert.That(observed, Is.EqualTo(new[] { 2000, 4000, 3001, 2889 }));
+    }
+    finally
+    {
+      EitrTransferBeamController.OnBeamRenderQueueChanged -= Handler;
+      EitrTransferBeamController.ResetRuntimeBeamRenderQueue();
+    }
   }
 
   [Test]

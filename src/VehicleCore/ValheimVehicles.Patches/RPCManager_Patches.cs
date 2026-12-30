@@ -32,6 +32,7 @@ public static class RPCManager_Patches
       SwivelPrefabConfigRPC.RegisterAll();
       PrefabConfigRPC.RegisterAll();
       VehicleDeletionRPC.RegisterAll();
+      VehicleDockRPC.RegisterAll();
 
       _hasRegisteredRpcEntities = true;
     }

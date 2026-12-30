@@ -25,6 +25,8 @@ public static class ZNetScene_Patch
   private static readonly AccessTools.FieldRef<ZNetScene, Dictionary<ZDO, ZNetView>> InstancesRef =
     AccessTools.FieldRefAccess<ZNetScene, Dictionary<ZDO, ZNetView>>("m_instances");
 
+  private static readonly int PlayerPrefabHash = "Player".GetStableHashCode();
+
   private static readonly HashSet<int> RetainedVehicleIdsBuffer = new();
   private static readonly HashSet<int> RetainedSwivelIdsBuffer = new();
   private static readonly List<int> RetainedVehicleSeedBuffer = new();
@@ -232,6 +234,21 @@ public static class ZNetScene_Patch
         continue;
       }
 
+      var character = znetView.GetComponent<Character>();
+      if (character != null)
+      {
+        var zsync = znetView.GetComponent<ZSyncTransform>();
+        if (zsync != null)
+        {
+          ZSyncTransform_VehiclePatches.DetachTracked(zsync);
+        }
+
+        if (znetView.transform.parent != null)
+        {
+          znetView.transform.SetParent(null, worldPositionStays: true);
+        }
+      }
+
       znetView.ResetZDO();
       Object.Destroy(znetView.gameObject);
 
@@ -252,6 +269,12 @@ public static class ZNetScene_Patch
     HashSet<int> retainedVehicleIds,
     HashSet<int> retainedSwivelIds)
   {
+    var character = znetView.GetComponent<Character>();
+    if (character != null)
+    {
+      return character == Player.m_localPlayer;
+    }
+
     if (retainedVehicleIds.Count > 0)
     {
       var vehicleManager = znetView.GetComponent<VehicleManager>();
@@ -345,6 +368,11 @@ public static class ZNetScene_Patch
   internal static bool ShouldRetainVehicleChildZdo(ZDO? zdo)
   {
     if (zdo == null)
+    {
+      return false;
+    }
+
+    if (zdo.GetPrefab() == PlayerPrefabHash)
     {
       return false;
     }

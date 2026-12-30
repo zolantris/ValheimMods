@@ -18,6 +18,7 @@ using ZdoWatcher;
 namespace ValheimVehicles.Tests.Patches;
 
 [TestFixture]
+[NonParallelizable]
 public class PlantablePatchTests
 {
   private static readonly FieldInfo ZdoWatchInstanceField =

@@ -21,6 +21,15 @@ public class FabricationConfig : BepInExBaseConfig<FabricationConfig>
   public static ConfigEntry<float> EitrPerComplexPiece { get; private set; } = null!;
   public static ConfigEntry<float> CoalPerEitrUnit { get; private set; } = null!;
   public static ConfigEntry<bool> AllowCoalFallback { get; private set; } = null!;
+  public static ConfigEntry<bool> EnableSurtlingCorePower { get; private set; } = null!;
+  public static ConfigEntry<bool> RequirePowerWithoutPowerSystem { get; private set; } = null!;
+  public static ConfigEntry<float> ChargePerSurtlingCore { get; private set; } = null!;
+  public static ConfigEntry<float> MaxStationCharge { get; private set; } = null!;
+  public static ConfigEntry<string> ChargeItemPrefabName { get; private set; } = null!;
+  public static ConfigEntry<bool> RequirePowerForScrap { get; private set; } = null!;
+  public static ConfigEntry<float> ScrapPowerMultiplier { get; private set; } = null!;
+  public static ConfigEntry<float> MinScrapPowerCost { get; private set; } = null!;
+  public static ConfigEntry<bool> RefundUnspentCoresOnDestroy { get; private set; } = null!;
   public static ConfigEntry<string> ScrapIgnoredContainerPrefabRegex { get; private set; } = null!;
   public static ConfigEntry<Color> HologramPreviewColor { get; private set; } = null!;
   public static ConfigEntry<float> HologramPreviewOpacity { get; private set; } = null!;
@@ -127,18 +136,103 @@ public class FabricationConfig : BepInExBaseConfig<FabricationConfig>
     CoalPerEitrUnit = config.BindUnique(
       SectionKey,
       "CoalPerEitrUnit",
-      0.5f,
+      0f,
       ConfigHelpers.CreateConfigDescription(
-        "Coal required per Eitr unit when using Coal fallback instead of Eitr network power.",
+        "Deprecated: Coal fallback is no longer supported for Vehicle Stations. Use Surtling Cores or PowerSystem Eitr instead.",
         true,
         false));
 
     AllowCoalFallback = config.BindUnique(
       SectionKey,
       "AllowCoalFallback",
+      false,
+      ConfigHelpers.CreateConfigDescription(
+        "Deprecated: Coal fallback is no longer supported for Vehicle Stations. Use Surtling Cores or PowerSystem Eitr instead.",
+        true,
+        false));
+
+    EnableSurtlingCorePower = config.BindUnique(
+      SectionKey,
+      "EnableSurtlingCorePower",
       true,
       ConfigHelpers.CreateConfigDescription(
-        "Allow burning Coal from nearby containers/inventory if the Rail Station lacks enough Eitr network power.",
+        "Allow charging Vehicle Stations with Surtling Cores to power fabrication and disassembly without PowerSystem (overridden by PowerSystem when installed).",
+        true,
+        false));
+
+    RequirePowerWithoutPowerSystem = config.BindUnique(
+      SectionKey,
+      "RequirePowerWithoutPowerSystem",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "When PowerSystem is not installed, require Station Core Charge for building and disassembling vehicles. Set false for free power without PowerSystem.",
+        true,
+        false));
+
+    ChargePerSurtlingCore = config.BindUnique(
+      SectionKey,
+      "ChargePerSurtlingCore",
+      FabricationPowerConfig.DefaultChargePerSurtlingCore,
+      ConfigHelpers.CreateConfigDescription(
+        "Amount of local Station Power added by each Surtling Core (overridden by PowerSystem when installed).",
+        true,
+        false,
+        new AcceptableValueRange<float>(10f, 1000f)));
+
+    MaxStationCharge = config.BindUnique(
+      SectionKey,
+      "MaxStationCharge",
+      FabricationPowerConfig.DefaultMaxStationCharge,
+      ConfigHelpers.CreateConfigDescription(
+        "Maximum local Station Power stored in a Vehicle Station (overridden by PowerSystem when installed).",
+        true,
+        false,
+        new AcceptableValueRange<float>(10f, 5000f)));
+
+    ChargeItemPrefabName = config.BindUnique(
+      SectionKey,
+      "ChargeItemPrefabName",
+      FabricationPowerConfig.DefaultChargeItemPrefabName,
+      ConfigHelpers.CreateConfigDescription(
+        "Item prefab name accepted to charge a Vehicle Station (default: SurtlingCore).",
+        true,
+        false));
+
+    RequirePowerForScrap = config.BindUnique(
+      SectionKey,
+      "RequirePowerForScrap",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "Require Station Core Charge or PowerSystem Eitr network power to disassemble (scrap) a vehicle.",
+        true,
+        false));
+
+    ScrapPowerMultiplier = config.BindUnique(
+      SectionKey,
+      "ScrapPowerMultiplier",
+      0.5f,
+      ConfigHelpers.CreateConfigDescription(
+        "Fraction of a vehicle's build energy cost required to disassemble it.",
+        true,
+        false,
+        new AcceptableValueRange<float>(0f, 2f)));
+
+    MinScrapPowerCost = config.BindUnique(
+      SectionKey,
+      "MinScrapPowerCost",
+      15f,
+      ConfigHelpers.CreateConfigDescription(
+        "Minimum energy cost to disassemble a vehicle when RequirePowerForScrap is enabled.",
+        true,
+        false,
+        new AcceptableValueRange<float>(0f, 500f)));
+
+    RefundUnspentCoresOnDestroy = config.BindUnique(
+      SectionKey,
+      "RefundUnspentCoresOnDestroy",
+      true,
+      ConfigHelpers.CreateConfigDescription(
+        "Drop unspent whole Surtling Cores (floor(charge / ChargePerSurtlingCore)) when a Vehicle Station is destroyed/dismantled (overridden by PowerSystem when installed).",
         true,
         false));
 
@@ -221,18 +315,35 @@ public class FabricationConfig : BepInExBaseConfig<FabricationConfig>
 
   public static FabricationPowerConfig GetPowerConfig()
   {
-    if (BaseEitrCost == null)
-    {
-      return FabricationPowerConfig.Default;
-    }
+    var defaults = FabricationPowerConfig.Default;
+
+    var enableCorePower = VehiclePowerConfigBridge.StationEnableSurtlingCorePower
+      ?? (EnableSurtlingCorePower != null ? EnableSurtlingCorePower.Value : defaults.EnableSurtlingCorePower);
+    var chargePerCore = VehiclePowerConfigBridge.StationChargePerSurtlingCore
+      ?? (ChargePerSurtlingCore != null ? ChargePerSurtlingCore.Value : defaults.ChargePerSurtlingCore);
+    var maxCharge = VehiclePowerConfigBridge.StationMaxCharge
+      ?? (MaxStationCharge != null ? MaxStationCharge.Value : defaults.MaxStationCharge);
+    var refundOnDestroy = VehiclePowerConfigBridge.StationRefundCoresOnDestroy
+      ?? (RefundUnspentCoresOnDestroy != null ? RefundUnspentCoresOnDestroy.Value : defaults.RefundUnspentCoresOnDestroy);
 
     return new FabricationPowerConfig
     {
-      BaseEitrCost = BaseEitrCost.Value,
-      EitrPerPiece = EitrPerPiece.Value,
-      EitrPerComplexPiece = EitrPerComplexPiece.Value,
-      CoalPerEitrUnit = CoalPerEitrUnit.Value,
-      AllowCoalFallback = AllowCoalFallback.Value
+      BaseEitrCost = BaseEitrCost != null ? BaseEitrCost.Value : defaults.BaseEitrCost,
+      EitrPerPiece = EitrPerPiece != null ? EitrPerPiece.Value : defaults.EitrPerPiece,
+      EitrPerComplexPiece = EitrPerComplexPiece != null ? EitrPerComplexPiece.Value : defaults.EitrPerComplexPiece,
+      CoalPerEitrUnit = 0f,
+      AllowCoalFallback = false,
+      EnableSurtlingCorePower = enableCorePower,
+      RequirePowerWithoutPowerSystem = RequirePowerWithoutPowerSystem != null ? RequirePowerWithoutPowerSystem.Value : defaults.RequirePowerWithoutPowerSystem,
+      ChargePerSurtlingCore = chargePerCore,
+      MaxStationCharge = maxCharge,
+      RequirePowerForScrap = RequirePowerForScrap != null ? RequirePowerForScrap.Value : defaults.RequirePowerForScrap,
+      ScrapPowerMultiplier = ScrapPowerMultiplier != null ? ScrapPowerMultiplier.Value : defaults.ScrapPowerMultiplier,
+      MinScrapPowerCost = MinScrapPowerCost != null ? MinScrapPowerCost.Value : defaults.MinScrapPowerCost,
+      ChargeItemPrefabName = ChargeItemPrefabName != null && !string.IsNullOrWhiteSpace(ChargeItemPrefabName.Value)
+        ? ChargeItemPrefabName.Value
+        : defaults.ChargeItemPrefabName,
+      RefundUnspentCoresOnDestroy = refundOnDestroy
     };
   }
 }

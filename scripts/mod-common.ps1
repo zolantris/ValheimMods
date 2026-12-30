@@ -906,10 +906,10 @@ $script:ValheimModularSatellites = @(
 )
 
 $script:ValheimModularPackageDlls = @{
-    "zolantris-ModUtils"          = @("Zolantris.ModUtils.dll", "ZdoWatcher.dll")
+    "zolantris-ModUtils"          = @("Zolantris.ModUtils.dll", "ZdoWatcher.dll", "ServerSync.dll")
     "zolantris-ConvexHullLib"     = @("ConvexHullLib.dll")
     "zolantris-RemoteJsonLib"     = @("RemoteJsonLib.dll")
-    "zolantris-VehicleCore"       = @("VehicleCore.dll", "ConvexHullLib.dll", "DynamicLocations.dll", "ServerSync.dll", "Newtonsoft.Json.dll")
+    "zolantris-VehicleCore"       = @("VehicleCore.dll", "ConvexHullLib.dll", "DynamicLocations.dll", "Newtonsoft.Json.dll")
     "zolantris-PowerSystem"       = @("PowerSystem.dll")
     "zolantris-ValheimRAFT"       = @("ValheimRAFT.dll")
     "zolantris-Cannons"           = @("Cannons.dll")

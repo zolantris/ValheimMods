@@ -29,6 +29,7 @@ public sealed class RigidbodyHarnessModule : IUnityHarnessModule
     public Quaternion PendingRotation = Quaternion.identity;
     public bool IsKinematic;
     public bool UseGravity = true;
+    public bool DetectCollisions = true;
     public RigidbodyInterpolation Interpolation = RigidbodyInterpolation.None;
     public Vector3 LinearVelocity;
     public Vector3 AngularVelocity;
@@ -162,6 +163,8 @@ public sealed class RigidbodyHarnessModule : IUnityHarnessModule
     Patch(harmony, AccessTools.PropertySetter(typeof(Rigidbody), nameof(Rigidbody.isKinematic)), nameof(SetIsKinematic));
     Patch(harmony, AccessTools.PropertyGetter(typeof(Rigidbody), nameof(Rigidbody.useGravity)), nameof(GetUseGravity));
     Patch(harmony, AccessTools.PropertySetter(typeof(Rigidbody), nameof(Rigidbody.useGravity)), nameof(SetUseGravity));
+    Patch(harmony, AccessTools.PropertyGetter(typeof(Rigidbody), nameof(Rigidbody.detectCollisions)), nameof(GetDetectCollisions));
+    Patch(harmony, AccessTools.PropertySetter(typeof(Rigidbody), nameof(Rigidbody.detectCollisions)), nameof(SetDetectCollisions));
     Patch(harmony, AccessTools.PropertyGetter(typeof(Rigidbody), nameof(Rigidbody.interpolation)), nameof(GetInterpolation));
     Patch(harmony, AccessTools.PropertySetter(typeof(Rigidbody), nameof(Rigidbody.interpolation)), nameof(SetInterpolation));
     Patch(harmony, AccessTools.PropertyGetter(typeof(Rigidbody), nameof(Rigidbody.linearVelocity)), nameof(GetLinearVelocity));
@@ -293,6 +296,18 @@ public sealed class RigidbodyHarnessModule : IUnityHarnessModule
   private static bool SetUseGravity(Rigidbody __instance, bool value)
   {
     if (_active != null) _active.GetOrCreateState(__instance).UseGravity = value;
+    return false;
+  }
+
+  private static bool GetDetectCollisions(Rigidbody __instance, ref bool __result)
+  {
+    __result = _active?.GetOrCreateState(__instance).DetectCollisions ?? true;
+    return false;
+  }
+
+  private static bool SetDetectCollisions(Rigidbody __instance, bool value)
+  {
+    if (_active != null) _active.GetOrCreateState(__instance).DetectCollisions = value;
     return false;
   }
 

@@ -14,7 +14,8 @@ public enum VehicleGuiTab
   Snapshots = 1,
   ModInfo = 2,
   Debugger = 3,
-  Commands = 4
+  Commands = 4,
+  Docking = 5
 }
 
 public enum SnapshotsSubTab
@@ -68,6 +69,7 @@ public sealed class VehicleGuiState
   public float StatusAlpha { get; private set; }
   public float StatusElapsedSeconds { get; private set; }
   public GuiListState WorldVehiclesListState { get; } = new(sortAscending: true);
+  public GuiListState DockingListState { get; } = new(sortAscending: true);
   private readonly HashSet<VehicleZdoKey> _expandedWorldVehicleKeys = new();
   private readonly Dictionary<int, bool> _changelogMajorOverrides = new();
 
@@ -293,6 +295,7 @@ public sealed class VehicleGuiState
     StatusElapsedSeconds = 0f;
     StatusAlpha = 0f;
     WorldVehiclesListState.Reset(sortAscending: true);
+    DockingListState.Reset(sortAscending: true);
     _expandedWorldVehicleKeys.Clear();
     _changelogMajorOverrides.Clear();
   }

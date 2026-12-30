@@ -1072,7 +1072,10 @@ public class HarnessMechanismComponent : MonoBehaviour, Hoverable, Interactable,
     }
 
     var anchor = m_beltAnchor != null ? m_beltAnchor.position : transform.position;
-    var effectiveMaxDistance = GetEffectiveMaxDistance();
+    var piecesController = GetComponentInParent<Controllers.VehiclePiecesController>();
+    var vehicleBounds = piecesController != null ? piecesController.GetVehicleBounds() : default;
+    var hasVehicleBounds = piecesController != null && HarnessCore.HasValidVehicleBounds(vehicleBounds);
+    var effectiveMaxDistance = GetEffectiveMaxDistance(piecesController, vehicleBounds, hasVehicleBounds);
 
     if (m_lineControlState.Mode != HarnessSuspensionMode.Free)
     {
@@ -1099,9 +1102,34 @@ public class HarnessMechanismComponent : MonoBehaviour, Hoverable, Interactable,
       return;
     }
 
-    var offset = m_beltPlayer.transform.position - anchor;
-    var distance = offset.magnitude;
-    var effectiveTetherRange = HarnessCore.ComputeTetherRangeFromMaxDistance(effectiveMaxDistance);
+    Vector3 origin;
+    Vector3 offset;
+    float distance;
+    float effectiveTetherRange;
+
+    if (hasVehicleBounds)
+    {
+      var localPlayerPos = piecesController.transform.InverseTransformPoint(m_beltPlayer.transform.position);
+      var distanceBeyond = HarnessCore.ComputeDistanceBeyondVehicleBounds(
+        localPlayerPos,
+        vehicleBounds,
+        out var closestLocalPoint);
+      if (distanceBeyond <= 0f) return;
+
+      origin = piecesController.transform.TransformPoint(closestLocalPoint);
+      offset = m_beltPlayer.transform.position - origin;
+      distance = offset.magnitude;
+      effectiveMaxDistance = HarnessCore.ClampMaxHarnessDistance(m_snapDistance, true);
+      effectiveTetherRange = effectiveMaxDistance;
+    }
+    else
+    {
+      origin = anchor;
+      offset = m_beltPlayer.transform.position - anchor;
+      distance = offset.magnitude;
+      effectiveTetherRange = HarnessCore.ComputeTetherRangeFromMaxDistance(effectiveMaxDistance);
+    }
+
     var outwardSpeed = distance > 0.001f
       ? Mathf.Max(0f, Vector3.Dot(m_beltPlayer.m_body.linearVelocity, offset / distance))
       : 0f;
@@ -1115,7 +1143,7 @@ public class HarnessMechanismComponent : MonoBehaviour, Hoverable, Interactable,
       if (m_bounceAtMaxDistance && distance > 0.001f)
       {
         var dir = offset / distance;
-        var clampedPos = anchor + dir * effectiveMaxDistance;
+        var clampedPos = origin + dir * effectiveMaxDistance;
         m_beltPlayer.m_body.MovePosition(clampedPos);
         m_beltPlayer.m_body.linearVelocity = HarnessCore.ComputeBounceVelocity(
           m_beltPlayer.m_body.linearVelocity,
@@ -1136,13 +1164,31 @@ public class HarnessMechanismComponent : MonoBehaviour, Hoverable, Interactable,
   private float GetEffectiveMaxDistance()
   {
     var piecesController = GetComponentInParent<Controllers.VehiclePiecesController>();
+    var vehicleBounds = piecesController != null ? piecesController.GetVehicleBounds() : default;
+    var hasVehicleBounds = piecesController != null && HarnessCore.HasValidVehicleBounds(vehicleBounds);
+    return GetEffectiveMaxDistance(piecesController, vehicleBounds, hasVehicleBounds);
+  }
+
+  private float GetEffectiveMaxDistance(
+    Controllers.VehiclePiecesController? piecesController,
+    Bounds vehicleBounds,
+    bool hasVehicleBounds)
+  {
     if (piecesController == null)
     {
       return HarnessCore.ComputeEffectiveMaxDistance(m_snapDistance, 0f, false);
     }
 
-    var hullRadius = piecesController.GetVehicleBounds().extents.magnitude;
-    return HarnessCore.ComputeEffectiveMaxDistance(m_snapDistance, hullRadius, true);
+    if (!hasVehicleBounds)
+    {
+      var fallbackDistance = m_snapDistance > 0f
+        ? m_snapDistance
+        : HarnessCore.DefaultMaxHarnessDistance;
+      return HarnessCore.ComputeEffectiveMaxDistance(fallbackDistance, 0f, true);
+    }
+
+    var hullSpan = vehicleBounds.size.magnitude;
+    return HarnessCore.ComputeEffectiveMaxDistance(m_snapDistance, hullSpan, true);
   }
 
   public void InitializeControls(ZNetView netView)

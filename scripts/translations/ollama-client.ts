@@ -3,6 +3,7 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { isThinkingCapableModel } from "../ai-ollama-tier.ts";
 import { extractTokens, type TranslationDict, tokensEqual } from "./audit.ts";
 import type { KeyUsageContext } from "./context.ts";
 import { formatGlossary } from "./glossary.ts";
@@ -120,14 +121,29 @@ export class OllamaHttpError extends Error {
   readonly status: number;
   readonly statusText: string;
   readonly url: string;
+  readonly bodyText: string;
 
-  constructor(status: number, statusText: string, url: string) {
+  constructor(status: number, statusText: string, url: string, bodyText = "") {
     super(`HTTP ${status} ${statusText} (${url})`);
     this.name = "OllamaHttpError";
     this.status = status;
     this.statusText = statusText;
     this.url = url;
+    this.bodyText = bodyText;
   }
+}
+
+const modelsWithoutThinkSupport = new Set<string>();
+
+export function resetTranslationThinkSupportCache(): void {
+  modelsWithoutThinkSupport.clear();
+}
+
+function shouldDisableThinkForModel(modelName: string): boolean {
+  return (
+    isThinkingCapableModel(modelName) &&
+    !modelsWithoutThinkSupport.has(modelName)
+  );
 }
 
 export interface OllamaModelInfo {
@@ -309,7 +325,8 @@ export async function requestJsonInterruptible(
       signal: controller.signal,
     });
     if (!resp.ok) {
-      throw new OllamaHttpError(resp.status, resp.statusText, url);
+      const errBody = await resp.text().catch(() => "");
+      throw new OllamaHttpError(resp.status, resp.statusText, url, errBody);
     }
     const payload: unknown = await resp.json();
     if (
@@ -350,17 +367,41 @@ export async function requestChatInterruptible(
   },
 ): Promise<Record<string, unknown>> {
   const onProgress = options?.onProgress;
+  const modelKey = typeof body.model === "string" ? body.model : "";
   if (!onProgress) {
-    return requestJsonInterruptible(
-      url,
-      {
-        body: JSON.stringify(body),
-        headers: { "Content-Type": "application/json" },
-        method: "POST",
-      },
-      timeoutSec,
-      { deps: options?.deps, signal: options?.signal },
-    );
+    try {
+      return await requestJsonInterruptible(
+        url,
+        {
+          body: JSON.stringify(body),
+          headers: { "Content-Type": "application/json" },
+          method: "POST",
+        },
+        timeoutSec,
+        { deps: options?.deps, signal: options?.signal },
+      );
+    } catch (err) {
+      if (
+        body.think === false &&
+        err instanceof OllamaHttpError &&
+        err.status === 400 &&
+        /think/i.test(err.bodyText)
+      ) {
+        if (modelKey) modelsWithoutThinkSupport.add(modelKey);
+        const { think: _omit, ...withoutThink } = body;
+        return requestJsonInterruptible(
+          url,
+          {
+            body: JSON.stringify(withoutThink),
+            headers: { "Content-Type": "application/json" },
+            method: "POST",
+          },
+          timeoutSec,
+          { deps: options?.deps, signal: options?.signal },
+        );
+      }
+      throw err;
+    }
   }
 
   const deps = resolveDeps(options?.deps);
@@ -391,14 +432,32 @@ export async function requestChatInterruptible(
   }
 
   try {
-    const resp = await deps.fetch(url, {
-      body: JSON.stringify({ ...body, stream: true }),
+    let activeBody = body;
+    let resp = await deps.fetch(url, {
+      body: JSON.stringify({ ...activeBody, stream: true }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
       signal: controller.signal,
     });
+    if (!resp.ok && activeBody.think === false && resp.status === 400) {
+      const errBody = await resp.text().catch(() => "");
+      if (/think/i.test(errBody)) {
+        if (modelKey) modelsWithoutThinkSupport.add(modelKey);
+        const { think: _omit, ...withoutThink } = activeBody;
+        activeBody = withoutThink;
+        resp = await deps.fetch(url, {
+          body: JSON.stringify({ ...activeBody, stream: true }),
+          headers: { "Content-Type": "application/json" },
+          method: "POST",
+          signal: controller.signal,
+        });
+      } else {
+        throw new OllamaHttpError(resp.status, resp.statusText, url, errBody);
+      }
+    }
     if (!resp.ok) {
-      throw new OllamaHttpError(resp.status, resp.statusText, url);
+      const errBody = await resp.text().catch(() => "");
+      throw new OllamaHttpError(resp.status, resp.statusText, url, errBody);
     }
     if (!resp.body) {
       const payload: unknown = await resp.json();
@@ -680,8 +739,9 @@ export function detectGpuVramBytes(
   deps?: Partial<OllamaClientDeps>,
 ): number | null {
   const resolved = resolveDeps(deps);
-  const candidates: number[] = [];
 
+  // Prefer live nvidia-smi output over Windows registry keys, because the display
+  // adapter class registry retains historical/unplugged GPUs (e.g. a disconnected eGPU).
   try {
     const out = resolved.execFileSync(
       "nvidia-smi",
@@ -695,7 +755,7 @@ export function detectGpuVramBytes(
       .filter((line) => /^\d+$/.test(line))
       .map((line) => Number.parseInt(line, 10));
     if (mibValues.length > 0) {
-      candidates.push(Math.max(...mibValues) * 1024 * 1024);
+      return Math.max(...mibValues) * 1024 * 1024;
     }
   } catch {
     // nvidia-smi not installed or no NVIDIA GPU.
@@ -703,14 +763,27 @@ export function detectGpuVramBytes(
 
   const winRegBytes = detectWindowsRegistryVramBytes(resolved);
   if (winRegBytes) {
-    candidates.push(winRegBytes);
-  }
-
-  if (candidates.length > 0) {
-    return Math.max(...candidates);
+    return winRegBytes;
   }
 
   if (resolved.platform === "darwin") {
+    try {
+      const wiredLimitMb = resolved
+        .execFileSync("sysctl", ["-n", "iogpu.wired_limit_mb"], {
+          encoding: "utf8",
+          timeout: 5000,
+        })
+        .trim();
+      if (/^\d+$/.test(wiredLimitMb)) {
+        const mb = Number.parseInt(wiredLimitMb, 10);
+        if (mb > 0) {
+          return mb * 1024 * 1024;
+        }
+      }
+    } catch {
+      // Ignore sysctl failures and fall back to hw.memsize.
+    }
+
     try {
       const out = resolved
         .execFileSync("sysctl", ["-n", "hw.memsize"], {
@@ -891,7 +964,7 @@ export async function translateBatchOllama(
         JSON.stringify({ code_context: contextHints, strings: batch }, null, 2)
       : JSON.stringify(batch, null, 2);
 
-  const body = {
+  const body: Record<string, unknown> = {
     format: "json",
     messages: [
       { content: systemPrompt, role: "system" },
@@ -901,6 +974,9 @@ export async function translateBatchOllama(
     options: { num_ctx: OLLAMA_NUM_CTX, temperature: 0.1 },
     stream: false,
   };
+  if (shouldDisableThinkForModel(model)) {
+    body.think = false;
+  }
 
   const payload = await requestChatInterruptible(url, body, timeout, {
     deps,
@@ -973,7 +1049,7 @@ export async function verifyBatchOllama(
 
   const url = `${ollamaUrl.replace(/\/+$/, "")}/api/chat`;
   const systemPrompt = `${formatPrompt(DEFAULT_VERIFY_PROMPT, sourceLang, targetLang)}\n${formatGlossary(targetLang)}`;
-  const body = {
+  const body: Record<string, unknown> = {
     format: "json",
     messages: [
       { content: systemPrompt, role: "system" },
@@ -983,6 +1059,9 @@ export async function verifyBatchOllama(
     options: { num_ctx: OLLAMA_NUM_CTX, temperature: 0.1 },
     stream: false,
   };
+  if (shouldDisableThinkForModel(model)) {
+    body.think = false;
+  }
 
   const payload = await requestChatInterruptible(url, body, timeout, {
     deps,
@@ -1062,7 +1141,7 @@ export async function fixBatchOllama(
 
   const url = `${ollamaUrl.replace(/\/+$/, "")}/api/chat`;
   const systemPrompt = `${formatPrompt(DEFAULT_FIX_PROMPT, sourceLang, targetLang)}\n${formatGlossary(targetLang)}`;
-  const body = {
+  const body: Record<string, unknown> = {
     format: "json",
     messages: [
       { content: systemPrompt, role: "system" },
@@ -1072,6 +1151,9 @@ export async function fixBatchOllama(
     options: { num_ctx: OLLAMA_NUM_CTX, temperature: 0.1 },
     stream: false,
   };
+  if (shouldDisableThinkForModel(model)) {
+    body.think = false;
+  }
 
   const payload = await requestChatInterruptible(url, body, timeout, {
     deps,

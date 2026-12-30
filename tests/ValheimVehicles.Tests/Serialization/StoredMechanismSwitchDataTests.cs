@@ -147,9 +147,9 @@ public class StoredMechanismSwitchDataTests
   [TestCase("SwivelActivateMode", MechanismAction.SwivelActivateMode)]
   [TestCase("SwivelEditMode", MechanismAction.SwivelEditMode)]
   [TestCase("VehicleDock", MechanismAction.VehicleDock)]
-  [TestCase("NotAnAction", MechanismAction.CommandsHud)]
-  [TestCase("", MechanismAction.CommandsHud)]
-  [TestCase(null, MechanismAction.CommandsHud)]
+  [TestCase("NotAnAction", MechanismAction.None)]
+  [TestCase("", MechanismAction.None)]
+  [TestCase(null, MechanismAction.None)]
   public void ParseAction_ParsesValidEnumsAndFallsBackCleanly(string? raw, MechanismAction expected)
   {
     Assert.That(StoredMechanismSwitchDataSerializer.ParseAction(raw), Is.EqualTo(expected));
@@ -268,7 +268,7 @@ public class StoredMechanismSwitchDataTests
 
     // Null switchData / null map defaults cleanly
     var empty = StoredMechanismSwitchDataSerializer.RemapConnection(null, 0, null, null);
-    Assert.That(empty, Is.EqualTo((MechanismAction.CommandsHud, 0)));
+    Assert.That(empty, Is.EqualTo((MechanismAction.None, 0)));
   }
 
   [Test]

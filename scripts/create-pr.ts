@@ -1752,6 +1752,11 @@ export async function main(): Promise<void> {
             verboseLog: opts.verbose,
           });
           crossFileConnectionsContext = connRes.FormattedContext;
+          if (!connRes.Success && connRes.Error) {
+            process.stderr.write(
+              `[pr-connections] Cross-file analysis failed: ${connRes.Error} (continuing with ${connRes.Connections.length} intra-batch connection(s))\n`,
+            );
+          }
 
           writePrArtifactWithAliases({
             content: JSON.stringify(connRes, null, 2),

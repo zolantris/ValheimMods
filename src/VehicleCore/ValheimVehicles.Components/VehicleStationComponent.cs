@@ -5,6 +5,7 @@ using ValheimVehicles.Components;
 using ValheimVehicles.RPC;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
+using ValheimVehicles.SharedScripts.Docking;
 using ValheimVehicles.UI;
 using ZdoWatcher;
 using Zolantris.ModUtils.Interfaces;
@@ -48,6 +49,18 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
   private string _stationName = "Vehicle Station";
   private Vector3 _dockOffset = new(0f, 0.5f, 8f);
   private float _dockYawOffset;
+  private float _minDockClearance = StationDockConstants.DefaultMinDockClearanceMeters;
+  private Vector3 _entryExitOffset = StationDockConstants.DefaultEntryExitOffset;
+  private float _exitYawOffset;
+  private bool _autoDockEnabled;
+  private float _autoDockRadius = StationDockConstants.DefaultAutoDockRadiusMeters;
+  private float _safeDockRadius = StationDockConstants.DefaultSafeDockRadiusMeters;
+  private bool _keepOutBoxEnabled = StationDockConstants.DefaultKeepOutBoxEnabled;
+  private Vector3 _keepOutBoxOffset = StationDockConstants.DefaultKeepOutBoxOffset;
+  private Vector3 _keepOutBoxSize = StationDockConstants.DefaultKeepOutBoxSize;
+  private float _keepOutBoxYawOffset = StationDockConstants.DefaultKeepOutBoxYawOffset;
+  private bool _visualizeDockPoints;
+  private string _dockChannels = StationDockConstants.DefaultDockChannel;
   private Component? _pylonForwarder;
 
   internal static Action<string>? StandaloneStationPanelOpener;
@@ -56,7 +69,165 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
   public string StationName => _stationName;
   public Vector3 DockOffset => _dockOffset;
   public float DockYawOffset => _dockYawOffset;
+  public float MinDockClearance => _minDockClearance;
+  public Vector3 EntryExitOffset => _entryExitOffset;
+  public float ExitYawOffset => _exitYawOffset;
+  public bool AutoDockEnabled => GetEffectiveAutoDockEnabled();
+  public float AutoDockRadius => GetEffectiveAutoDockRadius();
+  public float SafeDockRadius => GetEffectiveSafeDockRadius();
+  public bool KeepOutBoxEnabled => _keepOutBoxEnabled;
+  public Vector3 KeepOutBoxOffset => _keepOutBoxOffset;
+  public Vector3 KeepOutBoxSize => _keepOutBoxSize;
+  public float KeepOutBoxYawOffset => _keepOutBoxYawOffset;
+  public bool VisualizeDockPoints => _visualizeDockPoints;
+  public string DockChannels => GetEffectiveDockChannels();
   public Component? PylonForwarder => _pylonForwarder;
+
+  private bool GetEffectiveAutoDockEnabled()
+  {
+    if (_nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        _autoDockEnabled = zdo.GetBool(RailZdoVars.StationAutoDockEnabled, _autoDockEnabled);
+      }
+    }
+
+    return _autoDockEnabled;
+  }
+
+  private float GetEffectiveAutoDockRadius()
+  {
+    if (_nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        _autoDockRadius = DockingConfiguratorCore.ClampAutoDockRadiusMeters(
+          zdo.GetFloat(RailZdoVars.StationAutoDockRadius, _autoDockRadius));
+      }
+    }
+
+    return _autoDockRadius;
+  }
+
+  private float GetEffectiveSafeDockRadius()
+  {
+    if (_nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        _safeDockRadius = DockingConfiguratorCore.ClampSafeDockRadiusMeters(
+          zdo.GetFloat(RailZdoVars.StationSafeDockRadius, _safeDockRadius));
+      }
+    }
+
+    return DockingConfiguratorCore.ClampSafeDockRadiusMeters(_safeDockRadius);
+  }
+
+  public List<string> GetDockChannels()
+  {
+    return DockingChannelCore.ParseChannels(DockChannels);
+  }
+
+  private string GetEffectiveDockChannels()
+  {
+    if (_nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        var persisted = zdo.GetString(RailZdoVars.StationDockChannels, string.Empty);
+        if (!string.IsNullOrWhiteSpace(persisted))
+        {
+          _dockChannels = DockingChannelCore.NormalizeChannelsString(persisted);
+        }
+      }
+    }
+
+    return string.IsNullOrWhiteSpace(_dockChannels)
+      ? StationDockConstants.DefaultDockChannel
+      : _dockChannels;
+  }
+
+  public void ApplyDockChannels(string? rawChannels, bool persistToZdo = true)
+  {
+    _dockChannels = DockingChannelCore.NormalizeChannelsString(rawChannels);
+    if (persistToZdo && _nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.StationDockChannels, _dockChannels);
+      }
+    }
+  }
+
+  public DockingProfileConfig GetDockingProfile()
+  {
+    SyncDockingProfileFromZdo();
+    return new DockingProfileConfig
+    {
+      DockOffset = _dockOffset,
+      DockYawOffset = _dockYawOffset,
+      EntryExitOffset = _entryExitOffset,
+      ExitYawOffset = _exitYawOffset,
+      MinClearanceMeters = _minDockClearance,
+      VisualizeDockPoints = _visualizeDockPoints,
+      AutoDockEnabled = _autoDockEnabled,
+      AutoDockRadiusMeters = _autoDockRadius,
+      SafeDockRadiusMeters = DockingConfiguratorCore.ClampSafeDockRadiusMeters(_safeDockRadius),
+      KeepOutBoxEnabled = _keepOutBoxEnabled,
+      KeepOutBoxOffset = _keepOutBoxOffset,
+      KeepOutBoxSize = _keepOutBoxSize,
+      KeepOutBoxYawOffset = _keepOutBoxYawOffset
+    };
+  }
+
+  public DockKeepOutBoxPose GetWorldKeepOutBoxPose()
+  {
+    return StationDockAlignmentCore.ComputeStationKeepOutBoxPose(
+      transform.position,
+      transform.rotation,
+      _keepOutBoxEnabled,
+      _keepOutBoxOffset,
+      _keepOutBoxSize,
+      _keepOutBoxYawOffset);
+  }
+
+  /// <summary>
+  /// Refreshes dock offsets, min clearance, and Entry/Exit settings from the station's ZDO so edits
+  /// made by other peers on dedicated servers or LAN hosts are picked up immediately before docking or UI open.
+  /// </summary>
+  public void SyncDockingProfileFromZdo()
+  {
+    if (_nview == null || !_nview.IsValid()) return;
+    var zdo = _nview.GetZDO();
+    if (zdo == null || !zdo.IsValid()) return;
+
+    _dockOffset = DockingConfiguratorCore.ClampOffset(zdo.GetVec3(RailZdoVars.RailDockOffset, _dockOffset));
+    _dockYawOffset = NormalizeYawDegrees(zdo.GetFloat(RailZdoVars.RailDockYawOffset, _dockYawOffset));
+    _minDockClearance = DockingConfiguratorCore.ClampClearanceMeters(
+      zdo.GetFloat(RailZdoVars.StationMinDockClearance, _minDockClearance));
+    _entryExitOffset = DockingConfiguratorCore.ClampOffset(
+      zdo.GetVec3(RailZdoVars.StationEntryExitOffset, _entryExitOffset));
+    _exitYawOffset = NormalizeYawDegrees(zdo.GetFloat(RailZdoVars.StationExitYawOffset, _exitYawOffset));
+    _autoDockEnabled = zdo.GetBool(RailZdoVars.StationAutoDockEnabled, _autoDockEnabled);
+    _autoDockRadius = DockingConfiguratorCore.ClampAutoDockRadiusMeters(
+      zdo.GetFloat(RailZdoVars.StationAutoDockRadius, _autoDockRadius));
+    _safeDockRadius = DockingConfiguratorCore.ClampSafeDockRadiusMeters(
+      zdo.GetFloat(RailZdoVars.StationSafeDockRadius, _safeDockRadius));
+    _keepOutBoxEnabled = zdo.GetBool(RailZdoVars.StationKeepOutBoxEnabled, _keepOutBoxEnabled);
+    _keepOutBoxOffset = DockingConfiguratorCore.ClampOffset(
+      zdo.GetVec3(RailZdoVars.StationKeepOutBoxOffset, _keepOutBoxOffset));
+    _keepOutBoxSize = DockingConfiguratorCore.ClampKeepOutBoxSize(
+      zdo.GetVec3(RailZdoVars.StationKeepOutBoxSize, _keepOutBoxSize));
+    _keepOutBoxYawOffset = NormalizeYawDegrees(
+      zdo.GetFloat(RailZdoVars.StationKeepOutBoxYawOffset, _keepOutBoxYawOffset));
+  }
 
   public static float NormalizeYawDegrees(float yawDegrees)
   {
@@ -117,6 +288,153 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
     }
   }
 
+  public void ApplyMinDockClearance(float clearanceMeters, bool persistToZdo = true)
+  {
+    _minDockClearance = DockingConfiguratorCore.ClampClearanceMeters(clearanceMeters);
+    if (persistToZdo && _nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.StationMinDockClearance, _minDockClearance);
+      }
+    }
+  }
+
+  public void ApplyEntryExitOffset(Vector3 offset, bool persistToZdo = true)
+  {
+    _entryExitOffset = DockingConfiguratorCore.ClampOffset(offset);
+    if (persistToZdo && _nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.StationEntryExitOffset, _entryExitOffset);
+      }
+    }
+  }
+
+  public void ApplyExitYawOffset(float yawDegrees, bool persistToZdo = true)
+  {
+    _exitYawOffset = NormalizeYawDegrees(yawDegrees);
+    if (persistToZdo && _nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.StationExitYawOffset, _exitYawOffset);
+      }
+    }
+  }
+
+  public void ApplyAutoDockEnabled(bool enabled, bool persistToZdo = true)
+  {
+    _autoDockEnabled = enabled;
+    if (persistToZdo && _nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.StationAutoDockEnabled, _autoDockEnabled);
+      }
+    }
+  }
+
+  public void ApplyAutoDockRadius(float radiusMeters, bool persistToZdo = true)
+  {
+    _autoDockRadius = DockingConfiguratorCore.ClampAutoDockRadiusMeters(radiusMeters);
+    if (persistToZdo && _nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.StationAutoDockRadius, _autoDockRadius);
+      }
+    }
+  }
+
+  public void ApplySafeDockRadius(float radiusMeters, bool persistToZdo = true)
+  {
+    _safeDockRadius = DockingConfiguratorCore.ClampSafeDockRadiusMeters(radiusMeters);
+    if (persistToZdo && _nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.StationSafeDockRadius, _safeDockRadius);
+      }
+    }
+  }
+
+  public void ApplyKeepOutBoxEnabled(bool enabled, bool persistToZdo = true)
+  {
+    _keepOutBoxEnabled = enabled;
+    if (persistToZdo && _nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.StationKeepOutBoxEnabled, _keepOutBoxEnabled);
+      }
+    }
+  }
+
+  public void ApplyKeepOutBoxOffset(Vector3 offset, bool persistToZdo = true)
+  {
+    _keepOutBoxOffset = DockingConfiguratorCore.ClampOffset(offset);
+    if (persistToZdo && _nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.StationKeepOutBoxOffset, _keepOutBoxOffset);
+      }
+    }
+  }
+
+  public void ApplyKeepOutBoxSize(Vector3 size, bool persistToZdo = true)
+  {
+    _keepOutBoxSize = DockingConfiguratorCore.ClampKeepOutBoxSize(size);
+    if (persistToZdo && _nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.StationKeepOutBoxSize, _keepOutBoxSize);
+      }
+    }
+  }
+
+  public void ApplyKeepOutBoxYawOffset(float yawDegrees, bool persistToZdo = true)
+  {
+    _keepOutBoxYawOffset = NormalizeYawDegrees(yawDegrees);
+    if (persistToZdo && _nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.StationKeepOutBoxYawOffset, _keepOutBoxYawOffset);
+      }
+    }
+  }
+
+  public void SetVisualizeDockPoints(bool visible)
+  {
+    _visualizeDockPoints = visible;
+    var visualizer = VehicleDockPointVisualizer.EnsureForStation(this);
+    visualizer.SetVisible(visible);
+  }
+
   private void Awake()
   {
     _nview = GetComponent<ZNetView>();
@@ -173,6 +491,27 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
     var defaultOffset = railService.DefaultStationDockOffset;
     _dockOffset = zdo.GetVec3(RailZdoVars.RailDockOffset, defaultOffset);
     _dockYawOffset = NormalizeYawDegrees(zdo.GetFloat(RailZdoVars.RailDockYawOffset, 0f));
+    _minDockClearance = DockingConfiguratorCore.ClampClearanceMeters(
+      zdo.GetFloat(RailZdoVars.StationMinDockClearance, StationDockConstants.DefaultMinDockClearanceMeters));
+    _entryExitOffset = DockingConfiguratorCore.ClampOffset(
+      zdo.GetVec3(RailZdoVars.StationEntryExitOffset, StationDockConstants.DefaultEntryExitOffset));
+    _exitYawOffset = NormalizeYawDegrees(zdo.GetFloat(RailZdoVars.StationExitYawOffset, 0f));
+    _autoDockEnabled = zdo.GetBool(RailZdoVars.StationAutoDockEnabled, false);
+    _autoDockRadius = DockingConfiguratorCore.ClampAutoDockRadiusMeters(
+      zdo.GetFloat(RailZdoVars.StationAutoDockRadius, StationDockConstants.DefaultAutoDockRadiusMeters));
+    _safeDockRadius = DockingConfiguratorCore.ClampSafeDockRadiusMeters(
+      zdo.GetFloat(RailZdoVars.StationSafeDockRadius, StationDockConstants.DefaultSafeDockRadiusMeters));
+    _keepOutBoxEnabled = zdo.GetBool(
+      RailZdoVars.StationKeepOutBoxEnabled,
+      StationDockConstants.DefaultKeepOutBoxEnabled);
+    _keepOutBoxOffset = DockingConfiguratorCore.ClampOffset(
+      zdo.GetVec3(RailZdoVars.StationKeepOutBoxOffset, StationDockConstants.DefaultKeepOutBoxOffset));
+    _keepOutBoxSize = DockingConfiguratorCore.ClampKeepOutBoxSize(
+      zdo.GetVec3(RailZdoVars.StationKeepOutBoxSize, StationDockConstants.DefaultKeepOutBoxSize));
+    _keepOutBoxYawOffset = NormalizeYawDegrees(
+      zdo.GetFloat(RailZdoVars.StationKeepOutBoxYawOffset, StationDockConstants.DefaultKeepOutBoxYawOffset));
+    _dockChannels = DockingChannelCore.NormalizeChannelsString(
+      zdo.GetString(RailZdoVars.StationDockChannels, StationDockConstants.DefaultDockChannel));
 
     if (ZNet.instance != null)
     {
@@ -191,10 +530,14 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
 
   private void OnDestroy()
   {
-    if (!string.IsNullOrEmpty(_stationId) &&
-        ActiveById.TryGetValue(_stationId, out var existing) &&
-        existing == this)
-      ActiveById.Remove(_stationId);
+    if (!string.IsNullOrEmpty(_stationId))
+    {
+      global::ValheimVehicles.Services.VehicleStationDockRegistry.UnregisterAllAtStation(_stationId);
+      if (ActiveById.TryGetValue(_stationId, out var existing) && existing == this)
+      {
+        ActiveById.Remove(_stationId);
+      }
+    }
 
     var wnt = GetComponent<WearNTear>();
     if (wnt != null) wnt.m_onDestroyed -= HandleStationDestroyed;
@@ -203,7 +546,10 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
   private void HandleStationDestroyed()
   {
     if (string.IsNullOrEmpty(_stationId)) return;
-    RailServiceRegistry.Current.RemoveStation(_stationId, ZNet.instance != null && ZNet.instance.IsServer());
+    var isServer = ZNet.instance != null && ZNet.instance.IsServer();
+    FabricationServiceRegistry.Current.OnVehicleStationDestroyed(_stationId, transform.position, isServer);
+    global::ValheimVehicles.Services.VehicleStationDockRegistry.UnregisterAllAtStation(_stationId);
+    RailServiceRegistry.Current.RemoveStation(_stationId, isServer);
   }
 
   public GameObject? SpawnRailPlatformAtDock()
@@ -244,7 +590,23 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
 
   public bool OnSwitchUseItem(Humanoid user, ItemDrop.ItemData item)
   {
-    return false;
+    if (string.IsNullOrEmpty(_stationId) || user == null || item == null) return false;
+    var prefabName = item.m_dropPrefab != null ? item.m_dropPrefab.name : item.m_shared?.m_name ?? string.Empty;
+    return FabricationServiceRegistry.Current.TryUseChargeItemOnStation(
+      _stationId,
+      prefabName,
+      () =>
+      {
+        var inv = user.GetInventory();
+        return inv != null && inv.RemoveOneItem(item);
+      },
+      msg =>
+      {
+        if (user is Player player && !string.IsNullOrWhiteSpace(msg))
+        {
+          player.Message(MessageHud.MessageType.Center, msg);
+        }
+      });
   }
 
   private static string ResolveText(string? localized, string fallback) =>
@@ -257,6 +619,9 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
       ? name
       : _stationName;
 
+    var powerLine = FabricationServiceRegistry.Current.GetStationPowerHoverLine(_stationId);
+    var powerSuffix = string.IsNullOrWhiteSpace(powerLine) ? string.Empty : $"\n{powerLine}";
+
     if (railService.IsRailSystemActive)
     {
       var lineCount = railService.GetStationConnectedLineCount(_stationId);
@@ -264,11 +629,11 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
         ResolveText(ModTranslations.StationUI_ConnectedLinesFormat, "Connected Lines: {0}"),
         lineCount);
       var openRailText = ResolveText(ModTranslations.StationUI_OpenRailNetworkHover, "Open Rail Network");
-      return $"{displayName}\n{linesText}\n[<color=yellow><b>E</b></color>] {openRailText}";
+      return $"{displayName}\n{linesText}{powerSuffix}\n[<color=yellow><b>E</b></color>] {openRailText}";
     }
 
     var openStationText = ResolveText(ModTranslations.StationUI_OpenVehicleStationHover, "Open Vehicle Station");
-    return $"{displayName}\n[<color=yellow><b>E</b></color>] {openStationText}";
+    return $"{displayName}{powerSuffix}\n[<color=yellow><b>E</b></color>] {openStationText}";
   }
 
   public string GetSwitchHoverName()

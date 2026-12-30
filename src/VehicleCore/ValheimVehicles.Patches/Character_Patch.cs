@@ -126,6 +126,14 @@ public class Character_Patch
   [HarmonyPostfix]
   private static void UpdateGroundContact(Character __instance)
   {
+    if (__instance == null) return;
+    if (__instance.IsTeleporting())
+    {
+      if (__instance.transform.parent != null)
+        __instance.transform.SetParent(null);
+      return;
+    }
+
     if (__instance is Player { m_debugFly: not false })
     {
       if (__instance.transform.parent != null)

@@ -25,7 +25,6 @@ namespace ValheimVehicles.Providers
     public Piece? PrimaryDockAnchor { get; private set; }
 
     // Runtime piece collections owned by ToolsPieceModule (moved out of VehiclePiecesController).
-    public Component? DockAnchor { get; set; }
     List<Component> IToolsPieceModule.Ladders => _ladderComponents;
     private readonly List<Component> _ladderComponents = new List<Component>();
     public List<Component> LadderComponents => _ladderComponents;
@@ -62,16 +61,7 @@ namespace ValheimVehicles.Providers
         var component = components[i];
         if (component == null) continue;
 
-        if (toolsService.IsDockAnchor(component, out var dockAnchor) && dockAnchor != null)
-        {
-          if (DockAnchor != dockAnchor)
-          {
-            controller.OnAddUniquePieceDestroyPrevious(DockAnchor as MonoBehaviour);
-          }
-
-          DockAnchor = dockAnchor;
-        }
-        else if (toolsService.TryRegisterLadder(component, controller))
+        if (toolsService.TryRegisterLadder(component, controller))
         {
           _ladderComponents.Add(component);
         }
@@ -91,11 +81,7 @@ namespace ValheimVehicles.Providers
         var component = components[i];
         if (component == null) continue;
 
-        if (toolsService.IsDockAnchor(component, out _))
-        {
-          DockAnchor = null;
-        }
-        else if (toolsService.TryUnregisterLadder(component, controller))
+        if (toolsService.TryUnregisterLadder(component, controller))
         {
           _ladderComponents.Remove(component);
         }
@@ -154,7 +140,6 @@ namespace ValheimVehicles.Providers
       DockAnchors.Clear();
       PrimaryDockAnchor = null;
 
-      DockAnchor = null;
       _ladderComponents.Clear();
 
       WasDestroyed = true;

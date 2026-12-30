@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Position = 0)]
     [string]$Command = "help",
     [Parameter(ValueFromRemainingArguments = $true)]
@@ -157,7 +157,7 @@ Commands:
                                 -CI (mirrors GitHub Actions: All configs + CoverageDetails + branch diff vs origin/main),
                                 -UncommittedOnly, -DefineConstants <sym1,sym2>, -ChangedOnly, -BaseRef <ref>,
                                 -MinCoverage <pct>, -TargetCoverage <pct>, -EnforceGlobal, -CoverageDetails,
-                                -FileFilter <name>, -IncludeZero, -ShowBuildWarnings, -NoCoverage, -NoRestore, -ManagedDataPath <dir>
+                                -FileFilter <name>, -IncludeZero, -ShowBuildWarnings, -NoCoverage, -NoRestore, -NoCache, -ManagedDataPath <dir>
   build        <mod>   Compile mod & build release archive(s) via ModSync (aliases: b, archive)
                        Options: -Bump <patch|minor|major>, -Version <ver>, -Channel <ch>,
                                 -BuildType <All|Nexus|Thunderstore>, -Target <modSyncTarget>,
@@ -224,6 +224,8 @@ Commands:
                        Options: --help (or help), --verbose (-v), --context, --only <lang1,lang2>, --fix, --verify, --fix-verify, --verify-file <file>,
                                 --prune-only, --no-prune, --model <name>, --languages <l1,l2>, --export-missing <file>, --import-file <file>, --batch-size <n>
   hooks                Configure Git core.hooksPath to .githooks (enables AI commit hooks)
+  awake                Keep Windows awake via SetThreadExecutionState until Ctrl+C or timer (aliases: keep-awake, caffeinate)
+                       Options: -Hours <n>, -Minutes <n>, -Seconds <n>, -KeepDisplay, -DryRun, -Help
   help                 Show this help message
 
 Examples:
@@ -256,6 +258,8 @@ Examples:
   .\mod.ps1 translations
   .\mod.ps1 translations --fix
   .\mod.ps1 hooks
+  .\mod.ps1 awake
+  .\mod.ps1 awake -Hours 4
 "@
 }
 
@@ -848,7 +852,7 @@ switch ($cmd) {
 
     { $_ -in @("test", "tests", "t") } {
         $parsed = Parse-CliArgs -RawArgs $RemainingArgs -SwitchNames @(
-            "Release", "Prod", "AllConfigurations", "CI", "UncommittedOnly", "ChangedOnly", "EnforceGlobal", "CoverageDetails", "IncludeZero", "ShowBuildWarnings", "NoCoverage", "NoRestore", "Verbose", "Debug"
+            "Release", "Prod", "AllConfigurations", "CI", "UncommittedOnly", "ChangedOnly", "EnforceGlobal", "CoverageDetails", "IncludeZero", "ShowBuildWarnings", "NoCoverage", "NoRestore", "NoCache", "Verbose", "Debug"
         )
         $params = $parsed.Named
         if (-not $params.ContainsKey("Project") -and $parsed.Positional.Count -gt 0) {
@@ -891,6 +895,16 @@ switch ($cmd) {
         } finally {
             Pop-Location
         }
+        return
+    }
+
+    { $_ -in @("awake", "keep-awake", "caffeinate") } {
+        $parsed = Parse-CliArgs -RawArgs $RemainingArgs -SwitchNames @("KeepDisplay", "DryRun", "Help")
+        $params = $parsed.Named
+        if ($parsed.Positional.Count -gt 0 -and ([string]$parsed.Positional[0]) -ieq "help") {
+            $params["Help"] = $true
+        }
+        & (Join-Path $scriptsDir "keep-awake.ps1") @params
         return
     }
 

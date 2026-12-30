@@ -156,9 +156,17 @@ public class VehicleCoreWaterSeamsTests
 
     _tempConfigPath = Path.Combine(Path.GetTempPath(), $"vv_stage_d_{Guid.NewGuid():N}.cfg");
     _configFile = new ConfigFile(_tempConfigPath, false) { SaveOnConfigSet = false };
-    if (PhysicsConfig.convexHullDebuggerColor == null)
+    if (PhysicsConfig.convexHullDebuggerColor == null || PhysicsConfig.removeCameraCollisionWithObjectsOnBoat == null)
     {
-      new PhysicsConfig().OnBindConfig(_configFile);
+      if (PhysicsConfig.convexHullDebuggerColor == null)
+      {
+        new PhysicsConfig().OnBindConfig(_configFile);
+      }
+      else
+      {
+        PhysicsConfig.removeCameraCollisionWithObjectsOnBoat = _configFile.Bind(
+          "Physics", "removeCameraCollisionWithObjectsOnBoat", true);
+      }
     }
     if (PropulsionConfig.DefaultPhysicsMode == null)
     {

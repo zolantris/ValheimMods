@@ -30,15 +30,20 @@ namespace Zolantris.ModUtils
 #if !UNITY_RUNTIME && !UNITY_EDITOR
     public static void BindConfig(ConfigFile config, ConfigSync configSync)
     {
-      Instance.OnBindConfig(config);
-      ClassValidator.ValidateRequiredNonNullFields<TSelf>();
-
-      if (!ShouldSkipSyncOnBind)
+      try
       {
-        // serversync 1.20 even though it works for valheimraft 1.0.0 does not work for on ConfigSettingsChanged and will error out. Disabling it now.
-        // ServerSyncConfigSyncUtil.RegisterAllConfigEntries(configSync, typeof(TSelf));
+        Instance.OnBindConfig(config);
+        ClassValidator.ValidateRequiredNonNullFields<TSelf>();
+
+        if (!ShouldSkipSyncOnBind && configSync != null)
+        {
+          ServerSyncConfigSyncUtil.RegisterAllConfigEntries(configSync, typeof(TSelf));
+        }
       }
-      ShouldSkipSyncOnBind = false;
+      finally
+      {
+        ShouldSkipSyncOnBind = false;
+      }
     }
 #endif
 

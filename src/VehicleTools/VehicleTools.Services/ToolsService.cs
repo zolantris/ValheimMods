@@ -24,7 +24,9 @@ public sealed class ToolsService : IToolsService
 
   public void AddDockPoint(Component? childDockAnchor, Component? parentDockAnchor)
   {
-    if (childDockAnchor is RopeAnchorComponent child && parentDockAnchor is RopeAnchorComponent parent)
+    var child = childDockAnchor != null ? (childDockAnchor as RopeAnchorComponent ?? childDockAnchor.GetComponent<RopeAnchorComponent>()) : null;
+    var parent = parentDockAnchor != null ? (parentDockAnchor as RopeAnchorComponent ?? parentDockAnchor.GetComponent<RopeAnchorComponent>()) : null;
+    if (child != null && parent != null)
     {
       child.AddDockPoint(parent);
     }
@@ -32,22 +34,11 @@ public sealed class ToolsService : IToolsService
 
   public void RemoveAllRopes(Component? dockAnchor)
   {
-    if (dockAnchor is RopeAnchorComponent anchor)
+    var anchor = dockAnchor != null ? (dockAnchor as RopeAnchorComponent ?? dockAnchor.GetComponent<RopeAnchorComponent>()) : null;
+    if (anchor != null)
     {
       anchor.RemoveAllRopes();
     }
-  }
-
-  public bool IsDockAnchor(Component? component, out Component? dockAnchor)
-  {
-    if (component is RopeAnchorComponent ropeAnchor && ropeAnchor.IsDockAnchor())
-    {
-      dockAnchor = ropeAnchor;
-      return true;
-    }
-
-    dockAnchor = null;
-    return false;
   }
 
   public bool TryRegisterLadder(Component? component, object piecesController)
@@ -148,17 +139,5 @@ public sealed class ToolsService : IToolsService
     }
 
     anchor.ApplySerializedRopes(converted);
-  }
-
-  public bool TryGetDockAttachPoint(Component? dockAnchor, out Transform? attachPoint)
-  {
-    if (dockAnchor is RopeAnchorComponent anchor && anchor.m_attachpoint != null)
-    {
-      attachPoint = anchor.m_attachpoint;
-      return true;
-    }
-
-    attachPoint = dockAnchor != null ? dockAnchor.transform : null;
-    return attachPoint != null;
   }
 }

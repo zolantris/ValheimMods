@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.RPC;
 using ValheimVehicles.SharedScripts.Logistics;
 using Zolantris.ModUtils;
 
@@ -41,6 +42,7 @@ public class LogisticsItemVacuumController : MonoBehaviour
   private readonly List<LogisticsSlotSnapshot> _slotScratch = new(32);
   private readonly List<ActivePull> _activePulls = new(8);
   private readonly HashSet<string> _activePullIds = new(StringComparer.Ordinal);
+  private readonly List<LogisticsCollectorPullVisualEvent> _pullVisualBatchScratch = new(8);
 
   private float _nextTickTime;
   private int _itemLayerMask;
@@ -160,6 +162,7 @@ public class LogisticsItemVacuumController : MonoBehaviour
     if (_orderScratch.Count == 0) return;
 
     var connPos = _crate.GetConnectionPointWorldPosition();
+    _pullVisualBatchScratch.Clear();
     for (var i = 0; i < _orderScratch.Count; i++)
     {
       var order = _orderScratch[i];
@@ -213,6 +216,17 @@ public class LogisticsItemVacuumController : MonoBehaviour
         itemStartPos,
         $"+{pullCount} {order.ItemPrefabName}",
         pullDuration);
+      _pullVisualBatchScratch.Add(new LogisticsCollectorPullVisualEvent(
+        connPos,
+        itemStartPos,
+        order.ItemPrefabName,
+        pullCount,
+        pullDuration));
+    }
+
+    if (_pullVisualBatchScratch.Count > 0)
+    {
+      LogisticsRPC.BroadcastCollectorPullVisuals(_pullVisualBatchScratch);
     }
   }
 

@@ -96,7 +96,8 @@ internal sealed class EldritchValheimTestScope : IDisposable
     var vcType = csType.Assembly.GetType("ServerSync.VersionCheck");
     TryPatchGuard(vcType?.TypeInitializer, skip);
     TryPatchGuard(csType.TypeInitializer, skip);
-    TryPatchGuard(AccessTools.Constructor(csType, new[] { typeof(string) }), skip);
+    TryPatchGuard(AccessTools.Constructor(csType, new[] { typeof(string) }),
+      new HarmonyMethod(typeof(EldritchValheimTestScope), nameof(StubConfigSyncCtor)));
     TryPatchGuard(AccessTools.PropertySetter(csType, nameof(ServerSync.ConfigSync.IsLocked)),
       new HarmonyMethod(typeof(EldritchValheimTestScope), nameof(SetConfigSyncIsLocked)));
     TryPatchGuard(AccessTools.PropertyGetter(csType, nameof(ServerSync.ConfigSync.IsLocked)),
@@ -120,6 +121,12 @@ internal sealed class EldritchValheimTestScope : IDisposable
   private static readonly Dictionary<object, bool> ConfigSyncLockedValues = new();
 
   private static bool SkipStaticGuard() => false;
+
+  private static bool StubConfigSyncCtor(ServerSync.ConfigSync __instance, string __0)
+  {
+    ValheimMods.TestKit.ServerSyncTestHelper.InitializeHeadlessFields(__instance, __0);
+    return false;
+  }
 
   private static bool SetConfigSyncIsLocked(object __instance, bool value)
   {

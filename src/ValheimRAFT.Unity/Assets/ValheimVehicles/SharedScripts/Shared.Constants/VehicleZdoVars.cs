@@ -30,6 +30,26 @@ namespace ValheimVehicles.Shared.Constants
     public const string VehicleFloatationCustomModeEnabled = "ValheimVehicles_VehicleFloatationCustomModeEnabled";
 
     public const string ToggleSwitchAction = "ValheimVehicles_ToggleSwitchAction";
+    public const string Mechanism_Dock_Role = "ValheimVehicles_MechanismDockRole";
+    public const string Mechanism_Dock_TargetStationId = "ValheimVehicles_MechanismDockTargetStationId";
+
+    // Unified vehicle docking ZDO state
+    public const string DockedStationId = "ValheimVehicles_DockedStationId";
+    public const string DockedPosition = "ValheimVehicles_DockedPosition";
+    public const string DockedClampIndex = "ValheimVehicles_DockedClampIndex";
+    public const string DockedWorldYaw = "ValheimVehicles_DockedWorldYaw";
+    public const string DockedExitPosition = "ValheimVehicles_DockedExitPosition";
+    public const string DockedExitYaw = "ValheimVehicles_DockedExitYaw";
+    public const string StationDockedNoDamage = "ValheimVehicles_StationDockedNoDamage";
+    public const string VehicleMinDockClearance = "ValheimVehicles_VehicleMinDockClearance";
+    public const string VehicleEntryExitOffset = "ValheimVehicles_VehicleEntryExitOffset";
+    public const string VehicleExitYawOffset = "ValheimVehicles_VehicleExitYawOffset";
+    public const string VehicleDockChannels = "ValheimVehicles_DockChannels";
+
+    // Vehicle Recall Teleporter ZDO state
+    public const string VehicleRecallEpoch = "ValheimVehicles_RecallEpoch";
+    public const string RecallBeaconEnergy = "ValheimVehicles_RecallBeaconEnergy";
+    public const string RecallBeaconEnergyCapacity = "ValheimVehicles_RecallBeaconEnergyCapacity";
 
     public const string RopeConnections = "MBRopeAnchor_Ropes"; // connection points for the rope prefabs
 

@@ -9,6 +9,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -882,16 +883,53 @@ export function isNonExecutableCSharpFile(src) {
       }
     }
 
+    // Treat const-only static classes (zero IL / zero Coverlet sequence points) as non-executable.
+    const withoutAttrs = stripped.replace(/\[[^\]]*\]/g, "");
+    const withoutLiterals = withoutAttrs
+      .replace(/@"(?:""|[^"])*"/g, '""')
+      .replace(/"(?:\\.|[^"\\])*"/g, '""')
+      .replace(/'(?:\\.|[^'\\])*'/g, "''");
+    const hasExecutableMember =
+      /\([^)]*\)\s*(?:\{|=>|:)/.test(withoutLiterals) ||
+      /=>/.test(withoutLiterals) ||
+      /\b(?:get|set|init|add|remove)\s*(?:\{|=>)/.test(withoutLiterals);
+    if (
+      !hasExecutableMember &&
+      /\bstatic\s+(?:partial\s+)?class\s+[A-Za-z_]\w*/.test(withoutLiterals) &&
+      !/\b(?:struct|record)\s+[A-Za-z_]\w*/.test(withoutLiterals)
+    ) {
+      const classDecls = [
+        ...withoutLiterals.matchAll(/\b((?:[A-Za-z_]\w*\s+)*)class\s+[A-Za-z_]\w*/g),
+      ];
+      const allStaticClasses =
+        classDecls.length > 0 &&
+        classDecls.every((m) => /\bstatic\b/.test(m[1] || ""));
+      if (allStaticClasses) {
+        const body = withoutLiterals
+          .replace(/\busing\s+[^;]+;/g, "")
+          .replace(/\bnamespace\s+[^{;]+;/g, "")
+          .replace(/\bnamespace\s+[^{;]+\{/g, "")
+          .replace(/\b(?:[A-Za-z_]\w*\s+)*class\s+[A-Za-z_]\w*[^{]*\{/g, "")
+          .replace(/[{}]/g, "");
+        const statements = body
+          .split(";")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (
+          statements.length > 0 &&
+          statements.every((s) =>
+            /^(?:(?:public|private|protected|internal|new)\s+)*const\b/.test(s),
+          )
+        ) {
+          return true;
+        }
+      }
+    }
+
     // Only treat [Serializable] field-only DTOs as non-executable; regular classes must be tested.
     if (!/\[\s*(?:System\.)?Serializable\s*\]/.test(stripped)) {
       return false;
     }
-    // Remove attribute blocks [...] before checking for method/constructor parens or lambdas
-    const withoutAttrs = stripped.replace(/\[[^\]]*\]/g, "");
-    const hasExecutableMember =
-      /\([^)]*\)\s*(?:\{|=>|:)/.test(withoutAttrs) ||
-      /=>/.test(withoutAttrs) ||
-      /\b(?:get|set|init|add|remove)\s*(?:\{|=>)/.test(withoutAttrs);
     return !hasExecutableMember;
   }
 
@@ -1274,6 +1312,7 @@ export function parseArgs(argv) {
     includeZero: false,
     managedDataPath: "",
     minCoverage: -1,
+    noCache: false,
     noCoverage: false,
     noRestore: false,
     project: "",
@@ -1383,6 +1422,12 @@ export function parseArgs(argv) {
       case "-NoRestore":
         opts.noRestore = true;
         break;
+      case "--no-cache":
+      case "-NoCache":
+      case "--force":
+      case "-Force":
+        opts.noCache = true;
+        break;
       case "--config-path":
       case "-ConfigPath":
         opts.configPath = next();
@@ -1465,6 +1510,122 @@ export function cleanupOrphanedRunDirs(resultsRoot, currentPid = process.pid) {
   return removed;
 }
 
+const ANSI_ESCAPE_REGEX = /\x1b\[[0-9;]*m/g;
+
+export function stripAnsi(text) {
+  return text ? String(text).replace(ANSI_ESCAPE_REGEX, "") : "";
+}
+
+const FAILURE_BLOCK_START_REGEX = /^\s{2}Failed\s+\S/;
+const FAILURE_BLOCK_END_REGEX =
+  /^(?:Failed!|Passed!|Total tests:|Test Run Failed\.|Test Run Successful\.|Results File:|Attachments:|Starting test execution|A total of \d+ test files|Build succeeded\.|Build FAILED\.|VSTest version|Microsoft \(R\) Test Execution)/i;
+
+/**
+ * Extracts readable failure blocks from a dotnet test stdout/stderr pair.
+ * Falls back to stderr + stdout tail when no standard "  Failed <Test>" blocks exist.
+ */
+export function extractFailureOutput(stdout = "", stderr = "") {
+  const cleanStdout = stripAnsi(stdout).replace(/\r\n/g, "\n");
+  const cleanStderr = stripAnsi(stderr).replace(/\r\n/g, "\n").trim();
+
+  const lines = cleanStdout.split("\n");
+  const blocks = [];
+  let current = null;
+  let consecutiveBlanks = 0;
+
+  const flushCurrent = () => {
+    if (!current) return;
+    while (current.length > 0 && current[current.length - 1].trim() === "") {
+      current.pop();
+    }
+    if (current.length > 0) {
+      blocks.push(current.join("\n"));
+    }
+    current = null;
+    consecutiveBlanks = 0;
+  };
+
+  for (const line of lines) {
+    if (FAILURE_BLOCK_START_REGEX.test(line)) {
+      flushCurrent();
+      current = [line];
+      consecutiveBlanks = 0;
+      continue;
+    }
+    if (!current) continue;
+    if (FAILURE_BLOCK_END_REGEX.test(line.trim())) {
+      flushCurrent();
+      continue;
+    }
+    if (line.trim() === "") {
+      consecutiveBlanks++;
+      if (consecutiveBlanks >= 2) {
+        flushCurrent();
+        continue;
+      }
+      current.push(line);
+    } else {
+      consecutiveBlanks = 0;
+      current.push(line);
+    }
+  }
+  flushCurrent();
+
+  if (blocks.length > 0) {
+    const parts = [blocks.join("\n\n")];
+    if (cleanStderr) {
+      parts.push(`Stderr:\n${cleanStderr}`);
+    }
+    return parts.join("\n\n");
+  }
+
+  const fallbackParts = [];
+  if (cleanStderr) {
+    fallbackParts.push(`Stderr:\n${cleanStderr}`);
+  }
+  const stdoutLines = cleanStdout.trimEnd().split("\n");
+  const tailLines = stdoutLines.slice(-60).join("\n").trim();
+  if (tailLines) {
+    fallbackParts.push(tailLines);
+  }
+  return fallbackParts.length > 0
+    ? fallbackParts.join("\n\n")
+    : "(No failure output captured)";
+}
+
+/**
+ * Formats a consolidated plain-text summary of all failed test shards/projects.
+ */
+export function formatFailureReport(failures) {
+  if (!Array.isArray(failures) || failures.length === 0) {
+    return "";
+  }
+  const sections = [
+    `=== Test Failures Summary (${failures.length} shard(s)/project(s)) ===`,
+  ];
+  for (const f of failures) {
+    const header = `--- ${f.projBase} (${f.config}, exit code ${f.code ?? 1}) ---`;
+    const body = extractFailureOutput(f.stdout, f.stderr);
+    sections.push(`${header}\n${body}`);
+  }
+  return `${sections.join("\n\n")}\n`;
+}
+
+export function writeFailuresReport(failuresFilePath, reportText) {
+  if (!failuresFilePath) return;
+  fs.mkdirSync(path.dirname(failuresFilePath), { recursive: true });
+  fs.writeFileSync(failuresFilePath, reportText, "utf8");
+}
+
+export function clearFailuresReport(failuresFilePath) {
+  if (!failuresFilePath || !fs.existsSync(failuresFilePath)) return;
+  try {
+    fs.rmSync(failuresFilePath, { force: true });
+  } catch {
+    // Ignore cleanup errors on Windows
+  }
+}
+
 function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
@@ -1537,6 +1698,633 @@ export function resolveDotnetExe() {
   throw new Error("Could not find dotnet CLI on PATH.");
 }
 
+// --- Test & StubGen Caching Helpers ---
+
+const TEST_CACHE_SCHEMA_VERSION = 1;
+const CACHE_SKIP_DIRS = new Set([
+  "bin",
+  "obj",
+  "testresults",
+  ".results",
+  ".cache",
+  ".git",
+  "node_modules",
+]);
+const CACHE_HASH_EXTENSIONS = new Set([
+  ".cs",
+  ".csproj",
+  ".props",
+  ".targets",
+  ".json",
+  ".runsettings",
+]);
+
+function walkProjectInputFiles(dir, results = []) {
+  if (!fs.existsSync(dir)) return results;
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return results;
+  }
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      if (CACHE_SKIP_DIRS.has(entry.name.toLowerCase())) continue;
+      walkProjectInputFiles(path.join(dir, entry.name), results);
+    } else if (entry.isFile()) {
+      const ext = path.extname(entry.name).toLowerCase();
+      if (CACHE_HASH_EXTENSIONS.has(ext)) {
+        results.push(path.join(dir, entry.name));
+      }
+    }
+  }
+  return results;
+}
+
+export function collectProjectStubbedUnityAssemblies(csprojPath) {
+  if (!fs.existsSync(csprojPath)) return [];
+  const content = fs.readFileSync(csprojPath, "utf8");
+  const names = new Set();
+  const re = /<StubbedUnityAssembly\s+Include="([^"]+)"/gi;
+  for (const m of content.matchAll(re)) {
+    const val = m[1]?.trim();
+    if (val) names.add(val);
+  }
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+export function canSkipRestore(projPaths) {
+  if (!projPaths || projPaths.length === 0) return false;
+  const seen = new Set();
+  for (const projPath of projPaths) {
+    getProjectRefClosure(projPath, seen);
+    // Ensure the root path itself is checked even if missing on disk
+    seen.add(path.resolve(projPath).toLowerCase());
+  }
+  for (const candidatePath of seen) {
+    const assetsPath = path.join(
+      path.dirname(candidatePath),
+      "obj",
+      "project.assets.json",
+    );
+    if (!fs.existsSync(assetsPath)) return false;
+    try {
+      const assetsStat = fs.statSync(assetsPath);
+      const projStat = fs.statSync(candidatePath);
+      if (assetsStat.mtimeMs < projStat.mtimeMs) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+function getFileStamp(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return "missing";
+  try {
+    const st = fs.statSync(filePath);
+    return `${st.size}:${Math.trunc(st.mtimeMs)}`;
+  } catch {
+    return "missing";
+  }
+}
+
+export function warmStubbedUnityCache({
+  dotnetExe,
+  repoRoot,
+  config,
+  managedDataPath,
+  stubDllNames,
+  cacheDir,
+  noRestore = false,
+  env = process.env,
+}) {
+  const uniqueDlls = [
+    ...new Set((stubDllNames || []).filter((d) => d?.trim())),
+  ].sort((a, b) => a.localeCompare(b));
+  if (uniqueDlls.length === 0) return { built: 0, skipped: 0, usedCache: false };
+
+  const stubGenProj = path.join(
+    repoRoot,
+    "src",
+    "NUnity.StubGen",
+    "NUnity.StubGen.csproj",
+  );
+  const stubGenDll = path.join(
+    repoRoot,
+    "src",
+    "NUnity.StubGen",
+    "bin",
+    config,
+    "net8.0",
+    "NUnity.StubGen.dll",
+  );
+  const nunityDll = path.join(
+    repoRoot,
+    "src",
+    "NUnity.StubGen",
+    "bin",
+    config,
+    "net8.0",
+    "NUnity.dll",
+  );
+  if (!fs.existsSync(stubGenProj)) {
+    return { built: 0, skipped: 0, usedCache: false };
+  }
+
+  fs.mkdirSync(cacheDir, { recursive: true });
+
+  // Build NUnity.StubGen once if missing
+  if (!fs.existsSync(stubGenDll)) {
+    const buildArgs = [
+      "build",
+      stubGenProj,
+      "--nologo",
+      "-c",
+      config,
+      "-clp:ErrorsOnly",
+    ];
+    if (noRestore || canSkipRestore([stubGenProj])) {
+      buildArgs.push("--no-restore");
+    }
+    const buildRes = spawnSync(dotnetExe, buildArgs, { env, stdio: "inherit" });
+    if (buildRes.status !== 0) {
+      throw new Error(
+        `Build for NUnity.StubGen (${config}) failed with exit code ${buildRes.status ?? 1}.`,
+      );
+    }
+  }
+
+  const stubGenStamp = `${getFileStamp(stubGenDll)}|${getFileStamp(nunityDll)}`;
+  let built = 0;
+  let skipped = 0;
+
+  for (const dllName of uniqueDlls) {
+    const inputPath = path.join(managedDataPath, dllName);
+    if (!fs.existsSync(inputPath)) continue;
+    const outputPath = path.join(cacheDir, dllName);
+    const stampPath = path.join(cacheDir, `${dllName}.stamp`);
+    const expectedStamp = `${getFileStamp(inputPath)}|${stubGenStamp}`;
+
+    if (fs.existsSync(outputPath) && fs.existsSync(stampPath)) {
+      try {
+        if (fs.readFileSync(stampPath, "utf8").trim() === expectedStamp) {
+          skipped++;
+          continue;
+        }
+      } catch {
+        // Regenerate on read failure
+      }
+    }
+
+    const tmpOut = `${outputPath}.${process.pid}.tmp`;
+    const runRes = spawnSync(dotnetExe, [stubGenDll, inputPath, tmpOut], {
+      env,
+      stdio: "inherit",
+    });
+    if (runRes.status !== 0) {
+      try {
+        fs.rmSync(tmpOut, { force: true });
+      } catch {
+        // Ignore cleanup errors
+      }
+      throw new Error(
+        `NUnity.StubGen failed for '${dllName}' with exit code ${runRes.status ?? 1}.`,
+      );
+    }
+    fs.renameSync(tmpOut, outputPath);
+    fs.writeFileSync(stampPath, expectedStamp, "utf8");
+    built++;
+  }
+
+  return { built, skipped, usedCache: true };
+}
+
+export function computeProjectCacheKey({
+  projFull,
+  config,
+  extraDefines = [],
+  managedDataPath,
+  repoRoot,
+  coverageRunsettingsPath = "",
+}) {
+  const hash = crypto.createHash("sha256");
+  hash.update(`schema:${TEST_CACHE_SCHEMA_VERSION}\n`);
+  hash.update(`config:${config}\n`);
+  hash.update(`defines:${[...extraDefines].sort().join(";")}\n`);
+
+  const seen = new Set();
+  getProjectRefClosure(projFull, seen);
+  const projectDirs = [...new Set([...seen].map((p) => path.dirname(p)))].sort(
+    (a, b) => a.localeCompare(b),
+  );
+
+  const inputFiles = new Set();
+  for (const dir of projectDirs) {
+    for (const f of walkProjectInputFiles(dir)) {
+      inputFiles.add(f);
+    }
+  }
+  const sharedMeta = [
+    path.join(repoRoot, "tests", "Directory.Build.props"),
+    path.join(repoRoot, "tests", "Directory.Build.targets"),
+    coverageRunsettingsPath,
+  ];
+  for (const mf of sharedMeta) {
+    if (mf && fs.existsSync(mf)) inputFiles.add(mf);
+  }
+
+  const sortedFiles = [...inputFiles].sort((a, b) =>
+    a.toLowerCase().localeCompare(b.toLowerCase()),
+  );
+  for (const file of sortedFiles) {
+    const rel = convertToRepoRelativePath(file, repoRoot);
+    hash.update(`f:${rel}\n`);
+    try {
+      const content = fs.readFileSync(file);
+      hash.update(content);
+    } catch {
+      hash.update("<unreadable>");
+    }
+    hash.update("\n");
+  }
+
+  // Stamp managed game/dependency DLLs via stat (fast, no multi-MB reads)
+  for (const libDir of [managedDataPath, path.join(repoRoot, "dependencies")]) {
+    if (!libDir || !fs.existsSync(libDir)) continue;
+    let entries;
+    try {
+      entries = fs
+        .readdirSync(libDir, { withFileTypes: true })
+        .filter((e) => e.isFile() && e.name.toLowerCase().endsWith(".dll"))
+        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const full = path.join(libDir, entry.name);
+      hash.update(`dll:${entry.name}=${getFileStamp(full)}\n`);
+    }
+  }
+
+  return hash.digest("hex");
+}
+
+function getCacheEntryPaths(cacheDir, projBase, config) {
+  const safeName = `${projBase}-${config}`.replace(/[^A-Za-z0-9._-]/g, "_");
+  return {
+    covDir: path.join(cacheDir, `${safeName}-cov`),
+    metaPath: path.join(cacheDir, `${safeName}.json`),
+  };
+}
+
+export function readTestCacheEntry(
+  cacheDir,
+  projBase,
+  config,
+  cacheKey,
+  { requireCoverage = false } = {},
+) {
+  const { metaPath } = getCacheEntryPaths(cacheDir, projBase, config);
+  if (!fs.existsSync(metaPath)) return { coverageFiles: [], hit: false };
+  let entry;
+  try {
+    entry = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+  } catch {
+    return { coverageFiles: [], hit: false };
+  }
+  if (!entry || entry.key !== cacheKey || entry.passed !== true) {
+    return { coverageFiles: [], hit: false };
+  }
+  const files = Array.isArray(entry.coverageFiles) ? entry.coverageFiles : [];
+  if (requireCoverage) {
+    if (files.length === 0 || !files.every((f) => fs.existsSync(f))) {
+      return { coverageFiles: [], hit: false };
+    }
+  }
+  return { coverageFiles: files, hit: true };
+}
+
+export function writeTestCacheEntry(
+  cacheDir,
+  projBase,
+  config,
+  cacheKey,
+  { coverageXmlPaths = [] } = {},
+) {
+  fs.mkdirSync(cacheDir, { recursive: true });
+  const { covDir, metaPath } = getCacheEntryPaths(cacheDir, projBase, config);
+
+  const savedCov = [];
+  if (coverageXmlPaths.length > 0) {
+    fs.rmSync(covDir, { force: true, recursive: true });
+    fs.mkdirSync(covDir, { recursive: true });
+    for (let i = 0; i < coverageXmlPaths.length; i++) {
+      const src = coverageXmlPaths[i];
+      if (!fs.existsSync(src)) continue;
+      const dest = path.join(covDir, `coverage-${i}.cobertura.xml`);
+      fs.copyFileSync(src, dest);
+      savedCov.push(dest);
+    }
+  }
+
+  const tmpMeta = `${metaPath}.${process.pid}.tmp`;
+  fs.writeFileSync(
+    tmpMeta,
+    JSON.stringify({
+      cachedAt: Date.now(),
+      config,
+      coverageFiles: savedCov,
+      key: cacheKey,
+      passed: true,
+      projBase,
+    }),
+    "utf8",
+  );
+  fs.renameSync(tmpMeta, metaPath);
+}
+
+export function computeShardCount({ testClassCount, cpuCount }) {
+  const cpus = Math.max(1, Number(cpuCount) || 1);
+  if (cpus <= 1 || testClassCount < 10) return 1;
+  const maxShards = Math.min(cpus, 16);
+  return Math.min(maxShards, Math.max(2, Math.floor(testClassCount / 3)));
+}
+
+export function buildProjectsInParallel({
+  dotnetExe,
+  projPaths,
+  config,
+  slnDirProp,
+  managedProp,
+  extraDefinesProp = "",
+  stubbedUnityCacheDir = "",
+  noRestore = false,
+  showBuildWarnings = false,
+  traversalDir,
+  env = process.env,
+}) {
+  if (!projPaths || projPaths.length === 0) return;
+
+  const skipRestore = noRestore || canSkipRestore(projPaths);
+  const commonArgs = [
+    "--nologo",
+    "-c",
+    config,
+    "-m",
+    `-p:SolutionDir=${slnDirProp}`,
+    `-p:BepInExPath=${managedProp}`,
+    `-p:ManagedDataPath=${managedProp}`,
+    "-p:DebugType=portable",
+  ];
+  if (stubbedUnityCacheDir) {
+    const cacheProp = stubbedUnityCacheDir
+      .replace(/\\/g, "/")
+      .replace(/\/+$/, "");
+    commonArgs.push(`-p:StubbedUnityCacheDir=${cacheProp}`);
+  }
+  if (extraDefinesProp) {
+    commonArgs.push(`-p:ExtraDefineConstants=${extraDefinesProp}`);
+    commonArgs.push("--no-incremental");
+  }
+  if (!showBuildWarnings) commonArgs.push("-clp:ErrorsOnly");
+
+  let targetProj;
+  let tempProjPath = "";
+  let tempSlnPath = "";
+  try {
+    if (projPaths.length === 1) {
+      targetProj = projPaths[0];
+      if (skipRestore) commonArgs.push("--no-restore");
+    } else {
+      fs.mkdirSync(traversalDir, { recursive: true });
+      if (!skipRestore) {
+        tempSlnPath = path.join(
+          traversalDir,
+          `batch-restore-${config}-${process.pid}.sln`,
+        );
+        const usedNames = new Set();
+        const projectEntries = projPaths.map((p, idx) => {
+          const baseName = path.basename(p, path.extname(p));
+          let projName = baseName;
+          let suffix = 1;
+          while (usedNames.has(projName.toLowerCase())) {
+            projName = `${baseName}_${suffix++}`;
+          }
+          usedNames.add(projName.toLowerCase());
+          const guid = `{00000000-0000-0000-0000-${String(idx + 1).padStart(12, "0")}}`;
+          return { guid, projName, projPath: path.resolve(p) };
+        });
+        const slnProjects = projectEntries
+          .map(
+            (e) =>
+              `Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "${e.projName}", "${e.projPath}", "${e.guid}"\nEndProject`,
+          )
+          .join("\n");
+        const slnConfigs = projectEntries
+          .map(
+            (e) =>
+              `\t\t${e.guid}.${config}|Any CPU.ActiveCfg = ${config}|Any CPU\n\t\t${e.guid}.${config}|Any CPU.Build.0 = ${config}|Any CPU`,
+          )
+          .join("\n");
+        const slnContent = [
+          "",
+          "Microsoft Visual Studio Solution File, Format Version 12.00",
+          "# Visual Studio Version 17",
+          slnProjects,
+          "Global",
+          "\tGlobalSection(SolutionConfigurationPlatforms) = preSolution",
+          `\t\t${config}|Any CPU = ${config}|Any CPU`,
+          "\tEndGlobalSection",
+          "\tGlobalSection(ProjectConfigurationPlatforms) = postSolution",
+          slnConfigs,
+          "\tEndGlobalSection",
+          "EndGlobal",
+          "",
+        ].join("\n");
+        fs.writeFileSync(tempSlnPath, slnContent, "utf8");
+
+        const restoreRes = spawnSync(
+          dotnetExe,
+          [
+            "restore",
+            tempSlnPath,
+            "--nologo",
+            `-p:Configuration=${config}`,
+            `-p:SolutionDir=${slnDirProp}`,
+            `-p:BepInExPath=${managedProp}`,
+            `-p:ManagedDataPath=${managedProp}`,
+          ],
+          {
+            env,
+            stdio: "inherit",
+          },
+        );
+        if (restoreRes.status !== 0) {
+          throw new Error(
+            `Restore for ${projPaths.length} test project(s) (${config}) failed with exit code ${restoreRes.status ?? 1}.`,
+          );
+        }
+      }
+
+      tempProjPath = path.join(
+        traversalDir,
+        `batch-build-${config}-${process.pid}.proj`,
+      );
+      const items = projPaths
+        .map((p) => `    <TestProject Include="${p.replace(/&/g, "&amp;")}" />`)
+        .join("\n");
+      const xml = `<Project>\n  <ItemGroup>\n${items}\n  </ItemGroup>\n  <Target Name="Build">\n    <MSBuild Projects="@(TestProject)" Targets="Build" BuildInParallel="true" />\n  </Target>\n</Project>\n`;
+      fs.writeFileSync(tempProjPath, xml, "utf8");
+      targetProj = tempProjPath;
+      commonArgs.push("--no-restore");
+    }
+
+    const res = spawnSync(dotnetExe, ["build", targetProj, ...commonArgs], {
+      env,
+      stdio: "inherit",
+    });
+    if (res.status !== 0) {
+      throw new Error(
+        `Build for ${projPaths.length} test project(s) (${config}) failed with exit code ${res.status ?? 1}.`,
+      );
+    }
+  } finally {
+    for (const tmp of [tempSlnPath, tempProjPath]) {
+      if (tmp && fs.existsSync(tmp)) {
+        try {
+          fs.rmSync(tmp, { force: true });
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
+    }
+  }
+}
+
+export function resolveCoverletAdapterPath(projDir) {
+  if (!projDir) return "";
+  const assetsPath = path.join(projDir, "obj", "project.assets.json");
+  if (!fs.existsSync(assetsPath)) return "";
+  try {
+    const assets = JSON.parse(fs.readFileSync(assetsPath, "utf8"));
+    const libs = assets?.libraries || {};
+    let coverletLib = null;
+    for (const [key, val] of Object.entries(libs)) {
+      if (key.toLowerCase().startsWith("coverlet.collector/")) {
+        coverletLib = val;
+        break;
+      }
+    }
+    if (!coverletLib?.path) return "";
+    const pkgFolders = assets?.packageFolders
+      ? Object.keys(assets.packageFolders)
+      : [];
+    const nugetRoot =
+      assets?.project?.restore?.packagesPath ||
+      pkgFolders[0] ||
+      process.env.NUGET_PACKAGES ||
+      path.join(os.homedir(), ".nuget", "packages");
+    for (const sub of ["build/netstandard2.0", "build/netstandard1.0"]) {
+      const candidate = path.join(nugetRoot, coverletLib.path, sub);
+      if (fs.existsSync(path.join(candidate, "coverlet.collector.dll"))) {
+        return candidate;
+      }
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+export function buildTestInvocationArgs({
+  projFull,
+  projBase,
+  config,
+  slnDirProp,
+  managedProp,
+  extraDefinesProp = "",
+  shadowBinDir = "",
+  useShadowBin = false,
+  filter = "",
+  noCoverage = false,
+  runsettings = "",
+  resultsDir = "",
+  verbose = false,
+  isCi = false,
+}) {
+  const shadowDll =
+    useShadowBin && shadowBinDir
+      ? path.join(shadowBinDir, `${projBase}.dll`)
+      : "";
+  const coverletAdapterPath =
+    !noCoverage && shadowDll && projFull
+      ? resolveCoverletAdapterPath(path.dirname(projFull))
+      : "";
+  const canRunVstest =
+    Boolean(shadowDll && fs.existsSync(shadowDll)) &&
+    (noCoverage || Boolean(coverletAdapterPath));
+
+  if (canRunVstest) {
+    const args = ["vstest", shadowDll];
+    const adapterPaths = [shadowBinDir, coverletAdapterPath].filter(Boolean);
+    if (adapterPaths.length > 0) {
+      args.push(`--TestAdapterPath:${adapterPaths.join(";")}`);
+    }
+    if (filter?.trim()) {
+      args.push(`--TestCaseFilter:${filter}`);
+    }
+    if (!noCoverage) {
+      args.push("--collect:XPlat Code Coverage");
+      if (runsettings && fs.existsSync(runsettings)) {
+        args.push(`--settings:${runsettings}`);
+      }
+      if (resultsDir) {
+        args.push(`--ResultsDirectory:${resultsDir}`);
+      }
+    }
+    if (verbose || isCi) {
+      args.push("--logger:console;verbosity=normal");
+    }
+    return { args, mode: "vstest" };
+  }
+
+  const args = [
+    "test",
+    projFull,
+    "--no-build",
+    "--nologo",
+    "-c",
+    config,
+    `-p:SolutionDir=${slnDirProp}`,
+    `-p:BepInExPath=${managedProp}`,
+    `-p:ManagedDataPath=${managedProp}`,
+  ];
+  if (extraDefinesProp) {
+    args.push(`-p:ExtraDefineConstants=${extraDefinesProp}`);
+  }
+  if (useShadowBin && shadowBinDir) {
+    const shadowBinDirProp = `${shadowBinDir.replace(/\\/g, "/").replace(/\/+$/, "")}/`;
+    args.push(`-p:OutDir=${shadowBinDirProp}`);
+  }
+  if (verbose || isCi) {
+    args.push("--logger", "console;verbosity=normal");
+  }
+  if (filter?.trim()) {
+    args.push("--filter", filter);
+  }
+  if (!noCoverage) {
+    args.push("--collect:XPlat Code Coverage");
+    if (runsettings && fs.existsSync(runsettings)) {
+      args.push("--settings", runsettings);
+    }
+    if (resultsDir) {
+      args.push("--results-directory", resultsDir);
+    }
+  }
+  return { args, mode: "test" };
+}
+
 // --- Main Execution ---
 
 export function main(argv = process.argv.slice(2), repoRootOverride = null) {
@@ -1553,6 +2341,9 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
       ".results",
       `run-${process.pid}-${Date.now()}`,
     );
+  const failuresFilePath = isDefaultResultsDir
+    ? path.join(testsRoot, ".results", "last-failures.txt")
+    : path.join(resultsDir, "failures.txt");
   const managedDataPath = opts.managedDataPath || path.join(repoRoot, "libs");
 
   // Load coverage policy config
@@ -1683,6 +2474,11 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
   const dotnetExe = resolveDotnetExe();
   const runsettings = path.join(testsRoot, "coverlet.runsettings");
   const buildLockPath = path.join(testsRoot, ".results", ".build.lock");
+  const cacheRoot = path.join(testsRoot, ".cache");
+  const testCacheDir = path.join(cacheRoot, "results");
+  const useCache = !opts.noCache && !opts.filter?.trim() && !scopePath;
+  const isCiEnv =
+    process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true";
 
   const configurations =
     opts.configurations && opts.configurations.length > 0
@@ -1692,6 +2488,12 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
   const extraDefinesProp = extraDefines.join(";");
   const definesSuffix =
     extraDefines.length > 0 ? ` [defines: ${extraDefines.join(", ")}]` : "";
+  const slnDirProp = `${repoRoot.replace(/\\/g, "/").replace(/\/+$/, "")}/`;
+  const managedProp = managedDataPath.replace(/\\/g, "/").replace(/\/+$/, "");
+  const dotnetEnv = {
+    ...process.env,
+    VALHEIM_MANAGED_DATA_PATH: managedDataPath,
+  };
 
   let anyTestsExecuted = false;
   let scopeIsTestPath = false;
@@ -1703,7 +2505,9 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
         "cyan",
       );
 
-      const testTasks = [];
+      // Phase 1: Resolve filters & check dependency-aware cache
+      const dirtyEntries = [];
+      let cacheHits = 0;
 
       for (const projFull of testProjects) {
         const projBase = path.basename(projFull, path.extname(projFull));
@@ -1729,8 +2533,6 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
             `  -> ${projBase} (matched ${resolved.MatchedTestFiles.length} test file(s))`,
             "yellow",
           );
-        } else {
-          writeLine(`  -> ${projBase}`, "yellow");
         }
 
         const projResults =
@@ -1739,201 +2541,237 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
             : path.join(resultsDir, projBase);
         fs.mkdirSync(projResults, { recursive: true });
 
-        const slnDirProp = `${repoRoot.replace(/\\/g, "/").replace(/\/+$/, "")}/`;
-        const managedProp = managedDataPath
-          .replace(/\\/g, "/")
-          .replace(/\/+$/, "");
-
-        const buildArgs = [
-          "build",
-          projFull,
-          "--nologo",
-          "-c",
-          config,
-          "-m:1",
-          `-p:SolutionDir=${slnDirProp}`,
-          `-p:BepInExPath=${managedProp}`,
-          `-p:ManagedDataPath=${managedProp}`,
-          "-p:DebugType=portable",
-        ];
-        if (extraDefinesProp) {
-          buildArgs.push(`-p:ExtraDefineConstants=${extraDefinesProp}`);
-          buildArgs.push("--no-incremental");
-        }
-        if (!opts.showBuildWarnings) buildArgs.push("-clp:ErrorsOnly");
-        if (opts.noRestore) buildArgs.push("--no-restore");
-
-        const shadowBinDir = path.join(projResults, "shadow-bin");
-        let useShadowBin = false;
-
-        withBuildLock(buildLockPath, () => {
-          const buildRes = spawnSync(dotnetExe, buildArgs, {
-            env: { ...process.env, VALHEIM_MANAGED_DATA_PATH: managedDataPath },
-            stdio: "inherit",
+        let cacheKey = "";
+        if (useCache) {
+          cacheKey = computeProjectCacheKey({
+            config,
+            coverageRunsettingsPath: runsettings,
+            extraDefines,
+            managedDataPath,
+            projFull,
+            repoRoot,
           });
-          if (buildRes.status !== 0) {
-            throw new Error(
-              `Build for test project '${projBase}' (${config}) failed with exit code ${buildRes.status ?? 1}.`,
+          const hit = readTestCacheEntry(
+            testCacheDir,
+            projBase,
+            config,
+            cacheKey,
+            { requireCoverage: !opts.noCoverage },
+          );
+          if (hit.hit) {
+            for (let i = 0; i < hit.coverageFiles.length; i++) {
+              const cachedSubDir = path.join(projResults, `cached-${i}`);
+              fs.mkdirSync(cachedSubDir, { recursive: true });
+              fs.copyFileSync(
+                hit.coverageFiles[i],
+                path.join(cachedSubDir, "coverage.cobertura.xml"),
+              );
+            }
+            cacheHits++;
+            anyTestsExecuted = true;
+            writeLine(`  -> ${projBase} [cached]`, "green");
+            continue;
+          }
+        }
+
+        if (!scopePath || opts.filter.trim()) {
+          writeLine(`  -> ${projBase}`, "yellow");
+        }
+        dirtyEntries.push({
+          cacheKey,
+          effectiveFilter,
+          projBase,
+          projDir,
+          projFull,
+          projResults,
+        });
+      }
+
+      if (dirtyEntries.length === 0) {
+        if (cacheHits > 0) {
+          writeLine(
+            `All ${cacheHits} test project(s) (${config}) matched cache; skipped build & execution.`,
+            "green",
+          );
+        }
+        continue;
+      }
+
+      // Phase 2: Warm StubGen cache once, build all dirty projects in parallel, shadow-copy directly per shard
+      const testTasks = [];
+      const stubbedUnityCacheDir = path.join(
+        cacheRoot,
+        "stubbed-unity",
+        config,
+      );
+      const allStubDlls = [];
+      for (const entry of dirtyEntries) {
+        allStubDlls.push(...collectProjectStubbedUnityAssemblies(entry.projFull));
+      }
+
+      const cpuCount = Math.max(1, os.cpus().length || 2);
+
+      withBuildLock(buildLockPath, () => {
+        if (allStubDlls.length > 0) {
+          const stubRes = warmStubbedUnityCache({
+            cacheDir: stubbedUnityCacheDir,
+            config,
+            dotnetExe,
+            env: dotnetEnv,
+            managedDataPath,
+            noRestore: opts.noRestore,
+            repoRoot,
+            stubDllNames: allStubDlls,
+          });
+          if (stubRes.built > 0) {
+            writeLine(
+              `  StubGen cache: generated ${stubRes.built}, reused ${stubRes.skipped}.`,
+              "darkGray",
             );
           }
+        }
 
-          const srcBinDir = path.join(projDir, "bin", config, "net8.0");
-          if (fs.existsSync(path.join(srcBinDir, `${projBase}.dll`))) {
-            fs.cpSync(srcBinDir, shadowBinDir, { force: true, recursive: true });
-            useShadowBin = true;
-          }
-        });
-
-function collectProjectTestClasses(projDir) {
-  const classes = new Set();
-  const files = walkFiles(projDir, isSourceCsFile);
-  const classRegex =
-    /\b(?:public|internal)\s+(?:sealed\s+|static\s+)?(?:partial\s+)?class\s+([A-Za-z_]\w*)/g;
-  for (const file of files) {
-    let content;
-    try {
-      content = fs.readFileSync(file, "utf8");
-    } catch {
-      continue;
-    }
-    if (!/\[\s*(?:Test|TestCase|TestCaseSource|TestFixture)\b/.test(content)) {
-      continue;
-    }
-    classRegex.lastIndex = 0;
-    let m;
-    while ((m = classRegex.exec(content)) !== null) {
-      const name = m[1];
-      if (!name) continue;
-      if (/Tests?$/i.test(name)) {
-        classes.add(name);
-      }
-    }
-  }
-  return [...classes].sort();
-}
-
-function buildTestArgsBase({
-  projFull,
-  config,
-  slnDirProp,
-  managedProp,
-  extraDefinesProp,
-  useShadowBin,
-  shadowBinDir,
-  opts,
-}) {
-  const args = [
-    "test",
-    projFull,
-    "--no-build",
-    "--nologo",
-    "-c",
-    config,
-    `-p:SolutionDir=${slnDirProp}`,
-    `-p:BepInExPath=${managedProp}`,
-    `-p:ManagedDataPath=${managedProp}`,
-  ];
-  if (extraDefinesProp) {
-    args.push(`-p:ExtraDefineConstants=${extraDefinesProp}`);
-  }
-  if (useShadowBin) {
-    const shadowBinDirProp = `${shadowBinDir.replace(/\\/g, "/").replace(/\/+$/, "")}/`;
-    args.push(`-p:OutDir=${shadowBinDirProp}`);
-  }
-  const isCi =
-    process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true";
-  if (opts.verbose || isCi) {
-    args.push("--logger", "console;verbosity=normal");
-  }
-  return args;
-}
-
-        const testArgsBase = buildTestArgsBase({
-          projFull,
+        buildProjectsInParallel({
           config,
-          slnDirProp,
-          managedProp,
+          dotnetExe,
+          env: dotnetEnv,
           extraDefinesProp,
-          useShadowBin,
-          shadowBinDir,
-          opts,
+          managedProp,
+          noRestore: opts.noRestore,
+          projPaths: dirtyEntries.map((e) => e.projFull),
+          showBuildWarnings: opts.showBuildWarnings,
+          slnDirProp,
+          stubbedUnityCacheDir:
+            allStubDlls.length > 0 ? stubbedUnityCacheDir : "",
+          traversalDir: resultsDir,
         });
-        const cpuCount = Math.max(1, os.cpus().length || 2);
-        const maxShards = Math.min(cpuCount, 8);
-        const testClasses =
-          !effectiveFilter?.trim() && maxShards > 1
-            ? collectProjectTestClasses(projDir)
-            : [];
-        const canShard = testClasses.length >= 4 && maxShards > 1;
 
-        if (canShard) {
-          const shardCount = Math.min(
-            maxShards,
-            Math.max(2, Math.floor(testClasses.length / 2)),
+        for (const entry of dirtyEntries) {
+          const { effectiveFilter, projBase, projDir, projFull, projResults } =
+            entry;
+          const srcBinDir = path.join(projDir, "bin", config, "net8.0");
+          const hasBuiltDll = fs.existsSync(
+            path.join(srcBinDir, `${projBase}.dll`),
           );
-          const buckets = Array.from({ length: shardCount }, () => []);
-          for (let i = 0; i < testClasses.length; i++) {
-            buckets[i % shardCount].push(testClasses[i]);
-          }
-          for (let i = 0; i < buckets.length; i++) {
-            const bucket = buckets[i];
-            if (bucket.length === 0) continue;
-            const shardFilter = bucket
-              .map((cls) => `FullyQualifiedName~${cls}`)
-              .join("|");
-            const shardResults = path.join(projResults, `shard-${i + 1}`);
-            fs.mkdirSync(shardResults, { recursive: true });
-            let shardArgs = [...testArgsBase];
-            if (useShadowBin) {
+
+          const testClasses =
+            !effectiveFilter?.trim() && cpuCount > 1
+              ? collectProjectTestClasses(projDir)
+              : [];
+          const shardCount = computeShardCount({
+            cpuCount,
+            testClassCount: testClasses.length,
+          });
+
+          if (shardCount > 1) {
+            const buckets = Array.from({ length: shardCount }, () => []);
+            for (let i = 0; i < testClasses.length; i++) {
+              buckets[i % shardCount].push(testClasses[i]);
+            }
+            for (let i = 0; i < buckets.length; i++) {
+              const bucket = buckets[i];
+              if (bucket.length === 0) continue;
+              const shardFilter = bucket
+                .map((cls) => `FullyQualifiedName~${cls}`)
+                .join("|");
+              const shardResults = path.join(projResults, `shard-${i + 1}`);
+              fs.mkdirSync(shardResults, { recursive: true });
               const shardShadowBinDir = path.join(shardResults, "shadow-bin");
-              fs.cpSync(shadowBinDir, shardShadowBinDir, {
+              let useShadowBin = false;
+              if (hasBuiltDll) {
+                fs.cpSync(srcBinDir, shardShadowBinDir, {
+                  force: true,
+                  recursive: true,
+                });
+                useShadowBin = true;
+              }
+              const { args } = buildTestInvocationArgs({
+                config,
+                extraDefinesProp,
+                filter: shardFilter,
+                isCi: isCiEnv,
+                managedProp,
+                noCoverage: opts.noCoverage,
+                projBase,
+                projFull,
+                resultsDir: shardResults,
+                runsettings,
+                shadowBinDir: shardShadowBinDir,
+                slnDirProp,
+                useShadowBin,
+                verbose: opts.verbose,
+              });
+              testTasks.push({
+                config,
+                projBase: `${projBase} [shard ${i + 1}/${buckets.length}]`,
+                testArgs: args,
+              });
+            }
+          } else {
+            const shadowBinDir = path.join(projResults, "shadow-bin");
+            let useShadowBin = false;
+            if (hasBuiltDll) {
+              fs.cpSync(srcBinDir, shadowBinDir, {
                 force: true,
                 recursive: true,
               });
-              const shardShadowBinProp = `${shardShadowBinDir.replace(/\\/g, "/").replace(/\/+$/, "")}/`;
-              shardArgs = shardArgs.map((arg) =>
-                arg.startsWith("-p:OutDir=")
-                  ? `-p:OutDir=${shardShadowBinProp}`
-                  : arg,
-              );
+              useShadowBin = true;
             }
-            shardArgs.push("--filter", shardFilter);
-            if (!opts.noCoverage) {
-              shardArgs.push("--collect:XPlat Code Coverage");
-              if (
-                fs.existsSync(runsettings) &&
-                fs.statSync(runsettings).isFile()
-              ) {
-                shardArgs.push("--settings", runsettings);
-              }
-              shardArgs.push("--results-directory", shardResults);
-            }
-            testTasks.push({
+            const { args } = buildTestInvocationArgs({
               config,
-              projBase: `${projBase} [shard ${i + 1}/${buckets.length}]`,
-              testArgs: shardArgs,
+              extraDefinesProp,
+              filter: effectiveFilter,
+              isCi: isCiEnv,
+              managedProp,
+              noCoverage: opts.noCoverage,
+              projBase,
+              projFull,
+              resultsDir: projResults,
+              runsettings,
+              shadowBinDir,
+              slnDirProp,
+              useShadowBin,
+              verbose: opts.verbose,
             });
+            testTasks.push({ config, projBase, testArgs: args });
           }
-        } else {
-          const testArgs = [...testArgsBase];
-          if (effectiveFilter?.trim()) {
-            testArgs.push("--filter", effectiveFilter);
-          }
-          if (!opts.noCoverage) {
-            testArgs.push("--collect:XPlat Code Coverage");
-            if (fs.existsSync(runsettings) && fs.statSync(runsettings).isFile()) {
-              testArgs.push("--settings", runsettings);
-            }
-            testArgs.push("--results-directory", projResults);
-          }
-          testTasks.push({ config, projBase, testArgs });
         }
+      });
+
+      function collectProjectTestClasses(projDir) {
+        const classes = new Set();
+        const files = walkFiles(projDir, isSourceCsFile);
+        const classRegex =
+          /\b(?:public|internal)\s+(?:sealed\s+|static\s+)?(?:partial\s+)?class\s+([A-Za-z_]\w*)/g;
+        for (const file of files) {
+          let content;
+          try {
+            content = fs.readFileSync(file, "utf8");
+          } catch {
+            continue;
+          }
+          if (
+            !/\[\s*(?:Test|TestCase|TestCaseSource|TestFixture)\b/.test(content)
+          ) {
+            continue;
+          }
+          classRegex.lastIndex = 0;
+          let m;
+          while ((m = classRegex.exec(content)) !== null) {
+            const name = m[1];
+            if (!name) continue;
+            if (/Tests?$/i.test(name)) {
+              classes.add(name);
+            }
+          }
+        }
+        return [...classes].sort();
       }
 
       if (testTasks.length === 1) {
         const { projBase, testArgs } = testTasks[0];
         const res = spawnSync(dotnetExe, testArgs, {
-          env: { ...process.env, VALHEIM_MANAGED_DATA_PATH: managedDataPath },
+          env: dotnetEnv,
           stdio: "inherit",
         });
         if (res.status !== 0) {
@@ -1945,24 +2783,31 @@ function buildTestArgsBase({
       } else if (testTasks.length > 1) {
         const concurrency = Math.max(
           1,
-          Math.min(testTasks.length, os.cpus().length || 2),
+          Math.min(testTasks.length, cpuCount),
         );
         writeLine(
-          `Running ${testTasks.length} test project(s) in parallel (concurrency: ${concurrency})...`,
+          `Running ${testTasks.length} test task(s) in parallel (concurrency: ${concurrency})...`,
           "cyan",
         );
 
+        const failuresJsonPath = path.join(
+          resultsDir,
+          `parallel-failures-${config}.json`,
+        );
         const runnerScript = `
+const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const payload = JSON.parse(process.env.VV_TEST_TASKS || "[]");
 const dotnetExe = process.env.VV_DOTNET_EXE;
 const maxConcurrency = Number(process.env.VV_TEST_CONCURRENCY || "2");
 const useColor = process.env.VV_USE_COLOR === "1";
+const failuresJsonPath = process.env.VV_FAILURES_JSON || "";
 const env = { ...process.env };
 delete env.VV_TEST_TASKS;
 delete env.VV_DOTNET_EXE;
 delete env.VV_TEST_CONCURRENCY;
 delete env.VV_USE_COLOR;
+delete env.VV_FAILURES_JSON;
 if (useColor) {
   env.DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION = "1";
   env.NO_COLOR = "";
@@ -1982,6 +2827,26 @@ function colorizeOutput(text) {
     .replace(/(No test matches .*)/g, (m) => yellow(m));
 }
 
+function parseCounts(text) {
+  const m1 = /Failed:\\s*(\\d+),\\s*Passed:\\s*(\\d+),\\s*Skipped:\\s*(\\d+),\\s*Total:\\s*(\\d+)/.exec(text);
+  if (m1) {
+    return { failed: Number(m1[1]), passed: Number(m1[2]), skipped: Number(m1[3]), total: Number(m1[4]) };
+  }
+  const t = /Total tests:\\s*(\\d+)/.exec(text);
+  if (t) {
+    const p = /\\bPassed:\\s*(\\d+)/.exec(text);
+    const f = /\\bFailed:\\s*(\\d+)/.exec(text);
+    const s = /\\bSkipped:\\s*(\\d+)/.exec(text);
+    return {
+      failed: f ? Number(f[1]) : 0,
+      passed: p ? Number(p[1]) : 0,
+      skipped: s ? Number(s[1]) : 0,
+      total: Number(t[1]),
+    };
+  }
+  return null;
+}
+
 let nextIdx = 0;
 let active = 0;
 const failures = [];
@@ -1989,7 +2854,6 @@ let totalPassed = 0;
 let totalFailed = 0;
 let totalSkipped = 0;
 let totalTests = 0;
-const summaryRe = /Failed:\\s*(\\d+),\\s*Passed:\\s*(\\d+),\\s*Skipped:\\s*(\\d+),\\s*Total:\\s*(\\d+)/;
 
 function runNext() {
   while (active < maxConcurrency && nextIdx < payload.length) {
@@ -2001,26 +2865,27 @@ function runNext() {
     child.stdout.on("data", (d) => { stdout += d.toString(); });
     child.stderr.on("data", (d) => { stderr += d.toString(); });
     child.on("error", (err) => {
+      const errText = String(err);
       process.stdout.write("\\n" + cyan("=== " + task.projBase + " (" + task.config + ") ===") + "\\n");
-      process.stderr.write(red(String(err)) + "\\n");
-      failures.push({ projBase: task.projBase, config: task.config, code: 1 });
+      process.stderr.write(red(errText) + "\\n");
+      failures.push({ projBase: task.projBase, config: task.config, code: 1, stdout, stderr: errText });
       active--;
       runNext();
     });
     child.on("close", (code) => {
-      const m = summaryRe.exec(stdout);
-      if (m) {
-        totalFailed += Number(m[1]);
-        totalPassed += Number(m[2]);
-        totalSkipped += Number(m[3]);
-        totalTests += Number(m[4]);
+      const counts = parseCounts(stdout);
+      if (counts) {
+        totalFailed += counts.failed;
+        totalPassed += counts.passed;
+        totalSkipped += counts.skipped;
+        totalTests += counts.total;
       }
       const headerColor = code !== 0 ? red : cyan;
       process.stdout.write("\\n" + headerColor("=== " + task.projBase + " (" + task.config + ") ===") + "\\n");
       if (stdout) process.stdout.write(colorizeOutput(stdout));
       if (stderr) process.stdout.write(colorizeOutput(stderr));
       if (code !== 0) {
-        failures.push({ projBase: task.projBase, config: task.config, code: code ?? 1 });
+        failures.push({ projBase: task.projBase, config: task.config, code: code ?? 1, stdout, stderr });
       }
       active--;
       runNext();
@@ -2032,9 +2897,14 @@ function runNext() {
       "  Failed: " + totalFailed + ", Passed: " + totalPassed + ", Skipped: " + totalSkipped + ", Total: " + totalTests + "\\n";
     process.stdout.write(failures.length > 0 ? red(summaryLine) : green(summaryLine));
     if (failures.length > 0) {
-      const f = failures[0];
-      process.stderr.write("VV_TEST_FAILURE:" + JSON.stringify(f) + "\\n");
-      process.exit(f.code || 1);
+      if (failuresJsonPath) {
+        try {
+          fs.writeFileSync(failuresJsonPath, JSON.stringify(failures), "utf8");
+        } catch {
+          // Best-effort; parent will still report exit failure
+        }
+      }
+      process.exit(failures[0].code || 1);
     }
     process.exit(0);
   }
@@ -2043,9 +2913,9 @@ runNext();
 `;
         const parallelRes = spawnSync(process.execPath, ["-e", runnerScript], {
           env: {
-            ...process.env,
-            VALHEIM_MANAGED_DATA_PATH: managedDataPath,
+            ...dotnetEnv,
             VV_DOTNET_EXE: dotnetExe,
+            VV_FAILURES_JSON: failuresJsonPath,
             VV_TEST_CONCURRENCY: String(concurrency),
             VV_TEST_TASKS: JSON.stringify(testTasks),
             VV_USE_COLOR: process.stdout.isTTY ? "1" : "0",
@@ -2053,13 +2923,63 @@ runNext();
           stdio: "inherit",
         });
         if (parallelRes.status !== 0) {
+          if (fs.existsSync(failuresJsonPath)) {
+            let recorded = [];
+            try {
+              recorded = JSON.parse(fs.readFileSync(failuresJsonPath, "utf8"));
+            } catch {
+              recorded = [];
+            }
+            if (Array.isArray(recorded) && recorded.length > 0) {
+              const report = formatFailureReport(recorded);
+              writeFailuresReport(failuresFilePath, report);
+              writeLine("");
+              writeLine(report.trimEnd(), "red");
+              writeLine(
+                `\nFailure details written to: ${convertToRepoRelativePath(failuresFilePath, repoRoot)}`,
+                "yellow",
+              );
+              for (const f of recorded) {
+                process.stderr.write(
+                  `VV_TEST_FAILURE:${JSON.stringify({
+                    projBase: f.projBase,
+                    config: f.config,
+                    code: f.code ?? 1,
+                  })}\n`,
+                );
+              }
+            }
+          }
           throw new Error(
             `One or more test projects (${config}) failed in parallel execution (exit code ${parallelRes.status ?? 1}).`,
           );
         }
         anyTestsExecuted = true;
       }
+
+      // Phase 3: Save passing dirty projects to dependency-aware cache
+      if (useCache) {
+        for (const entry of dirtyEntries) {
+          if (!entry.cacheKey) continue;
+          const xmls = opts.noCoverage
+            ? []
+            : walkFiles(
+                entry.projResults,
+                (_full, name) =>
+                  name.toLowerCase() === "coverage.cobertura.xml",
+              );
+          writeTestCacheEntry(
+            testCacheDir,
+            entry.projBase,
+            config,
+            entry.cacheKey,
+            { coverageXmlPaths: xmls },
+          );
+        }
+      }
     }
+
+    clearFailuresReport(failuresFilePath);
 
     if (opts.noCoverage) {
       writeLine("All tests passed (coverage collection skipped).", "green");

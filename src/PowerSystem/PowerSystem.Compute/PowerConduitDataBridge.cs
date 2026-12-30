@@ -102,9 +102,7 @@ public partial class PowerConduitData : IPowerComputeZdoSync
   /// </summary>
   public float DrainSimulate(float requestedEnergy)
   {
-    TryRemoveEitrFromPlayers(requestedEnergy);
-
-    return 0f;
+    return TryRemoveEitrFromPlayers(requestedEnergy);
   }
 
   /// <summary>

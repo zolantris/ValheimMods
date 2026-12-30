@@ -44,7 +44,6 @@ namespace PowerSystem.Services
       return preset;
     }
 
-    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour preset cache refresh; preset building is covered by BuildConfiguredPreset.")]
     public void RefreshPresetsFromConfig()
     {
       _chargePreset = BuildConfiguredPreset(isChargingVehicle: true);
@@ -53,7 +52,6 @@ namespace PowerSystem.Services
     private const int DefaultMaxConcurrentBeams = 48;
     private static PowerTransferVisualPool? _instance;
 
-    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour singleton accessor.")]
     public static PowerTransferVisualPool? Instance => _instance;
 
     private sealed class ActiveBeamSlot
@@ -68,6 +66,7 @@ namespace PowerSystem.Services
     private readonly List<ActiveBeamSlot> _pool = new();
     private readonly RaycastHit[] _raycastHits = new RaycastHit[4];
     private Material? _sharedMaterial;
+    private Material? _ownedOverlayMaterial;
     private EitrTransferBeamConfig _chargePreset = null!;
     private EitrTransferBeamConfig _drainPreset = null!;
 
@@ -85,7 +84,6 @@ namespace PowerSystem.Services
         : null;
     }
 
-    [ExcludeFromCodeCoverage(Justification = "Unity GameObject/MonoBehaviour singleton bootstrap.")]
     public static PowerTransferVisualPool EnsureInstance()
     {
       if (_instance != null) return _instance;
@@ -95,7 +93,6 @@ namespace PowerSystem.Services
       return _instance;
     }
 
-    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle and Shader/Material initialization.")]
     private void Awake()
     {
       if (_instance != null && _instance != this)
@@ -107,14 +104,28 @@ namespace PowerSystem.Services
       _instance = this;
       RefreshPresetsFromConfig();
       _sharedMaterial = ResolveSharedBeamMaterial();
-      if (_sharedMaterial == null)
+      if (_sharedMaterial != null)
+      {
+        _ownedOverlayMaterial = new Material(_sharedMaterial)
+        {
+          renderQueue = EitrTransferBeamController.RuntimeBeamRenderQueue
+        };
+        _sharedMaterial = _ownedOverlayMaterial;
+      }
+      else
       {
         var shader = Shader.Find("Custom/EitrTransferBeam") ?? Shader.Find("Sprites/Default");
         if (shader != null)
         {
-          _sharedMaterial = new Material(shader);
+          _ownedOverlayMaterial = new Material(shader)
+          {
+            renderQueue = EitrTransferBeamController.RuntimeBeamRenderQueue
+          };
+          _sharedMaterial = _ownedOverlayMaterial;
         }
       }
+
+      EitrTransferBeamController.OnBeamRenderQueueChanged += HandleBeamRenderQueueChanged;
 
       for (var i = 0; i < DefaultMaxConcurrentBeams; i++)
       {
@@ -132,16 +143,32 @@ namespace PowerSystem.Services
       }
     }
 
-    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour lifecycle.")]
+    private void HandleBeamRenderQueueChanged(int renderQueue)
+    {
+      if (_ownedOverlayMaterial != null)
+      {
+        _ownedOverlayMaterial.renderQueue = renderQueue;
+      }
+      else if (_sharedMaterial != null)
+      {
+        _sharedMaterial.renderQueue = renderQueue;
+      }
+    }
+
     private void OnDestroy()
     {
+      EitrTransferBeamController.OnBeamRenderQueueChanged -= HandleBeamRenderQueueChanged;
+      if (_ownedOverlayMaterial != null)
+      {
+        Destroy(_ownedOverlayMaterial);
+        _ownedOverlayMaterial = null;
+      }
       if (_instance == this)
       {
         _instance = null;
       }
     }
 
-    [ExcludeFromCodeCoverage(Justification = "Unity LineRenderer/Physics visual beam pool enqueue.")]
     public void EnqueueTransferEvents(IReadOnlyList<PowerTransferVisualEvent> events)
     {
       if (PowerSystemConfig.PowerTransferBeam_Enabled?.Value == false) return;
@@ -176,7 +203,35 @@ namespace PowerSystem.Services
       }
     }
 
-    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour beam pool slot lookup.")]
+    /// <summary>
+    /// Renders a direct power transfer bolt between exact world positions without pylon or storage
+    /// connector snapping (for example, a Recall Beacon's internal <c>eitr_power_point_top -&gt; eitr_power_point_bottom</c> bolt).
+    /// </summary>
+    public void EnqueueDirectTransferBeam(
+      Vector3 fromPos,
+      Vector3 toPos,
+      bool isChargingVehicle,
+      Vector3 startDirection,
+      Vector3 endDirection)
+    {
+      if (PowerSystemConfig.PowerTransferBeam_Enabled?.Value == false) return;
+      if ((toPos - fromPos).sqrMagnitude <= 0.0001f) return;
+
+      var slot = AcquireSlot();
+      if (slot == null) return;
+
+      var config = ShouldUseChargePreset(isChargingVehicle) ? _chargePreset : _drainPreset;
+      slot.Controller.ApplyConfig(config);
+      slot.Controller.gameObject.SetActive(true);
+      slot.Controller.SetPath(fromPos, toPos, isSegmentBlocked: null, applyJitter: true, startDirection: startDirection, endDirection: endDirection);
+      slot.Controller.ApplyFade(0f);
+
+      slot.Elapsed = 0f;
+      slot.Duration = Mathf.Max(0.15f, config.Duration);
+      slot.JitterTimer = 0f;
+      slot.InUse = true;
+    }
+
     private ActiveBeamSlot? AcquireSlot()
     {
       for (var i = 0; i < _pool.Count; i++)
@@ -186,7 +241,6 @@ namespace PowerSystem.Services
       return null;
     }
 
-    [ExcludeFromCodeCoverage(Justification = "Unity Physics.RaycastNonAlloc occlusion check.")]
     private bool IsSegmentBlocked(Vector3 from, Vector3 to)
     {
       var delta = to - from;
@@ -202,7 +256,6 @@ namespace PowerSystem.Services
       return hits > 0;
     }
 
-    [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour Update loop.")]
     private void Update()
     {
       var dt = Time.deltaTime;

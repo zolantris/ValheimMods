@@ -59,14 +59,20 @@ public class PrefabThumbnailGenerator : EditorWindow
     "_old", "_test_variant", "tank_tread_icon", "vehicle_hammer"
   };
 
+  [SerializeField] private List<string> excludeDirectoryNames = new List<string>
+  {
+    "test",
+    "tests",
+    "Backups",
+    "Deprecated",
+    "GUI"
+  };
+
   public Object searchDirectory;
   public Object targetSpriteAtlas;
-  public List<string> searchDirectoryPaths = new()
+  public List<string> searchDirectoryPaths = new List<string>
   {
-    "Assets/ValheimVehicles/Prefabs/",
-    "Assets/ValheimVehicles/Prefabs/hulls-v4",
-    "Assets/ValheimVehicles/Prefabs/EitrStorageNetwork",
-    "Assets/ValheimVehicles/Prefabs/HarnessSystem"
+    "Assets/ValheimVehicles/Prefabs"
   };
   public string targetSpriteAtlasPath = "Assets/ValheimVehicles/vehicle_icons.spriteatlasv2";
 
@@ -126,9 +132,11 @@ public class PrefabThumbnailGenerator : EditorWindow
 
   // --- Serialized binding for lists ---
   private SerializedObject _so;
+  private SerializedProperty _spExcludeDirectories;
   private SerializedProperty _spExcludeContains;
   private SerializedProperty _spExcludeExact;
   private SerializedProperty _spPrefabTransformOverrides;
+  private ReorderableList _rlExcludeDirectories;
   private ReorderableList _rlExcludeContains;
   private ReorderableList _rlExcludeExact;
   private ReorderableList _rlPrefabTransformOverrides;
@@ -150,9 +158,16 @@ public class PrefabThumbnailGenerator : EditorWindow
   {
     EnsureDefaultSearchDirectories();
     _so = new SerializedObject(this);
+    _spExcludeDirectories = _so.FindProperty("excludeDirectoryNames");
     _spExcludeContains = _so.FindProperty("excludeContainsPrefabNames");
     _spExcludeExact = _so.FindProperty("excludeExactPrefabNames");
     _spPrefabTransformOverrides = _so.FindProperty("prefabTransformOverrides");
+
+    _rlExcludeDirectories = BuildStringReorderableList(
+      _spExcludeDirectories,
+      "Exclude Directories",
+      "Folder names under the search root that will be skipped during recursive prefab discovery (case-insensitive)."
+    );
 
     _rlExcludeContains = BuildStringReorderableList(
       _spExcludeContains,
@@ -174,6 +189,9 @@ public class PrefabThumbnailGenerator : EditorWindow
   {
     if (_so == null) _so = new SerializedObject(this);
 
+    if (_spExcludeDirectories == null)
+      _spExcludeDirectories = _so.FindProperty("excludeDirectoryNames");
+
     if (_spExcludeContains == null)
       _spExcludeContains = _so.FindProperty("excludeContainsPrefabNames");
 
@@ -182,6 +200,13 @@ public class PrefabThumbnailGenerator : EditorWindow
 
     if (_spPrefabTransformOverrides == null)
       _spPrefabTransformOverrides = _so.FindProperty("prefabTransformOverrides");
+
+    if (_rlExcludeDirectories == null)
+      _rlExcludeDirectories = BuildStringReorderableList(
+        _spExcludeDirectories,
+        "Exclude Directories",
+        "Folder names under the search root that will be skipped during recursive prefab discovery (case-insensitive)."
+      );
 
     if (_rlExcludeContains == null)
       _rlExcludeContains = BuildStringReorderableList(
@@ -403,6 +428,8 @@ public class PrefabThumbnailGenerator : EditorWindow
     EditorGUILayout.Space();
 
     _rlPrefabTransformOverrides.DoLayoutList();
+    EditorGUILayout.Space(6);
+    _rlExcludeDirectories.DoLayoutList();
     EditorGUILayout.Space(6);
     _rlExcludeContains.DoLayoutList();
     EditorGUILayout.Space(6);
@@ -704,22 +731,83 @@ public class PrefabThumbnailGenerator : EditorWindow
     return true;
   }
 
+  private bool ShouldSkipDirectory(string rootDir, string prefabFilePath)
+  {
+    if (excludeDirectoryNames == null || excludeDirectoryNames.Count == 0)
+      return false;
+
+    var normalizedRoot = rootDir.Replace('\\', '/').TrimEnd('/');
+    var normalizedFile = prefabFilePath.Replace('\\', '/');
+    var directoryPart = Path.GetDirectoryName(normalizedFile);
+    if (string.IsNullOrEmpty(directoryPart))
+      return false;
+
+    var normalizedDir = directoryPart.Replace('\\', '/').TrimEnd('/');
+    var relativeDir = normalizedDir;
+    if (normalizedDir.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+    {
+      relativeDir = normalizedDir.Substring(normalizedRoot.Length).TrimStart('/');
+    }
+
+    if (string.IsNullOrEmpty(relativeDir))
+      return false;
+
+    var segments = relativeDir.Split('/');
+    for (var i = 0; i < segments.Length; i++)
+    {
+      var segment = segments[i];
+      if (string.IsNullOrEmpty(segment)) continue;
+
+      for (var j = 0; j < excludeDirectoryNames.Count; j++)
+      {
+        var excluded = excludeDirectoryNames[j];
+        if (string.IsNullOrWhiteSpace(excluded)) continue;
+        if (string.Equals(segment, excluded.Trim(), StringComparison.OrdinalIgnoreCase))
+          return true;
+      }
+    }
+
+    return false;
+  }
+
   private List<GameObject> GetFilesFromSearchPath()
   {
     objList.Clear();
-    var replaceDirectoryPath = searchDirectory ? new List<string> { AssetDatabase.GetAssetPath(searchDirectory) } : searchDirectoryPaths;
-    var filePaths = replaceDirectoryPath.SelectMany(x => Directory.GetFiles(x, "*.prefab"));
+    var rootDirs = searchDirectory
+      ? new List<string> { AssetDatabase.GetAssetPath(searchDirectory) }
+      : searchDirectoryPaths;
 
-    List<GameObject> localList = new();
-    foreach (var filePath in filePaths)
+    var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    var localList = new List<GameObject>();
+
+    if (rootDirs == null)
+      return localList;
+
+    for (var i = 0; i < rootDirs.Count; i++)
     {
-      var obj = AssetDatabase.LoadAssetAtPath(filePath, typeof(GameObject)) as GameObject;
-      if (obj != null)
+      var rootDir = rootDirs[i];
+      if (string.IsNullOrWhiteSpace(rootDir) || !Directory.Exists(rootDir))
+        continue;
+
+      var filePaths = Directory.GetFiles(rootDir, "*.prefab", SearchOption.AllDirectories);
+      for (var j = 0; j < filePaths.Length; j++)
       {
-        objList.Add(obj);
-        localList.Add(obj);
+        var filePath = filePaths[j].Replace('\\', '/');
+        if (!seenPaths.Add(filePath))
+          continue;
+
+        if (ShouldSkipDirectory(rootDir, filePath))
+          continue;
+
+        var obj = AssetDatabase.LoadAssetAtPath(filePath, typeof(GameObject)) as GameObject;
+        if (obj != null)
+        {
+          objList.Add(obj);
+          localList.Add(obj);
+        }
       }
     }
+
     return localList;
   }
 
@@ -1129,19 +1217,22 @@ public class PrefabThumbnailGenerator : EditorWindow
     if (searchDirectoryPaths == null)
       searchDirectoryPaths = new List<string>();
 
-    string[] defaults =
+    const string defaultRoot = "Assets/ValheimVehicles/Prefabs";
+    if (!searchDirectoryPaths.Any(p => string.Equals(p?.TrimEnd('/', '\\'), defaultRoot, StringComparison.OrdinalIgnoreCase)))
     {
-      "Assets/ValheimVehicles/Prefabs/",
-      "Assets/ValheimVehicles/Prefabs/hulls-v4",
-      "Assets/ValheimVehicles/Prefabs/EitrStorageNetwork"
-    };
+      searchDirectoryPaths.Add(defaultRoot);
+    }
 
-    foreach (var dir in defaults)
+    if (excludeDirectoryNames == null)
     {
-      if (!searchDirectoryPaths.Any(p => string.Equals(p?.TrimEnd('/', '\\'), dir.TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase)))
+      excludeDirectoryNames = new List<string>
       {
-        searchDirectoryPaths.Add(dir);
-      }
+        "test",
+        "tests",
+        "Backups",
+        "Deprecated",
+        "GUI"
+      };
     }
   }
 

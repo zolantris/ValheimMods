@@ -156,8 +156,17 @@ public class FabricationConfigTests
       Assert.That(FabricationConfig.BaseEitrCost.Value, Is.EqualTo(25f).Within(1e-5f));
       Assert.That(FabricationConfig.EitrPerPiece.Value, Is.EqualTo(1.5f).Within(1e-5f));
       Assert.That(FabricationConfig.EitrPerComplexPiece.Value, Is.EqualTo(5f).Within(1e-5f));
-      Assert.That(FabricationConfig.CoalPerEitrUnit.Value, Is.EqualTo(0.5f).Within(1e-5f));
-      Assert.That(FabricationConfig.AllowCoalFallback.Value, Is.True);
+      Assert.That(FabricationConfig.CoalPerEitrUnit.Value, Is.EqualTo(0f).Within(1e-5f));
+      Assert.That(FabricationConfig.AllowCoalFallback.Value, Is.False);
+      Assert.That(FabricationConfig.EnableSurtlingCorePower.Value, Is.True);
+      Assert.That(FabricationConfig.RequirePowerWithoutPowerSystem.Value, Is.True);
+      Assert.That(FabricationConfig.ChargePerSurtlingCore.Value, Is.EqualTo(50f).Within(1e-5f));
+      AssertFloatRange(FabricationConfig.ChargePerSurtlingCore, 10f, 1000f);
+      Assert.That(FabricationConfig.MaxStationCharge.Value, Is.EqualTo(100f).Within(1e-5f));
+      AssertFloatRange(FabricationConfig.MaxStationCharge, 10f, 5000f);
+      Assert.That(FabricationConfig.ChargeItemPrefabName.Value, Is.EqualTo("SurtlingCore"));
+      Assert.That(FabricationConfig.RequirePowerForScrap.Value, Is.True);
+      Assert.That(FabricationConfig.RefundUnspentCoresOnDestroy.Value, Is.True);
       Assert.That(FabricationConfig.ScrapIgnoredContainerPrefabRegex.Value, Is.EqualTo(string.Empty));
 
       Assert.That(FabricationConfig.HologramPreviewColor.Value, Is.EqualTo(new Color(0.796f, 0.710f, 0.482f, 1f)));
@@ -232,7 +241,7 @@ public class FabricationConfigTests
       Assert.That(powerConfig.BaseEitrCost, Is.EqualTo(42.5f).Within(1e-5f));
       Assert.That(powerConfig.EitrPerPiece, Is.EqualTo(2.25f).Within(1e-5f));
       Assert.That(powerConfig.EitrPerComplexPiece, Is.EqualTo(8.75f).Within(1e-5f));
-      Assert.That(powerConfig.CoalPerEitrUnit, Is.EqualTo(1.25f).Within(1e-5f));
+      Assert.That(powerConfig.CoalPerEitrUnit, Is.EqualTo(0f).Within(1e-5f));
       Assert.That(powerConfig.AllowCoalFallback, Is.False);
     });
   }
