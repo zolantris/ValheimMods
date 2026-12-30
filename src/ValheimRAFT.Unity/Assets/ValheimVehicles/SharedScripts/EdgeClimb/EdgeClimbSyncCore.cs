@@ -14,6 +14,7 @@ namespace ValheimVehicles.SharedScripts.EdgeClimb
   {
     public const int PayloadByteLength = 39; // 1 (state) + 1 (surfaceMode) + 4 (vehicleId) + 12 (localPoint) + 12 (localNormal) + 8 (moveInput) + 1 (isSprinting)
     public const float DefaultMoveHeartbeatIntervalSeconds = 0.1f;
+    public const float DefaultIdleHeartbeatIntervalSeconds = 1.0f;
     public const float DefaultPositionDeltaThreshold = 0.05f;
     public const float DefaultInputDeltaThreshold = 0.15f;
 
@@ -127,7 +128,8 @@ namespace ValheimVehicles.SharedScripts.EdgeClimb
 
       if (!isMoving && !hasMovedSignificantly)
       {
-        return false;
+        return EdgeClimbSurfaceCore.IsFinite(timeSinceLastSend) &&
+               timeSinceLastSend >= DefaultIdleHeartbeatIntervalSeconds;
       }
 
       var safeInterval = EdgeClimbSurfaceCore.IsFinite(heartbeatIntervalSeconds) && heartbeatIntervalSeconds > 0f

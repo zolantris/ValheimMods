@@ -220,4 +220,48 @@ public class RecallSwirlVfxCoreTests
     Assert.That(bufA[count - 1].y, Is.GreaterThan(origin.y + 40f));
     Assert.That(Mathf.Abs(bufA[count - 1].x - origin.x), Is.LessThan(1.5f));
   }
+
+  [Test]
+  public void ShouldUseDirectConnectionBeam_ChecksRadiusAndDegenerateInputs()
+  {
+    var origin = new Vector3(10f, 0f, 20f);
+    Assert.That(RecallSwirlVfxCore.ShouldUseDirectConnectionBeam(origin, origin + new Vector3(15f, 0f, 0f), 60f), Is.True);
+    Assert.That(RecallSwirlVfxCore.ShouldUseDirectConnectionBeam(origin, origin + new Vector3(60f, 0f, 0f), 60f), Is.True);
+    Assert.That(RecallSwirlVfxCore.ShouldUseDirectConnectionBeam(origin, origin + new Vector3(61f, 0f, 0f), 60f), Is.False);
+    Assert.That(RecallSwirlVfxCore.ShouldUseDirectConnectionBeam(origin, origin, 0f), Is.False);
+    Assert.That(RecallSwirlVfxCore.ShouldUseDirectConnectionBeam(origin, origin, float.NaN), Is.False);
+    Assert.That(RecallSwirlVfxCore.ShouldUseDirectConnectionBeam(origin, origin, float.PositiveInfinity), Is.False);
+    Assert.That(RecallSwirlVfxCore.ShouldUseDirectConnectionBeam(origin, new Vector3(float.NaN, 0f, 0f), 60f), Is.False);
+  }
+
+  [Test]
+  public void FillDirectBeamVertices_TouchesBothEndpoints_AnimatesMidpoint_AndHandlesDegenerateInputs()
+  {
+    Assert.That(RecallSwirlVfxCore.FillDirectBeamVertices(null, Vector3.zero, Vector3.right * 10f, 0f), Is.EqualTo(0));
+    Assert.That(RecallSwirlVfxCore.FillDirectBeamVertices(new Vector3[1], Vector3.zero, Vector3.right * 10f, 0f), Is.EqualTo(0));
+
+    var start = new Vector3(0f, 1.1f, 0f);
+    var end = new Vector3(20f, 1.35f, 5f);
+    var bufA = new Vector3[28];
+    var bufB = new Vector3[28];
+
+    var count = RecallSwirlVfxCore.FillDirectBeamVertices(bufA, start, end, elapsedSeconds: 0.25f);
+    Assert.That(count, Is.EqualTo(28));
+    Assert.That(bufA[0], Is.EqualTo(start));
+    Assert.That(bufA[count - 1], Is.EqualTo(end));
+
+    RecallSwirlVfxCore.FillDirectBeamVertices(bufB, start, end, elapsedSeconds: 1.25f);
+    Assert.That(Vector3.Distance(bufA[14], bufB[14]), Is.GreaterThan(0.005f));
+
+    // Coincident endpoints stay exact and finite
+    RecallSwirlVfxCore.FillDirectBeamVertices(bufA, start, start, elapsedSeconds: float.NaN, jitterScale: -5f);
+    Assert.That(bufA[0], Is.EqualTo(start));
+    Assert.That(bufA[count - 1], Is.EqualTo(start));
+
+    // Vertical beam uses alternate perpendicular axis cleanly
+    var upEnd = start + Vector3.up * 15f;
+    RecallSwirlVfxCore.FillDirectBeamVertices(bufA, start, upEnd, elapsedSeconds: 0.5f);
+    Assert.That(bufA[0], Is.EqualTo(start));
+    Assert.That(bufA[count - 1], Is.EqualTo(upEnd));
+  }
 }

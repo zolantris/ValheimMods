@@ -142,8 +142,7 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
     },
     {
       PrefabNames.DockAttachpoint, [
-        new RequirementConfig { Item = "Iron", Amount = 2, Recover = true },
-        new RequirementConfig { Item = "IronNails", Amount = 4, Recover = true }
+        new RequirementConfig { Item = "RoundLog", Amount = 8, Recover = true }
       ]
     },
     {

@@ -997,7 +997,11 @@ public class PrefabRegistryClassesTests
       var registered = AddedPieces.FirstOrDefault(p => p.PiecePrefab.name == PrefabNames.DockAttachpoint);
       Assert.That(registered, Is.Not.Null);
       Assert.That(registered!.PiecePrefab.GetComponent<global::ValheimVehicles.Components.VehicleDockClampComponent>(), Is.Not.Null);
-      Assert.That(registered.PiecePrefab.transform.Find("attachpoint"), Is.Not.Null);
+      Assert.That(registered.PiecePrefab.transform.Find("wrap_point_front"), Is.Not.Null);
+      Assert.That(registered.PiecePrefab.transform.Find("wrap_point_back"), Is.Not.Null);
+      Assert.That(registered.PiecePrefab.transform.Find("wrap_point_left"), Is.Not.Null);
+      Assert.That(registered.PiecePrefab.transform.Find("wrap_point_right"), Is.Not.Null);
+      Assert.That(registered.PiecePrefab.GetComponent<LineRenderer>(), Is.Not.Null);
 
       // OnRecipeEnabledChanged updates piece.m_enabled for matching prefab and ignores non-matching
       FakePieces[PrefabNames.DockAttachpoint] = registered;
@@ -1006,19 +1010,45 @@ public class PrefabRegistryClassesTests
       onChangedMethod.Invoke(null, new object[] { PrefabNames.DockAttachpoint, true });
       Assert.That(registered.Piece.m_enabled, Is.EqualTo(DockClampPrefabs.IsDockClampEnabled()));
 
-      // 2. Bundle asset path when anchor_dock.prefab is provided by AssetBundle
-      var assetPrefab = new GameObject("anchor_dock_asset");
+      // 2. Bundle asset path when dock_tie_off.prefab is provided by AssetBundle + sprite fallbacks
+      var assetPrefab = new GameObject("dock_tie_off_asset");
       var fakeBundle = (AssetBundle)RuntimeHelpers.GetUninitializedObject(typeof(AssetBundle));
       LoadValheimVehicleAssets._bundle = fakeBundle;
-      FakeBundleAssets["anchor_dock.prefab"] = assetPrefab;
+      FakeBundleAssets["dock_tie_off.prefab"] = assetPrefab;
 
-      AddedPieces.Clear();
-      new DockClampPrefabs().OnRegister();
-      Assert.That(AddedPieces.Any(p => p.PiecePrefab.name == PrefabNames.DockAttachpoint), Is.True);
+      var prevSprites = LoadValheimVehicleAssets.VehicleSprites;
+      var fakeSprite = (Sprite)RuntimeHelpers.GetUninitializedObject(typeof(Sprite));
+      LoadValheimVehicleAssets.VehicleSprites = (SpriteAtlas)RuntimeHelpers.GetUninitializedObject(typeof(SpriteAtlas));
+      try
+      {
+        FakeSprites["dock_tie_off"] = fakeSprite;
+        AddedPieces.Clear();
+        new DockClampPrefabs().OnRegister();
+        Assert.That(AddedPieces.Any(p => p.PiecePrefab.name == PrefabNames.DockAttachpoint), Is.True);
+
+        FakeSprites.Remove("dock_tie_off");
+        FakeSprites[SpriteNames.Dock] = fakeSprite;
+        AddedPieces.Clear();
+        new DockClampPrefabs().OnRegister();
+        Assert.That(AddedPieces.Any(p => p.PiecePrefab.name == PrefabNames.DockAttachpoint), Is.True);
+
+        FakeSprites.Remove(SpriteNames.Dock);
+        FakeSprites["rope_anchor"] = fakeSprite;
+        AddedPieces.Clear();
+        new DockClampPrefabs().OnRegister();
+        Assert.That(AddedPieces.Any(p => p.PiecePrefab.name == PrefabNames.DockAttachpoint), Is.True);
+      }
+      finally
+      {
+        FakeSprites.Remove("dock_tie_off");
+        FakeSprites.Remove(SpriteNames.Dock);
+        FakeSprites.Remove("rope_anchor");
+        LoadValheimVehicleAssets.VehicleSprites = prevSprites;
+      }
     }
     finally
     {
-      FakeBundleAssets.Remove("anchor_dock.prefab");
+      FakeBundleAssets.Remove("dock_tie_off.prefab");
       LoadValheimVehicleAssets._bundle = prevBundle;
       LoadValheimAssets.woodFloorPieceWearNTear = prevWoodWnt;
       LoadValheimAssets.stoneFloorPieceWearNTear = prevStoneWnt;

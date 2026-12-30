@@ -76,8 +76,9 @@ public class EdgeClimbSyncCoreTests
     // Idle repeated -> zero network spam
     Assert.That(EdgeClimbSyncCore.ShouldSendUpdate(in idle, in idle, hasSentBefore: true, timeSinceLastSend: 5.0f), Is.False);
 
-    // Hanging still -> zero network spam
-    Assert.That(EdgeClimbSyncCore.ShouldSendUpdate(in hanging, in hanging, hasSentBefore: true, timeSinceLastSend: 5.0f), Is.False);
+    // Hanging still -> silent below keepalive interval, sends 1 Hz keepalive so remote clients never time out
+    Assert.That(EdgeClimbSyncCore.ShouldSendUpdate(in hanging, in hanging, hasSentBefore: true, timeSinceLastSend: 0.5f), Is.False);
+    Assert.That(EdgeClimbSyncCore.ShouldSendUpdate(in hanging, in hanging, hasSentBefore: true, timeSinceLastSend: 1.0f), Is.True);
 
     // Direction change -> immediate
     Assert.That(EdgeClimbSyncCore.ShouldSendUpdate(in hanging, in moving, hasSentBefore: true, timeSinceLastSend: 0.01f), Is.True);

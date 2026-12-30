@@ -30,6 +30,7 @@ public static class VehicleDockConfiguratorWidgets
     public bool ShowMinClearance { get; set; } = true;
     public bool ShowKeepOutBox { get; set; }
     public bool ShowAutoDockZone { get; set; }
+    public bool ShowMaxDockDistance { get; set; }
     public DockingProfileConfig Profile { get; set; }
     public Vector3 DefaultDockOffset { get; set; } = new(0f, 0.5f, 8f);
 
@@ -45,6 +46,7 @@ public static class VehicleDockConfiguratorWidgets
     public Action<bool>? OnToggleAutoDock { get; set; }
     public Action<float>? OnApplyAutoDockRadius { get; set; }
     public Action<float>? OnApplySafeDockRadius { get; set; }
+    public Action<float>? OnApplyMaxDockDistance { get; set; }
     public Action<bool>? OnToggleVisualize { get; set; }
     public Action<string>? OnSaved { get; set; }
     public Action<string>? OnError { get; set; }
@@ -118,6 +120,76 @@ public static class VehicleDockConfiguratorWidgets
           callbacks.OnSaved?.Invoke($"dockYaw={DockingConfiguratorCore.FormatNumber(next)}");
           callbacks.OnRequestRebuild?.Invoke();
         });
+    }
+
+    // Optional: Per-Station Max Dock Distance (5m–200m, default 100m)
+    if (callbacks.ShowMaxDockDistance)
+    {
+      var maxDockDist = DockingConfiguratorCore.ClampMaxDockDistanceMeters(
+        profile.MaxDockDistanceMeters > 0f
+          ? profile.MaxDockDistanceMeters
+          : StationDockConstants.DefaultDockRangeMeters);
+      var maxDockDistStr = DockingConfiguratorCore.FormatNumber(maxDockDist);
+      var maxDockDistDraft = maxDockDistStr;
+      var maxDockDistDirty = false;
+
+      widgets.CreateText(
+        card,
+        $"Max Dock Distance ({maxDockDistStr}m — max range to dock at this station, up to {StationDockConstants.MaxDockRangeMeters:0}m):",
+        15,
+        VehicleGuiWidgets.HeadingColor);
+
+      var maxDockRow = VehicleGuiWidgets.CreateRow(card);
+      var maxDockInput = CreateNumericInput(
+        maxDockRow,
+        widgets,
+        "MaxDockDistanceInput",
+        maxDockDistStr,
+        "100",
+        72f,
+        val =>
+        {
+          maxDockDistDraft = val;
+          maxDockDistDirty = true;
+        });
+
+      widgets.CreateButton(maxDockRow, "-10m", 72f, () =>
+      {
+        var next = DockingConfiguratorCore.StepMaxDockDistance(maxDockDist, -10f);
+        callbacks.OnApplyMaxDockDistance?.Invoke(next);
+        callbacks.OnSaved?.Invoke($"maxDockDistance={DockingConfiguratorCore.FormatNumber(next)}");
+        callbacks.OnRequestRebuild?.Invoke();
+      }, true, true);
+
+      widgets.CreateButton(maxDockRow, "+10m", 72f, () =>
+      {
+        var next = DockingConfiguratorCore.StepMaxDockDistance(maxDockDist, 10f);
+        callbacks.OnApplyMaxDockDistance?.Invoke(next);
+        callbacks.OnSaved?.Invoke($"maxDockDistance={DockingConfiguratorCore.FormatNumber(next)}");
+        callbacks.OnRequestRebuild?.Invoke();
+      }, true, true);
+
+      widgets.CreateButton(maxDockRow, "Apply", 82f, () =>
+      {
+        var rawDist = maxDockDistDirty ? maxDockDistDraft : maxDockInput.text;
+        if (!DockingConfiguratorCore.TryParseMaxDockDistance(rawDist, out var parsed, out var err))
+        {
+          callbacks.OnError?.Invoke(err);
+          return;
+        }
+
+        callbacks.OnApplyMaxDockDistance?.Invoke(parsed);
+        callbacks.OnSaved?.Invoke($"maxDockDistance={DockingConfiguratorCore.FormatNumber(parsed)}");
+        callbacks.OnRequestRebuild?.Invoke();
+      }, true, true);
+
+      widgets.CreateButton(maxDockRow, $"Reset ({StationDockConstants.DefaultDockRangeMeters:0}m)", 114f, () =>
+      {
+        var def = StationDockConstants.DefaultDockRangeMeters;
+        callbacks.OnApplyMaxDockDistance?.Invoke(def);
+        callbacks.OnSaved?.Invoke($"maxDockDistance={DockingConfiguratorCore.FormatNumber(def)}");
+        callbacks.OnRequestRebuild?.Invoke();
+      }, true, true);
     }
 
     // Optional: Minimum Hull Clearance (Vehicles, default 3m)

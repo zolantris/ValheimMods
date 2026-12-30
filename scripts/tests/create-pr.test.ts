@@ -59,6 +59,8 @@ import {
   buildCherryPickBranchName,
   buildPrRunArtifactPaths,
   buildSquashBackupBranchName,
+  detectUnreleasedMajorVersion,
+  filterSpeculativeRisks,
   formatBulletLines,
   formatPrDescriptionMarkdown,
   formatRiskLevelBadge,
@@ -192,6 +194,78 @@ describe("create-pr.ts CLI and formatting helpers", () => {
     ]);
     assert.match(table, /\| Pipe \\\| and newline \| General \| 🔴 High \|/);
     assert.match(table, /\| Minor perf impact \| Performance \| 🟢 Low \|/);
+  });
+
+  it("filters speculative hypothetical risks while preserving concrete risks", () => {
+    const filtered = filterSpeculativeRisks([
+      {
+        description:
+          "Player_Patch now calls VehicleDockClampComponent.TryRedirectActiveHaulHover; a missing or renamed method throws MissingMethodException through Harmony and can break all player interaction.",
+        level: "Medium",
+        type: "runtime",
+      },
+      {
+        description:
+          "Client-side ValidateStationDockLocally/ValidateVehicleTetherLocally duplicate controller validation; divergence causes false rejections or RPCs silently dropped by the server.",
+        level: "Medium",
+        type: "networking",
+      },
+      {
+        description:
+          "Edge-climb surface snapping, step-up probes and anti-stuck escape alter physics resolution; mismatched thresholds between sampler, component and patches can trap or clip vehicles.",
+        level: "Medium",
+        type: "physics",
+      },
+      {
+        description:
+          "MaxDockDistanceMeters relies on a new ZDO key; a key/field mismatch silently resets per-station dock limits to default on every world load.",
+        level: "Medium",
+        type: "persistence",
+      },
+      {
+        description:
+          "If they fall out of sync, rope visuals break unexpectedly.",
+        level: "Low",
+        type: "visual",
+      },
+      {
+        description: "May cause issues if not thoroughly tested.",
+        level: "Low",
+        type: "general",
+      },
+      {
+        description:
+          "Legacy 'VehicleHaulHandle' prefabs and components are deleted; external mods referencing them directly will fail to resolve.",
+        level: "Low",
+        type: "compatibility",
+      },
+      {
+        description:
+          "ZDO key ValheimVehicles_Foo was renamed to ValheimVehicles_Bar without adding a LegacyZdoKeyMapper entry, resetting existing saves.",
+        level: "High",
+        type: "persistence",
+      },
+      {
+        description:
+          "Unbounded Physics.OverlapSphere allocation inside FixedUpdate causes GC stutter on large ships.",
+        level: "Medium",
+        type: "performance",
+      },
+      {
+        description:
+          "Missing null check on m_nview.GetZDO() crashes dedicated servers during zone load.",
+        level: "High",
+        type: "runtime",
+      },
+      { description: "   ", level: "High", type: "empty" },
+    ]);
+
+    assert.deepEqual(
+      filtered.map((r) => r.type),
+      ["compatibility", "persistence", "performance", "runtime"],
+    );
+    assert.deepEqual(filterSpeculativeRisks(undefined), []);
+    assert.deepEqual(filterSpeculativeRisks([]), []);
   });
 
   it("formats bullet lines with deduplication and prefix cleanup", () => {
@@ -415,6 +489,118 @@ describe("create-pr.ts CLI and formatting helpers", () => {
       squash,
       /BREAKING CHANGE:\n- Renamed `Harness` prefab to `HarnessMechanism`/,
     );
+
+    const suppressed = formatSquashCommitMessage(
+      {
+        breaking: true,
+        breaking_changes: ["Deleted unreleased VehicleHaulHandle"],
+        feature_groups: [{ area: "Docking", changes: ["Unify tie-off cleat"] }],
+        scope: "docking",
+        subject: "consolidate haul handle into dock tie-off cleat",
+        type: "feat",
+      },
+      { suppressBreaking: true },
+    );
+    assert.match(
+      suppressed,
+      /^feat\(docking\): consolidate haul handle into dock tie-off cleat/,
+    );
+    assert.doesNotMatch(suppressed, /BREAKING CHANGE:/);
+  });
+
+  it("detects unreleased major versions from version props and git tags", () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pr-version-test-"));
+    try {
+      const writeVersion = (dir: string, version: string) => {
+        const buildDir = path.join(dir, "build");
+        fs.mkdirSync(buildDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(buildDir, "valheimraft_version.props"),
+          `<Project><PropertyGroup><Version>${version}</Version></PropertyGroup></Project>`,
+          "utf8",
+        );
+      };
+
+      // 1. Missing version props -> false
+      assert.equal(
+        detectUnreleasedMajorVersion(tmpRoot).isUnreleasedMajor,
+        false,
+      );
+
+      // 2. 7.0.0 with ValheimRAFT-v6.0.4 loose tag -> unreleased major true
+      writeVersion(tmpRoot, "7.0.0");
+      const looseTagsDir = path.join(tmpRoot, ".git", "refs", "tags");
+      fs.mkdirSync(looseTagsDir, { recursive: true });
+      fs.writeFileSync(path.join(looseTagsDir, "ValheimRAFT-v6.0.4"), "abc\n");
+      const looseRes = detectUnreleasedMajorVersion(tmpRoot);
+      assert.equal(looseRes.isUnreleasedMajor, true);
+      assert.equal(looseRes.currentMajor, 7);
+      assert.equal(looseRes.currentVersion, "7.0.0");
+      assert.equal(looseRes.latestReleasedMajor, 6);
+      assert.equal(looseRes.latestReleasedTag, "ValheimRAFT-v6.0.4");
+
+      // 3. 7.0.0 with packed-refs 6.0.4 + pre-release 7.0.0-beta -> still true
+      const packedRoot = path.join(tmpRoot, "packed-repo");
+      writeVersion(packedRoot, "7.0.0");
+      const packedGit = path.join(packedRoot, ".git");
+      fs.mkdirSync(packedGit, { recursive: true });
+      fs.writeFileSync(
+        path.join(packedGit, "packed-refs"),
+        [
+          "# pack-refs with: peeled fully-peeled sorted",
+          "0123456789abcdef0123456789abcdef01234567 refs/tags/ValheimRAFT-v6.0.4",
+          "0123456789abcdef0123456789abcdef01234567 refs/tags/ValheimRAFT-v7.0.0-beta",
+          "0123456789abcdef0123456789abcdef01234567 refs/tags/NUnity-v9.0.0",
+        ].join("\n"),
+        "utf8",
+      );
+      const packedRes = detectUnreleasedMajorVersion(packedRoot);
+      assert.equal(packedRes.isUnreleasedMajor, true);
+      assert.equal(packedRes.latestReleasedMajor, 6);
+      assert.equal(packedRes.latestReleasedTag, "ValheimRAFT-v6.0.4");
+
+      // 4. 7.0.1 with stable ValheimRAFT-v7.0.0 -> false
+      const releasedRoot = path.join(tmpRoot, "released-repo");
+      writeVersion(releasedRoot, "7.0.1");
+      const releasedTagsDir = path.join(releasedRoot, ".git", "refs", "tags");
+      fs.mkdirSync(releasedTagsDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(releasedTagsDir, "ValheimRAFT-v7.0.0"),
+        "def\n",
+      );
+      const releasedRes = detectUnreleasedMajorVersion(releasedRoot);
+      assert.equal(releasedRes.isUnreleasedMajor, false);
+      assert.equal(releasedRes.latestReleasedMajor, 7);
+
+      // 5. Worktree .git file pointing to external git dir
+      const wtRoot = path.join(tmpRoot, "worktree-repo");
+      const extGitDir = path.join(tmpRoot, "external-git");
+      const extCommonDir = path.join(tmpRoot, "external-common-git");
+      writeVersion(wtRoot, "7.0.0");
+      fs.mkdirSync(extGitDir, { recursive: true });
+      fs.mkdirSync(path.join(extCommonDir, "refs", "tags"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(extGitDir, "commondir"),
+        "../external-common-git\n",
+      );
+      fs.writeFileSync(
+        path.join(extCommonDir, "refs", "tags", "VehicleCore-v6.2.0"),
+        "ghi\n",
+      );
+      fs.writeFileSync(
+        path.join(wtRoot, ".git"),
+        `gitdir: ${extGitDir}\n`,
+        "utf8",
+      );
+      const wtRes = detectUnreleasedMajorVersion(wtRoot);
+      assert.equal(wtRes.isUnreleasedMajor, true);
+      assert.equal(wtRes.latestReleasedTag, "VehicleCore-v6.2.0");
+      assert.equal(wtRes.latestReleasedVersion, "6.2.0");
+    } finally {
+      fs.rmSync(tmpRoot, { force: true, recursive: true });
+    }
   });
 
   it("derives readable default PR titles", () => {
@@ -987,8 +1173,87 @@ describe("create-pr.ts main() workflow", () => {
           breaking_changes: [],
           feature_groups: [],
           new_prefabs: [],
-          risks: [],
+          risks: [
+            {
+              description:
+                "Foo now calls Bar.Baz; a missing or renamed method throws MissingMethodException.",
+              level: "Medium",
+              type: "runtime",
+            },
+            {
+              description:
+                "Removed public prefab Foo without a legacy alias breaks existing saves.",
+              level: "High",
+              type: "compatibility",
+            },
+          ],
           technical_changes: ["Add cross-file analysis"],
+        }),
+        Success: true,
+      });
+
+    await main();
+    const squashCall = invokeTieredChatMock.mock.calls[0]?.[0] as {
+      userPrompt: string;
+    };
+    const prCall = invokeTieredChatMock.mock.calls[1]?.[0] as {
+      systemPrompt: string;
+      userPrompt: string;
+    };
+    assert.match(
+      squashCall.userPrompt,
+      /Cross-file connections & implications:/,
+    );
+    assert.match(prCall.userPrompt, /Cross-file connections & implications:/);
+    assert.match(
+      prCall.systemPrompt,
+      /do NOT copy hypothetical connection warnings into risks/i,
+    );
+    assert.match(prCall.systemPrompt, /risks: \[\]/);
+    const prOutput = stdoutChunks.join("");
+    assert.doesNotMatch(prOutput, /MissingMethodException/);
+    assert.match(
+      prOutput,
+      /Removed public prefab Foo without a legacy alias breaks existing saves\./,
+    );
+  });
+
+  it("suppresses breaking bang and breaking change sections on unreleased major version", async () => {
+    setArgs(["--dry-run", "--squash"]);
+    execFileSyncMock
+      .mockReturnValueOnce("feat/docking\n") // rev-parse
+      .mockReturnValueOnce("") // status --porcelain
+      .mockReturnValueOnce("") // fetch
+      .mockReturnValueOnce("feat(docking): unify cleat\n") // log subjects
+      .mockReturnValueOnce(" src/A.cs | 5 +\n") // diff --stat
+      .mockReturnValueOnce("diff --git a/src/A.cs b/src/A.cs\n+x\n"); // git diff
+
+    invokeTieredChatMock
+      .mockResolvedValueOnce({
+        Content: JSON.stringify({
+          breaking: true,
+          breaking_changes: ["Deleted unreleased VehicleHaulHandle"],
+          feature_groups: [
+            { area: "Docking", changes: ["Consolidate haul handle"] },
+          ],
+          new_prefabs: [],
+          scope: "docking",
+          subject: "consolidate haul handle into dock tie-off cleat",
+          technical_changes: ["Migrate tests"],
+          type: "feat",
+        }),
+        Success: true,
+      })
+      .mockResolvedValueOnce({
+        Content: JSON.stringify({
+          breaking_changes: ["Deleted unreleased VehicleHaulHandle"],
+          feature_groups: [
+            { area: "Docking", changes: ["Consolidate haul handle"] },
+          ],
+          new_prefabs: [],
+          risks: [],
+          technical_changes: ["Migrate tests"],
+          title: "feat(docking): consolidate haul handle",
         }),
         Success: true,
       });
@@ -1000,11 +1265,17 @@ describe("create-pr.ts main() workflow", () => {
     const prCall = invokeTieredChatMock.mock.calls[1]?.[0] as {
       userPrompt: string;
     };
+    assert.match(squashCall.userPrompt, /Release status: current version 7\./);
+    assert.match(prCall.userPrompt, /Release status: current version 7\./);
+
+    const out = stdoutChunks.join("");
     assert.match(
-      squashCall.userPrompt,
-      /Cross-file connections & implications:/,
+      out,
+      /feat\(docking\): consolidate haul handle into dock tie-off cleat/,
     );
-    assert.match(prCall.userPrompt, /Cross-file connections & implications:/);
+    assert.doesNotMatch(out, /feat\(docking\)!:/);
+    assert.doesNotMatch(out, /BREAKING CHANGE:/);
+    assert.doesNotMatch(out, /Breaking Changes/);
   });
 
   it("parses --commits / --commit / --branch flags and rejects missing commit values", () => {

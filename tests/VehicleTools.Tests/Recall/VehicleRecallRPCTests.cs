@@ -764,9 +764,9 @@ public class VehicleRecallRPCTests
     VehicleRecallRPC.BroadcastVfxToNearbyPeers(RecallVfxKind.BeaconToPlayer, Vector3.zero, Vector3.one, ZDOID.None);
     Assert.That(RpcCalls[RpcCalls.Count - 1].Method, Is.EqualTo(RPCEntity.GetRPCName(VehicleRecallRPC.RpcBeaconBroadcastVfx)));
     Assert.That(_playTransferVfxCalls, Is.EqualTo(1));
-    InvokePrivateStatic("Client_BeaconBroadcastVfx", 1L, (int)RecallVfxKind.BeaconToPlayer, new Vector3(500f, 0f, 0f), Vector3.zero, ZDOID.None);
+    InvokePrivateStatic("Client_BeaconBroadcastVfx", 1L, (int)RecallVfxKind.BeaconToPlayer, new Vector3(500f, 0f, 0f), Vector3.zero, ZDOID.None, null);
     Assert.That(_playTransferVfxCalls, Is.EqualTo(1));
-    InvokePrivateStatic("Client_BeaconBroadcastVfx", 1L, (int)RecallVfxKind.BeaconToPlayer, Vector3.zero, Vector3.zero, ZDOID.None);
+    InvokePrivateStatic("Client_BeaconBroadcastVfx", 1L, (int)RecallVfxKind.BeaconToPlayer, Vector3.zero, Vector3.zero, ZDOID.None, Color.magenta);
     Assert.That(_playTransferVfxCalls, Is.EqualTo(2));
 
     // BroadcastBeaconSlotAnimation & Client_BeaconSlotAnimation (in range, out of range, self-echo)
@@ -1251,6 +1251,154 @@ public class VehicleRecallRPCTests
     {
       VehicleRecallRPC.ClearRemoteChannelHosts();
       UnityEngine.Object.Destroy(playerGo);
+    }
+  }
+
+  [Test]
+  public void ClientChannelVfx_AppliesPerPlayerStyleAndActivatesDestinationSkyBeamForNearbyPeer()
+  {
+    var prevLocal = Player.m_localPlayer;
+    var localGo = new GameObject("ObserverAtBeacon");
+    var localPlayer = (Player)FormatterServices.GetUninitializedObject(typeof(Player));
+    _harness.Registry.RegisterComponent(localGo, localPlayer);
+    Player.m_localPlayer = localPlayer;
+
+    var beaconGo = new GameObject("DestBeacon");
+    var beacon = beaconGo.AddComponent<VehicleRecallBeaconComponent>();
+    VehicleRecallBeaconComponent.ClearActiveBeacons();
+    typeof(VehicleRecallBeaconComponent).GetMethod("OnEnable", AnyMember)!.Invoke(beacon, null);
+
+    try
+    {
+      const long remoteSender = 4242L;
+      var farPlayerOrigin = new Vector3(800f, 5f, 0f);
+      var beaconPos = new Vector3(10f, 2f, 20f);
+      beaconGo.transform.position = beaconPos;
+      var customColor = new Color(0.2f, 0.9f, 0.4f, 0.85f);
+      localGo.transform.position = beaconPos + Vector3.right * 5f;
+
+      // Observer is near destination beacon, NOT near farPlayerOrigin -> destination sky beam activates
+      var destHost = VehicleRecallRPC.Client_ChannelVfx(
+        remoteSender,
+        active: true,
+        playBreakEffect: false,
+        playerZdoId: ZDOID.None,
+        playerPos: farPlayerOrigin,
+        durationSeconds: 3.0f,
+        hasTargetPos: true,
+        targetPos: beaconPos,
+        channelSequence: 10,
+        animationSetOverride: RecallTeleportAnimationSet.HelixSpiral,
+        colorOverride: customColor,
+        widthScaleOverride: 1.5f);
+
+      Assert.That(destHost, Is.Not.Null);
+      Assert.That(destHost!.IsChanneling, Is.True);
+      Assert.That(destHost.IsDestinationBeamOnly, Is.True);
+      Assert.That(destHost.TargetWorldPosition, Is.EqualTo(farPlayerOrigin));
+      Assert.That(destHost.ActiveAnimationSet, Is.EqualTo(RecallTeleportAnimationSet.HelixSpiral));
+      Assert.That(destHost.ActiveBeamColor.r, Is.EqualTo(customColor.r).Within(0.01f));
+      Assert.That(destHost.ActiveBeamColor.g, Is.EqualTo(customColor.g).Within(0.01f));
+      Assert.That(destHost.ActiveBeamColor.b, Is.EqualTo(customColor.b).Within(0.01f));
+      Assert.That(destHost.ActiveBeamColor.a, Is.EqualTo(customColor.a).Within(0.01f));
+      Assert.That(beacon.IsTeleportPulseActive, Is.True);
+
+      // Observer far from both player and destination sees nothing
+      localGo.transform.position = new Vector3(-500f, 0f, -500f);
+      var ignored = VehicleRecallRPC.Client_ChannelVfx(
+        remoteSender,
+        active: true,
+        playBreakEffect: false,
+        playerZdoId: ZDOID.None,
+        playerPos: farPlayerOrigin,
+        durationSeconds: 3.0f,
+        hasTargetPos: true,
+        targetPos: beaconPos,
+        channelSequence: 11);
+      Assert.That(ignored, Is.Null);
+
+      // Observer moves near recalling player in the same area as the beacon -> full remote channel (not destination-only)
+      localGo.transform.position = beaconPos;
+      var sameAreaPlayerPos = beaconPos + Vector3.right * 12f;
+      var sameAreaHost = VehicleRecallRPC.Client_ChannelVfx(
+        remoteSender,
+        active: true,
+        playBreakEffect: false,
+        playerZdoId: ZDOID.None,
+        playerPos: sameAreaPlayerPos,
+        durationSeconds: 3.0f,
+        hasTargetPos: true,
+        targetPos: beaconPos,
+        channelSequence: 12,
+        animationSetOverride: RecallTeleportAnimationSet.LightningPillar,
+        colorOverride: Color.cyan,
+        widthScaleOverride: 0.8f);
+
+      Assert.That(sameAreaHost, Is.SameAs(destHost));
+      Assert.That(sameAreaHost!.IsChanneling, Is.True);
+      Assert.That(sameAreaHost.IsDestinationBeamOnly, Is.False);
+      Assert.That(sameAreaHost.ActiveAnimationSet, Is.EqualTo(RecallTeleportAnimationSet.LightningPillar));
+      Assert.That(sameAreaHost.ActiveBeamColor.g, Is.EqualTo(1f).Within(0.01f));
+
+      // Clean stop turns off the remote host
+      VehicleRecallRPC.Client_ChannelVfx(remoteSender, false, false, ZDOID.None, sameAreaPlayerPos, 0f, false, Vector3.zero, channelSequence: 12);
+      Assert.That(sameAreaHost.IsChanneling, Is.False);
+
+      // End-to-end RPC ZPackage round-trip for BroadcastVfxToNearbyPeers and BroadcastChannelVfx with style overrides
+      VehicleRecallRPC.RegisterAll();
+      RPCManager.RegisterAllRPCs();
+      RpcCalls.Clear();
+      VehicleRecallRPC.BroadcastVfxToNearbyPeers(
+        RecallVfxKind.SkyTeleportBeam,
+        beaconPos,
+        farPlayerOrigin,
+        ZDOID.None,
+        colorOverride: customColor);
+      Assert.That(RpcCalls.Count, Is.EqualTo(1));
+      var vfxPkg = (ZPackage)RpcCalls[0].Args[0];
+      vfxPkg.SetPos(0);
+      var vfxEnum = (System.Collections.IEnumerator)typeof(VehicleRecallRPC)
+        .GetMethod("RPC_RecallBeacon_BroadcastVfx", BindingFlags.Static | BindingFlags.NonPublic)!
+        .Invoke(null, new object[] { remoteSender, vfxPkg })!;
+      while (vfxEnum.MoveNext()) { }
+
+      RpcCalls.Clear();
+      VehicleRecallRPC.BroadcastChannelVfx(
+        active: true,
+        playBreakEffect: false,
+        ZDOID.None,
+        farPlayerOrigin,
+        durationSeconds: 2.5f,
+        hasTargetPos: true,
+        targetPos: beaconPos,
+        channelSequence: 20,
+        animationSetOverride: RecallTeleportAnimationSet.OrbitalSwirl,
+        colorOverride: customColor,
+        widthScaleOverride: 1.3f);
+      Assert.That(RpcCalls.Count, Is.EqualTo(1));
+      var chanPkg = (ZPackage)RpcCalls[0].Args[0];
+      chanPkg.SetPos(0);
+      localGo.transform.position = beaconPos;
+      var chanEnum = (System.Collections.IEnumerator)typeof(VehicleRecallRPC)
+        .GetMethod("RPC_Recall_ChannelVfx", BindingFlags.Static | BindingFlags.NonPublic)!
+        .Invoke(null, new object[] { remoteSender, chanPkg })!;
+      while (chanEnum.MoveNext()) { }
+
+      Assert.That(destHost.IsChanneling, Is.True);
+      Assert.That(destHost.IsDestinationBeamOnly, Is.True);
+      Assert.That(destHost.ActiveAnimationSet, Is.EqualTo(RecallTeleportAnimationSet.OrbitalSwirl));
+      Assert.That(destHost.ActiveBeamColor.r, Is.EqualTo(customColor.r).Within(0.01f));
+      Assert.That(destHost.ActiveBeamColor.g, Is.EqualTo(customColor.g).Within(0.01f));
+      Assert.That(destHost.ActiveBeamColor.b, Is.EqualTo(customColor.b).Within(0.01f));
+      Assert.That(destHost.ActiveBeamColor.a, Is.EqualTo(customColor.a).Within(0.01f));
+    }
+    finally
+    {
+      VehicleRecallBeaconComponent.ClearActiveBeacons();
+      VehicleRecallRPC.ClearRemoteChannelHosts();
+      Player.m_localPlayer = prevLocal;
+      UnityEngine.Object.Destroy(beaconGo);
+      UnityEngine.Object.Destroy(localGo);
     }
   }
 }

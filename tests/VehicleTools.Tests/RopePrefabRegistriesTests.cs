@@ -58,6 +58,7 @@ public class RopePrefabRegistriesTests
   private Piece? _prevWoodFloorPiece;
   private WearNTear? _prevWoodFloorWnt;
   private WearNTear? _prevStoneFloorWnt;
+  private WearNTear? _prevIronWallWnt;
   private float _prevWearNTearBaseHealth;
   private Action<BepInEx.Logging.LogLevel, string>? _prevLogSink;
 
@@ -68,6 +69,7 @@ public class RopePrefabRegistriesTests
   private EffectList _woodDestroyEffect = null!;
   private EffectList _stoneHitEffect = null!;
   private EffectList _stoneDestroyEffect = null!;
+  private EffectList _ironDestroyEffect = null!;
   private Sprite _ropeAnchorSprite = null!;
   private Sprite _ropeLadderSprite = null!;
 
@@ -272,6 +274,7 @@ public class RopePrefabRegistriesTests
     _prevWoodFloorPiece = LoadValheimAssets.woodFloorPiece;
     _prevWoodFloorWnt = LoadValheimAssets.woodFloorPieceWearNTear;
     _prevStoneFloorWnt = LoadValheimAssets.stoneFloorPieceWearNTear;
+    _prevIronWallWnt = LoadValheimAssets.ironWallWearNTear;
     _prevWearNTearBaseHealth = PrefabRegistryController.wearNTearBaseHealth;
 
     ResetState();
@@ -368,6 +371,7 @@ public class RopePrefabRegistriesTests
     _woodDestroyEffect = new EffectList();
     _stoneHitEffect = new EffectList();
     _stoneDestroyEffect = new EffectList();
+    _ironDestroyEffect = new EffectList();
     _ropeAnchorSprite = (Sprite)RuntimeHelpers.GetUninitializedObject(typeof(Sprite));
     _ropeLadderSprite = (Sprite)RuntimeHelpers.GetUninitializedObject(typeof(Sprite));
 
@@ -385,6 +389,10 @@ public class RopePrefabRegistriesTests
     stoneFloorWnt.m_hitEffect = _stoneHitEffect;
     stoneFloorWnt.m_destroyedEffect = _stoneDestroyEffect;
 
+    var ironWallGo = new GameObject("iron_wall_2x2");
+    var ironWallWnt = ironWallGo.AddComponent<WearNTear>();
+    ironWallWnt.m_destroyedEffect = _ironDestroyEffect;
+
     var mastGo = new GameObject("raft_mast");
     var mastChild = new GameObject("rope_line");
     mastChild.transform.SetParent(mastGo.transform);
@@ -396,6 +404,7 @@ public class RopePrefabRegistriesTests
     LoadValheimAssets.woodFloorPiece = woodFloorPiece;
     LoadValheimAssets.woodFloorPieceWearNTear = woodFloorWnt;
     LoadValheimAssets.stoneFloorPieceWearNTear = stoneFloorWnt;
+    LoadValheimAssets.ironWallWearNTear = ironWallWnt;
     LoadValheimAssets.raftMast = mastGo;
     PrefabRegistryController.wearNTearBaseHealth = 250f;
 
@@ -417,6 +426,7 @@ public class RopePrefabRegistriesTests
     LoadValheimAssets.woodFloorPiece = _prevWoodFloorPiece!;
     LoadValheimAssets.woodFloorPieceWearNTear = _prevWoodFloorWnt!;
     LoadValheimAssets.stoneFloorPieceWearNTear = _prevStoneFloorWnt!;
+    LoadValheimAssets.ironWallWearNTear = _prevIronWallWnt!;
     PrefabRegistryController.wearNTearBaseHealth = _prevWearNTearBaseHealth;
     LoggerProvider.FallbackLogSink = _prevLogSink;
 
@@ -542,7 +552,7 @@ public class RopePrefabRegistriesTests
       Assert.That(wearNTear.m_supports, Is.False);
       Assert.That(wearNTear.m_noRoofWear, Is.True);
       Assert.That(wearNTear.m_hitEffect, Is.SameAs(_woodHitEffect));
-      Assert.That(wearNTear.m_destroyedEffect, Is.SameAs(_stoneDestroyEffect));
+      Assert.That(wearNTear.m_destroyedEffect, Is.SameAs(_ironDestroyEffect));
 
       Assert.That(prefab.layer, Is.EqualTo(FakePieceLayer));
       Assert.That(visualChild != null && visualChild.gameObject.layer == FakePieceLayer, Is.True);

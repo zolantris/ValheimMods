@@ -104,7 +104,9 @@ namespace ValheimVehicles.SharedScripts.Docking
   /// </summary>
   public static class StationDockConstants
   {
-    public const float DefaultDockRangeMeters = 30f;
+    public const float DefaultDockRangeMeters = 100f;
+    public const float MinDockRangeMeters = 5f;
+    public const float MaxDockRangeMeters = 200f;
     public const float DefaultStationVehicleDiscoveryRangeMeters = 100f;
     public const float AutoDockManualDockBufferMeters = 5f;
     public const float DefaultStationClampLinkRadiusMeters = 16f;
@@ -291,6 +293,7 @@ namespace ValheimVehicles.SharedScripts.Docking
     public bool AutoDockEnabled;
     public float AutoDockRadiusMeters;
     public float SafeDockRadiusMeters;
+    public float MaxDockDistanceMeters;
     public bool KeepOutBoxEnabled;
     public Vector3 KeepOutBoxOffset;
     public Vector3 KeepOutBoxSize;
@@ -309,6 +312,7 @@ namespace ValheimVehicles.SharedScripts.Docking
         AutoDockEnabled = false,
         AutoDockRadiusMeters = StationDockConstants.DefaultAutoDockRadiusMeters,
         SafeDockRadiusMeters = StationDockConstants.DefaultSafeDockRadiusMeters,
+        MaxDockDistanceMeters = StationDockConstants.DefaultDockRangeMeters,
         KeepOutBoxEnabled = StationDockConstants.DefaultKeepOutBoxEnabled,
         KeepOutBoxOffset = StationDockConstants.DefaultKeepOutBoxOffset,
         KeepOutBoxSize = StationDockConstants.DefaultKeepOutBoxSize,
@@ -328,6 +332,7 @@ namespace ValheimVehicles.SharedScripts.Docking
         VisualizeDockPoints = false,
         AutoDockEnabled = false,
         AutoDockRadiusMeters = StationDockConstants.DefaultAutoDockRadiusMeters,
+        MaxDockDistanceMeters = StationDockConstants.DefaultDockRangeMeters,
         KeepOutBoxEnabled = false,
         KeepOutBoxOffset = StationDockConstants.DefaultKeepOutBoxOffset,
         KeepOutBoxSize = StationDockConstants.DefaultKeepOutBoxSize,

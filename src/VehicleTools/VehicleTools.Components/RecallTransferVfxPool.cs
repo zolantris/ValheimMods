@@ -252,7 +252,8 @@ public static class RecallTransferVfxPool
     Vector3 playerPosition,
     Transform? playerTransform = null,
     float durationSeconds = 1.1f,
-    Transform? beaconTransform = null)
+    Transform? beaconTransform = null,
+    Color? colorOverride = null)
   {
     var resolvedBeaconPos = beaconTransform != null ? beaconTransform.position : beaconPosition;
     var resolvedPlayerPos = playerTransform != null ? playerTransform.position : playerPosition;
@@ -261,6 +262,7 @@ public static class RecallTransferVfxPool
     if (kind == RecallVfxKind.SkyTeleportBeam)
     {
       var beamCfg = RecallConfig.BuildTeleportBeamConfig();
+      var beamColor = colorOverride ?? beamCfg.Color;
       var beaconTop = resolvedBeaconPos + BeaconVerticalOffset;
       var skyDuration = durationSeconds > 0.1f ? durationSeconds : RecallConstants.DefaultSkyTeleportBeamDurationSeconds;
       SpawnOrRefreshBeam(
@@ -272,14 +274,14 @@ public static class RecallTransferVfxPool
         skyDuration,
         mat,
         usesEitrBeamShader,
-        beamCfg.Color);
+        beamColor);
 
       if (beaconTransform != null)
       {
         var beaconComp = beaconTransform.GetComponent<VehicleRecallBeaconComponent>();
         if (beaconComp != null)
         {
-          beaconComp.TriggerTeleportPulse(skyDuration);
+          beaconComp.TriggerTeleportPulse(skyDuration, beamColor);
         }
       }
 
@@ -293,6 +295,10 @@ public static class RecallTransferVfxPool
       ? resolvedBeaconPos + BeaconVerticalOffset
       : resolvedPlayerPos + PlayerVerticalOffset;
 
+    var transferColor = colorOverride ?? (kind == RecallVfxKind.PlayerToBeacon
+      ? new Color(0.95f, 0.55f, 1f, 0.9f)
+      : new Color(0.35f, 0.92f, 1f, 0.95f));
+
     SpawnOrRefreshBeam(
       kind,
       beamStart,
@@ -302,9 +308,7 @@ public static class RecallTransferVfxPool
       durationSeconds,
       mat,
       usesEitrBeamShader,
-      kind == RecallVfxKind.PlayerToBeacon
-        ? new Color(0.95f, 0.55f, 1f, 0.9f)
-        : new Color(0.35f, 0.92f, 1f, 0.95f));
+      transferColor);
 
     if (kind == RecallVfxKind.BeaconToPlayer)
     {

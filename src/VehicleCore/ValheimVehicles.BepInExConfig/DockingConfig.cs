@@ -135,10 +135,12 @@ public class DockingConfig : BepInExBaseConfig<DockingConfig>
       "StationDockRangeMeters",
       StationDockConstants.DefaultDockRangeMeters,
       ConfigHelpers.CreateConfigDescription(
-        "Maximum distance in meters from a Vehicle Station or parent vehicle dock point to allow initiating docking.",
+        "Default maximum distance in meters from a Vehicle Station (unless overridden per-station) or parent vehicle dock point to allow initiating docking.",
         true,
         true,
-        new AcceptableValueRange<float>(5f, 80f)));
+        new AcceptableValueRange<float>(
+          StationDockConstants.MinDockRangeMeters,
+          StationDockConstants.MaxDockRangeMeters)));
 
     StationClampLinkRadiusMeters = config.BindUnique(
       SectionKey,

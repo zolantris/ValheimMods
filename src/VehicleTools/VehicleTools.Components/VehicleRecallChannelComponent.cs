@@ -61,16 +61,23 @@ public class VehicleRecallChannelComponent : MonoBehaviour
   private Vector3 _breakTargetWorldPosition;
   private bool _hasBreakTargetWorldPosition;
   private bool _isRemoteVisualOnly;
+  private bool _isDestinationBeamOnly;
   private Vector3 _remoteFallbackCenter;
+  private RecallTeleportAnimationSet? _remoteAnimationSetOverride;
+  private Color? _remoteVfxColorOverride;
+  private float? _remoteWidthScaleOverride;
   private EitrTransferBeamConfig _activeBeamConfig = EitrTransferBeamConfig.CreateRecallTeleportPreset();
   private RecallTeleportAnimationSet _activeAnimationSet = RecallTeleportAnimationSet.RisingRings;
   private bool _hasBeamMaterial;
 
   public bool IsChanneling => _isChanneling;
   public bool IsRemoteVisualOnly => _isRemoteVisualOnly;
+  public bool IsDestinationBeamOnly => _isDestinationBeamOnly;
   public bool IsBreakEffectActive => _isBreakEffectActive;
   public bool HasTargetWorldPosition => _hasTargetWorldPosition;
   public Vector3 TargetWorldPosition => _targetWorldPosition;
+  public RecallTeleportAnimationSet ActiveAnimationSet => _activeAnimationSet;
+  public Color ActiveBeamColor => _activeBeamConfig.Color;
   public float Elapsed => _elapsed;
   public float EffectElapsed => _effectElapsed;
   public float Duration => _duration;
@@ -93,6 +100,10 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     DestroyChannelVisuals();
 
     _isRemoteVisualOnly = false;
+    _isDestinationBeamOnly = false;
+    _remoteAnimationSetOverride = null;
+    _remoteVfxColorOverride = null;
+    _remoteWidthScaleOverride = null;
     _player = player;
     _toolItem = toolItem;
     _startPosition = player.transform.position;
@@ -113,19 +124,28 @@ public class VehicleRecallChannelComponent : MonoBehaviour
   }
 
   /// <summary>
-  /// Plays the channeling rings and departure sky-beams on remote peers without running
+  /// Plays the channeling rings and connection/sky beams on remote peers without running
   /// local damage/drift checks or firing teleport completion callbacks.
+  /// Optional <paramref name="animationSetOverride"/>, <paramref name="colorOverride"/>, and
+  /// <paramref name="widthScaleOverride"/> apply the recalling player's own VFX preferences.
   /// </summary>
   public void BeginRemoteChannel(
     Player? remotePlayer,
     Vector3 startPosition,
     float durationSeconds,
-    Vector3? targetWorldPosition = null)
+    Vector3? targetWorldPosition = null,
+    RecallTeleportAnimationSet? animationSetOverride = null,
+    Color? colorOverride = null,
+    float? widthScaleOverride = null)
   {
     ResetBreakEffect();
     DestroyChannelVisuals();
 
     _isRemoteVisualOnly = true;
+    _isDestinationBeamOnly = false;
+    _remoteAnimationSetOverride = animationSetOverride;
+    _remoteVfxColorOverride = colorOverride;
+    _remoteWidthScaleOverride = widthScaleOverride;
     _player = remotePlayer;
     _toolItem = null;
     _remoteFallbackCenter = startPosition;
@@ -143,6 +163,57 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     UpdateRingVisuals(0f);
     LoggerProvider.LogInfo(
       $"[VehicleRecallChannel] BeginRemoteChannel (hasPlayer={remotePlayer != null}, dur={_duration:0.00}s, anim={_activeAnimationSet}, hasBeamMat={_hasBeamMaterial}, hasTarget={_hasTargetWorldPosition}).");
+  }
+
+  /// <summary>
+  /// Plays the incoming sky recall beam at the recall zone/beacon for remote peers who are
+  /// near the destination while the recalling player is far away. The beam arcs up into the sky
+  /// toward the distant point the player is recalling from.
+  /// </summary>
+  public void BeginRemoteDestinationBeam(
+    Vector3 destinationPosition,
+    Vector3 remotePlayerOrigin,
+    float durationSeconds,
+    RecallTeleportAnimationSet? animationSetOverride = null,
+    Color? colorOverride = null,
+    float? widthScaleOverride = null)
+  {
+    ResetBreakEffect();
+    DestroyChannelVisuals();
+
+    _isRemoteVisualOnly = true;
+    _isDestinationBeamOnly = true;
+    _remoteAnimationSetOverride = animationSetOverride;
+    _remoteVfxColorOverride = colorOverride;
+    _remoteWidthScaleOverride = widthScaleOverride;
+    _player = null;
+    _toolItem = null;
+    _remoteFallbackCenter = destinationPosition;
+    _startPosition = destinationPosition;
+    _duration = durationSeconds > 0.05f ? durationSeconds : 0.1f;
+    _elapsed = 0f;
+    _effectElapsed = 0f;
+    _hasTargetWorldPosition = true;
+    _targetWorldPosition = remotePlayerOrigin;
+    _isChanneling = true;
+    _onComplete = null;
+    _onCancel = null;
+
+    EnsureRingRenderers();
+    UpdateRingVisuals(0f);
+
+    var nearestBeacon = VehicleRecallBeaconComponent.FindNearestBeaconTransform(destinationPosition, 5.0f);
+    if (nearestBeacon != null)
+    {
+      var beaconComp = nearestBeacon.GetComponent<VehicleRecallBeaconComponent>();
+      if (beaconComp != null)
+      {
+        beaconComp.TriggerTeleportPulse(_duration, _activeBeamConfig.Color);
+      }
+    }
+
+    LoggerProvider.LogInfo(
+      $"[VehicleRecallChannel] BeginRemoteDestinationBeam (dur={_duration:0.00}s, anim={_activeAnimationSet}, hasBeamMat={_hasBeamMaterial}).");
   }
 
   public void StopRemoteChannel(bool playBreakEffect)
@@ -190,6 +261,10 @@ public class VehicleRecallChannelComponent : MonoBehaviour
   {
     _isChanneling = false;
     _isRemoteVisualOnly = false;
+    _isDestinationBeamOnly = false;
+    _remoteAnimationSetOverride = null;
+    _remoteVfxColorOverride = null;
+    _remoteWidthScaleOverride = null;
     ResetBreakEffect();
     DestroyChannelVisuals();
     ClearCallbacks();
@@ -312,18 +387,43 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     ClearCallbacks();
   }
 
-  private static RecallTeleportAnimationSet ResolveAnimationSet()
+  private RecallTeleportAnimationSet ResolveAnimationSet()
   {
+    if (_remoteAnimationSetOverride.HasValue)
+    {
+      return _remoteAnimationSetOverride.Value;
+    }
+
     return AnimationSetOverride != null
       ? AnimationSetOverride()
       : RecallConfig.GetTeleportAnimationSet();
   }
 
-  private static EitrTransferBeamConfig ResolveBeamConfig()
+  private EitrTransferBeamConfig ResolveBeamConfig()
   {
-    var cfg = BeamConfigOverride != null
-      ? BeamConfigOverride()
-      : RecallConfig.BuildTeleportBeamConfig();
+    EitrTransferBeamConfig cfg;
+    if (_remoteVfxColorOverride.HasValue || _remoteWidthScaleOverride.HasValue)
+    {
+      cfg = EitrTransferBeamConfig.CreateRecallTeleportPreset();
+      if (_remoteVfxColorOverride.HasValue)
+      {
+        cfg.Color = _remoteVfxColorOverride.Value;
+      }
+
+      if (_remoteWidthScaleOverride.HasValue)
+      {
+        var widthScale = Mathf.Clamp(_remoteWidthScaleOverride.Value, 0.2f, 3.0f);
+        cfg.StartWidth *= widthScale;
+        cfg.EndWidth *= widthScale;
+      }
+    }
+    else
+    {
+      cfg = BeamConfigOverride != null
+        ? BeamConfigOverride()
+        : RecallConfig.BuildTeleportBeamConfig();
+    }
+
     if (cfg == null)
     {
       cfg = EitrTransferBeamConfig.CreateRecallTeleportPreset();
@@ -537,6 +637,12 @@ public class VehicleRecallChannelComponent : MonoBehaviour
       var lr = _ringRenderers[i];
       if (lr == null) continue;
 
+      if (_isDestinationBeamOnly)
+      {
+        lr.enabled = false;
+        continue;
+      }
+
       var isSurgeStrand = i >= BaseRingCount;
       var strandVisibility = isSurgeStrand ? profile.SurgeStrandAlpha : 1f;
       if (strandVisibility <= 0.001f)
@@ -616,21 +722,35 @@ public class VehicleRecallChannelComponent : MonoBehaviour
       return;
     }
 
-    var origin = GetActiveCenter() + Vector3.up * 1.1f;
-    var tilesX = Mathf.Max(1.0f, RecallSwirlVfxCore.DefaultSkyBeamHeight * _activeBeamConfig.TextureTilingPerMeter * 0.5f);
+    var origin = GetActiveCenter() + Vector3.up * (_isDestinationBeamOnly ? 1.35f : 1.1f);
+    var useDirectBeam = !_isDestinationBeamOnly &&
+                        RecallSwirlVfxCore.ShouldUseDirectConnectionBeam(origin, _targetWorldPosition);
+    var directTargetEnd = _targetWorldPosition + Vector3.up * 1.35f;
+    var beamLength = useDirectBeam
+      ? Mathf.Max(1.0f, Vector3.Distance(origin, directTargetEnd))
+      : RecallSwirlVfxCore.DefaultSkyBeamHeight;
+    var tilesX = Mathf.Max(1.0f, beamLength * _activeBeamConfig.TextureTilingPerMeter * 0.5f);
 
     for (var i = 0; i < _skyBeamRenderers.Length; i++)
     {
       var lr = _skyBeamRenderers[i];
       if (lr == null) continue;
 
-      var count = RecallSwirlVfxCore.FillSkyBeamVertices(
-        _skyBeamBuffer,
-        origin,
-        _targetWorldPosition,
-        effectElapsedSeconds,
-        phaseOffset01: (float)i / SkyBeamCount,
-        jitterScale: profile.JitterScale * 1.25f);
+      var count = useDirectBeam
+        ? RecallSwirlVfxCore.FillDirectBeamVertices(
+            _skyBeamBuffer,
+            origin,
+            directTargetEnd,
+            effectElapsedSeconds,
+            phaseOffset01: (float)i / SkyBeamCount,
+            jitterScale: profile.JitterScale)
+        : RecallSwirlVfxCore.FillSkyBeamVertices(
+            _skyBeamBuffer,
+            origin,
+            _targetWorldPosition,
+            effectElapsedSeconds,
+            phaseOffset01: (float)i / SkyBeamCount,
+            jitterScale: profile.JitterScale * 1.25f);
 
       if (count <= 0)
       {
@@ -656,7 +776,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
           if (_skyBeamPropBlocks != null) _skyBeamPropBlocks[i] = pb;
         }
 
-        ApplyBeamShaderProperties(lr, pb, tinted, tilesX, 0.08f, profile, progress01);
+        ApplyBeamShaderProperties(lr, pb, tinted, tilesX, useDirectBeam ? 0.04f : 0.08f, profile, progress01);
       }
       else
       {
@@ -772,7 +892,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
       radiusScale: expand,
       surgeStrandAlpha: fadeOut);
 
-    if (_ringRenderers != null)
+    if (_ringRenderers != null && !_isDestinationBeamOnly)
     {
       var tilesX = Mathf.Max(0.5f, 2f * Mathf.PI * DefaultRingRadius * expand * _activeBeamConfig.TextureTilingPerMeter);
       for (var i = 0; i < _ringRenderers.Length; i++)
@@ -838,19 +958,33 @@ public class VehicleRecallChannelComponent : MonoBehaviour
         return;
       }
 
-      var origin = _breakCenter + Vector3.up * 1.1f;
-      var skyTilesX = Mathf.Max(1.0f, RecallSwirlVfxCore.DefaultSkyBeamHeight * _activeBeamConfig.TextureTilingPerMeter * 0.5f);
+      var origin = _breakCenter + Vector3.up * (_isDestinationBeamOnly ? 1.35f : 1.1f);
+      var useDirectBeam = !_isDestinationBeamOnly &&
+                          RecallSwirlVfxCore.ShouldUseDirectConnectionBeam(origin, _breakTargetWorldPosition);
+      var directTargetEnd = _breakTargetWorldPosition + Vector3.up * 1.35f;
+      var skyTilesX = Mathf.Max(
+        1.0f,
+        (useDirectBeam ? Mathf.Max(1.0f, Vector3.Distance(origin, directTargetEnd)) : RecallSwirlVfxCore.DefaultSkyBeamHeight) *
+        _activeBeamConfig.TextureTilingPerMeter * 0.5f);
       for (var i = 0; i < _skyBeamRenderers.Length; i++)
       {
         var lr = _skyBeamRenderers[i];
         if (lr == null) continue;
-        var count = RecallSwirlVfxCore.FillSkyBeamVertices(
-          _skyBeamBuffer,
-          origin,
-          _breakTargetWorldPosition,
-          _effectElapsed + _breakEffectElapsed * 5.0f,
-          phaseOffset01: (float)i / SkyBeamCount,
-          jitterScale: jitter);
+        var count = useDirectBeam
+          ? RecallSwirlVfxCore.FillDirectBeamVertices(
+              _skyBeamBuffer,
+              origin,
+              directTargetEnd,
+              _effectElapsed + _breakEffectElapsed * 5.0f,
+              phaseOffset01: (float)i / SkyBeamCount,
+              jitterScale: jitter)
+          : RecallSwirlVfxCore.FillSkyBeamVertices(
+              _skyBeamBuffer,
+              origin,
+              _breakTargetWorldPosition,
+              _effectElapsed + _breakEffectElapsed * 5.0f,
+              phaseOffset01: (float)i / SkyBeamCount,
+              jitterScale: jitter);
         if (count <= 0)
         {
           lr.enabled = false;
@@ -872,7 +1006,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
             if (_skyBeamPropBlocks != null) _skyBeamPropBlocks[i] = pb;
           }
 
-          ApplyBeamShaderProperties(lr, pb, breakColor, skyTilesX, 0.08f, breakProfile, 1f);
+          ApplyBeamShaderProperties(lr, pb, breakColor, skyTilesX, useDirectBeam ? 0.04f : 0.08f, breakProfile, 1f);
         }
         else
         {

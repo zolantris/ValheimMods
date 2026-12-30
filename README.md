@@ -7,7 +7,7 @@ Some mods may be maintained only, other mods may be actively worked on
 
 ## Mods
 
-Each mod has the link to the folder and mentions activity.
+Each mod links to its documentation (or source folder) and lists its current status.
 
 The following statuses will be used to label repos.
 
@@ -16,14 +16,45 @@ The following statuses will be used to label repos.
 - Active: Active development. Features will be released on a weekly cadence.
 - Deprecated: No longer supported, features will not be released to fix bugs.
 
-### Supported Mods
+### ValheimVehicles Suite (v7 Modular)
 
-| Mod Name                                                   | Status           | Description                                                                                                                           | 
-|------------------------------------------------------------|------------------|---------------------------------------------------------------------------------------------------------------------------------------|
-| [ValheimRAFT][ValheimRAFT_Dir]                             | **Active**       | Allows Valheim Build system on the water, similar to the Raft Game                                                                    |
-| [Eldritch][Eldritch_Dir]                                   | **Active**       | Allows Eldritch creatures in valheim to spawn. Currently support Xenomorph drones with complex attack animations.                     |
-| [YggdrasilTerrain][YggdrassilTerrain_Dir]                  | **LTS**          | Allows for walking, building, and colliding with the Yggdrasil Branch. Adds teleport commands and collision config to futureproof it. |
-| [BuildingDamageModExtended][BuildingDamageModExtended_Dir] | **NOT released** | Allows setting building damage multipliers based on entity types and also additionally allows for damage caps                         |
+| Mod Name | Status | Description |
+| --- | --- | --- |
+| [ValheimVehiclesFull](src/ValheimVehiclesFull/README.md) | **Active** | Official code-free metapackage that installs ValheimRAFT and all modular vehicle add-ons (Land, Cannons, PowerSystem, Logistics, Rails, Tools, and Underwater). |
+| [ValheimRAFT](src/ValheimRAFT/README.md) | **Active** | Lite water-vehicle package: custom sailing ships and rafts using Valheim building pieces, V4 ship hulls, sails, masts, rudders, anchors, and boarding ramps. |
+| [VehicleCore](src/VehicleCore/README.md) | **Active** | Shared core framework, V2 vehicle physics and convex hull engine, Vehicle Hammer, Vehicle GUI, Vehicle Station, swivels, mechanisms, and cross-mod extension registries. |
+| [VehicleLand](src/VehicleLand/README.md) | **Active** | Tracked land vehicles with auto-fitted treads, wheels, and optional Eitr-powered driving. |
+| [Cannons](src/Cannons/README.md) | **Active** | Ship-mounted and base-mounted cannons, handheld cannon, solid and explosive cannonballs, powder barrels, and targeting controller. |
+| [PowerSystem](src/PowerSystem/README.md) | **Active** | Standalone Eitr power network with generators, storage, conduits, and pylons (works with or without `VehicleCore`). |
+| [Logistics](src/VehicleLogistics/README.md) | **Active** | Automated Eitr logistics storage crates (Supply, Demand, Buffer, Collector) for bases, ships, land vehicles, and trains. |
+| [VehicleRails](src/VehicleRails/README.md) | **Active** | Automated Eitr-powered rail networks, stations, relay pylon routes, schedules, interactive rail map overlay, and Rail Platform cars. |
+| [VehicleTools](src/VehicleTools/README.md) | **Active** | Utility tools for ValheimVehicles: player safety harness, rope anchors, climbable rope ladders, vehicle dock points, blueprint fabrication, and scrapping. |
+| [VehicleUnderwater](src/VehicleUnderwater/README.md) | **Active** | Submarines, ballast depth control, custom water-displacement masks, dry underwater building zones, and underwater camera/shell effects. |
+
+### Standalone Gameplay & Utility Mods
+
+| Mod Name | Status | Description |
+| --- | --- | --- |
+| [Eldritch](src/Eldritch.Valheim/README.md) | **Active** | Adds eldritch-themed creatures and content to Valheim, including Xenomorph drones with custom attack animations and behaviors. |
+| [YggdrasilTerrain](src/YggdrasilTerrain/README.md) | **LTS** | Allows walking, building, and colliding with the Yggdrasil branch in the sky, with teleport commands and collision configuration. |
+| [ValheimScalability](src/ValheimScalability/README.md) | **Active** | Client-side performance mod using sector mesh clustering to improve rendering performance in large builds and dense settlements. |
+| [DynamicLocations](src/DynamicLocations/README.md) | **Active** | Teleports players to updated spawn points (beds) or logout positions located on moving ships and vehicles (bundled in `VehicleCore` in v7). |
+| [ValheimSaveFixes](src/ValheimSaveFixes) | **LTS** | Temporary Valheim 1.0.0 stability fix for saving and creating new worlds with or without Steam Cloud. |
+| [BuildingDamageModExtended](src/BuildingDamageModExtended) | **NOT released** | Allows setting building damage multipliers based on entity types and configuring damage caps. |
+| [AutoQuickConnect](src/AutoQuickConnect) | **NOT released** | Quick-connect UI mod for automatically joining Valheim servers. |
+
+### Shared Libraries & Developer Tools
+
+| Mod Name | Status | Description |
+| --- | --- | --- |
+| [ModUtils](src/ModUtils/README.md) | **Active** | Shared foundation library, cross-mod interface contracts, and `ZdoWatcher` runtime support powering ValheimVehicles, PowerSystem, and Zolantris mods. |
+| [ZdoWatcher](src/ZdoWatcher) | **Active** | ZDO lifecycle tracking and persistent ZDO ID watcher runtime (bundled in `ModUtils`). |
+| [ConvexHullLib](src/ConvexHullLib) | **Active** | Convex hull generation library used by ValheimVehicles physics (bundled in `VehicleCore`). |
+| [RemoteJsonLib](src/RemoteJsonLib/README.md) | **Active** | Standalone read-only HTTP JSON download library with URL, Content-Type, byte-size, timeout, and JSON validation guards. |
+| [SentryUnityWrapper](src/SentryUnityWrapper/README.md) | **LTS** | BepInEx-friendly Sentry Unity wrapper for scoped error and crash reporting. |
+| [DirectWorld](src/DirectWorld/README.md) | **Active** | Rapid world startup and server joining without UI interaction for development and quick testing. |
+| [MultiPeer](src/MultiPeer/README.md) | **Active** | Development mod for running multiple local Valheim clients against a local dedicated server or LAN host with distinct ZDO session IDs and admin simulation. |
+| [NUnity](src/NUnity/README.md) | **Active** | Headless, Harmony-backed `UnityEngine` test harness for running unit tests against real Unity components in `dotnet test`. |
 
 ## Contributing
 
@@ -72,7 +103,7 @@ Go [here](docs/CONTRIBUTING.md) for more information.
 
 ## Want Valheim To Run Faster?
 
-Add this to `valheim_Data/boot.config folder. This should allow script heavy
+Add this to `valheim_Data/boot.config` folder. This should allow script heavy
 mods to run garbage collecting every 20ms instead of every 3 ms. Big gains
 especially for larger GPUs and multithreaded CPUs which do not need to be forced
 to garbage collect.
@@ -88,11 +119,3 @@ Other flags according to chatGPT 4.0. These are nested unity flags. Apparently
 no aggregate spot for them.
 
 [Full GPT output of flags](./docs/unity-flags-from-chatgpt-4.md)
-
-[ValheimRAFT_Dir]: src/ValheimRAFT
-
-[Eldritch_Dir]: src/Eldritch.Valheim
-
-[YggdrassilTerrain_Dir]: src/YggdrasilTerrain
-
-[BuildingDamageModExtended_Dir]: src/ValheimRAFT

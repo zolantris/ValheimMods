@@ -740,6 +740,7 @@
       }
 
       Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Current.TryRedirectDraggedRopeHover(ref hover);
+      VehicleDockClampComponent.TryRedirectActiveHaulHover(eyePos, rayDir, __instance.m_maxInteractDistance, ref hover);
       EdgeClimb_Patches.TryResolveSwimmingEdgeGrabHover(__instance, array2, eyePos, rayDir, ref hover, hoverCreature);
 
       return false;

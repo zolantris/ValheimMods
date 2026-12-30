@@ -3532,8 +3532,9 @@ Rules for files:
 - risk: if risk_level is Medium or High, concise description of the concrete risk; otherwise "".
 
 Rules for intra_batch_connections:
-- List concrete cross-file connections between files IN THIS BATCH (e.g. shared API/enum contract, ZDO/serialization key, prefab registry, config sync, or production code <-> test coverage).
-- implication: explain WHY the connection matters (e.g. breaking contract if one side changes, missing test coverage, multiplayer sync dependency).
+- List concrete cross-file connections between files IN THIS BATCH (e.g. shared API/enum contract, ZDO/serialization key, prefab registry, config sync, or production code <-> test coverage). These document wiring and collaboration, not speculative future bugs.
+- implication: describe the actual behavioral or compatibility effect observed in the batch diffs, or "" for routine, self-consistent wiring. Do NOT write hypothetical warnings such as "if X is renamed/removed/diverges/mismatches" or "if they fall out of sync".
+- risk_level: default to "None" or "Low" for normal cross-file wiring (same-assembly calls, shared constants/ZDO keys, wrappers delegating to a controller, test updates). Reserve "Medium" and "High" strictly for concrete breaking changes, missing migrations, or real defects directly evidenced by the diff.
 - Return [] if the files in this batch are unrelated.`;
 
 const BATCH_FILE_SCHEMA = {
@@ -7168,13 +7169,13 @@ const CROSS_FILE_SYSTEM_PROMPT = `You are a senior software architect analyzing 
 Return ONLY valid JSON matching the schema.
 
 Rules:
-- connections: identify 0-10 concrete cross-file relationships where changes in one file affect or depend on another file (shared API/enum/interface contracts, ZDO/serialization keys, prefab registration, config/build wiring, or production code <-> tests).
+- connections: identify 0-10 concrete cross-file relationships observed in the changeset (shared API/enum/interface contracts, ZDO/serialization keys, prefab registration, config/build wiring, or production code <-> tests). These capture architectural coupling and wiring, not speculative future bugs.
   - files: 2+ exact file paths involved.
   - connection_type: one of api_contract, data_zdo, prefab_registry, config_sync, test_coverage, build_tooling, other.
   - summary: concise description of how these files connect.
-  - implication: concrete consequence or risk if they fall out of sync, break assumptions, or affect runtime behavior.
-  - risk_level: None, Low, Medium, or High.
-- system_implications: 0-5 high-level architectural or behavioral implications across the whole changeset (never generic filler).`;
+  - implication: describe the actual behavioral, migration, or compatibility effect of this change, or "" if routine, self-consistent wiring. NEVER invent hypothetical future-mistake warnings such as "if X is renamed/removed/signature changes, throws MissingMethodException", "if X and Y diverge", "if a key/field mismatches", or "if they fall out of sync".
+  - risk_level: default to "None" or "Low" for routine wiring (compile-checked calls within the same assembly, shared constants/ZDO keys, thin wrappers delegating to shared validation, test coverage). Reserve "Medium" and "High" ONLY for concrete breaking changes, unmigrated persisted data/prefabs, or real defects directly evidenced by the summaries.
+- system_implications: 0-5 high-level architectural or behavioral implications across the changeset (never generic filler or hypothetical "what-if" warnings).`;
 
 const CROSS_FILE_SCHEMA = {
   properties: {

@@ -349,7 +349,7 @@ Rules:
   - Use "feat" ONLY when adding a genuinely new user-facing capability or option.
   - Use "test" ONLY when ALL changed files are tests or test infrastructure. If production/implementation code (e.g. under src/) is also modified to fix a bug or logic error found while writing tests, use "fix" (or "feat"/"refactor" as appropriate), NOT "test"—even if test files have far more changed lines.
 - scope: short lowercase scope if changes are focused on one area (e.g. valheimraft, valheimvehicles, eldritch, modsync, scripts, hooks), or empty string "" if repo-wide. When both production code and tests are changed, scope to the production mod/area, NOT "tests".
-- breaking: true ONLY if this introduces a breaking change; otherwise false.
+- breaking: true ONLY if this breaks compatibility with the last publicly released version (never for unreleased major-version features, migrated aliases, or recipe/default tweaks); otherwise false.
 - subject: specific, concrete imperative summary, <= 65 chars, lowercase start, no trailing period, no type/scope prefix.
   - Name the actual feature, bug, or behavior changed (e.g. "fix vehicle sail sync failing on client reconnect", NOT "enhance vehicle and sync handling").
   - When both production code and tests are changed, the subject MUST describe the production bug fix or behavior change, NOT "add tests".

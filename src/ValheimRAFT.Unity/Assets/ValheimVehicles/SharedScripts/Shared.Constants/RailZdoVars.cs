@@ -60,6 +60,7 @@ namespace ValheimVehicles.Shared.Constants
     public const string StationAutoDockEnabled = "ValheimVehicles_StationAutoDockEnabled";
     public const string StationAutoDockRadius = "ValheimVehicles_StationAutoDockRadius";
     public const string StationSafeDockRadius = "ValheimVehicles_StationSafeDockRadius";
+    public const string StationMaxDockDistance = "ValheimVehicles_StationMaxDockDistance";
     public const string StationKeepOutBoxEnabled = "ValheimVehicles_StationKeepOutBoxEnabled";
     public const string StationKeepOutBoxOffset = "ValheimVehicles_StationKeepOutBoxOffset";
     public const string StationKeepOutBoxSize = "ValheimVehicles_StationKeepOutBoxSize";

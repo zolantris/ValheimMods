@@ -107,6 +107,54 @@ namespace ValheimVehicles.SharedScripts.Docking
       return true;
     }
 
+    public static float ClampMaxDockDistanceMeters(float value)
+    {
+      if (!StationDockAlignmentCore.IsFinite(value))
+      {
+        return StationDockConstants.DefaultDockRangeMeters;
+      }
+
+      return Mathf.Clamp(
+        value,
+        StationDockConstants.MinDockRangeMeters,
+        StationDockConstants.MaxDockRangeMeters);
+    }
+
+    public static float StepMaxDockDistance(float current, float delta)
+    {
+      var safeCurrent = ClampMaxDockDistanceMeters(current);
+      var safeDelta = StationDockAlignmentCore.IsFinite(delta) ? delta : 0f;
+      return ClampMaxDockDistanceMeters(NormalizeZero(safeCurrent + safeDelta));
+    }
+
+    public static bool TryParseMaxDockDistance(
+      string? rawDistance,
+      out float parsed,
+      out string errorReason)
+    {
+      parsed = StationDockConstants.DefaultDockRangeMeters;
+      if (!TryParseFiniteFloat(rawDistance, out var value))
+      {
+        errorReason = "Enter a valid number for Max Dock Distance.";
+        return false;
+      }
+
+      if (value < StationDockConstants.MinDockRangeMeters ||
+          value > StationDockConstants.MaxDockRangeMeters)
+      {
+        errorReason = string.Format(
+          CultureInfo.InvariantCulture,
+          "Max Dock Distance must be between {0:0}m and {1:0}m.",
+          StationDockConstants.MinDockRangeMeters,
+          StationDockConstants.MaxDockRangeMeters);
+        return false;
+      }
+
+      parsed = NormalizeZero(value);
+      errorReason = string.Empty;
+      return true;
+    }
+
     public static float ResolveEffectiveSafeDockRadiusMeters(
       float autoDockRadiusMeters,
       float configuredSafeRadiusMeters)

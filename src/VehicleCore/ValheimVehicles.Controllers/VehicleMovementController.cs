@@ -237,6 +237,10 @@
       {
         _vehicleAnchorState = value;
         isAnchored = IsAnchorDropped(_vehicleAnchorState);
+        if (isAnchored && isPlayerHaulingVehicle)
+        {
+          ForceStopHauling(true);
+        }
       }
     }
 
@@ -351,13 +355,40 @@
       });
     }
 
+    private bool IsHaulingBlockedByDockOrAnchor()
+    {
+      if (isAnchored) return true;
+      if (Manager != null)
+      {
+        if (Manager.VehicleParent != null) return true;
+        var dockCtrl = Manager.DockController;
+        if (dockCtrl != null && dockCtrl.IsDockingOrDocked) return true;
+      }
+
+      return false;
+    }
+
     public void SetHaulingVehicle(Player? player, Zolantris.ModUtils.Interfaces.IVehicleHaulAnchor? ropeComponent, bool isHauling)
     {
       distanceMovedSinceHaulTick = 0f;
 
+      if (isHauling && IsHaulingBlockedByDockOrAnchor())
+      {
+        ropeComponent?.StopHauling();
+        isPlayerHaulingVehicle = false;
+        HaulingPlayer = null;
+        HaulingRopeComponent = null;
+        return;
+      }
+
       isPlayerHaulingVehicle = isHauling;
       HaulingPlayer = isHauling ? player : null;
       HaulingRopeComponent = isHauling ? ropeComponent : null;
+      if (isHauling && HasPendingAnchor)
+      {
+        CancelInvoke(nameof(DelayedAnchor));
+        HasPendingAnchor = false;
+      }
     }
 
     public void UpdateAnchorCapabilities()
@@ -2903,7 +2934,7 @@
     public void UpdateVehicleFromHaulPosition()
     {
       if (!isPlayerHaulingVehicle) return;
-      if (HaulingPlayer == null || HaulingRopeComponent == null)
+      if (HaulingPlayer == null || HaulingRopeComponent == null || IsHaulingBlockedByDockOrAnchor())
       {
         ForceStopHauling(true);
         return;
@@ -3702,7 +3733,11 @@
     /// </summary>
     public void DelayedAnchor()
     {
-      if (OnboardController.m_localPlayers.Count > 0) return;
+      if ((OnboardController != null && OnboardController.m_localPlayers.Count > 0) || isPlayerHaulingVehicle)
+      {
+        HasPendingAnchor = false;
+        return;
+      }
       HasPendingAnchor = false;
       SendSetAnchor(AnchorState.Anchored);
     }
@@ -3712,6 +3747,11 @@
     /// </summary>
     public void SendDelayedAnchor()
     {
+      if (isPlayerHaulingVehicle)
+      {
+        return;
+      }
+
       if (VehicleGuiMenuConfig.HasAutoAnchorDelay.Value)
       {
         var autoDelayInMS = VehicleGuiMenuConfig.AutoAnchorDelayTime.Value * 1000f;
@@ -4713,7 +4753,7 @@
       if (m_nview.isActiveAndEnabled != true) return;
 
       var isNotAnchoredWithNobodyOnboard =
-        OnboardController.m_localPlayers.Count == 0 && !isAnchored;
+        OnboardController.m_localPlayers.Count == 0 && !isAnchored && !isPlayerHaulingVehicle;
 
       if (isNotAnchoredWithNobodyOnboard)
       {

@@ -82,6 +82,10 @@ public class VehicleDockController : MonoBehaviour
 
   // Standalone dock tether rope visual (works with or without VehicleTools).
   private const int TetherRopeSegments = 12;
+  private const int MaxTetherRopeVertices =
+    DockTieOffRopeCore.CleatWrapPrefixVertices +
+    (TetherRopeSegments + 1) +
+    DockTieOffRopeCore.CleatWrapSuffixVertices;
   private const float TetherRopeWidth = 0.09f;
   internal static readonly Vector3 StationTetherLocalOffset = new(0f, 1.1f, 0f);
   private static readonly Color TetherRopeColor = new(0.62f, 0.46f, 0.28f, 0.95f);
@@ -89,7 +93,7 @@ public class VehicleDockController : MonoBehaviour
   private static Material? _sharedFallbackTetherMaterial;
   private GameObject? _tetherRopeObject;
   private LineRenderer? _tetherLine;
-  private readonly Vector3[] _tetherPositions = new Vector3[TetherRopeSegments + 1];
+  private readonly Vector3[] _tetherPositions = new Vector3[MaxTetherRopeVertices];
 
   internal LineRenderer? DockTetherLine => _tetherLine;
   internal bool IsDockTetherRopeVisible => _tetherRopeObject != null && _tetherRopeObject.activeSelf;
@@ -563,6 +567,9 @@ public class VehicleDockController : MonoBehaviour
     var stationSafeDockRadius = stationForRange != null
       ? stationForRange.SafeDockRadius
       : StationDockConstants.DefaultSafeDockRadiusMeters;
+    var stationMaxDockDistance = stationForRange != null
+      ? stationForRange.GetEffectiveMaxDockDistance(safeRange)
+      : safeRange;
     var stationExitWorldPos = stationForRange != null
       ? ResolveStationExitWorldPosition(stationForRange)
       : stationDockWorldPosition;
@@ -579,7 +586,7 @@ public class VehicleDockController : MonoBehaviour
         vehiclePos,
         stationDockWorldPosition,
         stationExitWorldPos,
-        safeRange,
+        stationMaxDockDistance,
         stationAutoDockRadius,
         stationSafeDockRadius,
         out var dist,
@@ -931,15 +938,25 @@ public class VehicleDockController : MonoBehaviour
     return RequestStationDock(_dockedStation.StationId, _selectedClampIndex, worldYawSnapDegrees);
   }
 
+  internal void SetLastFailureReason(StationDockFailureReason failureReason)
+  {
+    _lastFailureReason = failureReason;
+  }
+
   /// <summary>
-  /// Authoritatively begins two-phase docking of this vehicle (Child) to <paramref name="station"/> (Parent).
+  /// Validates whether this vehicle (Child) can dock at <paramref name="station"/> (Parent)
+  /// without mutating docking phase or physics state. Used both by authoritative execution and
+  /// by non-owner clients before forwarding a station-dock RPC so out-of-range or invalid
+  /// requests fail immediately with the accurate <see cref="LastFailureReason"/>.
   /// </summary>
-  public bool BeginStationDock(
+  internal bool TryValidateStationDock(
     VehicleStationComponent? station,
     int explicitClampIndex,
     int worldYawSnapDegrees,
+    out StationDockAlignmentResult alignment,
     out StationDockFailureReason failureReason)
   {
+    alignment = default;
     failureReason = StationDockFailureReason.None;
 
     if (!DockingConfig.IsStationDockingEnabled)
@@ -1027,7 +1044,7 @@ public class VehicleDockController : MonoBehaviour
       refPos,
       stationPose.WorldPosition,
       exitWorldPos,
-      DockingConfig.DockRangeMeters,
+      station.GetEffectiveMaxDockDistance(DockingConfig.DockRangeMeters),
       station.AutoDockRadius,
       station.SafeDockRadius,
       out _,
@@ -1058,7 +1075,7 @@ public class VehicleDockController : MonoBehaviour
       ? 0f
       : DockingConfiguratorCore.ClampClearanceMeters(_minDockClearance);
 
-    var alignment = StationDockAlignmentCore.ComputeStationDockAlignment(
+    alignment = StationDockAlignmentCore.ComputeStationDockAlignment(
       vehiclePos,
       vehicleRot,
       vehicleKind,
@@ -1086,6 +1103,31 @@ public class VehicleDockController : MonoBehaviour
       return false;
     }
 
+    return true;
+  }
+
+  /// <summary>
+  /// Authoritatively begins two-phase docking of this vehicle (Child) to <paramref name="station"/> (Parent).
+  /// </summary>
+  public bool BeginStationDock(
+    VehicleStationComponent? station,
+    int explicitClampIndex,
+    int worldYawSnapDegrees,
+    out StationDockFailureReason failureReason)
+  {
+    if (!TryValidateStationDock(station, explicitClampIndex, worldYawSnapDegrees, out var alignment, out failureReason))
+    {
+      return false;
+    }
+
+    var manager = Manager!;
+    var body = manager.MovementController!.m_body!;
+
+    if (manager.MovementController.isPlayerHaulingVehicle)
+    {
+      manager.MovementController.ForceStopHauling(true);
+    }
+
     // Detach any prior vehicle parent before switching to station dock.
     if (_dockedParentVehicle != null || manager.VehicleParent != null)
     {
@@ -1098,7 +1140,7 @@ public class VehicleDockController : MonoBehaviour
 
     _activeTargetKind = StationDockTargetKind.Station;
     _dockedStation = station;
-    _dockedStationId = station.StationId;
+    _dockedStationId = station!.StationId;
     _dockedParentVehicle = null;
     _dockedParentVehicleId = 0;
     _hasRestoredFromZdo = true;
@@ -1122,14 +1164,17 @@ public class VehicleDockController : MonoBehaviour
   }
 
   /// <summary>
-  /// Authoritatively begins two-phase docking of this vehicle (Child) to <paramref name="parentVehicle"/> (Parent).
-  /// Invariant: Parent NEVER moves; only this Child rotates and translates into Parent's clamp.
+  /// Validates whether this vehicle (Child) can tether to <paramref name="parentVehicle"/> (Parent)
+  /// without mutating docking phase or physics state. Used both by authoritative execution and
+  /// by non-owner clients before forwarding a vehicle-tether RPC.
   /// </summary>
-  public bool BeginVehicleTether(
+  internal bool TryValidateVehicleTether(
     VehicleManager? parentVehicle,
     int explicitChildClampIndex,
+    out StationDockAlignmentResult alignment,
     out StationDockFailureReason failureReason)
   {
+    alignment = default;
     failureReason = StationDockFailureReason.None;
 
     if (!DockingConfig.IsStationDockingEnabled)
@@ -1202,7 +1247,7 @@ public class VehicleDockController : MonoBehaviour
       ? parentVehicle.PiecesController.GetDockClampPoses()
       : null;
 
-    var alignment = StationDockAlignmentCore.ComputeVehicleTetherAlignment(
+    alignment = StationDockAlignmentCore.ComputeVehicleTetherAlignment(
       childBody.position,
       childBody.rotation,
       childKind,
@@ -1223,6 +1268,31 @@ public class VehicleDockController : MonoBehaviour
       return false;
     }
 
+    return true;
+  }
+
+  /// <summary>
+  /// Authoritatively begins two-phase docking of this vehicle (Child) to <paramref name="parentVehicle"/> (Parent).
+  /// Invariant: Parent NEVER moves; only this Child rotates and translates into Parent's clamp.
+  /// </summary>
+  public bool BeginVehicleTether(
+    VehicleManager? parentVehicle,
+    int explicitChildClampIndex,
+    out StationDockFailureReason failureReason)
+  {
+    if (!TryValidateVehicleTether(parentVehicle, explicitChildClampIndex, out var alignment, out failureReason))
+    {
+      return false;
+    }
+
+    var manager = Manager!;
+    var childBody = manager.MovementController!.m_body!;
+
+    if (manager.MovementController.isPlayerHaulingVehicle)
+    {
+      manager.MovementController.ForceStopHauling(true);
+    }
+
     // Clear any prior station dock before tethering to a vehicle.
     if (!string.IsNullOrEmpty(_dockedStationId))
     {
@@ -1235,7 +1305,7 @@ public class VehicleDockController : MonoBehaviour
 
     _activeTargetKind = StationDockTargetKind.Vehicle;
     _dockedParentVehicle = parentVehicle;
-    _dockedParentVehicleId = parentVehicle.PersistentZdoId;
+    _dockedParentVehicleId = parentVehicle!.PersistentZdoId;
     _hasRestoredFromZdo = true;
     _hasResolvedActiveTarget = true;
     _restoredTargetGraceRemainingSeconds = 0f;
@@ -1869,7 +1939,7 @@ public class VehicleDockController : MonoBehaviour
         refPos,
         dockPos,
         exitPos,
-        safeRange,
+        station.GetEffectiveMaxDockDistance(safeRange),
         station.AutoDockRadius,
         station.SafeDockRadius,
         out var dist,
@@ -2689,8 +2759,23 @@ public class VehicleDockController : MonoBehaviour
 
   internal bool TryResolveDockTetherEndpoints(out Vector3 vehicleAnchor, out Vector3 targetAnchor)
   {
+    return TryResolveDockTetherEndpoints(
+      out vehicleAnchor,
+      out targetAnchor,
+      out _,
+      out _);
+  }
+
+  internal bool TryResolveDockTetherEndpoints(
+    out Vector3 vehicleAnchor,
+    out Vector3 targetAnchor,
+    out VehicleDockClampComponent? vehicleClamp,
+    out VehicleDockClampComponent? targetClamp)
+  {
     vehicleAnchor = Vector3.zero;
     targetAnchor = Vector3.zero;
+    vehicleClamp = null;
+    targetClamp = null;
 
     if (!IsDockingOrDocked)
     {
@@ -2703,7 +2788,6 @@ public class VehicleDockController : MonoBehaviour
       return false;
     }
 
-    VehicleDockClampComponent? vehicleClamp = null;
     if (manager.PiecesController != null && manager.PiecesController.m_dockClamps.Count > 0)
     {
       var clamps = manager.PiecesController.m_dockClamps;
@@ -2716,10 +2800,6 @@ public class VehicleDockController : MonoBehaviour
         vehicleClamp = manager.PiecesController.PrimaryDockClamp;
       }
     }
-
-    vehicleAnchor = vehicleClamp != null
-      ? vehicleClamp.WorldAttachPosition
-      : ResolveCurrentWorldPosition(manager);
 
     if (_activeTargetKind == StationDockTargetKind.Station)
     {
@@ -2735,7 +2815,20 @@ public class VehicleDockController : MonoBehaviour
         return false;
       }
 
-      targetAnchor = ResolveStationTetherWorldPosition(station);
+      targetClamp = VehicleDockClampComponent.FindNearestStationClamp(
+        station.transform.position,
+        DockingConfig.ClampLinkRadiusMeters);
+      targetAnchor = targetClamp != null
+        ? targetClamp.WorldAttachPosition
+        : ResolveStationTetherWorldPosition(station);
+      vehicleAnchor = vehicleClamp != null
+        ? vehicleClamp.ResolveConnectionPoint(targetAnchor)
+        : ResolveCurrentWorldPosition(manager);
+      if (targetClamp != null)
+      {
+        targetAnchor = targetClamp.ResolveConnectionPoint(vehicleAnchor);
+      }
+
       return StationDockAlignmentCore.IsFinite(vehicleAnchor) && StationDockAlignmentCore.IsFinite(targetAnchor);
     }
 
@@ -2751,16 +2844,24 @@ public class VehicleDockController : MonoBehaviour
       return false;
     }
 
-    var parentClamp = parent.PiecesController != null ? parent.PiecesController.PrimaryDockClamp : null;
-    targetAnchor = parentClamp != null
-      ? parentClamp.WorldAttachPosition
+    targetClamp = parent.PiecesController != null ? parent.PiecesController.PrimaryDockClamp : null;
+    targetAnchor = targetClamp != null
+      ? targetClamp.WorldAttachPosition
       : ResolveCurrentWorldPosition(parent);
+    vehicleAnchor = vehicleClamp != null
+      ? vehicleClamp.ResolveConnectionPoint(targetAnchor)
+      : ResolveCurrentWorldPosition(manager);
+    if (targetClamp != null)
+    {
+      targetAnchor = targetClamp.ResolveConnectionPoint(vehicleAnchor);
+    }
+
     return StationDockAlignmentCore.IsFinite(vehicleAnchor) && StationDockAlignmentCore.IsFinite(targetAnchor);
   }
 
   internal void UpdateDockTetherRope()
   {
-    if (!TryResolveDockTetherEndpoints(out var start, out var end))
+    if (!TryResolveDockTetherEndpoints(out var start, out var end, out var vehicleClamp, out var targetClamp))
     {
       HideDockTetherRope();
       return;
@@ -2774,18 +2875,32 @@ public class VehicleDockController : MonoBehaviour
       _tetherRopeObject.SetActive(true);
     }
 
-    var dist = Vector3.Distance(start, end);
-    var sag = Mathf.Clamp(dist * 0.08f, 0.1f, 1.25f);
-    for (var i = 0; i <= TetherRopeSegments; i++)
+    CleatWrapPoints startCleat = default;
+    var hasStartCleat = vehicleClamp != null && vehicleClamp.TryGetWrapPoints(out startCleat);
+    CleatWrapPoints endCleat = default;
+    var hasEndCleat = targetClamp != null && targetClamp.TryGetWrapPoints(out endCleat);
+
+    var count = DockTieOffRopeCore.BuildDockTetherPoints(
+      startCleat,
+      hasStartCleat,
+      start,
+      endCleat,
+      hasEndCleat,
+      end,
+      TetherRopeSegments,
+      _tetherPositions);
+
+    if (count < 2)
     {
-      var t = i / (float)TetherRopeSegments;
-      var point = Vector3.Lerp(start, end, t);
-      point.y -= 4f * sag * t * (1f - t);
-      _tetherPositions[i] = point;
+      HideDockTetherRope();
+      return;
     }
 
-    _tetherLine.positionCount = _tetherPositions.Length;
-    _tetherLine.SetPositions(_tetherPositions);
+    _tetherLine.positionCount = count;
+    for (var i = 0; i < count; i++)
+    {
+      _tetherLine.SetPosition(i, _tetherPositions[i]);
+    }
   }
 
   internal static Material? ResolveDockTetherMaterial(out bool usesRopeMaterial)

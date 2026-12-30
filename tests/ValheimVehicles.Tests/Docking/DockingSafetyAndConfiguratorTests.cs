@@ -1000,4 +1000,65 @@ public class DockingSafetyAndConfiguratorTests
     Assert.That(safeDockRadius, Is.EqualTo(18f));
     Assert.That(saved.Any(s => s.Contains("safeDockRadius=30")), Is.True);
   }
+
+  [Test]
+  public void VehicleDockConfiguratorWidgets_StationMaxDockDistance_InvokeCallbacks()
+  {
+    var root = new GameObject("StationMaxDockDistRoot", typeof(RectTransform));
+    var widgets = new VehicleGuiWidgets(() => null);
+
+    var maxDockDistance = 100f;
+    var errors = new List<string>();
+    var saved = new List<string>();
+    var rebuilds = 0;
+
+    var card = VehicleDockConfiguratorWidgets.Render(
+      root.transform,
+      widgets,
+      new VehicleDockConfiguratorWidgets.ConfiguratorCallbacks
+      {
+        HeaderTitle = "Station Docking Defaults & Safety",
+        ShowDockPointOffset = false,
+        ShowDockYaw = false,
+        ShowMinClearance = false,
+        ShowKeepOutBox = false,
+        ShowAutoDockZone = false,
+        ShowMaxDockDistance = true,
+        Profile = DockingProfileConfig.CreateStationDefault(new Vector3(0f, 0.5f, 8f)),
+        OnApplyMaxDockDistance = v => maxDockDistance = v,
+        OnSaved = s => saved.Add(s),
+        OnError = e => errors.Add(e),
+        OnRequestRebuild = () => rebuilds++
+      });
+
+    var buttons = card.GetComponentsInChildren<Button>(true).ToList();
+    var inputs = card.GetComponentsInChildren<InputField>(true).ToList();
+    var texts = card.GetComponentsInChildren<Text>(true).Select(t => t.text).ToList();
+
+    Assert.That(texts.Any(t => t.Contains("Max Dock Distance (100m")), Is.True);
+
+    // Step -10m / +10m
+    buttons.First(b => b.GetComponentInChildren<Text>()?.text == "-10m").onClick.Invoke();
+    Assert.That(maxDockDistance, Is.EqualTo(90f));
+    buttons.First(b => b.GetComponentInChildren<Text>()?.text == "+10m").onClick.Invoke();
+    Assert.That(maxDockDistance, Is.EqualTo(110f));
+
+    // Invalid input -> error
+    var applyButtons = buttons.Where(b => b.GetComponentInChildren<Text>()?.text == "Apply").ToList();
+    var distInput = inputs.First(i => i.gameObject.name == "MaxDockDistanceInput");
+    distInput.text = "250";
+    applyButtons[0].onClick.Invoke();
+    Assert.That(errors.Count, Is.EqualTo(1));
+
+    // Valid input -> 200m
+    distInput.text = "200";
+    applyButtons[0].onClick.Invoke();
+    Assert.That(maxDockDistance, Is.EqualTo(200f));
+    Assert.That(saved.Any(s => s.Contains("maxDockDistance=200")), Is.True);
+
+    // Reset (100m)
+    buttons.First(b => b.GetComponentInChildren<Text>()?.text == "Reset (100m)").onClick.Invoke();
+    Assert.That(maxDockDistance, Is.EqualTo(100f));
+    Assert.That(rebuilds, Is.GreaterThanOrEqualTo(4));
+  }
 }

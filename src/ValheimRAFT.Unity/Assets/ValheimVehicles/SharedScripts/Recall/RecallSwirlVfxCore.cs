@@ -380,6 +380,84 @@ namespace ValheimVehicles.SharedScripts.Recall
     }
 
     /// <summary>
+    /// Returns true when <paramref name="origin"/> and <paramref name="target"/> are within the same area
+    /// so the recall channeling beam should connect directly between them instead of arcing into the sky.
+    /// </summary>
+    public static bool ShouldUseDirectConnectionBeam(
+      Vector3 origin,
+      Vector3 target,
+      float maxDirectDistance = RecallConstants.DefaultVfxBroadcastRadius)
+    {
+      if (float.IsNaN(maxDirectDistance) || float.IsInfinity(maxDirectDistance) || maxDirectDistance <= 0f)
+      {
+        return false;
+      }
+
+      var dx = target.x - origin.x;
+      var dy = target.y - origin.y;
+      var dz = target.z - origin.z;
+      var distSqr = dx * dx + dy * dy + dz * dz;
+      if (float.IsNaN(distSqr) || float.IsInfinity(distSqr))
+      {
+        return false;
+      }
+
+      return distSqr <= maxDirectDistance * maxDirectDistance;
+    }
+
+    /// <summary>
+    /// Fills <paramref name="buffer"/> in-place with an electrical connection beam that directly
+    /// touches <paramref name="start"/> (e.g. player) and <paramref name="end"/> (e.g. recall zone/beacon).
+    /// Crackle tapers to zero at both endpoints so the beam stays firmly anchored. Zero heap allocations per frame.
+    /// </summary>
+    public static int FillDirectBeamVertices(
+      Vector3[]? buffer,
+      Vector3 start,
+      Vector3 end,
+      float elapsedSeconds,
+      float phaseOffset01 = 0f,
+      float jitterScale = 1f)
+    {
+      if (buffer == null || buffer.Length < 2)
+      {
+        return 0;
+      }
+
+      var safeElapsed = float.IsNaN(elapsedSeconds) || float.IsInfinity(elapsedSeconds) ? 0f : elapsedSeconds;
+      var safeOffset = float.IsNaN(phaseOffset01) || float.IsInfinity(phaseOffset01) ? 0f : phaseOffset01;
+      var safeJitter = SanitizeJitterScale(jitterScale);
+
+      var delta = end - start;
+      var dist = delta.magnitude;
+      var hasDir = dist > 0.01f && !float.IsNaN(dist) && !float.IsInfinity(dist);
+      var dir = hasDir ? delta / dist : Vector3.up;
+      var upRef = Mathf.Abs(Vector3.Dot(dir, Vector3.up)) > 0.92f ? Vector3.right : Vector3.up;
+      var perpA = Vector3.Cross(dir, upRef).normalized;
+      var perpB = Vector3.Cross(dir, perpA).normalized;
+
+      var count = buffer.Length;
+      var inv = 1f / (count - 1);
+      var ampScale = hasDir ? Mathf.Min(0.45f, 0.08f + dist * 0.012f) : 0f;
+
+      for (var i = 0; i < count; i++)
+      {
+        var t = i * inv;
+        var basePoint = Vector3.Lerp(start, end, t);
+        var envelope = Mathf.Sin(t * Mathf.PI);
+        var freqA = t * 15f - safeElapsed * 6.0f + safeOffset * 13.7f;
+        var freqB = t * 27f + safeElapsed * 8.5f + safeOffset * 21.3f;
+        var offsetA = (Mathf.Sin(freqA) * 0.55f + Mathf.Cos(freqB) * 0.25f) * envelope * safeJitter * ampScale;
+        var offsetB = Mathf.Sin(t * 21f + safeElapsed * 7.1f + safeOffset * 9.1f) * envelope * safeJitter * ampScale * 0.45f;
+
+        buffer[i] = basePoint + perpA * offsetA + perpB * offsetB;
+      }
+
+      buffer[0] = start;
+      buffer[count - 1] = end;
+      return count;
+    }
+
+    /// <summary>
     /// Fills <paramref name="buffer"/> in-place with an electrical beam arc that shoots straight up
     /// from <paramref name="origin"/> into the sky and bends toward <paramref name="remoteTarget"/>,
     /// visually connecting distant recall coordinates without stretching a horizontal line across the world.

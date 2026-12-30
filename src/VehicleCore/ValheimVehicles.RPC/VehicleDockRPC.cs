@@ -109,6 +109,11 @@ public static class VehicleDockRPC
       return ExecuteStationDockAuthoritative(vehicle, trimmedStationId, explicitClampIndex, normalizedSnap, out _);
     }
 
+    if (!ValidateStationDockLocally(vehicle, trimmedStationId, explicitClampIndex, normalizedSnap, out _))
+    {
+      return false;
+    }
+
     var pkg = new ZPackage();
     pkg.Write(vehicle.PersistentZdoId);
     pkg.Write(trimmedStationId);
@@ -139,6 +144,11 @@ public static class VehicleDockRPC
     if (_requestVehicleTetherRpc == null || ZRoutedRpc.instance == null)
     {
       return ExecuteVehicleTetherAuthoritative(parentVehicle, childVehicle, explicitChildClampIndex, out _);
+    }
+
+    if (!ValidateVehicleTetherLocally(parentVehicle, childVehicle, explicitChildClampIndex, out _))
+    {
+      return false;
     }
 
     var pkg = new ZPackage();
@@ -176,6 +186,34 @@ public static class VehicleDockRPC
     return true;
   }
 
+  internal static bool ValidateStationDockLocally(
+    VehicleManager vehicle,
+    string stationId,
+    int explicitClampIndex,
+    int worldYawSnapDegrees,
+    out StationDockFailureReason failureReason)
+  {
+    var controller = vehicle.GetOrAddDockController();
+    failureReason = StationDockFailureReason.TargetUnavailable;
+    if (!VehicleStationComponent.ActiveById.TryGetValue(stationId, out var station) || station == null)
+    {
+      controller.SetLastFailureReason(failureReason);
+      return false;
+    }
+
+    return controller.TryValidateStationDock(station, explicitClampIndex, worldYawSnapDegrees, out _, out failureReason);
+  }
+
+  internal static bool ValidateVehicleTetherLocally(
+    VehicleManager parentVehicle,
+    VehicleManager childVehicle,
+    int explicitChildClampIndex,
+    out StationDockFailureReason failureReason)
+  {
+    var controller = childVehicle.GetOrAddDockController();
+    return controller.TryValidateVehicleTether(parentVehicle, explicitChildClampIndex, out _, out failureReason);
+  }
+
   internal static bool ExecuteStationDockAuthoritative(
     VehicleManager vehicle,
     string stationId,
@@ -183,13 +221,14 @@ public static class VehicleDockRPC
     int worldYawSnapDegrees,
     out StationDockFailureReason failureReason)
   {
+    var controller = vehicle.GetOrAddDockController();
     failureReason = StationDockFailureReason.TargetUnavailable;
     if (!VehicleStationComponent.ActiveById.TryGetValue(stationId, out var station) || station == null)
     {
+      controller.SetLastFailureReason(failureReason);
       return false;
     }
 
-    var controller = vehicle.GetOrAddDockController();
     return controller.BeginStationDock(station, explicitClampIndex, worldYawSnapDegrees, out failureReason);
   }
 

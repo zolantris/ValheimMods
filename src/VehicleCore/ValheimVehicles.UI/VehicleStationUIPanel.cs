@@ -877,6 +877,7 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
         ShowMinClearance = false,
         ShowKeepOutBox = true,
         ShowAutoDockZone = true,
+        ShowMaxDockDistance = true,
         Profile = station.GetDockingProfile(),
         DefaultDockOffset = RailServiceRegistry.Current.DefaultStationDockOffset,
         OnApplyDockOffset = next =>
@@ -894,6 +895,7 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
         OnToggleAutoDock = next => station.ApplyAutoDockEnabled(next, persistToZdo: true),
         OnApplyAutoDockRadius = next => station.ApplyAutoDockRadius(next, persistToZdo: true),
         OnApplySafeDockRadius = next => station.ApplySafeDockRadius(next, persistToZdo: true),
+        OnApplyMaxDockDistance = next => station.ApplyMaxDockDistance(next, persistToZdo: true),
         OnToggleVisualize = next => station.SetVisualizeDockPoints(next),
         OnSaved = SetSaved,
         OnError = SetError,
