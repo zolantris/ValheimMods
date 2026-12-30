@@ -64,6 +64,7 @@ public class VehicleRecallBeaconComponent : MonoBehaviour, Hoverable, Interactab
   private float _teleportPulseElapsed;
   private float _teleportPulseDuration;
   private bool _isTeleportPulseActive;
+  private Color? _teleportPulseColor;
   private const float TickIntervalSeconds = 0.5f;
   private const string EitrItemName = "$item_eitr";
   private const string SurtlingCoreItemName = "$item_surtlingcore";
@@ -249,6 +250,7 @@ public class VehicleRecallBeaconComponent : MonoBehaviour, Hoverable, Interactab
     _isTeleportPulseActive = false;
     _teleportPulseElapsed = 0f;
     _teleportPulseDuration = 0f;
+    _teleportPulseColor = null;
     ApplyChargingGlow(0f);
     if (_handheldVisual != null)
     {
@@ -438,11 +440,14 @@ public class VehicleRecallBeaconComponent : MonoBehaviour, Hoverable, Interactab
   /// Activates a glowing arrival/departure pulse on the beacon while a recall teleport
   /// sky beam connects to it.
   /// </summary>
-  public void TriggerTeleportPulse(float durationSeconds = RecallConstants.DefaultSkyTeleportBeamDurationSeconds)
+  public void TriggerTeleportPulse(
+    float durationSeconds = RecallConstants.DefaultSkyTeleportBeamDurationSeconds,
+    Color? colorOverride = null)
   {
     _teleportPulseDuration = durationSeconds > 0.1f ? durationSeconds : RecallConstants.DefaultSkyTeleportBeamDurationSeconds;
     _teleportPulseElapsed = 0f;
     _isTeleportPulseActive = true;
+    _teleportPulseColor = colorOverride;
     if (!_isSlotAnimActive)
     {
       ApplyChargingGlow(0.85f);
@@ -548,6 +553,7 @@ public class VehicleRecallBeaconComponent : MonoBehaviour, Hoverable, Interactab
         _isTeleportPulseActive = false;
         _teleportPulseElapsed = 0f;
         _teleportPulseDuration = 0f;
+        _teleportPulseColor = null;
         if (!_isSlotAnimActive)
         {
           ApplyChargingGlow(0f);
@@ -625,6 +631,10 @@ public class VehicleRecallBeaconComponent : MonoBehaviour, Hoverable, Interactab
     var clamped = Mathf.Clamp01(glowIntensity);
     _glowIntensity = clamped;
 
+    var activeGlowColor = (_isTeleportPulseActive && !_isSlotAnimActive && _teleportPulseColor.HasValue)
+      ? _teleportPulseColor.Value
+      : ChargeGlowColor;
+
     if (_handheldRenderers != null && _handheldRenderers.Length > 0)
     {
       if (!_hasEmissionColorId)
@@ -638,7 +648,7 @@ public class VehicleRecallBeaconComponent : MonoBehaviour, Hoverable, Interactab
         _glowPropertyBlock = new MaterialPropertyBlock();
       }
 
-      var emission = ChargeGlowColor * (clamped * 2.5f);
+      var emission = activeGlowColor * (clamped * 2.5f);
       for (var i = 0; i < _handheldRenderers.Length; i++)
       {
         var r = _handheldRenderers[i];
@@ -658,12 +668,13 @@ public class VehicleRecallBeaconComponent : MonoBehaviour, Hoverable, Interactab
         lightGo.transform.localPosition = Vector3.zero;
         _chargeLight = lightGo.AddComponent<Light>();
         _chargeLight.type = LightType.Point;
-        _chargeLight.color = ChargeGlowColor;
+        _chargeLight.color = activeGlowColor;
         _chargeLight.range = 3.2f;
       }
 
       if (_chargeLight != null)
       {
+        _chargeLight.color = activeGlowColor;
         _chargeLight.enabled = true;
         _chargeLight.intensity = clamped * 2.2f;
       }

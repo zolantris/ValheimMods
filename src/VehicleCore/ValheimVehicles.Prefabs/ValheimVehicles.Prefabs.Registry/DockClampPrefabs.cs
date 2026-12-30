@@ -48,11 +48,15 @@ public class DockClampPrefabs : RegisterPrefab<DockClampPrefabs>
   internal static GameObject? ResolveDockClampAsset()
   {
     var primaryBundle = LoadValheimVehicleAssets._bundle;
-    var asset = primaryBundle != null ? primaryBundle.LoadAsset<GameObject>("anchor_dock.prefab") : null;
+    var asset = primaryBundle != null ? primaryBundle.LoadAsset<GameObject>("dock_tie_off.prefab") : null;
+    if (asset != null) return asset;
+
+    var coreBundle = AssetBundleRegistry.ResolveBundleOrFallback("valheim-vehicles-core");
+    asset = coreBundle != null ? coreBundle.LoadAsset<GameObject>("dock_tie_off.prefab") : null;
     if (asset != null) return asset;
 
     var toolsBundle = AssetBundleRegistry.ResolveBundleOrFallback("valheim-vehicles-tools");
-    return toolsBundle != null ? toolsBundle.LoadAsset<GameObject>("anchor_dock.prefab") : null;
+    return toolsBundle != null ? toolsBundle.LoadAsset<GameObject>("dock_tie_off.prefab") : null;
   }
 
   private static void RegisterDockClampPrefab()
@@ -65,39 +69,42 @@ public class DockClampPrefabs : RegisterPrefab<DockClampPrefabs>
     }
     else
     {
-      LoggerProvider.LogWarning("anchor_dock.prefab not found in core/tools bundles; creating placeholder Dock Clamp prefab.");
+      LoggerProvider.LogWarning("dock_tie_off.prefab not found in core/tools bundles; creating placeholder Dock Tie-Off prefab.");
       prefab = PlaceholderPrefabBuilder.CreatePlaceholderRoot(PrefabNames.DockAttachpoint);
       PlaceholderPrefabBuilder.AddCubePart(
         prefab.transform,
         "DockClampBody",
-        new Vector3(0f, 0.25f, 0f),
-        new Vector3(0.6f, 0.5f, 0.6f),
-        new Color(0.35f, 0.38f, 0.42f));
-      var attachPoint = new GameObject("attachpoint");
-      attachPoint.transform.SetParent(prefab.transform, false);
-      attachPoint.transform.localPosition = new Vector3(0f, 0.25f, 0.35f);
+        new Vector3(0.5f, 0.226f, 0.14f),
+        new Vector3(0.75f, 0.25f, 0.28f),
+        new Color(0.45f, 0.34f, 0.24f));
+      CreatePlaceholderWrapPoint(prefab.transform, "wrap_point_left", new Vector3(0.33f, 0.21f, 0.14f));
+      CreatePlaceholderWrapPoint(prefab.transform, "wrap_point_right", new Vector3(0.678f, 0.21f, 0.14f));
+      CreatePlaceholderWrapPoint(prefab.transform, "wrap_point_front", new Vector3(0.504f, 0.21f, 0.286f));
+      CreatePlaceholderWrapPoint(prefab.transform, "wrap_point_back", new Vector3(0.504f, 0.21f, 0f));
     }
 
     var piece = prefab.GetComponent<Piece>() ?? prefab.AddComponent<Piece>();
     piece.m_name = "$valheim_vehicles_dock_anchor_point";
     piece.m_description = "$valheim_vehicles_dock_anchor_point_desc";
+    if (LoadValheimAssets.woodFloorPiece != null)
+    {
+      piece.m_placeEffect = LoadValheimAssets.woodFloorPiece.m_placeEffect;
+    }
 
     PrefabRegistryHelpers.AddNetViewWithPersistence(prefab);
 
-    if (prefab.GetComponent<VehicleDockClampComponent>() == null)
-    {
-      prefab.AddComponent<VehicleDockClampComponent>();
-    }
+    var dockClamp = prefab.GetComponent<VehicleDockClampComponent>() ?? prefab.AddComponent<VehicleDockClampComponent>();
+    var haulRope = prefab.GetComponent<LineRenderer>() ?? prefab.AddComponent<LineRenderer>();
+    ConfigureHaulRopeRenderer(haulRope);
+    dockClamp.m_haulRope = haulRope;
 
-    var wearNTear = PrefabRegistryHelpers.SetWearNTear(prefab, 3);
+    var wearNTear = PrefabRegistryHelpers.SetWearNTear(prefab, 1);
     wearNTear.m_supports = false;
 
     PrefabRegistryHelpers.FixCollisionLayers(prefab);
     PrefabRegistryHelpers.HoistSnapPointsToPrefab(prefab);
 
-    var dockIcon = LoadValheimVehicleAssets.VehicleSprites != null
-      ? LoadValheimVehicleAssets.VehicleSprites.GetSprite(SpriteNames.Dock)
-      : null;
+    var dockIcon = ResolveDockClampIcon();
 
     var enabled = IsDockClampEnabled();
     PrefabRegistryController.AddPiece(new CustomPiece(prefab, false, new PieceConfig
@@ -110,5 +117,43 @@ public class DockClampPrefabs : RegisterPrefab<DockClampPrefabs>
       Enabled = enabled,
       Requirements = PrefabRecipeConfig.GetRequirements(PrefabNames.DockAttachpoint)
     }), enabled);
+  }
+
+  private static void CreatePlaceholderWrapPoint(Transform parent, string name, Vector3 localPosition)
+  {
+    var point = new GameObject(name);
+    point.transform.SetParent(parent, false);
+    point.transform.localPosition = localPosition;
+  }
+
+  private static void ConfigureHaulRopeRenderer(LineRenderer lineRenderer)
+  {
+    lineRenderer.useWorldSpace = true;
+    lineRenderer.loop = false;
+    lineRenderer.widthMultiplier = 0.05f;
+    lineRenderer.enabled = false;
+
+    if (LoadValheimAssets.raftMast != null)
+    {
+      var baseRope = LoadValheimAssets.raftMast.GetComponentInChildren<LineRenderer>(true);
+      if (baseRope != null && baseRope.material != null)
+      {
+        lineRenderer.material = new Material(baseRope.material);
+      }
+    }
+  }
+
+  private static Sprite? ResolveDockClampIcon()
+  {
+    var sprites = LoadValheimVehicleAssets.VehicleSprites;
+    if (sprites == null) return null;
+
+    var icon = sprites.GetSprite("dock_tie_off");
+    if (icon != null) return icon;
+
+    icon = sprites.GetSprite(SpriteNames.Dock);
+    if (icon != null) return icon;
+
+    return sprites.GetSprite("rope_anchor");
   }
 }

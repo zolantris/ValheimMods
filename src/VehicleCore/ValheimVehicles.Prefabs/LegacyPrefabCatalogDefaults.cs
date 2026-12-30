@@ -165,10 +165,10 @@ namespace ValheimVehicles.Prefabs
         new LegacyPrefabEntry(PrefabNames.HarnessMechanism, PrefabNames.HarnessMechanism, ToolsGuid, ToolsPackage),
         new LegacyPrefabEntry(PrefabNames.MBRopeAnchor, PrefabNames.MBRopeAnchor, ToolsGuid, ToolsPackage),
         new LegacyPrefabEntry(PrefabNames.MBRopeLadder, PrefabNames.MBRopeLadder, ToolsGuid, ToolsPackage),
-        new LegacyPrefabEntry(PrefabNames.VehicleHaulHandle, PrefabNames.VehicleHaulHandle, ToolsGuid, ToolsPackage),
 
-        // VehicleCore (Dock Clamps migrated from VehicleTools into VehicleCore)
+        // VehicleCore (Dock Clamps & Haul Handles unified into DockAttachpoint in VehicleCore)
         new LegacyPrefabEntry(PrefabNames.DockAttachpoint, PrefabNames.DockAttachpoint, VehicleCoreGuid, VehicleCorePackage),
+        new LegacyPrefabEntry(PrefabNames.VehicleHaulHandle, PrefabNames.DockAttachpoint, VehicleCoreGuid, VehicleCorePackage),
 
         // VehicleUnderwater
         new LegacyPrefabEntry(PrefabNames.CustomWaterMaskCreator, PrefabNames.CustomWaterMaskCreator, UnderwaterGuid, UnderwaterPackage),

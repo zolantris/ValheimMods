@@ -1657,4 +1657,112 @@ public class VehicleDockControllerTests
     Assert.That(rig.Dock.HoldNonOwnerStationDockPose(rig.Body, heldPos, heldRot), Is.True);
     Assert.That(Vector3.Distance(rig.Body.position, heldPos), Is.LessThan(0.001f));
   }
+
+  [Test]
+  public void NonOwnerClient_OutOfRangeOrUnavailableDockRequest_FailsLocallyWithoutSendingRpcOrFalseDockedMessage()
+  {
+    var station = CreateStation("st_far_peer", "Far Pier", new Vector3(500f, 0f, 0f), Quaternion.identity, Vector3.zero);
+    var rig = CreateVehicleRig("RemotePeerShip", 985, Vector3.zero, Quaternion.identity, VehicleVariant.Water, withClamp: true);
+    var farParent = CreateVehicleRig("FarParentShip", 986, new Vector3(500f, 0f, 0f), Quaternion.identity, VehicleVariant.Water, withClamp: true);
+
+    var nview = (ZNetView)RuntimeHelpers.GetUninitializedObject(typeof(ZNetView));
+    var zdo = (ZDO)RuntimeHelpers.GetUninitializedObject(typeof(ZDO));
+    ZdoUidField.SetValue(zdo, new ZDOID(54321L, 1u));
+    NvZdoField.SetValue(nview, zdo);
+    var functionsField = typeof(ZNetView).GetField("m_functions", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    if (functionsField != null)
+    {
+      functionsField.SetValue(nview, Activator.CreateInstance(functionsField.FieldType));
+    }
+    _harness.Registry.RegisterComponent(rig.Go, nview);
+    rig.Manager.m_nview = nview;
+
+    var swGo = new GameObject("DockSwitch");
+    swGo.transform.SetParent(rig.Pieces.transform, false);
+    var sw = swGo.AddComponent<MechanismSwitch>();
+    sw.SelectedAction = MechanismAction.VehicleDock;
+    sw.TargetStationId = station.StationId;
+    var messages = new List<string>();
+    sw.PlayerMessageHandler = messages.Add;
+
+    var harmony = new Harmony("vv.dock.nonowner.prevalidate.tests");
+    var znetField = typeof(ZNet).GetField("m_instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+    var zroutedField = typeof(ZRoutedRpc).GetField("s_instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                       ?? typeof(ZRoutedRpc).GetField("m_instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+    var prevZNet = znetField?.GetValue(null);
+    var prevZRouted = zroutedField?.GetValue(null);
+
+    try
+    {
+      _sentRpcs.Clear();
+      harmony.Patch(
+        AccessTools.Method(typeof(RPCEntity), nameof(RPCEntity.Send),
+          new[] { typeof(long), typeof(ZPackage), typeof(bool) }),
+        prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(RpcEntity_Send_Prefix)));
+      harmony.Patch(
+        AccessTools.Method(typeof(ZNet), nameof(ZNet.IsDedicated)),
+        prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZNet_IsDedicated_Prefix)));
+      harmony.Patch(
+        AccessTools.Method(typeof(ZNetView), nameof(ZNetView.IsValid)),
+        prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZNetView_IsValid_Prefix)));
+      harmony.Patch(
+        AccessTools.Method(typeof(ZNetView), nameof(ZNetView.IsOwner)),
+        prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZNetView_IsOwner_Prefix)));
+      harmony.Patch(
+        AccessTools.Method(typeof(ZNetView), nameof(ZNetView.HasOwner)),
+        prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZNetView_HasOwner_Prefix)));
+      harmony.Patch(
+        AccessTools.Method(typeof(ZDO), nameof(ZDO.GetOwner)),
+        prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_GetOwner_Prefix)));
+      var getServerPeerMethod = AccessTools.Method(typeof(ZRoutedRpc), "GetServerPeerID");
+      if (getServerPeerMethod != null)
+      {
+        harmony.Patch(getServerPeerMethod,
+          prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZRoutedRpc_GetServerPeerID_Prefix)));
+      }
+
+      znetField?.SetValue(null, RuntimeHelpers.GetUninitializedObject(typeof(ZNet)));
+      zroutedField?.SetValue(null, RuntimeHelpers.GetUninitializedObject(typeof(ZRoutedRpc)));
+      VehicleDockRPC.RegisterAll();
+
+      // Non-owner client: another peer (777L) owns the vehicle ZDO
+      _fakeIsDedicated = false;
+      _fakeNvIsValid = true;
+      _fakeNvIsOwner = false;
+      _fakeNvHasOwner = true;
+      _fakeZdoOwner = 777L;
+
+      // 1. Out-of-range bound station switch must fail locally with OutOfRange, send 0 RPCs, and NOT claim "Vehicle is docked"
+      Assert.That(sw.TriggerDockSequence(), Is.False);
+      Assert.That(_sentRpcs.Count, Is.EqualTo(0));
+      Assert.That(rig.Dock.LastFailureReason, Is.EqualTo(StationDockFailureReason.OutOfRange));
+      Assert.That(messages.Count, Is.EqualTo(1));
+      Assert.That(messages[0], Does.Contain("out of docking range").IgnoreCase);
+
+      // 2. Unloaded / missing station ID fails locally with TargetUnavailable and sends 0 RPCs
+      Assert.That(VehicleDockRPC.RequestStationDock(rig.Manager, "st_missing_unloaded", -1, 90), Is.False);
+      Assert.That(_sentRpcs.Count, Is.EqualTo(0));
+      Assert.That(rig.Dock.LastFailureReason, Is.EqualTo(StationDockFailureReason.TargetUnavailable));
+
+      // 3. Authoritative missing station also sets LastFailureReason to TargetUnavailable
+      Assert.That(
+        VehicleDockRPC.ExecuteStationDockAuthoritative(rig.Manager, "st_missing_unloaded", -1, 90, out var authReason),
+        Is.False);
+      Assert.That(authReason, Is.EqualTo(StationDockFailureReason.TargetUnavailable));
+      Assert.That(rig.Dock.LastFailureReason, Is.EqualTo(StationDockFailureReason.TargetUnavailable));
+
+      // 4. Out-of-range vehicle tether on non-owner client fails locally with OutOfRange and sends 0 RPCs
+      Assert.That(VehicleDockRPC.RequestVehicleTether(farParent.Manager, rig.Manager, -1), Is.False);
+      Assert.That(_sentRpcs.Count, Is.EqualTo(0));
+      Assert.That(rig.Dock.LastFailureReason, Is.EqualTo(StationDockFailureReason.OutOfRange));
+    }
+    finally
+    {
+      ReleaseAllFakeZdos();
+      znetField?.SetValue(null, prevZNet);
+      zroutedField?.SetValue(null, prevZRouted);
+      harmony.UnpatchAll(harmony.Id);
+      VehicleDockRPC.ResetForTests();
+    }
+  }
 }

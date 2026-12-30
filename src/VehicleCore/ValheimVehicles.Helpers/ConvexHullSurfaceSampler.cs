@@ -405,17 +405,22 @@ public sealed class ConvexHullSurfaceSampler
 
     var piecesTransform = vehicle!.PiecesController.transform;
     var vehicleRoot = vehicle.transform;
+    var pieceAndDefaultMask = LayerHelpers.PieceLayerMask | (1 << 0);
     var overlapCount = Physics.OverlapSphereNonAlloc(
       queryWorldPos,
       searchRadius,
       _pieceColliderBuffer,
-      LayerHelpers.PieceLayerMask,
+      pieceAndDefaultMask,
       QueryTriggerInteraction.Ignore);
 
-    Collider? bestCollider = null;
-    var bestIndex = -1;
-    var bestClosestWorld = Vector3.zero;
-    var bestDistSqr = float.PositiveInfinity;
+    var defaults = EdgeClimbConfigSnapshot.CreateDefault();
+    var hasClimbable = false;
+    var bestClimbableDistSqr = float.PositiveInfinity;
+    EdgeClimbSurfaceSample bestClimbableSample = default;
+
+    var hasAny = false;
+    var bestAnyDistSqr = float.PositiveInfinity;
+    EdgeClimbSurfaceSample bestAnySample = default;
 
     for (var i = 0; i < overlapCount; i++)
     {
@@ -427,45 +432,64 @@ public sealed class ConvexHullSurfaceSampler
 
       var closest = ResolveColliderClosestPointSafe(col, queryWorldPos);
       var distSqr = (queryWorldPos - closest).sqrMagnitude;
-      if (distSqr < bestDistSqr)
+      var worldNormal = ResolveSurfaceNormal(
+        col,
+        queryWorldPos,
+        closest,
+        distSqr,
+        fallbackOutwardHint);
+
+      var localPoint = hullParent.InverseTransformPoint(closest);
+      var localNormalRaw = hullParent.InverseTransformDirection(worldNormal);
+      if (!EdgeClimbSurfaceCore.TryNormalize(localNormalRaw, out var localNormal))
       {
-        bestDistSqr = distSqr;
-        bestClosestWorld = closest;
-        bestCollider = col;
-        bestIndex = i;
+        localNormal = Vector3.forward;
+      }
+
+      var candidateSample = new EdgeClimbSurfaceSample
+      {
+        IsValid = true,
+        WorldPoint = closest,
+        WorldNormal = worldNormal,
+        LocalPoint = localPoint,
+        LocalNormal = localNormal,
+        Distance = Mathf.Sqrt(distSqr),
+        ColliderIndex = i
+      };
+
+      var isClimbable = EdgeClimbSurfaceCore.IsClimbableNormal(
+        localNormal,
+        defaults.MinClimbableNormalUpDot,
+        defaults.MaxClimbableNormalUpDot);
+
+      if (isClimbable && distSqr < bestClimbableDistSqr)
+      {
+        bestClimbableDistSqr = distSqr;
+        bestClimbableSample = candidateSample;
+        hasClimbable = true;
+      }
+
+      if (distSqr < bestAnyDistSqr)
+      {
+        bestAnyDistSqr = distSqr;
+        bestAnySample = candidateSample;
+        hasAny = true;
       }
     }
 
-    if (bestCollider == null)
+    if (hasClimbable)
     {
-      return false;
+      sample = bestClimbableSample;
+      return true;
     }
 
-    var worldNormal = ResolveSurfaceNormal(
-      bestCollider,
-      queryWorldPos,
-      bestClosestWorld,
-      bestDistSqr,
-      fallbackOutwardHint);
-
-    var localPoint = hullParent.InverseTransformPoint(bestClosestWorld);
-    var localNormalRaw = hullParent.InverseTransformDirection(worldNormal);
-    if (!EdgeClimbSurfaceCore.TryNormalize(localNormalRaw, out var localNormal))
+    if (hasAny)
     {
-      localNormal = Vector3.forward;
+      sample = bestAnySample;
+      return true;
     }
 
-    sample = new EdgeClimbSurfaceSample
-    {
-      IsValid = true,
-      WorldPoint = bestClosestWorld,
-      WorldNormal = worldNormal,
-      LocalPoint = localPoint,
-      LocalNormal = localNormal,
-      Distance = Mathf.Sqrt(bestDistSqr),
-      ColliderIndex = bestIndex
-    };
-    return true;
+    return false;
   }
 
   /// <summary>

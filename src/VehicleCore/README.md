@@ -100,9 +100,9 @@ flowchart TD
       <td>Prefab ID: <code>ValheimVehicles_VehicleStation</code> (<code>Vehicles</code> tab, 3 Copper, 6 BlackMetal, 1 SurtlingCore). Land-placed station for universal vehicle docking, fabrication, scrapping, snapshots, logistics, and rail integration.</td>
     </tr>
     <tr>
-      <td><strong>Vehicle Dock Clamp</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/anchor_dock.png" width="64" alt="Vehicle Dock Clamp"/></td>
-      <td>Prefab ID: <code>ValheimVehicles_DockAttachpoint</code> (<code>Structure</code> tab, 2 Iron, 4 IronNails). Place one or more clamps on vehicles and optionally on piers near a Vehicle Station for deterministic two-phase docking and vehicle-to-vehicle tethering.</td>
+      <td><strong>Vehicle Dock Tie-Off</strong></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/dock_tie_off.png" width="64" alt="Vehicle Dock Tie-Off"/></td>
+      <td>Prefab ID: <code>ValheimVehicles_DockAttachpoint</code> (<code>Structure</code> tab, 8 Core Wood). Unified dock tie-off cleat for deterministic two-phase docking, vehicle-to-vehicle tethering (<code>E</code> / <code>USE</code>), and hand-hauling undocked/unanchored vehicles (<code>Shift + E</code> / <code>Run + USE</code>).</td>
     </tr>
     <tr>
       <td><strong>Steering Wheel</strong></td>

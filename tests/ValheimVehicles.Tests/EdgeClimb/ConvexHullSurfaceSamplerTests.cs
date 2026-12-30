@@ -494,4 +494,47 @@ public class ConvexHullSurfaceSamplerTests
 
     Assert.That(sampler.TryFindPieceEntranceLanding(null, Vector3.zero, Vector3.forward, 1.25f, 1.2f, null, out _), Is.False);
   }
+
+  [Test]
+  public void SampleNearestPieceSurface_PrefersClimbableSideFaceOverCloserFlatLip_AndFallsBackToFlatWhenOnlyOption()
+  {
+    var (vehicle, _, _, _) = CreateVehicleWithHull(305, Vector3.zero, new Bounds(Vector3.zero, new Vector3(4f, 4f, 8f)));
+    var sampler = new ConvexHullSurfaceSampler();
+
+    // Flat floor piece directly below query (normal = Vector3.up, closer)
+    var flatGo = new GameObject("FlatLip") { layer = 0 }; // Default layer piece collider
+    flatGo.transform.SetParent(vehicle.PiecesController.transform, false);
+    var flatCol = flatGo.AddComponent<BoxCollider>();
+    _phys.GetOrCreateColliderState(flatCol).LocalBounds = new Bounds(new Vector3(0f, 0.0f, 4.0f), new Vector3(2f, 0.4f, 2f));
+
+    // Vertical wall piece slightly farther (normal = Vector3.forward, climbable)
+    var wallGo = new GameObject("UpperWall") { layer = 0 };
+    wallGo.transform.SetParent(vehicle.PiecesController.transform, false);
+    var wallCol = wallGo.AddComponent<BoxCollider>();
+    _phys.GetOrCreateColliderState(wallCol).LocalBounds = new Bounds(new Vector3(0f, 1.0f, 3.6f), new Vector3(2f, 2f, 0.4f));
+
+    _phys.OverlapSphereNonAllocOverride = (_, _, results, _, _) =>
+    {
+      results[0] = flatCol;
+      results[1] = wallCol;
+      return 2;
+    };
+
+    // Query right above flat lip (0, 0.4, 4.2): flat lip is closer (0.2m) with up-normal, wall is 0.4m with +Z normal -> picks wall!
+    Assert.That(
+      sampler.SampleNearestPieceSurface(vehicle, new Vector3(0f, 0.4f, 4.2f), 2.0f, null, out var preferredSample),
+      Is.True);
+    Assert.That(preferredSample.LocalNormal.z, Is.GreaterThan(0.8f));
+
+    // When only the flat piece exists -> falls back to returning the flat piece sample
+    _phys.OverlapSphereNonAllocOverride = (_, _, results, _, _) =>
+    {
+      results[0] = flatCol;
+      return 1;
+    };
+    Assert.That(
+      sampler.SampleNearestPieceSurface(vehicle, new Vector3(0f, 0.6f, 4.0f), 2.0f, null, out var flatOnlySample),
+      Is.True);
+    Assert.That(flatOnlySample.LocalNormal.y, Is.GreaterThan(0.8f));
+  }
 }

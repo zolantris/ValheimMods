@@ -26,6 +26,7 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
   public const string HoverTargetObjectName = "ValheimVehicles_EdgeClimbHoverTarget";
 
   private const string AnimInWaterParam = "inWater";
+  private const string AnimOnGroundParam = "onGround";
   private const string AnimForwardSpeedParam = "forward_speed";
   private const string AnimSidewaySpeedParam = "sideway_speed";
 
@@ -94,6 +95,16 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
     EnsureRpcRegistered();
   }
 
+  private void Start()
+  {
+    if (_player == null)
+    {
+      _player = GetComponent<Player>();
+    }
+
+    EnsureRpcRegistered();
+  }
+
   private void OnDisable()
   {
     if (CurrentState != EdgeClimbState.Idle)
@@ -141,6 +152,11 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
       return;
     }
 
+    if (!_rpcRegistered && _player != null)
+    {
+      EnsureRpcRegistered();
+    }
+
     var dt = Time.fixedDeltaTime;
     if (CurrentState == EdgeClimbState.Vaulting)
     {
@@ -150,6 +166,7 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
     else if (CurrentState == EdgeClimbState.Climbing)
     {
       SyncLocalKinematicBodyFixedUpdate();
+      TrySendSyncState(dt, forceImmediate: false);
     }
     else if (_isRemoteSimulating)
     {
@@ -167,6 +184,10 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
     if (CurrentState != EdgeClimbState.Idle)
     {
       PinLocalPlayerRenderTransformLateUpdate();
+    }
+    else if (_isRemoteSimulating)
+    {
+      PinRemotePlayerRenderTransformLateUpdate();
     }
   }
 
@@ -254,6 +275,30 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
       }
 
       sample = fallbackSample;
+    }
+    else if (!EdgeClimbSurfaceCore.IsClimbableNormal(
+               sample.LocalNormal,
+               config.MinClimbableNormalUpDot,
+               config.MaxClimbableNormalUpDot))
+    {
+      var playerCollider = player.GetComponent<Collider>();
+      if (Sampler.SampleNearestPieceSurface(
+            vehicle,
+            chestWorldPos,
+            config.DetectDistance,
+            playerCollider,
+            out var pieceSample) &&
+          EdgeClimbSurfaceCore.IsClimbableNormal(
+            pieceSample.LocalNormal,
+            config.MinClimbableNormalUpDot,
+            config.MaxClimbableNormalUpDot))
+      {
+        sample = pieceSample;
+      }
+      else if (fallbackSample.IsValid)
+      {
+        sample = fallbackSample;
+      }
     }
 
     var relSpeed = (ConvexHullSurfaceSampler.GetVehicleVelocity(vehicle) - GetPlayerVelocity(player)).magnitude;
@@ -385,9 +430,38 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
 
     var localHullBounds = _activeVehicle.PiecesController.convexHullComponent.GetConvexHullBounds(true);
     var playerCollider = _player.GetComponent<Collider>();
+    var previousSurfaceMode = CurrentSurfaceMode;
     CurrentSurfaceMode = EdgeClimbMovementCore.ResolveSurfaceMode(config.EnablePieceSurfaceClimbMode, run);
     var isPieceMode = CurrentSurfaceMode == EdgeClimbSurfaceMode.PieceSurface;
     var isSprinting = !isPieceMode && run;
+
+    // Immediately snap onto the new surface when toggling Shift between Hull Edge and Piece Climb
+    if (CurrentSurfaceMode != previousSurfaceMode)
+    {
+      var currentWorld = hullParent.TransformPoint(_localPoint);
+      var outwardHintWorld = hullParent.TransformDirection(_localNormal);
+      var transitionRadius = Mathf.Max(config.PieceSearchRadius, 2.0f);
+      // When returning to ConvexHull mode from a recessed piece inside the hull, query from
+      // outside along the outward normal so MeshCollider.ClosestPoint hits the outer hull shell.
+      var transitionQueryWorld = isPieceMode
+        ? currentWorld
+        : currentWorld + outwardHintWorld * transitionRadius;
+      if (SampleTargetSurfaceWithRadius(
+            isPieceMode,
+            transitionQueryWorld,
+            transitionRadius,
+            playerCollider,
+            outwardHintWorld,
+            out var modeSnapSample) &&
+          EdgeClimbSurfaceCore.IsClimbableNormal(
+            modeSnapSample.LocalNormal,
+            config.MinClimbableNormalUpDot,
+            config.MaxClimbableNormalUpDot))
+      {
+        _localPoint = modeSnapSample.LocalPoint;
+        _localNormal = modeSnapSample.LocalNormal;
+      }
+    }
 
     // Jump: entrance vault (piece mode) -> top-edge vault -> directional jump exit (Forward+Jump hops inward, Back+Jump kicks off into sea)
     if (jump)
@@ -504,10 +578,35 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
           }
         }
 
-        // Top-edge vault evaluation
+        // Upward seam-wrap / step-up probe: if climbing upward stalls at a horizontal seam or
+        // hits a flat piece lip, probe slightly higher & outward to transition onto the piece above.
         var verticalGain = nextSample.LocalPoint.y - _localPoint.y;
         var expectedVertical = Mathf.Max(0.0001f, plan.ResolvedInput.y * config.VerticalSpeed * (isSprinting ? config.RunSpeedMultiplier : 1f) * deltaTime);
         var verticalProgressRatio = plan.ResolvedInput.y > 0.1f ? verticalGain / expectedVertical : 1f;
+
+        if (plan.ResolvedInput.y > 0.1f &&
+            (EdgeClimbSurfaceCore.IsTopDeckNormal(nextSample.LocalNormal, config.MaxClimbableNormalUpDot) ||
+             verticalProgressRatio < 0.35f))
+        {
+          var stepUpProbeLocal =
+            plan.CandidateLocalPoint +
+            plan.Frame.UpTangent * 0.35f +
+            plan.Frame.Normal * 0.15f;
+          var stepUpProbeWorld = hullParent.TransformPoint(stepUpProbeLocal);
+          if (SampleTargetSurface(isPieceMode, stepUpProbeWorld, config, playerCollider, outwardHintWorld, out var upperSample) &&
+              upperSample.LocalPoint.y > Mathf.Max(_localPoint.y, nextSample.LocalPoint.y) + 0.05f &&
+              EdgeClimbSurfaceCore.IsClimbableNormal(
+                upperSample.LocalNormal,
+                config.MinClimbableNormalUpDot,
+                config.MaxClimbableNormalUpDot))
+          {
+            nextSample = upperSample;
+            verticalGain = nextSample.LocalPoint.y - _localPoint.y;
+            verticalProgressRatio = verticalGain / expectedVertical;
+          }
+        }
+
+        // Top-edge vault evaluation
 
         var vaultDecision = EdgeClimbVaultCore.EvaluateTopEdge(
           nextSample.LocalPoint,
@@ -551,13 +650,24 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
             nextSample.LocalNormal,
             config.PlayerHullStandOff);
           var standOffWorld = hullParent.TransformPoint(standOffLocal);
+          var nextWorldNormal = hullParent.TransformDirection(nextSample.LocalNormal);
+          var targetClear = HasClimbStepClearance(standOffWorld, nextWorldNormal, hullParent.up);
 
-          if (ConvexHullSurfaceSampler.HasCapsuleClearance(
-                standOffWorld,
-                hullParent.up,
-                0.30f,
-                1.65f,
-                LayerHelpers.GroundLayers))
+          // Anti-stuck guard: if the player's current position is already clipped (e.g. near shallow
+          // seabed or wall trim), allow stepping away instead of freezing movement in all directions.
+          var canStep = targetClear;
+          if (!canStep)
+          {
+            var currentStandOffLocal = EdgeClimbSurfaceCore.ComputeStandOffPosition(
+              _localPoint,
+              _localNormal,
+              config.PlayerHullStandOff);
+            var currentStandOffWorld = hullParent.TransformPoint(currentStandOffLocal);
+            var currentWorldNormal = hullParent.TransformDirection(_localNormal);
+            canStep = !HasClimbStepClearance(currentStandOffWorld, currentWorldNormal, hullParent.up);
+          }
+
+          if (canStep)
           {
             var actualDelta = (nextSample.LocalPoint - _localPoint).magnitude;
             _localPoint = nextSample.LocalPoint;
@@ -833,7 +943,7 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
     if (_player != null)
     {
       RegisterAnimatorHandler(_player);
-      UpdateZSyncAnimation(_player, payload.MoveInput, isClimbing: true);
+      UpdateRemoteAnimator(_player, payload.MoveInput, isClimbing: true);
     }
   }
 
@@ -868,7 +978,7 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
     _pendingIkTravelDelta += travel;
     if (_player != null)
     {
-      UpdateZSyncAnimation(_player, _remotePayload.MoveInput, isClimbing: true);
+      UpdateRemoteAnimator(_player, _remotePayload.MoveInput, isClimbing: true);
     }
   }
 
@@ -885,7 +995,7 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
     if (_player != null)
     {
       UnregisterAndZeroAnimatorIK(_player);
-      UpdateZSyncAnimation(_player, Vector2.zero, isClimbing: false);
+      UpdateRemoteAnimator(_player, Vector2.zero, isClimbing: false);
     }
   }
 
@@ -934,11 +1044,28 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
     Vector3 outwardHintWorld,
     out EdgeClimbSurfaceSample sample)
   {
+    return SampleTargetSurfaceWithRadius(
+      isPieceMode,
+      queryWorldPos,
+      config.PieceSearchRadius,
+      ignorePlayerCollider,
+      outwardHintWorld,
+      out sample);
+  }
+
+  private bool SampleTargetSurfaceWithRadius(
+    bool isPieceMode,
+    Vector3 queryWorldPos,
+    float pieceSearchRadius,
+    Collider? ignorePlayerCollider,
+    Vector3 outwardHintWorld,
+    out EdgeClimbSurfaceSample sample)
+  {
     if (isPieceMode &&
         Sampler.SampleNearestPieceSurface(
           _activeVehicle,
           queryWorldPos,
-          config.PieceSearchRadius,
+          pieceSearchRadius,
           ignorePlayerCollider,
           out sample,
           outwardHintWorld))
@@ -947,6 +1074,17 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
     }
 
     return Sampler.SampleNearestSurface(_activeVehicle, queryWorldPos, out sample, outwardHintWorld);
+  }
+
+  private static bool HasClimbStepClearance(Vector3 standOffWorld, Vector3 outwardWorldNormal, Vector3 vehicleUp)
+  {
+    var probePos = standOffWorld + outwardWorldNormal * 0.08f + vehicleUp * 0.20f;
+    return ConvexHullSurfaceSampler.HasCapsuleClearance(
+      probePos,
+      vehicleUp,
+      0.22f,
+      1.45f,
+      LayerHelpers.GroundLayers);
   }
 
   private void ApplyKinematicClimbBodyState(Player player)
@@ -1026,6 +1164,32 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
     }
 
     _player.transform.SetPositionAndRotation(_attachPointTransform.position, _attachPointTransform.rotation);
+  }
+
+  internal void PinRemotePlayerRenderTransformLateUpdate()
+  {
+    if (!_isRemoteSimulating || _player == null || _remoteVehicle == null)
+    {
+      return;
+    }
+
+    var hullParent = ConvexHullSurfaceSampler.GetHullParentTransform(_remoteVehicle);
+    if (hullParent == null)
+    {
+      return;
+    }
+
+    var config = EdgeClimbConfig.CreateSnapshot();
+    var standOffLocal = EdgeClimbSurfaceCore.ComputeStandOffPosition(
+      _remotePayload.LocalPoint,
+      _remotePayload.LocalNormal,
+      config.PlayerHullStandOff);
+    var localRot = EdgeClimbSurfaceCore.ComputeFacingRotation(_remotePayload.LocalNormal);
+    var worldPos = hullParent.TransformPoint(standOffLocal);
+    var worldRot = hullParent.rotation * localRot;
+
+    _player.transform.SetPositionAndRotation(worldPos, worldRot);
+    UpdateRemoteAnimator(_player, _remotePayload.MoveInput, isClimbing: true);
   }
 
   private void CompleteVault()
@@ -1219,6 +1383,7 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
     if (isClimbing)
     {
       zanim.SetBool(AnimInWaterParam, false);
+      zanim.SetBool(AnimOnGroundParam, true);
       zanim.SetFloat(AnimForwardSpeedParam, moveInput.y);
       zanim.SetFloat(AnimSidewaySpeedParam, moveInput.x);
     }
@@ -1226,6 +1391,28 @@ public class VehicleEdgeClimbComponent : MonoBehaviour, IAnimatorHandler
     {
       zanim.SetFloat(AnimForwardSpeedParam, 0f);
       zanim.SetFloat(AnimSidewaySpeedParam, 0f);
+    }
+  }
+
+  private static void UpdateRemoteAnimator(Player player, Vector2 moveInput, bool isClimbing)
+  {
+    var animator = ((Character)player).m_animator;
+    if (animator == null)
+    {
+      return;
+    }
+
+    if (isClimbing)
+    {
+      animator.SetBool(AnimInWaterParam, false);
+      animator.SetBool(AnimOnGroundParam, true);
+      animator.SetFloat(AnimForwardSpeedParam, moveInput.y);
+      animator.SetFloat(AnimSidewaySpeedParam, moveInput.x);
+    }
+    else
+    {
+      animator.SetFloat(AnimForwardSpeedParam, 0f);
+      animator.SetFloat(AnimSidewaySpeedParam, 0f);
     }
   }
 

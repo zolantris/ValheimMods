@@ -264,6 +264,8 @@ public class DockClampAndAutoDockSyncTests
     return (go, vm, body, vpc, dock, clamp);
   }
 
+  private static uint _nextStationZdoUid = 1;
+
   private (VehicleStationComponent Station, ZDO Zdo) CreateStationWithZdo(string id, Vector3 position, Vector3 dockOffset)
   {
     var go = new GameObject(id);
@@ -272,6 +274,7 @@ public class DockClampAndAutoDockSyncTests
 
     var nview = (ZNetView)RuntimeHelpers.GetUninitializedObject(typeof(ZNetView));
     var zdo = (ZDO)RuntimeHelpers.GetUninitializedObject(typeof(ZDO));
+    zdo.m_uid = new ZDOID(1L, _nextStationZdoUid++);
     _nviewZdos[nview] = zdo;
     _scope.Harness.Registry.RegisterComponent(go, nview);
 
@@ -615,14 +618,16 @@ public class DockClampAndAutoDockSyncTests
   }
 
   [Test]
-  public void ManualDockDiscovery_Uses30mDefaultRange_ClampToDockDistance_ExitSafeZone_AndDetailedOutOfRangeStatus()
+  public void ManualDockDiscovery_Uses100mDefaultRange_ClampToDockDistance_ExitSafeZone_AndDetailedOutOfRangeStatus()
   {
-    Assert.That(StationDockConstants.DefaultDockRangeMeters, Is.EqualTo(30f));
+    Assert.That(StationDockConstants.DefaultDockRangeMeters, Is.EqualTo(100f));
+    Assert.That(StationDockConstants.MinDockRangeMeters, Is.EqualTo(5f));
+    Assert.That(StationDockConstants.MaxDockRangeMeters, Is.EqualTo(200f));
 
     // Pure math: IsWithinStationManualDockRange
     var dockPos = new Vector3(0f, 0f, 8f);
     var exitPos = new Vector3(-26f, 0f, 8f);
-    // Within 30m default range of Dock Point
+    // Within 30m configured range of Dock Point
     Assert.That(
       DockingConfiguratorCore.IsWithinStationManualDockRange(
         new Vector3(0f, 0f, 36f), dockPos, exitPos, 30f, 14f, 10f, out var dist1, out var max1),
@@ -649,6 +654,7 @@ public class DockClampAndAutoDockSyncTests
     var (station, _) = CreateStationWithZdo("station_clamp_range", Vector3.zero, new Vector3(0f, 0f, 8f));
     station.ApplyAutoDockRadius(14f, persistToZdo: true);
     station.ApplySafeDockRadius(12f, persistToZdo: true);
+    station.ApplyMaxDockDistance(30f, persistToZdo: true);
     station.ApplyEntryExitOffset(new Vector3(-14f, 0f, 0f), persistToZdo: true);
 
     var rig = CreateVehicleRig("LargeShip", 920, new Vector3(0f, 0f, 44f), Quaternion.identity);
@@ -670,7 +676,7 @@ public class DockClampAndAutoDockSyncTests
     Assert.That(rig.Dock.BeginStationDock(station, -1, 0, out var reason), Is.True, reason.ToString());
     rig.Dock.BeginUndock(clearZdo: false, immediate: true);
 
-    // Move clamp to 36m from Dock Point (44 - 8 = 36 > 30m) -> Out of Range with detailed distance & still visible in Network: Current (<100m)
+    // Move clamp to 36m from Dock Point (44 - 8 = 36 > station's 30m max) -> Out of Range with detailed distance & still visible in Network: Current (<100m)
     rig.Clamp.transform.position = new Vector3(0f, 0f, 44f);
     var outStationCands = VehicleDockController.BuildStationVehicleCandidates(station, DockingConfig.DockRangeMeters);
     var outShip = outStationCands.Find(c => c.VehiclePersistentId == 920);
@@ -684,5 +690,84 @@ public class DockClampAndAutoDockSyncTests
     Assert.That(outSt, Is.Not.Null);
     Assert.That(outSt!.IsInRange, Is.False);
     Assert.That(outSt.StatusBadge, Is.EqualTo("Out of Range (36m / 30m — 6m closer)"));
+  }
+
+  [Test]
+  public void PerStationMaxDockDistance_OverridesGlobalConfigUpTo200m_AndPersistsInZdo()
+  {
+    // Core clamp, step, and parse validation
+    Assert.That(DockingConfiguratorCore.ClampMaxDockDistanceMeters(float.NaN), Is.EqualTo(100f));
+    Assert.That(DockingConfiguratorCore.ClampMaxDockDistanceMeters(float.PositiveInfinity), Is.EqualTo(100f));
+    Assert.That(DockingConfiguratorCore.ClampMaxDockDistanceMeters(0f), Is.EqualTo(5f));
+    Assert.That(DockingConfiguratorCore.ClampMaxDockDistanceMeters(-10f), Is.EqualTo(5f));
+    Assert.That(DockingConfiguratorCore.ClampMaxDockDistanceMeters(2f), Is.EqualTo(5f));
+    Assert.That(DockingConfiguratorCore.ClampMaxDockDistanceMeters(250f), Is.EqualTo(200f));
+    Assert.That(DockingConfiguratorCore.StepMaxDockDistance(195f, 10f), Is.EqualTo(200f));
+    Assert.That(DockingConfiguratorCore.StepMaxDockDistance(10f, -10f), Is.EqualTo(5f));
+    Assert.That(DockingConfiguratorCore.StepMaxDockDistance(100f, float.NaN), Is.EqualTo(100f));
+
+    Assert.That(DockingConfiguratorCore.TryParseMaxDockDistance("bad", out _, out var err), Is.False);
+    Assert.That(err, Does.Contain("valid number"));
+    Assert.That(DockingConfiguratorCore.TryParseMaxDockDistance("4", out _, out err), Is.False);
+    Assert.That(err, Does.Contain("5m and 200m"));
+    Assert.That(DockingConfiguratorCore.TryParseMaxDockDistance("201", out _, out err), Is.False);
+    Assert.That(err, Does.Contain("5m and 200m"));
+    Assert.That(DockingConfiguratorCore.TryParseMaxDockDistance("200", out var parsed, out err), Is.True);
+    Assert.That(parsed, Is.EqualTo(200f));
+    Assert.That(err, Is.Empty);
+
+    // Lower global config to 20m to verify per-station override works independently
+    DockingConfig.StationDockRangeMeters!.Value = 20f;
+
+    var (longRangeStation, longZdo) = CreateStationWithZdo("station_long_range", Vector3.zero, new Vector3(0f, 0f, 8f));
+    var (shortRangeStation, _) = CreateStationWithZdo("station_short_range", Vector3.zero, new Vector3(0f, 0f, 8f));
+
+    // Before customization, station falls back to global config (20m)
+    Assert.That(longRangeStation.MaxDockDistance, Is.EqualTo(20f));
+
+    // Customize Station A to 180m (persisted to ZDO) and Station B to 40m
+    longRangeStation.ApplyMaxDockDistance(180f, persistToZdo: true);
+    shortRangeStation.ApplyMaxDockDistance(40f, persistToZdo: true);
+
+    Assert.That(longZdo.GetFloat(RailZdoVars.StationMaxDockDistance, 0f), Is.EqualTo(180f));
+    longRangeStation.SyncDockingProfileFromZdo();
+    Assert.That(longRangeStation.MaxDockDistance, Is.EqualTo(180f));
+    Assert.That(longRangeStation.GetDockingProfile().MaxDockDistanceMeters, Is.EqualTo(180f));
+
+    // Place a ship 150m from the Dock Point (z = 158, dock at z = 8)
+    var rig = CreateVehicleRig("FarShip", 925, new Vector3(0f, 0f, 158f), Quaternion.identity);
+    rig.Clamp.transform.position = new Vector3(0f, 0f, 158f);
+
+    var longCands = VehicleDockController.BuildStationVehicleCandidates(longRangeStation, DockingConfig.DockRangeMeters);
+    var longShip = longCands.Find(c => c.VehiclePersistentId == 925);
+    Assert.That(longShip, Is.Not.Null);
+    Assert.That(longShip!.IsInRange, Is.True);
+    Assert.That(longShip.EffectiveMaxRangeMeters, Is.EqualTo(180f));
+    Assert.That(longShip.StatusBadge, Is.EqualTo("In Range"));
+
+    var shortCands = VehicleDockController.BuildStationVehicleCandidates(shortRangeStation, DockingConfig.DockRangeMeters);
+    var shortShip = shortCands.Find(c => c.VehiclePersistentId == 925);
+    Assert.That(shortShip, Is.Not.Null);
+    Assert.That(shortShip!.IsInRange, Is.False);
+    Assert.That(shortShip.EffectiveMaxRangeMeters, Is.EqualTo(40f));
+    Assert.That(shortShip.StatusBadge, Is.EqualTo("Out of Range (150m / 40m — 110m closer)"));
+
+    // Vehicle-side candidate list also reflects each station's custom MaxDockDistance
+    var dockCands = rig.Dock.BuildDockCandidates(DockingConfig.DockRangeMeters);
+    var longStCand = dockCands.Find(c => c.TargetId == "station_long_range");
+    var shortStCand = dockCands.Find(c => c.TargetId == "station_short_range");
+    Assert.That(longStCand!.IsInRange, Is.True);
+    Assert.That(shortStCand!.IsInRange, Is.False);
+
+    // Docking succeeds at 180m station and is rejected at 40m station
+    Assert.That(rig.Dock.BeginStationDock(shortRangeStation, -1, 0, out var shortFail), Is.False);
+    Assert.That(shortFail, Is.EqualTo(StationDockFailureReason.OutOfRange));
+    Assert.That(rig.Dock.BeginStationDock(longRangeStation, -1, 0, out var longReason), Is.True, longReason.ToString());
+    rig.Dock.BeginUndock(clearZdo: false, immediate: true);
+
+    // Clamping at 200m upper bound
+    longRangeStation.ApplyMaxDockDistance(300f, persistToZdo: true);
+    Assert.That(longRangeStation.MaxDockDistance, Is.EqualTo(200f));
+    Assert.That(longZdo.GetFloat(RailZdoVars.StationMaxDockDistance, 0f), Is.EqualTo(200f));
   }
 }

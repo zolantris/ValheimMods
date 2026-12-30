@@ -269,6 +269,7 @@ public static class VehicleRecallRPC
 
     EnsureRegistered();
     var state = RecallItemDataCodec.ReadForWorld(toolItem.m_customData, VehicleDiscoveryService.ResolveWorldKey());
+    var beamConfig = RecallConfig.BuildTeleportBeamConfig();
     var pkg = new ZPackage();
     pkg.Write(state.VehiclePersistentId);
     pkg.Write(state.RecallEpoch);
@@ -276,6 +277,12 @@ public static class VehicleRecallRPC
     pkg.Write(toolItem.m_quality);
     pkg.Write(player.transform.position);
     pkg.Write(player.IsTeleportable(false));
+    pkg.Write(true);
+    pkg.Write((int)RecallConfig.GetTeleportAnimationSet());
+    pkg.Write(beamConfig.Color.r);
+    pkg.Write(beamConfig.Color.g);
+    pkg.Write(beamConfig.Color.b);
+    pkg.Write(beamConfig.Color.a);
 
     _requestTeleportRpc!.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
@@ -307,7 +314,8 @@ public static class VehicleRecallRPC
     RecallVfxKind kind,
     Vector3 beaconPos,
     Vector3 playerPos,
-    ZDOID playerZdoId = default)
+    ZDOID playerZdoId = default,
+    Color? colorOverride = null)
   {
     if (ZRoutedRpc.instance == null) return;
     if (RecallConfig.EnableBeaconTransferVfx != null && !RecallConfig.EnableBeaconTransferVfx.Value) return;
@@ -317,6 +325,15 @@ public static class VehicleRecallRPC
     pkg.Write(beaconPos);
     pkg.Write(playerPos);
     pkg.Write(playerZdoId);
+    pkg.Write(colorOverride.HasValue);
+    if (colorOverride.HasValue)
+    {
+      var c = colorOverride.Value;
+      pkg.Write(c.r);
+      pkg.Write(c.g);
+      pkg.Write(c.b);
+      pkg.Write(c.a);
+    }
     _beaconBroadcastVfxRpc!.Send(ZRoutedRpc.Everybody, pkg);
   }
 
@@ -346,7 +363,10 @@ public static class VehicleRecallRPC
     float durationSeconds,
     bool hasTargetPos,
     Vector3 targetPos,
-    int channelSequence = 0)
+    int channelSequence = 0,
+    RecallTeleportAnimationSet? animationSetOverride = null,
+    Color? colorOverride = null,
+    float? widthScaleOverride = null)
   {
     if (ZRoutedRpc.instance == null) return;
     EnsureRegistered();
@@ -359,6 +379,20 @@ public static class VehicleRecallRPC
     pkg.Write(hasTargetPos);
     pkg.Write(targetPos);
     pkg.Write(channelSequence);
+    var hasVfxStyle = animationSetOverride.HasValue || colorOverride.HasValue || widthScaleOverride.HasValue;
+    pkg.Write(hasVfxStyle);
+    if (hasVfxStyle)
+    {
+      var animSet = animationSetOverride ?? RecallConfig.GetTeleportAnimationSet();
+      var color = colorOverride ?? RecallConfig.BuildTeleportBeamConfig().Color;
+      var widthScale = widthScaleOverride ?? (RecallConfig.TeleportVfxWidthScale != null ? RecallConfig.TeleportVfxWidthScale.Value : 1.0f);
+      pkg.Write((int)animSet);
+      pkg.Write(color.r);
+      pkg.Write(color.g);
+      pkg.Write(color.b);
+      pkg.Write(color.a);
+      pkg.Write(widthScale);
+    }
     _channelVfxRpc!.Send(ZRoutedRpc.Everybody, pkg, canRunOnClient: false);
   }
 
@@ -425,7 +459,12 @@ public static class VehicleRecallRPC
     var beaconPos = pkg.ReadVector3();
     var playerPos = pkg.ReadVector3();
     var playerZdoId = pkg.GetPos() < pkg.Size() ? pkg.ReadZDOID() : ZDOID.None;
-    Client_BeaconBroadcastVfx(sender, kindInt, beaconPos, playerPos, playerZdoId);
+    Color? colorOverride = null;
+    if (pkg.GetPos() < pkg.Size() && pkg.ReadBool())
+    {
+      colorOverride = new Color(pkg.ReadSingle(), pkg.ReadSingle(), pkg.ReadSingle(), pkg.ReadSingle());
+    }
+    Client_BeaconBroadcastVfx(sender, kindInt, beaconPos, playerPos, playerZdoId, colorOverride);
     yield break;
   }
 
@@ -452,7 +491,28 @@ public static class VehicleRecallRPC
     var hasTargetPos = pkg.ReadBool();
     var targetPos = pkg.ReadVector3();
     var channelSequence = pkg.GetPos() < pkg.Size() ? pkg.ReadInt() : 0;
-    Client_ChannelVfx(sender, active, playBreakEffect, playerZdoId, playerPos, durationSeconds, hasTargetPos, targetPos, channelSequence);
+    RecallTeleportAnimationSet? animSetOverride = null;
+    Color? colorOverride = null;
+    float? widthScaleOverride = null;
+    if (pkg.GetPos() < pkg.Size() && pkg.ReadBool())
+    {
+      animSetOverride = (RecallTeleportAnimationSet)pkg.ReadInt();
+      colorOverride = new Color(pkg.ReadSingle(), pkg.ReadSingle(), pkg.ReadSingle(), pkg.ReadSingle());
+      widthScaleOverride = pkg.ReadSingle();
+    }
+    Client_ChannelVfx(
+      sender,
+      active,
+      playBreakEffect,
+      playerZdoId,
+      playerPos,
+      durationSeconds,
+      hasTargetPos,
+      targetPos,
+      channelSequence,
+      animSetOverride,
+      colorOverride,
+      widthScaleOverride);
     yield break;
   }
 
@@ -579,6 +639,12 @@ public static class VehicleRecallRPC
     var quality = RecallValidationCore.ClampQuality(pkg.ReadInt(), maxQ);
     var playerPos = pkg.ReadVector3();
     var isTeleportable = pkg.ReadBool();
+    Color? vfxColorOverride = null;
+    if (pkg.GetPos() < pkg.Size() && pkg.ReadBool())
+    {
+      _ = pkg.ReadInt(); // animationSet (reserved for future arrival FX variants)
+      vfxColorOverride = new Color(pkg.ReadSingle(), pkg.ReadSingle(), pkg.ReadSingle(), pkg.ReadSingle());
+    }
 
     var status = BuildVehicleStatus(vehicleId);
     var distance = status.Exists ? Vector3.Distance(playerPos, status.WorldPosition) : 0f;
@@ -751,7 +817,7 @@ public static class VehicleRecallRPC
       reply.Write(beaconZdoId);
       reply.Write(isStandaloneBeacon);
 
-      BroadcastVfxToNearbyPeers(RecallVfxKind.SkyTeleportBeam, landingPos, playerPos);
+      BroadcastVfxToNearbyPeers(RecallVfxKind.SkyTeleportBeam, landingPos, playerPos, default, vfxColorOverride);
     }
 
     EnsureRegistered();
@@ -857,7 +923,8 @@ public static class VehicleRecallRPC
     int kindInt,
     Vector3 beaconPos,
     Vector3 playerPos,
-    ZDOID playerZdoId = default)
+    ZDOID playerZdoId = default,
+    Color? colorOverride = null)
   {
     if (RecallConfig.EnableBeaconTransferVfx != null && !RecallConfig.EnableBeaconTransferVfx.Value) return;
     var localPlayer = Player.m_localPlayer;
@@ -882,7 +949,8 @@ public static class VehicleRecallRPC
       playerPos,
       playerTarget,
       durationSeconds: duration,
-      beaconTransform: beaconTarget);
+      beaconTransform: beaconTarget,
+      colorOverride: colorOverride);
   }
 
   internal static void Client_BeaconSlotAnimation(
@@ -942,7 +1010,10 @@ public static class VehicleRecallRPC
     float durationSeconds,
     bool hasTargetPos,
     Vector3 targetPos,
-    int channelSequence = 0)
+    int channelSequence = 0,
+    RecallTeleportAnimationSet? animationSetOverride = null,
+    Color? colorOverride = null,
+    float? widthScaleOverride = null)
   {
     var localPlayer = Player.m_localPlayer;
     if (localPlayer == null) return null;
@@ -981,7 +1052,10 @@ public static class VehicleRecallRPC
       _remoteChannelSequences[sender] = channelSequence;
     }
 
-    if (Vector3.Distance(localPlayer.transform.position, playerPos) > RecallConstants.DefaultVfxBroadcastRadius)
+    var nearPlayer = Vector3.Distance(localPlayer.transform.position, playerPos) <= RecallConstants.DefaultVfxBroadcastRadius;
+    var nearTarget = hasTargetPos &&
+                     Vector3.Distance(localPlayer.transform.position, targetPos) <= RecallConstants.DefaultVfxBroadcastRadius;
+    if (!nearPlayer && !nearTarget)
     {
       return null;
     }
@@ -1006,17 +1080,34 @@ public static class VehicleRecallRPC
       }
     }
 
-    var remotePlayer = ResolvePlayerByZdoId(playerZdoId);
-    if (remotePlayer == localPlayer)
+    if (nearPlayer)
     {
-      remotePlayer = null;
+      var remotePlayer = ResolvePlayerByZdoId(playerZdoId);
+      if (remotePlayer == localPlayer)
+      {
+        remotePlayer = null;
+      }
+
+      host.BeginRemoteChannel(
+        remotePlayer,
+        playerPos,
+        durationSeconds,
+        hasTargetPos ? targetPos : (Vector3?)null,
+        animationSetOverride,
+        colorOverride,
+        widthScaleOverride);
+    }
+    else
+    {
+      host.BeginRemoteDestinationBeam(
+        targetPos,
+        playerPos,
+        durationSeconds,
+        animationSetOverride,
+        colorOverride,
+        widthScaleOverride);
     }
 
-    host.BeginRemoteChannel(
-      remotePlayer,
-      playerPos,
-      durationSeconds,
-      hasTargetPos ? targetPos : (Vector3?)null);
     return host;
   }
 

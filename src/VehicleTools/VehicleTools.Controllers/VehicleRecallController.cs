@@ -629,6 +629,8 @@ public static class VehicleRecallController
 
     if (_channelComponent.IsChanneling)
     {
+      var beamCfg = RecallConfig.BuildTeleportBeamConfig();
+      var widthScale = RecallConfig.TeleportVfxWidthScale != null ? RecallConfig.TeleportVfxWidthScale.Value : 1.0f;
       VehicleTools.RPC.VehicleRecallRPC.BroadcastChannelVfx(
         active: true,
         playBreakEffect: false,
@@ -637,7 +639,10 @@ public static class VehicleRecallController
         duration,
         targetWorldPosition.HasValue,
         targetWorldPosition ?? Vector3.zero,
-        channelSequence: channelSeq);
+        channelSequence: channelSeq,
+        animationSetOverride: RecallConfig.GetTeleportAnimationSet(),
+        colorOverride: beamCfg.Color,
+        widthScaleOverride: widthScale);
     }
   }
 

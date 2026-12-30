@@ -1514,7 +1514,8 @@ describe("Multi-file batching and cross-file connections API", () => {
 
     // Full follow-up API call
     execFileSyncMock.mockReturnValueOnce("").mockReturnValueOnce("");
-    const mockFetch: typeof fetch = async (input) => {
+    const capturedSystemPrompts: string[] = [];
+    const mockFetch: typeof fetch = async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/tags")) {
         return new Response(
@@ -1523,6 +1524,13 @@ describe("Multi-file batching and cross-file connections API", () => {
           }),
           { status: 200 },
         );
+      }
+      if (typeof init?.body === "string") {
+        const body = JSON.parse(init.body) as {
+          messages?: Array<{ role?: string; content?: string }>;
+        };
+        const sys = body.messages?.find((m) => m.role === "system")?.content;
+        if (sys) capturedSystemPrompts.push(sys);
       }
       return new Response(
         JSON.stringify({
@@ -1559,6 +1567,10 @@ describe("Multi-file batching and cross-file connections API", () => {
     assert.equal(full.Connections[0].ConnectionType, "data_zdo");
     assert.equal(full.SystemImplications.length, 1);
     assert.match(full.FormattedContext, /System-wide implications:/);
+    assert.ok(capturedSystemPrompts.length >= 1);
+    assert.match(capturedSystemPrompts[0], /default to "None" or "Low"/);
+    assert.match(capturedSystemPrompts[0], /NEVER invent hypothetical/i);
+    assert.match(capturedSystemPrompts[0], /fall out of sync/i);
 
     const formatted = formatCrossFileConnectionsContext(
       full.Connections,

@@ -55,6 +55,8 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
   private bool _autoDockEnabled;
   private float _autoDockRadius = StationDockConstants.DefaultAutoDockRadiusMeters;
   private float _safeDockRadius = StationDockConstants.DefaultSafeDockRadiusMeters;
+  private float _maxDockDistance = StationDockConstants.DefaultDockRangeMeters;
+  private bool _hasCustomMaxDockDistance;
   private bool _keepOutBoxEnabled = StationDockConstants.DefaultKeepOutBoxEnabled;
   private Vector3 _keepOutBoxOffset = StationDockConstants.DefaultKeepOutBoxOffset;
   private Vector3 _keepOutBoxSize = StationDockConstants.DefaultKeepOutBoxSize;
@@ -75,6 +77,7 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
   public bool AutoDockEnabled => GetEffectiveAutoDockEnabled();
   public float AutoDockRadius => GetEffectiveAutoDockRadius();
   public float SafeDockRadius => GetEffectiveSafeDockRadius();
+  public float MaxDockDistance => GetEffectiveMaxDockDistance();
   public bool KeepOutBoxEnabled => _keepOutBoxEnabled;
   public Vector3 KeepOutBoxOffset => _keepOutBoxOffset;
   public Vector3 KeepOutBoxSize => _keepOutBoxSize;
@@ -125,6 +128,36 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
     }
 
     return DockingConfiguratorCore.ClampSafeDockRadiusMeters(_safeDockRadius);
+  }
+
+  public float GetEffectiveMaxDockDistance(float? fallbackRangeMeters = null)
+  {
+    if (_nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        var persisted = zdo.GetFloat(RailZdoVars.StationMaxDockDistance, -1f);
+        if (persisted > 0f)
+        {
+          _hasCustomMaxDockDistance = true;
+          _maxDockDistance = DockingConfiguratorCore.ClampMaxDockDistanceMeters(persisted);
+          return _maxDockDistance;
+        }
+      }
+    }
+
+    if (_hasCustomMaxDockDistance)
+    {
+      return DockingConfiguratorCore.ClampMaxDockDistanceMeters(_maxDockDistance);
+    }
+
+    var fallback = fallbackRangeMeters.HasValue &&
+                   StationDockAlignmentCore.IsFinite(fallbackRangeMeters.Value) &&
+                   fallbackRangeMeters.Value > 0f
+      ? fallbackRangeMeters.Value
+      : BepInExConfig.DockingConfig.DockRangeMeters;
+    return DockingConfiguratorCore.ClampMaxDockDistanceMeters(fallback);
   }
 
   public List<string> GetDockChannels()
@@ -180,6 +213,7 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
       AutoDockEnabled = _autoDockEnabled,
       AutoDockRadiusMeters = _autoDockRadius,
       SafeDockRadiusMeters = DockingConfiguratorCore.ClampSafeDockRadiusMeters(_safeDockRadius),
+      MaxDockDistanceMeters = GetEffectiveMaxDockDistance(),
       KeepOutBoxEnabled = _keepOutBoxEnabled,
       KeepOutBoxOffset = _keepOutBoxOffset,
       KeepOutBoxSize = _keepOutBoxSize,
@@ -220,6 +254,12 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
       zdo.GetFloat(RailZdoVars.StationAutoDockRadius, _autoDockRadius));
     _safeDockRadius = DockingConfiguratorCore.ClampSafeDockRadiusMeters(
       zdo.GetFloat(RailZdoVars.StationSafeDockRadius, _safeDockRadius));
+    var persistedMaxDockDistance = zdo.GetFloat(RailZdoVars.StationMaxDockDistance, -1f);
+    if (persistedMaxDockDistance > 0f)
+    {
+      _hasCustomMaxDockDistance = true;
+      _maxDockDistance = DockingConfiguratorCore.ClampMaxDockDistanceMeters(persistedMaxDockDistance);
+    }
     _keepOutBoxEnabled = zdo.GetBool(RailZdoVars.StationKeepOutBoxEnabled, _keepOutBoxEnabled);
     _keepOutBoxOffset = DockingConfiguratorCore.ClampOffset(
       zdo.GetVec3(RailZdoVars.StationKeepOutBoxOffset, _keepOutBoxOffset));
@@ -372,6 +412,21 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
     }
   }
 
+  public void ApplyMaxDockDistance(float distanceMeters, bool persistToZdo = true)
+  {
+    _maxDockDistance = DockingConfiguratorCore.ClampMaxDockDistanceMeters(distanceMeters);
+    _hasCustomMaxDockDistance = true;
+    if (persistToZdo && _nview != null && _nview.IsValid())
+    {
+      var zdo = _nview.GetZDO();
+      if (zdo != null && zdo.IsValid())
+      {
+        if (!zdo.IsOwner()) zdo.SetOwner(ZDOMan.GetSessionID());
+        zdo.Set(RailZdoVars.StationMaxDockDistance, _maxDockDistance);
+      }
+    }
+  }
+
   public void ApplyKeepOutBoxEnabled(bool enabled, bool persistToZdo = true)
   {
     _keepOutBoxEnabled = enabled;
@@ -501,6 +556,12 @@ public class VehicleStationComponent : MonoBehaviour, IEmbeddedSwitchHandler
       zdo.GetFloat(RailZdoVars.StationAutoDockRadius, StationDockConstants.DefaultAutoDockRadiusMeters));
     _safeDockRadius = DockingConfiguratorCore.ClampSafeDockRadiusMeters(
       zdo.GetFloat(RailZdoVars.StationSafeDockRadius, StationDockConstants.DefaultSafeDockRadiusMeters));
+    var initialMaxDockDistance = zdo.GetFloat(RailZdoVars.StationMaxDockDistance, -1f);
+    if (initialMaxDockDistance > 0f)
+    {
+      _hasCustomMaxDockDistance = true;
+      _maxDockDistance = DockingConfiguratorCore.ClampMaxDockDistanceMeters(initialMaxDockDistance);
+    }
     _keepOutBoxEnabled = zdo.GetBool(
       RailZdoVars.StationKeepOutBoxEnabled,
       StationDockConstants.DefaultKeepOutBoxEnabled);

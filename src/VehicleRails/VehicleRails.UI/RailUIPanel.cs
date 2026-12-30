@@ -1211,6 +1211,7 @@ public class RailUIPanel : MonoBehaviour
           ShowMinClearance = false,
           ShowKeepOutBox = true,
           ShowAutoDockZone = true,
+          ShowMaxDockDistance = true,
           Profile = stationProfile,
           DefaultDockOffset = RailConfig.GetDefaultStationDockOffset(),
           OnApplyDockOffset = nextOffset =>
@@ -1260,6 +1261,10 @@ public class RailUIPanel : MonoBehaviour
           OnApplySafeDockRadius = nextSafeRadius =>
           {
             if (stationComp != null) stationComp.ApplySafeDockRadius(nextSafeRadius, persistToZdo: true);
+          },
+          OnApplyMaxDockDistance = nextMaxDist =>
+          {
+            if (stationComp != null) stationComp.ApplyMaxDockDistance(nextMaxDist, persistToZdo: true);
           },
           OnToggleVisualize = nextVis =>
           {

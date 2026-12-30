@@ -42,6 +42,8 @@ public class RopeAnchorPrefabRegistry : RegisterPrefab<RopeAnchorPrefabRegistry>
     var ropeAnchorComponentWearNTear =
       PrefabRegistryHelpers.SetWearNTear(prefab, 3);
     ropeAnchorComponentWearNTear.m_supports = false;
+    ropeAnchorComponentWearNTear.m_destroyedEffect =
+      LoadValheimAssets.ironWallWearNTear.m_destroyedEffect;
 
     PrefabRegistryHelpers.FixCollisionLayers(prefab);
     PrefabRegistryHelpers.HoistSnapPointsToPrefab(prefab);

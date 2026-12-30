@@ -43,6 +43,8 @@ public class VehicleEdgeClimbComponentTests
   private static readonly FieldInfo CharacterBodyField = AccessTools.Field(typeof(Character), "m_body")!;
   private static readonly FieldInfo PlayerAttachedField = AccessTools.Field(typeof(Player), "m_attached")!;
   private static readonly FieldInfo PlayerAttachPointField = AccessTools.Field(typeof(Player), "m_attachPoint")!;
+  private static readonly FieldInfo ZNetViewFunctionsField = AccessTools.Field(typeof(ZNetView), "m_functions")!;
+  private static readonly FieldInfo EdgeClimbRpcRegisteredField = typeof(VehicleEdgeClimbComponent).GetField("_rpcRegistered", AnyMember)!;
 
   private UnityTestHarness _unity = null!;
   private EdgeClimbPhysicsAndAnimHarnessModule _phys = null!;
@@ -161,11 +163,6 @@ public class VehicleEdgeClimbComponentTests
     PatchPrefix(
       AccessTools.Method(typeof(ZNetView), nameof(ZNetView.InvokeRPC), new[] { typeof(long), typeof(string), typeof(object[]) }),
       nameof(StubInvokeRpcTarget));
-    var registerGeneric = AccessTools.Method(typeof(ZNetView), "Register", new[] { typeof(string), typeof(Action<long, ZPackage>) }, new[] { typeof(ZPackage) });
-    if (registerGeneric != null)
-    {
-      PatchPrefix(registerGeneric, nameof(StubRegisterRpc));
-    }
 
     PatchPrefix(AccessTools.Method(typeof(ZSyncAnimation), nameof(ZSyncAnimation.SetBool), new[] { typeof(string), typeof(bool) }), nameof(StubZAnimSetBool));
     PatchPrefix(AccessTools.Method(typeof(ZSyncAnimation), nameof(ZSyncAnimation.SetFloat), new[] { typeof(string), typeof(float) }), nameof(StubZAnimSetFloat));
@@ -257,6 +254,7 @@ public class VehicleEdgeClimbComponentTests
     CharacterBodyField.SetValue(player, body);
 
     var nview = (ZNetView)FormatterServices.GetUninitializedObject(typeof(ZNetView));
+    ZNetViewFunctionsField.SetValue(nview, Activator.CreateInstance(ZNetViewFunctionsField.FieldType));
     _unity.Registry.RegisterComponent(go, nview);
     CharacterNViewField.SetValue(player, nview);
 
@@ -515,12 +513,38 @@ public class VehicleEdgeClimbComponentTests
     Assert.That(comp.IsRemoteSimulating, Is.True);
     Assert.That(CharacterAnimEvent_Patch.m_animatedHumanoids.ContainsKey(animator), Is.True);
 
-    // Step FixedUpdate -> simulates tangent movement and drives remote IK
+    // Step FixedUpdate -> simulates tangent movement and drives remote IK & Animator
     _unity.StepFixedUpdate(0.1f);
+    _unity.StepLateUpdate();
     comp.UpdateIK(animator);
     var animState = _phys.GetOrCreateAnimatorState(animator);
     Assert.That(animState.PositionWeights[AvatarIKGoal.LeftHand], Is.EqualTo(1f));
     Assert.That(animState.PositionWeights[AvatarIKGoal.RightFoot], Is.EqualTo(1f));
+    Assert.That(animState.Bools["inWater"], Is.False);
+    Assert.That(animState.Bools["onGround"], Is.True);
+    Assert.That(animState.Floats["sideway_speed"], Is.EqualTo(1f).Within(1e-4f));
+    // Remote player render transform is pinned directly to the vehicle hull stand-off pose
+    Assert.That(player.transform.position.z, Is.EqualTo(4.0f + EdgeClimbConfigSnapshot.CreateDefault().PlayerHullStandOff).Within(0.05f));
+
+    // Late RPC registration retry: if ZNetView was invalid during Awake, FixedUpdate registers once valid
+    _nviewValid = false;
+    var (_, lateComp, _, _) = CreatePlayer(new Vector3(0f, 1f, 5f));
+    Assert.That((bool)EdgeClimbRpcRegisteredField.GetValue(lateComp)!, Is.False);
+    _nviewValid = true;
+    _unity.StepFixedUpdate(0.02f);
+    Assert.That((bool)EdgeClimbRpcRegisteredField.GetValue(lateComp)!, Is.True);
+    UnityEngine.Object.DestroyImmediate(lateComp.gameObject);
+
+    // Owner hanging still sends keepalive RPCs from FixedUpdate (even when menu pauses SetControls)
+    _nviewIsOwner = true;
+    var (ownerPlayer, ownerComp, _, _) = CreatePlayer(new Vector3(0f, 0f, 5.2f));
+    Assert.That(ownerComp.TryStartClimbFromInteract(ownerPlayer, vehicle, default), Is.True);
+    var rpcCountBeforeKeepalive = RpcInvocations.Count;
+    _unity.StepFixedUpdate(1.05f);
+    Assert.That(RpcInvocations.Count, Is.GreaterThan(rpcCountBeforeKeepalive));
+    ownerComp.StopClimb(callAttachStop: true);
+    UnityEngine.Object.DestroyImmediate(ownerComp.gameObject);
+    _nviewIsOwner = false;
 
     // Vaulting RPC transitions remote state
     payload.State = EdgeClimbState.Vaulting;
@@ -895,5 +919,114 @@ public class VehicleEdgeClimbComponentTests
 
     comp.StopClimb(callAttachStop: true);
     Assert.That(comp.CurrentState, Is.EqualTo(EdgeClimbState.Idle));
+  }
+
+  [Test]
+  public void ShiftSnapTransition_UpwardSeamStepUp_AntiStuckEscape_AndOverhangInteractFallback()
+  {
+    var (vehicle, _, _) = CreateBoxVehicle(510, new Vector3(0f, 31f, 0f), new Vector3(4f, 4f, 8f));
+    var (player, comp, _, _) = CreatePlayer(new Vector3(0f, 30.5f, 5.2f));
+    var cfg = EdgeClimbConfig.CreateSnapshot();
+
+    // 1. Stationary Shift toggle immediately snaps onto recessed piece face, releasing Shift snaps back to convex hull
+    var recessedWallGo = new GameObject("RecessedWall") { layer = LayerHelpers.PieceLayer };
+    recessedWallGo.transform.SetParent(vehicle.PiecesController.transform, false);
+    var recessedWallCol = recessedWallGo.AddComponent<BoxCollider>();
+    _phys.GetOrCreateColliderState(recessedWallCol).LocalBounds = new Bounds(new Vector3(0f, 0f, 3.0f), new Vector3(3f, 3f, 0.4f));
+    _phys.OverlapSphereNonAllocOverride = (_, _, results, _, _) =>
+    {
+      results[0] = recessedWallCol;
+      return 1;
+    };
+
+    Assert.That(comp.TryStartClimbFromInteract(player, vehicle, default), Is.True);
+    Assert.That(comp.AttachPoint!.localPosition.z, Is.GreaterThan(4.1f));
+
+    // Hold Shift while stationary (movedir == zero) -> snaps inward onto recessed piece face (z ~ 3.2 + 0.38 = 3.58)
+    comp.HandleClimbControls(Vector3.zero, block: false, jump: false, crouch: false, run: true, deltaTime: 0.02f);
+    Assert.That(comp.CurrentSurfaceMode, Is.EqualTo(EdgeClimbSurfaceMode.PieceSurface));
+    Assert.That(comp.AttachPoint!.localPosition.z, Is.LessThan(3.8f));
+
+    // Release Shift while stationary -> snaps back out to convex hull (z ~ 4.0 + 0.38 = 4.38)
+    comp.HandleClimbControls(Vector3.zero, block: false, jump: false, crouch: false, run: false, deltaTime: 0.02f);
+    Assert.That(comp.CurrentSurfaceMode, Is.EqualTo(EdgeClimbSurfaceMode.ConvexHull));
+    Assert.That(comp.AttachPoint!.localPosition.z, Is.GreaterThan(4.1f));
+
+    // 2. Upward seam step-up: lower wall ends at local y = 0.0, upper wall starts at local y = 0.15 -> climbing W transitions onto upper wall!
+    var lowerWallGo = new GameObject("LowerWall") { layer = LayerHelpers.PieceLayer };
+    lowerWallGo.transform.SetParent(vehicle.PiecesController.transform, false);
+    var lowerWallCol = lowerWallGo.AddComponent<BoxCollider>();
+    _phys.GetOrCreateColliderState(lowerWallCol).LocalBounds = new Bounds(new Vector3(0f, -1.0f, 3.8f), new Vector3(3f, 2.0f, 0.4f));
+
+    var upperWallGo = new GameObject("UpperWall") { layer = LayerHelpers.PieceLayer };
+    upperWallGo.transform.SetParent(vehicle.PiecesController.transform, false);
+    var upperWallCol = upperWallGo.AddComponent<BoxCollider>();
+    _phys.GetOrCreateColliderState(upperWallCol).LocalBounds = new Bounds(new Vector3(0f, 1.15f, 3.8f), new Vector3(3f, 2.0f, 0.4f));
+
+    _phys.OverlapSphereNonAllocOverride = (pos, _, results, _, _) =>
+    {
+      // Lower query near seam hits flat top of lower wall; step-up probe (higher y) hits upper wall
+      if (pos.y > 31.25f)
+      {
+        results[0] = upperWallCol;
+        return 1;
+      }
+
+      results[0] = lowerWallCol;
+      return 1;
+    };
+    _phys.CheckCapsuleOverride = (_, _, _, _, _) => false;
+
+    comp.StopClimb(callAttachStop: true);
+    Assert.That(comp.TryStartClimb(player, vehicle, new EdgeClimbSurfaceSample
+    {
+      IsValid = true,
+      LocalPoint = new Vector3(0f, -0.02f, 4.0f),
+      LocalNormal = Vector3.forward,
+      WorldPoint = new Vector3(0f, 30.98f, 4.0f),
+      WorldNormal = Vector3.forward,
+      Distance = 0.3f
+    }, cfg), Is.True);
+
+    comp.HandleClimbControls(new Vector3(0f, 0f, 1f), block: false, jump: false, crouch: false, run: true, deltaTime: 0.05f);
+    Assert.That(comp.CurrentState, Is.EqualTo(EdgeClimbState.Climbing));
+    Assert.That(comp.AttachPoint!.localPosition.y, Is.GreaterThan(0.10f));
+
+    // 3. Anti-stuck escape: even if current position is clipped by seabed/trim (CheckCapsule returns true everywhere), player can still climb away!
+    _phys.CheckCapsuleOverride = (_, _, _, _, _) => true;
+    var yBeforeEscape = comp.AttachPoint!.localPosition.y;
+    comp.HandleClimbControls(new Vector3(0f, 0f, 1f), block: false, jump: false, crouch: false, run: false, deltaTime: 0.1f);
+    Assert.That(comp.AttachPoint!.localPosition.y, Is.GreaterThan(yBeforeEscape));
+    _phys.CheckCapsuleOverride = null;
+
+    // 4. TryStartClimbFromInteract overhang fallback: player above flat top of hull (non-climbable normal) falls back to climbable piece face or fallbackSample
+    comp.StopClimb(callAttachStop: true);
+    _unity.StepUpdate(0.5f);
+    player.transform.position = new Vector3(0f, 32.8f, 3.6f); // chest at (0, 33.8, 3.6) -> nearest hull face is top deck (y=33, upDot=1.0), while recessedWallCol at z=3.0 has vertical +Z face!
+    var tallRecessedWallGo = new GameObject("TallRecessedWall") { layer = LayerHelpers.PieceLayer };
+    tallRecessedWallGo.transform.SetParent(vehicle.PiecesController.transform, false);
+    var tallRecessedWallCol = tallRecessedWallGo.AddComponent<BoxCollider>();
+    _phys.GetOrCreateColliderState(tallRecessedWallCol).LocalBounds = new Bounds(new Vector3(0f, 2.5f, 3.0f), new Vector3(3f, 3.0f, 0.4f));
+    _phys.OverlapSphereNonAllocOverride = (_, _, results, _, _) =>
+    {
+      results[0] = tallRecessedWallCol;
+      return 1;
+    };
+    Assert.That(comp.TryStartClimbFromInteract(player, vehicle, default), Is.True);
+    Assert.That(comp.CurrentState, Is.EqualTo(EdgeClimbState.Climbing));
+
+    // When no piece face is found either, uses valid climbable fallbackSample
+    comp.StopClimb(callAttachStop: true);
+    _unity.StepUpdate(0.5f);
+    _phys.OverlapSphereNonAllocOverride = (_, _, _, _, _) => 0;
+    Assert.That(comp.TryStartClimbFromInteract(player, vehicle, new EdgeClimbSurfaceSample
+    {
+      IsValid = true,
+      LocalPoint = new Vector3(0f, 1.0f, 4.0f),
+      LocalNormal = Vector3.forward,
+      WorldPoint = new Vector3(0f, 32.0f, 4.0f),
+      WorldNormal = Vector3.forward,
+      Distance = 1.0f
+    }), Is.True);
   }
 }

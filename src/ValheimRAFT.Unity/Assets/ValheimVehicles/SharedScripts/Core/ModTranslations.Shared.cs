@@ -410,16 +410,21 @@ namespace ValheimVehicles.SharedScripts
     // Vehicle Edge Climb
     public static string EdgeClimb_HoverName = "Vehicle Edge";
     public static string EdgeClimb_PromptGrab = "Grab Vehicle Edge";
-    public static string EdgeClimb_PromptControls = "WASD: Climb | Shift: Piece Climb | W+Jump: Hop Forward | S+Jump / Crouch: Drop";
+    public static string EdgeClimb_PromptControls = "WASD: Climb | Shift: Piece Climb\nJump: Hop Forward | Crouch: Drop";
     public static string EdgeClimb_ModeHull = "Hull Edge";
     public static string EdgeClimb_ModePiece = "Piece Climb";
 
     // Unified Vehicle Docking
-    public static string DockClamp_Name = "Vehicle Dock Clamp";
-    public static string DockClamp_VehicleRole = "Vehicle Alignment Clamp";
+    public static string DockClamp_Name = "Vehicle Dock Tie-Off";
+    public static string DockClamp_VehicleRole = "Vehicle Dock & Haul Tie-Off";
     public static string DockClamp_StationRole = "Station Dock Alignment Point";
     public static string DockClamp_InteractDock = "Dock to Nearest";
     public static string DockClamp_InteractRelease = "Release Dock Clamp";
+    public static string DockClamp_InteractHaulStart = "Haul Vehicle";
+    public static string DockClamp_InteractHaulStop = "Stop Hauling Vehicle";
+    public static string DockClamp_HaulUnavailableAnchored = "Haul unavailable (Anchored)";
+    public static string DockClamp_CannotHaulDocked = "Cannot haul while vehicle is docked.";
+    public static string DockClamp_CannotHaulAnchored = "Cannot haul while vehicle is anchored.";
     public static string DockVis_DockPointLabel = "Dock Point";
     public static string DockVis_EntryExitPointLabel = "Exit Point";
     public static string DockVis_AutoDockZoneLabel = "Auto-Dock Zone";

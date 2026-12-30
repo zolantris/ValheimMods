@@ -35,11 +35,6 @@ Note that [ValheimRAFT](https://github.com/zolantris/ValheimMods/blob/main/src/V
       <td>Prefab ID: <code>MBRopeAnchor</code> (<code>Structure</code> tab, 1 Iron, 4 IronNails). Attaches decorative ropes to target prefabs (re-attach to the same target to disconnect). Decorative only — does not affect ship physics.</td>
     </tr>
     <tr>
-      <td><strong>Haul Handle</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/rope_anchor.png" width="64" alt="Haul Handle"/></td>
-      <td>Prefab ID: <code>ValheimVehicles_VehicleHaulHandle</code> (<code>Structure</code> tab, 2 Wood). Lightweight early-game handle dedicated to hauling vehicles by hand.</td>
-    </tr>
-    <tr>
       <td><strong>Rope Ladder</strong></td>
       <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/rope_ladder.png" width="64" alt="Rope Ladder"/></td>
       <td>Prefab ID: <code>MBRopeLadder</code> (<code>Structure</code> tab, 10 Wood). Climbable ladder that automatically extends down to the ground or seafloor as terrain changes.</td>

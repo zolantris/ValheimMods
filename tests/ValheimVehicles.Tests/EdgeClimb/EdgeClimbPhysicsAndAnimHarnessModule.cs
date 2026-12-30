@@ -63,6 +63,8 @@ public sealed class EdgeClimbPhysicsAndAnimHarnessModule : IUnityHarnessModule
     public readonly Dictionary<AvatarIKGoal, Vector3> Positions = new();
     public readonly Dictionary<AvatarIKGoal, float> PositionWeights = new();
     public readonly Dictionary<AvatarIKGoal, float> RotationWeights = new();
+    public readonly Dictionary<string, bool> Bools = new();
+    public readonly Dictionary<string, float> Floats = new();
   }
 
   private sealed class RefEq<T> : IEqualityComparer<T> where T : class
@@ -218,6 +220,8 @@ public sealed class EdgeClimbPhysicsAndAnimHarnessModule : IUnityHarnessModule
     Patch(harmony, AccessTools.Method(typeof(Animator), nameof(Animator.SetIKPosition), new[] { typeof(AvatarIKGoal), typeof(Vector3) }), nameof(Anim_SetIKPosition));
     Patch(harmony, AccessTools.Method(typeof(Animator), nameof(Animator.SetIKPositionWeight), new[] { typeof(AvatarIKGoal), typeof(float) }), nameof(Anim_SetIKPositionWeight));
     Patch(harmony, AccessTools.Method(typeof(Animator), nameof(Animator.SetIKRotationWeight), new[] { typeof(AvatarIKGoal), typeof(float) }), nameof(Anim_SetIKRotationWeight));
+    Patch(harmony, AccessTools.Method(typeof(Animator), nameof(Animator.SetBool), new[] { typeof(string), typeof(bool) }), nameof(Anim_SetBool));
+    Patch(harmony, AccessTools.Method(typeof(Animator), nameof(Animator.SetFloat), new[] { typeof(string), typeof(float) }), nameof(Anim_SetFloat));
   }
 
   public void Reset()
@@ -504,6 +508,26 @@ public sealed class EdgeClimbPhysicsAndAnimHarnessModule : IUnityHarnessModule
     if (_active != null)
     {
       _active.GetOrCreateAnimatorState(__instance).RotationWeights[goal] = value;
+    }
+
+    return false;
+  }
+
+  private static bool Anim_SetBool(Animator __instance, string name, bool value)
+  {
+    if (_active != null)
+    {
+      _active.GetOrCreateAnimatorState(__instance).Bools[name] = value;
+    }
+
+    return false;
+  }
+
+  private static bool Anim_SetFloat(Animator __instance, string name, float value)
+  {
+    if (_active != null)
+    {
+      _active.GetOrCreateAnimatorState(__instance).Floats[name] = value;
     }
 
     return false;

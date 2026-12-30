@@ -311,6 +311,145 @@ export interface SquashParsed {
   body?: string;
 }
 
+export interface UnreleasedMajorVersionInfo {
+  currentMajor: number | null;
+  currentVersion: string;
+  isUnreleasedMajor: boolean;
+  latestReleasedMajor: number | null;
+  latestReleasedTag: string;
+  latestReleasedVersion: string;
+}
+
+const STABLE_SUITE_TAG_RE =
+  /^(?:ValheimRAFT|VehicleCore)-v(\d+)\.(\d+)\.(\d+)$/;
+
+function resolveGitDirs(repoRoot: string): string[] {
+  const dotGitPath = path.join(repoRoot, ".git");
+  const stat = fs.statSync(dotGitPath);
+  let gitDir = dotGitPath;
+  if (stat.isFile()) {
+    const content = fs.readFileSync(dotGitPath, "utf8");
+    const match = /^gitdir:\s*(.+?)\s*$/im.exec(content);
+    if (!match) return [];
+    gitDir = path.resolve(repoRoot, match[1]);
+  } else if (!stat.isDirectory()) {
+    return [];
+  }
+
+  const dirs = [gitDir];
+  const commonDirFile = path.join(gitDir, "commondir");
+  if (fs.existsSync(commonDirFile)) {
+    const commonRel = fs.readFileSync(commonDirFile, "utf8").trim();
+    if (commonRel) {
+      const commonDir = path.resolve(gitDir, commonRel);
+      if (commonDir !== gitDir) dirs.push(commonDir);
+    }
+  }
+  return dirs;
+}
+
+function collectLooseTagNames(tagsRoot: string, prefix = ""): string[] {
+  if (!fs.existsSync(tagsRoot)) return [];
+  const names: string[] = [];
+  for (const entry of fs.readdirSync(tagsRoot, { withFileTypes: true })) {
+    const fullPath = path.join(tagsRoot, entry.name);
+    const relName = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      names.push(...collectLooseTagNames(fullPath, relName));
+    } else if (entry.isFile()) {
+      names.push(relName);
+    }
+  }
+  return names;
+}
+
+function compareSemver(
+  a: [number, number, number],
+  b: [number, number, number],
+): number {
+  if (a[0] !== b[0]) return a[0] - b[0];
+  if (a[1] !== b[1]) return a[1] - b[1];
+  return a[2] - b[2];
+}
+
+export function detectUnreleasedMajorVersion(
+  repoRoot: string = REPO_ROOT,
+): UnreleasedMajorVersionInfo {
+  const empty: UnreleasedMajorVersionInfo = {
+    currentMajor: null,
+    currentVersion: "",
+    isUnreleasedMajor: false,
+    latestReleasedMajor: null,
+    latestReleasedTag: "",
+    latestReleasedVersion: "",
+  };
+
+  try {
+    const propsPath = path.join(repoRoot, "build", "valheimraft_version.props");
+    if (!fs.existsSync(propsPath)) return empty;
+    const propsXml = fs.readFileSync(propsPath, "utf8");
+    const verMatch = /<Version>\s*(\d+)\.(\d+)\.(\d+)\s*<\/Version>/i.exec(
+      propsXml,
+    );
+    if (!verMatch) return empty;
+
+    const currentMajor = Number.parseInt(verMatch[1], 10);
+    const currentVersion = `${verMatch[1]}.${verMatch[2]}.${verMatch[3]}`;
+
+    const tagNames = new Set<string>();
+    for (const gitDir of resolveGitDirs(repoRoot)) {
+      for (const name of collectLooseTagNames(
+        path.join(gitDir, "refs", "tags"),
+      )) {
+        tagNames.add(name);
+      }
+      const packedRefsPath = path.join(gitDir, "packed-refs");
+      if (fs.existsSync(packedRefsPath)) {
+        const packed = fs.readFileSync(packedRefsPath, "utf8");
+        for (const line of packed.split(/\r?\n/)) {
+          const refMatch = /^[0-9a-f]+\s+refs\/tags\/(.+)$/i.exec(line.trim());
+          if (refMatch) tagNames.add(refMatch[1]);
+        }
+      }
+    }
+
+    let bestSemver: [number, number, number] | null = null;
+    let bestTag = "";
+    for (const tag of tagNames) {
+      const m = STABLE_SUITE_TAG_RE.exec(tag);
+      if (!m) continue;
+      const semver: [number, number, number] = [
+        Number.parseInt(m[1], 10),
+        Number.parseInt(m[2], 10),
+        Number.parseInt(m[3], 10),
+      ];
+      if (!bestSemver || compareSemver(semver, bestSemver) > 0) {
+        bestSemver = semver;
+        bestTag = tag;
+      }
+    }
+
+    if (!bestSemver) {
+      return {
+        ...empty,
+        currentMajor,
+        currentVersion,
+      };
+    }
+
+    return {
+      currentMajor,
+      currentVersion,
+      isUnreleasedMajor: currentMajor > bestSemver[0],
+      latestReleasedMajor: bestSemver[0],
+      latestReleasedTag: bestTag,
+      latestReleasedVersion: `${bestSemver[0]}.${bestSemver[1]}.${bestSemver[2]}`,
+    };
+  } catch {
+    return empty;
+  }
+}
+
 export function showUsage(): void {
   process.stdout.write(`Usage:
   node scripts/create-pr.ts [options]
@@ -812,6 +951,38 @@ function escapeMarkdownCell(text?: string): string {
   return (text || "").replace(/\r?\n/g, " ").trim().replace(/\|/g, "\\|");
 }
 
+const SPECULATIVE_RISK_PATTERNS: RegExp[] = [
+  /\b(?:missing or renamed|if\s+[\w.`'"]+\s+is\s+(?:renamed|removed|changed)|renamed or removed)\b/i,
+  /\b(?:if\s+they\s+fall\s+out\s+of\s+sync|fall\s+out\s+of\s+sync)\b/i,
+  /\ba\s+(?:key\/field|field\/key|key|field|threshold|signature)\s+mismatch\b/i,
+  /\bmismatched\s+(?:thresholds?|keys?|fields?|signatures?)\b.*\b(?:can|may|could)\b/i,
+  /\bdivergence\s+(?:causes?|can|may|could)\b/i,
+  /\bif\s+(?:any\s+consumer|the\s+validation|either\s+side)\b.*\b(?:diverge|stale|mismatch|out\s+of\s+sync)\b/i,
+  /\b(?:if\s+not\s+thoroughly\s+tested|may\s+introduce\s+bugs|may\s+cause\s+issues\s+if\s+not\s+tested)\b/i,
+];
+
+function isSpeculativeRiskDescription(description: string): boolean {
+  const trimmed = description.trim();
+  if (!trimmed) return true;
+  if (
+    /\bthrows?\s+MissingMethodException\b/i.test(trimmed) &&
+    /\b(?:missing|renamed|removed|if|may|could|can|signature)\b/i.test(trimmed)
+  ) {
+    return true;
+  }
+  return SPECULATIVE_RISK_PATTERNS.some((pattern) => pattern.test(trimmed));
+}
+
+export function filterSpeculativeRisks(risks?: PrRisk[]): PrRisk[] {
+  if (!risks || risks.length === 0) return [];
+  return risks.filter(
+    (r) =>
+      r &&
+      typeof r.description === "string" &&
+      !isSpeculativeRiskDescription(r.description),
+  );
+}
+
 export function formatRisksMarkdown(risks?: PrRisk[]): string {
   if (!risks || risks.length === 0) return "No risks identified.";
   const valid = risks
@@ -999,10 +1170,14 @@ const ALLOWED_TYPES = new Set([
   "style",
 ]);
 
-export function formatSquashCommitMessage(parsed: SquashParsed): string {
+export function formatSquashCommitMessage(
+  parsed: SquashParsed,
+  options?: { suppressBreaking?: boolean },
+): string {
+  const suppressBreaking = Boolean(options?.suppressBreaking);
   const commitType = (parsed.type || "").trim().toLowerCase();
   let commitScope = (parsed.scope || "").trim().toLowerCase();
-  const isBreaking = Boolean(parsed.breaking);
+  const isBreaking = suppressBreaking ? false : Boolean(parsed.breaking);
   let commitSubject = (parsed.subject || "").trim().replace(/\.+$/, "");
   commitSubject = commitSubject
     .replace(
@@ -1045,7 +1220,9 @@ export function formatSquashCommitMessage(parsed: SquashParsed): string {
       ? formatBulletLines(parsed.user_facing_changes)
       : [];
   const prefabLines = formatBulletLines(parsed.new_prefabs);
-  const breakingLines = formatBulletLines(parsed.breaking_changes);
+  const breakingLines = suppressBreaking
+    ? []
+    : formatBulletLines(parsed.breaking_changes);
   const techLines = formatBulletLines(parsed.technical_changes);
 
   if (
@@ -1130,19 +1307,24 @@ async function generateSquashCommitMessage(params: {
   crossFileConnections?: string;
   verbose: boolean;
 }): Promise<string> {
+  const releaseState = detectUnreleasedMajorVersion();
+  const releaseStatusBlock = releaseState.isUnreleasedMajor
+    ? `\nRelease status: current version ${releaseState.currentVersion} is unreleased (latest stable release: ${releaseState.latestReleasedTag}). Set breaking=false and breaking_changes=[] because ${releaseState.currentMajor}.x.x has not been publicly released yet.\n`
+    : "";
+
   const systemPrompt = `You are a senior software engineer writing a single Conventional Commit squash message summarizing the final end result of an entire Pull Request.
 Analyze the full PR diff/commit history, focusing on the net end result (ignoring intermediate WIP/fixup churn), and return ONLY valid JSON matching the schema.
 
 Rules:
 - type: single best Conventional Commit type (feat, fix, refactor, chore, docs, test, build, ci, perf, style).
 - scope: short lowercase scope (e.g. valheimvehicles, valheimraft, eldritch, scripts) or "" if repo-wide.
-- breaking: true ONLY if the PR introduces a breaking change; otherwise false.
+- breaking: true ONLY if the PR breaks compatibility with the last publicly released version (e.g. removing an unaliased released prefab/API or incompatible save/ZDO change with no migration). NEVER set breaking=true for unreleased major-version work (e.g. 7.x.x before release), migrated aliases (LegacyPrefabCatalog / LegacyZdoKeyMapper), or recipe/balance/default-value tweaks; otherwise false.
 - subject: concrete imperative summary <= 72 chars, lowercase start, no trailing period, no type/scope prefix.
 - feature_groups: FIRST read ALL commits/changes from top to bottom, identify distinct subsystems, and emit AT MOST ONE group per subsystem (1-8 groups).
   - EVERY group MUST have a UNIQUE, specific subsystem name for area (e.g. "Rail Network System", "Logistics & Eitr Transfer", "Power System", "Underwater Rendering", "Vehicle Fabrication", "Vehicle Harness & Seat Belts"). NEVER use the mod/repo name ("ValheimVehicles") as area.
   - Each group has 1-4 concise bullets (<= 160 chars each) describing net user-facing features, prefabs, UI, shaders, or fixes. Return [] if strictly internal.
 - new_prefabs: list any newly added player-facing prefabs/pieces (e.g. "RailRelaySpire — elevated rail pylon tower with power relay"). Return [] if none.
-- breaking_changes: list any breaking changes (removed/renamed prefabs, incompatible config/ZDO changes, major version migrations). Return [] if none.
+- breaking_changes: ONLY list true breaking changes against the last publicly released version. Return [] if none or if changes only affect unreleased features, migrated aliases, or recipe/default tweaks.
 - technical_changes: 2-6 concise bullets (<= 160 chars each) covering tooling, build, architecture/refactors, and test suites. NEVER repeat feature_groups.`;
 
   const connectionsBlock = params.crossFileConnections?.trim()
@@ -1150,7 +1332,7 @@ Rules:
     : "";
   const userPrompt = `Base branch: origin/${params.baseBranch}
 Target branch: ${params.targetBranch}
-
+${releaseStatusBlock}
 Full PR diff stat (all files):
 ${params.diffStat}
 
@@ -1220,7 +1402,9 @@ ${params.changesContext}${connectionsBlock}`;
   }
 
   const parsed = JSON.parse(aiResult.Content) as SquashParsed;
-  return formatSquashCommitMessage(parsed);
+  return formatSquashCommitMessage(parsed, {
+    suppressBreaking: releaseState.isUnreleasedMajor,
+  });
 }
 
 async function generatePrSummary(params: {
@@ -1237,6 +1421,11 @@ async function generatePrSummary(params: {
   featureGroupCount: number;
   risks: PrRisk[];
 }> {
+  const releaseState = detectUnreleasedMajorVersion();
+  const releaseStatusBlock = releaseState.isUnreleasedMajor
+    ? `\nRelease status: current version ${releaseState.currentVersion} is unreleased (latest stable release: ${releaseState.latestReleasedTag}). Set breaking_changes=[] because ${releaseState.currentMajor}.x.x has not been publicly released yet.\n`
+    : "";
+
   const systemPrompt = `You are a senior software engineer writing a concise, accurate GitHub Pull Request summary and risk assessment based strictly on the provided git commits and diff.
 Return ONLY valid JSON matching the schema.
 
@@ -1255,23 +1444,26 @@ Rules for new_prefabs:
 - List newly added player-facing prefabs/pieces/items evidenced by the diff (e.g. "HarnessMechanism — vehicle safety harness", "VehicleStation — fabrication & docking station"). Return [] if none.
 
 Rules for breaking_changes:
-- List any breaking changes (removed/renamed prefabs, incompatible config/ZDO changes, major version bumps). Return [] if none.
+- ONLY list true breaking changes against the last publicly released version (removed unaliased released prefabs/APIs, incompatible unmigrated config/ZDO changes). NEVER list unreleased major-version work (e.g. 7.x.x before release), migrated aliases (LegacyPrefabCatalog / LegacyZdoKeyMapper), or recipe/balance/default-value tweaks. Return [] if none.
 
 Rules for technical_changes:
 - 2-6 concise bullets (1 short sentence each, <= 160 chars) covering architecture, refactors, build/tooling, and test suites.
 - NEVER copy or repeat bullets from feature_groups.
 
 Rules for risks:
-- 0-5 concrete, realistic risks directly evidenced by the diff (e.g., breaking API/config/ZDO migration changes, data loss, subtle regressions, performance bottlenecks).
+- Cross-file connections & implications below are architectural context for writing the Description; do NOT copy hypothetical connection warnings into risks.
+- Emit 0-5 concrete, realistic risks actually present in this diff (e.g., breaking external API/prefab removals, unmigrated persisted ZDO/config changes, real data loss, unguarded runtime edge cases, performance bottlenecks).
+- NEVER write speculative "what-if" risks about future edits or compiler-checked calls (e.g., "a missing or renamed method throws MissingMethodException", "a key/field mismatch silently resets...", "if validation diverges...", "mismatched thresholds can...").
 - NEVER write generic filler like "may cause issues if not thoroughly tested" or "may introduce bugs".
-- Level must be strictly one of: High, Medium, Low.`;
+- Returning risks: [] is expected and preferred for clean, self-consistent, well-tested changesets — never pad the table.
+- Level must be strictly one of: High, Medium, Low. Reserve High for concrete save/data loss, unguarded crashes, or unmigrated breaking removals; use Medium for realistic runtime/behavior regressions; use Low for minor caveats (e.g., external-mod-only breakage when saves have a migration alias).`;
 
   const connectionsBlock = params.crossFileConnections?.trim()
     ? `\n\nCross-file connections & implications:\n${params.crossFileConnections.trim()}`
     : "";
   const userPrompt = `Base branch: origin/${params.baseBranch}
 Target branch: origin/${params.targetBranch}
-
+${releaseStatusBlock}
 Diff stat:
 ${params.diffStat}
 
@@ -1359,7 +1551,9 @@ ${params.changesContext}${connectionsBlock}`;
   };
 
   const description = formatPrDescriptionMarkdown({
-    breakingChanges: parsed.breaking_changes,
+    breakingChanges: releaseState.isUnreleasedMajor
+      ? []
+      : parsed.breaking_changes,
     featureGroups: parsed.feature_groups,
     newPrefabs: parsed.new_prefabs,
     technicalChanges: parsed.technical_changes,
@@ -1370,7 +1564,7 @@ ${params.changesContext}${connectionsBlock}`;
   return {
     description,
     featureGroupCount,
-    risks: parsed.risks || [],
+    risks: filterSpeculativeRisks(parsed.risks),
     title: (parsed.title || "").trim(),
   };
 }

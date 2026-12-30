@@ -538,4 +538,39 @@ public class EdgeClimbPatchesTests
     Assert.That(hud.m_hoverName.text, Is.EqualTo("Unchanged"));
     _isDedicated = false;
   }
+
+  [Test]
+  public void TryResolveSwimmingEdgeGrabHover_ProximityFallbackWhenCrosshairDips_AndOverhangPieceFallback()
+  {
+    var (vehicle, _) = CreateVehicle(604, Vector3.zero);
+    var player = CreatePlayer(new Vector3(0f, 0f, 5.2f));
+
+    // 1. Crosshair aimed down into water (raycast misses hull) while still facing toward vehicle -> proximity fallback resolves grab!
+    GameObject? hover = null;
+    var downTowardHullDir = new Vector3(0f, -0.7f, -0.7f).normalized;
+    EdgeClimb_Patches.TryResolveSwimmingEdgeGrabHover(player, Array.Empty<RaycastHit>(), new Vector3(0f, 1.5f, 5.2f), downTowardHullDir, ref hover, null);
+    Assert.That(hover?.GetComponent<VehicleEdgeGrabHoverTarget>(), Is.Not.Null);
+
+    // 2. Facing away from vehicle -> proximity fallback does NOT trigger
+    hover = null;
+    EdgeClimb_Patches.TryResolveSwimmingEdgeGrabHover(player, Array.Empty<RaycastHit>(), new Vector3(0f, 1.5f, 5.2f), Vector3.forward, ref hover, null);
+    Assert.That(hover, Is.Null);
+
+    // 3. Overhang fallback: chest directly above flat top of hull (upDot = 1.0 -> non-climbable hull normal),
+    // but a climbable vertical vehicle piece is within DetectDistance -> resolves grab onto piece!
+    var sidePieceGo = new GameObject("OverhangUnderWall") { layer = LayerHelpers.PieceLayer };
+    sidePieceGo.transform.SetParent(vehicle.PiecesController.transform, false);
+    var sidePieceCol = sidePieceGo.AddComponent<BoxCollider>();
+    _phys.GetOrCreateColliderState(sidePieceCol).LocalBounds = new Bounds(new Vector3(0f, 2.0f, 3.0f), new Vector3(2f, 2f, 0.4f));
+    _phys.OverlapSphereNonAllocOverride = (_, _, results, _, _) =>
+    {
+      results[0] = sidePieceCol;
+      return 1;
+    };
+
+    player.transform.position = new Vector3(0f, 2.2f, 3.5f); // chest at (0, 3.2, 3.5) -> nearest hull face is top (y=2, normal=+Y)
+    hover = null;
+    EdgeClimb_Patches.TryResolveSwimmingEdgeGrabHover(player, Array.Empty<RaycastHit>(), new Vector3(0f, 3.7f, 3.5f), Vector3.back, ref hover, null);
+    Assert.That(hover?.GetComponent<VehicleEdgeGrabHoverTarget>(), Is.Not.Null);
+  }
 }

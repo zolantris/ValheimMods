@@ -106,18 +106,61 @@ public static class EdgeClimb_Patches
         out _);
     }
 
+    var chestWorldPos = player.transform.position + Vector3.up * config.PlayerChestOffset;
+    var playerVel = player.m_body != null ? player.m_body.linearVelocity : Vector3.zero;
+
+    if (targetVehicle == null &&
+        climbComp.Sampler.TryFindNearestVehicleSurface(
+          chestWorldPos,
+          playerVel,
+          config.DetectDistance,
+          config.MaxRelativeGrabSpeed,
+          out var nearbyVehicle,
+          out var nearbySample))
+    {
+      var toSurfaceHoriz = Vector3.ProjectOnPlane(nearbySample.WorldPoint - chestWorldPos, Vector3.up);
+      var rayHoriz = Vector3.ProjectOnPlane(rayDir, Vector3.up);
+      if (toSurfaceHoriz.sqrMagnitude < 0.04f ||
+          (rayHoriz.sqrMagnitude > 1e-4f &&
+           Vector3.Dot(rayHoriz.normalized, toSurfaceHoriz.normalized) > 0.1f))
+      {
+        targetVehicle = nearbyVehicle;
+      }
+    }
+
     if (targetVehicle == null || !ConvexHullSurfaceSampler.IsVehicleEligibleForGrab(targetVehicle))
     {
       return;
     }
 
-    var chestWorldPos = player.transform.position + Vector3.up * config.PlayerChestOffset;
     if (!climbComp.Sampler.SampleNearestSurface(targetVehicle, chestWorldPos, out var sample))
     {
       return;
     }
 
-    var playerVel = player.m_body != null ? player.m_body.linearVelocity : Vector3.zero;
+    // Overhang fallback: if a protruding deck/bumper tilts the convex hull normal past the
+    // climbable range, fall back to the nearest climbable vehicle piece face underneath it.
+    if (!EdgeClimbSurfaceCore.IsClimbableNormal(
+          sample.LocalNormal,
+          config.MinClimbableNormalUpDot,
+          config.MaxClimbableNormalUpDot))
+    {
+      var playerCollider = player.GetComponent<Collider>();
+      if (climbComp.Sampler.SampleNearestPieceSurface(
+            targetVehicle,
+            chestWorldPos,
+            config.DetectDistance,
+            playerCollider,
+            out var pieceSample) &&
+          EdgeClimbSurfaceCore.IsClimbableNormal(
+            pieceSample.LocalNormal,
+            config.MinClimbableNormalUpDot,
+            config.MaxClimbableNormalUpDot))
+      {
+        sample = pieceSample;
+      }
+    }
+
     var relSpeed = (ConvexHullSurfaceSampler.GetVehicleVelocity(targetVehicle) - playerVel).magnitude;
 
     var canGrab = EdgeClimbSurfaceCore.CanInitiateGrab(

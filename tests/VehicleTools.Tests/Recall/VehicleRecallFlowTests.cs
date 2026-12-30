@@ -53,6 +53,13 @@ public class VehicleRecallFlowTests
   private static readonly Dictionary<Renderer, bool> RendererEnabledStates = new();
   private static readonly Dictionary<LineRenderer, float> LineWidthMultipliers = new();
   private static readonly Dictionary<LineRenderer, Color> LineStartColors = new();
+  private static readonly Dictionary<LineRenderer, Vector3[]> LinePositions = new();
+
+  private static bool SetLinePositionsPrefix(LineRenderer __instance, Vector3[] __0)
+  {
+    if (__0 != null) LinePositions[__instance] = (Vector3[])__0.Clone();
+    return false;
+  }
   private static readonly Dictionary<MaterialPropertyBlock, Dictionary<int, float>> MpbFloats = new();
   private static readonly List<(int PropId, float Value)> MpbFloatHistory = new();
   private static readonly Dictionary<MaterialPropertyBlock, Dictionary<int, Color>> MpbColors = new();
@@ -240,7 +247,7 @@ public class VehicleRecallFlowTests
     {
       _harmony.Patch(zanimSetBool, prefix: new HarmonyMethod(typeof(VehicleRecallFlowTests), nameof(ZAnimSetBoolPrefix)));
     }
-    _harmony.Patch(AccessTools.Method(typeof(LineRenderer), nameof(LineRenderer.SetPositions), new[] { typeof(Vector3[]) }), prefix: noOp);
+    _harmony.Patch(AccessTools.Method(typeof(LineRenderer), nameof(LineRenderer.SetPositions), new[] { typeof(Vector3[]) }), prefix: new HarmonyMethod(typeof(VehicleRecallFlowTests), nameof(SetLinePositionsPrefix)));
     _harmony.Patch(AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.enabled)), prefix: new HarmonyMethod(typeof(VehicleRecallFlowTests), nameof(SetRendererEnabledPrefix)));
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.startColor)), prefix: new HarmonyMethod(typeof(VehicleRecallFlowTests), nameof(SetLineStartColorPrefix)));
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.endColor)), prefix: noOp);
@@ -1517,6 +1524,121 @@ public class VehicleRecallFlowTests
       PowerRuntimeHost.BeamMaterialProvider = prevMatProvider;
       UnityEngine.Object.Destroy(hostGo);
       UnityEngine.Object.Destroy(remoteGo);
+    }
+  }
+
+  [Test]
+  public void RecallChannel_SameAreaUsesDirectConnectionBeam_AndDestinationBeamUsesSkyArcAndBreakEffect()
+  {
+    var hostGo = new GameObject("DirectBeamHost");
+    var comp = hostGo.AddComponent<VehicleRecallChannelComponent>();
+    var playerGo = new GameObject("SameAreaPlayer");
+    var player = (Player)FormatterServices.GetUninitializedObject(typeof(Player));
+    _harness.Registry.RegisterComponent(playerGo, player);
+    var prevAnim = VehicleRecallChannelComponent.AnimationSetOverride;
+    var prevBeam = VehicleRecallChannelComponent.BeamConfigOverride;
+    var prevMat = PowerRuntimeHost.BeamMaterialProvider;
+
+    try
+    {
+      PowerRuntimeHost.BeamMaterialProvider = () => null!;
+      VehicleRecallChannelComponent.AnimationSetOverride = null;
+      VehicleRecallChannelComponent.BeamConfigOverride = null;
+
+      var startPos = new Vector3(0f, 0f, 0f);
+      var nearTarget = new Vector3(18f, 2f, 0f);
+      var expectedStart = startPos + Vector3.up * 1.1f;
+      var expectedEnd = nearTarget + Vector3.up * 1.35f;
+
+      // Same-area remote channel connects directly between player and recall zone
+      LinePositions.Clear();
+      comp.BeginRemoteChannel(
+        player,
+        startPos,
+        durationSeconds: 2.0f,
+        targetWorldPosition: nearTarget,
+        animationSetOverride: RecallTeleportAnimationSet.OrbitalSwirl,
+        colorOverride: new Color(0.1f, 0.8f, 1.0f, 0.9f),
+        widthScaleOverride: 1.25f);
+
+      Assert.That(comp.IsChanneling, Is.True);
+      Assert.That(comp.IsDestinationBeamOnly, Is.False);
+      Assert.That(comp.ActiveAnimationSet, Is.EqualTo(RecallTeleportAnimationSet.OrbitalSwirl));
+
+      var foundDirect = false;
+      foreach (var arr in LinePositions.Values)
+      {
+        if (arr.Length == 28 &&
+            Vector3.Distance(arr[0], expectedStart) < 0.01f &&
+            Vector3.Distance(arr[arr.Length - 1], expectedEnd) < 0.01f)
+        {
+          foundDirect = true;
+          break;
+        }
+      }
+
+      Assert.That(foundDirect, Is.True, "Expected direct connection beam touching player and near target.");
+
+      // Break effect in same area also keeps direct connection endpoints
+      LinePositions.Clear();
+      comp.StopRemoteChannel(playBreakEffect: true);
+      Assert.That(comp.IsBreakEffectActive, Is.True);
+      var foundDirectBreak = false;
+      foreach (var arr in LinePositions.Values)
+      {
+        if (arr.Length == 28 &&
+            Vector3.Distance(arr[0], expectedStart) < 0.01f &&
+            Vector3.Distance(arr[arr.Length - 1], expectedEnd) < 0.01f)
+        {
+          foundDirectBreak = true;
+          break;
+        }
+      }
+
+      Assert.That(foundDirectBreak, Is.True, "Expected break effect to keep direct beam endpoints.");
+
+      // Destination-only beam arcs skyward from beacon toward far-off player origin
+      var farOrigin = new Vector3(500f, 4f, 0f);
+      LinePositions.Clear();
+      comp.BeginRemoteDestinationBeam(
+        nearTarget,
+        farOrigin,
+        durationSeconds: 2.0f,
+        animationSetOverride: RecallTeleportAnimationSet.RisingRings,
+        colorOverride: new Color(1.0f, 0.4f, 0.2f, 0.95f),
+        widthScaleOverride: 1.1f);
+
+      Assert.That(comp.IsChanneling, Is.True);
+      Assert.That(comp.IsDestinationBeamOnly, Is.True);
+
+      var foundSky = false;
+      foreach (var arr in LinePositions.Values)
+      {
+        if (arr.Length == 28 &&
+            Vector3.Distance(arr[0], expectedEnd) < 0.01f &&
+            arr[arr.Length - 1].y > expectedEnd.y + 40f)
+        {
+          foundSky = true;
+          break;
+        }
+      }
+
+      Assert.That(foundSky, Is.True, "Expected destination sky beam arcing upward from beacon toward far-off player.");
+
+      // Break effect on destination beam keeps sky arc origin at beacon top
+      LinePositions.Clear();
+      comp.StopRemoteChannel(playBreakEffect: true);
+      Assert.That(comp.IsBreakEffectActive, Is.True);
+      comp.StopChannelImmediate();
+      Assert.That(comp.IsDestinationBeamOnly, Is.False);
+    }
+    finally
+    {
+      VehicleRecallChannelComponent.AnimationSetOverride = prevAnim;
+      VehicleRecallChannelComponent.BeamConfigOverride = prevBeam;
+      PowerRuntimeHost.BeamMaterialProvider = prevMat;
+      UnityEngine.Object.Destroy(hostGo);
+      UnityEngine.Object.Destroy(playerGo);
     }
   }
 }

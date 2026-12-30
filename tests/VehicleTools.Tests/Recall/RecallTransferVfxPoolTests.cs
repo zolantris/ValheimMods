@@ -385,6 +385,44 @@ public class RecallTransferVfxPoolTests
     }
   }
 
+  [Test]
+  public void PlayTransferVfx_SkyTeleportBeam_AppliesColorOverrideToBeamAndBeacon()
+  {
+    var beaconGo = new GameObject("ColorOverrideBeacon");
+    beaconGo.transform.position = new Vector3(10f, 2f, 20f);
+    var beacon = beaconGo.AddComponent<VehicleRecallBeaconComponent>();
+    var customColor = new Color(0.15f, 0.95f, 0.45f, 0.8f);
+
+    RecallTransferVfxPool.PlayTransferVfx(
+      RecallVfxKind.SkyTeleportBeam,
+      beaconGo.transform.position,
+      new Vector3(500f, 2f, 20f),
+      playerTransform: null,
+      durationSeconds: 1.5f,
+      beaconTransform: beaconGo.transform,
+      colorOverride: customColor);
+
+    Assert.That(RecallTransferVfxPool.ActiveBeamCount, Is.EqualTo(1));
+    Assert.That(beacon.IsTeleportPulseActive, Is.True);
+
+    Color? capturedColor = null;
+    foreach (var kvp in PositionsByLine)
+    {
+      if (kvp.Value.Length > 2 && StartColorByLine.TryGetValue(kvp.Key, out var c))
+      {
+        capturedColor = c;
+        break;
+      }
+    }
+
+    Assert.That(capturedColor.HasValue, Is.True);
+    Assert.That(capturedColor!.Value.r, Is.EqualTo(customColor.r).Within(0.01f));
+    Assert.That(capturedColor.Value.g, Is.EqualTo(customColor.g).Within(0.01f));
+    Assert.That(capturedColor.Value.b, Is.EqualTo(customColor.b).Within(0.01f));
+
+    RecallTransferVfxPool.ClearAll();
+  }
+
   private static List<Color>? _mpbColors;
 
   private static bool MpbSetColorPrefix(int __0, Color __1)

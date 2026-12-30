@@ -570,6 +570,11 @@ public partial class ModTranslations
     DockClamp_StationRole = SafeLocalize("$valheim_vehicles_dock_clamp_station_role");
     DockClamp_InteractDock = SafeLocalize("$valheim_vehicles_dock_clamp_interact_dock");
     DockClamp_InteractRelease = SafeLocalize("$valheim_vehicles_dock_clamp_interact_release");
+    DockClamp_InteractHaulStart = SafeLocalize("$valheim_vehicles_dock_clamp_interact_haul_start");
+    DockClamp_InteractHaulStop = SafeLocalize("$valheim_vehicles_dock_clamp_interact_haul_stop");
+    DockClamp_HaulUnavailableAnchored = SafeLocalize("$valheim_vehicles_dock_clamp_haul_unavailable_anchored");
+    DockClamp_CannotHaulDocked = SafeLocalize("$valheim_vehicles_dock_clamp_cannot_haul_docked");
+    DockClamp_CannotHaulAnchored = SafeLocalize("$valheim_vehicles_dock_clamp_cannot_haul_anchored");
     DockVis_DockPointLabel = SafeLocalize("$valheim_vehicles_dock_vis_dock_point_label");
     DockVis_EntryExitPointLabel = SafeLocalize("$valheim_vehicles_dock_vis_entry_exit_point_label");
     DockVis_AutoDockZoneLabel = SafeLocalize("$valheim_vehicles_dock_vis_auto_dock_zone_label");
