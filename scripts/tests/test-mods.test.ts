@@ -1484,6 +1484,40 @@ public sealed class RegularEmptyClass
     assert.equal(isNonExecutableCSharpFile(regularEmptyClass), false);
   });
 
+  it("isNonExecutableCSharpFile treats const-only static classes as non-executable but rejects static readonly fields and members", () => {
+    const constOnly = `
+namespace ValheimVehicles.Shared.Constants
+{
+  public static class FabricationZdoVars
+  {
+    public const string BuildZoneOffset = "ValheimVehicles_Fab_BuildZoneOffset";
+    public const string Tricky = "a;b => c (d)";
+  }
+}`;
+    const withStaticReadonly = `
+public static class HashVars
+{
+  public const string Key = "foo";
+  public static readonly int KeyHash = Key.GetStableHashCode();
+}`;
+    const withMethod = `
+public static class HelperVars
+{
+  public const string Key = "foo";
+  public static int Get() => 1;
+}`;
+    const withProperty = `
+public static class PropVars
+{
+  public const string Key = "foo";
+  public static string Value { get { return Key; } }
+}`;
+    assert.equal(isNonExecutableCSharpFile(constOnly), true);
+    assert.equal(isNonExecutableCSharpFile(withStaticReadonly), false);
+    assert.equal(isNonExecutableCSharpFile(withMethod), false);
+    assert.equal(isNonExecutableCSharpFile(withProperty), false);
+  });
+
   it("main() auto-detects origin/main on feature branches even when working tree is clean, and respects --uncommitted-only", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "valheim-autobase-"));
     const projDir = path.join(root, "tests", "Sample.Tests");
@@ -1894,13 +1928,24 @@ describe("Test runner speed, caching, StubGen, and vstest helpers", () => {
     }
   });
 
-  it("canSkipRestore returns true only when project.assets.json is present and up to date", () => {
+  it("canSkipRestore returns true only when project.assets.json is present and up to date across transitive references", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "skip-restore-"));
     try {
+      const refDir = path.join(dir, "ref");
+      const refCsproj = path.join(refDir, "Ref.csproj");
+      const refObjDir = path.join(refDir, "obj");
+      const refAssets = path.join(refObjDir, "project.assets.json");
       const csproj = path.join(dir, "A.csproj");
       const objDir = path.join(dir, "obj");
       const assets = path.join(objDir, "project.assets.json");
-      fs.writeFileSync(csproj, "<Project />", "utf8");
+
+      fs.mkdirSync(refDir, { recursive: true });
+      fs.writeFileSync(refCsproj, "<Project />", "utf8");
+      fs.writeFileSync(
+        csproj,
+        '<Project><ItemGroup><ProjectReference Include="ref\\Ref.csproj" /></ItemGroup></Project>',
+        "utf8",
+      );
       assert.equal(canSkipRestore([]), false);
       assert.equal(canSkipRestore([csproj]), false);
 
@@ -1910,9 +1955,23 @@ describe("Test runner speed, caching, StubGen, and vstest helpers", () => {
       const now = new Date();
       fs.utimesSync(csproj, past, past);
       fs.utimesSync(assets, now, now);
+      // Missing transitive project.assets.json invalidates skip-restore
+      assert.equal(canSkipRestore([csproj]), false);
+
+      fs.mkdirSync(refObjDir, { recursive: true });
+      fs.writeFileSync(refAssets, "{}", "utf8");
+      fs.utimesSync(refCsproj, past, past);
+      fs.utimesSync(refAssets, now, now);
       assert.equal(canSkipRestore([csproj]), true);
 
-      // Newer csproj invalidates skip-restore
+      // Stale transitive project.assets.json invalidates skip-restore
+      fs.utimesSync(refAssets, past, past);
+      fs.utimesSync(refCsproj, now, now);
+      assert.equal(canSkipRestore([csproj]), false);
+
+      // Restore transitive freshness, then verify newer root csproj invalidates skip-restore
+      fs.utimesSync(refCsproj, past, past);
+      fs.utimesSync(refAssets, now, now);
       fs.utimesSync(assets, past, past);
       fs.utimesSync(csproj, now, now);
       assert.equal(canSkipRestore([csproj]), false);
@@ -1981,7 +2040,7 @@ describe("Test runner speed, caching, StubGen, and vstest helpers", () => {
     }
   });
 
-  it("buildProjectsInParallel passes -m and batches multiple projects via BuildInParallel traversal file", () => {
+  it("buildProjectsInParallel restores via temp sln on cold checkout and builds via BuildInParallel traversal file", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "batch-build-"));
     try {
       const p1 = path.join(dir, "A.Tests.csproj");
@@ -1989,8 +2048,12 @@ describe("Test runner speed, caching, StubGen, and vstest helpers", () => {
       fs.writeFileSync(p1, "<Project />", "utf8");
       fs.writeFileSync(p2, "<Project />", "utf8");
 
+      let capturedSln = "";
       let capturedXml = "";
       spawnSyncMock.mockImplementation((_cmd, args) => {
+        if (args[0] === "restore" && args[1].endsWith(".sln")) {
+          capturedSln = fs.readFileSync(args[1], "utf8");
+        }
         if (args[0] === "build" && args[1].endsWith(".proj")) {
           capturedXml = fs.readFileSync(args[1], "utf8");
         }
@@ -2007,18 +2070,45 @@ describe("Test runner speed, caching, StubGen, and vstest helpers", () => {
         traversalDir: dir,
       });
 
-      assert.equal(spawnSyncMock.mock.calls.length, 1);
-      const args = spawnSyncMock.mock.calls[0][1];
-      assert.equal(args[0], "build");
-      assert.ok(args.includes("-m"));
+      assert.equal(spawnSyncMock.mock.calls.length, 2);
+      const restoreArgs = spawnSyncMock.mock.calls[0][1];
+      assert.equal(restoreArgs[0], "restore");
+      assert.ok(restoreArgs[1].endsWith(".sln"));
+      assert.ok(capturedSln.includes(path.resolve(p1)));
+      assert.ok(capturedSln.includes(path.resolve(p2)));
+      assert.equal(fs.existsSync(restoreArgs[1]), false);
+
+      const buildArgs = spawnSyncMock.mock.calls[1][1];
+      assert.equal(buildArgs[0], "build");
+      assert.ok(buildArgs.includes("-m"));
+      assert.ok(buildArgs.includes("--no-restore"));
       assert.ok(
-        args.some((a: string) => a.startsWith("-p:StubbedUnityCacheDir=")),
+        buildArgs.some((a: string) => a.startsWith("-p:StubbedUnityCacheDir=")),
       );
       assert.ok(capturedXml.includes('BuildInParallel="true"'));
       assert.ok(capturedXml.includes(p1));
       assert.ok(capturedXml.includes(p2));
       // Traversal file should be cleaned up
-      assert.equal(fs.existsSync(args[1]), false);
+      assert.equal(fs.existsSync(buildArgs[1]), false);
+
+      // Warm checkout (noRestore: true) skips dotnet restore and still passes --no-restore
+      spawnSyncMock.mockReset();
+      spawnSyncMock.mockReturnValue({ status: 0 });
+      buildProjectsInParallel({
+        config: "Debug",
+        dotnetExe: "dotnet",
+        managedProp: "libs",
+        noRestore: true,
+        projPaths: [p1, p2],
+        slnDirProp: `${dir}/`,
+        stubbedUnityCacheDir: path.join(dir, "stub-cache"),
+        traversalDir: dir,
+      });
+      assert.equal(spawnSyncMock.mock.calls.length, 1);
+      const warmArgs = spawnSyncMock.mock.calls[0][1];
+      assert.equal(warmArgs[0], "build");
+      assert.ok(warmArgs.includes("--no-restore"));
+      assert.equal(fs.existsSync(warmArgs[1]), false);
     } finally {
       fs.rmSync(dir, { force: true, recursive: true });
     }

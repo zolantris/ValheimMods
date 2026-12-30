@@ -661,4 +661,175 @@ public class RecallTransferVfxPoolTests
       _mpbVectors = null;
     }
   }
+
+  private static Dictionary<Material, Shader?>? _matShaders;
+  private static Dictionary<Shader, bool>? _shaderSupported;
+  private static Dictionary<Shader, string>? _shaderNames;
+  private static Dictionary<Renderer, Material?>? _sharedMaterials;
+  private static Shader? _foundShader;
+
+  private static bool GetMatShaderPrefix(Material __instance, ref Shader? __result)
+  {
+    __result = _matShaders != null && _matShaders.TryGetValue(__instance, out var s) ? s : null;
+    return false;
+  }
+
+  private static bool GetShaderSupportedPrefix(Shader __instance, ref bool __result)
+  {
+    __result = _shaderSupported != null && _shaderSupported.TryGetValue(__instance, out var ok) && ok;
+    return false;
+  }
+
+  private static bool GetObjectNamePrefix(UnityEngine.Object __instance, ref string __result)
+  {
+    if (__instance is Shader s && _shaderNames != null && _shaderNames.TryGetValue(s, out var name))
+    {
+      __result = name;
+      return false;
+    }
+    return true;
+  }
+
+  private static bool ShaderFindPrefix(string __0, ref Shader? __result)
+  {
+    __result = _foundShader;
+    return false;
+  }
+
+  private static bool SetSharedMaterialPrefix(Renderer __instance, Material? __0)
+  {
+    if (_sharedMaterials != null) _sharedMaterials[__instance] = __0;
+    return false;
+  }
+
+  private static bool GetSharedMaterialPrefix(Renderer __instance, ref Material? __result)
+  {
+    __result = _sharedMaterials != null && _sharedMaterials.TryGetValue(__instance, out var m) ? m : null;
+    return false;
+  }
+
+  [Test]
+  public void ShaderValidation_FallbackCache_OverlayCache_And_ApplyRuntimeRenderQueue_WorkEndToEnd()
+  {
+    var queues = new Dictionary<Material, int>();
+    var matShaders = new Dictionary<Material, Shader?>();
+    var shaderSupported = new Dictionary<Shader, bool>();
+    var shaderNames = new Dictionary<Shader, string>();
+    var sharedMaterials = new Dictionary<Renderer, Material?>();
+    _renderQueues = queues;
+    _matShaders = matShaders;
+    _shaderSupported = shaderSupported;
+    _shaderNames = shaderNames;
+    _sharedMaterials = sharedMaterials;
+
+    var patchHarmony = new Harmony($"test.vehicletools.vfxshader.{Guid.NewGuid():N}");
+    patchHarmony.Patch(
+      AccessTools.PropertyGetter(typeof(Material), nameof(Material.shader)),
+      prefix: new HarmonyMethod(typeof(RecallTransferVfxPoolTests), nameof(GetMatShaderPrefix)));
+    patchHarmony.Patch(
+      AccessTools.PropertyGetter(typeof(Shader), nameof(Shader.isSupported)),
+      prefix: new HarmonyMethod(typeof(RecallTransferVfxPoolTests), nameof(GetShaderSupportedPrefix)));
+    patchHarmony.Patch(
+      AccessTools.PropertyGetter(typeof(UnityEngine.Object), nameof(UnityEngine.Object.name)),
+      prefix: new HarmonyMethod(typeof(RecallTransferVfxPoolTests), nameof(GetObjectNamePrefix)));
+    patchHarmony.Patch(
+      AccessTools.Method(typeof(Shader), nameof(Shader.Find), new[] { typeof(string) }),
+      prefix: new HarmonyMethod(typeof(RecallTransferVfxPoolTests), nameof(ShaderFindPrefix)));
+    patchHarmony.Patch(
+      AccessTools.Constructor(typeof(Material), new[] { typeof(Shader) }),
+      prefix: new HarmonyMethod(typeof(RecallTransferVfxPoolTests), nameof(NoOpPrefix)));
+    patchHarmony.Patch(
+      AccessTools.Constructor(typeof(Material), new[] { typeof(Material) }),
+      prefix: new HarmonyMethod(typeof(RecallTransferVfxPoolTests), nameof(NoOpPrefix)));
+    patchHarmony.Patch(
+      AccessTools.PropertySetter(typeof(Material), nameof(Material.renderQueue)),
+      prefix: new HarmonyMethod(typeof(RecallTransferVfxPoolTests), nameof(SetRenderQueuePrefix)));
+    patchHarmony.Patch(
+      AccessTools.PropertyGetter(typeof(Material), nameof(Material.renderQueue)),
+      prefix: new HarmonyMethod(typeof(RecallTransferVfxPoolTests), nameof(GetRenderQueuePrefix)));
+    patchHarmony.Patch(
+      AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.sharedMaterial)),
+      prefix: new HarmonyMethod(typeof(RecallTransferVfxPoolTests), nameof(SetSharedMaterialPrefix)));
+    patchHarmony.Patch(
+      AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.sharedMaterial)),
+      prefix: new HarmonyMethod(typeof(RecallTransferVfxPoolTests), nameof(GetSharedMaterialPrefix)));
+
+    try
+    {
+      RecallTransferVfxPool.ReleaseOverlayMaterial();
+
+      var validFallbackShader = (Shader)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Shader));
+      shaderSupported[validFallbackShader] = true;
+      shaderNames[validFallbackShader] = "Sprites/Default";
+      _foundShader = validFallbackShader;
+
+      var unsupportedShader = (Shader)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Shader));
+      shaderSupported[unsupportedShader] = false;
+      shaderNames[unsupportedShader] = "Custom/Broken";
+
+      var errorShader = (Shader)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Shader));
+      shaderSupported[errorShader] = true;
+      shaderNames[errorShader] = "Hidden/InternalErrorShader";
+
+      var nullShaderMat = (Material)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Material));
+      matShaders[nullShaderMat] = null;
+      var unsupportedMat = (Material)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Material));
+      matShaders[unsupportedMat] = unsupportedShader;
+      var errorMat = (Material)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Material));
+      matShaders[errorMat] = errorShader;
+
+      Assert.That(RecallTransferVfxPool.IsMaterialShaderValid(null), Is.False);
+      Assert.That(RecallTransferVfxPool.IsMaterialShaderValid(nullShaderMat), Is.False);
+      Assert.That(RecallTransferVfxPool.IsMaterialShaderValid(unsupportedMat), Is.False);
+      Assert.That(RecallTransferVfxPool.IsMaterialShaderValid(errorMat), Is.False);
+
+      // ResolveBeamMaterial falls back to Sprites/Default and caches fallback material
+      PowerRuntimeHost.BeamMaterialProvider = () => unsupportedMat;
+      var fb1 = RecallTransferVfxPool.ResolveBeamMaterial(out var usesEitr1);
+      var fb2 = RecallTransferVfxPool.ResolveBeamMaterial(out var usesEitr2);
+      Assert.That(usesEitr1, Is.False);
+      Assert.That(usesEitr2, Is.False);
+      Assert.That(fb1, Is.Not.Null);
+      Assert.That(fb2, Is.SameAs(fb1));
+
+      // GetOverlayMaterial clones when renderQueue differs and reuses cache on repeat call
+      var sourceMat = (Material)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Material));
+      queues[sourceMat] = 3500;
+      var ov1 = RecallTransferVfxPool.GetOverlayMaterial(sourceMat);
+      var ov2 = RecallTransferVfxPool.GetOverlayMaterial(sourceMat);
+      Assert.That(ov1, Is.Not.Null);
+      Assert.That(ov2, Is.SameAs(ov1));
+
+      // Re-acquire fallback material AFTER GetOverlayMaterial (which calls ReleaseOverlayMaterial on cache miss)
+      PowerRuntimeHost.BeamMaterialProvider = () => null;
+      var activeFb = RecallTransferVfxPool.ResolveBeamMaterial(out var activeUsesEitr);
+      Assert.That(activeUsesEitr, Is.False);
+      Assert.That(activeFb, Is.Not.Null);
+
+      // Spawn active beam and apply runtime queue update across cached materials + active beam sharedMaterial
+      RecallTransferVfxPool.PlayTransferVfx(
+        RecallVfxKind.PlayerToBeacon,
+        Vector3.zero,
+        new Vector3(5f, 0f, 0f),
+        durationSeconds: 1.0f);
+      Assert.That(RecallTransferVfxPool.ActiveBeamCount, Is.EqualTo(1));
+
+      RecallTransferVfxPool.ApplyRuntimeBeamRenderQueue(3123);
+      Assert.That(queues[ov1!], Is.EqualTo(3123));
+      Assert.That(queues[activeFb!], Is.EqualTo(3123));
+
+      RecallTransferVfxPool.ClearAll();
+      RecallTransferVfxPool.ReleaseOverlayMaterial();
+    }
+    finally
+    {
+      patchHarmony.UnpatchAll(patchHarmony.Id);
+      _renderQueues = null;
+      _matShaders = null;
+      _shaderSupported = null;
+      _shaderNames = null;
+      _sharedMaterials = null;
+      _foundShader = null;
+    }
+  }
 }

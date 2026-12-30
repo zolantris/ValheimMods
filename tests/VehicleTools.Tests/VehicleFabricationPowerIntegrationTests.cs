@@ -236,4 +236,19 @@ public class VehicleFabricationPowerIntegrationTests
     // Destroy hook safe when ZNetScene is absent
     service.OnVehicleStationDestroyed(stationId, Vector3.zero, true);
   }
+
+  [Test]
+  public void NoOpFabricationService_PowerMembers_ReturnSafeDefaults()
+  {
+    var noOp = NoOpFabricationService.Instance;
+    Assert.That(noOp.IsSurtlingCorePowerEnabled, Is.False);
+
+    noOp.GetStationChargeStatus("s1", out var cur, out var max);
+    Assert.That(cur, Is.EqualTo(0f));
+    Assert.That(max, Is.EqualTo(0f));
+
+    Assert.That(noOp.TryUseChargeItemOnStation("s1", "SurtlingCore", () => true, null), Is.False);
+    Assert.That(noOp.GetStationPowerHoverLine("s1"), Is.EqualTo(string.Empty));
+    Assert.DoesNotThrow(() => noOp.OnVehicleStationDestroyed("s1", Vector3.zero, true));
+  }
 }

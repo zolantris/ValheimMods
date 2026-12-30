@@ -518,4 +518,37 @@ public class RecallUpgradeTierPatchesTests
       if (File.Exists(tempPath)) File.Delete(tempPath);
     }
   }
+
+  [Test]
+  public void RecallRepairBlock_CanRepair_Postfix_BlocksOnlyRecallToolWhenResultTrue()
+  {
+    var recallByShared = CreateRecallItem(quality: 1, durability: 25f, dropPrefab: null);
+    var recallPrefab = CreateItemPrefab(PrefabNames.VehicleRecallTool, sharedName: "$other");
+    var recallByPrefab = new ItemDrop.ItemData
+    {
+      m_dropPrefab = recallPrefab,
+      m_shared = new ItemDrop.ItemData.SharedData { m_name = "$other" }
+    };
+    var bronzeItem = new ItemDrop.ItemData
+    {
+      m_dropPrefab = FakePrefabs["Bronze"],
+      m_shared = new ItemDrop.ItemData.SharedData { m_name = "$item_bronze" }
+    };
+
+    var result = false;
+    RecallRepairBlock_Patches.CanRepair_Postfix(recallByShared, ref result);
+    Assert.That(result, Is.False);
+
+    result = true;
+    RecallRepairBlock_Patches.CanRepair_Postfix(bronzeItem, ref result);
+    Assert.That(result, Is.True);
+
+    result = true;
+    RecallRepairBlock_Patches.CanRepair_Postfix(recallByShared, ref result);
+    Assert.That(result, Is.False);
+
+    result = true;
+    RecallRepairBlock_Patches.CanRepair_Postfix(recallByPrefab, ref result);
+    Assert.That(result, Is.False);
+  }
 }

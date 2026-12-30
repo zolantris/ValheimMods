@@ -883,16 +883,53 @@ export function isNonExecutableCSharpFile(src) {
       }
     }
 
+    // Treat const-only static classes (zero IL / zero Coverlet sequence points) as non-executable.
+    const withoutAttrs = stripped.replace(/\[[^\]]*\]/g, "");
+    const withoutLiterals = withoutAttrs
+      .replace(/@"(?:""|[^"])*"/g, '""')
+      .replace(/"(?:\\.|[^"\\])*"/g, '""')
+      .replace(/'(?:\\.|[^'\\])*'/g, "''");
+    const hasExecutableMember =
+      /\([^)]*\)\s*(?:\{|=>|:)/.test(withoutLiterals) ||
+      /=>/.test(withoutLiterals) ||
+      /\b(?:get|set|init|add|remove)\s*(?:\{|=>)/.test(withoutLiterals);
+    if (
+      !hasExecutableMember &&
+      /\bstatic\s+(?:partial\s+)?class\s+[A-Za-z_]\w*/.test(withoutLiterals) &&
+      !/\b(?:struct|record)\s+[A-Za-z_]\w*/.test(withoutLiterals)
+    ) {
+      const classDecls = [
+        ...withoutLiterals.matchAll(/\b((?:[A-Za-z_]\w*\s+)*)class\s+[A-Za-z_]\w*/g),
+      ];
+      const allStaticClasses =
+        classDecls.length > 0 &&
+        classDecls.every((m) => /\bstatic\b/.test(m[1] || ""));
+      if (allStaticClasses) {
+        const body = withoutLiterals
+          .replace(/\busing\s+[^;]+;/g, "")
+          .replace(/\bnamespace\s+[^{;]+;/g, "")
+          .replace(/\bnamespace\s+[^{;]+\{/g, "")
+          .replace(/\b(?:[A-Za-z_]\w*\s+)*class\s+[A-Za-z_]\w*[^{]*\{/g, "")
+          .replace(/[{}]/g, "");
+        const statements = body
+          .split(";")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (
+          statements.length > 0 &&
+          statements.every((s) =>
+            /^(?:(?:public|private|protected|internal|new)\s+)*const\b/.test(s),
+          )
+        ) {
+          return true;
+        }
+      }
+    }
+
     // Only treat [Serializable] field-only DTOs as non-executable; regular classes must be tested.
     if (!/\[\s*(?:System\.)?Serializable\s*\]/.test(stripped)) {
       return false;
     }
-    // Remove attribute blocks [...] before checking for method/constructor parens or lambdas
-    const withoutAttrs = stripped.replace(/\[[^\]]*\]/g, "");
-    const hasExecutableMember =
-      /\([^)]*\)\s*(?:\{|=>|:)/.test(withoutAttrs) ||
-      /=>/.test(withoutAttrs) ||
-      /\b(?:get|set|init|add|remove)\s*(?:\{|=>)/.test(withoutAttrs);
     return !hasExecutableMember;
   }
 
@@ -1718,16 +1755,22 @@ export function collectProjectStubbedUnityAssemblies(csprojPath) {
 
 export function canSkipRestore(projPaths) {
   if (!projPaths || projPaths.length === 0) return false;
+  const seen = new Set();
   for (const projPath of projPaths) {
+    getProjectRefClosure(projPath, seen);
+    // Ensure the root path itself is checked even if missing on disk
+    seen.add(path.resolve(projPath).toLowerCase());
+  }
+  for (const candidatePath of seen) {
     const assetsPath = path.join(
-      path.dirname(projPath),
+      path.dirname(candidatePath),
       "obj",
       "project.assets.json",
     );
     if (!fs.existsSync(assetsPath)) return false;
     try {
       const assetsStat = fs.statSync(assetsPath);
-      const projStat = fs.statSync(projPath);
+      const projStat = fs.statSync(candidatePath);
       if (assetsStat.mtimeMs < projStat.mtimeMs) return false;
     } catch {
       return false;
@@ -2023,6 +2066,7 @@ export function buildProjectsInParallel({
 }) {
   if (!projPaths || projPaths.length === 0) return;
 
+  const skipRestore = noRestore || canSkipRestore(projPaths);
   const commonArgs = [
     "--nologo",
     "-c",
@@ -2044,27 +2088,98 @@ export function buildProjectsInParallel({
     commonArgs.push("--no-incremental");
   }
   if (!showBuildWarnings) commonArgs.push("-clp:ErrorsOnly");
-  if (noRestore || canSkipRestore(projPaths)) commonArgs.push("--no-restore");
 
   let targetProj;
   let tempProjPath = "";
-  if (projPaths.length === 1) {
-    targetProj = projPaths[0];
-  } else {
-    fs.mkdirSync(traversalDir, { recursive: true });
-    tempProjPath = path.join(
-      traversalDir,
-      `batch-build-${config}-${process.pid}.proj`,
-    );
-    const items = projPaths
-      .map((p) => `    <TestProject Include="${p.replace(/&/g, "&amp;")}" />`)
-      .join("\n");
-    const xml = `<Project>\n  <ItemGroup>\n${items}\n  </ItemGroup>\n  <Target Name="Build">\n    <MSBuild Projects="@(TestProject)" Targets="Build" BuildInParallel="true" />\n  </Target>\n</Project>\n`;
-    fs.writeFileSync(tempProjPath, xml, "utf8");
-    targetProj = tempProjPath;
-  }
-
+  let tempSlnPath = "";
   try {
+    if (projPaths.length === 1) {
+      targetProj = projPaths[0];
+      if (skipRestore) commonArgs.push("--no-restore");
+    } else {
+      fs.mkdirSync(traversalDir, { recursive: true });
+      if (!skipRestore) {
+        tempSlnPath = path.join(
+          traversalDir,
+          `batch-restore-${config}-${process.pid}.sln`,
+        );
+        const usedNames = new Set();
+        const projectEntries = projPaths.map((p, idx) => {
+          const baseName = path.basename(p, path.extname(p));
+          let projName = baseName;
+          let suffix = 1;
+          while (usedNames.has(projName.toLowerCase())) {
+            projName = `${baseName}_${suffix++}`;
+          }
+          usedNames.add(projName.toLowerCase());
+          const guid = `{00000000-0000-0000-0000-${String(idx + 1).padStart(12, "0")}}`;
+          return { guid, projName, projPath: path.resolve(p) };
+        });
+        const slnProjects = projectEntries
+          .map(
+            (e) =>
+              `Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "${e.projName}", "${e.projPath}", "${e.guid}"\nEndProject`,
+          )
+          .join("\n");
+        const slnConfigs = projectEntries
+          .map(
+            (e) =>
+              `\t\t${e.guid}.${config}|Any CPU.ActiveCfg = ${config}|Any CPU\n\t\t${e.guid}.${config}|Any CPU.Build.0 = ${config}|Any CPU`,
+          )
+          .join("\n");
+        const slnContent = [
+          "",
+          "Microsoft Visual Studio Solution File, Format Version 12.00",
+          "# Visual Studio Version 17",
+          slnProjects,
+          "Global",
+          "\tGlobalSection(SolutionConfigurationPlatforms) = preSolution",
+          `\t\t${config}|Any CPU = ${config}|Any CPU`,
+          "\tEndGlobalSection",
+          "\tGlobalSection(ProjectConfigurationPlatforms) = postSolution",
+          slnConfigs,
+          "\tEndGlobalSection",
+          "EndGlobal",
+          "",
+        ].join("\n");
+        fs.writeFileSync(tempSlnPath, slnContent, "utf8");
+
+        const restoreRes = spawnSync(
+          dotnetExe,
+          [
+            "restore",
+            tempSlnPath,
+            "--nologo",
+            `-p:Configuration=${config}`,
+            `-p:SolutionDir=${slnDirProp}`,
+            `-p:BepInExPath=${managedProp}`,
+            `-p:ManagedDataPath=${managedProp}`,
+          ],
+          {
+            env,
+            stdio: "inherit",
+          },
+        );
+        if (restoreRes.status !== 0) {
+          throw new Error(
+            `Restore for ${projPaths.length} test project(s) (${config}) failed with exit code ${restoreRes.status ?? 1}.`,
+          );
+        }
+      }
+
+      tempProjPath = path.join(
+        traversalDir,
+        `batch-build-${config}-${process.pid}.proj`,
+      );
+      const items = projPaths
+        .map((p) => `    <TestProject Include="${p.replace(/&/g, "&amp;")}" />`)
+        .join("\n");
+      const xml = `<Project>\n  <ItemGroup>\n${items}\n  </ItemGroup>\n  <Target Name="Build">\n    <MSBuild Projects="@(TestProject)" Targets="Build" BuildInParallel="true" />\n  </Target>\n</Project>\n`;
+      fs.writeFileSync(tempProjPath, xml, "utf8");
+      targetProj = tempProjPath;
+      commonArgs.push("--no-restore");
+    }
+
     const res = spawnSync(dotnetExe, ["build", targetProj, ...commonArgs], {
       env,
       stdio: "inherit",
@@ -2075,11 +2190,13 @@ export function buildProjectsInParallel({
       );
     }
   } finally {
-    if (tempProjPath && fs.existsSync(tempProjPath)) {
-      try {
-        fs.rmSync(tempProjPath, { force: true });
-      } catch {
-        // Ignore cleanup errors
+    for (const tmp of [tempSlnPath, tempProjPath]) {
+      if (tmp && fs.existsSync(tmp)) {
+        try {
+          fs.rmSync(tmp, { force: true });
+        } catch {
+          // Ignore cleanup errors
+        }
       }
     }
   }

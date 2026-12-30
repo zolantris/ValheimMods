@@ -2,9 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using HarmonyLib;
 using NUnit.Framework;
+using NUnity;
 using UnityEngine;
+using ValheimVehicles.Components;
 using ValheimVehicles.Integrations;
+using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
@@ -307,5 +311,123 @@ public class VehicleDockSwivelTriggerServiceTests
     triggered.Clear();
     Assert.That(VehicleDockSwivelTriggerService.ReconcileSwivel(regSwivel, Vector3.zero), Is.True);
     Assert.That(triggered, Is.EqualTo(new[] { (regSwivel.m_uid, true) }));
+  }
+
+  [Test]
+  public void ReconcileSwivel_WorldStations_CachedVehicleState_ResolveStationPosition_And_BridgeSources()
+  {
+    using var harness = new UnityTestHarness();
+    harness.UseModule(new UnityMathAndHierarchyModule());
+    var harmony = new Harmony($"test.swiveltrigger.{Guid.NewGuid():N}");
+    using var env = new ZdoTestEnv(606L);
+
+    var prevStationActive = new Dictionary<string, VehicleStationComponent>(VehicleStationComponent.ActiveById);
+    var prevZdoToComp = new Dictionary<ZDO, SwivelComponentBridge>(SwivelComponentBridge.ZdoToComponent);
+    var prevActiveInstances = new Dictionary<int, SwivelComponentBridge>(SwivelComponentBridge.ActiveInstances);
+
+    try
+    {
+      VehicleStationComponent.ActiveById.Clear();
+      SwivelComponentBridge.ZdoToComponent.Clear();
+      SwivelComponentBridge.ActiveInstances.Clear();
+
+      harmony.Patch(
+        AccessTools.Method(typeof(ZNetView), nameof(ZNetView.IsValid)),
+        prefix: new HarmonyMethod(typeof(VehicleDockSwivelTriggerServiceTests), nameof(AlwaysTruePrefix)));
+      harmony.Patch(
+        AccessTools.Method(typeof(ZNetView), nameof(ZNetView.GetZDO)),
+        prefix: new HarmonyMethod(typeof(VehicleDockSwivelTriggerServiceTests), nameof(GetFakeZdoPrefix)));
+
+      // Stations: one far, one near unoccupied, one near occupied
+      var farGo = new GameObject("FarStation");
+      farGo.transform.position = new Vector3(500f, 0f, 0f);
+      var farStation = farGo.AddComponent<VehicleStationComponent>();
+      AccessTools.Field(typeof(VehicleStationComponent), "_stationId")!.SetValue(farStation, "st-far");
+      VehicleStationComponent.ActiveById["st-far"] = farStation;
+
+      var emptyGo = new GameObject("EmptyStation");
+      emptyGo.transform.position = new Vector3(2f, 0f, 0f);
+      var emptyStation = emptyGo.AddComponent<VehicleStationComponent>();
+      AccessTools.Field(typeof(VehicleStationComponent), "_stationId")!.SetValue(emptyStation, "st-empty");
+      VehicleStationComponent.ActiveById["st-empty"] = emptyStation;
+
+      var occGo = new GameObject("OccupiedStation");
+      occGo.transform.position = new Vector3(3f, 0f, 0f);
+      var occStation = occGo.AddComponent<VehicleStationComponent>();
+      AccessTools.Field(typeof(VehicleStationComponent), "_stationId")!.SetValue(occStation, "st-occ");
+      VehicleStationComponent.ActiveById["st-occ"] = occStation;
+      VehicleStationDockRegistry.RegisterStationDock("st-occ", 701);
+
+      var triggered = new List<(ZDOID Uid, bool IsDocked)>();
+      VehicleDockSwivelTriggerService.IsServerProvider = () => true;
+      VehicleDockSwivelTriggerService.MaxDockDistanceProvider = () => 25f;
+      VehicleDockSwivelTriggerService.TriggerSwivelProvider = (zdo, isDocked) =>
+      {
+        triggered.Add((zdo.m_uid, isDocked));
+        return true;
+      };
+
+      // World swivel near occupied station triggers true
+      var worldSwivel = env.CreateZdo(606L, 20u);
+      worldSwivel.Set(VehicleZdoVars.MBParentId, 0);
+      Assert.That(VehicleDockSwivelTriggerService.ReconcileSwivel(worldSwivel, new Vector3(4f, 0f, 0f)), Is.True);
+      Assert.That(triggered, Is.EqualTo(new[] { (worldSwivel.m_uid, true) }));
+
+      // Dock vehicle 702 at "st-occ" using default ResolveStationPosition (StationPositionProvider == null)
+      // and default CollectCandidateSwivels scanning both ZdoToComponent (null + real bridge) and ActiveInstances.
+      var zdoRealBridge = env.CreateZdo(606L, 21u);
+      zdoRealBridge.Set(VehicleZdoVars.MBParentId, 702);
+      var bridgeGo = new GameObject("Bridge1");
+      bridgeGo.transform.position = new Vector3(4f, 0f, 0f);
+      var bridge1 = (SwivelComponentBridge)RuntimeHelpers.GetUninitializedObject(typeof(SwivelComponentBridge));
+      harness.Registry.RegisterComponent(bridgeGo, bridge1);
+      SwivelComponentBridge.ZdoToComponent[zdoRealBridge] = bridge1;
+
+      var zdoNullBridge = env.CreateZdo(606L, 22u);
+      zdoNullBridge.Set(VehicleZdoVars.MBParentId, 702);
+      SwivelComponentBridge.ZdoToComponent[zdoNullBridge] = null!;
+
+      var zdoActiveInst = env.CreateZdo(606L, 23u);
+      zdoActiveInst.Set(VehicleZdoVars.MBParentId, 702);
+      var activeGo = new GameObject("Bridge2");
+      activeGo.transform.position = new Vector3(5f, 0f, 0f);
+      var bridge2 = (SwivelComponentBridge)RuntimeHelpers.GetUninitializedObject(typeof(SwivelComponentBridge));
+      var nv2 = (ZNetView)RuntimeHelpers.GetUninitializedObject(typeof(ZNetView));
+      _fakeNvZdos[nv2] = zdoActiveInst;
+      bridge2.m_nview = nv2;
+      harness.Registry.RegisterComponent(activeGo, bridge2);
+      SwivelComponentBridge.ActiveInstances[1] = bridge2;
+
+      triggered.Clear();
+      var count = VehicleDockSwivelTriggerService.HandleDockPhaseTransition(
+        702, StationDockPhase.Docked, StationDockTargetKind.Station, "st-occ", 0);
+      Assert.That(count, Is.EqualTo(3));
+
+      // ReconcileSwivel for vehicle 702 hits LastVehicleDockedState cached entry
+      triggered.Clear();
+      var selfSwivel = env.CreateZdo(606L, 24u);
+      selfSwivel.Set(VehicleZdoVars.MBParentId, 702);
+      Assert.That(VehicleDockSwivelTriggerService.ReconcileSwivel(selfSwivel, Vector3.zero), Is.True);
+      Assert.That(triggered, Is.EqualTo(new[] { (selfSwivel.m_uid, true) }));
+    }
+    finally
+    {
+      _fakeNvZdos.Clear();
+      harmony.UnpatchAll(harmony.Id);
+      VehicleStationComponent.ActiveById.Clear();
+      foreach (var kv in prevStationActive) VehicleStationComponent.ActiveById[kv.Key] = kv.Value;
+      SwivelComponentBridge.ZdoToComponent.Clear();
+      foreach (var kv in prevZdoToComp) SwivelComponentBridge.ZdoToComponent[kv.Key] = kv.Value;
+      SwivelComponentBridge.ActiveInstances.Clear();
+      foreach (var kv in prevActiveInstances) SwivelComponentBridge.ActiveInstances[kv.Key] = kv.Value;
+    }
+  }
+
+  private static readonly Dictionary<ZNetView, ZDO> _fakeNvZdos = new();
+  private static bool AlwaysTruePrefix(ref bool __result) { __result = true; return false; }
+  private static bool GetFakeZdoPrefix(ZNetView __instance, ref ZDO? __result)
+  {
+    __result = _fakeNvZdos.TryGetValue(__instance, out var zdo) ? zdo : null;
+    return false;
   }
 }

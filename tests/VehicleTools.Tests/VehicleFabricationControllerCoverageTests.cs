@@ -758,4 +758,333 @@ public class VehicleFabricationControllerCoverageTests
       .SetValue(station, "st-net");
     Assert.That(VehicleFabricationController.GetStationAvailableEitr(station), Is.EqualTo(42.5f).Within(0.001f));
   }
+
+  private static readonly List<(long Peer, string Prefab, int Count)> _sentRefunds = new();
+  private static readonly Dictionary<string, int> _fakeScanAvailable = new(StringComparer.Ordinal);
+  private static readonly Dictionary<string, GameObject> _fakePrefabsByName = new(StringComparer.Ordinal);
+  private static readonly List<string> _playerMessages = new();
+  private static bool _fakeConsumeResult;
+  private static bool _fakeAddItemResult;
+  private static int _fakeInstantiateCount;
+  private static int _broadcastCount;
+  private static ZDO? _fakeStationZdo;
+  private static bool _fakeStationPoseFound;
+  private static Vector3 _fakeStationPosePos;
+  private static readonly List<(ZDO Zdo, int Width, int Height)> _fakeContainerZdos = new();
+
+  private static bool FakeTryGetStationZdoPrefix(string stationId, ref ZDO? __result)
+  {
+    __result = _fakeStationZdo;
+    return false;
+  }
+
+  private static bool FakeServerBroadcastPrefix() { _broadcastCount++; return false; }
+
+  private static bool FakeSendRefundPrefix(long __0, string __1, int __2)
+  {
+    _sentRefunds.Add((__0, __1, __2));
+    return false;
+  }
+
+  private static bool FakeScanAvailablePrefix(ref Dictionary<string, int> __result)
+  {
+    __result = new Dictionary<string, int>(_fakeScanAvailable, StringComparer.Ordinal);
+    return false;
+  }
+
+  private static bool FakeTryConsumePrefix(ref bool __result)
+  {
+    __result = _fakeConsumeResult;
+    return false;
+  }
+
+  private static bool FakeTryGetStationPosePrefix(string stationId, out Vector3 position, out Quaternion rotation, ref bool __result)
+  {
+    position = _fakeStationPosePos;
+    rotation = Quaternion.identity;
+    __result = _fakeStationPoseFound;
+    return false;
+  }
+
+  private static bool FakeFindEligibleContainerZdosPrefix(ref List<(ZDO Zdo, int Width, int Height)> __result)
+  {
+    __result = new List<(ZDO, int, int)>(_fakeContainerZdos);
+    return false;
+  }
+
+  private static bool FakeScanAvailableFromContainerZdosPrefix(ref Dictionary<string, int> __result)
+  {
+    __result = new Dictionary<string, int>(_fakeScanAvailable, StringComparer.Ordinal);
+    return false;
+  }
+
+  private static bool FakeTryConsumeFromContainerZdosPrefix(ref bool __result)
+  {
+    __result = _fakeConsumeResult;
+    return false;
+  }
+
+  private static bool FakeGetPrefabByNamePrefix(string name, ref GameObject? __result)
+  {
+    _fakePrefabsByName.TryGetValue(name, out __result);
+    return false;
+  }
+
+  private static bool FakeAddItemPrefix(ref bool __result)
+  {
+    __result = _fakeAddItemResult;
+    return false;
+  }
+
+  private static bool FakePlayerMessagePrefix(MessageHud.MessageType __0, string __1)
+  {
+    _playerMessages.Add(__1);
+    return false;
+  }
+
+  private static bool FakeInstantiatePrefix(UnityEngine.Object __0, Vector3 __1, Quaternion __2, ref UnityEngine.Object? __result)
+  {
+    _fakeInstantiateCount++;
+    __result = __0;
+    return false;
+  }
+
+  [Test]
+  public void StationPower_ZdoCharge_ContainerAndPlayerCharging_Refunds_And_DestroyRefund_CoverAllBranches()
+  {
+    var prevLocalPlayer = Player.m_localPlayer;
+    var prevActiveStations = new Dictionary<string, VehicleStationComponent>(VehicleStationComponent.ActiveById);
+    var prevCfgEnabled = global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.StationEnableSurtlingCorePowerProvider;
+    var prevCfgRefund = global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.StationRefundCoresOnDestroyProvider;
+    var prevCfgMax = global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.StationMaxChargeProvider;
+    var prevCfgPerCore = global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.StationChargePerSurtlingCoreProvider;
+
+    var chargeHash = FabricationZdoVars.StationCoreCharge.GetStableHashCode();
+    var stationZdo = CreateTestZdo(901);
+
+    try
+    {
+      _sentRefunds.Clear();
+      _fakeScanAvailable.Clear();
+      _fakePrefabsByName.Clear();
+      _playerMessages.Clear();
+      _fakeContainerZdos.Clear();
+      _fakeConsumeResult = false;
+      _fakeAddItemResult = false;
+      _fakeInstantiateCount = 0;
+      _broadcastCount = 0;
+      _fakeStationZdo = null;
+      _fakeStationPoseFound = false;
+      _fakeStationPosePos = Vector3.zero;
+
+      global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.StationEnableSurtlingCorePowerProvider = () => true;
+      global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.StationRefundCoresOnDestroyProvider = () => true;
+      global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.StationMaxChargeProvider = () => 100f;
+      global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.StationChargePerSurtlingCoreProvider = () => 50f;
+
+      _harmony.Patch(
+        AccessTools.Method(typeof(VehicleFabricationController), "TryGetStationZdo"),
+        prefix: new HarmonyMethod(typeof(VehicleFabricationControllerCoverageTests), nameof(FakeTryGetStationZdoPrefix)));
+      _harmony.Patch(
+        AccessTools.Method(typeof(VehicleFabricationController), nameof(VehicleFabricationController.Server_BroadcastStationState)),
+        prefix: new HarmonyMethod(typeof(VehicleFabricationControllerCoverageTests), nameof(FakeServerBroadcastPrefix)));
+      _harmony.Patch(
+        AccessTools.Method(typeof(global::ValheimVehicles.RPC.FabricationRPC), nameof(global::ValheimVehicles.RPC.FabricationRPC.SendRefundChargeItem)),
+        prefix: new HarmonyMethod(typeof(VehicleFabricationControllerCoverageTests), nameof(FakeSendRefundPrefix)));
+      _harmony.Patch(
+        AccessTools.Method(typeof(VehicleFabricationController), nameof(VehicleFabricationController.ScanAvailableResources), new[] { typeof(VehicleStationComponent), typeof(Player), typeof(List<Container>).MakeByRefType() }),
+        prefix: new HarmonyMethod(typeof(VehicleFabricationControllerCoverageTests), nameof(FakeScanAvailablePrefix)));
+      _harmony.Patch(
+        AccessTools.Method(typeof(VehicleFabricationController), "TryConsumeResourcesAtomic"),
+        prefix: new HarmonyMethod(typeof(VehicleFabricationControllerCoverageTests), nameof(FakeTryConsumePrefix)));
+      _harmony.Patch(
+        AccessTools.Method(typeof(VehicleFabricationController), "TryGetStationPose"),
+        prefix: new HarmonyMethod(typeof(VehicleFabricationControllerCoverageTests), nameof(FakeTryGetStationPosePrefix)));
+      _harmony.Patch(
+        AccessTools.Method(typeof(VehicleFabricationController), "FindEligibleContainerZdos"),
+        prefix: new HarmonyMethod(typeof(VehicleFabricationControllerCoverageTests), nameof(FakeFindEligibleContainerZdosPrefix)));
+      _harmony.Patch(
+        AccessTools.Method(typeof(VehicleFabricationController), "ScanAvailableResourcesFromContainerZdos"),
+        prefix: new HarmonyMethod(typeof(VehicleFabricationControllerCoverageTests), nameof(FakeScanAvailableFromContainerZdosPrefix)));
+      _harmony.Patch(
+        AccessTools.Method(typeof(VehicleFabricationController), "TryConsumeResourcesFromContainerZdos"),
+        prefix: new HarmonyMethod(typeof(VehicleFabricationControllerCoverageTests), nameof(FakeTryConsumeFromContainerZdosPrefix)));
+      _harmony.Patch(
+        AccessTools.Method(typeof(ZNetScene), nameof(ZNetScene.GetPrefab), new[] { typeof(string) }),
+        prefix: new HarmonyMethod(typeof(VehicleFabricationControllerCoverageTests), nameof(FakeGetPrefabByNamePrefix)));
+      _harmony.Patch(
+        AccessTools.Method(typeof(Inventory), nameof(Inventory.AddItem), new[] { typeof(GameObject), typeof(int) }),
+        prefix: new HarmonyMethod(typeof(VehicleFabricationControllerCoverageTests), nameof(FakeAddItemPrefix)));
+      _harmony.Patch(
+        AccessTools.Method(typeof(Player), nameof(Player.Message)),
+        prefix: new HarmonyMethod(typeof(VehicleFabricationControllerCoverageTests), nameof(FakePlayerMessagePrefix)));
+      _harmony.Patch(
+        AccessTools.Method(typeof(UnityEngine.Object), nameof(UnityEngine.Object.Instantiate), new[] { typeof(UnityEngine.Object), typeof(Vector3), typeof(Quaternion) }),
+        prefix: new HarmonyMethod(typeof(VehicleFabricationControllerCoverageTests), nameof(FakeInstantiatePrefix)));
+      _harmony.Patch(
+        AccessTools.Method(typeof(ZDO), nameof(ZDO.SetOwner)),
+        prefix: new HarmonyMethod(typeof(VehicleFabricationControllerCoverageTests), nameof(SkipPrefix)));
+
+      // 1. GetStationCoreCharge from client snapshot fallback & valid ZDO read/write
+      var clientSnaps = (Dictionary<string, StationFabricationSnapshot>)ClientSnapshotsField.GetValue(null)!;
+      clientSnaps["st-client"] = new StationFabricationSnapshot { StationId = "st-client", StationCoreCharge = 42f };
+      Assert.That(VehicleFabricationController.GetStationCoreCharge("st-client"), Is.EqualTo(42f));
+
+      var zdoMan = (ZDOMan)FormatterServices.GetUninitializedObject(typeof(ZDOMan));
+      ZdoManInstanceField.SetValue(null, zdoMan);
+
+      _fakeStationZdo = stationZdo;
+      VehicleFabricationController.SetStationCoreCharge("st-zdo", 33f);
+      Assert.That(stationZdo.GetFloat(chargeHash, 0f), Is.EqualTo(33f));
+      Assert.That(VehicleFabricationController.GetStationCoreCharge("st-zdo"), Is.EqualTo(33f));
+      _fakeStationZdo = null;
+
+      // 2. Server_ChargeStationFromContainers guards
+      ZNetInstanceField.SetValue(null, null);
+      VehicleFabricationController.Server_ChargeStationFromContainers("st-c", 1);
+      Assert.That(_broadcastCount, Is.EqualTo(0));
+
+      var znetGo = new GameObject("FabPowerZNet");
+      var znet = znetGo.AddComponent<ZNet>();
+      ZNetInstanceField.SetValue(null, znet);
+      var znetScene = (ZNetScene)FormatterServices.GetUninitializedObject(typeof(ZNetScene));
+      ZNetSceneInstanceField.SetValue(null, znetScene);
+
+      _fakeIsServer = false;
+      VehicleFabricationController.Server_ChargeStationFromContainers("st-c", 1);
+      _fakeIsServer = true;
+      VehicleFabricationController.Server_ChargeStationFromContainers("   ", 1);
+      Assert.That(_broadcastCount, Is.EqualTo(0));
+
+      // Station full
+      VehicleFabricationController.SetStationCoreCharge("st-c", 100f);
+      VehicleFabricationController.Server_ChargeStationFromContainers("st-c", 1);
+      Assert.That(VehicleFabricationController.StateMachine.GetOrCreateStation("st-c").StatusMessage, Does.Contain("full"));
+
+      // Host mode with active station: missing cores, then consuming cores
+      var stationGo = new GameObject("ChargeStationHost");
+      var station = stationGo.AddComponent<VehicleStationComponent>();
+      AccessTools.Field(typeof(VehicleStationComponent), "_stationId")!.SetValue(station, "st-c");
+      VehicleStationComponent.ActiveById["st-c"] = station;
+      _fakeIsDedicated = false;
+      VehicleFabricationController.SetStationCoreCharge("st-c", 0f);
+      _fakeScanAvailable.Clear();
+      VehicleFabricationController.Server_ChargeStationFromContainers("st-c", 2);
+      Assert.That(VehicleFabricationController.StateMachine.GetOrCreateStation("st-c").StatusMessage, Does.Contain("No SurtlingCore"));
+
+      _fakeScanAvailable["SurtlingCore"] = 3;
+      _fakeConsumeResult = true;
+      VehicleFabricationController.Server_ChargeStationFromContainers("st-c", 2);
+      Assert.That(VehicleFabricationController.GetStationCoreCharge("st-c"), Is.EqualTo(100f));
+      Assert.That(VehicleFabricationController.StateMachine.GetOrCreateStation("st-c").StatusMessage, Does.Contain("Charged +100"));
+
+      // Dedicated server mode via container ZDOs
+      _fakeIsDedicated = true;
+      _fakeStationPoseFound = true;
+      VehicleFabricationController.SetStationCoreCharge("st-c", 0f);
+      _fakeScanAvailable["SurtlingCore"] = 1;
+      _fakeConsumeResult = true;
+      VehicleFabricationController.Server_ChargeStationFromContainers("st-c", 2);
+      Assert.That(VehicleFabricationController.GetStationCoreCharge("st-c"), Is.EqualTo(50f));
+
+      _fakeScanAvailable.Clear();
+      VehicleFabricationController.Server_ChargeStationFromContainers("st-c", 1);
+      Assert.That(VehicleFabricationController.StateMachine.GetOrCreateStation("st-c").StatusMessage, Does.Contain("No SurtlingCore"));
+
+      // 3. Server_ChargeStationFromPlayerItem guards, full reject+refund, partial accept+refund, full accept
+      _fakeIsServer = false;
+      VehicleFabricationController.Server_ChargeStationFromPlayerItem("st-p", 1, 77L);
+      _fakeIsServer = true;
+      VehicleFabricationController.Server_ChargeStationFromPlayerItem("   ", 1, 77L);
+      Assert.That(_sentRefunds, Is.Empty);
+
+      VehicleFabricationController.SetStationCoreCharge("st-p", 100f);
+      VehicleFabricationController.Server_ChargeStationFromPlayerItem("st-p", 2, 77L);
+      Assert.That(_sentRefunds, Has.Count.EqualTo(1));
+      Assert.That(_sentRefunds[0], Is.EqualTo((77L, "SurtlingCore", 2)));
+
+      _sentRefunds.Clear();
+      VehicleFabricationController.SetStationCoreCharge("st-p", 80f);
+      VehicleFabricationController.Server_ChargeStationFromPlayerItem("st-p", 3, 88L);
+      Assert.That(VehicleFabricationController.GetStationCoreCharge("st-p"), Is.EqualTo(100f));
+      Assert.That(_sentRefunds, Has.Count.EqualTo(1));
+      Assert.That(_sentRefunds[0], Is.EqualTo((88L, "SurtlingCore", 2)));
+
+      _sentRefunds.Clear();
+      VehicleFabricationController.SetStationCoreCharge("st-p", 0f);
+      VehicleFabricationController.Server_ChargeStationFromPlayerItem("st-p", 1, 99L);
+      Assert.That(VehicleFabricationController.GetStationCoreCharge("st-p"), Is.EqualTo(50f));
+      Assert.That(_sentRefunds, Is.Empty);
+
+      // 4. Client_RefundChargeItem guards, inventory add success, and ground drop fallback
+      var playerGo = new GameObject("RefundPlayer");
+      var player = (Player)FormatterServices.GetUninitializedObject(typeof(Player));
+      AccessTools.Field(typeof(Humanoid), "m_inventory")!.SetValue(player, new Inventory("Inv", null, 4, 4));
+      _unity.Registry.RegisterComponent(playerGo, player);
+      Player.m_localPlayer = null;
+      VehicleFabricationController.Client_RefundChargeItem("SurtlingCore", 0);
+      VehicleFabricationController.Client_RefundChargeItem("  ", 1);
+      VehicleFabricationController.Client_RefundChargeItem("SurtlingCore", 1);
+      Assert.That(_fakeInstantiateCount, Is.EqualTo(0));
+
+      Player.m_localPlayer = player;
+      VehicleFabricationController.Client_RefundChargeItem("MissingPrefab", 1);
+      Assert.That(_fakeInstantiateCount, Is.EqualTo(0));
+
+      var corePrefab = new GameObject("SurtlingCore");
+      _fakePrefabsByName["SurtlingCore"] = corePrefab;
+      _fakeAddItemResult = true;
+      VehicleFabricationController.Client_RefundChargeItem("SurtlingCore", 2);
+      Assert.That(_playerMessages, Has.Count.EqualTo(1));
+      Assert.That(_fakeInstantiateCount, Is.EqualTo(0));
+
+      _fakeAddItemResult = false;
+      VehicleFabricationController.Client_RefundChargeItem("SurtlingCore", 2);
+      Assert.That(_fakeInstantiateCount, Is.EqualTo(2));
+
+      // 5. Server_OnStationDestroyed guards + happy path
+      _fakeInstantiateCount = 0;
+      VehicleFabricationController.SetStationCoreCharge("st-del", 100f);
+      VehicleFabricationController.Server_OnStationDestroyed("st-del", Vector3.zero, isServer: false);
+      VehicleFabricationController.Server_OnStationDestroyed("  ", Vector3.zero, isServer: true);
+      Assert.That(_fakeInstantiateCount, Is.EqualTo(0));
+
+      global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.StationRefundCoresOnDestroyProvider = () => false;
+      VehicleFabricationController.Server_OnStationDestroyed("st-del", Vector3.zero, isServer: true);
+      Assert.That(_fakeInstantiateCount, Is.EqualTo(0));
+
+      global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.StationRefundCoresOnDestroyProvider = () => true;
+      VehicleFabricationController.SetStationCoreCharge("st-del", 10f);
+      VehicleFabricationController.Server_OnStationDestroyed("st-del", Vector3.zero, isServer: true);
+      Assert.That(_fakeInstantiateCount, Is.EqualTo(0));
+
+      VehicleFabricationController.SetStationCoreCharge("st-del", 100f);
+      _fakePrefabsByName.Clear();
+      VehicleFabricationController.Server_OnStationDestroyed("st-del", Vector3.zero, isServer: true);
+      Assert.That(_fakeInstantiateCount, Is.EqualTo(0));
+
+      VehicleFabricationController.SetStationCoreCharge("st-del", 100f);
+      _fakePrefabsByName["SurtlingCore"] = corePrefab;
+      VehicleFabricationController.Server_OnStationDestroyed("st-del", new Vector3(1f, 2f, 3f), isServer: true);
+      Assert.That(VehicleFabricationController.GetStationCoreCharge("st-del"), Is.EqualTo(0f));
+      Assert.That(_fakeInstantiateCount, Is.EqualTo(2));
+    }
+    finally
+    {
+      ZDOExtraData.Release(stationZdo, stationZdo.m_uid);
+      _fakeStationZdo = null;
+      Player.m_localPlayer = prevLocalPlayer;
+      VehicleStationComponent.ActiveById.Clear();
+      foreach (var kv in prevActiveStations) VehicleStationComponent.ActiveById[kv.Key] = kv.Value;
+      global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.StationEnableSurtlingCorePowerProvider = prevCfgEnabled;
+      global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.StationRefundCoresOnDestroyProvider = prevCfgRefund;
+      global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.StationMaxChargeProvider = prevCfgMax;
+      global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.StationChargePerSurtlingCoreProvider = prevCfgPerCore;
+      _sentRefunds.Clear();
+      _fakeScanAvailable.Clear();
+      _fakePrefabsByName.Clear();
+      _playerMessages.Clear();
+      _fakeContainerZdos.Clear();
+    }
+  }
 }
