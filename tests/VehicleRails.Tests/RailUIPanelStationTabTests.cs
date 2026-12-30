@@ -17,10 +17,12 @@ public class RailUIPanelStationTabTests
 {
   private UnityTestHarness _harness = null!;
   private Harmony _harmony = null!;
+  private readonly System.Collections.Generic.List<RailUIPanel> _panels = new();
 
   [SetUp]
   public void SetUp()
   {
+    _panels.Clear();
     _harness = new UnityTestHarness();
     _harmony = new Harmony($"com.valheimvehicles.tests.railuipanel.tabs.{Guid.NewGuid():N}");
     var guiManagerGetInstance = AccessTools.PropertyGetter(typeof(GUIManager), nameof(GUIManager.Instance));
@@ -36,9 +38,29 @@ public class RailUIPanelStationTabTests
   [TearDown]
   public void TearDown()
   {
+    var onDisable = AccessTools.Method(typeof(RailUIPanel), "OnDisable");
+    foreach (var panel in _panels)
+    {
+      if (panel != null)
+      {
+        onDisable?.Invoke(panel, null);
+        if (panel.gameObject != null)
+        {
+          UnityEngine.Object.DestroyImmediate(panel.gameObject);
+        }
+      }
+    }
+    _panels.Clear();
     RailUIPanel.LastSelectedStationTab = RailUIPanel.StationTab.Overview;
     _harmony.UnpatchAll(_harmony.Id);
     _harness.Dispose();
+  }
+
+  private RailUIPanel CreatePanel(string name = "RailUIPanel")
+  {
+    var panel = new GameObject(name).AddComponent<RailUIPanel>();
+    _panels.Add(panel);
+    return panel;
   }
 
   private static bool ReturnNullGuiManager(ref GUIManager? __result)
@@ -50,7 +72,7 @@ public class RailUIPanelStationTabTests
   [Test]
   public void OpenForStation_DefaultsToOverview_WhenNoTabPreviouslySelected()
   {
-    var panel = new GameObject("RailUIPanel").AddComponent<RailUIPanel>();
+    var panel = CreatePanel();
 
     panel.OpenForStation("station-1");
 
@@ -60,7 +82,7 @@ public class RailUIPanelStationTabTests
   [Test]
   public void OpenForStation_RestoresLastSelectedTab_AfterReopening()
   {
-    var panel = new GameObject("RailUIPanel").AddComponent<RailUIPanel>();
+    var panel = CreatePanel();
 
     panel.OpenForStation("station-1");
     panel.SwitchStationTab(RailUIPanel.StationTab.Builder);
@@ -76,11 +98,11 @@ public class RailUIPanelStationTabTests
   [Test]
   public void OpenForStation_RestoresLastSelectedTab_AcrossPanelInstances_AndNullStationId()
   {
-    var firstPanel = new GameObject("RailUIPanel_First").AddComponent<RailUIPanel>();
+    var firstPanel = CreatePanel("RailUIPanel_First");
     firstPanel.OpenForStation("station-a");
     firstPanel.SwitchStationTab(RailUIPanel.StationTab.Schedules);
 
-    var secondPanel = new GameObject("RailUIPanel_Second").AddComponent<RailUIPanel>();
+    var secondPanel = CreatePanel("RailUIPanel_Second");
     secondPanel.OpenForStation(null!);
 
     Assert.That(secondPanel.ActiveStationTab, Is.EqualTo(RailUIPanel.StationTab.Schedules));
@@ -101,7 +123,7 @@ public class RailUIPanelStationTabTests
 
     try
     {
-      var panel = new GameObject("RailUIPanel").AddComponent<RailUIPanel>();
+      var panel = CreatePanel();
       panel.SetActiveStationTab(RailUIPanel.StationTab.Map);
 
       panel.OpenForStation("st-hub");

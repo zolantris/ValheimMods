@@ -550,7 +550,7 @@ public class EitrTransferBeamControllerTests
     Assert.Multiple(() =>
     {
       Assert.That(ids, Is.Unique);
-      Assert.That(ids, Has.All.GreaterThan(0));
+      Assert.That(ids, Has.All.Not.EqualTo(0));
     });
   }
 

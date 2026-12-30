@@ -1416,10 +1416,6 @@ public class VehicleRecallFlowTests
     {
       boundKeysSet?.RemoveWhere(static k => k.StartsWith("Vehicle Recall.", StringComparison.Ordinal));
       var configFile = new ConfigFile(tempPath, false);
-      var boundKeysField = typeof(Zolantris.ModUtils.BepInExConfigUtils).GetField(
-        "BoundKeys",
-        BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
-      (boundKeysField?.GetValue(null) as HashSet<string>)?.Clear();
       new RecallConfig().OnBindConfig(configFile);
 
       VehicleRecallChannelComponent.BeamConfigOverride = null;
