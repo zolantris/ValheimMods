@@ -728,7 +728,12 @@ public class DynamicPlayerSpawnControllerTests
     bedGo.SetActive(false);
     var bed = bedGo.AddComponent<Bed>();
     bedGo.transform.position = new Vector3(10f, 5f, 20f);
-    var zdo = CreateTestZdo(bedGo.transform.position, persistentId: 0, dynamicPointFlag: 0);
+    bedGo.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+    var spawnPointGo = new GameObject("spawn_point");
+    spawnPointGo.transform.SetParent(bedGo.transform, false);
+    spawnPointGo.transform.localPosition = new Vector3(1.5f, 0.5f, -2f);
+    bed.m_spawnPoint = spawnPointGo.transform;
+    var zdo = CreateTestZdo(bedGo.transform.position, persistentId: 707, dynamicPointFlag: 0);
 
     // Null player -> false
     SetLocalPlayer(null);
@@ -740,12 +745,29 @@ public class DynamicPlayerSpawnControllerTests
     _bedIsMineReturn = false;
     Assert.That(_controller.SyncBedSpawnPoint(zdo, bed), Is.False);
 
-    // My bed -> persists ZDO and stores relative offset
+    // My bed -> persists bed-local spawn point offset that round-trips cleanly after moving/rotating (#395)
     _bedIsMineReturn = true;
     _persistentIdReturn = 707;
+    zdo.Set(ZdoVarKeys.DynamicLocationsPoint, 1);
     Assert.That(_controller.SyncBedSpawnPoint(zdo, bed), Is.True);
     Assert.That(LocationController.GetZdoFromStore(LocationVariation.Spawn, player), Is.EqualTo(707));
-    Assert.That(LocationController.GetOffset(LocationVariation.Spawn, player), Is.EqualTo(new Vector3(2f, 0f, 2f)));
+    var storedOffset = LocationController.GetOffset(LocationVariation.Spawn, player);
+    Assert.That(storedOffset.x, Is.EqualTo(1.5f).Within(1e-4f));
+    Assert.That(storedOffset.y, Is.EqualTo(0.5f).Within(1e-4f));
+    Assert.That(storedOffset.z, Is.EqualTo(-2f).Within(1e-4f));
+
+    // Verify round-trip matches moved/rotated bed world spawn point
+    bedGo.transform.position = new Vector3(-40f, 12f, 80f);
+    bedGo.transform.rotation = Quaternion.Euler(0f, -60f, 0f);
+    var respawnPos = PlayerSpawnPositionCore.ComputeInitialTeleportPosition(
+      bedGo.transform.position,
+      bedGo.transform.rotation,
+      storedOffset,
+      heightOffset: 0f);
+    var expectedSpawn = bed.GetSpawnPoint();
+    Assert.That(respawnPos.x, Is.EqualTo(expectedSpawn.x).Within(1e-4f));
+    Assert.That(respawnPos.y, Is.EqualTo(expectedSpawn.y).Within(1e-4f));
+    Assert.That(respawnPos.z, Is.EqualTo(expectedSpawn.z).Within(1e-4f));
   }
 
   [Test]

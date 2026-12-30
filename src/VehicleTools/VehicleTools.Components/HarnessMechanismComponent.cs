@@ -37,7 +37,7 @@ public class HarnessMechanismComponent : MonoBehaviour, Hoverable, Interactable,
   private Transform m_returnPoint;
   private LineRenderer m_lineRenderer;
   private Player m_beltPlayer;
-  private long m_beltPlayerId = -1;
+  private long m_beltPlayerId;
   private bool m_beltActive;
   private bool m_forcedSeatActive;
   private bool m_forcedSeatApplied;
@@ -142,7 +142,7 @@ public class HarnessMechanismComponent : MonoBehaviour, Hoverable, Interactable,
     EndWindBack();
     DestroyPlayerHarnessOverlay();
     DestroyStatusPopup();
-    if (m_beltPlayerId >= 0)
+    if (HarnessCore.IsValidPlayerId(m_beltPlayerId))
     {
       SuppressedPlayers.Remove(m_beltPlayerId);
       if (ActiveHarnessByPlayer.TryGetValue(m_beltPlayerId, out var active) && active == this)
@@ -286,7 +286,7 @@ public class HarnessMechanismComponent : MonoBehaviour, Hoverable, Interactable,
     }
 
     // A claimed occupant that no longer exists in the world (teleported/disconnected) is not blocking.
-    var occupiedByOther = m_beltActive && m_beltPlayerId > 0 && m_beltPlayerId != playerId &&
+    var occupiedByOther = m_beltActive && HarnessCore.IsValidPlayerId(m_beltPlayerId) && m_beltPlayerId != playerId &&
                           Player.GetPlayer(m_beltPlayerId) != null;
     if (!HarnessCore.CanAttachPlayerToHarness(attachedToOther, occupiedByOther))
     {
@@ -454,7 +454,7 @@ public class HarnessMechanismComponent : MonoBehaviour, Hoverable, Interactable,
 
   private void ReleaseStaleOccupantAsOwner()
   {
-    if (!m_beltActive || m_beltPlayerId <= 0 || m_nview == null || !m_nview.IsValid() || !m_nview.IsOwner())
+    if (!m_beltActive || !HarnessCore.IsValidPlayerId(m_beltPlayerId) || m_nview == null || !m_nview.IsValid() || !m_nview.IsOwner())
     {
       m_missingOccupantSeconds = 0f;
       return;
@@ -607,9 +607,9 @@ public class HarnessMechanismComponent : MonoBehaviour, Hoverable, Interactable,
     m_beltActive = beltActive;
     m_forcedSeatActive = forcedSeatActive;
     m_beltPlayerId = playerId;
-    m_beltPlayer = playerId > 0 ? Player.GetPlayer(playerId) : null;
+    m_beltPlayer = HarnessCore.IsValidPlayerId(playerId) ? Player.GetPlayer(playerId) : null;
 
-    if (previousPlayerId > 0 && (previousPlayerId != playerId || !beltActive))
+    if (HarnessCore.IsValidPlayerId(previousPlayerId) && (previousPlayerId != playerId || !beltActive))
     {
       if (ActiveHarnessByPlayer.TryGetValue(previousPlayerId, out var active) && active == this)
       {
@@ -617,17 +617,17 @@ public class HarnessMechanismComponent : MonoBehaviour, Hoverable, Interactable,
       }
     }
 
-    if (beltActive && playerId > 0)
+    if (beltActive && HarnessCore.IsValidPlayerId(playerId))
     {
       ActiveHarnessByPlayer[playerId] = this;
     }
 
-    if (previousPlayerId > 0 && previousPlayerId != playerId) SuppressedPlayers.Remove(previousPlayerId);
+    if (HarnessCore.IsValidPlayerId(previousPlayerId) && previousPlayerId != playerId) SuppressedPlayers.Remove(previousPlayerId);
 
     var localPlayer = Player.m_localPlayer;
     if (localPlayer != null)
     {
-      var isLocalTarget = localPlayer.GetPlayerID() == playerId;
+      var isLocalTarget = HarnessCore.IsValidPlayerId(playerId) && localPlayer.GetPlayerID() == playerId;
       if (isLocalTarget && forcedSeatActive)
       {
         if (!m_forcedSeatApplied || !previousForced || !localPlayer.IsAttached())
@@ -656,7 +656,7 @@ public class HarnessMechanismComponent : MonoBehaviour, Hoverable, Interactable,
 
     if (m_beltPlayer == null)
     {
-      if (m_beltPlayerId > 0) SuppressedPlayers.Remove(m_beltPlayerId);
+      if (HarnessCore.IsValidPlayerId(m_beltPlayerId)) SuppressedPlayers.Remove(m_beltPlayerId);
       if (m_lineRenderer != null) m_lineRenderer.enabled = false;
       if (m_harnessObject != null) m_harnessObject.SetActive(false);
       DestroyPlayerHarnessOverlay();
@@ -684,7 +684,7 @@ public class HarnessMechanismComponent : MonoBehaviour, Hoverable, Interactable,
 
   private void LateUpdate()
   {
-    if (m_beltPlayer == null && m_beltPlayerId > 0 &&
+    if (m_beltPlayer == null && HarnessCore.IsValidPlayerId(m_beltPlayerId) &&
         HarnessCore.ShouldShowHarnessOverlay(m_beltActive, m_forcedSeatActive))
     {
       m_beltPlayer = Player.GetPlayer(m_beltPlayerId);

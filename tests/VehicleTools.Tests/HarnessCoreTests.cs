@@ -363,9 +363,24 @@ public class HarnessCoreTests
     });
   }
 
+  [TestCase(0L, false)]
+  [TestCase(1L, true)]
+  [TestCase(42L, true)]
+  [TestCase(-1L, true)]
+  [TestCase(-42L, true)]
+  [TestCase(long.MinValue, true)]
+  public void IsValidPlayerId_TreatsOnlyZeroAsNoPlayer(long playerId, bool expected)
+  {
+    Assert.That(HarnessCore.IsValidPlayerId(playerId), Is.EqualTo(expected));
+  }
+
   [TestCase(true, 42L, 42L, true)]
+  [TestCase(true, -42L, -42L, true)]
+  [TestCase(true, long.MinValue, long.MinValue, true)]
+  [TestCase(true, -42L, 42L, false)]
   [TestCase(true, 42L, 99L, false)]
   [TestCase(false, 42L, 42L, false)]
+  [TestCase(false, -42L, -42L, false)]
   [TestCase(true, 0L, 0L, false)]
   public void CanTriggerSelfPull_OnlyAllowsTetheredPlayer(
     bool beltActive,
@@ -426,6 +441,8 @@ public class HarnessCoreTests
   }
 
   [TestCase(true, 5L, false, 3f, true)]
+  [TestCase(true, -42L, false, 3f, true)]
+  [TestCase(true, -42L, true, 100f, false)]
   [TestCase(true, 5L, false, 2.9f, false)]
   [TestCase(true, 5L, true, 100f, false)]
   [TestCase(false, 5L, false, 100f, false)]
@@ -504,6 +521,8 @@ public class HarnessCoreTests
   }
 
   [TestCase(true, 42L, 42L, false, true)]
+  [TestCase(true, -42L, -42L, false, true)]
+  [TestCase(true, -42L, 42L, false, false)]
   [TestCase(true, 42L, 99L, false, false)]
   [TestCase(true, 0L, 99L, true, true)]
   [TestCase(false, 42L, 42L, true, false)]

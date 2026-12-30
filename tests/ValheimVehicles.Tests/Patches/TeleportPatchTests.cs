@@ -482,21 +482,21 @@ public class TeleportPatchTests
     Teleport_Patch.TeleportToObject(player, new Vector3(20f, 0f, 0f), Quaternion.identity, portalId, parentVehicleId: 0);
     Assert.That(Teleport_Patch.m_teleportTarget.ContainsKey(player), Is.False);
 
-    // Vehicle portal tracks state with default localPortalRot -> Quaternion.identity and advances ZNet ref pos
+    // Vehicle portal tracks state with default localPortalRot -> Quaternion.identity and does NOT jump ZNet ref pos prematurely (#393)
     _znet.SetReferencePosition(Vector3.zero);
     Teleport_Patch.TeleportToObject(player, new Vector3(50f, 5f, 0f), Quaternion.identity, portalId, parentVehicleId: 42, localPortalPos: Vector3.forward, localPortalRot: default, exitDistance: 2.5f);
     Assert.That(Teleport_Patch.m_teleportTarget[player], Is.EqualTo(portalId));
-    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(new Vector3(50f, 5f, 0f)));
+    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(Vector3.zero));
 
-    // Explicit non-default localPortalRot & close targetPos does not regress ref pos
+    // Explicit non-default localPortalRot also leaves ZNet ref pos unchanged until UpdateTeleport syncs both together
     var customRot = Quaternion.Euler(0f, 90f, 0f);
     Teleport_Patch.TeleportToObject(player, new Vector3(50.5f, 5f, 0f), customRot, portalId, parentVehicleId: 42, localPortalPos: Vector3.right, localPortalRot: customRot, exitDistance: 3f);
-    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(new Vector3(50f, 5f, 0f)));
+    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(Vector3.zero));
 
     // Non-local player does not modify ZNet reference position
     var (_, remotePlayer, _, _, _) = CreatePlayer(502u, isLocal: false);
     Teleport_Patch.TeleportToObject(remotePlayer, new Vector3(500f, 0f, 0f), Quaternion.identity, portalId, parentVehicleId: 42);
-    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(new Vector3(50f, 5f, 0f)));
+    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(Vector3.zero));
   }
 
   [Test]
@@ -722,11 +722,21 @@ public class TeleportPatchTests
     InvokeSyncPlayerAndReference(player, new Vector3(float.NaN, 0f, 0f));
     Assert.That((Vector3)PlayerTeleportTargetPosField.GetValue(player)!, Is.EqualTo(live));
 
-    // Non-owner player ZDO is not mutated
+    // Non-owner player ZDO is not mutated; reference position threshold skips small move
     playerZdo.SetOwner(99999L);
+    var closePos = live + new Vector3(0.5f, 0f, 0f);
+    InvokeSyncPlayerAndReference(player, closePos);
+    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(live));
     var nextPos = new Vector3(150f, 10f, 50f);
     InvokeSyncPlayerAndReference(player, nextPos);
+    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(nextPos));
     Assert.That(playerZdo.GetPosition(), Is.EqualTo(live));
+
+    // Non-local player does not move ZNet reference position
+    Player.m_localPlayer = null;
+    InvokeSyncPlayerAndReference(player, new Vector3(999f, 0f, 0f));
+    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(nextPos));
+    Player.m_localPlayer = player;
 
     // ClearTeleportTracking(null) is a safe no-op
     Assert.DoesNotThrow(() => InvokeClearTeleportTracking(null));

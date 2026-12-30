@@ -32,6 +32,36 @@ public static class PlayerSpawnPositionCore
            !float.IsNaN(v.z) && !float.IsInfinity(v.z);
   }
 
+  public static bool IsFinite(Quaternion q)
+  {
+    return !float.IsNaN(q.x) && !float.IsInfinity(q.x) &&
+           !float.IsNaN(q.y) && !float.IsInfinity(q.y) &&
+           !float.IsNaN(q.z) && !float.IsInfinity(q.z) &&
+           !float.IsNaN(q.w) && !float.IsInfinity(q.w);
+  }
+
+  /// <summary>
+  /// Computes the bed's spawn point offset in the bed's local coordinate space so
+  /// <see cref="ComputeInitialTeleportPosition"/> reconstructs the exact world spawn
+  /// point after the bed moves or rotates on a vehicle.
+  /// </summary>
+  public static Vector3 ComputeLocalBedSpawnOffset(
+    Vector3 bedPosition,
+    Quaternion bedRotation,
+    Vector3 spawnPointPosition)
+  {
+    var safeBedPos = IsFinite(bedPosition) ? bedPosition : Vector3.zero;
+    var safeSpawnPos = IsFinite(spawnPointPosition) ? spawnPointPosition : safeBedPos;
+    var safeRot = IsFinite(bedRotation) ? bedRotation : Quaternion.identity;
+    var normSq = safeRot.x * safeRot.x + safeRot.y * safeRot.y + safeRot.z * safeRot.z + safeRot.w * safeRot.w;
+    if (normSq <= 1e-8f)
+    {
+      safeRot = Quaternion.identity;
+    }
+
+    return Quaternion.Inverse(safeRot) * (safeSpawnPos - safeBedPos);
+  }
+
   /// <summary>
   /// Computes the world-space target position for an initial spawn/logout ZDO
   /// teleport, applying an optional local offset rotated by <paramref name="zdoRotation"/>
