@@ -10,6 +10,7 @@ using Zolantris.ModUtils.Power;
 namespace ValheimVehicles.Tests.Helpers;
 
 [TestFixture]
+[NonParallelizable]
 public class ValheimZdoKeyStoreAdapterTests
 {
   private static readonly FieldInfo ZdoUidField =

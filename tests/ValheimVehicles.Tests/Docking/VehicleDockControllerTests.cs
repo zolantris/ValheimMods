@@ -35,6 +35,12 @@ public class VehicleDockControllerTests
   private static readonly FieldInfo ZdoUidField =
     typeof(ZDO).GetField("m_uid", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
 
+  private static readonly FieldInfo ZdoPositionField =
+    typeof(ZDO).GetField("m_position", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+
+  private static readonly FieldInfo ZdoRotationField =
+    typeof(ZDO).GetField("m_rotation", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+
   private static readonly FieldInfo NvZdoField =
     typeof(ZNetView).GetField("m_zdo", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
 
@@ -643,9 +649,7 @@ public class VehicleDockControllerTests
     {
       PatchFakeZdoMethods(zdoHarmony);
 
-      var nv = (ZNetView)RuntimeHelpers.GetUninitializedObject(typeof(ZNetView));
-      var zdo = (ZDO)RuntimeHelpers.GetUninitializedObject(typeof(ZDO));
-      _fakeZdos[nv] = zdo;
+      var (nv, zdo) = CreateFakeZNetViewAndZdo(101u);
       waterRig.Manager.m_nview = nv;
 
       // Dock -> does NOT prematurely write DockedStationId mid-approach; persists exact pose when Docked
@@ -683,7 +687,9 @@ public class VehicleDockControllerTests
       Assert.That(_zdoStrings[(zdo, VehicleZdoVars.DockedStationId)], Is.Empty);
 
       _zdoIntHashes[(zdo, VehicleZdoVars.MBParentId)] = 701;
+      ZDOExtraData.Set(zdo.m_uid, VehicleZdoVars.MBParentId, 701);
       _zdoBools[(zdo, VehicleZdoVars.StationDockedNoDamage)] = true;
+      ZDOExtraData.Set(zdo.m_uid, VehicleZdoVars.StationDockedNoDamage.GetStableHashCode(), 1);
       var restoredChild = CreateVehicleRig("RestoredChild", 706, Vector3.zero, Quaternion.identity, VehicleVariant.Water);
       restoredChild.Manager.m_nview = nv;
       restoredChild.Dock.RestoreFromZdo();
@@ -754,12 +760,36 @@ public class VehicleDockControllerTests
     }
     finally
     {
+      ReleaseAllFakeZdos();
       _fakeZdos.Clear();
       zdoHarmony.UnpatchAll(zdoHarmony.Id);
     }
   }
 
   private static readonly Dictionary<ZNetView, ZDO> _fakeZdos = new();
+
+  private static (ZNetView Nv, ZDO Zdo) CreateFakeZNetViewAndZdo(uint id)
+  {
+    var nv = (ZNetView)RuntimeHelpers.GetUninitializedObject(typeof(ZNetView));
+    var zdo = (ZDO)RuntimeHelpers.GetUninitializedObject(typeof(ZDO));
+    var uid = new ZDOID(777001L, id);
+    ZdoUidField.SetValue(zdo, uid);
+    NvZdoField.SetValue(nv, zdo);
+    ZDOExtraData.Release(zdo, uid);
+    _fakeZdos[nv] = zdo;
+    return (nv, zdo);
+  }
+
+  private static void ReleaseAllFakeZdos()
+  {
+    foreach (var zdo in _fakeZdos.Values)
+    {
+      if (zdo != null && zdo.m_uid != ZDOID.None)
+      {
+        ZDOExtraData.Release(zdo, zdo.m_uid);
+      }
+    }
+  }
   private static readonly Dictionary<(ZDO, string), string> _zdoStrings = new();
   private static readonly Dictionary<(ZDO, string), int> _zdoInts = new();
   private static readonly Dictionary<(ZDO, int), int> _zdoIntHashes = new();
@@ -818,13 +848,23 @@ public class VehicleDockControllerTests
     _fakeZdos.TryGetValue(__instance, out __result);
     return false;
   }
-  private static bool ZDO_SetString_Prefix(ZDO __instance, string __0, string __1) { _zdoStrings[(__instance, __0)] = __1; return false; }
+  private static bool ZDO_SetString_Prefix(ZDO __instance, string __0, string __1)
+  {
+    _zdoStrings[(__instance, __0)] = __1;
+    if (__instance != null && __instance.m_uid != ZDOID.None) ZDOExtraData.Set(__instance.m_uid, __0.GetStableHashCode(), __1);
+    return false;
+  }
   private static bool ZDO_GetString_Prefix(ZDO __instance, string __0, string __1, ref string __result)
   {
     __result = _zdoStrings.TryGetValue((__instance, __0), out var v) ? v : __1;
     return false;
   }
-  private static bool ZDO_SetInt_Prefix(ZDO __instance, string __0, int __1) { _zdoInts[(__instance, __0)] = __1; return false; }
+  private static bool ZDO_SetInt_Prefix(ZDO __instance, string __0, int __1)
+  {
+    _zdoInts[(__instance, __0)] = __1;
+    if (__instance != null && __instance.m_uid != ZDOID.None) ZDOExtraData.Set(__instance.m_uid, __0.GetStableHashCode(), __1);
+    return false;
+  }
   private static bool ZDO_GetInt_Prefix(ZDO __instance, string __0, int __1, ref int __result)
   {
     __result = _zdoInts.TryGetValue((__instance, __0), out var v) ? v : __1;
@@ -835,32 +875,62 @@ public class VehicleDockControllerTests
     __result = _zdoIntHashes.TryGetValue((__instance, __0), out var v) ? v : __1;
     return false;
   }
-  private static bool ZDO_SetFloat_Prefix(ZDO __instance, string __0, float __1) { _zdoFloats[(__instance, __0)] = __1; return false; }
+  private static bool ZDO_SetFloat_Prefix(ZDO __instance, string __0, float __1)
+  {
+    _zdoFloats[(__instance, __0)] = __1;
+    if (__instance != null && __instance.m_uid != ZDOID.None) ZDOExtraData.Set(__instance.m_uid, __0.GetStableHashCode(), __1);
+    return false;
+  }
   private static bool ZDO_GetFloat_Prefix(ZDO __instance, string __0, float __1, ref float __result)
   {
     __result = _zdoFloats.TryGetValue((__instance, __0), out var v) ? v : __1;
     return false;
   }
-  private static bool ZDO_SetBool_Prefix(ZDO __instance, string __0, bool __1) { _zdoBools[(__instance, __0)] = __1; return false; }
+  private static bool ZDO_SetBool_Prefix(ZDO __instance, string __0, bool __1)
+  {
+    _zdoBools[(__instance, __0)] = __1;
+    if (__instance != null && __instance.m_uid != ZDOID.None) ZDOExtraData.Set(__instance.m_uid, __0.GetStableHashCode(), __1 ? 1 : 0);
+    return false;
+  }
   private static bool ZDO_GetBool_Prefix(ZDO __instance, string __0, bool __1, ref bool __result)
   {
     __result = _zdoBools.TryGetValue((__instance, __0), out var v) ? v : __1;
     return false;
   }
-  private static bool ZDO_SetVec3_Prefix(ZDO __instance, string __0, Vector3 __1) { _zdoVec3s[(__instance, __0)] = __1; return false; }
-  private static bool ZDO_SetVec3Hash_Prefix(ZDO __instance, int __0, Vector3 __1) { _zdoVec3Hashes[(__instance, __0)] = __1; return false; }
+  private static bool ZDO_SetVec3_Prefix(ZDO __instance, string __0, Vector3 __1)
+  {
+    _zdoVec3s[(__instance, __0)] = __1;
+    if (__instance != null && __instance.m_uid != ZDOID.None) ZDOExtraData.Set(__instance.m_uid, __0.GetStableHashCode(), __1);
+    return false;
+  }
+  private static bool ZDO_SetVec3Hash_Prefix(ZDO __instance, int __0, Vector3 __1)
+  {
+    _zdoVec3Hashes[(__instance, __0)] = __1;
+    if (__instance != null && __instance.m_uid != ZDOID.None) ZDOExtraData.Set(__instance.m_uid, __0, __1);
+    return false;
+  }
   private static bool ZDO_GetVec3_Prefix(ZDO __instance, string __0, Vector3 __1, ref Vector3 __result)
   {
     __result = _zdoVec3s.TryGetValue((__instance, __0), out var v) ? v : __1;
     return false;
   }
-  private static bool ZDO_SetPosition_Prefix(ZDO __instance, Vector3 __0) { _zdoPositions[__instance] = __0; return false; }
+  private static bool ZDO_SetPosition_Prefix(ZDO __instance, Vector3 __0)
+  {
+    _zdoPositions[__instance] = __0;
+    if (__instance != null) ZdoPositionField.SetValue(__instance, __0);
+    return false;
+  }
   private static bool ZDO_GetPosition_Prefix(ZDO __instance, ref Vector3 __result)
   {
     __result = _zdoPositions.TryGetValue(__instance, out var v) ? v : Vector3.zero;
     return false;
   }
-  private static bool ZDO_SetRotation_Prefix(ZDO __instance, Quaternion __0) { _zdoRotations[__instance] = __0; return false; }
+  private static bool ZDO_SetRotation_Prefix(ZDO __instance, Quaternion __0)
+  {
+    _zdoRotations[__instance] = __0;
+    if (__instance != null) ZdoRotationField.SetValue(__instance, __0.eulerAngles);
+    return false;
+  }
   private static bool ZDO_GetRotation_Prefix(ZDO __instance, ref Quaternion __result)
   {
     __result = _zdoRotations.TryGetValue(__instance, out var v) ? v : Quaternion.identity;
@@ -1332,9 +1402,7 @@ public class VehicleDockControllerTests
 
       // 1. Original ship docks at station -> persists exact dock position, rotation, and exit pose to ZDO
       var origRig = CreateVehicleRig("OrigShip", 971, new Vector3(16f, 4f, -12f), Quaternion.Euler(0f, 15f, 0f), VehicleVariant.Air);
-      var nv = (ZNetView)RuntimeHelpers.GetUninitializedObject(typeof(ZNetView));
-      var zdo = (ZDO)RuntimeHelpers.GetUninitializedObject(typeof(ZDO));
-      _fakeZdos[nv] = zdo;
+      var (nv, zdo) = CreateFakeZNetViewAndZdo(102u);
       origRig.Manager.m_nview = nv;
 
       Assert.That(origRig.Dock.BeginStationDock(station, 0, 90, out _), Is.True);
@@ -1465,7 +1533,9 @@ public class VehicleDockControllerTests
       // 4. Restored vehicle whose station genuinely does NOT exist auto-undocks after grace window expires
       VehicleStationComponent.ActiveById.Clear();
       _zdoStrings[(zdo, VehicleZdoVars.DockedStationId)] = "st_missing_forever";
+      ZDOExtraData.Set(zdo.m_uid, VehicleZdoVars.DockedStationId.GetStableHashCode(), "st_missing_forever");
       _zdoVec3s[(zdo, VehicleZdoVars.DockedPosition)] = exactDockPos;
+      ZDOExtraData.Set(zdo.m_uid, VehicleZdoVars.DockedPosition.GetStableHashCode(), exactDockPos);
       var orphanSpawnRig = CreateVehicleRig("OrphanDockedShip", 973, exactDockPos, exactDockRot, VehicleVariant.Air);
       orphanSpawnRig.Manager.m_nview = nv;
       orphanSpawnRig.Dock.RestoreFromZdo();
@@ -1478,7 +1548,9 @@ public class VehicleDockControllerTests
       // 5. Restored vehicle-tethered child whose parent spawns late survives grace window and resolves once parent spawns,
       //    and another whose parent never spawns auto-undocks after grace expiry.
       _zdoStrings[(zdo, VehicleZdoVars.DockedStationId)] = string.Empty;
+      ZDOExtraData.Set(zdo.m_uid, VehicleZdoVars.DockedStationId.GetStableHashCode(), string.Empty);
       _zdoIntHashes[(zdo, VehicleZdoVars.MBParentId)] = 979;
+      ZDOExtraData.Set(zdo.m_uid, VehicleZdoVars.MBParentId, 979);
       var lateChildRig = CreateVehicleRig("LateChildShip", 974, Vector3.zero, Quaternion.identity, VehicleVariant.Water);
       lateChildRig.Manager.m_nview = nv;
       lateChildRig.Dock.RestoreFromZdo();
@@ -1490,6 +1562,7 @@ public class VehicleDockControllerTests
       Assert.That(lateChildRig.Dock.DockedParentVehicle, Is.SameAs(lateParentRig.Manager));
 
       _zdoIntHashes[(zdo, VehicleZdoVars.MBParentId)] = 988;
+      ZDOExtraData.Set(zdo.m_uid, VehicleZdoVars.MBParentId, 988);
       var missingParentChild = CreateVehicleRig("MissingParentChild", 976, Vector3.zero, Quaternion.identity, VehicleVariant.Water);
       missingParentChild.Manager.m_nview = nv;
       missingParentChild.Dock.RestoreFromZdo();
@@ -1501,6 +1574,8 @@ public class VehicleDockControllerTests
       _zdoStrings[(zdo, VehicleZdoVars.DockedStationId)] = "st_persist";
       _zdoVec3s.Remove((zdo, VehicleZdoVars.DockedPosition));
       _zdoVec3s.Remove((zdo, VehicleZdoVars.DockedExitPosition));
+      ZDOExtraData.Release(zdo, zdo.m_uid);
+      ZDOExtraData.Set(zdo.m_uid, VehicleZdoVars.DockedStationId.GetStableHashCode(), "st_persist");
       VehicleStationComponent.ActiveById["st_persist"] = station;
       var legacyRig = CreateVehicleRig("LegacyDockedShip", 977, new Vector3(12f, 3f, -4f), Quaternion.Euler(0f, 90f, 0f), VehicleVariant.Air);
       var zsync = (VehicleZSyncTransform)RuntimeHelpers.GetUninitializedObject(typeof(VehicleZSyncTransform));
@@ -1524,6 +1599,7 @@ public class VehicleDockControllerTests
     }
     finally
     {
+      ReleaseAllFakeZdos();
       _fakeZdos.Clear();
       zdoHarmony.UnpatchAll(zdoHarmony.Id);
     }

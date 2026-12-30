@@ -17,6 +17,7 @@ using ValheimVehicles.SharedScripts.Docking;
 namespace ValheimVehicles.Tests.Services;
 
 [TestFixture]
+[NonParallelizable]
 public class VehicleDockSwivelTriggerServiceTests
 {
   private sealed class ZdoTestEnv : IDisposable
