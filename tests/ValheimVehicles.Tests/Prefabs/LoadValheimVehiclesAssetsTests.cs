@@ -27,6 +27,7 @@ public class LoadValheimVehiclesAssetsTests
   private static readonly Dictionary<AssetBundle, HashSet<string>> PerBundleAllowedAssets = new(ReferenceEqualityComparer.Instance);
   private static readonly List<string> RequestedAssets = new();
   private static Material? _prevDebugRayMaterial;
+  private static readonly Dictionary<Material, int> MaterialRenderQueues = new(ReferenceEqualityComparer.Instance);
   private static FieldInfo? _impactSoundField;
   private static object? _prevImpactSound;
   private static GameObject? _prevFallbackTread;
@@ -42,8 +43,10 @@ public class LoadValheimVehiclesAssetsTests
     AssetBundleRegistry.Reset();
     NullAssets.Clear();
     PerBundleAllowedAssets.Clear();
+    MaterialRenderQueues.Clear();
     RequestedAssets.Clear();
     SavedFields.Clear();
+    MaterialRenderQueues.Clear();
 
     foreach (var f in typeof(LoadValheimVehicleAssets).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
     {
@@ -65,6 +68,8 @@ public class LoadValheimVehiclesAssetsTests
     PatchStrip(AccessTools.Constructor(typeof(Material), new[] { typeof(Material) }), nameof(NoOp));
     PatchStrip(AccessTools.PropertySetter(typeof(Material), nameof(Material.enableInstancing)), nameof(NoOp));
     PatchStrip(AccessTools.PropertySetter(typeof(Material), nameof(Material.color)), nameof(NoOp));
+    PatchStrip(AccessTools.PropertyGetter(typeof(Material), nameof(Material.renderQueue)), nameof(Material_GetRenderQueue));
+    PatchStrip(AccessTools.PropertySetter(typeof(Material), nameof(Material.renderQueue)), nameof(Material_SetRenderQueue));
   }
 
   [TearDown]
@@ -81,8 +86,10 @@ public class LoadValheimVehiclesAssetsTests
     LoadValheimVehicleAssets._bundle = _prevBundle!;
     AssetBundleRegistry.Reset();
     PerBundleAllowedAssets.Clear();
+    MaterialRenderQueues.Clear();
     _harmony.UnpatchAll(_harmony.Id);
     _unity.Dispose();
+    EitrTransferBeamController.ResetRuntimeBeamRenderQueue();
   }
 
   private void PatchStrip(MethodBase? target, string prefixName)
@@ -117,6 +124,18 @@ public class LoadValheimVehiclesAssetsTests
   }
 
   private static bool NoOp() => false;
+
+  private static bool Material_GetRenderQueue(Material __instance, ref int __result)
+  {
+    __result = MaterialRenderQueues.TryGetValue(__instance, out var q) ? q : 2000;
+    return false;
+  }
+
+  private static bool Material_SetRenderQueue(Material __instance, int __0)
+  {
+    MaterialRenderQueues[__instance] = __0;
+    return false;
+  }
 
   private static bool AssetBundle_LoadAsset(AssetBundle __instance, string __0, Type __1, ref UnityEngine.Object? __result)
   {
@@ -155,6 +174,8 @@ public class LoadValheimVehiclesAssetsTests
     Assert.That(LoadValheimVehicleAssets.DebugLineMat, Is.Not.Null);
     Assert.That(LoadValheimVehicleAssets.UnderwaterShellMaterial, Is.Not.Null);
     Assert.That(LoadValheimVehicleAssets.EitrTransferBeamMaterial, Is.Not.Null);
+    Assert.That(LoadValheimVehicleAssets.EitrTransferBeamMaterial!.renderQueue, Is.EqualTo(EitrTransferBeamController.RuntimeBeamRenderQueue));
+    Assert.That(LoadValheimVehicleAssets.EitrTransferBeamMaterial.renderQueue, Is.EqualTo(2889));
     Assert.That(LoadValheimVehicleAssets.VehicleSprites, Is.Not.Null);
     Assert.That(LoadValheimVehicleAssets.LiberationSansFontAsset, Is.Not.Null);
     Assert.That(LoadValheimVehicleAssets.Mechanism_PowerPylon, Is.Not.Null);
@@ -237,6 +258,7 @@ public class LoadValheimVehiclesAssetsTests
     LoadValheimVehicleAssets.Instance.Init(fakeBundle);
     Assert.That(LoadValheimVehicleAssets.UnderwaterShellMaterial, Is.Not.Null);
     Assert.That(LoadValheimVehicleAssets.EitrTransferBeamMaterial, Is.Not.Null);
+    Assert.That(LoadValheimVehicleAssets.EitrTransferBeamMaterial!.renderQueue, Is.EqualTo(EitrTransferBeamController.RuntimeBeamRenderQueue));
     Assert.That(LoadValheimVehicleAssets.PylonTower, Is.Not.Null);
 
     // InitShaders null & valid & missing shaders
@@ -331,6 +353,7 @@ public class LoadValheimVehiclesAssetsTests
     Assert.That(LoadValheimVehicleAssets.Mechanism_Power_Activator_Plate, Is.Not.Null);
     Assert.That(LoadValheimVehicleAssets.Mechanism_PowerPylon, Is.Not.Null);
     Assert.That(LoadValheimVehicleAssets.EitrTransferBeamMaterial, Is.Not.Null);
+    Assert.That(LoadValheimVehicleAssets.EitrTransferBeamMaterial!.renderQueue, Is.EqualTo(EitrTransferBeamController.RuntimeBeamRenderQueue));
 
     // Verify raft helper methods resolve registered valheim-vehicles-raft bundle before _bundle.
     AssetBundleRegistry.RegisterBundle("valheim-vehicles-raft", fakeBundle);

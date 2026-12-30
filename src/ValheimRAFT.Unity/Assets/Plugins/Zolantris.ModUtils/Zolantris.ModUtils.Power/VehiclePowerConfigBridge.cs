@@ -22,6 +22,14 @@ namespace ValheimVehicles.BepInExConfig
 
     public static Func<bool?>? SwivelsRequirePowerProvider { get; set; }
 
+    public static Func<float?>? StationMaxChargeProvider { get; set; }
+
+    public static Func<float?>? StationChargePerSurtlingCoreProvider { get; set; }
+
+    public static Func<bool?>? StationEnableSurtlingCorePowerProvider { get; set; }
+
+    public static Func<bool?>? StationRefundCoresOnDestroyProvider { get; set; }
+
     public static event Action? OnPowerConsumerConfigUpdated;
     public static event Action? OnVehiclePowerConfigUpdated;
     public static event Action<bool>? OnSwivelPowerRequirementChanged;
@@ -32,13 +40,25 @@ namespace ValheimVehicles.BepInExConfig
     }
 
     public static MechanismAction MechanismSwitchDefaultAction =>
-      MechanismSwitchDefaultActionProvider != null ? MechanismSwitchDefaultActionProvider() : MechanismAction.CommandsHud;
+      MechanismSwitchDefaultActionProvider != null ? MechanismSwitchDefaultActionProvider() : MechanismAction.None;
 
     public static float? SwivelEnergyDrain =>
       SwivelEnergyDrainProvider != null ? SwivelEnergyDrainProvider() : null;
 
     public static bool? SwivelsRequirePower =>
       SwivelsRequirePowerProvider != null ? SwivelsRequirePowerProvider() : null;
+
+    public static float? StationMaxCharge =>
+      StationMaxChargeProvider != null ? StationMaxChargeProvider() : null;
+
+    public static float? StationChargePerSurtlingCore =>
+      StationChargePerSurtlingCoreProvider != null ? StationChargePerSurtlingCoreProvider() : null;
+
+    public static bool? StationEnableSurtlingCorePower =>
+      StationEnableSurtlingCorePowerProvider != null ? StationEnableSurtlingCorePowerProvider() : null;
+
+    public static bool? StationRefundCoresOnDestroy =>
+      StationRefundCoresOnDestroyProvider != null ? StationRefundCoresOnDestroyProvider() : null;
 
     public static bool RequirePower => GetConfig().RequirePower;
 
@@ -65,6 +85,10 @@ namespace ValheimVehicles.BepInExConfig
       MechanismSwitchDefaultActionProvider = null;
       SwivelEnergyDrainProvider = null;
       SwivelsRequirePowerProvider = null;
+      StationMaxChargeProvider = null;
+      StationChargePerSurtlingCoreProvider = null;
+      StationEnableSurtlingCorePowerProvider = null;
+      StationRefundCoresOnDestroyProvider = null;
       OnPowerConsumerConfigUpdated = null;
       OnVehiclePowerConfigUpdated = null;
       OnSwivelPowerRequirementChanged = null;

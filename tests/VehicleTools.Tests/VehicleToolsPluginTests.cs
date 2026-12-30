@@ -55,6 +55,7 @@ public class VehicleToolsPluginTests
   private static int _harnessRegisterCalls;
   private static int _ropeAnchorRegisterCalls;
   private static int _ropeLadderRegisterCalls;
+  private static int _haulHandleRegisterCalls;
   private static int _addDockPointCalls;
   private static RopeAnchorComponent? _lastDockChild;
   private static RopeAnchorComponent? _lastDockParent;
@@ -113,7 +114,7 @@ public class VehicleToolsPluginTests
   private static bool ReturnNull(ref object? __result) { __result = null; return false; }
   private static bool GetFakeConfigSync(ref ConfigSync __result)
   {
-    __result = _fakeConfigSync ??= (ConfigSync)RuntimeHelpers.GetUninitializedObject(typeof(ConfigSync));
+    __result = _fakeConfigSync ??= ValheimMods.TestKit.ServerSyncTestHelper.CreateHeadlessConfigSync("VehicleTools");
     return false;
   }
   private static bool MigratePrefix(ref int __result)
@@ -132,6 +133,7 @@ public class VehicleToolsPluginTests
   private static bool HarnessOnRegisterPrefix() { _harnessRegisterCalls++; return false; }
   private static bool RopeAnchorOnRegisterPrefix() { _ropeAnchorRegisterCalls++; return false; }
   private static bool RopeLadderOnRegisterPrefix() { _ropeLadderRegisterCalls++; return false; }
+  private static bool HaulHandleOnRegisterPrefix() { _haulHandleRegisterCalls++; return false; }
   private static bool AddDockPointPrefix(RopeAnchorComponent __instance, RopeAnchorComponent __0)
   {
     _addDockPointCalls++;
@@ -324,6 +326,7 @@ public class VehicleToolsPluginTests
     _harnessRegisterCalls = 0;
     _ropeAnchorRegisterCalls = 0;
     _ropeLadderRegisterCalls = 0;
+    _haulHandleRegisterCalls = 0;
     _addDockPointCalls = 0;
     _lastDockChild = null;
     _lastDockParent = null;
@@ -667,19 +670,6 @@ public class VehicleToolsPluginTests
       Assert.That(_lastRemovedAnchor, Is.SameAs(dockAnchor));
     });
 
-    // IsDockAnchor
-    Assert.Multiple(() =>
-    {
-      Assert.That(service.IsDockAnchor(null, out var d1), Is.False);
-      Assert.That(d1, Is.Null);
-      Assert.That(service.IsDockAnchor(otherComp, out var d2), Is.False);
-      Assert.That(d2, Is.Null);
-      Assert.That(service.IsDockAnchor(plainAnchor, out var d3), Is.False);
-      Assert.That(d3, Is.Null);
-      Assert.That(service.IsDockAnchor(dockAnchor, out var d4), Is.True);
-      Assert.That(d4, Is.SameAs(dockAnchor));
-    });
-
     // Ladder registration / unregistration / detection
     var ladderGo = new GameObject("LadderObj");
     var ladder = ladderGo.AddComponent<RopeLadderComponent>();
@@ -788,25 +778,6 @@ public class VehicleToolsPluginTests
       Assert.That(_lastAppliedRopes[0].Index, Is.EqualTo(3));
       Assert.That(_lastAppliedRopes[1].Id, Is.EqualTo(99));
       Assert.That(_lastAppliedRopes[1].Index, Is.EqualTo(1));
-    });
-
-    // TryGetDockAttachPoint
-    var customAttach = new GameObject("attachpoint").transform;
-    dockAnchor.m_attachpoint = null!;
-    Assert.Multiple(() =>
-    {
-      Assert.That(service.TryGetDockAttachPoint(null, out var p0), Is.False);
-      Assert.That(p0, Is.Null);
-      Assert.That(service.TryGetDockAttachPoint(otherComp, out var p1), Is.True);
-      Assert.That(p1, Is.SameAs(otherComp.transform));
-      Assert.That(service.TryGetDockAttachPoint(dockAnchor, out var p2), Is.True);
-      Assert.That(p2, Is.SameAs(dockAnchor.transform));
-    });
-    dockAnchor.m_attachpoint = customAttach;
-    Assert.Multiple(() =>
-    {
-      Assert.That(service.TryGetDockAttachPoint(dockAnchor, out var p3), Is.True);
-      Assert.That(p3, Is.SameAs(customAttach));
     });
   }
 
@@ -960,6 +931,7 @@ public class VehicleToolsPluginTests
     PatchPrefix(AccessTools.Method(typeof(HarnessMechanismPrefab), nameof(HarnessMechanismPrefab.OnRegister)), nameof(HarnessOnRegisterPrefix));
     PatchPrefix(AccessTools.Method(typeof(RopeAnchorPrefabRegistry), nameof(RopeAnchorPrefabRegistry.OnRegister)), nameof(RopeAnchorOnRegisterPrefix));
     PatchPrefix(AccessTools.Method(typeof(RopeLadderPrefabRegistry), nameof(RopeLadderPrefabRegistry.OnRegister)), nameof(RopeLadderOnRegisterPrefix));
+    PatchPrefix(AccessTools.Method(typeof(VehicleHaulHandlePrefabRegistry), nameof(VehicleHaulHandlePrefabRegistry.OnRegister)), nameof(HaulHandleOnRegisterPrefix));
     PatchPrefix(AccessTools.Method(typeof(RopeAnchorComponent), nameof(RopeAnchorComponent.Awake)), nameof(Skip));
     PatchPrefix(AccessTools.Method(typeof(Piece), "Awake"), nameof(Skip));
     PatchPrefix(AccessTools.Method(typeof(WearNTear), "Awake"), nameof(Skip));
@@ -1004,25 +976,7 @@ public class VehicleToolsPluginTests
     PatchStrip(AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.enabled)), nameof(RendererSetEnabledPrefix));
     PatchStrip(AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.enabled)), nameof(RendererGetEnabledPrefix));
 
-    // Missing asset path: _bundle == null
-    BundleField!.SetValue(null, null);
-    ToolsPrefabs.RegisterAnchorDockingAttachment();
-    Assert.That(AddedPieces, Is.Empty);
-
-    // Missing asset path: _bundle != null, asset == null
-    BundleField.SetValue(null, RuntimeHelpers.GetUninitializedObject(BundleField.FieldType));
-    _fakeBundleAsset = null;
-    ToolsPrefabs.RegisterAnchorDockingAttachment();
-    Assert.That(AddedPieces, Is.Empty);
-
-    // Happy path via RegisterPrefabs()
-    _fakeBundleAsset = new GameObject("anchor_dock");
-    var mastGo = new GameObject("raft_mast");
-    var mastLine = mastGo.AddComponent<LineRenderer>();
-    RendererMaterials[mastLine] = _fakeMaterial;
-    LoadValheimAssets.raftMast = mastGo;
-    LoadValheimVehicleAssets.VehicleSprites = (SpriteAtlas)RuntimeHelpers.GetUninitializedObject(typeof(SpriteAtlas));
-
+    // Happy path via RegisterPrefabs() (DockAttachpoint now registers natively in VehicleCore)
     module.RegisterPrefabs();
 
     Assert.Multiple(() =>
@@ -1030,24 +984,8 @@ public class VehicleToolsPluginTests
       Assert.That(_harnessRegisterCalls, Is.EqualTo(1));
       Assert.That(_ropeAnchorRegisterCalls, Is.EqualTo(1));
       Assert.That(_ropeLadderRegisterCalls, Is.EqualTo(1));
-      Assert.That(AddedPieces, Has.Count.EqualTo(1));
-    });
-
-    var customPiece = AddedPieces[0];
-    var prefab = customPiece.PiecePrefab;
-    var ropeComp = prefab.GetComponent<RopeAnchorComponent>();
-    var pieceComp = prefab.GetComponent<Piece>();
-    var wntComp = prefab.GetComponent<WearNTear>();
-    Assert.Multiple(() =>
-    {
-      Assert.That(prefab.name, Is.EqualTo(PrefabNames.DockAttachpoint));
-      Assert.That(pieceComp.m_name, Is.EqualTo("$valheim_vehicles_dock_anchor_point"));
-      Assert.That(pieceComp.m_description, Is.EqualTo("$valheim_vehicles_dock_anchor_point_desc"));
-      Assert.That(ropeComp, Is.Not.Null);
-      Assert.That(ropeComp.m_rope, Is.Not.Null);
-      Assert.That(ropeComp.m_rope.widthMultiplier, Is.EqualTo(0.2f));
-      Assert.That(ropeComp.m_rope.enabled, Is.False);
-      Assert.That(wntComp.m_supports, Is.False);
+      Assert.That(_haulHandleRegisterCalls, Is.EqualTo(1));
+      Assert.That(AddedPieces, Is.Empty);
     });
   }
 
@@ -1120,8 +1058,6 @@ public class VehicleToolsPluginTests
     {
       Assert.That(noOpTools.IsToolsModuleActive, Is.False);
       Assert.That(noOpTools.ShouldSuppressFallDamage(new object()), Is.False);
-      Assert.That(noOpTools.IsDockAnchor(dummyRoot, out var da), Is.False);
-      Assert.That(da, Is.Null);
       Assert.That(noOpTools.TryRegisterLadder(dummyRoot, new object()), Is.False);
       Assert.That(noOpTools.TryUnregisterLadder(dummyRoot, new object()), Is.False);
       Assert.That(noOpTools.IsLadderGameObject(dummyRoot.gameObject), Is.False);
@@ -1132,10 +1068,6 @@ public class VehicleToolsPluginTests
       Assert.That(tgts, Is.Null);
       Assert.That(noOpTools.TryCaptureRopeAnchor(dummyRoot.gameObject, out var ra), Is.False);
       Assert.That(ra, Is.Null);
-      Assert.That(noOpTools.TryGetDockAttachPoint(null, out var apNull), Is.False);
-      Assert.That(apNull, Is.Null);
-      Assert.That(noOpTools.TryGetDockAttachPoint(dummyRoot, out var ap), Is.True);
-      Assert.That(ap, Is.SameAs(dummyRoot));
     });
     Assert.DoesNotThrow(() =>
     {

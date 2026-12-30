@@ -181,6 +181,8 @@ public class ZNetScenePatchTests
     _harmony = new Harmony($"com.valheimvehicles.tests.znetscene.{Guid.NewGuid():N}");
     var skip = new HarmonyMethod(typeof(ZNetScenePatchTests), nameof(SkipPrefix));
     _harmony.Patch(AccessTools.Method(typeof(ZDOMan), "SetDirtySector"), prefix: skip);
+    var incRev = AccessTools.Method(typeof(ZDO), "IncreaseDataRevision");
+    if (incRev != null) _harmony.Patch(incRev, prefix: skip);
     _harmony.Patch(AccessTools.Method(typeof(ZDOMan), nameof(ZDOMan.DestroyZDO), new[] { typeof(ZDO) }),
       prefix: new HarmonyMethod(typeof(ZNetScenePatchTests), nameof(DestroyZdoStub)));
     _harmony.Patch(AccessTools.Method(typeof(ZNet), "SendServerSyncPlayerData"),
@@ -192,6 +194,7 @@ public class ZNetScenePatchTests
     _harmony.Patch(AccessTools.Method(typeof(ZNetView), "Awake"), prefix: skip);
     _harmony.Patch(AccessTools.Method(typeof(ZNetView), "ResetZDO"), prefix: skip);
     _harmony.Patch(AccessTools.Method(typeof(Player), "Awake"), prefix: skip);
+    _harmony.Patch(AccessTools.Method(typeof(Player), "OnDestroy"), prefix: skip);
     _harmony.Patch(AccessTools.Method(typeof(VehicleManager), "Awake"), prefix: skip);
     _harmony.Patch(AccessTools.Method(typeof(VehiclePiecesController), "Awake"), prefix: skip);
     _harmony.Patch(AccessTools.Method(typeof(VehiclePiecesController), "OnEnable"), prefix: skip);
@@ -746,5 +749,76 @@ public class ZNetScenePatchTests
     onboard3.m_localPlayers.Add(player);
     ZNetScene_Patch.RemoveObjects_Prefix(_netScene, new List<ZDO>(), new List<ZDO>());
     Assert.That(_sceneInstances.ContainsKey(zdo3), Is.True);
+  }
+
+  [Test]
+  public void RemoveObjects_UnloadsRemotePlayerParentedUnderActiveVehicle_AndRetainsLocalPlayer()
+  {
+    var pos = new Vector3(120f, 30f, -180f);
+    var (_, _, _, _, pieces, onboard, _) = CreateVehicle(1201, 120u, pos);
+    var (localGo, localPlayer, localNv, localZdo) = CreateLocalPlayer(pos + Vector3.up, playerId: 777L, zdoId: 121u);
+    onboard.m_localPlayers.Add(localPlayer);
+    localGo.transform.SetParent(pieces.transform, worldPositionStays: true);
+    _sceneInstances[localZdo] = localNv;
+
+    // Remote player parented under active VehiclePiecesController, tracked by ZSyncTransform_VehiclePatches,
+    // and stamped with TempPieceParentId (e.g. from SaveLastKnownPlaceOnVehicle).
+    var remoteGo = new GameObject("RemotePlayer");
+    remoteGo.transform.position = pos + new Vector3(2f, 1f, 0f);
+    var remoteZdo = CreateZdo(122u, persistent: false, ownerId: 99999L);
+    remoteZdo.Set(ZDOVars.s_playerID, 888L);
+    remoteZdo.Set(VehicleZdoVars.TempPieceParentId, 1201);
+    remoteZdo.SetPrefab("Player".GetStableHashCode());
+    var remoteNv = AttachZNetView(remoteGo, remoteZdo, registerInScene: true);
+    var remotePlayer = (Player)FormatterServices.GetUninitializedObject(typeof(Player));
+    _unity.Registry.RegisterComponent(remoteGo, remotePlayer);
+    CharacterNViewField.SetValue(remotePlayer, remoteNv);
+
+    var remoteSync = (ZSyncTransform)FormatterServices.GetUninitializedObject(typeof(ZSyncTransform));
+    _unity.Registry.RegisterComponent(remoteGo, remoteSync);
+    remoteSync.m_syncPosition = true;
+    remoteSync.m_syncRotation = true;
+    remoteSync.m_characterParentSync = true;
+    typeof(ZSyncTransform).GetField("m_nview", AnyMember)!.SetValue(remoteSync, remoteNv);
+    typeof(ZSyncTransform).GetField("m_character", AnyMember)!.SetValue(remoteSync, remotePlayer);
+    typeof(ZSyncTransform).GetField("m_lastUpdateFrame", AnyMember)!.SetValue(remoteSync, -1);
+
+    remoteGo.transform.SetParent(pieces.transform, worldPositionStays: true);
+
+    var retainedVehicles = new HashSet<int> { 1201 };
+    var retainedSwivels = new HashSet<int>();
+
+    try
+    {
+      Assert.That(ZNetScene_Patch.ShouldRetainVehicleChildZdo(remoteZdo), Is.False);
+      Assert.That(ZNetScene_Patch.ZDO_InvalidateSector_Prefix(remoteZdo), Is.True);
+      Assert.That(ZNetScene_Patch.ShouldRetainZNetView(remoteNv, remoteZdo, retainedVehicles, retainedSwivels), Is.False);
+      Assert.That(ZNetScene_Patch.ShouldRetainZNetView(localNv, localZdo, retainedVehicles, retainedSwivels), Is.True);
+
+      // Register remoteSync in TrackedBySync/TrackedEntries so RemoveObjects must detach it cleanly.
+      var trackedBySync = (System.Collections.IDictionary)typeof(ZSyncTransform_VehiclePatches)
+        .GetField("TrackedBySync", AnyMember)!.GetValue(null)!;
+      var trackedEntries = (System.Collections.IList)typeof(ZSyncTransform_VehiclePatches)
+        .GetField("TrackedEntries", AnyMember)!.GetValue(null)!;
+      var entryType = typeof(ZSyncTransform_VehiclePatches).GetNestedType("TrackedRemoteEntry", BindingFlags.NonPublic)!;
+      var entry = Activator.CreateInstance(entryType)!;
+      entryType.GetField("Sync", AnyMember)!.SetValue(entry, remoteSync);
+      entryType.GetField("Character", AnyMember)!.SetValue(entry, remotePlayer);
+      entryType.GetField("PiecesController", AnyMember)!.SetValue(entry, pieces);
+      entryType.GetField("AnchorTransform", AnyMember)!.SetValue(entry, pieces.transform);
+      trackedBySync[remoteSync] = entry;
+      trackedEntries.Add(entry);
+
+      ZNetScene_Patch.RemoveObjects_Prefix(_netScene, new List<ZDO>(), new List<ZDO>());
+
+      Assert.That(ZSyncTransform_VehiclePatches.IsRemoteCharacterTracked(remoteSync), Is.False);
+      Assert.That(_sceneInstances.ContainsKey(remoteZdo), Is.False, "Out-of-sector remote player must unload even while parented under active vehicle.");
+      Assert.That(remoteGo == null, Is.True);
+      Assert.That(_sceneInstances.ContainsKey(localZdo), Is.True, "Local player must never be removed by RemoveObjects.");
+    }
+    finally
+    {
+      ZSyncTransform_VehiclePatches.ResetAll();
+    }
   }
 }

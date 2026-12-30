@@ -22,7 +22,7 @@ namespace ValheimVehicles.Tests.Controllers;
 public partial class VehicleMovementControllerCoverageTests
 {
   [Test]
-  public void Collisions_TryAddVehicleWithinBoat_TryBail_IsSwivel_OnCollisionStay_AndOnTriggerEnter()
+  public void Collisions_TryBail_IsSwivel_OnCollisionStay_AndOnTriggerEnter()
   {
     var waterRig = CreateVehicleRig(zdoId: 1, isLandVehicle: false);
     var landRig = CreateVehicleRig(zdoId: 2, isLandVehicle: true);
@@ -31,7 +31,7 @@ public partial class VehicleMovementControllerCoverageTests
     ram.enabled = true;
     waterRig.Movement.vehicleRam = ram;
 
-    // Animated object returns false from TryAddVehicleWithinBoat
+    // Swivel collision detection
     var animGo = new GameObject("animated_part");
     var animParent = new GameObject(PrefabNames.SwivelPrefabName + "_1");
     animGo.transform.SetParent(animParent.transform, false);
@@ -41,7 +41,6 @@ public partial class VehicleMovementControllerCoverageTests
     _unity.Registry.RegisterComponent(animGo, animRb);
 
     var swivelCollision = CreateTestCollision(animGo.transform, animCol, animRb);
-    Assert.That(waterRig.Movement.TryAddVehicleWithinBoat(swivelCollision), Is.False);
     Assert.That(waterRig.Movement.IsSwivelCollision(swivelCollision), Is.True);
 
     // OnCollisionEnter bails on terrain layer
@@ -65,23 +64,9 @@ public partial class VehicleMovementControllerCoverageTests
 
     Assert.That(waterRig.Movement.TryBailOnCollisionOfDifferentVehicleType(swivelCollision), Is.False);
 
-    // TryAddVehicleWithinBoat with vehicle collider ignores collision
-    var hullColGo = new GameObject("ValheimVehicles_ConvexHull");
-    hullColGo.transform.SetParent(waterRig.RootGo.transform, false);
-    var hullCol = (BoxCollider)FormatterServices.GetUninitializedObject(typeof(BoxCollider));
-    _unity.Registry.RegisterComponent(hullColGo, hullCol);
-
     var landRootCol = (BoxCollider)FormatterServices.GetUninitializedObject(typeof(BoxCollider));
     _unity.Registry.RegisterComponent(landRig.RootGo, landRootCol);
-
-    var piecesCollision = CreateTestCollision(
-      waterRig.Pieces.transform, landRootCol, landRig.Body, (hullCol, landRootCol));
-    Assert.That(waterRig.Movement.TryAddVehicleWithinBoat(piecesCollision), Is.True);
-    Assert.That(_ignoredCollisions, Is.Not.Empty);
-
-    var nestCollision = CreateTestCollision(
-      landRig.RootGo.transform, landRootCol, landRig.Body, (hullCol, landRootCol));
-    Assert.That(waterRig.Movement.TryAddVehicleWithinBoat(nestCollision), Is.True);
+    var nestCollision = CreateTestCollision(landRig.RootGo.transform, landRootCol, landRig.Body);
 
     // OnCollisionStay clamps velocity on non-kinematic body
     waterRig.Body.isKinematic = false;
@@ -360,42 +345,19 @@ public partial class VehicleMovementControllerCoverageTests
     Assert.That(_ramCollisionEnterCalls, Is.EqualTo(1));
     Assert.That(_ramTriggerEnterCalls, Is.EqualTo(1));
 
-    // 2. TryAddVehicleWithinBoat piece-collider ignore loop with populated m_prefabPieceDataItems
-    var waterPieceCol = (BoxCollider)FormatterServices.GetUninitializedObject(typeof(BoxCollider));
-    _unity.Registry.RegisterComponent(waterRig.Pieces.gameObject, waterPieceCol);
-    var landPieceCol = (BoxCollider)FormatterServices.GetUninitializedObject(typeof(BoxCollider));
-    _unity.Registry.RegisterComponent(landRig.Pieces.gameObject, landPieceCol);
-
-    var waterPieceData = (PrefabPieceData)FormatterServices.GetUninitializedObject(typeof(PrefabPieceData));
-    waterPieceData.AllColliders = new List<Collider> { waterPieceCol };
-    var landPieceData = (PrefabPieceData)FormatterServices.GetUninitializedObject(typeof(PrefabPieceData));
-    landPieceData.AllColliders = new List<Collider> { landPieceCol };
-    waterRig.Pieces.m_prefabPieceDataItems[waterRig.Pieces.gameObject] = waterPieceData;
-    landRig.Pieces.m_prefabPieceDataItems[landRig.Pieces.gameObject] = landPieceData;
-
-    var landRootCol = (BoxCollider)FormatterServices.GetUninitializedObject(typeof(BoxCollider));
-    _unity.Registry.RegisterComponent(landRig.RootGo, landRootCol);
-    _ignoredCollisions.Clear();
-    Assert.That(waterRig.Movement.TryAddVehicleWithinBoat(
-      CreateTestCollision(landRig.RootGo.transform, landRootCol, landRig.Body)), Is.True);
-    Assert.That(_ignoredCollisions, Has.Some.Matches<(Collider a, Collider b, bool ignore)>(
-      x => x.a == waterPieceCol && x.b == landPieceCol && x.ignore));
-
-    // 3. TryUpdateFrozenSyncFromVelocity with destroyed targetBody clears m_frozenSync
+    // 2. TryUpdateFrozenSyncFromVelocity with destroyed targetBody clears m_frozenSync
     waterRig.Movement.m_frozenSync = new FrozenRigidbodySync();
     waterRig.Movement.m_frozenSync.m_targetBody = null!;
     Assert.That(waterRig.Movement.TryUpdateFrozenSyncFromVelocity(), Is.False);
     Assert.That(waterRig.Movement.m_frozenSync, Is.Null);
 
-    // 4. GuardedFixedUpdate when Manager.IsDocked() == true forces kinematic
-    waterRig.Manager.Config.ForceDocked = true;
+    // 3. GuardedFixedUpdate when Manager.IsDocked() == true forces kinematic
     waterRig.Manager.VehicleParent = landRig.Manager;
     waterRig.Movement.m_frozenSync = new FrozenRigidbodySync();
     waterRig.Movement.m_frozenSync.Init(waterRig.Body, landRig.Body);
     waterRig.Body.isKinematic = false;
     waterRig.Movement.GuardedFixedUpdate(0.02f);
     Assert.That(waterRig.Body.isKinematic, Is.True);
-    waterRig.Manager.Config.ForceDocked = false;
     waterRig.Manager.VehicleParent = null;
     waterRig.Movement.m_frozenSync = null;
 

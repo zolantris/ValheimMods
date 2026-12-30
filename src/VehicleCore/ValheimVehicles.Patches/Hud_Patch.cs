@@ -81,9 +81,10 @@ public class Hud_Patch
     var shipHud = hud.transform?.FindDeepChild("ShipHud");
     var shipPowerIcon = shipHud?.Find("PowerIcon");
 
-    var rudder = shipHud.Find("Rudder");
+    var rudder = shipHud?.Find("Rudder");
 
     if (shipPowerIcon) AddAnchorGameObject(shipPowerIcon, rudder);
+    global::ValheimVehicles.UI.VehicleDockHudPrompt.AttachToHud(hud);
   }
 
 

@@ -128,12 +128,40 @@
 
     public bool IsDocked()
     {
+      if (DockController != null && DockController.IsDockingOrDocked) return true;
+      if (VehicleParent != null) return true;
       if (Config.DockZdoId == ZDOID.None) return false;
       var zdo = ZDOMan.instance.GetZDO(Config.DockZdoId);
       if (zdo == null || !zdo.IsValid()) return false;
       var activeInstance = ZNetScene.instance.FindInstance(zdo);
       if (activeInstance == null) return false;
       return true;
+    }
+
+    private VehicleDockController? _dockController;
+
+    public VehicleDockController? DockController =>
+      _dockController != null ? _dockController : (_dockController = GetComponent<VehicleDockController>());
+
+    public VehicleDockController GetOrAddDockController()
+    {
+      if (_dockController == null)
+      {
+        _dockController = GetComponent<VehicleDockController>();
+        if (_dockController == null)
+        {
+          _dockController = gameObject.AddComponent<VehicleDockController>();
+        }
+      }
+
+      _dockController.Manager = this;
+      _dockController.EnsureRestoredFromZdo();
+      return _dockController;
+    }
+
+    public void InitializeDockController()
+    {
+      GetOrAddDockController();
     }
 
 
@@ -195,15 +223,25 @@
       VehicleChildToParentMap.Remove(childManagerId);
     }
 
-    public static void AddVehicleParent(VehicleManager parentManager, VehicleManager childManager, bool isForceDocked = false)
+    public static void AddVehicleParent(VehicleManager parentManager, VehicleManager childManager)
     {
+      if (parentManager == null || childManager == null) return;
       if (parentManager.PiecesController == null || childManager.PiecesController == null) return;
 
-      parentManager.PiecesController.AddNewPiece(childManager.Manager.m_nview);
+      if (childManager.m_nview != null && childManager.m_nview.IsValid())
+      {
+        parentManager.PiecesController.AddNewPiece(childManager.Manager.m_nview);
+      }
 
-      var parentId = childManager.m_nview.GetZDO().GetInt(VehicleZdoVars.MBParentId, 0);
+      var parentId = childManager.m_nview != null && childManager.m_nview.GetZDO() != null
+        ? childManager.m_nview.GetZDO().GetInt(VehicleZdoVars.MBParentId, 0)
+        : parentManager.PersistentZdoId;
 
-      // fails to attach somehow. Bail on failure.
+      if (parentId == 0)
+      {
+        parentId = parentManager.PersistentZdoId;
+      }
+
       if (parentId == 0)
       {
         return;
@@ -211,11 +249,7 @@
 
       AddVehicleChildToParentMap(childManager.PersistentZdoId, parentId);
 
-      if (isForceDocked)
-      {
-        childManager.Config.ForceDocked = true;
-        childManager.VehicleConfigSync.Save(childManager.m_nview.GetZDO());
-      }
+      childManager.VehicleParent = parentManager;
       childManager.ParentManagerId = parentId;
 
       if (childManager.MovementController != null)
@@ -223,37 +257,49 @@
         childManager.MovementController.TryAddOrRemoveFrozenSync();
       }
 
-      if (childManager.PiecesController.m_dockAnchor != null && parentManager.PiecesController.m_dockAnchor != null)
+      var childClamp = childManager.PiecesController.PrimaryDockClamp;
+      var parentClamp = parentManager.PiecesController.PrimaryDockClamp;
+      if (childClamp != null && parentClamp != null)
       {
         Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Current.AddDockPoint(
-          childManager.PiecesController.m_dockAnchor,
-          parentManager.PiecesController.m_dockAnchor);
+          childClamp,
+          parentClamp);
       }
     }
 
     public static void RemoveVehicleParent(VehicleManager childManager)
     {
       if (childManager == null || childManager.MovementController == null || childManager.PiecesController == null) return;
-      var childZdo = childManager.m_nview.GetZDO();
-      if (childZdo == null) return;
+      var childZdo = childManager.m_nview != null ? childManager.m_nview.GetZDO() : null;
+      if (childZdo == null && childManager.VehicleParent == null && childManager.ParentManagerId == 0) return;
+      var parentId = childZdo != null
+        ? childZdo.GetInt(VehicleZdoVars.MBParentId, childManager.ParentManagerId)
+        : childManager.ParentManagerId;
 
-      var parentId = childZdo.GetInt(VehicleZdoVars.MBParentId, 0);
-      VehiclePiecesController.RemoveVehicleDataFromZdo(childZdo);
+      if (childZdo != null)
+      {
+        VehiclePiecesController.RemoveVehicleDataFromZdo(childZdo);
+      }
+
       RemoveVehicleChildToParentMap(childManager.PersistentZdoId, parentId);
 
-      childManager.Config.ForceDocked = false;
+      childManager.ParentManagerId = 0;
       childManager.MovementController.m_frozenSync = null;
       childManager.VehicleParent = null;
 
       childManager.MovementController.isWaitingForParentVehicleToBeReady = false;
       childManager.MovementController.TryAddOrRemoveFrozenSync();
 
-      if (childManager.PiecesController.m_dockAnchor != null)
+      var childClamp = childManager.PiecesController.PrimaryDockClamp;
+      if (childClamp != null)
       {
-        Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Current.RemoveAllRopes(childManager.PiecesController.m_dockAnchor);
+        Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Current.RemoveAllRopes(childClamp);
       }
 
-      childManager.VehicleConfigSync.Save(childZdo);
+      if (childZdo != null && childManager.VehicleConfigSync != null)
+      {
+        childManager.VehicleConfigSync.Save(childZdo);
+      }
     }
 
     public VehicleMovementController? MovementController { get; set; }
@@ -628,6 +674,10 @@
         // must have latest data loaded into the Vehicle otherwise config can be inaccurate.
         if (!InitializeData()) return;
 
+        // Restore persisted docking state and exact dock pose before instantiating pieces
+        // or enabling physics so previously docked vehicles spawn directly in docked mode.
+        InitializeDockController();
+
         InitializeVehiclePiecesController();
         InitializeMovementController();
         InitializeOnboardController();
@@ -649,6 +699,8 @@
         BindAllControllersAndData(controllersToBind);
 
         if (!IsInitialized) return;
+
+        _dockController?.ApplyRestoredDockPoseAndSafety();
 
         // For starting the vehicle pieces.
         if (PiecesController != null)
@@ -1265,12 +1317,6 @@
     public float CenterOfMassOffset
     {
       get => Config.CenterOfMassOffset;
-      set {}
-    }
-
-    public bool ForceDocked
-    {
-      get => Config.ForceDocked;
       set {}
     }
 

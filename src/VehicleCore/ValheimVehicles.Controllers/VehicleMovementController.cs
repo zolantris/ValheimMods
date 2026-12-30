@@ -294,7 +294,11 @@
 
     // todo getButtonDef and listen for press state directly
     public bool GetAscendKeyPress =>
-      ZInput.GetButton("Jump") || ZInput.GetButton("JoyJump");
+      !(Manager != null && Manager.DockController != null && Manager.DockController.ShouldSuppressJumpInputThisFrame) &&
+      (ZInput.GetButton("Jump") || ZInput.GetButton("JoyJump"));
+
+    public bool IsStationDockedNoDamageActive =>
+      Manager != null && Manager.DockController != null && Manager.DockController.IsStationDockedNoDamageActive;
 
     // todo getButtonDef and listen for press state directly
     public bool GetDescendKeyPress =>
@@ -414,95 +418,6 @@
       RemovePlayersBeforeDestroyingBoat();
     }
 
-    /// <summary>
-    /// Heavy collider iterations but very accurate should happen 1 time per LandVehicle-WaterVehicle collision. Allows nesting vehicles.
-    /// </summary>
-    /// <param name="collision"></param>
-    /// <returns></returns>
-    public bool TryAddVehicleWithinBoat(Collision collision)
-    {
-      if (collision.transform.name.Contains("animated")) return false;
-
-      var handled = false;
-
-      var isVehicleCollider = PrefabNames.IsVehicleCollider(collision.transform.name);
-
-      if (isVehicleCollider || PrefabNames.IsVehiclePiecesContainer(collision.transform.name))
-        foreach (var c in collision.contacts)
-        {
-          if (c.thisCollider.GetComponentInParent<Character>() ||
-              c.thisCollider.GetComponentInParent<Character>()) continue;
-          if (PrefabNames.IsVehicleCollider(c.thisCollider.name) || PrefabNames.IsVehicleCollider(c.otherCollider.name))
-          {
-            Physics.IgnoreCollision(c.otherCollider, c.thisCollider, true);
-            handled = true;
-          }
-        }
-
-      if (!Manager.IsLandVehicle && collision.transform.name.Contains(PrefabNames.LandVehicle))
-      {
-        var otherManager = collision.collider.GetComponentInParent<VehicleManager>();
-        var colliders = otherManager.transform.GetComponentsInChildren<Collider>();
-        var disabledColliders = new List<Collider>();
-
-        foreach (var collider in colliders)
-        {
-          if (!collider.enabled) continue;
-          collider.enabled = false;
-          disabledColliders.Add(collider);
-        }
-
-        handled = true;
-
-        if (otherManager == null || otherManager.PiecesController == null || otherManager.MovementController == null ||
-            Manager.PiecesController == null || PiecesController == null) return false;
-        otherManager.MovementController.isWaitingForParentVehicleToBeReady = true;
-        if (!otherManager.MovementController.m_body.isKinematic)
-        {
-          otherManager.MovementController.m_body.linearVelocity = Vector3.zero;
-          otherManager.MovementController.m_body.angularVelocity = Vector3.zero;
-          otherManager.MovementController.m_body.isKinematic = true;
-        }
-        if (!m_body.isKinematic)
-        {
-          m_body.linearVelocity = Vector3.zero;
-          m_body.angularVelocity = Vector3.zero;
-        }
-        // nest the vehicle. This will not parent it, but it will bind the piece to the parent position, ensuring things are accurately synced.
-        // Manager.PiecesController.AddNewPiece(otherManager.Manager.m_nview);
-
-        VehicleManager.AddVehicleParent(Manager, otherManager.Manager, Manager.Config.ForceDocked);
-
-        var otherPieceDataItems = otherManager.PiecesController.m_prefabPieceDataItems.Values;
-        var thisPiecesDataItems = PiecesController.m_prefabPieceDataItems.Values;
-        foreach (var thisPieceData in thisPiecesDataItems)
-        foreach (var otherPieceData in otherPieceDataItems)
-        foreach (var thisPieceCollider in thisPieceData.AllColliders)
-        {
-          if (thisPieceCollider == null) continue;
-          foreach (var otherPieceCollider in otherPieceData.AllColliders)
-          {
-            if (!thisPieceCollider || !otherPieceCollider) continue;
-            if (otherPieceCollider.GetComponentInParent<Character>() ||
-                thisPieceCollider.GetComponentInParent<Character>()) continue;
-            Physics.IgnoreCollision(thisPieceCollider, otherPieceCollider, true);
-          }
-        }
-
-        m_body.linearVelocity = Vector3.zero;
-        m_body.angularVelocity = Vector3.zero;
-        foreach (var disabledCollider in disabledColliders)
-        {
-          if (disabledCollider.enabled) continue;
-          disabledCollider.enabled = true;
-        }
-
-        otherManager.MovementController.OnParentReady(Manager);
-      }
-
-      return handled;
-    }
-
     public bool TryBailOnCollisionOfDifferentVehicleType(Collision collision)
     {
       if (PrefabNames.IsVehiclePiecesContainer(collision.collider.name))
@@ -520,10 +435,10 @@
 
     private void OnCollisionEnter(Collision collision)
     {
+      if (IsStationDockedNoDamageActive) return;
       if (PiecesController == null || vehicleRam == null || !vehicleRam.enabled) return;
       if (collision.collider.gameObject.layer == LayerHelpers.TerrainLayer) return;
 
-      if (TryAddVehicleWithinBoat(collision)) return;
       if (IsSwivelCollision(collision)) return;
       if (TryBailOnCollisionOfDifferentVehicleType(collision)) return;
 
@@ -591,6 +506,7 @@
 
     private void OnTriggerEnter(Collider collider)
     {
+      if (IsStationDockedNoDamageActive) return;
       if (vehicleRam == null) return;
       if (collider.gameObject.layer == LayerHelpers.TerrainLayer) return;
       vehicleRam.OnTriggerEnterHandler(collider);
@@ -849,81 +765,6 @@
       // }
     }
 
-    public static float velocityFreezeTarget = 2f;
-
-    public static float ForceDockRotationSpeed = 2.5f;
-
-    // public static float ForceDockPositionSpeed = 2.5f;
-    public static float ForceDockOffsetMultiplier = 1.0f;
-
-    public static float minSpeed = 0.5f;
-    public static float maxSpeed = 10f;
-    public static float maxStepPerFrame = 1.5f;
-
-    public static float dockUpdateDelta = 0.2f;
-
-    public bool TryUpdateVehicleDockPosition()
-    {
-      if (Manager.VehicleParent == null) return false;
-      var parentPieceController = Manager.VehicleParent.PiecesController;
-      if (parentPieceController == null || parentPieceController.m_dockAnchor == null) return false;
-      if (PiecesController == null || PiecesController.m_dockAnchor == null) return false;
-
-      if (m_body == null || !m_body.isKinematic)
-      {
-        LoggerProvider.LogWarning("Docking a vehicle requires a kinematic Rigidbody.");
-        return false;
-      }
-
-      if (!Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Current.TryGetDockAttachPoint(PiecesController.m_dockAnchor, out var ourAnchorTransform) || ourAnchorTransform == null)
-        return false;
-      if (!Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Current.TryGetDockAttachPoint(parentPieceController.m_dockAnchor, out var targetAnchorTransform) || targetAnchorTransform == null)
-        return false;
-
-      // --- Rotation: we want our anchor to face into the target anchor (opposite direction)
-      var targetAnchorFacing =
-        QuaternionExtensions.LookRotationSafe(-targetAnchorTransform.forward, targetAnchorTransform.up);
-      var localAnchorRotation = ourAnchorTransform.rotation;
-      var rotationDelta = targetAnchorFacing * Quaternion.Inverse(localAnchorRotation);
-
-      var desiredWorldRotation = rotationDelta * m_body.rotation;
-
-      // --- Position: offset from m_body origin to our anchor (in world space, not local!)
-      var position = m_body.position;
-      var anchorWorldOffset = ourAnchorTransform.position - position;
-
-      // Apply desired rotation to the world offset
-      var rotatedAnchorOffset = rotationDelta * anchorWorldOffset;
-
-      var offsetFromTarget = targetAnchorTransform.forward * ForceDockOffsetMultiplier;
-      var targetWorldAnchorPos = targetAnchorTransform.position + offsetFromTarget;
-
-      var desiredWorldPosition = targetWorldAnchorPos - rotatedAnchorOffset;
-
-      var deltaDistance = Vector3.Distance(position, desiredWorldPosition);
-
-      // frozen sync will handle this instead.
-      if (deltaDistance < dockUpdateDelta) return false;
-
-      var maxLerpFactor = 1f; // full movement
-      var minLerpFactor = 0.01f; // minimum lerp per frame
-      var distanceFalloff = 2.5f; // how quickly we slow near the target
-
-      var lerpT = Mathf.Clamp01(Time.fixedDeltaTime * distanceFalloff / deltaDistance /
-                                PrefabConfig.VehicleDockPositionChangeSpeed.Value);
-      lerpT = Mathf.Clamp(lerpT, minLerpFactor, maxLerpFactor);
-
-
-      var newPosition = Vector3.Lerp(m_body.position, desiredWorldPosition, lerpT);
-
-      var newRotation =
-        Quaternion.Slerp(m_body.rotation, desiredWorldRotation, Time.fixedDeltaTime * ForceDockRotationSpeed);
-
-      m_body.Move(newPosition, newRotation);
-
-      return true;
-    }
-
     public static float frozenDistanceThreshold = 0.001f;
 
     public bool TryUpdateFrozenSyncFromVelocity()
@@ -935,10 +776,10 @@
         return false;
       }
 
-      // docked vehicles are always frozen
-      // freeze automatically if going fast.
-      var isAboveKinematicThreshold = m_frozenSync.m_targetBody.linearVelocity.magnitude > velocityFreezeTarget;
-      var shouldFreeze = Manager.ForceDocked;
+      var dockCtrl = Manager != null ? Manager.DockController : null;
+      var shouldFreeze = Manager != null &&
+                         Manager.VehicleParent != null &&
+                         (dockCtrl == null || dockCtrl.CurrentPhase == global::ValheimVehicles.SharedScripts.Docking.StationDockPhase.Docked);
 
       if (!m_frozenSync.isFrozen && shouldFreeze)
       {
@@ -956,13 +797,7 @@
 
       if (m_frozenSync.isFrozen)
       {
-        // run fixedUpdate if we are nearby the frozen point already. Otherwise, run the dock update until it's synced.
-        if (isAboveKinematicThreshold)
-          m_frozenSync?.FixedUpdate();
-        else if (Manager.ForceDocked && TryUpdateVehicleDockPosition())
-          m_frozenSync.SyncFrozenPosition();
-        else
-          m_frozenSync?.FixedUpdate();
+        m_frozenSync.FixedUpdate();
       }
 
       return false;
@@ -1008,6 +843,11 @@
           VectorUtils.MergeVectors(transform.position,
             Vector3.up * TargetHeight);
         DebugTargetHeightObj.transform.localScale = FloatCollider!.size;
+      }
+
+      if (Manager != null && Manager.DockController != null && Manager.DockController.TickFixedUpdate(deltaTime))
+      {
+        return;
       }
 
       TryUpdateFrozenSyncFromVelocity();
@@ -1846,7 +1686,7 @@
     {
       if (IsInvalid()) yield break;
       if (!IsOwner()) yield break;
-      if (Manager == null) yield break;
+      if (Manager == null || Manager.IsDocked()) yield break;
       var eulerAngles = transform.rotation.eulerAngles;
       var eulerX = eulerAngles.x;
       var eulerY = eulerAngles.y;
@@ -2293,6 +2133,7 @@
     /// </summary>
     public void UpdateLandVehicleHeightIfBelowGround()
     {
+      if (Manager != null && Manager.IsDocked()) return;
       if (OnboardCollider.bounds.min.y + 2f < ShipFloatationObj.AverageGroundLevel)
       {
         var position = transform.position;
@@ -5430,13 +5271,22 @@
         return m_cachedWindControlStatus;
       }
 
-      foreach (var player in OnboardController.m_localPlayers)
-        if (player.GetSEMan()
-            .HaveStatusAttribute(StatusEffect.StatusAttribute.SailingPower))
+      var localPlayers = OnboardController.m_localPlayers;
+      if (localPlayers != null)
+      {
+        var enumerator = localPlayers.GetEnumerator();
+        while (enumerator.MoveNext())
         {
-          m_cachedWindControlStatus = true;
-          return m_cachedWindControlStatus;
+          var player = enumerator.Current;
+          if (player == null) continue;
+          var seman = player.GetSEMan();
+          if (seman != null && seman.HaveStatusAttribute(StatusEffect.StatusAttribute.SailingPower))
+          {
+            m_cachedWindControlStatus = true;
+            return m_cachedWindControlStatus;
+          }
         }
+      }
 
       m_cachedWindControlStatus = false;
       return m_cachedWindControlStatus;

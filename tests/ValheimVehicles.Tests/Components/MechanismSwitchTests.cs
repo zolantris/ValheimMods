@@ -559,7 +559,8 @@ public class MechanismSwitchTests
     foreach (MechanismAction action in Enum.GetValues(typeof(MechanismAction)))
     {
       sw.SelectedAction = action;
-      Assert.That(sw.OnPressHandler(humanoid), Is.True);
+      var expectedPressed = action != MechanismAction.None;
+      Assert.That(sw.OnPressHandler(humanoid), Is.EqualTo(expectedPressed));
       _ = sw.GetLocalizedActionText(action);
     }
 
@@ -687,46 +688,10 @@ public class MechanismSwitchTests
     manager.PiecesController = pieces;
     pieces.Manager = manager;
 
-    // Dock anchor present, no nearby vehicle -> false
-    var anchorGo = new GameObject("DockAnchor");
-    pieces.m_dockAnchor = anchorGo.AddComponent<RopeAnchorComponent>();
+    // Dock clamp present, no nearby vehicle or station -> false
+    var clampGo = new GameObject("DockClamp");
+    var clamp = clampGo.AddComponent<VehicleDockClampComponent>();
+    pieces.RegisterDockClamp(clamp);
     Assert.That(sw.TriggerDockSequence(), Is.False);
-
-    // Sphere cast hits -> docks
-    var targetGo = new GameObject("TargetVehicle");
-    var targetManager = AttachBareVehicleManager(targetGo);
-    var targetPieces = AttachBarePiecesController(targetGo);
-    targetManager.PiecesController = targetPieces;
-    _fakeSphereDockTarget = targetManager;
-    Assert.That(sw.TriggerDockSequence(), Is.True);
-    Assert.That(_addParentCalls, Is.EqualTo(1));
-
-    // Box cast hits via OnboardCollider
-    var onboardGo = new GameObject("OnboardCol");
-    manager.OnboardCollider = onboardGo.AddComponent<BoxCollider>();
-    _fakeBoxDockTarget = targetManager;
-    Assert.That(sw.TriggerDockSequence(), Is.True);
-    Assert.That(_addParentCalls, Is.EqualTo(2));
-
-    // Already docked -> undocks & starts IgnoreCollisionWhileUndocking
-    _fakeParentId = 999;
-    manager.VehicleParent = targetManager;
-    Assert.That(sw.TriggerDockSequence(), Is.True);
-    Assert.That(_removeParentCalls, Is.EqualTo(1));
-    Assert.That(manager.VehicleParent, Is.Null);
-
-    // IgnoreCollisionWhileUndocking: null parent early break + valid colliders ignore/restore
-    var nullParent = sw.IgnoreCollisionWhileUndocking(manager, null);
-    Assert.That(nullParent.MoveNext(), Is.False);
-
-    var c1 = vehicleGo.AddComponent<BoxCollider>();
-    var c2 = targetGo.AddComponent<BoxCollider>();
-    pieces.allVehicleColliders = new List<Collider> { c1 };
-    targetPieces.allVehicleColliders = new List<Collider> { c2 };
-    var undock = sw.IgnoreCollisionWhileUndocking(manager, targetManager);
-    Assert.That(undock.MoveNext(), Is.True);
-    Assert.That(_physicsIgnoreCalls, Is.GreaterThanOrEqualTo(1));
-    Assert.That(undock.MoveNext(), Is.False);
-    Assert.That(_physicsIgnoreCalls, Is.GreaterThanOrEqualTo(2));
   }
 }

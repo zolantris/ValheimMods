@@ -60,7 +60,16 @@ If Ollama is not running (exit code `2`) or specific keys fail token validation:
 4. Delete `.tmp-missing-translations.json`.
 
 ### 4. Verify & Review
-Run the Ollama QA pass, which records per-file feedback in `.tmp-translation-verify.json` (override with `--verify-file`; entries hold `source`, `translation`, `reason`, `suggestion`), then compose fixes from that feedback:
+When **existing English keys are renamed or edited**, the standard audit will not catch the semantic drift in other languages. Use `--changed` to run targeted verification and fixes only on the keys that changed in git (defaulting to working tree + staged changes vs `HEAD`; pass `--changed-ref origin/main` for committed branch diffs):
+
+```bash
+# Fast targeted QA + fix on only changed/added keys:
+node scripts/translations/sync-translations.ts --changed --verify --fix-verify
+# or via mod.ps1:
+.\mod.ps1 translations --changed --verify --fix-verify
+```
+
+For a full repo-wide QA pass across all keys, omit `--changed`:
 
 ```bash
 node scripts/translations/sync-translations.ts --verify

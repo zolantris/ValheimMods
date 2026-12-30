@@ -46,6 +46,24 @@ public static class TeleportTargetTrackingCore
     return (exitPos, worldPortalRot);
   }
 
+  /// <summary>
+  /// Computes an exact vehicle-relative world pose (such as a recall beacon's <c>teleport_point</c>)
+  /// without adding vanilla portal exit distance or vertical clearance.
+  /// </summary>
+  public static (Vector3 Position, Quaternion Rotation) ComputeVehicleDirectPose(
+    Vector3 vehiclePosition,
+    Quaternion vehicleRotation,
+    Vector3 localPosition,
+    Quaternion localRotation)
+  {
+    var safeVehiclePos = IsFinite(vehiclePosition) ? vehiclePosition : Vector3.zero;
+    var safeVehicleRot = IsFinite(vehicleRotation) ? vehicleRotation : Quaternion.identity;
+    var safeLocalPos = IsFinite(localPosition) ? localPosition : Vector3.zero;
+    var safeLocalRot = IsFinite(localRotation) ? localRotation : Quaternion.identity;
+
+    return (safeVehiclePos + safeVehicleRot * safeLocalPos, safeVehicleRot * safeLocalRot);
+  }
+
   public static Vector3 ComputePortalExitPosition(
     Vector3 position,
     Quaternion rotation,
@@ -116,5 +134,65 @@ public static class TeleportTargetTrackingCore
   {
     return !(float.IsNaN(q.x) || float.IsNaN(q.y) || float.IsNaN(q.z) || float.IsNaN(q.w) ||
              float.IsInfinity(q.x) || float.IsInfinity(q.y) || float.IsInfinity(q.z) || float.IsInfinity(q.w));
+  }
+
+  /// <summary>
+  /// Converts Unity ZXY Euler angles (in degrees) to a normalized <see cref="Quaternion"/>
+  /// without relying on Unity native icalls.
+  /// </summary>
+  public static Quaternion FromEulerDegrees(Vector3 eulerDegrees)
+  {
+    if (!IsFinite(eulerDegrees)) return Quaternion.identity;
+
+    const float halfDegToRad = Mathf.Deg2Rad * 0.5f;
+    var hx = eulerDegrees.x * halfDegToRad;
+    var hy = eulerDegrees.y * halfDegToRad;
+    var hz = eulerDegrees.z * halfDegToRad;
+
+    var qx = new Quaternion(Mathf.Sin(hx), 0f, 0f, Mathf.Cos(hx));
+    var qy = new Quaternion(0f, Mathf.Sin(hy), 0f, Mathf.Cos(hy));
+    var qz = new Quaternion(0f, 0f, Mathf.Sin(hz), Mathf.Cos(hz));
+
+    var q = qy * qx * qz;
+    return NormalizeSafe(q);
+  }
+
+  /// <summary>
+  /// Returns the normalized inverse of a quaternion without calling native Unity icalls.
+  /// </summary>
+  public static Quaternion InverseSafe(Quaternion q)
+  {
+    var normalized = NormalizeSafe(q);
+    return new Quaternion(-normalized.x, -normalized.y, -normalized.z, normalized.w);
+  }
+
+  /// <summary>
+  /// Normalizes a quaternion safely, falling back to <see cref="Quaternion.identity"/>
+  /// for non-finite or zero-length inputs.
+  /// </summary>
+  public static Quaternion NormalizeSafe(Quaternion q)
+  {
+    if (!IsFinite(q)) return Quaternion.identity;
+    var sqrMag = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+    if (sqrMag < 1e-8f) return Quaternion.identity;
+    var invMag = 1f / Mathf.Sqrt(sqrMag);
+    return new Quaternion(q.x * invMag, q.y * invMag, q.z * invMag, q.w * invMag);
+  }
+
+  /// <summary>
+  /// Extracts an upright yaw-only rotation from a 3D rotation so teleporting characters
+  /// always stand upright even when arriving on a pitched or leaning vehicle.
+  /// </summary>
+  public static Quaternion ExtractUprightYawRotation(Quaternion rotation)
+  {
+    var safeRot = NormalizeSafe(rotation);
+    var forward = safeRot * Vector3.forward;
+    if (!IsFinite(forward)) return Quaternion.identity;
+
+    var flatSqr = forward.x * forward.x + forward.z * forward.z;
+    if (flatSqr < 1e-6f) return Quaternion.identity;
+
+    var halfYaw = Mathf.Atan2(forward.x, forward.z) * 0.5f;
+    return new Quaternion(0f, Mathf.Sin(halfYaw), 0f, Mathf.Cos(halfYaw));
   }
 }

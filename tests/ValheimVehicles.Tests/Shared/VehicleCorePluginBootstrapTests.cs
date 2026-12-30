@@ -604,7 +604,7 @@ public class VehicleCorePluginBootstrapTests
     Assert.That(_patchApplyCalls, Is.EqualTo(0));
 
     // Pre-existing ModConfigSync and null renderPipeline branch inside BootstrapCoreRuntime
-    var preExistingSync = (ConfigSync)RuntimeHelpers.GetUninitializedObject(typeof(ConfigSync));
+    var preExistingSync = ValheimMods.TestKit.ServerSyncTestHelper.CreateHeadlessConfigSync("VehicleCore");
     ValheimVehiclesPlugin.ModConfigSync = preExistingSync;
     HasCreatedConfigField.SetValue(null, true);
     _stubRenderPipeline = null;

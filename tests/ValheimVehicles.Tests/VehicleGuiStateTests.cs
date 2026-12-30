@@ -88,6 +88,7 @@ public class VehicleGuiStateTests
   public void ModInfoSubTabLabels_UseAnnouncementsAndValidation()
   {
     Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.LocalSettings, 0), Is.EqualTo("Local Settings"));
+    Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.Docking, 0), Is.EqualTo("Docking"));
     Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.Snapshots, 0), Is.EqualTo("Snapshots"));
     Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.ModInfo, 2), Is.EqualTo("Mod Info (2)"));
     Assert.That(VehicleGuiLabels.GetTabLabel(VehicleGuiTab.Debugger, 0), Is.EqualTo("Debugger"));
@@ -111,7 +112,7 @@ public class VehicleGuiStateTests
     Assert.That(VehicleGuiLabels.GetSnapshotsSubTabLabel(SnapshotsSubTab.Migrations), Is.EqualTo("Migrations"));
 
     Assert.That(VehicleGuiLabels.ModInfoSubTabOrder.Count, Is.EqualTo(5));
-    Assert.That(VehicleGuiLabels.TabOrder.Count, Is.EqualTo(5));
+    Assert.That(VehicleGuiLabels.TabOrder.Count, Is.EqualTo(6));
   }
 
   [Test]

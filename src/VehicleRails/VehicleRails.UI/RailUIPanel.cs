@@ -10,11 +10,16 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Components;
+using ValheimVehicles.Controllers;
 using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.RPC;
 using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts;
+using ValheimVehicles.SharedScripts.Docking;
 using ValheimVehicles.SharedScripts.RailSystem;
+using ValheimVehicles.SharedScripts.VehicleGui;
+using ValheimVehicles.UI.State;
 using VehicleRails.Services;
 using ZdoWatcher;
 using VehicleRails.Integrations;
@@ -733,6 +738,7 @@ public class RailUIPanel : MonoBehaviour
 
         var maxDockDist = RailConfig.MaxDockingDistance?.Value ?? 50f;
         var nowTicks = ZNet.instance != null ? ZNet.instance.GetTime().Ticks : DateTime.UtcNow.Ticks;
+        var dockVehicles = BuildNonRailStationVehicleCandidates(station);
         return RailUIPanelLogic.ComputeStationVehiclesTableFingerprint(
           station.StationId,
           allCars,
@@ -744,7 +750,10 @@ public class RailUIPanel : MonoBehaviour
           {
             var hasPos = TryGetVehicleWorldPosition(car, graph, nowTicks, out var carPos);
             return RailUIPanelLogic.CanConnectVehicleToStation(car, station, hasPos, carPos, maxDockDist, out _);
-          });
+          },
+          dockVehicles,
+          DockingConfig.IsDockClampRequiredOnVehicle,
+          LocalAdminPermission.IsLocalPlayerAdmin(SynchronizationManagerAdminProvider.Instance));
       }
     }
 
@@ -812,9 +821,13 @@ public class RailUIPanel : MonoBehaviour
       760f,
       true);
 
-    // Dark opaque Valheim woodpanel tint so bright snow/sun never washes out text.
+    // Modern dark charcoal panel styling matching Vehicle Panel (VehicleGuiWidgets).
     var panelImage = _panelRoot.GetComponent<Image>();
-    if (panelImage != null) panelImage.color = new Color(0.18f, 0.16f, 0.15f, 0.98f);
+    if (panelImage != null)
+    {
+      panelImage.sprite = null;
+      panelImage.color = new Color(0.09f, 0.085f, 0.08f, 0.97f);
+    }
 
     var layout = _panelRoot.AddComponent<VerticalLayoutGroup>();
     PanelResizeHandle.Attach((RectTransform)_panelRoot.transform, new Vector2(680f, 520f), new Vector2(1800f, 1040f));
@@ -1177,44 +1190,123 @@ public class RailUIPanel : MonoBehaviour
         SetStatus(ResolveText(RailTranslations.RailUI_StatusStationRenameRequested, "Station rename requested."));
       }, 110f));
 
-      // Per-station customizable Dock Offset (local X/Y/Z alignment alongside boarding edge)
-      BuildDockOffsetControls(
+      // Shared Docking Configurator (Dock Offset, Dock Rotation, Min Clearance, Entry/Exit, 3D Visualizer)
+      VehicleStationComponent.ActiveById.TryGetValue(station.StationId, out var stationComp);
+      var stationProfile = stationComp != null
+        ? stationComp.GetDockingProfile()
+        : DockingProfileConfig.CreateStationDefault(station.DockOffset);
+      stationProfile.DockOffset = station.DockOffset;
+      stationProfile.DockYawOffset = VehicleStationData.NormalizeYawDegrees(station.DockYawOffsetDegrees);
+
+      var sharedWidgets = new VehicleGuiWidgets(
+        () => GUIManager.Instance != null ? GUIManager.Instance.AveriaSerif : null);
+      VehicleDockConfiguratorWidgets.Render(
         _contentRoot,
-        ResolveText(ModTranslations.RailUI_BoardingDockOffset, "Boarding Dock Offset"),
-        GUIManager.Instance.ValheimOrange,
-        station.DockOffset,
-        RailConfig.GetDefaultStationDockOffset(),
-        () => _stationDockOffsetXInput,
-        v => _stationDockOffsetXInput = v,
-        () => _stationDockOffsetYInput,
-        v => _stationDockOffsetYInput = v,
-        () => _stationDockOffsetZInput,
-        v => _stationDockOffsetZInput = v,
-        nextOffset =>
+        sharedWidgets,
+        new VehicleDockConfiguratorWidgets.ConfiguratorCallbacks
         {
-          SyncDockOffsetInputs(nextOffset, ref _stationDockOffsetXInput, ref _stationDockOffsetYInput,
-            ref _stationDockOffsetZInput);
-          ApplyStationDockOffset(controller, station.StationId, nextOffset);
-          SetSaved($"dockOffset={RailUIPanelLogic.FormatDockOffsetComponent(nextOffset.x)},{RailUIPanelLogic.FormatDockOffsetComponent(nextOffset.y)},{RailUIPanelLogic.FormatDockOffsetComponent(nextOffset.z)}");
+          HeaderTitle = ResolveText(ModTranslations.RailUI_BoardingDockOffset, "Station Docking Defaults & Safety"),
+          ShowDockPointOffset = true,
+          ShowDockYaw = true,
+          ShowMinClearance = false,
+          ShowKeepOutBox = true,
+          ShowAutoDockZone = true,
+          Profile = stationProfile,
+          DefaultDockOffset = RailConfig.GetDefaultStationDockOffset(),
+          OnApplyDockOffset = nextOffset =>
+          {
+            SyncDockOffsetInputs(nextOffset, ref _stationDockOffsetXInput, ref _stationDockOffsetYInput,
+              ref _stationDockOffsetZInput);
+            ApplyStationDockOffset(controller, station.StationId, nextOffset);
+            if (stationComp != null) stationComp.ApplyDockOffset(nextOffset, persistToZdo: true);
+          },
+          OnApplyDockYaw = nextYaw =>
+          {
+            ApplyStationDockYawOffset(controller, station.StationId, nextYaw);
+            if (stationComp != null) stationComp.ApplyDockYawOffset(nextYaw, persistToZdo: true);
+          },
+          OnToggleKeepOutBox = nextEnabled =>
+          {
+            if (stationComp != null) stationComp.ApplyKeepOutBoxEnabled(nextEnabled, persistToZdo: true);
+          },
+          OnApplyKeepOutBoxOffset = nextOffset =>
+          {
+            if (stationComp != null) stationComp.ApplyKeepOutBoxOffset(nextOffset, persistToZdo: true);
+          },
+          OnApplyKeepOutBoxSize = nextSize =>
+          {
+            if (stationComp != null) stationComp.ApplyKeepOutBoxSize(nextSize, persistToZdo: true);
+          },
+          OnApplyKeepOutBoxYaw = nextYaw =>
+          {
+            if (stationComp != null) stationComp.ApplyKeepOutBoxYawOffset(nextYaw, persistToZdo: true);
+          },
+          OnApplyEntryExitOffset = nextEntryExit =>
+          {
+            if (stationComp != null) stationComp.ApplyEntryExitOffset(nextEntryExit, persistToZdo: true);
+          },
+          OnApplyExitYaw = nextExitYaw =>
+          {
+            if (stationComp != null) stationComp.ApplyExitYawOffset(nextExitYaw, persistToZdo: true);
+          },
+          OnToggleAutoDock = nextAutoDock =>
+          {
+            if (stationComp != null) stationComp.ApplyAutoDockEnabled(nextAutoDock, persistToZdo: true);
+          },
+          OnApplyAutoDockRadius = nextRadius =>
+          {
+            if (stationComp != null) stationComp.ApplyAutoDockRadius(nextRadius, persistToZdo: true);
+          },
+          OnApplySafeDockRadius = nextSafeRadius =>
+          {
+            if (stationComp != null) stationComp.ApplySafeDockRadius(nextSafeRadius, persistToZdo: true);
+          },
+          OnToggleVisualize = nextVis =>
+          {
+            if (stationComp != null) stationComp.SetVisualizeDockPoints(nextVis);
+          },
+          OnSaved = SetSaved,
+          OnError = SetError,
+          OnRequestRebuild = () => _needsRebuild = true
         });
 
-      // Per-station customizable Dock Vehicle Y-Axis Rotation
-      var normalizedYawOffset = VehicleStationData.NormalizeYawDegrees(station.DockYawOffsetDegrees);
-      CreateLabel(_contentRoot,
-        string.Format(ResolveText(ModTranslations.RailUI_DockVehicleRotationFormat, "Dock Vehicle Rotation (Y-Axis: {0}°):"),
-          normalizedYawOffset.ToString("F0")), 14,
-        TextAnchor.MiddleLeft, GUIManager.Instance.ValheimOrange);
-      var yawRow = CreateRow(_contentRoot);
-      RegisterFocusable(CreateButton(yawRow, "-90°",
-        () => ApplyStationDockYawOffset(controller, station.StationId, normalizedYawOffset - 90f), 64f));
-      RegisterFocusable(CreateButton(yawRow, "-15°",
-        () => ApplyStationDockYawOffset(controller, station.StationId, normalizedYawOffset - 15f), 64f));
-      RegisterFocusable(CreateButton(yawRow, "+15°",
-        () => ApplyStationDockYawOffset(controller, station.StationId, normalizedYawOffset + 15f), 64f));
-      RegisterFocusable(CreateButton(yawRow, "+90°",
-        () => ApplyStationDockYawOffset(controller, station.StationId, normalizedYawOffset + 90f), 64f));
-      RegisterFocusable(CreateButton(yawRow, ResolveText(ModTranslations.RailUI_ResetButton, "Reset"),
-        () => ApplyStationDockYawOffset(controller, station.StationId, 0f), 75f));
+      if (stationComp != null)
+      {
+        CreateLabel(
+          _contentRoot,
+          ResolveText(ModTranslations.DockUI_ChannelsLabel, "Docking Channels:"),
+          14,
+          TextAnchor.MiddleLeft,
+          GUIManager.Instance.ValheimOrange);
+        var dockChannelsInputValue = stationComp.DockChannels;
+        var dockChannelsRow = CreateRow(_contentRoot);
+        var dockChannelsField = CreateInputField(
+          dockChannelsRow,
+          dockChannelsInputValue,
+          ResolveText(ModTranslations.DockUI_ChannelsPlaceholder, "default (comma-separated)"),
+          val => dockChannelsInputValue = val ?? string.Empty);
+        RegisterFocusable(dockChannelsField);
+        RegisterFocusable(CreateButton(
+          dockChannelsRow,
+          ResolveText(ModTranslations.StationUI_ApplyButton, "Apply"),
+          () =>
+          {
+            stationComp.ApplyDockChannels(dockChannelsInputValue, persistToZdo: true);
+            SetSaved($"dockChannels={stationComp.DockChannels}");
+            _needsRebuild = true;
+          },
+          90f));
+        RegisterFocusable(CreateButton(
+          dockChannelsRow,
+          ResolveText(ModTranslations.RailUI_ResetButton, "Reset"),
+          () =>
+          {
+            stationComp.ApplyDockChannels(StationDockConstants.DefaultDockChannel, persistToZdo: true);
+            SetSaved($"dockChannels={stationComp.DockChannels}");
+            _needsRebuild = true;
+          },
+          90f));
+      }
 
       var platformReqs = Prefabs.Registry.VehiclePrefabs.GetRailVehicleRequirements();
       var costSummary = FormatRequirementsSummary(platformReqs);
@@ -3886,12 +3978,21 @@ public class RailUIPanel : MonoBehaviour
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
   private static Button CreateTabButton(Transform parent, string label, bool isActive, Action onClick)
   {
-    var display = isActive ? $"[ {label} ]" : label;
-    var btn = CreateButton(parent, display, onClick);
+    var btn = CreateButton(parent, label, onClick);
     var img = btn.GetComponent<Image>();
-    if (img != null && isActive) img.color = new Color(0.24f, 0.72f, 0.36f, 1f);
+    if (img != null)
+    {
+      img.color = isActive
+        ? new Color(0.55f, 0.36f, 0.14f, 1f)
+        : new Color(0.20f, 0.18f, 0.16f, 0.96f);
+    }
+
     var txt = btn.GetComponentInChildren<Text>();
-    if (txt != null && isActive) txt.color = new Color(0.92f, 1f, 0.92f, 1f);
+    if (txt != null)
+    {
+      txt.color = isActive ? Color.white : new Color(0.86f, 0.84f, 0.80f, 1f);
+    }
+
     return btn;
   }
 
@@ -4281,6 +4382,20 @@ public class RailUIPanel : MonoBehaviour
     }
   }
 
+  internal static List<StationDockCandidate> BuildNonRailStationVehicleCandidates(VehicleStationData? station)
+  {
+    if (station == null) return new List<StationDockCandidate>();
+    if (VehicleStationComponent.ActiveById.TryGetValue(station.StationId, out var stationComp) && stationComp != null)
+    {
+      return VehicleDockController.BuildStationVehicleCandidates(stationComp, DockingConfig.DockRangeMeters);
+    }
+
+    return VehicleDockController.BuildStationVehicleCandidates(
+      station.StationId,
+      station.Position + station.DockOffset,
+      DockingConfig.DockRangeMeters);
+  }
+
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI and Jotunn GUIManager adapter; formatting, refresh rules, fingerprints, and live position resolution are covered by RailUIPanelLogicTests.")]
   private void BuildStationVehiclesTable(RailNetworkController controller, VehicleStationData station)
   {
@@ -4297,6 +4412,9 @@ public class RailUIPanel : MonoBehaviour
       if (car != null) allCars.Add(car);
     }
 
+    var nonRailCandidates = BuildNonRailStationVehicleCandidates(station);
+    var requireDockClamp = DockingConfig.IsDockClampRequiredOnVehicle;
+
     Transform? listRoot = null;
     void RenderVehicleRows()
     {
@@ -4305,20 +4423,20 @@ public class RailUIPanel : MonoBehaviour
       _liveEitrBindings.Clear();
       _livePositionBindings.Clear();
 
-      var rows = RailStationTableCore.FilterAndSort(
+      var isAdmin = LocalAdminPermission.IsLocalPlayerAdmin(SynchronizationManagerAdminProvider.Instance);
+      var rows = RailStationTableCore.BuildUnifiedVehicleRows(
         allCars,
-        _vehicleTableSearch,
-        car => car.Name,
-        car =>
-        {
-          return TryGetVehicleWorldPosition(car, graph, out var pos)
-            ? Vector3.Distance(station.Position, pos)
-            : (float?)null;
-        },
+        connectedIds,
+        car => TryGetVehicleWorldPosition(car, graph, out var pos)
+          ? Vector3.Distance(station.Position, pos)
+          : (float?)null,
         car => RailUIPanelLogic.FormatVehicleTableStatus(car, station.StationId, graph),
+        nonRailCandidates,
+        _vehicleTableSearch,
         _vehicleTableSort,
         _vehicleTableAscending,
-        car => !_vehicleTableNetworkOnly || connectedIds.Contains(car.CarId));
+        _vehicleTableNetworkOnly,
+        isAdmin);
 
       var header = CreateRow(listRoot);
       CreateLabel(header, ResolveText(RailTranslations.RailUI_ColVehicle, "Vehicle"), 13, TextAnchor.MiddleLeft,
@@ -4332,7 +4450,7 @@ public class RailUIPanel : MonoBehaviour
 
       if (rows.Count == 0)
       {
-        var emptyHint = _vehicleTableNetworkOnly && allCars.Count > 0
+        var emptyHint = _vehicleTableNetworkOnly && (allCars.Count > 0 || nonRailCandidates.Count > 0)
           ? ResolveText(RailTranslations.RailUI_NoVehiclesInCurrentNetwork,
             "No vehicles are linked to this station's current network. Switch to 'Network: All' to view or connect nearby unlinked vehicles.")
           : ResolveText(RailTranslations.RailUI_NoMatchingVehicles, "No vehicles match the current search/filter.");
@@ -4340,53 +4458,121 @@ public class RailUIPanel : MonoBehaviour
         return;
       }
 
-      foreach (var car in rows)
+      foreach (var entry in rows)
       {
-        var hasPosition = TryGetVehicleWorldPosition(car, graph, out var carPos);
-        var relative = RailUIPanelLogic.FormatRelativePosition(hasPosition, station.Position, carPos, "from station");
-        var tableStatus = RailUIPanelLogic.FormatVehicleTableStatus(car, station.StationId, graph, richText: true);
-
         var row = CreateRow(listRoot);
         var rowLe = row.GetComponent<LayoutElement>();
         if (rowLe != null) rowLe.preferredHeight = RailUIPanelLogic.ButtonHeight + 12f;
-        CreateLabel(row, car.Name, 13);
-        var positionLabel = CreateLabel(row, relative, 13);
-        var statusLabel = CreateLabel(row, tableStatus, 13);
-        statusLabel.supportRichText = true;
-        statusLabel.fontSize = 13;
-        statusLabel.lineSpacing = 0.9f;
-        var statusLabelLe = statusLabel.GetComponent<LayoutElement>();
-        if (statusLabelLe != null) statusLabelLe.preferredHeight = 36f;
-        var carId = car.CarId;
-        var carName = car.Name;
-        _livePositionBindings.Add(new LivePositionBinding(
-          positionLabel, carId, station.Position, "from station", statusLabel, station.StationId));
 
-        if (RailUIPanelLogic.CanConnectVehicleToStation(car, station, hasPosition, carPos, maxDockDist, out _))
+        if (entry.IsRailVehicle && entry.RailCar != null)
         {
-          RegisterFocusable(CreateButton(row, ResolveText(RailTranslations.RailUI_DockHereButton, "Dock Here"), () =>
+          var car = entry.RailCar;
+          var hasPosition = TryGetVehicleWorldPosition(car, graph, out var carPos);
+          var relative = RailUIPanelLogic.FormatRelativePosition(hasPosition, station.Position, carPos, "from station");
+          var tableStatus = RailUIPanelLogic.FormatVehicleTableStatus(car, station.StationId, graph, richText: true);
+
+          CreateLabel(row, $"{car.Name} [Rail]", 13);
+          var positionLabel = CreateLabel(row, relative, 13);
+          var statusLabel = CreateLabel(row, tableStatus, 13);
+          statusLabel.supportRichText = true;
+          statusLabel.fontSize = 13;
+          statusLabel.lineSpacing = 0.9f;
+          var statusLabelLe = statusLabel.GetComponent<LayoutElement>();
+          if (statusLabelLe != null) statusLabelLe.preferredHeight = 36f;
+          var carId = car.CarId;
+          var carName = car.Name;
+          _livePositionBindings.Add(new LivePositionBinding(
+            positionLabel, carId, station.Position, "from station", statusLabel, station.StationId));
+
+          if (RailUIPanelLogic.CanConnectVehicleToStation(car, station, hasPosition, carPos, maxDockDist, out _))
           {
-            if (ZNet.instance != null && ZNet.instance.IsServer())
-              controller.Server_DockCarToStation(carId, station.StationId);
-            else
-              RailSystemRPC.RequestDockCarToStation(carId, station.StationId);
-            SetSaved($"docked={carName}, station={station.Name}");
-          }, 95f));
-        }
+            RegisterFocusable(CreateButton(row, ResolveText(RailTranslations.RailUI_DockHereButton, "Dock Here"), () =>
+            {
+              if (ZNet.instance != null && ZNet.instance.IsServer())
+                controller.Server_DockCarToStation(carId, station.StationId);
+              else
+                RailSystemRPC.RequestDockCarToStation(carId, station.StationId);
+              SetSaved($"docked={carName}, station={station.Name}");
+            }, 95f));
+          }
 
-        RegisterFocusable(CreateButton(row, ResolveText(RailTranslations.RailUI_ScheduleButton, "Schedule"), () =>
+          RegisterFocusable(CreateButton(row, ResolveText(RailTranslations.RailUI_ScheduleButton, "Schedule"), () =>
+          {
+            SetActiveStationTab(StationTab.Schedules);
+            _selectedScheduleCarId = carId;
+            RebuildContent(true);
+          }, 90f));
+          RegisterFocusable(CreateButton(row, ResolveText(RailTranslations.RailUI_SendButton, "Send"), () =>
+          {
+            _stationSendPanelCarId = carId;
+            _stationSendDestinationId = string.Empty;
+            _stationSendSearch = string.Empty;
+            RebuildContent(true);
+          }, 70f));
+        }
+        else if (entry.DockVehicle != null)
         {
-          SetActiveStationTab(StationTab.Schedules);
-          _selectedScheduleCarId = carId;
-          RebuildContent(true);
-        }, 90f));
-        RegisterFocusable(CreateButton(row, ResolveText(RailTranslations.RailUI_SendButton, "Send"), () =>
-        {
-          _stationSendPanelCarId = carId;
-          _stationSendDestinationId = string.Empty;
-          _stationSendSearch = string.Empty;
-          RebuildContent(true);
-        }, 70f));
+          var candidate = entry.DockVehicle;
+          var relative = StationDockAlignmentCore.IsFinite(candidate.DistanceMeters)
+            ? $"{candidate.DistanceMeters:F0}m from dock"
+            : RailUIPanelLogic.FormatRelativePosition(
+                true,
+                station.Position,
+                candidate.WorldPosition,
+                "from dock");
+          var tableStatus = RailUIPanelLogic.FormatStationDockVehicleStatus(candidate, richText: true, isAdmin: isAdmin);
+          var variant = string.IsNullOrWhiteSpace(candidate.VariantLabel) ? "Vehicle" : candidate.VariantLabel;
+          var vehicleId = candidate.VehiclePersistentId;
+          var vehicleName = candidate.DisplayName;
+
+          CreateLabel(row, $"{vehicleName} [{variant}]", 13);
+          CreateLabel(row, relative, 13);
+          var statusLabel = CreateLabel(row, tableStatus, 13);
+          statusLabel.supportRichText = true;
+          statusLabel.fontSize = 13;
+          statusLabel.lineSpacing = 0.9f;
+          var statusLabelLe = statusLabel.GetComponent<LayoutElement>();
+          if (statusLabelLe != null) statusLabelLe.preferredHeight = 36f;
+
+          if (candidate.IsDockedHere)
+          {
+            RegisterFocusable(CreateButton(
+              row,
+              ResolveText(ModTranslations.DockUI_UndockButton, "Undock"),
+              () =>
+              {
+                if (VehicleDockController.TryUndockVehicleFromStation(vehicleId, out var errorReason))
+                {
+                  SetSaved($"undocked={vehicleName}, station={station.Name}");
+                  _needsRebuild = true;
+                }
+                else
+                {
+                  SetError(errorReason);
+                }
+              },
+              95f));
+          }
+          else if (StationDockQueryCore.CanStationDockCandidate(candidate, requireDockClamp))
+          {
+            RegisterFocusable(CreateButton(
+              row,
+              ResolveText(RailTranslations.RailUI_DockHereButton, "Dock Here"),
+              () =>
+              {
+                if (VehicleDockController.TryDockVehicleAtStation(vehicleId, station.StationId, out var errorReason))
+                {
+                  SetSaved($"docked={vehicleName}, station={station.Name}");
+                  _needsRebuild = true;
+                }
+                else
+                {
+                  SetError(errorReason);
+                }
+              },
+              95f));
+          }
+        }
       }
     }
 
@@ -4786,6 +4972,14 @@ public class RailUIPanel : MonoBehaviour
       Vector2.zero,
       RailUIPanelLogic.ComputeButtonWidth(label, fixedWidth),
       RailUIPanelLogic.ButtonHeight);
+
+    // Modern flat charcoal button styling matching Vehicle Panel (VehicleGuiWidgets).
+    var btnImg = btnGo.GetComponent<Image>();
+    if (btnImg != null)
+    {
+      btnImg.sprite = null;
+      btnImg.color = new Color(0.22f, 0.19f, 0.17f, 0.96f);
+    }
 
     var btnText = btnGo.GetComponentInChildren<Text>();
     if (btnText != null)

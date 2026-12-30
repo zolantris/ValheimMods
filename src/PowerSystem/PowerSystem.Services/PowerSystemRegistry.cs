@@ -87,6 +87,10 @@ public static class PowerSystemRegistry
   {
     return _consumers;
   }
+  public static IReadOnlyList<PowerPylonData> GetAllPylons()
+  {
+    return _pylons;
+  }
 
   // Optionally: get all PowerNetworkData or raw PowerSystemComputeData
   public static IReadOnlyCollection<PowerNetworkData> GetAll()
@@ -128,6 +132,7 @@ public static class PowerSystemRegistry
     if (typeof(T) == typeof(PowerSourceData)) return (IReadOnlyList<T>)_sources;
     if (typeof(T) == typeof(PowerConduitData)) return (IReadOnlyList<T>)_conduits;
     if (typeof(T) == typeof(PowerConsumerData)) return (IReadOnlyList<T>)_consumers;
+    if (typeof(T) == typeof(PowerPylonData)) return (IReadOnlyList<T>)_pylons;
 
     // fallback: slow path, dynamically filter and cache for less common types
     if (!_typeBatches.TryGetValue(typeof(T), out var batch))

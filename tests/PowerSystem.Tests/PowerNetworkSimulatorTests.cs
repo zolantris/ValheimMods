@@ -329,5 +329,25 @@ public class PowerSimulationTests
 
     Assert.That(hasCalledRemovePlayerEitr, Is.True, "RemovePlayerEitr method should have been called.");
     Assert.That(hasCalledAddPlayerEitr, Is.False, "AddPlayerEitr method should not have been called.");
+    Assert.That(storage.Energy, Is.EqualTo(1f).Within(0.0001f),
+      "Storage should receive exact drained energy without double-counting EstimateTotalSupply.");
+  }
+
+  [Test]
+  public void ConduitData_DrainSimulate_ReturnsActualDrainedEnergy()
+  {
+    var conduit = new PowerConduitData { Mode = PowerConduitMode.Drain };
+    var used = 0f;
+    var player = new PowerConduitData.PlayerEitrData(1234L, 50f, 100f, conduit)
+    {
+      Request_UseEitr = (_, amt) => used += amt
+    };
+    conduit.PlayerPeerToData.Add(player.PlayerId, player);
+
+    var drained = conduit.DrainSimulate(1f);
+
+    Assert.That(drained, Is.EqualTo(1f).Within(0.0001f));
+    Assert.That(used, Is.EqualTo(10f).Within(0.0001f));
+    Assert.That(player.Eitr, Is.EqualTo(40f).Within(0.0001f));
   }
 }

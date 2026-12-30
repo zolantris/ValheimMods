@@ -11,6 +11,8 @@ namespace Zolantris.ModUtils.Power
   {
     public const string MBParentIdKey = "MBParentId";
     public static readonly int MBParentIdHash = PowerPrefabNames.GetStableHashCode(MBParentIdKey);
+    public const string MBPositionKey = "MBPosition";
+    public static readonly int MBPositionHash = PowerPrefabNames.GetStableHashCode(MBPositionKey);
 
     public const string PowerSystem_IsActive = "PowerSystem_IsActive";
     public const string PowerSystem_NetworkId = "PowerSystem_NetworkId";

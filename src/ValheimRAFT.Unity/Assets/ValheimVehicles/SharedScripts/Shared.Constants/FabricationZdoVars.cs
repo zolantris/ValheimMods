@@ -14,5 +14,6 @@ namespace ValheimVehicles.Shared.Constants
     public const string PinnedBlueprint = "ValheimVehicles_Fab_PinnedBlueprint";
     public const string SpawnVehicleType = "ValheimVehicles_Fab_SpawnVehicleType";
     public const string FabricationProtected = "ValheimVehicles_FabricationProtected";
+    public const string StationCoreCharge = "ValheimVehicles_Fab_StationCoreCharge";
   }
 }

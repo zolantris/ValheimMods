@@ -87,15 +87,8 @@ namespace ValheimVehicles.SharedScripts.Fabrication
         }
       }
 
-      var baseEitr = powerConfig.BaseEitrCost > 0f ? powerConfig.BaseEitrCost : 0f;
-      var perPieceEitr = powerConfig.EitrPerPiece > 0f ? powerConfig.EitrPerPiece : 0f;
-      var perComplexEitr = powerConfig.EitrPerComplexPiece > 0f ? powerConfig.EitrPerComplexPiece : 0f;
-      var totalEitr = baseEitr + pieces.Count * perPieceEitr + complexPieceCount * perComplexEitr;
-
-      summary.RequiredPowerEitr = (float)Math.Ceiling(totalEitr);
-      summary.RequiredCoalFallback = powerConfig.AllowCoalFallback && powerConfig.CoalPerEitrUnit > 0f
-        ? (int)Math.Ceiling(summary.RequiredPowerEitr * powerConfig.CoalPerEitrUnit)
-        : 0;
+      summary.RequiredPowerEitr = StationPowerCore.ComputeBuildPowerCost(pieces.Count, complexPieceCount, powerConfig);
+      summary.RequiredCoalFallback = 0;
 
       return summary;
     }
@@ -133,6 +126,27 @@ namespace ValheimVehicles.SharedScripts.Fabrication
     public static bool HasSufficientPower(
       FabricationPlanSummary summary,
       float availableNetworkEitr,
+      float currentStationCharge,
+      bool isPowerSystemActive,
+      FabricationPowerConfig powerConfig)
+    {
+      if (summary == null || summary.RequiredPowerEitr <= 0f)
+      {
+        return true;
+      }
+
+      var eval = StationPowerCore.EvaluatePower(
+        summary.RequiredPowerEitr,
+        isPowerSystemActive,
+        availableNetworkEitr,
+        currentStationCharge,
+        powerConfig);
+      return eval.HasSufficientPower;
+    }
+
+    public static bool HasSufficientPower(
+      FabricationPlanSummary summary,
+      float availableNetworkEitr,
       int availableCoal,
       bool allowCoalFallback)
     {
@@ -141,12 +155,7 @@ namespace ValheimVehicles.SharedScripts.Fabrication
         return true;
       }
 
-      if (availableNetworkEitr >= summary.RequiredPowerEitr)
-      {
-        return true;
-      }
-
-      return allowCoalFallback && summary.RequiredCoalFallback > 0 && availableCoal >= summary.RequiredCoalFallback;
+      return availableNetworkEitr >= summary.RequiredPowerEitr;
     }
   }
 }

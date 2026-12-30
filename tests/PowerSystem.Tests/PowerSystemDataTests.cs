@@ -588,7 +588,7 @@ public class PowerSystemDataTests
       Is.EqualTo(50f));
     Assert.That(conduit.PlayerPeerToData.ContainsKey(2L), Is.False);
     Assert.That(conduit.HasPlayersWithEitr, Is.True);
-    Assert.That(conduit.DrainSimulate(1f), Is.EqualTo(0f));
+    Assert.That(conduit.DrainSimulate(1f), Is.EqualTo(1f).Within(0.0001f));
     Assert.That(conduit.ChargeSimulate(1f), Is.EqualTo(0f));
   }
 

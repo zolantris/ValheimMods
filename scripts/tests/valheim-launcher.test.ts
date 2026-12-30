@@ -792,30 +792,116 @@ describe("profile config", () => {
     }
   });
 
-  it("refreshes stale clone runtime files from the source profile", () => {
+  it("refreshes stale clone runtime files and prunes removed plugins without touching saves or configs", () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "multipeer-refresh-"));
     const source = path.join(temp, "source");
     const clone = path.join(temp, "clone");
     try {
-      fs.mkdirSync(path.join(source, "BepInEx", "plugins"), {
+      fs.mkdirSync(path.join(source, "BepInEx", "plugins", "zolantris-VehicleCore"), {
         recursive: true,
       });
-      fs.mkdirSync(path.join(clone, "BepInEx", "plugins"), { recursive: true });
+      fs.mkdirSync(path.join(clone, "BepInEx", "plugins", "zolantris-ValheimRAFT"), {
+        recursive: true,
+      });
+      fs.mkdirSync(path.join(clone, "BepInEx", "plugins", "stale-folder"), {
+        recursive: true,
+      });
+      fs.mkdirSync(path.join(clone, "BepInEx", "config"), { recursive: true });
+      fs.mkdirSync(path.join(clone, ".multipeer-saves", "characters_local"), {
+        recursive: true,
+      });
       fs.writeFileSync(
         path.join(source, "BepInEx", "plugins", "DirectWorld.dll"),
         "new",
       );
       fs.writeFileSync(
+        path.join(
+          source,
+          "BepInEx",
+          "plugins",
+          "zolantris-VehicleCore",
+          "VehicleCore.dll",
+        ),
+        "new-core",
+      );
+      fs.writeFileSync(
         path.join(clone, "BepInEx", "plugins", "DirectWorld.dll"),
         "stale",
       );
+      fs.writeFileSync(
+        path.join(
+          clone,
+          "BepInEx",
+          "plugins",
+          "zolantris-ValheimRAFT",
+          "VehicleCore.dll",
+        ),
+        "stale-core",
+      );
+      fs.writeFileSync(
+        path.join(clone, "BepInEx", "plugins", "stale-folder", "Old.dll"),
+        "old",
+      );
+      fs.writeFileSync(
+        path.join(clone, "BepInEx", "config", "keep.cfg"),
+        "keep-config",
+      );
+      fs.writeFileSync(
+        path.join(clone, ".multipeer-saves", "characters_local", "MP-A.fch"),
+        "keep-save",
+      );
+
       refreshCloneRuntime(source, clone);
+
       assert.equal(
         fs.readFileSync(
           path.join(clone, "BepInEx", "plugins", "DirectWorld.dll"),
           "utf8",
         ),
         "new",
+      );
+      assert.equal(
+        fs.readFileSync(
+          path.join(
+            clone,
+            "BepInEx",
+            "plugins",
+            "zolantris-VehicleCore",
+            "VehicleCore.dll",
+          ),
+          "utf8",
+        ),
+        "new-core",
+      );
+      assert.equal(
+        fs.existsSync(
+          path.join(
+            clone,
+            "BepInEx",
+            "plugins",
+            "zolantris-ValheimRAFT",
+            "VehicleCore.dll",
+          ),
+        ),
+        false,
+      );
+      assert.equal(
+        fs.existsSync(path.join(clone, "BepInEx", "plugins", "stale-folder")),
+        false,
+      );
+      assert.equal(
+        fs.readFileSync(
+          path.join(clone, "BepInEx", "config", "keep.cfg"),
+          "utf8",
+        ),
+        "keep-config",
+      );
+      assert.equal(
+        fs.readFileSync(
+          path.join(clone, ".multipeer-saves", "characters_local", "MP-A.fch"),
+          "utf8",
+        ),
+        "keep-save",
       );
     } finally {
       fs.rmSync(temp, { force: true, recursive: true });
@@ -2368,5 +2454,90 @@ describe("multipeer window title and layout persistence", () => {
     ]);
     assert.equal(defaultClientServer.mode, "clientServer");
     assert.equal(defaultClientServer.hostMode, "dedicated");
+  });
+
+  it("maps clientMode in launcher config to launch topologies and rejects invalid values", () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "launcher-client-mode-"));
+    const configPath = path.join(temp, "launcher.json");
+    try {
+      fs.writeFileSync(
+        configPath,
+        JSON.stringify({
+          clientMode: "client",
+          hostMode: "dedicated",
+          peers: 1,
+          world: "zolraft",
+          character: "Zol",
+        }),
+      );
+      const singleClient = parseLauncherArgs([
+        "launch",
+        "-Config",
+        configPath,
+      ]);
+      assert.equal(singleClient.mode, "clientServer");
+      assert.equal(singleClient.hostMode, "dedicated");
+
+      fs.writeFileSync(
+        configPath,
+        JSON.stringify({
+          clientMode: "client",
+          hostMode: "dedicated",
+          peers: 3,
+          world: "zolraft",
+          peerCharacters: ["MP-A", "MP-B", "MP-C"],
+        }),
+      );
+      const multiClient = parseLauncherArgs([
+        "launch",
+        "-Config",
+        configPath,
+      ]);
+      assert.equal(multiClient.mode, "multipeer");
+      assert.equal(multiClient.hostMode, "dedicated");
+      assert.equal(multiClient.peers, 3);
+
+      fs.writeFileSync(
+        configPath,
+        JSON.stringify({
+          clientMode: "lanHost",
+          world: "zolraft",
+          originalCharacter: "Zol",
+        }),
+      );
+      const lanHost = parseLauncherArgs(["launch", "-Config", configPath]);
+      assert.equal(lanHost.mode, "multipeer");
+      assert.equal(lanHost.hostMode, "lan");
+      assert.equal(lanHost.includeOriginal, true);
+
+      fs.writeFileSync(
+        configPath,
+        JSON.stringify({
+          clientMode: "singleplayer",
+          world: "zolraft",
+          originalCharacter: "Zol",
+        }),
+      );
+      const singleplayer = parseLauncherArgs([
+        "launch",
+        "-Config",
+        configPath,
+      ]);
+      assert.equal(singleplayer.mode, "singleplayer");
+
+      fs.writeFileSync(
+        configPath,
+        JSON.stringify({
+          clientMode: "bogus",
+          world: "zolraft",
+        }),
+      );
+      assert.throws(
+        () => parseLauncherArgs(["launch", "-Config", configPath]),
+        /Unsupported clientMode 'bogus'/,
+      );
+    } finally {
+      fs.rmSync(temp, { force: true, recursive: true });
+    }
   });
 });

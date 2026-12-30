@@ -739,7 +739,7 @@ public class VehicleFabricationControllerCoverageTests
     RailServiceRegistry.Register(railService);
 
     powerService.IsPowerSystemActive.Returns(false);
-    Assert.That(VehicleFabricationController.GetStationAvailableEitrZdo("st-1"), Is.EqualTo(float.PositiveInfinity));
+    Assert.That(VehicleFabricationController.GetStationAvailableEitrZdo("st-1"), Is.EqualTo(0f));
 
     powerService.IsPowerSystemActive.Returns(true);
     Assert.That(VehicleFabricationController.GetStationAvailableEitrZdo("   "), Is.EqualTo(0f));

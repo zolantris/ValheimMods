@@ -64,7 +64,7 @@ public class VehicleRailsPluginTests
   private static bool Skip() => false;
   private static bool GetFakeConfigSync(ref ConfigSync __result)
   {
-    __result = _fakeConfigSync ??= (ConfigSync)RuntimeHelpers.GetUninitializedObject(typeof(ConfigSync));
+    __result = _fakeConfigSync ??= ValheimMods.TestKit.ServerSyncTestHelper.CreateHeadlessConfigSync("VehicleRails");
     return false;
   }
   private static bool MigratePrefix(ref int __result)

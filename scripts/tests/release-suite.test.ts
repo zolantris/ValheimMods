@@ -276,6 +276,7 @@ describe("release-suite", () => {
 
       mk("build/bin/ModUtils/Release/Zolantris.ModUtils.dll");
       mk("build/bin/ModUtils/Release/ZdoWatcher.dll");
+      mk("build/bin/ModUtils/Release/ServerSync.dll");
       mk("build/bin/VehicleCore/Release/VehicleCore.dll");
       mk("build/bin/VehicleCore/Release/ConvexHullLib.dll");
       mk("build/bin/VehicleCore/Release/DynamicLocations.dll");
@@ -321,7 +322,7 @@ describe("release-suite", () => {
       });
       expect(modular).toHaveLength(3);
       expect(modular[0].files).toEqual(
-        expect.arrayContaining(["Zolantris.ModUtils.dll", "ZdoWatcher.dll", "manifest.json", "icon.png", "README.md"]),
+        expect.arrayContaining(["Zolantris.ModUtils.dll", "ZdoWatcher.dll", "ServerSync.dll", "manifest.json", "icon.png", "README.md"]),
       );
       expect(modular[1].files).toEqual(
         expect.arrayContaining(["VehicleCore.dll", "ConvexHullLib.dll", "DynamicLocations.dll", "manifest.json", "icon.png", "README.md"]),
@@ -342,6 +343,7 @@ describe("release-suite", () => {
         expect.arrayContaining([
           "Zolantris.ModUtils.dll",
           "ZdoWatcher.dll",
+          "ServerSync.dll",
           "VehicleCore.dll",
           "ConvexHullLib.dll",
           "DynamicLocations.dll",

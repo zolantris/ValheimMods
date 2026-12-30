@@ -260,21 +260,25 @@ public partial class VehiclePiecesControllerCoverageTests
     Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Register(VehicleTools.Services.ToolsService.Instance);
     try
     {
+      // 8. VehicleDockClampComponent (multi-clamp registration + removal natively in VehicleCore)
       var dockGo1 = new GameObject($"{PrefabNames.DockAttachpoint}_1");
-      var dock1 = AttachUninitialized<RopeAnchorComponent>(dockGo1);
+      var dock1 = dockGo1.AddComponent<VehicleDockClampComponent>();
       var dockNv1 = AttachZNetView(dockGo1, CreateZdo(new ZDOID(100L, 409u), owner: 100L));
       var dockWnt1 = AttachUninitialized<WearNTear>(dockGo1);
       SetField(dockWnt1, "m_nview", dockNv1);
       p.AddPieceDataForComponents(dockNv1);
-      Assert.That(p.m_dockAnchor, Is.SameAs(dock1));
+      Assert.That(p.m_dockClamps, Has.Count.EqualTo(1));
+      Assert.That(p.PrimaryDockClamp, Is.SameAs(dock1));
 
       var dockGo2 = new GameObject($"{PrefabNames.DockAttachpoint}_2");
-      var dock2 = AttachUninitialized<RopeAnchorComponent>(dockGo2);
+      var dock2 = dockGo2.AddComponent<VehicleDockClampComponent>();
       var dockNv2 = AttachZNetView(dockGo2, CreateZdo(new ZDOID(100L, 410u), owner: 100L));
       p.AddPieceDataForComponents(dockNv2);
-      Assert.That(p.m_dockAnchor, Is.SameAs(dock2));
+      Assert.That(p.m_dockClamps, Has.Count.EqualTo(2));
       p.RemovePieceDataForComponents(dockNv2);
-      Assert.That(p.m_dockAnchor, Is.Null);
+      Assert.That(p.m_dockClamps, Has.Count.EqualTo(1));
+      p.RemovePieceDataForComponents(dockNv1);
+      Assert.That(p.PrimaryDockClamp, Is.Null);
 
       // 9. SteeringWheelComponent (add, replace, remove)
       var wheelGo1 = new GameObject("Wheel1");

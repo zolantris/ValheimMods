@@ -157,6 +157,7 @@ coverage*.xml
 coverage*.info
 tests/.results/
 tests/.results-testgen/
+tests/.cache/
 
 # Visual Studio code coverage results
 *.coverage
@@ -433,3 +434,6 @@ build/build-ready/
 
 
 **/PublicAPI.*.txt
+
+# Local user hardware/system plans (not committed)
+docs/local-user/

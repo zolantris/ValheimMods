@@ -230,7 +230,7 @@ namespace PowerSystem.Services
       var zdos = new List<ZDO>(PowerSystemRegistry.GetAllZDOs());
       var clusters = PowerClusterBuilder.BuildClusters(
         zdos,
-        zdo => zdo.GetPosition(),
+        PowerSystemComputeData.ResolveWorldPosition,
         GetVehicleId,
         GetNodeJoinRange,
         GetNodeChannel,
@@ -259,7 +259,8 @@ namespace PowerSystem.Services
         // (Optional) Warn if cluster is unusually large
         if (cluster.Count > 0)
         {
-          var maxDist = cluster.Max(z => Vector3.Distance(z.GetPosition(), cluster[0].GetPosition()));
+          var origin = PowerSystemComputeData.ResolveWorldPosition(cluster[0]);
+          var maxDist = cluster.Max(z => Vector3.Distance(PowerSystemComputeData.ResolveWorldPosition(z), origin));
           if (maxDist > 250f)
             LoggerProvider.LogWarning($"[PowerZDONetworkManager] Large network {networkId} spans {maxDist:F1} units");
         }

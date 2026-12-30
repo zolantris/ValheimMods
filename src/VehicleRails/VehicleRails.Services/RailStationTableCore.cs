@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using ValheimVehicles.SharedScripts.Docking;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.Services;
@@ -10,6 +11,33 @@ public enum RailStationTableSort
   Name,
   Distance,
   Status
+}
+
+public readonly struct StationVehicleTableRow
+{
+  public StationVehicleTableRow(
+    RailCarState? railCar,
+    StationDockCandidate? dockVehicle,
+    string displayName,
+    string searchHaystack,
+    float? distanceMeters,
+    string statusText)
+  {
+    RailCar = railCar;
+    DockVehicle = dockVehicle;
+    DisplayName = displayName;
+    SearchHaystack = searchHaystack;
+    DistanceMeters = distanceMeters;
+    StatusText = statusText;
+  }
+
+  public RailCarState? RailCar { get; }
+  public StationDockCandidate? DockVehicle { get; }
+  public bool IsRailVehicle => RailCar != null;
+  public string DisplayName { get; }
+  public string SearchHaystack { get; }
+  public float? DistanceMeters { get; }
+  public string StatusText { get; }
 }
 
 public readonly struct RailStationTableDestination
@@ -128,6 +156,106 @@ public static class RailStationTableCore
     }
 
     return destinations;
+  }
+
+  /// <summary>
+  /// Builds the unified Vehicle Station [Vehicles] table combining Rail vehicles and
+  /// non-rail vehicles (Water, Land, Air, Submarine), applying search, current-scope/network filtering,
+  /// and sorting (Name, Distance, or Status).
+  /// </summary>
+  public static List<StationVehicleTableRow> BuildUnifiedVehicleRows(
+    IReadOnlyList<RailCarState>? railCars,
+    ICollection<string>? connectedRailCarIds,
+    Func<RailCarState, float?> railDistanceSelector,
+    Func<RailCarState, string> railStatusSelector,
+    IReadOnlyList<StationDockCandidate>? dockVehicles,
+    string search,
+    RailStationTableSort sort,
+    bool ascending,
+    bool currentNetworkOrRangeOnly,
+    bool isAdmin = false)
+  {
+    var combined = new List<StationVehicleTableRow>();
+    var query = search?.Trim() ?? string.Empty;
+
+    if (railCars != null)
+    {
+      for (var i = 0; i < railCars.Count; i++)
+      {
+        var car = railCars[i];
+        if (car == null) continue;
+        if (currentNetworkOrRangeOnly && (connectedRailCarIds == null || !connectedRailCarIds.Contains(car.CarId)))
+        {
+          continue;
+        }
+
+        var status = railStatusSelector(car) ?? string.Empty;
+        var haystack = $"{car.Name} Rail {status}";
+        if (!string.IsNullOrEmpty(query) &&
+            haystack.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0)
+        {
+          continue;
+        }
+
+        combined.Add(new StationVehicleTableRow(
+          railCar: car,
+          dockVehicle: null,
+          displayName: car.Name ?? string.Empty,
+          searchHaystack: haystack,
+          distanceMeters: railDistanceSelector(car),
+          statusText: status));
+      }
+    }
+
+    if (dockVehicles != null)
+    {
+      for (var i = 0; i < dockVehicles.Count; i++)
+      {
+        var candidate = dockVehicles[i];
+        if (!StationDockQueryCore.IsStationVehicleVisibleInCurrentScope(candidate, currentNetworkOrRangeOnly, isAdmin))
+        {
+          continue;
+        }
+
+        var variant = string.IsNullOrWhiteSpace(candidate.VariantLabel) ? "Vehicle" : candidate.VariantLabel;
+        var status = RailUIPanelLogic.FormatStationDockVehicleStatus(candidate, richText: false, isAdmin: isAdmin);
+        var displayName = string.IsNullOrWhiteSpace(candidate.DisplayName)
+          ? candidate.TargetId ?? "Vehicle"
+          : candidate.DisplayName;
+        var haystack = $"{displayName} {variant} {status}";
+        if (!string.IsNullOrEmpty(query) &&
+            haystack.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0)
+        {
+          continue;
+        }
+
+        float? distance = StationDockAlignmentCore.IsFinite(candidate.DistanceMeters)
+          ? candidate.DistanceMeters
+          : null;
+
+        combined.Add(new StationVehicleTableRow(
+          railCar: null,
+          dockVehicle: candidate,
+          displayName: displayName,
+          searchHaystack: haystack,
+          distanceMeters: distance,
+          statusText: status));
+      }
+    }
+
+    combined.Sort((left, right) =>
+    {
+      var comparison = Compare(
+        left,
+        right,
+        row => row.DisplayName,
+        row => row.DistanceMeters,
+        row => row.StatusText,
+        sort);
+      return ascending ? comparison : -comparison;
+    });
+
+    return combined;
   }
 
   private static int Compare<T>(

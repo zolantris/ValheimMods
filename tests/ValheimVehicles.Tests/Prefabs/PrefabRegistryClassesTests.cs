@@ -964,4 +964,71 @@ public class PrefabRegistryClassesTests
       ?.SetValue(__instance, _pendingInjectedPieceTable);
     return false;
   }
+
+  [Test]
+  public void DockClampPrefabs_RegistersPlaceholderAndBundleAsset_AndHandlesRecipeEnableToggle()
+  {
+    var prevBundle = LoadValheimVehicleAssets._bundle;
+    var prevWoodWnt = LoadValheimAssets.woodFloorPieceWearNTear;
+    var prevStoneWnt = LoadValheimAssets.stoneFloorPieceWearNTear;
+    var listenerField = typeof(DockClampPrefabs).GetField("_recipeListenerRegistered", BindingFlags.Static | BindingFlags.NonPublic);
+    var prevListenerFlag = (bool)(listenerField?.GetValue(null) ?? false);
+    PatchPrefix(
+      AccessTools.Method(typeof(GameObject), nameof(GameObject.CreatePrimitive), new[] { typeof(PrimitiveType) }),
+      nameof(GameObject_CreatePrimitive_Prefix));
+    PatchPrefix(AccessTools.Method(typeof(WearNTear), "Awake"), nameof(SkipMethod));
+
+    try
+    {
+      var wntHost = new GameObject("WntHost");
+      var fakeWnt = (WearNTear)RuntimeHelpers.GetUninitializedObject(typeof(WearNTear));
+      fakeWnt.m_destroyedEffect = new EffectList { m_effectPrefabs = new[] { new EffectList.EffectData() } };
+      fakeWnt.m_hitEffect = new EffectList { m_effectPrefabs = new[] { new EffectList.EffectData() } };
+      _unity.Registry.RegisterComponent(wntHost, fakeWnt);
+      LoadValheimAssets.woodFloorPieceWearNTear = fakeWnt;
+      LoadValheimAssets.stoneFloorPieceWearNTear = fakeWnt;
+
+      // 1. Placeholder fallback path when bundle is null
+      LoadValheimVehicleAssets._bundle = null;
+      listenerField?.SetValue(null, false);
+      AddedPieces.Clear();
+      new DockClampPrefabs().OnRegister();
+
+      var registered = AddedPieces.FirstOrDefault(p => p.PiecePrefab.name == PrefabNames.DockAttachpoint);
+      Assert.That(registered, Is.Not.Null);
+      Assert.That(registered!.PiecePrefab.GetComponent<global::ValheimVehicles.Components.VehicleDockClampComponent>(), Is.Not.Null);
+      Assert.That(registered.PiecePrefab.transform.Find("attachpoint"), Is.Not.Null);
+
+      // OnRecipeEnabledChanged updates piece.m_enabled for matching prefab and ignores non-matching
+      FakePieces[PrefabNames.DockAttachpoint] = registered;
+      var onChangedMethod = typeof(DockClampPrefabs).GetMethod("OnRecipeEnabledChanged", BindingFlags.Static | BindingFlags.NonPublic)!;
+      onChangedMethod.Invoke(null, new object[] { "SomeOtherPrefab", false });
+      onChangedMethod.Invoke(null, new object[] { PrefabNames.DockAttachpoint, true });
+      Assert.That(registered.Piece.m_enabled, Is.EqualTo(DockClampPrefabs.IsDockClampEnabled()));
+
+      // 2. Bundle asset path when anchor_dock.prefab is provided by AssetBundle
+      var assetPrefab = new GameObject("anchor_dock_asset");
+      var fakeBundle = (AssetBundle)RuntimeHelpers.GetUninitializedObject(typeof(AssetBundle));
+      LoadValheimVehicleAssets._bundle = fakeBundle;
+      FakeBundleAssets["anchor_dock.prefab"] = assetPrefab;
+
+      AddedPieces.Clear();
+      new DockClampPrefabs().OnRegister();
+      Assert.That(AddedPieces.Any(p => p.PiecePrefab.name == PrefabNames.DockAttachpoint), Is.True);
+    }
+    finally
+    {
+      FakeBundleAssets.Remove("anchor_dock.prefab");
+      LoadValheimVehicleAssets._bundle = prevBundle;
+      LoadValheimAssets.woodFloorPieceWearNTear = prevWoodWnt;
+      LoadValheimAssets.stoneFloorPieceWearNTear = prevStoneWnt;
+      listenerField?.SetValue(null, prevListenerFlag);
+    }
+  }
+
+  private static bool GameObject_CreatePrimitive_Prefix(PrimitiveType type, ref GameObject __result)
+  {
+    __result = new GameObject($"Primitive_{type}");
+    return false;
+  }
 }

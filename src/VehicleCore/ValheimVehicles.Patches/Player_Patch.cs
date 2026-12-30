@@ -740,6 +740,7 @@
       }
 
       Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Current.TryRedirectDraggedRopeHover(ref hover);
+      EdgeClimb_Patches.TryResolveSwimmingEdgeGrabHover(__instance, array2, eyePos, rayDir, ref hover, hoverCreature);
 
       return false;
     }
@@ -1061,6 +1062,8 @@
       {
         player.AttachStop();
       }
+
+      EdgeClimb_Patches.StopEdgeClimbForPlayer(player);
 
       if (player.m_doodadController != null)
       {

@@ -119,6 +119,16 @@ namespace Zolantris.ModUtils.Power
       return 0f;
     }
 
+    public void EmitNodePowerTransferVisual(
+      string networkId,
+      int vehiclePersistentId,
+      Vector3 targetTopPosition,
+      Vector3 targetBottomPosition,
+      float maxRange,
+      float energyTransferred)
+    {
+    }
+
     public void RegisterClusterParticipant(IPowerClusterParticipant participant)
     {
       if (participant == null) throw new ArgumentNullException(nameof(participant));

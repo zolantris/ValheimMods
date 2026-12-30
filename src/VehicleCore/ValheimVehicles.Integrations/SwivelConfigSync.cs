@@ -1,6 +1,8 @@
 using ValheimVehicles.Components;
 using ValheimVehicles.Helpers;
 using ValheimVehicles.RPC;
+using ValheimVehicles.Integrations;
+using ValheimVehicles.Services;
 using Zolantris.ModUtils.Interfaces;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.UI;
@@ -54,6 +56,7 @@ public class SwivelConfigSync : PrefabConfigSync<SwivelCustomConfig, ISwivelConf
       if (zdo != null && zdo.IsValid())
       {
         SwivelPrefabConfigRPC.Server_OnSwivelConfigLoaded(zdo, Config);
+        VehicleDockSwivelTriggerService.ReconcileSwivel(zdo, bridge.transform.position);
         RailServiceRegistry.Current.TryReconcileSwivelDockState(bridge);
       }
     }

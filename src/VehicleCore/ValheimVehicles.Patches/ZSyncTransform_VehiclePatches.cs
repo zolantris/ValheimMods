@@ -102,9 +102,18 @@ public static class ZSyncTransform_VehiclePatches
     var character = __instance.m_character;
     if (character == null) return true;
 
+    if (character.IsTeleporting())
+    {
+      OwnerVelocityStates.Remove(__instance);
+      return true;
+    }
+
     // Seated / steering-wheel attached players already report their onboard seat piece ZNetView
     // via vanilla Player.GetRelativePosition; let vanilla handle attach encoding cleanly.
-    if (character is Player player && player.m_attached && player.m_attachPoint != null)
+    // Edge-climbing players use a dynamic client-local attach point, so encode them directly
+    // relative to VehicleManager / VehiclePiecesController for jitter-free multiplayer sync.
+    if (character is Player player && player.m_attached && player.m_attachPoint != null &&
+        !VehicleEdgeClimbComponent.IsPlayerClimbing(player))
     {
       OwnerVelocityStates.Remove(__instance);
       return true;
@@ -415,6 +424,13 @@ public static class ZSyncTransform_VehiclePatches
   {
     if (character == null) return null;
 
+    if (character is Player climbingPlayer &&
+        VehicleEdgeClimbComponent.TryGetActivePiecesController(climbingPlayer, out var climbPieces) &&
+        climbPieces != null)
+    {
+      return climbPieces;
+    }
+
     var onboardData = VehicleOnboardController.GetOnboardCharacterData(character);
     if (onboardData != null && onboardData.OnboardController != null &&
         onboardData.OnboardController.PiecesController != null)
@@ -559,7 +575,7 @@ public static class ZSyncTransform_VehiclePatches
     return true;
   }
 
-  private static void DetachTracked(ZSyncTransform sync)
+  internal static void DetachTracked(ZSyncTransform sync)
   {
     if (!TrackedBySync.TryGetValue(sync, out var entry)) return;
 

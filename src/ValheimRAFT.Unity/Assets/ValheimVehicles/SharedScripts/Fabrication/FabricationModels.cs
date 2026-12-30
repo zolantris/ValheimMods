@@ -53,21 +53,81 @@ namespace ValheimVehicles.SharedScripts.Fabrication
     public bool HasSail;
   }
 
+  public enum StationPowerSource
+  {
+    None = 0,
+    FreePower = 1,
+    PowerNetworkEitr = 2,
+    StationCoreCharge = 3
+  }
+
+  public enum StationChargeRejectionReason
+  {
+    None = 0,
+    Disabled = 1,
+    InvalidItem = 2,
+    StationFull = 3,
+    InvalidAmount = 4
+  }
+
+  public struct StationPowerEvaluation
+  {
+    public bool HasSufficientPower;
+    public StationPowerSource SelectedSource;
+    public float RequiredEnergy;
+    public float AvailableNetworkEitr;
+    public float AvailableStationCharge;
+    public float MaxStationCharge;
+    public int CoresNeededToMeetRequirement;
+  }
+
+  public struct StationChargeResult
+  {
+    public bool Accepted;
+    public StationChargeRejectionReason RejectionReason;
+    public int CoresConsumed;
+    public float ChargeAdded;
+    public float NewStationCharge;
+    public float MaxStationCharge;
+  }
+
   public struct FabricationPowerConfig
   {
+    public const float DefaultChargePerSurtlingCore = 50f;
+    public const float DefaultMaxStationCharge = 100f;
+    public const string DefaultChargeItemPrefabName = "SurtlingCore";
+
     public float BaseEitrCost;
     public float EitrPerPiece;
     public float EitrPerComplexPiece;
     public float CoalPerEitrUnit;
     public bool AllowCoalFallback;
+    public bool EnableSurtlingCorePower;
+    public bool RequirePowerWithoutPowerSystem;
+    public float ChargePerSurtlingCore;
+    public float MaxStationCharge;
+    public bool RequirePowerForScrap;
+    public float ScrapPowerMultiplier;
+    public float MinScrapPowerCost;
+    public string ChargeItemPrefabName;
+    public bool RefundUnspentCoresOnDestroy;
 
     public static FabricationPowerConfig Default => new()
     {
       BaseEitrCost = 25f,
       EitrPerPiece = 1.5f,
       EitrPerComplexPiece = 5f,
-      CoalPerEitrUnit = 0.5f,
-      AllowCoalFallback = true
+      CoalPerEitrUnit = 0f,
+      AllowCoalFallback = false,
+      EnableSurtlingCorePower = true,
+      RequirePowerWithoutPowerSystem = true,
+      ChargePerSurtlingCore = DefaultChargePerSurtlingCore,
+      MaxStationCharge = DefaultMaxStationCharge,
+      RequirePowerForScrap = true,
+      ScrapPowerMultiplier = 0.5f,
+      MinScrapPowerCost = 15f,
+      ChargeItemPrefabName = DefaultChargeItemPrefabName,
+      RefundUnspentCoresOnDestroy = true
     };
   }
 
@@ -109,6 +169,7 @@ namespace ValheimVehicles.SharedScripts.Fabrication
     public int RequiredSlots { get; set; }
     public int AvailableSlots { get; set; }
     public int MissingSlots { get; set; }
+    public float RequiredPowerEitr { get; set; }
     public bool CanSafelyScrap => MissingSlots <= 0;
   }
 
@@ -127,6 +188,13 @@ namespace ValheimVehicles.SharedScripts.Fabrication
     public float BuildZoneOffsetY { get; set; } = 2f;
     public float BuildZoneOffsetZ { get; set; } = 12f;
     public float BuildZoneYaw { get; set; }
+    public float StationCoreCharge { get; set; }
+    public float MaxStationCoreCharge { get; set; } = FabricationPowerConfig.DefaultMaxStationCharge;
+    public float AvailableNetworkEitr { get; set; }
+    public bool IsPowerSystemActive { get; set; }
+    public bool IsSurtlingCorePowerEnabled { get; set; } = true;
+    public bool RequirePowerWithoutPowerSystem { get; set; } = true;
+    public float ChargePerSurtlingCore { get; set; } = FabricationPowerConfig.DefaultChargePerSurtlingCore;
     public string StatusMessage { get; set; } = string.Empty;
   }
 }

@@ -359,6 +359,10 @@ namespace ValheimVehicles.SharedScripts
     public static string StationUI_ErrorInvalidDockOffset = "Enter valid finite numbers for Dock Offset (X, Y, Z).";
     public static string StationUI_HintInstallTools = "Install VehicleTools to enable the station Builder (blueprint fabrication & scrapping).";
     public static string StationUI_HintInstallRails = "Install VehicleRails to enable Eitr Rail routes, schedules, and network map.";
+    public static string StationUI_TabVehicles = "Vehicles";
+    public static string StationUI_SearchVehiclesPlaceholder = "Search vehicles...";
+    public static string StationUI_NoVehiclesFound = "No vehicles found.";
+    public static string StationUI_DockHereButton = "Dock Here";
     public static string BinaryUI_Title = "Binary Validation";
     public static string BinaryUI_SearchPlaceholder = "Search libraries or deps...";
     public static string BinaryUI_SortTree = "Sort: Tree";
@@ -402,6 +406,76 @@ namespace ValheimVehicles.SharedScripts
     public static string ModDocs_ReadmeAvailable = "README";
     public static string ModDocs_ReadmeMissing = "GitHub";
     public static string ModDocs_BackToReadme = "< Back to README.md";
+
+    // Vehicle Edge Climb
+    public static string EdgeClimb_HoverName = "Vehicle Edge";
+    public static string EdgeClimb_PromptGrab = "Grab Vehicle Edge";
+    public static string EdgeClimb_PromptControls = "WASD: Climb | Shift: Piece Climb | W+Jump: Hop Forward | S+Jump / Crouch: Drop";
+    public static string EdgeClimb_ModeHull = "Hull Edge";
+    public static string EdgeClimb_ModePiece = "Piece Climb";
+
+    // Unified Vehicle Docking
+    public static string DockClamp_Name = "Vehicle Dock Clamp";
+    public static string DockClamp_VehicleRole = "Vehicle Alignment Clamp";
+    public static string DockClamp_StationRole = "Station Dock Alignment Point";
+    public static string DockClamp_InteractDock = "Dock to Nearest";
+    public static string DockClamp_InteractRelease = "Release Dock Clamp";
+    public static string DockVis_DockPointLabel = "Dock Point";
+    public static string DockVis_EntryExitPointLabel = "Exit Point";
+    public static string DockVis_AutoDockZoneLabel = "Auto-Dock Zone";
+    public static string DockVis_SafeDockRadiusLabel = "Exit / Safe Radius";
+    public static string DockVis_KeepOutBoxLabel = "Keep-Out Box";
+    public static string DockHud_DockAtFormat = "[{0}] Dock at {1} ({2}m)";
+    public static string DockHud_AligningFormat = "Aligning to {0}... ([{1}] Cancel)";
+    public static string DockHud_DockingFormat = "Docking at {0}... ([{1}] Cancel)";
+    public static string DockHud_DockedUndockFormat = "Docked at {0} — [{1}] Undock";
+    public static string DockHud_MissingClampFormat = "{0} ({1}m) — Place a Dock Clamp to dock";
+    public static string DockHud_OccupiedFormat = "{0} — Dock Occupied";
+    public static string DockHud_FabricatingFormat = "{0} — Fabrication In Progress";
+    public static string DockHud_ChannelMismatchFormat = "{0} — Docking Channel Mismatch";
+    public static string Wheel_ReleaseDockFormat = "Release Dock ({0})";
+    public static string Wheel_ReleaseDockedChildrenFormat = "Release Docked Vehicle(s) ({0})";
+    public static string DockUI_Title = "Vehicle Docking";
+    public static string DockUI_NoVehicle = "Board or look at a vehicle with the Vehicle Hammer to manage docking.";
+    public static string DockUI_StatusDockedChildFormat = "Docked as Child at {0} (Kinematic · No Damage)";
+    public static string DockUI_StatusParentFormat = "Parent Controller ({0} Docked Child(ren))";
+    public static string DockUI_StatusRotatingFormat = "Rotating to Align ({0})...";
+    public static string DockUI_StatusTranslatingFormat = "Moving to Dock ({0})...";
+    public static string DockUI_StatusNotDocked = "Not Docked";
+    public static string DockUI_WorldYawSnapLabel = "Station World Yaw Snap:";
+    public static string DockUI_WorldYawSnapAuto90 = "Auto (Nearest 90°)";
+    public static string DockUI_WorldYawSnapAuto45 = "Auto (Nearest 45°)";
+    public static string DockUI_RealignButton = "Re-Align";
+    public static string DockUI_ClampsCountFormat = "Installed Dock Clamps: {0}";
+    public static string DockUI_ClampAuto = "Auto (Nearest)";
+    public static string DockUI_ClampIndexFormat = "Clamp #{0}";
+    public static string DockUI_DockAtNearestFormat = "Dock at Nearest ({0})";
+    public static string DockUI_UndockButton = "Undock";
+    public static string DockUI_UndockAndExitButton = "Undock & Exit";
+    public static string DockUI_ReleaseAllButton = "Release All Docked Vehicles";
+    public static string DockUI_DockButton = "Dock";
+    public static string DockUI_DockToTargetButton = "Dock to Target (Target = Controller)";
+    public static string DockUI_PullTargetButton = "Pull Target (This = Controller)";
+    public static string DockUI_ReleaseButton = "Release";
+    public static string DockUI_SearchPlaceholder = "Search stations or nearby vehicles...";
+    public static string DockUI_SortDistance = "Sort: Distance";
+    public static string DockUI_SortName = "Sort: Name";
+    public static string DockUI_NoTargetsFound = "No Vehicle Stations or nearby vehicles found.";
+    public static string DockUI_ManageDockedVehicleButton = "Manage Docked Vehicle";
+    public static string DockUI_ChannelsLabel = "Docking Channels:";
+    public static string DockUI_ChannelsPlaceholder = "default (comma-separated)";
+    public static string DockUI_ChannelsSaveButton = "Save";
+    public static string DockUI_ChannelsResetButton = "Reset";
+    public static string DockUI_ErrorChannelMismatch = "Docking channel mismatch. Add a shared channel on both the vehicle and dock.";
+    public static string Switch_DisabledHoverFormat = "Disabled — {0}";
+    public static string Switch_DockSettingsHeader = "Vehicle Docking Settings";
+    public static string Switch_DockRoleLabel = "Dock Relationship:";
+    public static string Switch_DockRoleChild = "Child (Dock to Parent)";
+    public static string Switch_DockRoleParent = "Parent (Pull Other Vehicle to Dock)";
+    public static string Switch_DockRoleStationHint = "Binding a Vehicle Station always treats the station as Parent.";
+    public static string Switch_TargetStationLabel = "Target Vehicle Station:";
+    public static string Switch_TargetStationAuto = "Auto (Nearest Vehicle / Station)";
+    public static string Switch_TargetStationSearchPlaceholder = "Search stations...";
 
     public static string WithBoldText(string text, string color = "white")
     {

@@ -40,6 +40,9 @@ namespace ValheimVehicles.Prefabs
     public const string ValheimRaftGuid = "zolantris.ValheimRAFT";
     public const string ValheimRaftPackage = "zolantris-ValheimRAFT";
 
+    public const string VehicleCoreGuid = "zolantris.VehicleCore";
+    public const string VehicleCorePackage = "zolantris-VehicleCore";
+
     private static readonly string[] V4HullInverseBases =
     {
       "hull_rib_wood",
@@ -162,7 +165,10 @@ namespace ValheimVehicles.Prefabs
         new LegacyPrefabEntry(PrefabNames.HarnessMechanism, PrefabNames.HarnessMechanism, ToolsGuid, ToolsPackage),
         new LegacyPrefabEntry(PrefabNames.MBRopeAnchor, PrefabNames.MBRopeAnchor, ToolsGuid, ToolsPackage),
         new LegacyPrefabEntry(PrefabNames.MBRopeLadder, PrefabNames.MBRopeLadder, ToolsGuid, ToolsPackage),
-        new LegacyPrefabEntry(PrefabNames.DockAttachpoint, PrefabNames.DockAttachpoint, ToolsGuid, ToolsPackage),
+        new LegacyPrefabEntry(PrefabNames.VehicleHaulHandle, PrefabNames.VehicleHaulHandle, ToolsGuid, ToolsPackage),
+
+        // VehicleCore (Dock Clamps migrated from VehicleTools into VehicleCore)
+        new LegacyPrefabEntry(PrefabNames.DockAttachpoint, PrefabNames.DockAttachpoint, VehicleCoreGuid, VehicleCorePackage),
 
         // VehicleUnderwater
         new LegacyPrefabEntry(PrefabNames.CustomWaterMaskCreator, PrefabNames.CustomWaterMaskCreator, UnderwaterGuid, UnderwaterPackage),

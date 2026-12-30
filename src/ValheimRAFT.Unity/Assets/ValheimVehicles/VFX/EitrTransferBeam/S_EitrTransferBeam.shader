@@ -21,7 +21,7 @@ Shader "Custom/EitrTransferBeam"
     {
         Tags
         {
-            "Queue" = "Transparent"
+            "Queue" = "Transparent-111"
             "IgnoreProjector" = "True"
             "RenderType" = "Transparent"
             "PreviewType" = "Plane"
@@ -74,7 +74,7 @@ Shader "Custom/EitrTransferBeam"
             {
                 v2f o;
                 o.vertex = UnityObjectToClipPos(v.vertex);
-                o.uv = TRANSFORM_TEX(v.uv, _MainTex) + frac(_ScrollSpeed.xy * _Time.y);
+                o.uv = TRANSFORM_TEX(v.uv, _MainTex) + float2(frac(_ScrollSpeed.x * _Time.y), 0.0);
                 o.rawUv = v.uv;
                 o.color = v.color;
                 UNITY_TRANSFER_FOG(o, o.vertex);
@@ -84,7 +84,7 @@ Shader "Custom/EitrTransferBeam"
             fixed4 frag (v2f i) : SV_Target
             {
                 // Dual-layer braided lightning: max/additive blend preserves crisp tendrils instead of dimming them
-                half maskA = tex2D(_MainTex, i.uv).r;
+                half maskA = tex2D(_MainTex, float2(frac(i.uv.x), saturate(i.uv.y))).r;
                 float2 uvB = float2(
                     frac(i.uv.x * 1.35 - _ScrollSpeed.x * 0.45 * _Time.y),
                     saturate(1.0 - i.uv.y));

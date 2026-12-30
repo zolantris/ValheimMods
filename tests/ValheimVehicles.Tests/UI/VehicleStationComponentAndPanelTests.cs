@@ -12,9 +12,14 @@ using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
+using ValheimVehicles.Controllers;
+using ValheimVehicles.Enums;
 using ValheimVehicles.Integrations.RailSystem;
+using ValheimVehicles.RPC;
+using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
+using ValheimVehicles.Tests.RailSystem;
 using ValheimVehicles.UI;
 using Zolantris.ModUtils.Interfaces;
 using Zolantris.ModUtils.Power;
@@ -48,7 +53,9 @@ public class VehicleStationComponentAndPanelTests
 
     _unity = new UnityTestHarness();
     _unity.UseModule(new UnityMathAndHierarchyModule());
+    _unity.UseModule(new UnityRenderingHarnessModule());
     _unity.UseModule(new UnityUiHarnessModule());
+    _unity.UseModule(new RigidbodyHarnessModule());
 
     _harmony = new Harmony($"com.valheimvehicles.tests.vehiclestation.{Guid.NewGuid():N}");
 
@@ -117,6 +124,10 @@ public class VehicleStationComponentAndPanelTests
     PatchMethodIfExists(typeof(InputField), "UpdateLabel");
     PatchMethodIfExists(typeof(ZNetView), "Awake");
     PatchMethodIfExists(typeof(WearNTear), "Awake");
+    PatchMethodIfExists(typeof(VehicleManager), "Awake");
+    PatchMethodIfExists(typeof(VehiclePiecesController), "Awake");
+    PatchMethodIfExists(typeof(VehicleMovementController), "Awake");
+    PatchMethodIfExists(typeof(VehicleDockClampComponent), "Awake");
     PatchMethodIfExists(typeof(ZDO), "IncreaseDataRevision");
     PatchMethodIfExists(typeof(ZDO), "IncreaseOwnerRevision");
 
@@ -528,14 +539,20 @@ public class VehicleStationComponentAndPanelTests
     Assert.That(panel.StatusMessage, Does.StartWith("Saved"));
 
     // Dock offset validation (invalid -> error) and valid apply -> saved
-    FindInputByName(panel.PanelRoot!, "DockOffsetXInput").onValueChanged.Invoke("not_a_number");
-    FindButtonByLabel(panel.PanelRoot!, "Apply").onClick.Invoke();
+    var dockOffsetInputX = FindInputByName(panel.PanelRoot!, "DockOffsetXInput");
+    var dockOffsetApplyBtn = dockOffsetInputX.transform.parent!.GetComponentsInChildren<Button>(true)
+      .First(b => b.GetComponentInChildren<Text>(true)?.text == "Apply");
+    dockOffsetInputX.onValueChanged.Invoke("not_a_number");
+    dockOffsetApplyBtn.onClick.Invoke();
     Assert.That(panel.StatusMessage, Does.StartWith("Error:"));
 
     FindInputByName(panel.PanelRoot!, "DockOffsetXInput").onValueChanged.Invoke("2.5");
     FindInputByName(panel.PanelRoot!, "DockOffsetYInput").onValueChanged.Invoke("1");
     FindInputByName(panel.PanelRoot!, "DockOffsetZInput").onValueChanged.Invoke("10");
-    FindButtonByLabel(panel.PanelRoot!, "Apply").onClick.Invoke();
+    dockOffsetApplyBtn = FindInputByName(panel.PanelRoot!, "DockOffsetXInput").transform.parent!
+      .GetComponentsInChildren<Button>(true)
+      .First(b => b.GetComponentInChildren<Text>(true)?.text == "Apply");
+    dockOffsetApplyBtn.onClick.Invoke();
     Assert.That(station.DockOffset, Is.EqualTo(new Vector3(2.5f, 1f, 10f)));
     Assert.That(panel.StatusMessage, Does.StartWith("Saved"));
 
@@ -543,9 +560,23 @@ public class VehicleStationComponentAndPanelTests
     var resetButtons = panel.PanelRoot!.GetComponentsInChildren<Button>(true)
       .Where(b => b.GetComponentInChildren<Text>(true)?.text == "Reset")
       .ToList();
-    Assert.That(resetButtons.Count, Is.EqualTo(2));
-    resetButtons[0].onClick.Invoke();
+    Assert.That(resetButtons.Count, Is.GreaterThanOrEqualTo(2));
+    // First Reset is Dock Channels; second Reset is Dock Offset
+    var dockOffsetResetBtn = panel.PanelRoot!.GetComponentsInChildren<Button>(true)
+      .First(b => b.GetComponentInChildren<Text>(true)?.text == "Z+0.5").transform.parent!
+      .GetComponentsInChildren<Button>(true)
+      .First(b => b.GetComponentInChildren<Text>(true)?.text == "Reset");
+    dockOffsetResetBtn.onClick.Invoke();
     Assert.That(station.DockOffset, Is.EqualTo(RailServiceRegistry.Current.DefaultStationDockOffset));
+
+    // Persist docking safety & entry/exit defaults to ZDO
+    station.ApplyMinDockClearance(4.5f, persistToZdo: true);
+    station.ApplyEntryExitOffset(new Vector3(1f, 0f, 6f), persistToZdo: true);
+    station.ApplyExitYawOffset(45f, persistToZdo: true);
+    Assert.That(station.MinDockClearance, Is.EqualTo(4.5f));
+    Assert.That(station.EntryExitOffset, Is.EqualTo(new Vector3(1f, 0f, 6f)));
+    Assert.That(station.ExitYawOffset, Is.EqualTo(45f));
+    Assert.That(station.GetDockingProfile().MinClearanceMeters, Is.EqualTo(4.5f));
 
     // Yaw rotation buttons
     FindButtonByLabel(panel.PanelRoot!, "+90°").onClick.Invoke();
@@ -773,6 +804,109 @@ public class VehicleStationComponentAndPanelTests
     Assert.That(station.OnSwitchInteract(null!, false, false), Is.True);
     railService.Received(1).RequestFullSyncIfClient();
     railService.Received(1).RequestOpenStation("station_client_1");
+  }
+
+  [Test]
+  public void StationPanel_VehiclesTab_ListsNearbyWaterAndLandVehicles_AndSupportsDockAndUndock()
+  {
+    var prevInstances = new Dictionary<int, VehicleManager>(VehicleManager.VehicleInstances);
+    VehicleManager.VehicleInstances.Clear();
+    VehicleStationDockRegistry.Reset();
+    VehicleDockClampComponent.ClearActiveStationClampsForTests();
+    VehicleDockRPC.ResetForTests();
+
+    var persistentIdField = typeof(VehicleManager).GetField("_persistentZdoId", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var isLandField = typeof(VehicleManager).GetField("m_isLandVehicle", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+    try
+    {
+      var station = CreateStartedStation(stationId: "st_veh_tab", stationName: "Harbor Pier", zdo: CreateZdo(1, 50, isOwner: true));
+      station.transform.position = Vector3.zero;
+
+      var panel = VehicleStationUIPanel.EnsureInstance();
+      panel.BlockInputProvider = _ => { };
+      panel.OpenForStation("st_veh_tab");
+      panel.SwitchTab(VehicleStationUIPanel.StationTab.Vehicles);
+      Assert.That(panel.ActiveTab, Is.EqualTo(VehicleStationUIPanel.StationTab.Vehicles));
+
+      var emptyTexts = panel.PanelRoot!.GetComponentsInChildren<Text>(true).Select(t => t.text).ToList();
+      Assert.That(emptyTexts.Any(t => t.Contains("No vehicles found")), Is.True);
+
+      // Spawn a Water vehicle with a dock clamp within range and a Land vehicle without a clamp
+      var dockClampsField = typeof(VehiclePiecesController).GetField("m_dockClamps", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!;
+      var waterGo = new GameObject("KarveShip");
+      waterGo.transform.position = new Vector3(8f, 0f, 0f);
+      var waterBody = (Rigidbody)RuntimeHelpers.GetUninitializedObject(typeof(Rigidbody));
+      _unity.Registry.RegisterComponent(waterGo, waterBody);
+      waterBody.position = new Vector3(8f, 0f, 0f);
+      waterBody.rotation = Quaternion.identity;
+      var waterMove = (VehicleMovementController)RuntimeHelpers.GetUninitializedObject(typeof(VehicleMovementController));
+      _unity.Registry.RegisterComponent(waterGo, waterMove);
+      waterMove.m_body = waterBody;
+      var waterPieces = (VehiclePiecesController)RuntimeHelpers.GetUninitializedObject(typeof(VehiclePiecesController));
+      dockClampsField.SetValue(waterPieces, new List<VehicleDockClampComponent>());
+      _unity.Registry.RegisterComponent(waterGo, waterPieces);
+      var waterMgr = (VehicleManager)RuntimeHelpers.GetUninitializedObject(typeof(VehicleManager));
+      persistentIdField.SetValue(waterMgr, 901);
+      waterMgr.vehicleVariant = VehicleVariant.Water;
+      waterMgr.PiecesController = waterPieces;
+      waterMgr.MovementController = waterMove;
+      _unity.Registry.RegisterComponent(waterGo, waterMgr);
+      waterMove.Manager = waterMgr;
+      waterPieces.Manager = waterMgr;
+      var clampGo = new GameObject("Clamp");
+      clampGo.transform.SetParent(waterGo.transform, false);
+      var clamp = clampGo.AddComponent<VehicleDockClampComponent>();
+      clamp.BindToVehicle(waterPieces);
+      VehicleManager.VehicleInstances[901] = waterMgr;
+
+      var landGo = new GameObject("LandCart");
+      landGo.transform.position = new Vector3(14f, 0f, 0f);
+      var landMgr = (VehicleManager)RuntimeHelpers.GetUninitializedObject(typeof(VehicleManager));
+      persistentIdField.SetValue(landMgr, 902);
+      landMgr.vehicleVariant = VehicleVariant.Land;
+      isLandField.SetValue(landMgr, true);
+      _unity.Registry.RegisterComponent(landGo, landMgr);
+      VehicleManager.VehicleInstances[902] = landMgr;
+
+      panel.RebuildContent();
+      var allTexts = panel.PanelRoot!.GetComponentsInChildren<Text>(true).Select(t => t.text).ToList();
+      Assert.That(allTexts.Any(t => t.Contains("KarveShip") && t.Contains("[Water]") && t.Contains("In Range")), Is.True,
+        $"Actual texts: {string.Join(" | ", allTexts)}");
+      Assert.That(allTexts.Any(t => t.Contains("LandCart") && t.Contains("[Land]") && t.Contains("Needs Dock Clamp")), Is.True);
+
+      // Toggle sort field button (Distance -> Name)
+      var sortBtn = panel.PanelRoot!.GetComponentsInChildren<Button>(true)
+        .First(b => b.GetComponentInChildren<Text>()?.text == "Sort: Distance");
+      sortBtn.onClick.Invoke();
+      Assert.That(panel.PanelRoot!.GetComponentsInChildren<Button>(true)
+        .Any(b => b.GetComponentInChildren<Text>()?.text == "Sort: Name"), Is.True);
+
+      // Click Dock Here for Vehicle #901
+      var dockBtn = panel.PanelRoot!.GetComponentsInChildren<Button>(true)
+        .First(b => b.GetComponentInChildren<Text>()?.text == "Dock Here");
+      dockBtn.onClick.Invoke();
+      Assert.That(panel.StatusMessage, Does.StartWith("Saved"));
+
+      // Simulate docked state and click Undock
+      VehicleStationDockRegistry.RegisterStationDock("st_veh_tab", 901);
+      panel.RebuildContent();
+      var undockBtn = panel.PanelRoot!.GetComponentsInChildren<Button>(true)
+        .First(b => b.GetComponentInChildren<Text>()?.text == "Undock");
+      undockBtn.onClick.Invoke();
+      Assert.That(panel.StatusMessage, Does.StartWith("Saved"));
+    }
+    finally
+    {
+      VehicleManager.VehicleInstances.Clear();
+      foreach (var kvp in prevInstances)
+      {
+        VehicleManager.VehicleInstances[kvp.Key] = kvp.Value;
+      }
+      VehicleStationDockRegistry.Reset();
+      VehicleDockClampComponent.ClearActiveStationClampsForTests();
+      VehicleDockRPC.ResetForTests();
+    }
   }
 
   private static bool ReturnFalse(ref bool __result) { __result = false; return false; }

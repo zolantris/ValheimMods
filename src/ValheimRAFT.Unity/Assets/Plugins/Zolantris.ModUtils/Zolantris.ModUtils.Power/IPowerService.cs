@@ -101,6 +101,21 @@ namespace Zolantris.ModUtils.Power
       float maxTransferPerSecond);
 
     /// <summary>
+    /// Emits a PowerSystem transfer visual to a target node (such as a Recall Beacon).
+    /// Resolves the transfer origin from the nearest in-range pylon, falling back to the nearest
+    /// storage when no pylon is in range. When <paramref name="targetBottomPosition"/> differs from
+    /// <paramref name="targetTopPosition"/>, also emits a direct downward bolt between them.
+    /// No-op when PowerSystem is not installed.
+    /// </summary>
+    void EmitNodePowerTransferVisual(
+      string networkId,
+      int vehiclePersistentId,
+      Vector3 targetTopPosition,
+      Vector3 targetBottomPosition,
+      float maxRange,
+      float energyTransferred);
+
+    /// <summary>
     /// Registers a prefab participant so PowerSystem includes its ZDOs in cluster discovery.
     /// </summary>
     void RegisterClusterParticipant(IPowerClusterParticipant participant);

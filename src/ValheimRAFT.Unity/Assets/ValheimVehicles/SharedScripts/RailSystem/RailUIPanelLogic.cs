@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using UnityEngine;
+using ValheimVehicles.SharedScripts.Docking;
 
 namespace ValheimVehicles.SharedScripts.RailSystem
 {
@@ -700,7 +701,10 @@ namespace ValheimVehicles.SharedScripts.RailSystem
       bool networkOnly,
       int sortMode,
       bool sortAscending,
-      Func<RailCarState, bool>? canDockHereResolver = null)
+      Func<RailCarState, bool>? canDockHereResolver = null,
+      IReadOnlyList<StationDockCandidate>? dockVehicles = null,
+      bool requireDockClampOnVehicle = true,
+      bool isAdmin = false)
     {
       var sb = new StringBuilder(160);
       sb.Append("vehicles|")
@@ -709,39 +713,101 @@ namespace ValheimVehicles.SharedScripts.RailSystem
         .Append(sortMode).Append('|')
         .Append(sortAscending ? '1' : '0').Append('|');
 
-      if (allCars == null || allCars.Count == 0)
+      var hasRailCars = allCars != null && allCars.Count > 0;
+      var hasDockVehicles = dockVehicles != null && dockVehicles.Count > 0;
+
+      if (!hasRailCars && !hasDockVehicles)
       {
         sb.Append("empty");
         return sb.ToString();
       }
 
-      var visible = new List<RailCarState>(allCars.Count);
-      for (var i = 0; i < allCars.Count; i++)
+      if (hasRailCars)
       {
-        var car = allCars[i];
-        if (car == null) continue;
-        var isConnected = connectedCarIds != null && connectedCarIds.Contains(car.CarId);
-        if (networkOnly && !isConnected) continue;
-        visible.Add(car);
+        var visible = new List<RailCarState>(allCars!.Count);
+        for (var i = 0; i < allCars.Count; i++)
+        {
+          var car = allCars[i];
+          if (car == null) continue;
+          var isConnected = connectedCarIds != null && connectedCarIds.Contains(car.CarId);
+          if (networkOnly && !isConnected) continue;
+          visible.Add(car);
+        }
+
+        visible.Sort((a, b) => string.CompareOrdinal(a.CarId, b.CarId));
+
+        sb.Append('V').Append(visible.Count).Append(':');
+        for (var i = 0; i < visible.Count; i++)
+        {
+          var car = visible[i];
+          var isConnected = connectedCarIds != null && connectedCarIds.Contains(car.CarId);
+          var canDock = canDockHereResolver != null && canDockHereResolver(car);
+          sb.Append(car.CarId).Append('|')
+            .Append(car.Name).Append('|')
+            .Append((int)car.Status).Append('|')
+            .Append(car.CurrentStationId).Append('|')
+            .Append(isConnected ? '1' : '0').Append('|')
+            .Append(canDock ? '1' : '0').Append(';');
+        }
+      }
+      else
+      {
+        sb.Append("V0:");
       }
 
-      visible.Sort((a, b) => string.CompareOrdinal(a.CarId, b.CarId));
-
-      sb.Append('V').Append(visible.Count).Append(':');
-      for (var i = 0; i < visible.Count; i++)
+      if (hasDockVehicles)
       {
-        var car = visible[i];
-        var isConnected = connectedCarIds != null && connectedCarIds.Contains(car.CarId);
-        var canDock = canDockHereResolver != null && canDockHereResolver(car);
-        sb.Append(car.CarId).Append('|')
-          .Append(car.Name).Append('|')
-          .Append((int)car.Status).Append('|')
-          .Append(car.CurrentStationId).Append('|')
-          .Append(isConnected ? '1' : '0').Append('|')
-          .Append(canDock ? '1' : '0').Append(';');
+        var visibleDock = new List<StationDockCandidate>(dockVehicles!.Count);
+        for (var i = 0; i < dockVehicles.Count; i++)
+        {
+          var candidate = dockVehicles[i];
+          if (!StationDockQueryCore.IsStationVehicleVisibleInCurrentScope(candidate, networkOnly, isAdmin)) continue;
+          visibleDock.Add(candidate);
+        }
+
+        visibleDock.Sort((a, b) => string.CompareOrdinal(a.TargetId ?? string.Empty, b.TargetId ?? string.Empty));
+
+        sb.Append("D").Append(visibleDock.Count).Append(':');
+        for (var i = 0; i < visibleDock.Count; i++)
+        {
+          var candidate = visibleDock[i];
+          var canDock = StationDockQueryCore.CanStationDockCandidate(candidate, requireDockClampOnVehicle);
+          sb.Append(candidate.TargetId ?? string.Empty).Append('|')
+            .Append(candidate.DisplayName ?? string.Empty).Append('|')
+            .Append(candidate.VariantLabel ?? string.Empty).Append('|')
+            .Append(candidate.StatusBadge ?? string.Empty).Append('|')
+            .Append(candidate.IsDockedHere ? '1' : '0').Append('|')
+            .Append(canDock ? '1' : '0').Append(';');
+        }
       }
 
       return sb.ToString();
+    }
+
+    public static string FormatStationDockVehicleStatus(
+      StationDockCandidate? candidate,
+      bool richText = false,
+      bool isAdmin = false)
+    {
+      if (candidate == null) return string.Empty;
+      var isAdminDifferentChannel = !candidate.IsChannelCompatible && !candidate.IsDockedHere && isAdmin;
+      var badge = isAdminDifferentChannel
+        ? StationDockQueryCore.FormatAdminChannelMismatchBadge(candidate.DockChannels)
+        : string.IsNullOrWhiteSpace(candidate.StatusBadge)
+          ? (candidate.IsDockedHere ? "Docked Here" : candidate.IsInRange ? "In Range" : "Out of Range")
+          : candidate.StatusBadge;
+      if (!richText) return badge;
+
+      var colorHex = candidate.IsDockedHere
+        ? "#88FF88"
+        : isAdminDifferentChannel || badge == "Needs Dock Clamp" || badge == "Occupied" || badge == "Fabricating" || badge == "Channel Mismatch"
+          ? "#FFCC66"
+          : candidate.IsInRange
+            ? "#88DDFF"
+            : badge.StartsWith("Out of Range", StringComparison.Ordinal)
+              ? "#FF9966"
+              : "#AAAAAA";
+      return $"<color={colorHex}>{badge}</color>";
     }
 
     /// <summary>

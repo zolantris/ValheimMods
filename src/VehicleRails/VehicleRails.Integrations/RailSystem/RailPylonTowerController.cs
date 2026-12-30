@@ -24,6 +24,19 @@ public sealed class RailPylonTowerController : MonoBehaviour
   private static readonly EitrTransferBeamConfig DefaultRailBeamPreset = EitrTransferBeamConfig.CreateRailPylonPreset();
   private static Material? _sharedBeamMaterial;
 
+  static RailPylonTowerController()
+  {
+    EitrTransferBeamController.OnBeamRenderQueueChanged += ApplyRuntimeBeamRenderQueue;
+  }
+
+  private static void ApplyRuntimeBeamRenderQueue(int renderQueue)
+  {
+    if (_sharedBeamMaterial != null)
+    {
+      _sharedBeamMaterial.renderQueue = renderQueue;
+    }
+  }
+
   private EitrTransferBeamConfig _beamConfig = DefaultRailBeamPreset.Clone();
 
   private Transform? _turretPivot;
@@ -442,6 +455,7 @@ public sealed class RailPylonTowerController : MonoBehaviour
     lr.endColor = Color.white;
     lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     lr.receiveShadows = false;
+    lr.sortingOrder = EitrTransferBeamController.BeamSortingOrder;
     lr.sharedMaterial = GetSharedBeamMaterial();
     lr.enabled = false;
     return lr;
@@ -485,16 +499,30 @@ public sealed class RailPylonTowerController : MonoBehaviour
 
   private static Material GetSharedBeamMaterial()
   {
-    if (_sharedBeamMaterial != null) return _sharedBeamMaterial;
-
-    if (LoadValheimVehicleAssets.EitrTransferBeamMaterial != null)
+    var targetQueue = EitrTransferBeamController.RuntimeBeamRenderQueue;
+    if (_sharedBeamMaterial != null)
     {
-      _sharedBeamMaterial = LoadValheimVehicleAssets.EitrTransferBeamMaterial;
+      _sharedBeamMaterial.renderQueue = targetQueue;
+      return _sharedBeamMaterial;
+    }
+
+    var sourceMat = LoadValheimVehicleAssets.EitrTransferBeamMaterial;
+    if (sourceMat != null)
+    {
+      _sharedBeamMaterial = sourceMat.renderQueue == targetQueue
+        ? sourceMat
+        : new Material(sourceMat)
+        {
+          renderQueue = targetQueue
+        };
       return _sharedBeamMaterial;
     }
 
     var shader = Shader.Find("Custom/EitrTransferBeam") ?? Shader.Find("Sprites/Default");
-    _sharedBeamMaterial = new Material(shader);
+    _sharedBeamMaterial = new Material(shader)
+    {
+      renderQueue = targetQueue
+    };
     return _sharedBeamMaterial;
   }
 

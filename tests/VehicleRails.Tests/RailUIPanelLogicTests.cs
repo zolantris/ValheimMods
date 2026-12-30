@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using ValheimVehicles.SharedScripts.Docking;
 using ValheimVehicles.SharedScripts.RailSystem;
 
 namespace ValheimVehicles.Tests.RailSystem;
@@ -1246,5 +1247,82 @@ public class RailUIPanelLogicTests
 
     Assert.That(RailUIPanelLogic.TryParseDockOffset("1001", "0", "0", out _, out error), Is.False);
     Assert.That(error, Does.Contain("1000"));
+  }
+
+  [Test]
+  public void ComputeStationVehiclesTableFingerprint_IncludesNonRailDockVehicles_AndFormatsStatus()
+  {
+    var waterNear = new StationDockCandidate
+    {
+      TargetKind = StationDockTargetKind.Vehicle,
+      TargetId = "vehicle_10",
+      DisplayName = "Drakkar",
+      VariantLabel = "Water",
+      IsInRange = true,
+      HasDockClamp = true,
+      StatusBadge = "In Range"
+    };
+    var landFar = new StationDockCandidate
+    {
+      TargetKind = StationDockTargetKind.Vehicle,
+      TargetId = "vehicle_20",
+      DisplayName = "Wagon",
+      VariantLabel = "Land",
+      DistanceMeters = 150f,
+      IsInRange = false,
+      HasDockClamp = false,
+      StatusBadge = "Out of Range (150m / 30m — 120m closer)"
+    };
+
+    var fpCurrent = RailUIPanelLogic.ComputeStationVehiclesTableFingerprint(
+      "st-1", null, null, true, 0, true, null, new[] { waterNear, landFar }, requireDockClampOnVehicle: true);
+    Assert.That(fpCurrent, Does.Contain("D1:vehicle_10|Drakkar|Water|In Range|0|1;"));
+    Assert.That(fpCurrent, Does.Not.Contain("vehicle_20"));
+
+    var fpAll = RailUIPanelLogic.ComputeStationVehiclesTableFingerprint(
+      "st-1", null, null, false, 0, true, null, new[] { waterNear, landFar }, requireDockClampOnVehicle: true);
+    Assert.That(fpAll, Does.Contain("D2:"));
+    Assert.That(fpAll, Does.Contain("vehicle_20"));
+
+    Assert.That(RailUIPanelLogic.FormatStationDockVehicleStatus(null, richText: true), Is.Empty);
+    Assert.That(RailUIPanelLogic.FormatStationDockVehicleStatus(waterNear, richText: false), Is.EqualTo("In Range"));
+    Assert.That(RailUIPanelLogic.FormatStationDockVehicleStatus(waterNear, richText: true), Is.EqualTo("<color=#88DDFF>In Range</color>"));
+    waterNear.IsDockedHere = true;
+    waterNear.StatusBadge = "Docked Here";
+    Assert.That(RailUIPanelLogic.FormatStationDockVehicleStatus(waterNear, richText: true), Is.EqualTo("<color=#88FF88>Docked Here</color>"));
+    landFar.StatusBadge = "Needs Dock Clamp";
+    Assert.That(RailUIPanelLogic.FormatStationDockVehicleStatus(landFar, richText: true), Is.EqualTo("<color=#FFCC66>Needs Dock Clamp</color>"));
+
+    // PvP channel privacy + Admin-only All-mode visibility
+    var enemyBoat = new StationDockCandidate
+    {
+      TargetKind = StationDockTargetKind.Vehicle,
+      TargetId = "vehicle_30",
+      DisplayName = "Raider",
+      VariantLabel = "Water",
+      DistanceMeters = 12f,
+      IsInRange = true,
+      IsChannelCompatible = false,
+      DockChannels = "clan_b",
+      StatusBadge = "Channel Mismatch"
+    };
+    var fpAllPlayer = RailUIPanelLogic.ComputeStationVehiclesTableFingerprint(
+      "st-1", null, null, false, 0, true, null, new[] { waterNear, enemyBoat }, requireDockClampOnVehicle: true, isAdmin: false);
+    Assert.That(fpAllPlayer, Does.Not.Contain("vehicle_30"));
+
+    var fpCurrentAdmin = RailUIPanelLogic.ComputeStationVehiclesTableFingerprint(
+      "st-1", null, null, true, 0, true, null, new[] { waterNear, enemyBoat }, requireDockClampOnVehicle: true, isAdmin: true);
+    Assert.That(fpCurrentAdmin, Does.Not.Contain("vehicle_30"));
+
+    var fpAllAdmin = RailUIPanelLogic.ComputeStationVehiclesTableFingerprint(
+      "st-1", null, null, false, 0, true, null, new[] { waterNear, enemyBoat }, requireDockClampOnVehicle: true, isAdmin: true);
+    Assert.That(fpAllAdmin, Does.Contain("vehicle_30"));
+
+    Assert.That(
+      RailUIPanelLogic.FormatStationDockVehicleStatus(enemyBoat, richText: false, isAdmin: true),
+      Is.EqualTo("[Admin Only] Different Dock Channel (clan_b)"));
+    Assert.That(
+      RailUIPanelLogic.FormatStationDockVehicleStatus(enemyBoat, richText: true, isAdmin: true),
+      Is.EqualTo("<color=#FFCC66>[Admin Only] Different Dock Channel (clan_b)</color>"));
   }
 }

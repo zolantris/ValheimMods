@@ -75,7 +75,7 @@ public class VehicleFabricationZdoCoreTests
 
     Assert.That(withFallback["Wood"], Is.EqualTo(20));
     Assert.That(withFallback["Iron"], Is.EqualTo(10));
-    Assert.That(withFallback["Coal"], Is.EqualTo(17));
+    Assert.That(withFallback["Coal"], Is.EqualTo(5)); // Coal fallback retired; only recipe Coal remains
     Assert.That(withFallback.ContainsKey(""), Is.False);
     Assert.That(withFallback.ContainsKey("Zero"), Is.False);
 
@@ -85,7 +85,7 @@ public class VehicleFabricationZdoCoreTests
       requiredPowerEitr: 10f,
       requiredCoalFallback: 4,
       allowCoalFallback: true);
-    Assert.That(withoutCoalEntry["Coal"], Is.EqualTo(4));
+    Assert.That(withoutCoalEntry.ContainsKey("Coal"), Is.False);
 
     var sufficientEitr = VehicleFabricationZdoCore.ComputeTotalResourceCosts(
       baseCosts,

@@ -3,6 +3,7 @@ using UnityEngine;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Helpers;
 using ValheimVehicles.Patches;
+using ValheimVehicles.Prefabs;
 using ValheimVehicles.SharedScripts;
 using Zolantris.ModUtils;
 
@@ -17,6 +18,7 @@ public class RenderingConfig : BepInExBaseConfig<RenderingConfig>
   public static ConfigEntry<bool> VehiclePositionSync_AllowBedsToSyncToWorldPosition = null!;
   public static ConfigEntry<int> Experimental_CustomMaxCreatedObjectsPerFrame = null!;
   public static ConfigEntry<bool> Experimental_CustomMaxCreatedObjectsPerFrame_Enabled = null!;
+  public static ConfigEntry<int> EitrTransferBeamRenderQueue = null!;
 
 #if DEBUG
   public static ConfigEntry<bool> EnableWorldClusterMeshRendering = null!;
@@ -35,6 +37,19 @@ public class RenderingConfig : BepInExBaseConfig<RenderingConfig>
     {
       ZNetScene_CreateObjects_Patch.CustomMaxCreatedPerFrame = 10; // Vanilla
       ZNetScene_CreateObjects_Patch.CustomLoadingScreenMaxCreatedPerFrame = 100; // Vanilla
+    }
+  }
+
+  private static void ApplyBeamRenderQueueConfig()
+  {
+    var targetQueue = EitrTransferBeamRenderQueue != null
+      ? EitrTransferBeamRenderQueue.Value
+      : EitrTransferBeamController.DefaultBeamRenderQueue;
+    EitrTransferBeamController.SetRuntimeBeamRenderQueue(targetQueue);
+    if (LoadValheimVehicleAssets.EitrTransferBeamMaterial != null)
+    {
+      LoadValheimVehicleAssets.EitrTransferBeamMaterial.renderQueue =
+        EitrTransferBeamController.RuntimeBeamRenderQueue;
     }
   }
 
@@ -80,6 +95,21 @@ public class RenderingConfig : BepInExBaseConfig<RenderingConfig>
     {
       BasePiecesController.clusterThreshold = ClusterRenderingPieceThreshold.Value;
     };
+
+    EitrTransferBeamRenderQueue = config.BindUnique(
+      RenderingSectionKey,
+      "EitrTransferBeamRenderQueue",
+      EitrTransferBeamController.DefaultBeamRenderQueue,
+      ConfigHelpers.CreateConfigDescription(
+        "Per-player Unity material renderQueue for all Eitr transfer beams (Power transfer, Storage/Logistics transfer & Collector pulls, Recall beams/rings, and Rail Pylons). Updates live without restart. Useful values: 2450=AlphaTest, 2889=Before WaterMask, 2899=WaterMask, 2900=Valheim Water, 3000=Transparent, 3001=After Water/UnderwaterShell, 3500=Transparent+500, 4000=Overlay.",
+        false,
+        false,
+        new AcceptableValueRange<int>(
+          EitrTransferBeamController.MinBeamRenderQueue,
+          EitrTransferBeamController.MaxBeamRenderQueue)));
+
+    ApplyBeamRenderQueueConfig();
+    EitrTransferBeamRenderQueue.SettingChanged += (_, _) => ApplyBeamRenderQueueConfig();
 
 #if DEBUG
     EnableWorldClusterMeshRendering = config.BindUnique(RenderingSectionKey,

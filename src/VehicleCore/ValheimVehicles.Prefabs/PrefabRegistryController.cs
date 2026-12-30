@@ -987,6 +987,7 @@ namespace ValheimVehicles.Prefabs
       // Critical Items
       VehiclePrefabs.Register();
       VehicleStationPrefabs.Register();
+      DockClampPrefabs.Register();
       DeletionChestPrefab.Register();
       ShipSteeringWheelPrefab.Register();
 

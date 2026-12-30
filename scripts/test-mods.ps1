@@ -24,6 +24,7 @@ param(
     [switch]$ShowBuildWarnings,
     [switch]$NoCoverage,
     [switch]$NoRestore,
+    [switch]$NoCache,
     [string]$ConfigPath = "",
     [string]$ResultsDir = "",
     [string]$ManagedDataPath = ""
@@ -52,6 +53,7 @@ if (-not [string]::IsNullOrWhiteSpace($FileFilter))      { $nodeArgs += @("--fil
 if ($ShowBuildWarnings)                                  { $nodeArgs += "--show-build-warnings" }
 if ($NoCoverage)                                         { $nodeArgs += "--no-coverage" }
 if ($NoRestore)                                          { $nodeArgs += "--no-restore" }
+if ($NoCache)                                            { $nodeArgs += "--no-cache" }
 if (-not [string]::IsNullOrWhiteSpace($ConfigPath))      { $nodeArgs += @("--config-path", $ConfigPath) }
 if (-not [string]::IsNullOrWhiteSpace($ResultsDir))      { $nodeArgs += @("--results-dir", $ResultsDir) }
 if (-not [string]::IsNullOrWhiteSpace($ManagedDataPath)) { $nodeArgs += @("--managed-data-path", $ManagedDataPath) }

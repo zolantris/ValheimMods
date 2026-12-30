@@ -235,7 +235,7 @@ public class VehicleUnderwaterPluginTests
 
   private static bool GetFakeConfigSync(ref ConfigSync __result)
   {
-    __result = _fakeConfigSync ??= (ConfigSync)RuntimeHelpers.GetUninitializedObject(typeof(ConfigSync));
+    __result = _fakeConfigSync ??= ValheimMods.TestKit.ServerSyncTestHelper.CreateHeadlessConfigSync("VehicleUnderwater");
     return false;
   }
 

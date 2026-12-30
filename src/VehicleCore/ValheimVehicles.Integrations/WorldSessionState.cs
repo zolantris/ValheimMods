@@ -1,6 +1,7 @@
 using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Helpers;
+using ValheimVehicles.Patches;
 using ValheimVehicles.ValheimVehicles.Patches;
 using ZdoWatcher;
 namespace ValheimVehicles.Integrations;
@@ -34,6 +35,7 @@ public static class WorldSessionState
     VehicleOnboardController.DelayedExitSubscriptions.Clear();
 
     PersistentIdHelper.ClearMBParentCache();
+    VehicleBed_Patch.ClearCache();
   }
 
   public static void OnSessionTeardown()

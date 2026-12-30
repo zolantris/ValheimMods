@@ -38,6 +38,7 @@ public sealed class UnityMathAndHierarchyModule : IUnityHarnessModule
         Patch(harmony, AccessTools.Method(typeof(Quaternion), nameof(Quaternion.Slerp), new[] { typeof(Quaternion), typeof(Quaternion), typeof(float) }), nameof(Quat_Slerp));
         Patch(harmony, AccessTools.Method(typeof(Quaternion), nameof(Quaternion.SlerpUnclamped), new[] { typeof(Quaternion), typeof(Quaternion), typeof(float) }), nameof(Quat_SlerpUnclamped));
         Patch(harmony, AccessTools.Method(typeof(Quaternion), nameof(Quaternion.LookRotation), new[] { typeof(Vector3), typeof(Vector3) }), nameof(Quat_LookRotation));
+        Patch(harmony, AccessTools.Method(typeof(Quaternion), nameof(Quaternion.Inverse), new[] { typeof(Quaternion) }), nameof(Quat_Inverse));
         Patch(harmony, AccessTools.PropertyGetter(typeof(Quaternion), nameof(Quaternion.eulerAngles)), nameof(Quat_GetEulerAngles));
         Patch(harmony, AccessTools.Method(typeof(Bounds), nameof(Bounds.ClosestPoint), new[] { typeof(Vector3) }), nameof(Bounds_ClosestPoint));
     }
@@ -257,6 +258,20 @@ public sealed class UnityMathAndHierarchyModule : IUnityHarnessModule
             0f, 0f, 0f, 1f);
         var q = System.Numerics.Quaternion.Normalize(System.Numerics.Quaternion.CreateFromRotationMatrix(m));
         __result = new Quaternion(q.X, q.Y, q.Z, q.W);
+        return false;
+    }
+
+    private static bool Quat_Inverse(Quaternion rotation, ref Quaternion __result)
+    {
+        var q = new System.Numerics.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w);
+        if (q.LengthSquared() < 1e-12f)
+        {
+            __result = Quaternion.identity;
+            return false;
+        }
+
+        var inv = System.Numerics.Quaternion.Inverse(q);
+        __result = new Quaternion(inv.X, inv.Y, inv.Z, inv.W);
         return false;
     }
 

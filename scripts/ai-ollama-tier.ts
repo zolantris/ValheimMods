@@ -2103,7 +2103,11 @@ async function fetchOllamaChat(
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
   const onExternalAbort = () => controller.abort();
   if (externalSignal) {
     if (externalSignal.aborted) controller.abort();
@@ -2235,6 +2239,16 @@ async function fetchOllamaChat(
       ...lastChunk,
       message: { content: fullContent, role: "assistant" },
     };
+  } catch (err) {
+    if (timedOut) {
+      throw Object.assign(
+        new Error(
+          `Request timed out after ${Math.round(timeoutMs / 1000)}s (aborted)`,
+        ),
+        { name: "AbortError" },
+      );
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
     if (externalSignal) {
@@ -2250,7 +2264,11 @@ async function fetchJson(
   fetchImpl: typeof fetch = fetch,
 ): Promise<Record<string, unknown>> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
   const externalSignal = options.signal;
   const onExternalAbort = () => controller.abort();
   if (externalSignal) {
@@ -2273,6 +2291,16 @@ async function fetchJson(
       throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
     }
     return (await resp.json()) as Record<string, unknown>;
+  } catch (err) {
+    if (timedOut) {
+      throw Object.assign(
+        new Error(
+          `Request timed out after ${Math.round(timeoutMs / 1000)}s (aborted)`,
+        ),
+        { name: "AbortError" },
+      );
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
     if (externalSignal) {
@@ -2560,6 +2588,7 @@ export async function invokeTieredChat(options: {
   preferSecondaryHost?: boolean;
   quietDiscovery?: boolean;
   remoteConfigPath?: string;
+  disableThink?: boolean;
 }): Promise<TieredChatResult> {
   const {
     systemPrompt,
@@ -2582,6 +2611,7 @@ export async function invokeTieredChat(options: {
     preferSecondaryHost = false,
     quietDiscovery = false,
     remoteConfigPath = undefined,
+    disableThink = false,
   } = options;
 
   const primaryHost = await resolvePrimaryOllamaHost({ env, fetchImpl });
@@ -2949,6 +2979,9 @@ export async function invokeTieredChat(options: {
   };
   if (jsonSchema != null) {
     payload.format = jsonSchema;
+  }
+  if (disableThink && shouldDisableThinkForModel(model)) {
+    payload.think = false;
   }
 
   const startMs = Date.now();
@@ -7310,6 +7343,7 @@ export async function analyzeCrossFileConnections(options: {
   sections.push(`Per-file summaries / changes:\n${summaryBody}`);
 
   const chatRes = await invokeTieredChat({
+    disableThink: true,
     env,
     fetchImpl,
     jsonSchema: CROSS_FILE_SCHEMA,

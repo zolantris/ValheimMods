@@ -21,12 +21,8 @@
     <ProjectReference Include="..\..\src\ConvexHullLib\ConvexHullLib.csproj" />
   </ItemGroup>
 
-  <Target Name="GenerateStubbedUnityAssemblies" AfterTargets="Build">
-    <PropertyGroup>
-      <_StubGenExe>$(MSBuildThisFileDirectory)..\..\src\NUnity.StubGen\bin\$(Configuration)\net8.0\NUnity.StubGen.dll</_StubGenExe>
-    </PropertyGroup>
-    <Exec Condition="!Exists('$(_StubGenExe)')" Command="dotnet build &quot;$(MSBuildThisFileDirectory)..\..\src\NUnity.StubGen\NUnity.StubGen.csproj&quot; -c $(Configuration)" />
-    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.CoreModule.dll&quot; &quot;$(TargetDir)UnityEngine.CoreModule.dll&quot;" />
-    <Exec Command="dotnet &quot;$(_StubGenExe)&quot; &quot;$(ManagedDataPath)\UnityEngine.PhysicsModule.dll&quot; &quot;$(TargetDir)UnityEngine.PhysicsModule.dll&quot;" />
-  </Target>
+  <ItemGroup>
+    <StubbedUnityAssembly Include="UnityEngine.CoreModule.dll" />
+    <StubbedUnityAssembly Include="UnityEngine.PhysicsModule.dll" />
+  </ItemGroup>
 </Project>

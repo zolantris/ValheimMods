@@ -73,7 +73,7 @@ public class FabricationCoreTests
     Assert.That(summary.ResourceCosts["Iron"], Is.EqualTo(2));
     Assert.That(summary.ResourceCosts["FineWood"], Is.EqualTo(4));
     Assert.That(summary.RequiredPowerEitr, Is.EqualTo(38f)); // ceil(25 + 5*1.5 + 1*5 = 37.5)
-    Assert.That(summary.RequiredCoalFallback, Is.EqualTo(19)); // ceil(38 * 0.5)
+    Assert.That(summary.RequiredCoalFallback, Is.EqualTo(0)); // Coal fallback retired
   }
 
   [Test]
@@ -102,12 +102,17 @@ public class FabricationCoreTests
     Assert.That(FabricationCostCalculator.HasAllResources(required, null), Is.False);
     Assert.That(FabricationCostCalculator.HasAllResources(new Dictionary<string, int>(), null), Is.True);
 
-    var plan = new FabricationPlanSummary { RequiredPowerEitr = 40f, RequiredCoalFallback = 20 };
+    var plan = new FabricationPlanSummary { RequiredPowerEitr = 40f, RequiredCoalFallback = 0 };
     Assert.That(FabricationCostCalculator.HasSufficientPower(plan, 40f, 0, allowCoalFallback: false), Is.True);
-    Assert.That(FabricationCostCalculator.HasSufficientPower(plan, 10f, 20, allowCoalFallback: true), Is.True);
+    Assert.That(FabricationCostCalculator.HasSufficientPower(plan, 10f, 20, allowCoalFallback: true), Is.False);
     Assert.That(FabricationCostCalculator.HasSufficientPower(plan, 10f, 20, allowCoalFallback: false), Is.False);
     Assert.That(FabricationCostCalculator.HasSufficientPower(plan, 10f, 19, allowCoalFallback: true), Is.False);
     Assert.That(FabricationCostCalculator.HasSufficientPower(null, 0f, 0, false), Is.True);
+
+    var config = FabricationPowerConfig.Default;
+    Assert.That(FabricationCostCalculator.HasSufficientPower(plan, 0f, 40f, isPowerSystemActive: false, config), Is.True);
+    Assert.That(FabricationCostCalculator.HasSufficientPower(plan, 0f, 39f, isPowerSystemActive: false, config), Is.False);
+    Assert.That(FabricationCostCalculator.HasSufficientPower(plan, 40f, 0f, isPowerSystemActive: true, config), Is.True);
   }
 
   [Test]

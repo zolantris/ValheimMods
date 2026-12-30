@@ -51,12 +51,6 @@ public interface IVehicleConfig
     set;
   }
 
-  public bool ForceDocked
-  {
-    get;
-    set;
-  }
-
   public ZDOID DockZdoId
   {
     get;

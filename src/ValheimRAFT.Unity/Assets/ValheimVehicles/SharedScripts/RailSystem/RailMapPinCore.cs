@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using ValheimVehicles.SharedScripts.VehicleGui;
 
 namespace ValheimVehicles.SharedScripts.RailSystem
 {
@@ -58,9 +59,9 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     public const string DefaultRouteColorHex = "#3498DB";
     public const string UnlinkedRouteColorHex = "#F39C12";
     public const string UnassignedPoleColorHex = "#95A5A6";
-    public const float MinMapZoom = 0.0001f;
-    public const float MapEdgePaddingUv = 0.08f;
-    public const float MaxMapZoom = 1.0f + MapEdgePaddingUv * 2f;
+    public const float MinMapZoom = InteractiveMapViewportCore.MinMapZoom;
+    public const float MapEdgePaddingUv = InteractiveMapViewportCore.MapEdgePaddingUv;
+    public const float MaxMapZoom = InteractiveMapViewportCore.MaxMapZoom;
     private const float CoveredPoleMatchDistSq = 1.0f;
 
     public static List<RailMapPinDescriptor> BuildStationPins(
@@ -230,15 +231,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     /// </summary>
     public static Vector2 WorldToMapUv(Vector3 worldPos, int textureSize, float pixelSize)
     {
-      var worldSpan = textureSize * pixelSize;
-      if (worldSpan <= 0f || float.IsNaN(worldSpan) || float.IsInfinity(worldSpan))
-      {
-        return new Vector2(0.5f, 0.5f);
-      }
-
-      var u = 0.5f + worldPos.x / worldSpan;
-      var v = 0.5f + worldPos.z / worldSpan;
-      return new Vector2(u, v);
+      return InteractiveMapViewportCore.WorldToMapUv(worldPos, textureSize, pixelSize);
     }
 
     /// <summary>
@@ -246,15 +239,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     /// </summary>
     public static Vector3 MapUvToWorld(Vector2 uv, int textureSize, float pixelSize)
     {
-      var worldSpan = textureSize * pixelSize;
-      if (worldSpan <= 0f || float.IsNaN(worldSpan) || float.IsInfinity(worldSpan))
-      {
-        return Vector3.zero;
-      }
-
-      var x = (uv.x - 0.5f) * worldSpan;
-      var z = (uv.y - 0.5f) * worldSpan;
-      return new Vector3(x, 0f, z);
+      return InteractiveMapViewportCore.MapUvToWorld(uv, textureSize, pixelSize);
     }
 
     /// <summary>
@@ -263,7 +248,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     /// </summary>
     public static float ComputeShaderPixelSize(float zoom)
     {
-      return 200f / ClampZoom(zoom);
+      return InteractiveMapViewportCore.ComputeShaderPixelSize(zoom);
     }
 
     /// <summary>
@@ -274,27 +259,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     /// </summary>
     public static Rect ComputeUvRect(Vector2 centerUv, float zoom, float viewportWidth, float viewportHeight)
     {
-      var clampedZoom = ClampZoom(zoom);
-      var aspect = (viewportHeight > 0f && viewportWidth > 0f) ? (viewportWidth / viewportHeight) : 1f;
-      float uvW;
-      float uvH;
-      if (aspect >= 1f)
-      {
-        uvH = clampedZoom;
-        uvW = clampedZoom * aspect;
-      }
-      else
-      {
-        uvW = clampedZoom;
-        uvH = clampedZoom / aspect;
-      }
-
-      var halfW = uvW * 0.5f;
-      var halfH = uvH * 0.5f;
-      var cx = ClampCenterAxis(centerUv.x, halfW);
-      var cy = ClampCenterAxis(centerUv.y, halfH);
-
-      return new Rect(cx - halfW, cy - halfH, uvW, uvH);
+      return InteractiveMapViewportCore.ComputeUvRect(centerUv, zoom, viewportWidth, viewportHeight);
     }
 
     /// <summary>
@@ -303,16 +268,7 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     /// </summary>
     public static Vector2 MapUvToLocalPos(Vector2 uv, Rect uvRect, float viewportWidth, float viewportHeight)
     {
-      if (uvRect.width <= 0f || uvRect.height <= 0f)
-      {
-        return Vector2.zero;
-      }
-
-      var normX = (uv.x - uvRect.x) / uvRect.width;
-      var normY = (uv.y - uvRect.y) / uvRect.height;
-      return new Vector2(
-        (normX - 0.5f) * viewportWidth,
-        (normY - 0.5f) * viewportHeight);
+      return InteractiveMapViewportCore.MapUvToLocalPos(uv, uvRect, viewportWidth, viewportHeight);
     }
 
     /// <summary>
@@ -320,35 +276,17 @@ namespace ValheimVehicles.SharedScripts.RailSystem
     /// </summary>
     public static Vector2 PanCenterUv(Vector2 centerUv, Vector2 dragDeltaPx, Rect uvRect, float viewportWidth, float viewportHeight)
     {
-      if (viewportWidth <= 0f || viewportHeight <= 0f) return centerUv;
-
-      var du = -(dragDeltaPx.x / viewportWidth) * uvRect.width;
-      var dv = -(dragDeltaPx.y / viewportHeight) * uvRect.height;
-      var halfW = uvRect.width * 0.5f;
-      var halfH = uvRect.height * 0.5f;
-      return new Vector2(
-        ClampCenterAxis(centerUv.x + du, halfW),
-        ClampCenterAxis(centerUv.y + dv, halfH));
-    }
-
-    private static float ClampCenterAxis(float value, float halfSpan)
-    {
-      if (halfSpan >= 0.5f) return 0.5f;
-      return Mathf.Clamp(value, halfSpan, 1f - halfSpan);
+      return InteractiveMapViewportCore.PanCenterUv(centerUv, dragDeltaPx, uvRect, viewportWidth, viewportHeight);
     }
 
     public static float ClampZoom(float zoom)
     {
-      if (float.IsNaN(zoom) || float.IsInfinity(zoom)) return 0.15f;
-      return Mathf.Clamp(zoom, MinMapZoom, MaxMapZoom);
+      return InteractiveMapViewportCore.ClampZoom(zoom);
     }
 
     public static bool IsInsideViewport(Vector2 localPos, float viewportWidth, float viewportHeight, float margin = 24f)
     {
-      var halfW = viewportWidth * 0.5f + margin;
-      var halfH = viewportHeight * 0.5f + margin;
-      return localPos.x >= -halfW && localPos.x <= halfW &&
-             localPos.y >= -halfH && localPos.y <= halfH;
+      return InteractiveMapViewportCore.IsInsideViewport(localPos, viewportWidth, viewportHeight, margin);
     }
 
     private static bool IsPositionCovered(Vector3 pos, List<Vector3> coveredPositions)

@@ -632,4 +632,92 @@ public class VehicleZSyncTransformTests
     freshZsync.ClientSync(0.02f);
     freshZsync.OwnerSync();
   }
+
+  [Test]
+  public void OwnerSync_WhenStationDocked_WritesAuthoritativeDockPoseAndZeroVelocityToZdo()
+  {
+    var (go, zsync, body, _, _, vm, zdo) = CreateVehicleRig(new ZDOID(701L, 1u), ownerId: 100L);
+    var dockPos = new Vector3(42f, 3.5f, -18f);
+    var dockRot = Quaternion.Euler(0f, 90f, 0f);
+
+    // Seed drifted ZDO + cached pose + non-zero cached velocity
+    zdo.SetPosition(new Vector3(1f, 0f, 1f));
+    zdo.SetRotation(Quaternion.Euler(0f, 15f, 0f));
+    zsync.m_positionCached = new Vector3(1f, 0f, 1f);
+    zsync.m_velocityCached = new Vector3(3f, 0f, 0f);
+    body.position = new Vector3(41f, 3f, -17f);
+    body.rotation = Quaternion.Euler(5f, 80f, 0f);
+
+    // Seed station-docked state on VehicleDockController
+    var dockCtrl = vm.GetOrAddDockController();
+    typeof(VehicleDockController).GetField("_currentPhase", AnyMember)!.SetValue(dockCtrl, global::ValheimVehicles.SharedScripts.Docking.StationDockPhase.Docked);
+    typeof(VehicleDockController).GetField("_activeTargetKind", AnyMember)!.SetValue(dockCtrl, global::ValheimVehicles.SharedScripts.Docking.StationDockTargetKind.Station);
+    typeof(VehicleDockController).GetField("_dockedStationId", AnyMember)!.SetValue(dockCtrl, "st_zsync");
+    typeof(VehicleDockController).GetField("_targetPosition", AnyMember)!.SetValue(dockCtrl, dockPos);
+    typeof(VehicleDockController).GetField("_targetRotation", AnyMember)!.SetValue(dockCtrl, dockRot);
+
+    zsync.OwnerSync();
+
+    Assert.That(Vector3.Distance(zdo.GetPosition(), dockPos), Is.LessThan(0.001f));
+    Assert.That(Quaternion.Angle(zdo.GetRotation(), dockRot), Is.LessThan(0.05f));
+    Assert.That(zdo.GetVec3(ZDOVars.s_velHash, Vector3.one), Is.EqualTo(Vector3.zero));
+    Assert.That(zsync.m_positionCached, Is.EqualTo(dockPos));
+    Assert.That(zsync.m_velocityCached, Is.EqualTo(Vector3.zero));
+  }
+
+  [Test]
+  public void ClientSync_WhenStationDocked_HoldsAuthoritativeDockPose_And_ResetsClientSyncCore()
+  {
+    var (_, zsync, body, _, piecesBody, vm, zdo) = CreateVehicleRig(new ZDOID(702L, 1u), ownerId: 200L);
+    var dockPos = new Vector3(50f, 4f, -20f);
+    var dockRot = Quaternion.Euler(0f, 180f, 0f);
+
+    // Seed stale Hermite buffer state as if the vehicle was moving before docking
+    zsync.ClientSyncCore.IngestSnapshot(1000L, new Vector3(45f, 4f, -20f), Quaternion.identity, new Vector3(5f, 0f, 0f), Vector3.zero);
+    Assert.That(zsync.ClientSyncCore.SnapshotCount, Is.EqualTo(1));
+
+    // Drift body and piecesBody slightly and seed a different ZDO position
+    body.position = new Vector3(50f, 4.15f, -20f);
+    piecesBody.position = new Vector3(50f, 4.15f, -20f);
+    zdo.SetPosition(new Vector3(49f, 4.5f, -20f));
+    zdo.DataRevision++;
+
+    var dockCtrl = vm.GetOrAddDockController();
+    typeof(VehicleDockController).GetField("_currentPhase", AnyMember)!.SetValue(dockCtrl, global::ValheimVehicles.SharedScripts.Docking.StationDockPhase.Docked);
+    typeof(VehicleDockController).GetField("_activeTargetKind", AnyMember)!.SetValue(dockCtrl, global::ValheimVehicles.SharedScripts.Docking.StationDockTargetKind.Station);
+    typeof(VehicleDockController).GetField("_dockedStationId", AnyMember)!.SetValue(dockCtrl, "st_nonowner_lock");
+    typeof(VehicleDockController).GetField("_targetPosition", AnyMember)!.SetValue(dockCtrl, dockPos);
+    typeof(VehicleDockController).GetField("_targetRotation", AnyMember)!.SetValue(dockCtrl, dockRot);
+
+    zsync.ClientSync(0.02f);
+
+    Assert.That(body.isKinematic, Is.True);
+    Assert.That(zsync.IsManagingNonOwnerPiecesSync, Is.True);
+    Assert.That(zsync.ClientSyncCore.SnapshotCount, Is.EqualTo(0));
+    Assert.That(Vector3.Distance(body.position, dockPos), Is.LessThan(0.001f));
+    Assert.That(Vector3.Distance(piecesBody.position, dockPos), Is.LessThan(0.001f));
+    Assert.That(Quaternion.Angle(body.rotation, dockRot), Is.LessThan(0.05f));
+    Assert.That(Quaternion.Angle(piecesBody.rotation, dockRot), Is.LessThan(0.05f));
+  }
+
+  [Test]
+  public void ClientSync_WhenSyncAllClientsTrueAndBodyKinematic_SetsIsManagingNonOwnerPiecesSync()
+  {
+    VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients.Value = true;
+    try
+    {
+      var (_, zsync, body, _, _, _, zdo) = CreateVehicleRig(new ZDOID(703L, 1u), ownerId: 200L);
+      body.isKinematic = true;
+      zdo.SetPosition(new Vector3(10f, 1f, 10f));
+      zdo.DataRevision++;
+
+      zsync.ClientSync(0.02f);
+
+      Assert.That(zsync.IsManagingNonOwnerPiecesSync, Is.True);
+    }
+    finally
+    {
+      VehicleGuiMenuConfig.SyncShipPhysicsOnAllClients.Value = false;
+    }
+  }
 }

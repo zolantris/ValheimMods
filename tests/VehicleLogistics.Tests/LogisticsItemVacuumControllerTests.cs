@@ -11,6 +11,7 @@ using NUnity;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Integrations.Logistics;
+using ValheimVehicles.RPC;
 using ValheimVehicles.SharedScripts.Logistics;
 using Zolantris.ModUtils;
 using Zolantris.ModUtils.Interfaces;
@@ -75,6 +76,7 @@ public class LogisticsItemVacuumControllerTests
   private static readonly Dictionary<GameObject, string> PrefabNameOverrides = new();
   private static readonly List<GameObject> DestroyedGameObjects = new();
   private static readonly List<SpawnPullBeamCall> SpawnBeamCalls = new();
+  private static readonly List<List<LogisticsCollectorPullVisualEvent>> BroadcastPullBatches = new();
 
   private static Collider?[] _overlapResults = Array.Empty<Collider?>();
   private static int _lastOverlapMask;
@@ -110,6 +112,7 @@ public class LogisticsItemVacuumControllerTests
     PrefabNameOverrides.Clear();
     DestroyedGameObjects.Clear();
     SpawnBeamCalls.Clear();
+    BroadcastPullBatches.Clear();
     _overlapResults = Array.Empty<Collider?>();
     _lastOverlapMask = 0;
     _fakeItemLayerMask = 1 << 13;
@@ -165,6 +168,7 @@ public class LogisticsItemVacuumControllerTests
     PrefabNameOverrides.Clear();
     DestroyedGameObjects.Clear();
     SpawnBeamCalls.Clear();
+    BroadcastPullBatches.Clear();
     _overlapResults = Array.Empty<Collider?>();
 
     _boundKeys.Clear();
@@ -249,6 +253,9 @@ public class LogisticsItemVacuumControllerTests
     TryPatch(
       AccessTools.Method(typeof(LogisticsTransferVisualPool), nameof(LogisticsTransferVisualPool.SpawnCollectorPullBeam)),
       new HarmonyMethod(typeof(LogisticsItemVacuumControllerTests), nameof(VisualPool_SpawnCollectorPullBeam)));
+    TryPatch(
+      AccessTools.Method(typeof(LogisticsRPC), nameof(LogisticsRPC.BroadcastCollectorPullVisuals)),
+      new HarmonyMethod(typeof(LogisticsItemVacuumControllerTests), nameof(LogisticsRPC_BroadcastCollectorPullVisuals)));
   }
 
   private void TryPatch(MethodBase? target, HarmonyMethod prefix)
@@ -387,6 +394,13 @@ public class LogisticsItemVacuumControllerTests
     float duration)
   {
     SpawnBeamCalls.Add(new SpawnPullBeamCall(crateConnectionPos, itemStartPos, itemLabel, duration));
+    return false;
+  }
+
+  private static bool LogisticsRPC_BroadcastCollectorPullVisuals(
+    IReadOnlyList<LogisticsCollectorPullVisualEvent> events)
+  {
+    BroadcastPullBatches.Add(events != null ? new List<LogisticsCollectorPullVisualEvent>(events) : new List<LogisticsCollectorPullVisualEvent>());
     return false;
   }
 
@@ -908,5 +922,65 @@ public class LogisticsItemVacuumControllerTests
     _overlapResults = Array.Empty<Collider?>();
     InvokeLifecycle(vacuum, "Update");
     Assert.That(invState.AddedItems, Is.Empty);
+  }
+
+  [Test]
+  public void Update_BatchesAndBroadcastsCollectorPullVisualsForStartedPulls()
+  {
+    AttachVisualPoolInstance();
+    var (_, vacuum, _, _, _, _) = CreateCollectorCrate();
+
+    // No items -> no broadcast
+    _overlapResults = Array.Empty<Collider?>();
+    InvokeLifecycle(vacuum, "Update");
+    Assert.That(BroadcastPullBatches, Is.Empty);
+
+    // Two items pulled in the same tick -> single batched broadcast with both events
+    var wood = CreateGroundDrop("Wood", 6, new Vector3(2f, 0f, 0f), addRigidbody: false);
+    var stone = CreateGroundDrop("Stone", 4, new Vector3(3f, 0f, 1f), addRigidbody: false);
+    _harness.Registry.TimeSeconds += 2f;
+    _overlapResults = new Collider?[] { wood.col, stone.col };
+
+    InvokeLifecycle(vacuum, "Update");
+    Assert.That(BroadcastPullBatches, Has.Count.EqualTo(1));
+    Assert.That(BroadcastPullBatches[0], Has.Count.EqualTo(2));
+    Assert.Multiple(() =>
+    {
+      Assert.That(BroadcastPullBatches[0][0].CrateConnectionPos, Is.EqualTo(new Vector3(0f, 1.5f, 0f)));
+      Assert.That(BroadcastPullBatches[0][0].ItemStartPos, Is.EqualTo(new Vector3(2f, 0f, 0f)));
+      Assert.That(BroadcastPullBatches[0][0].ItemPrefabName, Is.EqualTo("Wood"));
+      Assert.That(BroadcastPullBatches[0][0].PullCount, Is.EqualTo(6));
+      Assert.That(BroadcastPullBatches[0][0].Duration, Is.EqualTo(0.5f).Within(1e-4f));
+
+      Assert.That(BroadcastPullBatches[0][1].CrateConnectionPos, Is.EqualTo(new Vector3(0f, 1.5f, 0f)));
+      Assert.That(BroadcastPullBatches[0][1].ItemStartPos, Is.EqualTo(new Vector3(3f, 0f, 1f)));
+      Assert.That(BroadcastPullBatches[0][1].ItemPrefabName, Is.EqualTo("Stone"));
+      Assert.That(BroadcastPullBatches[0][1].PullCount, Is.EqualTo(4));
+      Assert.That(BroadcastPullBatches[0][1].Duration, Is.EqualTo(0.5f).Within(1e-4f));
+    });
+
+    // Eitr shortage mid-tick broadcasts only the pulls that actually started
+    BroadcastPullBatches.Clear();
+    LogisticsConfig.RequireEitrPower.Value = true;
+    LogisticsConfig.CollectorEitrCostPerStack.Value = 5f;
+    LogisticsConfig.CollectorEitrCostPerMeter.Value = 0f;
+    var mockPower = Substitute.For<IPowerService>();
+    mockPower.IsPowerSystemActive.Returns(true);
+    mockPower.TryConsumeNetworkEnergy("net_batch", 5f).Returns(true, false);
+    PowerServiceRegistry.Register(mockPower);
+
+    var (_, powerVacuum, _, crateNv, _, _) = CreateCollectorCrate();
+    var netIdHash = PowerPrefabNames.GetStableHashCode(PowerZdoVars.PowerSystem_NetworkId);
+    ZDOExtraData.Set(crateNv.Zdo!.m_uid, netIdHash, "net_batch");
+
+    var first = CreateGroundDrop("Iron", 3, new Vector3(1.5f, 0f, 0f), addRigidbody: false);
+    var second = CreateGroundDrop("Bronze", 5, new Vector3(2.5f, 0f, 0f), addRigidbody: false);
+    _harness.Registry.TimeSeconds += 2f;
+    _overlapResults = new Collider?[] { first.col, second.col };
+
+    InvokeLifecycle(powerVacuum, "Update");
+    Assert.That(BroadcastPullBatches, Has.Count.EqualTo(1));
+    Assert.That(BroadcastPullBatches[0], Has.Count.EqualTo(1));
+    Assert.That(BroadcastPullBatches[0][0].ItemPrefabName, Is.EqualTo("Iron"));
   }
 }

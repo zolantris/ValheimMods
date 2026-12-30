@@ -20,6 +20,9 @@ public static class FabricationRPC
   private static RPCEntity _requestSyncRpc = null!;
   private static RPCEntity _broadcastStateRpc = null!;
   private static RPCEntity _playPieceVfxRpc = null!;
+  private static RPCEntity _requestChargeFromContainersRpc = null!;
+  private static RPCEntity _requestChargeFromPlayerItemRpc = null!;
+  private static RPCEntity _refundChargeItemRpc = null!;
 
   [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC registration glue.")]
   public static void RegisterAll()
@@ -42,6 +45,12 @@ public static class FabricationRPC
       nameof(RPC_Fabrication_BroadcastState), RPC_Fabrication_BroadcastState);
     _playPieceVfxRpc = RPCManager.RegisterRPC(
       nameof(RPC_Fabrication_PlayPieceVfx), RPC_Fabrication_PlayPieceVfx);
+    _requestChargeFromContainersRpc = RPCManager.RegisterRPC(
+      nameof(RPC_Fabrication_RequestChargeFromContainers), RPC_Fabrication_RequestChargeFromContainers);
+    _requestChargeFromPlayerItemRpc = RPCManager.RegisterRPC(
+      nameof(RPC_Fabrication_RequestChargeFromPlayerItem), RPC_Fabrication_RequestChargeFromPlayerItem);
+    _refundChargeItemRpc = RPCManager.RegisterRPC(
+      nameof(RPC_Fabrication_RefundChargeItem), RPC_Fabrication_RefundChargeItem);
   }
 
   [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC client/server transport adapter.")]
@@ -377,6 +386,103 @@ public static class FabricationRPC
       }
     }
 
+    yield break;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC client/server transport adapter.")]
+  public static void RequestChargeFromContainers(string stationId, int requestedCores)
+  {
+    if (string.IsNullOrWhiteSpace(stationId) || requestedCores <= 0)
+    {
+      return;
+    }
+
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      VehicleFabricationController.Server_ChargeStationFromContainers(stationId, requestedCores);
+      return;
+    }
+
+    var pkg = new ZPackage();
+    pkg.Write(stationId);
+    pkg.Write(requestedCores);
+    _requestChargeFromContainersRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC client/server transport adapter.")]
+  public static void RequestChargeFromPlayerItem(string stationId, int requestedCores)
+  {
+    if (string.IsNullOrWhiteSpace(stationId) || requestedCores <= 0)
+    {
+      return;
+    }
+
+    if (ZNet.instance != null && ZNet.instance.IsServer())
+    {
+      VehicleFabricationController.Server_ChargeStationFromPlayerItem(stationId, requestedCores, ZRoutedRpc.instance.GetServerPeerID());
+      return;
+    }
+
+    var pkg = new ZPackage();
+    pkg.Write(stationId);
+    pkg.Write(requestedCores);
+    _requestChargeFromPlayerItemRpc.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC client/server transport adapter.")]
+  public static void SendRefundChargeItem(long targetPeer, string itemPrefabName, int count)
+  {
+    if (string.IsNullOrWhiteSpace(itemPrefabName) || count <= 0)
+    {
+      return;
+    }
+
+    if (ZNet.instance != null && targetPeer == ZRoutedRpc.instance.GetServerPeerID())
+    {
+      VehicleFabricationController.Client_RefundChargeItem(itemPrefabName, count);
+      return;
+    }
+
+    var pkg = new ZPackage();
+    pkg.Write(itemPrefabName);
+    pkg.Write(count);
+    _refundChargeItemRpc.Send(targetPeer, pkg);
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC receive handler glue.")]
+  private static IEnumerator RPC_Fabrication_RequestChargeFromContainers(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer())
+    {
+      yield break;
+    }
+
+    var stationId = pkg.ReadString();
+    var requestedCores = pkg.ReadInt();
+    VehicleFabricationController.Server_ChargeStationFromContainers(stationId, requestedCores);
+    yield break;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC receive handler glue.")]
+  private static IEnumerator RPC_Fabrication_RequestChargeFromPlayerItem(long sender, ZPackage pkg)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer())
+    {
+      yield break;
+    }
+
+    var stationId = pkg.ReadString();
+    var requestedCores = pkg.ReadInt();
+    VehicleFabricationController.Server_ChargeStationFromPlayerItem(stationId, requestedCores, sender);
+    yield break;
+  }
+
+  [ExcludeFromCodeCoverage(Justification = "Valheim routed-RPC receive handler glue.")]
+  private static IEnumerator RPC_Fabrication_RefundChargeItem(long sender, ZPackage pkg)
+  {
+    var itemPrefabName = pkg.ReadString();
+    var count = pkg.ReadInt();
+    VehicleFabricationController.Client_RefundChargeItem(itemPrefabName, count);
     yield break;
   }
 }

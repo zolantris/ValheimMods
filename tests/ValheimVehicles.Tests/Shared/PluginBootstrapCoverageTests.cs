@@ -140,7 +140,7 @@ public class PluginBootstrapCoverageTests
   public void ValheimVehiclesPlugin_CreateConfig_DoesNotRequirePowerSystemConfig()
   {
     var cfg = new ConfigFile(_tempCfgPath, false) { SaveOnConfigSet = false };
-    var sync = (ConfigSync)RuntimeHelpers.GetUninitializedObject(typeof(ConfigSync));
+    var sync = ValheimMods.TestKit.ServerSyncTestHelper.CreateHeadlessConfigSync("VehicleCore");
     _harmony.Patch(
       AccessTools.Method(typeof(global::ValheimVehicles.BepInExConfig.PatchConfig), "CheckForGizmoMod"),
       prefix: new HarmonyMethod(typeof(PluginBootstrapCoverageTests), nameof(Skip)));

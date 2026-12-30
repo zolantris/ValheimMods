@@ -11,6 +11,7 @@ using NSubstitute;
 using NUnit.Framework;
 using NUnity;
 using UnityEngine;
+using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Enums;
 using ValheimVehicles.Helpers;
@@ -170,6 +171,7 @@ public class TeleportPatchTests
   public void SetUp()
   {
     _unity = new UnityTestHarness();
+    _unity.UseModule(new UnityMathAndHierarchyModule());
     _physics = new RigidbodyHarnessModule();
     _unity.UseModule(_physics);
     _harmony = new Harmony($"test.teleportpatch.{Guid.NewGuid():N}");
@@ -402,7 +404,8 @@ public class TeleportPatchTests
     int parentVehicleId,
     Vector3 localPos = default,
     Quaternion? localRot = null,
-    float exitDistance = 1f)
+    float exitDistance = 1f,
+    bool useDirectOffset = false)
   {
     return Activator.CreateInstance(
       TeleportTargetStateType,
@@ -410,7 +413,8 @@ public class TeleportPatchTests
       parentVehicleId,
       localPos,
       localRot ?? Quaternion.identity,
-      exitDistance)!;
+      exitDistance,
+      useDirectOffset)!;
   }
 
   private static Vector3 InvokeGetTeleportTargetPos(Player? player)
@@ -425,10 +429,10 @@ public class TeleportPatchTests
     mi.Invoke(null, new object?[] { player, isTeleporting });
   }
 
-  private static void InvokeSyncPlayerAndReference(Player? player, Vector3 livePos)
+  private static void InvokeSyncPlayerAndReference(Player? player, Vector3 livePos, Quaternion? liveRot = null)
   {
     var mi = typeof(Teleport_Patch).GetMethod("SyncPlayerAndReference", BindingFlags.Static | BindingFlags.NonPublic)!;
-    mi.Invoke(null, new object?[] { player, livePos });
+    mi.Invoke(null, new object?[] { player, livePos, liveRot });
   }
 
   private static void InvokeClearTeleportTracking(Player? player)
@@ -461,42 +465,42 @@ public class TeleportPatchTests
   [Test]
   public void TeleportToObject_CoversNullFailedVanillaAndVehicleTrackingPaths()
   {
-    // Null player -> no-op
-    Assert.DoesNotThrow(() => Teleport_Patch.TeleportToObject(null!, Vector3.one, Quaternion.identity, new ZDOID(1, 2), 10));
+    // Null player -> no-op returns false
+    Assert.That(Teleport_Patch.TeleportToObject(null!, Vector3.one, Quaternion.identity, new ZDOID(1, 2), 10), Is.False);
     Assert.That(_teleportToCalls, Is.EqualTo(0));
 
     var parentGo = new GameObject("SourceVehicle");
     var (_, player, _, _, _) = CreatePlayer(501u, isLocal: true);
     player.transform.SetParent(parentGo.transform, false);
 
-    // Failed TeleportTo does not track
+    // Failed TeleportTo does not track and returns false
     _teleportToReturnValue = false;
     var portalId = new ZDOID(10, 99);
-    Teleport_Patch.TeleportToObject(player, new Vector3(100f, 0f, 0f), Quaternion.identity, portalId, parentVehicleId: 42);
+    Assert.That(Teleport_Patch.TeleportToObject(player, new Vector3(100f, 0f, 0f), Quaternion.identity, portalId, parentVehicleId: 42), Is.False);
     Assert.That(_sawNullParentDuringTeleportTo, Is.True);
     Assert.That(Teleport_Patch.m_teleportTarget, Is.Empty);
 
-    // Non-vehicle portal clears any prior tracking
+    // Non-vehicle portal clears any prior tracking and returns true
     _teleportToReturnValue = true;
     Teleport_Patch.m_teleportTarget[player] = portalId;
-    Teleport_Patch.TeleportToObject(player, new Vector3(20f, 0f, 0f), Quaternion.identity, portalId, parentVehicleId: 0);
+    Assert.That(Teleport_Patch.TeleportToObject(player, new Vector3(20f, 0f, 0f), Quaternion.identity, portalId, parentVehicleId: 0), Is.True);
     Assert.That(Teleport_Patch.m_teleportTarget.ContainsKey(player), Is.False);
 
-    // Vehicle portal tracks state with default localPortalRot -> Quaternion.identity and advances ZNet ref pos
+    // Vehicle portal tracks state with default localPortalRot -> Quaternion.identity and does NOT jump ZNet ref pos prematurely (#393)
     _znet.SetReferencePosition(Vector3.zero);
-    Teleport_Patch.TeleportToObject(player, new Vector3(50f, 5f, 0f), Quaternion.identity, portalId, parentVehicleId: 42, localPortalPos: Vector3.forward, localPortalRot: default, exitDistance: 2.5f);
+    Assert.That(Teleport_Patch.TeleportToObject(player, new Vector3(50f, 5f, 0f), Quaternion.identity, portalId, parentVehicleId: 42, localPortalPos: Vector3.forward, localPortalRot: default, exitDistance: 2.5f), Is.True);
     Assert.That(Teleport_Patch.m_teleportTarget[player], Is.EqualTo(portalId));
-    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(new Vector3(50f, 5f, 0f)));
+    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(Vector3.zero));
 
-    // Explicit non-default localPortalRot & close targetPos does not regress ref pos
+    // Explicit non-default localPortalRot also leaves ZNet ref pos unchanged until UpdateTeleport syncs both together
     var customRot = Quaternion.Euler(0f, 90f, 0f);
     Teleport_Patch.TeleportToObject(player, new Vector3(50.5f, 5f, 0f), customRot, portalId, parentVehicleId: 42, localPortalPos: Vector3.right, localPortalRot: customRot, exitDistance: 3f);
-    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(new Vector3(50f, 5f, 0f)));
+    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(Vector3.zero));
 
     // Non-local player does not modify ZNet reference position
     var (_, remotePlayer, _, _, _) = CreatePlayer(502u, isLocal: false);
     Teleport_Patch.TeleportToObject(remotePlayer, new Vector3(500f, 0f, 0f), Quaternion.identity, portalId, parentVehicleId: 42);
-    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(new Vector3(50f, 5f, 0f)));
+    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(Vector3.zero));
   }
 
   [Test]
@@ -722,11 +726,21 @@ public class TeleportPatchTests
     InvokeSyncPlayerAndReference(player, new Vector3(float.NaN, 0f, 0f));
     Assert.That((Vector3)PlayerTeleportTargetPosField.GetValue(player)!, Is.EqualTo(live));
 
-    // Non-owner player ZDO is not mutated
+    // Non-owner player ZDO is not mutated; reference position threshold skips small move
     playerZdo.SetOwner(99999L);
+    var closePos = live + new Vector3(0.5f, 0f, 0f);
+    InvokeSyncPlayerAndReference(player, closePos);
+    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(live));
     var nextPos = new Vector3(150f, 10f, 50f);
     InvokeSyncPlayerAndReference(player, nextPos);
+    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(nextPos));
     Assert.That(playerZdo.GetPosition(), Is.EqualTo(live));
+
+    // Non-local player does not move ZNet reference position
+    Player.m_localPlayer = null;
+    InvokeSyncPlayerAndReference(player, new Vector3(999f, 0f, 0f));
+    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(nextPos));
+    Player.m_localPlayer = player;
 
     // ClearTeleportTracking(null) is a safe no-op
     Assert.DoesNotThrow(() => InvokeClearTeleportTracking(null));
@@ -810,5 +824,315 @@ public class TeleportPatchTests
     Assert.That(e4.MoveNext(), Is.True);
     UnityEngine.Object.Destroy(player4Go);
     Assert.That(e4.MoveNext(), Is.False);
+
+    // Case 5: standalone beacon (vehicleManager == null) finishes immediately once zone is loaded and skips AddPlayerToLocalShip
+    _addPlayerToLocalShipCalls = 0;
+    _zoneLoaded = true;
+    var beaconOnlyZdo = CreateZdo(605u, 100L, new Vector3(120f, 8f, -40f));
+    _registry.Register(-905, beaconOnlyZdo.m_uid);
+    var beaconState = CreateTeleportTargetState(beaconOnlyZdo.m_uid, -905, Vector3.zero, Quaternion.identity, 0f, useDirectOffset: true);
+    var (_, player5, _, _, body5) = CreatePlayer(606u, isLocal: true, withBody: true);
+    body5.isKinematic = false;
+    var e5 = InvokeTrackVehiclePortalArrival(player5, beaconState);
+    Assert.That(e5.MoveNext(), Is.False);
+    Assert.That(_addPlayerToLocalShipCalls, Is.EqualTo(0));
+    Assert.That(player5.transform.position, Is.EqualTo(new Vector3(120f, 8f, -40f)));
+    Assert.That(body5.isKinematic, Is.False);
+  }
+
+  [Test]
+  public void TeleportToVehicle_UsesLiveTeleportPointAndDirectVehicleOffsetsWithoutExtraVerticalClearance()
+  {
+    // Null player or invalid vehicle id (0) -> returns false
+    var (_, player, _, _, _) = CreatePlayer(700u, isLocal: true);
+    Assert.That(Teleport_Patch.TeleportToVehicle(null!, Vector3.zero, Quaternion.identity, 10, Vector3.zero), Is.False);
+    Assert.That(Teleport_Patch.TeleportToVehicle(player, Vector3.zero, Quaternion.identity, 0, Vector3.zero), Is.False);
+    Assert.That(_teleportToCalls, Is.EqualTo(0));
+
+    // Negative persistent vehicle ID (produced ~50% of the time by ZdoUtils.ZdoIdToId) MUST be accepted
+    var (_, negVehMgr, _, _, _, _) = CreateVehicle(-205432, 709u, new Vector3(-50f, 5f, -50f), registerView: true);
+    _teleportToReturnValue = false;
+    Assert.That(Teleport_Patch.TeleportToVehicle(player, new Vector3(-50f, 5f, -50f), Quaternion.identity, -205432, Vector3.zero), Is.False);
+    Assert.That(_teleportToCalls, Is.EqualTo(1));
+    _teleportToReturnValue = true;
+    Assert.That(Teleport_Patch.TeleportToVehicle(player, new Vector3(-50f, 5f, -50f), Quaternion.identity, -205432, Vector3.zero), Is.True);
+    Assert.That(_teleportToCalls, Is.EqualTo(2));
+    var negState = ((IDictionary)TeleportStateDictField.GetValue(null)!)[player]!;
+    Assert.That(InvokeTryResolveVehiclePortalExit(negState, out var resolvedNegVm, out _, out _), Is.True);
+    Assert.That(resolvedNegVm, Is.SameAs(negVehMgr));
+    ClearStaticPatchState();
+    _teleportToCalls = 0;
+
+    var (vehGo, vehMgr, _, vehZdo, _, _) = CreateVehicle(88, 701u, new Vector3(100f, 10f, 200f), registerView: true);
+    var beaconGo = new GameObject("vehicle_recall_beacon");
+    beaconGo.transform.SetParent(vehGo.transform, false);
+    beaconGo.transform.position = new Vector3(102f, 10f, 205f);
+    var teleportPointGo = new GameObject("teleport_point");
+    teleportPointGo.transform.SetParent(beaconGo.transform, false);
+    teleportPointGo.transform.position = new Vector3(102f, 11.029f, 204f);
+    teleportPointGo.transform.rotation = new Quaternion(0f, 1f, 0f, 0f);
+
+    var beaconZdo = CreateZdo(702u, 100L, beaconGo.transform.position);
+    AttachZNetView(beaconGo, beaconZdo, registerInScene: true);
+
+    var sourceParent = new GameObject("OldShip");
+    player.transform.SetParent(sourceParent.transform, false);
+
+    _znet.SetReferencePosition(Vector3.zero);
+    var teleported = Teleport_Patch.TeleportToVehicle(
+      player,
+      new Vector3(102f, 11.029f, 204f),
+      Quaternion.identity,
+      88,
+      new Vector3(2f, 1.029f, 4f),
+      Quaternion.identity,
+      beaconZdo.m_uid);
+
+    Assert.That(teleported, Is.True);
+
+    Assert.That(_teleportToCalls, Is.EqualTo(1));
+    Assert.That(_sawNullParentDuringTeleportTo, Is.True);
+    Assert.That(Teleport_Patch.m_teleportTarget[player], Is.EqualTo(beaconZdo.m_uid));
+    Assert.That(_znet.GetReferencePosition(), Is.EqualTo(Vector3.zero));
+
+    // Mounted beacon resolves directly to its teleport_point child world pose
+    var stateDict = (IDictionary)TeleportStateDictField.GetValue(null)!;
+    var state = stateDict[player]!;
+    Assert.That(InvokeTryResolveVehiclePortalExit(state, out var vm1, out var pos1, out var rot1), Is.True);
+    Assert.That(vm1, Is.SameAs(vehMgr));
+    Assert.That(pos1.x, Is.EqualTo(102f).Within(1e-4f));
+    Assert.That(pos1.y, Is.EqualTo(11.029f).Within(1e-4f));
+    Assert.That(pos1.z, Is.EqualTo(204f).Within(1e-4f));
+    Assert.That(Mathf.Abs(Quaternion.Dot(rot1, teleportPointGo.transform.rotation)), Is.EqualTo(1f).Within(1e-4f));
+
+    // Loaded vehicle before beacon mounts uses direct offset (no extra +1m Y)
+    beaconGo.transform.SetParent(null, true);
+    Assert.That(InvokeTryResolveVehiclePortalExit(state, out _, out var pos2, out _), Is.True);
+    Assert.That(pos2.x, Is.EqualTo(102f).Within(1e-4f));
+    Assert.That(pos2.y, Is.EqualTo(11.029f).Within(1e-4f));
+    Assert.That(pos2.z, Is.EqualTo(204f).Within(1e-4f));
+
+    // Unloaded vehicle ZDO + rail pose uses direct offset (no extra +1m Y)
+    ViewByZdo.Remove(vehZdo);
+    vehZdo.Set(RailZdoVars.RailCarId, "rail-beacon-car");
+    var railService = Substitute.For<IRailNetworkService>();
+    railService.TryResolveRailVehiclePose(
+        "rail-beacon-car",
+        vehZdo.m_uid.UserID,
+        vehZdo.m_uid.ID,
+        _fakeZNetTime.Ticks,
+        vehZdo.GetPosition(),
+        out Arg.Any<Vector3>(),
+        out Arg.Any<Quaternion>())
+      .Returns(call =>
+      {
+        call[5] = new Vector3(300f, 20f, 400f);
+        call[6] = Quaternion.identity;
+        return true;
+      });
+    RailServiceRegistry.Register(railService);
+    Assert.That(InvokeTryResolveVehiclePortalExit(state, out _, out var pos3, out _), Is.True);
+    Assert.That(pos3.x, Is.EqualTo(302f).Within(1e-4f));
+    Assert.That(pos3.y, Is.EqualTo(21.029f).Within(1e-4f));
+    Assert.That(pos3.z, Is.EqualTo(404f).Within(1e-4f));
+
+    // Unloaded vehicle ZDO fallback without rail service also uses direct offset
+    RailServiceRegistry.Reset();
+    Assert.That(InvokeTryResolveVehiclePortalExit(state, out _, out var pos4, out _), Is.True);
+    Assert.That(pos4.x, Is.EqualTo(102f).Within(1e-4f));
+    Assert.That(pos4.y, Is.EqualTo(11.029f).Within(1e-4f));
+    Assert.That(pos4.z, Is.EqualTo(204f).Within(1e-4f));
+  }
+
+  [Test]
+  public void TeleportToVehicle_FullyDetachesPlayerFromSourceVehicleOnboardState()
+  {
+    var (_, _, _, _, srcPieces, srcOnboard) = CreateVehicle(21, 801u, new Vector3(10f, 5f, 10f), registerView: true);
+    var srcMovement = (VehicleMovementController)FormatterServices.GetUninitializedObject(typeof(VehicleMovementController));
+    _unity.Registry.RegisterComponent(srcPieces.gameObject, srcMovement);
+    srcPieces.m_tempPieces = new List<ZNetView>();
+    typeof(VehiclePiecesController).GetField("m_prefabPieceDataItems", AnyMember)!.SetValue(
+      srcPieces,
+      new Dictionary<GameObject, global::ValheimVehicles.SharedScripts.PrefabPieceData>());
+    srcPieces.OnboardController = srcOnboard;
+    srcOnboard.PiecesController = srcPieces;
+    srcOnboard.MovementController = srcMovement;
+    srcOnboard.m_localPlayers = new HashSet<Player>();
+
+    var lastGroundBodyField = typeof(Character).GetField("m_lastGroundBody", AnyMember)!;
+    var (_, player, playerNv, _, playerBody) = CreatePlayer(802u, isLocal: true, ownerId: 100L, withBody: true);
+    player.transform.SetParent(srcPieces.transform, false);
+    lastGroundBodyField.SetValue(player, playerBody);
+    player.InNumShipVolumes = 1;
+    srcOnboard.m_localPlayers.Add(player);
+    srcPieces.m_tempPieces.Add(playerNv);
+    ValheimBaseGameShip.s_currentShips.Add(srcMovement);
+    VehicleOnboardController.CharacterOnboardDataItems[player.GetZDOID()] = new WaterZoneCharacterData(player, srcOnboard);
+
+    try
+    {
+      var teleported = Teleport_Patch.TeleportToVehicle(
+        player,
+        new Vector3(200f, 15f, 300f),
+        Quaternion.identity,
+        99,
+        new Vector3(1f, 0f, 2f));
+
+      Assert.That(teleported, Is.True);
+      Assert.That(player.transform.parent == null, Is.True);
+      Assert.That((Rigidbody?)lastGroundBodyField.GetValue(player) == null, Is.True);
+      Assert.That(player.InNumShipVolumes, Is.EqualTo(0));
+      Assert.That(srcOnboard.m_localPlayers, Does.Not.Contain(player));
+      Assert.That(srcPieces.m_tempPieces, Does.Not.Contain(playerNv));
+      Assert.That(ValheimBaseGameShip.s_currentShips, Does.Not.Contain(srcMovement));
+      Assert.That(VehicleOnboardController.CharacterOnboardDataItems.ContainsKey(player.GetZDOID()), Is.False);
+    }
+    finally
+    {
+      ValheimBaseGameShip.s_currentShips.Remove(srcMovement);
+      VehicleOnboardController.CharacterOnboardDataItems.Remove(player.GetZDOID());
+    }
+  }
+
+  [Test]
+  public void TeleportToObject_And_ArrivalCoroutine_SyncRigidbodyPositionVelocityAndTransforms()
+  {
+    var (_, player, _, _, body) = CreatePlayer(810u, isLocal: true, ownerId: 100L, withBody: true);
+    var originPos = new Vector3(1f, 2f, 3f);
+    var destPos = new Vector3(100f, 10f, 50f);
+    player.transform.position = originPos;
+    body.position = originPos;
+    body.isKinematic = false;
+    body.linearVelocity = new Vector3(5f, 2f, -3f);
+    body.angularVelocity = new Vector3(0f, 1f, 0f);
+    _physics.ResetCounters();
+
+    // GetTeleportTargetPos moves both transform.position and m_body.position, zeroes dynamic velocity, and calls Physics.SyncTransforms
+    CreateVehicle(66, 811u, destPos, ready: false);
+    var stateDict = (IDictionary)TeleportStateDictField.GetValue(null)!;
+    var state = CreateTeleportTargetState(new ZDOID(99, 99), 66, Vector3.zero, Quaternion.identity, 2f);
+    stateDict[player] = state;
+
+    var live = InvokeGetTeleportTargetPos(player);
+    var expected = new Vector3(100f, 11f, 52f);
+    Assert.That(live, Is.EqualTo(expected));
+    Assert.That(player.transform.position, Is.EqualTo(expected));
+    Assert.That(body.position, Is.EqualTo(expected));
+    Assert.That(body.linearVelocity, Is.EqualTo(Vector3.zero));
+    Assert.That(body.angularVelocity, Is.EqualTo(Vector3.zero));
+    Assert.That(_physics.SyncTransformsCalls, Is.GreaterThanOrEqualTo(1));
+
+    // Arrival coroutine zeroes velocity before kinematic hold, keeps m_body.position synced, and re-syncs before restoring isKinematic = false
+    player.transform.position = originPos;
+    body.position = originPos;
+    body.isKinematic = false;
+    body.linearVelocity = new Vector3(4f, 0f, 4f);
+    body.angularVelocity = new Vector3(1f, 0f, 0f);
+    _zoneLoaded = true;
+    _physics.ResetCounters();
+
+    var e = InvokeTrackVehiclePortalArrival(player, state);
+    while (e.MoveNext()) { }
+
+    Assert.That(player.transform.position, Is.EqualTo(expected));
+    Assert.That(body.position, Is.EqualTo(expected));
+    Assert.That(body.isKinematic, Is.False);
+    Assert.That(body.linearVelocity, Is.EqualTo(Vector3.zero));
+    Assert.That(body.angularVelocity, Is.EqualTo(Vector3.zero));
+    Assert.That(_physics.SyncTransformsCalls, Is.GreaterThanOrEqualTo(2));
+  }
+
+  [Test]
+  public void VehiclePieceLocalRotation_And_PiecesContainerMountedBeacon_AlignToTeleportPointPose()
+  {
+    // Null / invalid / empty ZDO returns identity
+    Assert.That(Teleport_Patch.GetVehiclePieceLocalRotation(null), Is.EqualTo(Quaternion.identity));
+    var emptyZdo = CreateZdo(900u);
+    Assert.That(Teleport_Patch.GetVehiclePieceLocalRotation(emptyZdo), Is.EqualTo(Quaternion.identity));
+
+    // MBRotationVecHash (standard VehiclePiecesController storage) takes precedence over MBRotationHash
+    var vecRotZdo = CreateZdo(901u);
+    vecRotZdo.Set(VehicleZdoVars.MBRotationVecHash, new Vector3(0f, 90f, 0f));
+    vecRotZdo.Set(VehicleZdoVars.MBRotationHash, Quaternion.identity);
+    var resolvedFromVec = Teleport_Patch.GetVehiclePieceLocalRotation(vecRotZdo);
+    var expectedYaw90 = TeleportTargetTrackingCore.FromEulerDegrees(new Vector3(0f, 90f, 0f));
+    Assert.That(Mathf.Abs(Quaternion.Dot(resolvedFromVec, expectedYaw90)), Is.EqualTo(1f).Within(1e-4f));
+
+    // Legacy / fabricated ZDO with only MBRotationHash falls back to quaternion value
+    var quatOnlyZdo = CreateZdo(902u);
+    var expectedYaw180 = TeleportTargetTrackingCore.FromEulerDegrees(new Vector3(0f, 180f, 0f));
+    quatOnlyZdo.Set(VehicleZdoVars.MBRotationHash, expectedYaw180);
+    var resolvedFromQuat = Teleport_Patch.GetVehiclePieceLocalRotation(quatOnlyZdo);
+    Assert.That(Mathf.Abs(Quaternion.Dot(resolvedFromQuat, expectedYaw180)), Is.EqualTo(1f).Within(1e-4f));
+
+    // FindTeleportPointChild handles null, missing, direct, and nested children
+    Assert.That(Teleport_Patch.FindTeleportPointChild(null), Is.Null);
+    var nestedRoot = new GameObject("NestedBeacon");
+    Assert.That(Teleport_Patch.FindTeleportPointChild(nestedRoot.transform), Is.Null);
+    var wrapper = new GameObject("Wrapper");
+    wrapper.transform.SetParent(nestedRoot.transform, false);
+    var nestedTp = new GameObject("teleport_point");
+    nestedTp.transform.SetParent(wrapper.transform, false);
+    Assert.That(Teleport_Patch.FindTeleportPointChild(nestedRoot.transform), Is.SameAs(nestedTp.transform));
+
+    // Regression: in real ValheimVehicles, VehiclePiecesController is a separate root GameObject
+    // (NOT a child of vehicleNv.transform). A recall beacon mounted on PiecesController with a
+    // rotated vehicle + rotated beacon must resolve directly to teleport_point's live world pose.
+    var vehicleRot = TeleportTargetTrackingCore.FromEulerDegrees(new Vector3(0f, 90f, 0f));
+    var (_, vehMgr, _, _, pieces, _) = CreateVehicle(91, 903u, new Vector3(100f, 10f, 200f), vehicleRot, registerView: true);
+    pieces.transform.position = new Vector3(100f, 10f, 200f);
+    pieces.transform.rotation = vehicleRot;
+
+    var beaconGo = new GameObject("ValheimVehicles_VehicleRecallBeacon");
+    beaconGo.transform.SetParent(pieces.transform, false);
+    beaconGo.transform.localPosition = new Vector3(2f, 0.5f, 3f);
+    beaconGo.transform.localRotation = TeleportTargetTrackingCore.FromEulerDegrees(new Vector3(0f, 90f, 0f));
+    var tpGo = new GameObject("teleport_point");
+    tpGo.transform.SetParent(beaconGo.transform, false);
+    tpGo.transform.localPosition = new Vector3(0f, 2.5f, -2f);
+    tpGo.transform.localRotation = Quaternion.identity;
+
+    // Verify beacon is NOT a child of vehicle root, yet IS recognized as mounted via PiecesController
+    Assert.That(beaconGo.transform.IsChildOf(vehMgr.transform), Is.False);
+    Assert.That(Teleport_Patch.IsTransformMountedOnVehicle(beaconGo.transform, vehMgr.transform, vehMgr), Is.True);
+    Assert.That(Teleport_Patch.IsTransformMountedOnVehicle(null, vehMgr.transform, vehMgr), Is.False);
+
+    var beaconZdo = CreateZdo(904u, 100L, beaconGo.transform.position, beaconGo.transform.rotation);
+    AttachZNetView(beaconGo, beaconZdo, registerInScene: true);
+
+    // Even if state carries an intentionally stale offset, mounted live teleport_point wins!
+    var state = CreateTeleportTargetState(
+      beaconZdo.m_uid,
+      91,
+      new Vector3(99f, 99f, 99f),
+      Quaternion.identity,
+      0f,
+      useDirectOffset: true);
+
+    Assert.That(InvokeTryResolveVehiclePortalExit(state, out var resolvedVm, out var exitPos, out var exitRot), Is.True);
+    Assert.That(resolvedVm, Is.SameAs(vehMgr));
+    // Vehicle (100,10,200) rot +90Y, beacon local (2,0.5,3) rot +90Y => world beacon (103,10.5,198) rot +180Y
+    // teleport_point local (0,2.5,-2) rotated +180Y => (0,2.5,+2) => world (103, 13.0, 200)
+    Assert.That(exitPos.x, Is.EqualTo(103f).Within(1e-3f));
+    Assert.That(exitPos.y, Is.EqualTo(13f).Within(1e-3f));
+    Assert.That(exitPos.z, Is.EqualTo(200f).Within(1e-3f));
+    Assert.That(Mathf.Abs(Quaternion.Dot(exitRot, expectedYaw180)), Is.EqualTo(1f).Within(1e-3f));
+
+    // Verify GetTeleportTargetPos and TrackVehiclePortalArrival apply BOTH position and upright yaw rotation
+    var (_, player, _, _, body) = CreatePlayer(905u, isLocal: true, ownerId: 100L, withBody: true);
+    var stateDict = (IDictionary)TeleportStateDictField.GetValue(null)!;
+    stateDict[player] = state;
+    var livePos = InvokeGetTeleportTargetPos(player);
+    Assert.That(livePos.x, Is.EqualTo(103f).Within(1e-3f));
+    Assert.That(livePos.z, Is.EqualTo(200f).Within(1e-3f));
+    Assert.That(Mathf.Abs(Quaternion.Dot(player.transform.rotation, expectedYaw180)), Is.EqualTo(1f).Within(1e-3f));
+    Assert.That(Mathf.Abs(Quaternion.Dot(body.rotation, expectedYaw180)), Is.EqualTo(1f).Within(1e-3f));
+    var teleportTargetRotField = typeof(Player).GetField("m_teleportTargetRot", AnyMember)!;
+    Assert.That(Mathf.Abs(Quaternion.Dot((Quaternion)teleportTargetRotField.GetValue(player)!, expectedYaw180)), Is.EqualTo(1f).Within(1e-3f));
+
+    // Tier 4 with UseDirectOffset = true does not add portal exit distance or +1m Y
+    var orphanDirectState = CreateTeleportTargetState(beaconZdo.m_uid, 7777, Vector3.zero, Quaternion.identity, 2f, useDirectOffset: true);
+    Assert.That(InvokeTryResolveVehiclePortalExit(orphanDirectState, out _, out var orphanPos, out _), Is.True);
+    Assert.That(orphanPos, Is.EqualTo(beaconZdo.GetPosition()));
   }
 }

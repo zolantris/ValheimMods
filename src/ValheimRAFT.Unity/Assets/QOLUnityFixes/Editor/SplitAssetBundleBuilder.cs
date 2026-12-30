@@ -146,6 +146,94 @@ public static class SplitAssetBundleBuilder
         return cleared;
     }
 
+    public static bool AssignAssetsToBundle(
+        string bundleName,
+        IEnumerable<string> assetPaths,
+        out int assignedCount,
+        out List<string> skipped)
+    {
+        assignedCount = 0;
+        skipped = new List<string>();
+
+        if (string.IsNullOrWhiteSpace(bundleName) || assetPaths == null)
+        {
+            return false;
+        }
+
+        var normalizedBundle = bundleName.Trim().ToLowerInvariant();
+        var uniquePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var rawPath in assetPaths)
+        {
+            if (string.IsNullOrWhiteSpace(rawPath) || !uniquePaths.Add(rawPath))
+            {
+                continue;
+            }
+
+            if (AssetDatabase.IsValidFolder(rawPath))
+            {
+                skipped.Add(rawPath + " (folder - drop individual assets instead)");
+                continue;
+            }
+
+            if (IsUnsupportedAssetPath(rawPath))
+            {
+                skipped.Add(rawPath + " (unsupported asset type)");
+                continue;
+            }
+
+            var importer = AssetImporter.GetAtPath(rawPath);
+            if (importer == null)
+            {
+                skipped.Add(rawPath + " (no AssetImporter)");
+                continue;
+            }
+
+            if (string.Equals(importer.assetBundleName, normalizedBundle, StringComparison.OrdinalIgnoreCase) &&
+                string.IsNullOrEmpty(importer.assetBundleVariant))
+            {
+                continue;
+            }
+
+            importer.assetBundleName = normalizedBundle;
+            importer.assetBundleVariant = string.Empty;
+            importer.SaveAndReimport();
+            assignedCount++;
+            Debug.Log("[SplitAssetBundleBuilder] Assigned '" + rawPath + "' -> '" + normalizedBundle + "'.");
+        }
+
+        if (assignedCount > 0)
+        {
+            AssetDatabase.RemoveUnusedAssetBundleNames();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        return assignedCount > 0;
+    }
+
+    public static bool RemoveAssetFromBundle(string assetPath)
+    {
+        if (string.IsNullOrWhiteSpace(assetPath))
+        {
+            return false;
+        }
+
+        var importer = AssetImporter.GetAtPath(assetPath);
+        if (importer == null || string.IsNullOrEmpty(importer.assetBundleName))
+        {
+            return false;
+        }
+
+        var previousBundle = importer.assetBundleName;
+        importer.assetBundleName = string.Empty;
+        importer.assetBundleVariant = string.Empty;
+        importer.SaveAndReimport();
+        AssetDatabase.RemoveUnusedAssetBundleNames();
+        AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        Debug.Log("[SplitAssetBundleBuilder] Removed '" + assetPath + "' from '" + previousBundle + "'.");
+        return true;
+    }
+
     /// <summary>
     /// Batchmode CLI entrypoint invoked via:
     /// -batchmode -nographics -quit -executeMethod SplitAssetBundleBuilder.BuildAllFromCli
@@ -522,6 +610,11 @@ public class SplitAssetBundleBuilderWindow : EditorWindow
         _isCapturingLogs = false;
     }
 
+    private void OnSelectionChange()
+    {
+        Repaint();
+    }
+
     private void OnLogMessageReceived(string condition, string stackTrace, LogType type)
     {
         if (!_isCapturingLogs)
@@ -826,8 +919,10 @@ public class SplitAssetBundleBuilderWindow : EditorWindow
                     GUI.backgroundColor = new Color(0.55f, 0.78f, 1f, 0.9f);
                 }
 
-                using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+                Rect bundleRowRect;
+                using (var rowScope = new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
                 {
+                    bundleRowRect = rowScope.rect;
                     GUI.backgroundColor = prevBg;
 
                     var isSelected = _selectedBundles.Contains(bundle);
@@ -868,6 +963,8 @@ public class SplitAssetBundleBuilderWindow : EditorWindow
                     }
                 }
 
+                HandleAssetDrop(bundleRowRect, bundle);
+
                 GUI.backgroundColor = prevBg;
             }
 
@@ -877,8 +974,13 @@ public class SplitAssetBundleBuilderWindow : EditorWindow
 
     private void DrawAssetDetailsPane()
     {
-        using (new EditorGUILayout.VerticalScope("box", GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true)))
+        Rect detailsRect;
+        string pendingRemovalPath = null;
+
+        using (var paneScope = new EditorGUILayout.VerticalScope("box", GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true)))
         {
+            detailsRect = paneScope.rect;
+
             if (string.IsNullOrEmpty(_activeBundle) || !_bundleAssets.TryGetValue(_activeBundle, out var assets))
             {
                 EditorGUILayout.LabelField("Select a bundle on the left to inspect its included assets.", EditorStyles.centeredGreyMiniLabel);
@@ -888,7 +990,23 @@ public class SplitAssetBundleBuilderWindow : EditorWindow
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUILayout.LabelField("Included Assets: " + _activeBundle + " (" + assets.Length + ")", EditorStyles.boldLabel);
+
+                var selectedPaths = GetSelectedProjectAssetPaths();
+                using (new EditorGUI.DisabledScope(selectedPaths.Count == 0))
+                {
+                    var addLabel = selectedPaths.Count > 0
+                        ? "+ Add Selected (" + selectedPaths.Count + ")"
+                        : "+ Add Selected";
+                    if (GUILayout.Button(addLabel, EditorStyles.miniButton, GUILayout.Width(135)))
+                    {
+                        AssignAssetPathsToBundle(_activeBundle, selectedPaths);
+                        GUIUtility.ExitGUI();
+                    }
+                }
             }
+
+            var dropBoxRect = GUILayoutUtility.GetRect(0f, 26f, GUILayout.ExpandWidth(true));
+            GUI.Box(dropBoxRect, "Drag & drop prefabs or assets here to assign to '" + _activeBundle + "'", EditorStyles.helpBox);
 
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -912,7 +1030,10 @@ public class SplitAssetBundleBuilderWindow : EditorWindow
                     continue;
                 }
 
-                DrawAssetRow(assetPath, SplitAssetBundleBuilder.IsUnsupportedAssetPath(assetPath), null);
+                if (DrawAssetRow(assetPath, SplitAssetBundleBuilder.IsUnsupportedAssetPath(assetPath), null, allowRemove: true))
+                {
+                    pendingRemovalPath = assetPath;
+                }
             }
 
             if (_buildPowerStandalone &&
@@ -926,18 +1047,148 @@ public class SplitAssetBundleBuilderWindow : EditorWindow
                 foreach (var sharedPath in SplitAssetBundleBuilder.StandalonePowerSharedAssets)
                 {
                     var exists = File.Exists(sharedPath) || AssetDatabase.LoadMainAssetAtPath(sharedPath) != null;
-                    DrawAssetRow(sharedPath, !exists, exists ? "OK" : "MISSING");
+                    DrawAssetRow(sharedPath, !exists, exists ? "OK" : "MISSING", allowRemove: false);
                 }
             }
 
             EditorGUILayout.EndScrollView();
         }
+
+        if (!string.IsNullOrEmpty(pendingRemovalPath))
+        {
+            if (SplitAssetBundleBuilder.RemoveAssetFromBundle(pendingRemovalPath))
+            {
+                _lastStatus = "Removed '" + pendingRemovalPath + "' from '" + _activeBundle + "'.";
+                _lastStatusType = MessageType.Info;
+                RefreshBundles(resetSelection: false);
+            }
+        }
+
+        if (!string.IsNullOrEmpty(_activeBundle))
+        {
+            HandleAssetDrop(detailsRect, _activeBundle);
+        }
     }
 
-    private static void DrawAssetRow(string assetPath, bool highlightRed, string badge)
+    private static List<string> GetSelectedProjectAssetPaths()
+    {
+        var paths = new List<string>();
+        var objects = Selection.objects;
+        if (objects == null)
+        {
+            return paths;
+        }
+
+        for (var i = 0; i < objects.Length; i++)
+        {
+            var path = AssetDatabase.GetAssetPath(objects[i]);
+            if (!string.IsNullOrEmpty(path))
+            {
+                paths.Add(path);
+            }
+        }
+
+        return paths;
+    }
+
+    private void HandleAssetDrop(Rect dropArea, string targetBundle)
+    {
+        var evt = Event.current;
+        if (evt == null || string.IsNullOrEmpty(targetBundle) || !dropArea.Contains(evt.mousePosition))
+        {
+            return;
+        }
+
+        if (evt.type != EventType.DragUpdated && evt.type != EventType.DragPerform)
+        {
+            return;
+        }
+
+        var droppedPaths = ExtractDraggedAssetPaths();
+        if (droppedPaths.Count == 0)
+        {
+            return;
+        }
+
+        DragAndDrop.visualMode = DragAndDropVisualMode.Copy;
+        if (evt.type == EventType.DragPerform)
+        {
+            DragAndDrop.AcceptDrag();
+            _activeBundle = targetBundle;
+            AssignAssetPathsToBundle(targetBundle, droppedPaths);
+        }
+
+        evt.Use();
+    }
+
+    private static List<string> ExtractDraggedAssetPaths()
+    {
+        var paths = new List<string>();
+
+        var draggedObjects = DragAndDrop.objectReferences;
+        if (draggedObjects != null)
+        {
+            for (var i = 0; i < draggedObjects.Length; i++)
+            {
+                var path = AssetDatabase.GetAssetPath(draggedObjects[i]);
+                if (!string.IsNullOrEmpty(path))
+                {
+                    paths.Add(path);
+                }
+            }
+        }
+
+        if (paths.Count == 0 && DragAndDrop.paths != null)
+        {
+            for (var i = 0; i < DragAndDrop.paths.Length; i++)
+            {
+                var path = DragAndDrop.paths[i];
+                if (!string.IsNullOrEmpty(path) && path.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+                {
+                    paths.Add(path);
+                }
+            }
+        }
+
+        return paths;
+    }
+
+    private void AssignAssetPathsToBundle(string targetBundle, IEnumerable<string> assetPaths)
+    {
+        int assignedCount;
+        List<string> skipped;
+        SplitAssetBundleBuilder.AssignAssetsToBundle(targetBundle, assetPaths, out assignedCount, out skipped);
+
+        var sb = new StringBuilder();
+        if (assignedCount > 0)
+        {
+            sb.Append("Assigned ").Append(assignedCount).Append(" asset(s) to '").Append(targetBundle).Append("'.");
+        }
+        else
+        {
+            sb.Append("No new assets assigned to '").Append(targetBundle).Append("'.");
+        }
+
+        if (skipped.Count > 0)
+        {
+            sb.Append(" Skipped ").Append(skipped.Count).Append(": ").Append(string.Join(", ", skipped));
+            _lastStatusType = assignedCount > 0 ? MessageType.Warning : MessageType.Error;
+        }
+        else
+        {
+            _lastStatusType = MessageType.Info;
+        }
+
+        _lastStatus = sb.ToString();
+        RefreshBundles(resetSelection: false);
+    }
+
+    private static bool DrawAssetRow(string assetPath, bool highlightRed, string badge, bool allowRemove)
     {
         var icon = AssetDatabase.GetCachedIcon(assetPath);
         var prevColor = GUI.contentColor;
+        var removeClicked = false;
+
         if (highlightRed)
         {
             GUI.contentColor = new Color(1f, 0.35f, 0.35f);
@@ -964,9 +1215,19 @@ public class SplitAssetBundleBuilderWindow : EditorWindow
             {
                 GUILayout.Label("INVALID", EditorStyles.miniBoldLabel, GUILayout.Width(58));
             }
+
+            if (allowRemove)
+            {
+                GUI.contentColor = prevColor;
+                if (GUILayout.Button(new GUIContent("-", "Remove from bundle"), EditorStyles.miniButton, GUILayout.Width(22), GUILayout.Height(18)))
+                {
+                    removeClicked = true;
+                }
+            }
         }
 
         GUI.contentColor = prevColor;
+        return removeClicked;
     }
 
     private void DrawActionBar()

@@ -94,7 +94,7 @@ namespace Zolantris.ModUtils
         JitterAmplitude = 0.18f,
         JitterRefreshInterval = 0.045f,
         Color = new Color(0.42f, 0.88f, 1.0f, 0.90f),
-        ScrollSpeed = new Vector2(-3.8f, 0.25f),
+        ScrollSpeed = new Vector2(-3.8f, 0.0f),
         Intensity = 1.55f,
         Contrast = 1.6f,
         PulseSpeed = 3.6f,
@@ -121,7 +121,7 @@ namespace Zolantris.ModUtils
         JitterAmplitude = 0.18f,
         JitterRefreshInterval = 0.055f,
         Color = new Color(0.22f, 0.85f, 0.95f, 0.78f),
-        ScrollSpeed = new Vector2(-2.4f, 0.12f),
+        ScrollSpeed = new Vector2(-2.4f, 0.0f),
         Intensity = 1.55f,
         Contrast = 1.45f,
         PulseSpeed = 1.8f,
@@ -134,6 +134,44 @@ namespace Zolantris.ModUtils
     }
 
     public static readonly Color DefaultPowerTransferColor = new(0.443137258f, 0.308078617f, 0.8066038f, 0.545098066f);
+
+    /// <summary>
+    /// Warm portal orange-yellow default tint for Vehicle Recall teleport channeling VFX.
+    /// </summary>
+    public static readonly Color DefaultRecallTeleportColor = new Color(1.0f, 0.62f, 0.14f, 0.92f);
+
+    /// <summary>
+    /// EitrTransferBeam preset for Vehicle Recall teleport channeling animations.
+    /// Uses a smooth, continuous electrical glow and warm portal orange-yellow tint without rapid flickering.
+    /// </summary>
+    public static EitrTransferBeamConfig CreateRecallTeleportPreset()
+    {
+      return new EitrTransferBeamConfig
+      {
+        StartWidth = 0.58f,
+        EndWidth = 0.58f,
+        MidWidthMultiplier = 1.05f,
+        TextureMode = LineTextureMode.Stretch,
+        TextureTilingPerMeter = 0.65f,
+        VerticalOffset = 0.0f,
+        CurveSegments = 16,
+        Duration = 1.0f,
+        FadeInFraction = 0.15f,
+        FadeOutFraction = 0.25f,
+        JitterAmplitude = 0.08f,
+        JitterRefreshInterval = 0.08f,
+        Color = DefaultRecallTeleportColor,
+        ScrollSpeed = new Vector2(-1.1f, 0.0f),
+        Intensity = 2.4f,
+        Contrast = 1.15f,
+        PulseSpeed = 0.65f,
+        PulseWidth = 0.45f,
+        PulseIntensity = 0.25f,
+        EdgeFade = 0.0f,
+        RadialSoftness = 0.55f,
+        CoreOpacity = 1.0f
+      };
+    }
 
     /// <summary>
     /// Eitr-tinted EitrTransferBeam preset for power sent from a storage bank into a vehicle or charge plate.
@@ -188,7 +226,7 @@ namespace Zolantris.ModUtils
         JitterAmplitude = 0.14f,
         JitterRefreshInterval = 0.05f,
         Color = DefaultPowerTransferColor,
-        ScrollSpeed = new Vector2(-3.0f, 0.15f),
+        ScrollSpeed = new Vector2(-3.0f, 0.0f),
         Intensity = 1.65f,
         Contrast = 1.50f,
         PulseSpeed = 3.0f,
@@ -246,7 +284,7 @@ namespace Zolantris.ModUtils
 
       ScrollSpeed = new Vector2(
         SanitizeRange(ScrollSpeed.x, -30f, 30f, -2.8f),
-        SanitizeRange(ScrollSpeed.y, -30f, 30f, 0.35f));
+        SanitizeRange(ScrollSpeed.y, -30f, 30f, 0f));
       Intensity = SanitizeRange(Intensity, 0f, 10f, 1.45f);
       Contrast = SanitizeRange(Contrast, 0.2f, 5f, 1.65f);
       PulseSpeed = SanitizeRange(PulseSpeed, 0f, 15f, 2.8f);

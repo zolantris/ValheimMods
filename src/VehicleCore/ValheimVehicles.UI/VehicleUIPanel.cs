@@ -36,7 +36,7 @@ namespace ValheimVehicles.UI;
 /// Consolidates Local Vehicle Settings, Vehicle Snapshots (Local / Public / Migrations),
 /// Mod Info (Docs / Changelog / Announcements / Validation), Debugger, and Commands.
 /// </summary>
-public sealed class VehicleUIPanel : MonoBehaviour
+public sealed partial class VehicleUIPanel : MonoBehaviour
 {
   private static VehicleUIPanel? _instance;
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
@@ -104,6 +104,11 @@ public sealed class VehicleUIPanel : MonoBehaviour
   private readonly HashSet<string> _expandedBinaryDetails = new(StringComparer.OrdinalIgnoreCase);
   private Transform? _binaryTableRowsRoot;
   private List<BinaryVersionReport> _cachedBinaryReports = new();
+  private Transform? _dockingRowsRoot;
+  private global::ValheimVehicles.SharedScripts.Docking.StationDockSortField _dockingSortField =
+    global::ValheimVehicles.SharedScripts.Docking.StationDockSortField.Distance;
+  private int _selectedDockClampIndex = -1;
+  internal Func<VehicleTargetResolution<VehicleManager>>? TargetVehicleResolverProvider;
 
   [ExcludeFromCodeCoverage(Justification = "Unity MonoBehaviour constructor; panel state and math are covered by VehicleGuiState and PanelResizeMath.")]
   public VehicleUIPanel()
@@ -172,6 +177,9 @@ public sealed class VehicleUIPanel : MonoBehaviour
     CloseModReadmeOverlay();
     _expandedBinaryDetails.Clear();
     _cachedBinaryReports.Clear();
+    _dockingRowsRoot = null;
+    _dockingSortField = global::ValheimVehicles.SharedScripts.Docking.StationDockSortField.Distance;
+    _selectedDockClampIndex = -1;
     var hasTargetVehicle = ResolveHasTargetVehicleForOpen(targetTab);
     State.Open(targetTab, vehicleNetId, modInfoSubTab, hasTargetVehicle);
     _openedRealtime = Time.unscaledTime;
@@ -211,6 +219,9 @@ public sealed class VehicleUIPanel : MonoBehaviour
     CloseModReadmeOverlay();
     _expandedBinaryDetails.Clear();
     _cachedBinaryReports.Clear();
+    _dockingRowsRoot = null;
+    _dockingSortField = global::ValheimVehicles.SharedScripts.Docking.StationDockSortField.Distance;
+    _selectedDockClampIndex = -1;
     State.Close();
     if (_panelRoot != null)
     {
@@ -543,6 +554,9 @@ public sealed class VehicleUIPanel : MonoBehaviour
       case VehicleGuiTab.LocalSettings:
         RenderLocalSettings();
         break;
+      case VehicleGuiTab.Docking:
+        RenderDockingTab();
+        break;
       case VehicleGuiTab.Snapshots:
         RenderSnapshots();
         break;
@@ -623,6 +637,20 @@ public sealed class VehicleUIPanel : MonoBehaviour
 
   internal VehicleTargetResolution<VehicleManager> ResolveTargetVehicle()
   {
+    if (TargetVehicleResolverProvider != null)
+    {
+      return TargetVehicleResolverProvider();
+    }
+
+    if (State.BoundVehicleNetId.HasValue && State.BoundVehicleNetId.Value != 0)
+    {
+      var boundVehicle = VehicleManager.GetVehicle(State.BoundVehicleNetId.Value);
+      if (boundVehicle != null)
+      {
+        return new VehicleTargetResolution<VehicleManager>(true, false, boundVehicle, string.Empty);
+      }
+    }
+
     _lookCandidates.Clear();
 
     if (GameCamera.instance != null)

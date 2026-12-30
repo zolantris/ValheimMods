@@ -134,7 +134,6 @@ public class VehicleCustomConfigTests
       HasCustomFloatationHeight = true,
       CustomFloatationHeight = -12.75f,
       CenterOfMassOffset = 1.8f,
-      ForceDocked = true,
       DockZdoId = new ZDOID(777L, 888u),
       VehicleName = "SS Test Harness",
       BuildMode = VehicleBuildMode.Expandable
@@ -154,7 +153,6 @@ public class VehicleCustomConfigTests
       HasCustomFloatationHeight = true,
       CustomFloatationHeight = -999f,
       CenterOfMassOffset = 4.5f,
-      ForceDocked = true,
       DockZdoId = new ZDOID(11L, 22u),
       VehicleName = null!,
       BuildMode = VehicleBuildMode.Fixed
@@ -168,7 +166,6 @@ public class VehicleCustomConfigTests
     Assert.That(cfg.HasCustomFloatationHeight, Is.True);
     Assert.That(cfg.CustomFloatationHeight, Is.EqualTo(-50f));
     Assert.That(cfg.CenterOfMassOffset, Is.EqualTo(4.5f));
-    Assert.That(cfg.ForceDocked, Is.True);
     Assert.That(cfg.DockZdoId, Is.EqualTo(new ZDOID(11L, 22u)));
     Assert.That(cfg.VehicleName, Is.EqualTo(string.Empty));
     Assert.That(cfg.BuildMode, Is.EqualTo(VehicleBuildMode.Fixed));
@@ -236,7 +233,6 @@ public class VehicleCustomConfigTests
     Assert.That(restored.TreadLength, Is.EqualTo(original.TreadLength));
     Assert.That(restored.TreadHeight, Is.EqualTo(original.TreadHeight));
     Assert.That(restored.TreadScaleX, Is.EqualTo(original.TreadScaleX));
-    Assert.That(restored.ForceDocked, Is.EqualTo(original.ForceDocked));
     Assert.That(restored.DockZdoId, Is.EqualTo(original.DockZdoId));
     Assert.That(restored.VehicleName, Is.EqualTo(original.VehicleName));
     Assert.That(restored.BuildMode, Is.EqualTo(original.BuildMode));
@@ -266,7 +262,6 @@ public class VehicleCustomConfigTests
     Assert.That(loaded.HasCustomFloatationHeight, Is.EqualTo(original.HasCustomFloatationHeight));
     Assert.That(loaded.CustomFloatationHeight, Is.EqualTo(original.CustomFloatationHeight));
     Assert.That(loaded.CenterOfMassOffset, Is.EqualTo(original.CenterOfMassOffset));
-    Assert.That(loaded.ForceDocked, Is.EqualTo(original.ForceDocked));
     Assert.That(loaded.DockZdoId, Is.EqualTo(original.DockZdoId));
     Assert.That(loaded.VehicleName, Is.EqualTo(original.VehicleName));
     Assert.That(loaded.BuildMode, Is.EqualTo(VehicleBuildMode.Disabled));
@@ -289,7 +284,6 @@ public class VehicleCustomConfigTests
       HasCustomFloatationHeight = true,
       CustomFloatationHeight = 8.5f,
       CenterOfMassOffset = -2.2f,
-      ForceDocked = true,
       VehicleName = "FallbackShip",
       BuildMode = VehicleBuildMode.Fixed
     };
@@ -304,7 +298,6 @@ public class VehicleCustomConfigTests
     Assert.That(loaded.HasCustomFloatationHeight, Is.True);
     Assert.That(loaded.CustomFloatationHeight, Is.EqualTo(8.5f));
     Assert.That(loaded.CenterOfMassOffset, Is.EqualTo(-2.2f));
-    Assert.That(loaded.ForceDocked, Is.True);
     Assert.That(loaded.DockZdoId, Is.EqualTo(ZDOID.None));
     Assert.That(loaded.VehicleName, Is.EqualTo("FallbackShip"));
     Assert.That(loaded.BuildMode, Is.EqualTo(VehicleBuildMode.Fixed));
@@ -323,7 +316,6 @@ public class VehicleCustomConfigTests
       HasCustomFloatationHeight = true,
       CustomFloatationHeight = 100f,
       CenterOfMassOffset = -1.5f,
-      ForceDocked = true,
       DockZdoId = new ZDOID(123L, 456u),
       VehicleName = "ClampedShip",
       BuildMode = VehicleBuildMode.Fixed
@@ -351,7 +343,6 @@ public class VehicleCustomConfigTests
     Assert.That(target.HasCustomFloatationHeight, Is.True);
     Assert.That(target.CustomFloatationHeight, Is.EqualTo(50f));
     Assert.That(target.CenterOfMassOffset, Is.EqualTo(-1.5f));
-    Assert.That(target.ForceDocked, Is.True);
     Assert.That(target.DockZdoId, Is.EqualTo(new ZDOID(123L, 456u)));
     Assert.That(target.VehicleName, Is.EqualTo("ClampedShip"));
     Assert.That(target.BuildMode, Is.EqualTo(VehicleBuildMode.Fixed));
@@ -367,7 +358,6 @@ public class VehicleCustomConfigTests
     public bool HasCustomFloatationHeight { get; set; }
     public float CustomFloatationHeight { get; set; }
     public float CenterOfMassOffset { get; set; }
-    public bool ForceDocked { get; set; }
     public ZDOID DockZdoId { get; set; }
     public string VehicleName { get; set; } = string.Empty;
     public VehicleBuildMode BuildMode { get; set; }

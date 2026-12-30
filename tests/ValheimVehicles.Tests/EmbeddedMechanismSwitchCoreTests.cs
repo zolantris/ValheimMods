@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using ValheimVehicles.Prefabs;
 using ValheimVehicles.Services;
+using ValheimVehicles.SharedScripts;
 
 namespace ValheimVehicles.Tests;
 
@@ -74,5 +75,17 @@ public class EmbeddedMechanismSwitchCoreTests
   {
     Assert.That(SpriteNames.VehicleStation, Is.EqualTo("vehicle_station"));
     Assert.That(SpriteNames.VehicleStationMapIcon, Is.EqualTo("commute"));
+    Assert.That(SpriteNames.RecallBeaconMapIcon, Is.EqualTo("recall-beacon-map-icon"));
+  }
+
+  [Test]
+  public void SpriteNames_HelpersReturnExpectedAssetNames()
+  {
+    Assert.That(SpriteNames.GetRamBladeName("top"), Is.EqualTo("ram_blade_top"));
+    Assert.That(SpriteNames.GetRamStakeName("wood", 1), Is.EqualTo("ram_stake_wood_1x2"));
+    Assert.That(SpriteNames.GetRamStakeName("iron", 2), Is.EqualTo("ram_stake_iron_2x4"));
+    Assert.That(
+      SpriteNames.GetCustomMastName(PrefabNames.MastLevels.TWO),
+      Is.EqualTo(PrefabNames.GetMastByLevelFromAssetBundle(PrefabNames.MastLevels.TWO)));
   }
 }

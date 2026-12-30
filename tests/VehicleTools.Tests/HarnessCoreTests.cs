@@ -363,9 +363,24 @@ public class HarnessCoreTests
     });
   }
 
+  [TestCase(0L, false)]
+  [TestCase(1L, true)]
+  [TestCase(42L, true)]
+  [TestCase(-1L, true)]
+  [TestCase(-42L, true)]
+  [TestCase(long.MinValue, true)]
+  public void IsValidPlayerId_TreatsOnlyZeroAsNoPlayer(long playerId, bool expected)
+  {
+    Assert.That(HarnessCore.IsValidPlayerId(playerId), Is.EqualTo(expected));
+  }
+
   [TestCase(true, 42L, 42L, true)]
+  [TestCase(true, -42L, -42L, true)]
+  [TestCase(true, long.MinValue, long.MinValue, true)]
+  [TestCase(true, -42L, 42L, false)]
   [TestCase(true, 42L, 99L, false)]
   [TestCase(false, 42L, 42L, false)]
+  [TestCase(false, -42L, -42L, false)]
   [TestCase(true, 0L, 0L, false)]
   public void CanTriggerSelfPull_OnlyAllowsTetheredPlayer(
     bool beltActive,
@@ -426,6 +441,8 @@ public class HarnessCoreTests
   }
 
   [TestCase(true, 5L, false, 3f, true)]
+  [TestCase(true, -42L, false, 3f, true)]
+  [TestCase(true, -42L, true, 100f, false)]
   [TestCase(true, 5L, false, 2.9f, false)]
   [TestCase(true, 5L, true, 100f, false)]
   [TestCase(false, 5L, false, 100f, false)]
@@ -504,6 +521,8 @@ public class HarnessCoreTests
   }
 
   [TestCase(true, 42L, 42L, false, true)]
+  [TestCase(true, -42L, -42L, false, true)]
+  [TestCase(true, -42L, 42L, false, false)]
   [TestCase(true, 42L, 99L, false, false)]
   [TestCase(true, 0L, 99L, true, true)]
   [TestCase(false, 42L, 42L, true, false)]
@@ -965,6 +984,49 @@ public class HarnessCoreTests
       Assert.That(segment.Center.z, Is.EqualTo(1.35f).Within(1e-4f));
       Assert.That(tooShort.Enabled, Is.False);
       Assert.That(zeroLength.Enabled, Is.False);
+    });
+  }
+
+  [Test]
+  public void HasValidVehicleBounds_RejectsEmptyAndNonFiniteBounds()
+  {
+    Assert.Multiple(() =>
+    {
+      Assert.That(HarnessCore.HasValidVehicleBounds(new Bounds(Vector3.zero, new Vector3(8f, 4f, 24f))), Is.True);
+      Assert.That(HarnessCore.HasValidVehicleBounds(new Bounds(Vector3.zero, Vector3.zero)), Is.False);
+      Assert.That(HarnessCore.HasValidVehicleBounds(new Bounds(new Vector3(float.NaN, 0f, 0f), new Vector3(6f, 6f, 6f))), Is.False);
+      Assert.That(HarnessCore.HasValidVehicleBounds(new Bounds(new Vector3(0f, float.PositiveInfinity, 0f), new Vector3(6f, 6f, 6f))), Is.False);
+      Assert.That(HarnessCore.HasValidVehicleBounds(new Bounds(Vector3.zero, new Vector3(float.NaN, 6f, 6f))), Is.False);
+      Assert.That(HarnessCore.HasValidVehicleBounds(new Bounds(Vector3.zero, new Vector3(6f, float.PositiveInfinity, 6f))), Is.False);
+    });
+  }
+
+  [Test]
+  public void ComputeDistanceBeyondVehicleBounds_MeasuresDistanceFromBoxSurface()
+  {
+    var bounds = new Bounds(Vector3.zero, new Vector3(8f, 4f, 24f));
+
+    var insideDist = HarnessCore.ComputeDistanceBeyondVehicleBounds(
+      new Vector3(0f, 0f, -11f),
+      bounds,
+      out var insideClosest);
+    var outsideDist = HarnessCore.ComputeDistanceBeyondVehicleBounds(
+      new Vector3(0f, 0f, -15f),
+      bounds,
+      out var outsideClosest);
+    var invalidDist = HarnessCore.ComputeDistanceBeyondVehicleBounds(
+      new Vector3(3f, 4f, 5f),
+      new Bounds(Vector3.zero, Vector3.zero),
+      out var invalidClosest);
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(insideDist, Is.Zero);
+      Assert.That(insideClosest, Is.EqualTo(new Vector3(0f, 0f, -11f)));
+      Assert.That(outsideDist, Is.EqualTo(3f).Within(1e-4f));
+      Assert.That(outsideClosest, Is.EqualTo(new Vector3(0f, 0f, -12f)));
+      Assert.That(invalidDist, Is.Zero);
+      Assert.That(invalidClosest, Is.EqualTo(new Vector3(3f, 4f, 5f)));
     });
   }
 }

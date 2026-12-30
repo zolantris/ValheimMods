@@ -98,5 +98,10 @@ public class UnityMathAndHierarchyModuleTests
         Assert.That(Quaternion.Angle(Quaternion.LookRotation(Vector3.right, Vector3.zero), lookRight), Is.LessThan(0.5f));
         Assert.That(Quaternion.LookRotation(Vector3.up, Vector3.up).w, Is.Not.NaN);
         Assert.That(Quaternion.LookRotation(Vector3.right, Vector3.right).w, Is.Not.NaN);
+
+        // Inverse handles normal rotations and zero-length quaternions safely.
+        var inv90 = Quaternion.Inverse(qFloats);
+        Assert.That(Quaternion.Angle(qFloats * inv90, Quaternion.identity), Is.LessThan(0.1f));
+        Assert.That(Quaternion.Inverse(qZero), Is.EqualTo(Quaternion.identity));
     }
 }

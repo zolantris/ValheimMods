@@ -43,12 +43,10 @@ namespace ValheimVehicles.Interfaces
   }
 
   /// <summary>
-  /// Extended piece-module contract for the Tools add-on owning dock anchor and ladder
-  /// piece collections (Phase 0.3).
+  /// Extended piece-module contract for the Tools add-on owning ladder piece collections (Phase 0.3).
   /// </summary>
   public interface IToolsPieceModule : IVehiclePieceModule
   {
-    Component? DockAnchor { get; set; }
     List<Component> Ladders { get; }
     void OnPieceComponentsAdded(VehiclePiecesController controller, ZNetView netView, Component[] components);
     void OnPieceComponentsRemoved(VehiclePiecesController controller, ZNetView netView, Component[] components);

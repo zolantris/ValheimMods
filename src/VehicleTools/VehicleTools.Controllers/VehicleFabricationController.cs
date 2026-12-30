@@ -40,6 +40,7 @@ public static class VehicleFabricationController
   private static readonly int BuildZoneConfiguredZdoHash = FabricationZdoVars.BuildZoneSet.GetStableHashCode();
   private static readonly int PinnedBlueprintZdoHash = FabricationZdoVars.PinnedBlueprint.GetStableHashCode();
   private static readonly int SpawnVehicleTypeZdoHash = FabricationZdoVars.SpawnVehicleType.GetStableHashCode();
+  private static readonly int StationCoreChargeZdoHash = FabricationZdoVars.StationCoreCharge.GetStableHashCode();
 
   private static readonly Dictionary<string, StoredVehicleData> _stationPinnedBlueprints = new(StringComparer.Ordinal);
   private static readonly Dictionary<string, byte[]> _stationCompressedPayloads = new(StringComparer.Ordinal);
@@ -278,6 +279,11 @@ public static class VehicleFabricationController
       stationId,
       (SpawnVehicleTypeOverride)zdo.GetInt(SpawnVehicleTypeZdoHash, (int)SpawnVehicleTypeOverride.Inherit));
 
+    var persistedCharge = StationPowerCore.SanitizeNonNegative(zdo.GetFloat(StationCoreChargeZdoHash, 0f));
+    var snapshot = StateMachine.GetOrCreateStation(stationId);
+    snapshot.StationCoreCharge = persistedCharge;
+    SyncStationPowerFieldsToSnapshot(stationId, snapshot);
+
     var compressed = zdo.GetByteArray(PinnedBlueprintZdoHash);
     if (compressed == null || compressed.Length == 0) return;
     try
@@ -386,6 +392,7 @@ public static class VehicleFabricationController
   {
     EnsureStationHydratedFromZdo(stationId);
     var snapshot = StateMachine.GetOrCreateStation(stationId);
+    SyncStationPowerFieldsToSnapshot(stationId, snapshot);
     _stationCompressedPayloads.TryGetValue(stationId, out var compressed);
     FabricationRPC.BroadcastStationState(targetPeer, snapshot, compressed);
 
@@ -561,28 +568,29 @@ public static class VehicleFabricationController
       return;
     }
 
-    var availableEitr = GetStationAvailableEitr(station!);
-    available.TryGetValue("Coal", out var availableCoal);
-    var allowCoal = FabricationConfig.AllowCoalFallback == null || FabricationConfig.AllowCoalFallback.Value;
-
-    if (!FabricationCostCalculator.HasSufficientPower(snapshot.PinnedPlan, availableEitr, availableCoal, allowCoal))
+    var powerConfig = FabricationConfig.GetPowerConfig();
+    if (!TryAcquireStationPower(
+          stationId,
+          snapshot.PinnedPlan.RequiredPowerEitr,
+          powerConfig,
+          out var powerReservation,
+          out var powerError))
     {
-      snapshot.StatusMessage = "Insufficient Eitr power or Coal for fabrication.";
+      snapshot.StatusMessage = powerError;
       Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
       return;
     }
 
-    // Combine resource costs + Coal fallback (if needed) into ONE atomic consumption call
-    // so partial failure always rolls back 100% of items.
     var totalCosts = VehicleFabricationZdoCore.ComputeTotalResourceCosts(
       snapshot.PinnedPlan.ResourceCosts,
-      availableEitr,
-      snapshot.PinnedPlan.RequiredPowerEitr,
-      snapshot.PinnedPlan.RequiredCoalFallback,
-      allowCoal);
+      0f,
+      0f,
+      0,
+      false);
 
     if (!TryConsumeResourcesAtomic(totalCosts, localPlayer, nearbyContainers))
     {
+      powerReservation.Refund();
       snapshot.StatusMessage = "Failed to consume resources cleanly (rolled back).";
       Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
       return;
@@ -590,6 +598,7 @@ public static class VehicleFabricationController
 
     if (!StateMachine.TryBeginFabrication(stationId, out var error))
     {
+      powerReservation.Refund();
       LoggerProvider.LogWarning($"[VehicleFabrication] Could not start fabrication: {error}");
       return;
     }
@@ -634,27 +643,30 @@ public static class VehicleFabricationController
       return;
     }
 
-    var availableEitr = GetStationAvailableEitrZdo(stationId);
-    available.TryGetValue("Coal", out var availableCoal);
-    var allowCoal = FabricationConfig.AllowCoalFallback == null || FabricationConfig.AllowCoalFallback.Value;
-
-    if (!FabricationCostCalculator.HasSufficientPower(snapshot.PinnedPlan, availableEitr, availableCoal, allowCoal))
+    var powerConfig = FabricationConfig.GetPowerConfig();
+    if (!TryAcquireStationPower(
+          stationId,
+          snapshot.PinnedPlan!.RequiredPowerEitr,
+          powerConfig,
+          out var powerReservation,
+          out var powerError))
     {
-      snapshot.StatusMessage = "Insufficient Eitr power or Coal for fabrication.";
-      LoggerProvider.LogWarning($"[VehicleFabrication] ZDO fabrication rejected on {stationId}: insufficient power (Eitr={availableEitr:0.#}/{snapshot.PinnedPlan.RequiredPowerEitr:0.#}, Coal={availableCoal}/{snapshot.PinnedPlan.RequiredCoalFallback}).");
+      snapshot.StatusMessage = powerError;
+      LoggerProvider.LogWarning($"[VehicleFabrication] ZDO fabrication rejected on {stationId}: {powerError}");
       Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
       return;
     }
 
     var totalCosts = VehicleFabricationZdoCore.ComputeTotalResourceCosts(
       snapshot.PinnedPlan.ResourceCosts,
-      availableEitr,
-      snapshot.PinnedPlan.RequiredPowerEitr,
-      snapshot.PinnedPlan.RequiredCoalFallback,
-      allowCoal);
+      0f,
+      0f,
+      0,
+      false);
 
     if (!TryConsumeResourcesFromContainerZdos(totalCosts, containerZdos))
     {
+      powerReservation.Refund();
       snapshot.StatusMessage = "Failed to consume resources from nearby containers.";
       LoggerProvider.LogWarning($"[VehicleFabrication] ZDO fabrication rejected on {stationId}: failed to consume resources from {containerZdos.Count} containers.");
       Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
@@ -663,6 +675,7 @@ public static class VehicleFabricationController
 
     if (!StateMachine.TryBeginFabrication(stationId, out var error))
     {
+      powerReservation.Refund();
       snapshot.StatusMessage = $"Could not start fabrication: {error}";
       LoggerProvider.LogWarning($"[VehicleFabrication] ZDO fabrication rejected on {stationId}: {error}");
       Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
@@ -713,12 +726,417 @@ public static class VehicleFabricationController
     return false;
   }
 
+  public sealed class StationPowerReservation
+  {
+    private readonly string _stationId;
+    private readonly List<Zolantris.ModUtils.Power.PowerEnergyReservation> _networkReservations;
+    private readonly float _deductedStationCharge;
+    private bool _refunded;
+
+    public StationPowerSource Source { get; }
+
+    internal StationPowerReservation(
+      string stationId,
+      StationPowerSource source,
+      List<Zolantris.ModUtils.Power.PowerEnergyReservation>? networkReservations = null,
+      float deductedStationCharge = 0f)
+    {
+      _stationId = stationId;
+      Source = source;
+      _networkReservations = networkReservations ?? new List<Zolantris.ModUtils.Power.PowerEnergyReservation>();
+      _deductedStationCharge = deductedStationCharge;
+    }
+
+    public void Refund()
+    {
+      if (_refunded)
+      {
+        return;
+      }
+
+      _refunded = true;
+
+      if (_networkReservations.Count > 0)
+      {
+        var powerService = Zolantris.ModUtils.Power.PowerServiceRegistry.Current;
+        for (var i = 0; i < _networkReservations.Count; i++)
+        {
+          powerService.RefundReservation(_networkReservations[i]);
+        }
+        _networkReservations.Clear();
+      }
+
+      if (_deductedStationCharge > 0f && !string.IsNullOrWhiteSpace(_stationId))
+      {
+        var current = GetStationCoreCharge(_stationId);
+        var config = FabricationConfig.GetPowerConfig();
+        var restored = Mathf.Min(Mathf.Max(0f, config.MaxStationCharge), current + _deductedStationCharge);
+        SetStationCoreCharge(_stationId, restored);
+      }
+    }
+  }
+
+  internal static List<string> GetStationPowerNetworkIds(string stationId)
+  {
+    var result = new List<string>();
+    if (string.IsNullOrWhiteSpace(stationId))
+    {
+      return result;
+    }
+
+    var railNetworks = Zolantris.ModUtils.Interfaces.RailServiceRegistry.Current.GetStationConnectedPowerNetworkIds(stationId);
+    if (railNetworks != null && railNetworks.Count > 0)
+    {
+      for (var i = 0; i < railNetworks.Count; i++)
+      {
+        var netId = railNetworks[i];
+        if (!string.IsNullOrWhiteSpace(netId) && !result.Contains(netId))
+        {
+          result.Add(netId);
+        }
+      }
+    }
+
+    if (result.Count == 0 &&
+        Zolantris.ModUtils.Power.PowerServiceRegistry.IsPowerSystemActive &&
+        TryGetStationPose(stationId, out var stationPos, out _))
+    {
+      var powerService = Zolantris.ModUtils.Power.PowerServiceRegistry.Current;
+      if (powerService.TryFindNearestNetwork(stationPos, powerService.PylonConnectionRange, out var nearestNetId) &&
+          !string.IsNullOrWhiteSpace(nearestNetId))
+      {
+        result.Add(nearestNetId);
+      }
+    }
+
+    return result;
+  }
+
+  public static float GetStationCoreCharge(string stationId)
+  {
+    if (string.IsNullOrWhiteSpace(stationId))
+    {
+      return 0f;
+    }
+
+    var zdo = TryGetStationZdo(stationId);
+    if (zdo != null && zdo.IsValid())
+    {
+      return StationPowerCore.SanitizeNonNegative(zdo.GetFloat(StationCoreChargeZdoHash, 0f));
+    }
+
+    if (_clientSnapshots.TryGetValue(stationId, out var clientSnap) && clientSnap != null)
+    {
+      return StationPowerCore.SanitizeNonNegative(clientSnap.StationCoreCharge);
+    }
+
+    var snap = StateMachine.GetOrCreateStation(stationId);
+    return StationPowerCore.SanitizeNonNegative(snap.StationCoreCharge);
+  }
+
+  public static void SetStationCoreCharge(string stationId, float newCharge)
+  {
+    if (string.IsNullOrWhiteSpace(stationId))
+    {
+      return;
+    }
+
+    var sanitized = StationPowerCore.SanitizeNonNegative(newCharge);
+    var snapshot = StateMachine.GetOrCreateStation(stationId);
+    snapshot.StationCoreCharge = sanitized;
+
+    var zdo = TryGetStationZdo(stationId);
+    if (zdo != null && zdo.IsValid())
+    {
+      zdo.SetOwner(ZDOMan.GetSessionID());
+      zdo.Set(StationCoreChargeZdoHash, sanitized);
+    }
+  }
+
+  private static void SyncStationPowerFieldsToSnapshot(string stationId, StationFabricationSnapshot snapshot)
+  {
+    var config = FabricationConfig.GetPowerConfig();
+    var powerService = Zolantris.ModUtils.Power.PowerServiceRegistry.Current;
+    snapshot.StationCoreCharge = GetStationCoreCharge(stationId);
+    snapshot.MaxStationCoreCharge = StationPowerCore.SanitizeNonNegative(config.MaxStationCharge);
+    snapshot.ChargePerSurtlingCore = StationPowerCore.SanitizeNonNegative(config.ChargePerSurtlingCore);
+    snapshot.IsSurtlingCorePowerEnabled = config.EnableSurtlingCorePower;
+    snapshot.RequirePowerWithoutPowerSystem = config.RequirePowerWithoutPowerSystem;
+    snapshot.IsPowerSystemActive = powerService.IsPowerSystemActive;
+    snapshot.AvailableNetworkEitr = powerService.IsPowerSystemActive ? GetStationAvailableEitrZdo(stationId) : 0f;
+  }
+
+  internal static bool TryAcquireStationPower(
+    string stationId,
+    float requiredEnergy,
+    FabricationPowerConfig config,
+    out StationPowerReservation reservation,
+    out string errorMessage)
+  {
+    var powerService = Zolantris.ModUtils.Power.PowerServiceRegistry.Current;
+    var isPowerSystemActive = powerService.IsPowerSystemActive;
+    var availableNetworkEitr = isPowerSystemActive ? GetStationAvailableEitrZdo(stationId) : 0f;
+    var currentCharge = GetStationCoreCharge(stationId);
+
+    var eval = StationPowerCore.EvaluatePower(
+      requiredEnergy,
+      isPowerSystemActive,
+      availableNetworkEitr,
+      currentCharge,
+      config);
+
+    if (!eval.HasSufficientPower)
+    {
+      reservation = new StationPowerReservation(stationId, StationPowerSource.None);
+      errorMessage = config.EnableSurtlingCorePower && eval.CoresNeededToMeetRequirement > 0
+        ? $"Insufficient power: need {eval.CoresNeededToMeetRequirement} more {config.ChargeItemPrefabName}(s) (or Eitr network power)."
+        : "Insufficient Eitr network power or station charge.";
+      return false;
+    }
+
+    switch (eval.SelectedSource)
+    {
+      case StationPowerSource.FreePower:
+        reservation = new StationPowerReservation(stationId, StationPowerSource.FreePower);
+        errorMessage = string.Empty;
+        return true;
+
+      case StationPowerSource.PowerNetworkEitr:
+      {
+        var netIds = GetStationPowerNetworkIds(stationId);
+        var remaining = eval.RequiredEnergy;
+        var reservedList = new List<Zolantris.ModUtils.Power.PowerEnergyReservation>();
+
+        for (var i = 0; i < netIds.Count && remaining > 0.001f; i++)
+        {
+          var avail = powerService.GetAvailableNetworkEnergy(netIds[i]);
+          if (avail <= 0f) continue;
+          var toReserve = Mathf.Min(avail, remaining);
+          if (powerService.TryReserveNetworkEnergy(netIds[i], toReserve, out var netRes) && netRes != null)
+          {
+            reservedList.Add(netRes);
+            remaining -= toReserve;
+          }
+        }
+
+        if (remaining > 0.001f)
+        {
+          for (var i = 0; i < reservedList.Count; i++)
+          {
+            powerService.RefundReservation(reservedList[i]);
+          }
+          reservation = new StationPowerReservation(stationId, StationPowerSource.None);
+          errorMessage = "Insufficient Eitr network power to reserve required energy.";
+          return false;
+        }
+
+        reservation = new StationPowerReservation(stationId, StationPowerSource.PowerNetworkEitr, reservedList);
+        errorMessage = string.Empty;
+        return true;
+      }
+
+      case StationPowerSource.StationCoreCharge:
+      {
+        if (!StationPowerCore.TryDeductStationCharge(currentCharge, eval.RequiredEnergy, out var newCharge))
+        {
+          reservation = new StationPowerReservation(stationId, StationPowerSource.None);
+          errorMessage = "Insufficient station core charge.";
+          return false;
+        }
+
+        SetStationCoreCharge(stationId, newCharge);
+        reservation = new StationPowerReservation(
+          stationId,
+          StationPowerSource.StationCoreCharge,
+          null,
+          eval.RequiredEnergy);
+        errorMessage = string.Empty;
+        return true;
+      }
+
+      default:
+        reservation = new StationPowerReservation(stationId, StationPowerSource.None);
+        errorMessage = "No valid power source available.";
+        return false;
+    }
+  }
+
+  public static void Server_ChargeStationFromContainers(string stationId, int requestedCores)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer() || string.IsNullOrWhiteSpace(stationId))
+    {
+      return;
+    }
+
+    EnsureStationHydratedFromZdo(stationId);
+    var snapshot = StateMachine.GetOrCreateStation(stationId);
+    var config = FabricationConfig.GetPowerConfig();
+    var currentCharge = GetStationCoreCharge(stationId);
+    var chargeCheck = StationPowerCore.TryAddCores(currentCharge, requestedCores, config);
+    if (!chargeCheck.Accepted)
+    {
+      snapshot.StatusMessage = chargeCheck.RejectionReason == StationChargeRejectionReason.StationFull
+        ? "Vehicle Station charge is already full."
+        : "Cannot charge Vehicle Station right now.";
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      return;
+    }
+
+    var cost = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+      [config.ChargeItemPrefabName] = chargeCheck.CoresConsumed
+    };
+
+    var consumed = false;
+    if (VehicleStationComponent.ActiveById.TryGetValue(stationId, out var station) && station != null && !ZNet.instance.IsDedicated())
+    {
+      var available = ScanAvailableResources(station, Player.m_localPlayer, out var nearbyContainers);
+      if (available.TryGetValue(config.ChargeItemPrefabName, out var have) && have >= 1)
+      {
+        var consumeCount = Math.Min(have, chargeCheck.CoresConsumed);
+        cost[config.ChargeItemPrefabName] = consumeCount;
+        chargeCheck = StationPowerCore.TryAddCores(currentCharge, consumeCount, config);
+        if (chargeCheck.Accepted && TryConsumeResourcesAtomic(cost, Player.m_localPlayer, nearbyContainers))
+        {
+          consumed = true;
+        }
+      }
+    }
+    else if (TryGetStationPose(stationId, out var stationPos, out _))
+    {
+      var containerZdos = FindEligibleContainerZdos(stationPos);
+      var available = ScanAvailableResourcesFromContainerZdos(containerZdos);
+      if (available.TryGetValue(config.ChargeItemPrefabName, out var have) && have >= 1)
+      {
+        var consumeCount = Math.Min(have, chargeCheck.CoresConsumed);
+        cost[config.ChargeItemPrefabName] = consumeCount;
+        chargeCheck = StationPowerCore.TryAddCores(currentCharge, consumeCount, config);
+        if (chargeCheck.Accepted && TryConsumeResourcesFromContainerZdos(cost, containerZdos))
+        {
+          consumed = true;
+        }
+      }
+    }
+
+    if (!consumed)
+    {
+      snapshot.StatusMessage = $"No {config.ChargeItemPrefabName} found in nearby containers.";
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      return;
+    }
+
+    SetStationCoreCharge(stationId, chargeCheck.NewStationCharge);
+    snapshot.StatusMessage = $"Charged +{chargeCheck.ChargeAdded:0} power ({chargeCheck.NewStationCharge:0}/{chargeCheck.MaxStationCharge:0}).";
+    Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+  }
+
+  public static void Server_ChargeStationFromPlayerItem(string stationId, int requestedCores, long senderPeer)
+  {
+    if (ZNet.instance == null || !ZNet.instance.IsServer() || string.IsNullOrWhiteSpace(stationId))
+    {
+      return;
+    }
+
+    EnsureStationHydratedFromZdo(stationId);
+    var snapshot = StateMachine.GetOrCreateStation(stationId);
+    var config = FabricationConfig.GetPowerConfig();
+    var currentCharge = GetStationCoreCharge(stationId);
+    var chargeResult = StationPowerCore.TryAddCores(currentCharge, requestedCores, config);
+
+    if (!chargeResult.Accepted)
+    {
+      FabricationRPC.SendRefundChargeItem(senderPeer, config.ChargeItemPrefabName, Math.Max(1, requestedCores));
+      snapshot.StatusMessage = chargeResult.RejectionReason == StationChargeRejectionReason.StationFull
+        ? "Vehicle Station charge is already full (item refunded)."
+        : "Station charge rejected (item refunded).";
+      Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+      return;
+    }
+
+    var unaccepted = requestedCores - chargeResult.CoresConsumed;
+    if (unaccepted > 0)
+    {
+      FabricationRPC.SendRefundChargeItem(senderPeer, config.ChargeItemPrefabName, unaccepted);
+    }
+
+    SetStationCoreCharge(stationId, chargeResult.NewStationCharge);
+    snapshot.StatusMessage = $"Charged +{chargeResult.ChargeAdded:0} power ({chargeResult.NewStationCharge:0}/{chargeResult.MaxStationCharge:0}).";
+    Server_BroadcastStationState(stationId, ZRoutedRpc.Everybody);
+  }
+
+  public static void Client_RefundChargeItem(string itemPrefabName, int count)
+  {
+    if (count <= 0 || string.IsNullOrWhiteSpace(itemPrefabName))
+    {
+      return;
+    }
+
+    var player = Player.m_localPlayer;
+    if (player == null || ZNetScene.instance == null)
+    {
+      return;
+    }
+
+    var prefab = ZNetScene.instance.GetPrefab(itemPrefabName);
+    if (prefab == null)
+    {
+      return;
+    }
+
+    var inv = player.GetInventory();
+    if (inv != null && inv.AddItem(prefab, count))
+    {
+      player.Message(MessageHud.MessageType.Center, $"Refunded {count}x {itemPrefabName}.");
+      return;
+    }
+
+    var dropPos = player.transform.position + Vector3.up * 1f;
+    for (var i = 0; i < count; i++)
+    {
+      UnityEngine.Object.Instantiate(prefab, dropPos, Quaternion.identity);
+    }
+  }
+
+  public static void Server_OnStationDestroyed(string stationId, Vector3 worldPosition, bool isServer)
+  {
+    if (!isServer || string.IsNullOrWhiteSpace(stationId))
+    {
+      return;
+    }
+
+    var config = FabricationConfig.GetPowerConfig();
+    if (!config.RefundUnspentCoresOnDestroy || ZNetScene.instance == null)
+    {
+      return;
+    }
+
+    var currentCharge = GetStationCoreCharge(stationId);
+    var refundCount = StationPowerCore.ComputeRefundableWholeCores(currentCharge, config.ChargePerSurtlingCore);
+    if (refundCount <= 0)
+    {
+      return;
+    }
+
+    SetStationCoreCharge(stationId, 0f);
+    var prefab = ZNetScene.instance.GetPrefab(config.ChargeItemPrefabName);
+    if (prefab == null)
+    {
+      return;
+    }
+
+    var dropPos = worldPosition + Vector3.up * 1.25f;
+    for (var i = 0; i < refundCount; i++)
+    {
+      UnityEngine.Object.Instantiate(prefab, dropPos, Quaternion.identity);
+    }
+  }
+
   internal static float GetStationAvailableEitrZdo(string stationId)
   {
     var powerService = Zolantris.ModUtils.Power.PowerServiceRegistry.Current;
     if (!powerService.IsPowerSystemActive)
     {
-      return float.PositiveInfinity;
+      return 0f;
     }
 
     if (string.IsNullOrWhiteSpace(stationId))
@@ -726,7 +1144,7 @@ public static class VehicleFabricationController
       return 0f;
     }
 
-    var networkIds = Zolantris.ModUtils.Interfaces.RailServiceRegistry.Current.GetStationConnectedPowerNetworkIds(stationId);
+    var networkIds = GetStationPowerNetworkIds(stationId);
     if (networkIds.Count == 0)
     {
       return 0f;

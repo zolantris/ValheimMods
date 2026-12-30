@@ -519,7 +519,7 @@ public class PowerNetworkServiceTests
     PowerServiceRegistry.Reset();
     Assert.That(VehicleFabricationController.GetStationAvailableEitr(null!), Is.EqualTo(0f));
     Assert.That(VehicleFabricationController.GetStationAvailableEitrZdo("station_1"),
-      Is.EqualTo(float.PositiveInfinity));
+      Is.EqualTo(0f));
     PowerServiceRegistry.Register(mockService);
     Assert.That(VehicleFabricationController.GetStationAvailableEitrZdo(""), Is.EqualTo(0f));
     Assert.That(VehicleFabricationController.GetStationAvailableEitrZdo("missing_station"), Is.EqualTo(0f));
@@ -580,6 +580,58 @@ public class PowerNetworkServiceTests
       typeof(RailNetworkController)
         .GetField("<Instance>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic)
         ?.SetValue(null, prevRailInstance);
+    }
+  }
+
+  [Test]
+  public void ConsumeNetworkEnergy_And_ResolveSource_FallBackToDrainPlateWhenNoStorageOrPylon()
+  {
+    var service = PowerNetworkService.Instance;
+    var conduitZdo = CreateZdo(PowerPrefabNames.Mechanism_Power_Conduit_Drain_Plate.GetStableHashCode(), new Vector3(3f, 0f, 0f));
+    var conduit = new PowerConduitData(conduitZdo)
+    {
+      Mode = PowerConduitMode.Drain
+    };
+    var usedEitr = 0f;
+    var player = new PowerConduitData.PlayerEitrData(9001L, 50f, 100f, conduit)
+    {
+      Request_UseEitr = (_, amt) => usedEitr += amt
+    };
+    conduit.PlayerPeerToData.Add(player.PlayerId, player);
+
+    const string netId = "net_drain_only";
+    var simData = new PowerSimulationData();
+    simData.Conduits.Add(conduit);
+    PowerSystemClusterManager._networks[netId] = new List<ZDO> { conduitZdo };
+    PowerSystemClusterManager._cachedSimulateData[netId] = simData;
+
+    try
+    {
+      var consumed = service.ConsumeNetworkEnergy(netId, 1f);
+      Assert.That(consumed, Is.EqualTo(1f).Within(0.0001f));
+      Assert.That(usedEitr, Is.EqualTo(10f).Within(0.0001f));
+
+      var resolved = PowerNetworkService.TryResolveNodeTransferSourcePosition(
+        netId,
+        0,
+        new Vector3(5f, 0f, 0f),
+        16f,
+        out var sourcePos);
+      Assert.That(resolved, Is.True);
+      Assert.That(sourcePos, Is.EqualTo(new Vector3(3f, 0f, 0f)));
+
+      var outOfRange = PowerNetworkService.TryResolveNodeTransferSourcePosition(
+        netId,
+        0,
+        new Vector3(100f, 0f, 0f),
+        10f,
+        out _);
+      Assert.That(outOfRange, Is.False);
+    }
+    finally
+    {
+      PowerSystemClusterManager._networks.Remove(netId);
+      PowerSystemClusterManager._cachedSimulateData.Remove(netId);
     }
   }
 }

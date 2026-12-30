@@ -213,7 +213,7 @@ export function getGitChangedFiles(repoRoot, baseRef = "origin/main") {
 }
 
 const PACKAGE_DLLS = {
-  "zolantris-ModUtils": ["Zolantris.ModUtils.dll", "ZdoWatcher.dll"],
+  "zolantris-ModUtils": ["Zolantris.ModUtils.dll", "ZdoWatcher.dll", "ServerSync.dll"],
   "zolantris-RemoteJsonLib": ["RemoteJsonLib.dll"],
   "zolantris-VehicleCore": ["VehicleCore.dll", "ConvexHullLib.dll", "DynamicLocations.dll"],
   "zolantris-ConvexHullLib": ["ConvexHullLib.dll"],

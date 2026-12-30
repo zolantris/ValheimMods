@@ -51,7 +51,8 @@ public static class PatchController
     typeof(ZNet_WorldSession_Patches),
     typeof(BuildUi_VehicleCategories_Patch),
     typeof(Vagon_Patch),
-    typeof(ShieldGenerator_Patches)
+    typeof(ShieldGenerator_Patches),
+    typeof(EdgeClimb_Patches)
   };
 
   public static void ApplyCorePatches(Harmony harmonyInstance)
@@ -93,6 +94,7 @@ public static class PatchController
     if (Chainloader.PluginInfos.ContainsKey("zolantris.DynamicLocations"))
     {
       HarmonyHelper.TryPatchAll(_harmonyInstance, typeof(DynamicLocations_Game_LogoutPatch));
+      HarmonyHelper.TryPatchAll(_harmonyInstance, typeof(VehicleBed_Patch));
     }
   }
 

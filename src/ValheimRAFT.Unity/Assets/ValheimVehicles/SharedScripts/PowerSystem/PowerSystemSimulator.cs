@@ -113,7 +113,6 @@ namespace PowerSystem.SharedScripts
       var conduitDemand = SimulationData.Conduits.Sum(c => c.EstimateTotalDemand(deltaTime));
       var storageDemand = SimulationData.Storages.Sum(s => s.EnergyCapacityRemaining);
 
-      var conduitSupply = SimulationData.Conduits.Sum(c => c.EstimateTotalSupply(deltaTime));
       var storageSupply = SimulationData.Storages.Sum(s => s.Energy);
 
       var demandConduits = SimulationData.Conduits.Where(c => c.Mode == PowerConduitMode.Charge).ToList();
@@ -125,8 +124,8 @@ namespace PowerSystem.SharedScripts
       // demand must be zero before bailing on energy generation
       var totalDemand = consumerDemand + conduitDemand + storageDemand;
 
-      // supply must be at max storage and fulfill demand before bailing on energy generation
-      var totalSupply = conduitSupply + storageSupply;
+      // supply starts from actual stored energy; supply conduits add drained energy when executed
+      var totalSupply = storageSupply;
 
       // Step 2: Supply power to players if there is supply.
       // simulate every conduit. This will fulfill the demand / supply contracts of these conduits.

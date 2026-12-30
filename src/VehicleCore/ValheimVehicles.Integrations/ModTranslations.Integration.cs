@@ -516,6 +516,10 @@ public partial class ModTranslations
     StationUI_ErrorInvalidDockOffset = SafeLocalize("$valheim_vehicles_station_ui_error_invalid_dock_offset");
     StationUI_HintInstallTools = SafeLocalize("$valheim_vehicles_station_ui_hint_install_tools");
     StationUI_HintInstallRails = SafeLocalize("$valheim_vehicles_station_ui_hint_install_rails");
+    StationUI_TabVehicles = SafeLocalize("$valheim_vehicles_station_ui_tab_vehicles");
+    StationUI_SearchVehiclesPlaceholder = SafeLocalize("$valheim_vehicles_station_ui_search_vehicles_placeholder");
+    StationUI_NoVehiclesFound = SafeLocalize("$valheim_vehicles_station_ui_no_vehicles_found");
+    StationUI_DockHereButton = SafeLocalize("$valheim_vehicles_station_ui_dock_here_button");
     BinaryUI_Title = SafeLocalize("$valheim_vehicles_binary_ui_title");
     BinaryUI_SearchPlaceholder = SafeLocalize("$valheim_vehicles_binary_ui_search_placeholder");
     BinaryUI_SortTree = SafeLocalize("$valheim_vehicles_binary_ui_sort_tree");
@@ -559,6 +563,78 @@ public partial class ModTranslations
     ModDocs_ReadmeAvailable = SafeLocalize("$valheim_vehicles_mod_docs_readme_available");
     ModDocs_ReadmeMissing = SafeLocalize("$valheim_vehicles_mod_docs_readme_missing");
     ModDocs_BackToReadme = SafeLocalize("$valheim_vehicles_mod_docs_back_to_readme");
+
+    // Unified Vehicle Docking
+    DockClamp_Name = SafeLocalize("$valheim_vehicles_dock_clamp_name");
+    DockClamp_VehicleRole = SafeLocalize("$valheim_vehicles_dock_clamp_vehicle_role");
+    DockClamp_StationRole = SafeLocalize("$valheim_vehicles_dock_clamp_station_role");
+    DockClamp_InteractDock = SafeLocalize("$valheim_vehicles_dock_clamp_interact_dock");
+    DockClamp_InteractRelease = SafeLocalize("$valheim_vehicles_dock_clamp_interact_release");
+    DockVis_DockPointLabel = SafeLocalize("$valheim_vehicles_dock_vis_dock_point_label");
+    DockVis_EntryExitPointLabel = SafeLocalize("$valheim_vehicles_dock_vis_entry_exit_point_label");
+    DockVis_AutoDockZoneLabel = SafeLocalize("$valheim_vehicles_dock_vis_auto_dock_zone_label");
+    DockVis_SafeDockRadiusLabel = SafeLocalize("$valheim_vehicles_dock_vis_safe_dock_radius_label");
+    DockVis_KeepOutBoxLabel = SafeLocalize("$valheim_vehicles_dock_vis_keep_out_box_label");
+    DockHud_DockAtFormat = SafeLocalize("$valheim_vehicles_dock_hud_dock_at_format");
+    DockHud_AligningFormat = SafeLocalize("$valheim_vehicles_dock_hud_aligning_format");
+    DockHud_DockingFormat = SafeLocalize("$valheim_vehicles_dock_hud_docking_format");
+    DockHud_DockedUndockFormat = SafeLocalize("$valheim_vehicles_dock_hud_docked_undock_format");
+    DockHud_MissingClampFormat = SafeLocalize("$valheim_vehicles_dock_hud_missing_clamp_format");
+    DockHud_OccupiedFormat = SafeLocalize("$valheim_vehicles_dock_hud_occupied_format");
+    DockHud_FabricatingFormat = SafeLocalize("$valheim_vehicles_dock_hud_fabricating_format");
+    DockHud_ChannelMismatchFormat = SafeLocalize("$valheim_vehicles_dock_hud_channel_mismatch_format");
+    Wheel_ReleaseDockFormat = SafeLocalize("$valheim_vehicles_wheel_release_dock_format");
+    Wheel_ReleaseDockedChildrenFormat = SafeLocalize("$valheim_vehicles_wheel_release_docked_children_format");
+    DockUI_Title = SafeLocalize("$valheim_vehicles_dock_ui_title");
+    DockUI_NoVehicle = SafeLocalize("$valheim_vehicles_dock_ui_no_vehicle");
+    DockUI_StatusDockedChildFormat = SafeLocalize("$valheim_vehicles_dock_ui_status_docked_child_format");
+    DockUI_StatusParentFormat = SafeLocalize("$valheim_vehicles_dock_ui_status_parent_format");
+    DockUI_StatusRotatingFormat = SafeLocalize("$valheim_vehicles_dock_ui_status_rotating_format");
+    DockUI_StatusTranslatingFormat = SafeLocalize("$valheim_vehicles_dock_ui_status_translating_format");
+    DockUI_StatusNotDocked = SafeLocalize("$valheim_vehicles_dock_ui_status_not_docked");
+    DockUI_WorldYawSnapLabel = SafeLocalize("$valheim_vehicles_dock_ui_world_yaw_snap_label");
+    DockUI_WorldYawSnapAuto90 = SafeLocalize("$valheim_vehicles_dock_ui_world_yaw_snap_auto_90");
+    DockUI_WorldYawSnapAuto45 = SafeLocalize("$valheim_vehicles_dock_ui_world_yaw_snap_auto_45");
+    DockUI_RealignButton = SafeLocalize("$valheim_vehicles_dock_ui_realign_button");
+    DockUI_ClampsCountFormat = SafeLocalize("$valheim_vehicles_dock_ui_clamps_count_format");
+    DockUI_ClampAuto = SafeLocalize("$valheim_vehicles_dock_ui_clamp_auto");
+    DockUI_ClampIndexFormat = SafeLocalize("$valheim_vehicles_dock_ui_clamp_index_format");
+    DockUI_DockAtNearestFormat = SafeLocalize("$valheim_vehicles_dock_ui_dock_at_nearest_format");
+    DockUI_UndockButton = SafeLocalize("$valheim_vehicles_dock_ui_undock_button");
+    DockUI_UndockAndExitButton = SafeLocalize("$valheim_vehicles_dock_ui_undock_and_exit_button");
+    DockUI_ReleaseAllButton = SafeLocalize("$valheim_vehicles_dock_ui_release_all_button");
+    DockUI_DockButton = SafeLocalize("$valheim_vehicles_dock_ui_dock_button");
+    DockUI_DockToTargetButton = SafeLocalize("$valheim_vehicles_dock_ui_dock_to_target_button");
+    DockUI_PullTargetButton = SafeLocalize("$valheim_vehicles_dock_ui_pull_target_button");
+    DockUI_ReleaseButton = SafeLocalize("$valheim_vehicles_dock_ui_release_button");
+    DockUI_SearchPlaceholder = SafeLocalize("$valheim_vehicles_dock_ui_search_placeholder");
+    DockUI_SortDistance = SafeLocalize("$valheim_vehicles_dock_ui_sort_distance");
+    DockUI_SortName = SafeLocalize("$valheim_vehicles_dock_ui_sort_name");
+    DockUI_NoTargetsFound = SafeLocalize("$valheim_vehicles_dock_ui_no_targets_found");
+    DockUI_ManageDockedVehicleButton = SafeLocalize("$valheim_vehicles_dock_ui_manage_docked_vehicle_button");
+    DockUI_ChannelsLabel = SafeLocalize("$valheim_vehicles_dock_ui_channels_label");
+    DockUI_ChannelsPlaceholder = SafeLocalize("$valheim_vehicles_dock_ui_channels_placeholder");
+    DockUI_ChannelsSaveButton = SafeLocalize("$valheim_vehicles_dock_ui_channels_save_button");
+    DockUI_ChannelsResetButton = SafeLocalize("$valheim_vehicles_dock_ui_channels_reset_button");
+    DockUI_ErrorChannelMismatch = SafeLocalize("$valheim_vehicles_dock_ui_error_channel_mismatch");
+    Switch_DisabledHoverFormat = SafeLocalize("$valheim_vehicles_switch_disabled_hover_format");
+    Switch_DockSettingsHeader = SafeLocalize("$valheim_vehicles_switch_dock_settings_header");
+    Switch_DockRoleLabel = SafeLocalize("$valheim_vehicles_switch_dock_role_label");
+    Switch_DockRoleChild = SafeLocalize("$valheim_vehicles_switch_dock_role_child");
+    Switch_DockRoleParent = SafeLocalize("$valheim_vehicles_switch_dock_role_parent");
+    Switch_DockRoleStationHint = SafeLocalize("$valheim_vehicles_switch_dock_role_station_hint");
+    Switch_TargetStationLabel = SafeLocalize("$valheim_vehicles_switch_target_station_label");
+    Switch_TargetStationAuto = SafeLocalize("$valheim_vehicles_switch_target_station_auto");
+    Switch_TargetStationSearchPlaceholder = SafeLocalize("$valheim_vehicles_switch_target_station_search_placeholder");
+  }
+
+  internal static void UpdateEdgeClimbTranslations()
+  {
+    EdgeClimb_HoverName = SafeLocalize("$valheim_vehicles_edge_climb_hover_name") ?? EdgeClimb_HoverName;
+    EdgeClimb_PromptGrab = SafeLocalize("$valheim_vehicles_edge_climb_prompt_grab") ?? EdgeClimb_PromptGrab;
+    EdgeClimb_PromptControls = SafeLocalize("$valheim_vehicles_edge_climb_prompt_controls") ?? EdgeClimb_PromptControls;
+    EdgeClimb_ModeHull = SafeLocalize("$valheim_vehicles_edge_climb_mode_hull") ?? EdgeClimb_ModeHull;
+    EdgeClimb_ModePiece = SafeLocalize("$valheim_vehicles_edge_climb_mode_piece") ?? EdgeClimb_ModePiece;
   }
 
   public static void RegisterModuleTranslationSource(string modId, string translationsDirectory)
@@ -602,6 +678,7 @@ public partial class ModTranslations
       UpdateVehicleCannonTranslations();
       UpdateStationMapTranslations();
       UpdateGuiPanelTranslations();
+      UpdateEdgeClimbTranslations();
     }
     catch (Exception e)
     {

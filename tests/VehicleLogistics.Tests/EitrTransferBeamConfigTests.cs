@@ -14,6 +14,9 @@ namespace ValheimVehicles.Tests.Logistics
       var collector = EitrTransferBeamConfig.CreateCollectorPullPreset();
       var scrapper = EitrTransferBeamConfig.CreateScrapperPreset();
       var railPylon = EitrTransferBeamConfig.CreateRailPylonPreset();
+      var recall = EitrTransferBeamConfig.CreateRecallTeleportPreset();
+      var powerCharge = EitrTransferBeamConfig.CreatePowerChargePreset();
+      var powerDrain = EitrTransferBeamConfig.CreatePowerDrainPreset();
 
       Assert.That(def.StartWidth, Is.GreaterThanOrEqualTo(0.8f));
       Assert.That(def.RadialSoftness, Is.GreaterThanOrEqualTo(0.2f));
@@ -25,6 +28,18 @@ namespace ValheimVehicles.Tests.Logistics
       Assert.That(railPylon.TextureTilingPerMeter, Is.GreaterThan(0f));
       Assert.That(railPylon.PulseSpeed, Is.GreaterThan(0f));
       Assert.That(railPylon.VerticalOffset, Is.EqualTo(0f));
+      Assert.That(recall.StartWidth, Is.EqualTo(recall.EndWidth));
+      Assert.That(recall.Intensity, Is.GreaterThanOrEqualTo(2.0f));
+      Assert.That(recall.CoreOpacity, Is.EqualTo(1.0f));
+      Assert.That(powerCharge.Intensity, Is.GreaterThan(1.0f));
+      Assert.That(def.ScrollSpeed.y, Is.EqualTo(0f));
+      Assert.That(collector.ScrollSpeed.y, Is.EqualTo(0f));
+      Assert.That(scrapper.ScrollSpeed.y, Is.EqualTo(0f));
+      Assert.That(railPylon.ScrollSpeed.y, Is.EqualTo(0f));
+      Assert.That(recall.ScrollSpeed.y, Is.EqualTo(0f));
+      Assert.That(powerCharge.ScrollSpeed.y, Is.EqualTo(0f));
+      Assert.That(powerDrain.ScrollSpeed.y, Is.EqualTo(0f));
+      Assert.That(powerDrain.Color, Is.EqualTo(EitrTransferBeamConfig.DefaultPowerTransferColor));
     }
 
     [Test]
@@ -95,6 +110,11 @@ namespace ValheimVehicles.Tests.Logistics
       Assert.That(cfg.EdgeFade, Is.EqualTo(0.25f));
       Assert.That(cfg.RadialSoftness, Is.EqualTo(0.2f));
       Assert.That(cfg.CoreOpacity, Is.EqualTo(1f));
+
+      cfg.ScrollSpeed = new Vector2(float.NaN, float.NaN);
+      cfg.Sanitize();
+      Assert.That(cfg.ScrollSpeed.x, Is.EqualTo(-2.8f).Within(0.001f));
+      Assert.That(cfg.ScrollSpeed.y, Is.EqualTo(0f));
     }
 
     [Test]

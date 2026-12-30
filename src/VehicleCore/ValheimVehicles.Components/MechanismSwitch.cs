@@ -17,6 +17,7 @@ using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.Structs;
 using ValheimVehicles.SharedScripts;
+using ValheimVehicles.SharedScripts.Docking;
 using ValheimVehicles.SharedScripts.Helpers;
 using ValheimVehicles.SharedScripts.Interfaces;
 using ValheimVehicles.UI;
@@ -33,7 +34,8 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
   private List<Humanoid> m_localAnimatedHumanoids = new();
   private SmoothToggleLerp _handDistanceLerp = new();
   public static bool m_forceRunAnimateOnFixedUpdate = false;
-  private MechanismAction _selectedMechanismAction = MechanismAction.CommandsHud;
+  private MechanismAction _selectedMechanismAction = MechanismAction.None;
+  internal Action<string>? PlayerMessageHandler;
   private SafeRPCHandler? _safeRPCHandler;
   public ZNetView? m_nview
   {
@@ -90,6 +92,18 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
   {
     get => Config.SelectedAction;
     set => Config.SelectedAction = value;
+  }
+
+  public VehicleDockRole DockRole
+  {
+    get => Config.DockRole;
+    set => Config.DockRole = value;
+  }
+
+  public string TargetStationId
+  {
+    get => Config.TargetStationId;
+    set => Config.TargetStationId = value ?? string.Empty;
   }
 
   public List<SwivelComponent> GetNearestSwivels()
@@ -343,11 +357,13 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
 
   public bool OnPressHandler(Humanoid humanoid)
   {
+    if (SelectedAction == MechanismAction.None)
+    {
+      return false;
+    }
+
     switch (SelectedAction)
     {
-      // do nothing for this
-      case MechanismAction.None:
-        break;
       case MechanismAction.CommandsHud:
         HandleToggleCommandsHud();
         break;
@@ -391,102 +407,96 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
     }
   }
 
+  private void NotifyLocalPlayer(string? message, string fallback)
+  {
+    var text = string.IsNullOrWhiteSpace(message) ? fallback : message!;
+    if (PlayerMessageHandler != null)
+    {
+      PlayerMessageHandler(text);
+      return;
+    }
+
+    if (Player.m_localPlayer != null)
+    {
+      Player.m_localPlayer.Message(MessageHud.MessageType.Center, text);
+    }
+  }
+
   public bool TriggerDockSequence()
   {
     var piecesController = transform.GetComponentInParent<VehiclePiecesController>();
-    if (!piecesController)
+    if (piecesController == null)
     {
-      Player.m_localPlayer.Message(MessageHud.MessageType.Center, ModTranslations.DockingMessages_NotAttachedToVehicle);
+      NotifyLocalPlayer(ModTranslations.DockingMessages_NotAttachedToVehicle, "Switch must be placed on a vehicle to dock.");
       return false;
     }
 
     var manager = piecesController.Manager;
+    if (manager == null || manager.MovementController == null || manager.PiecesController == null) return false;
 
-    if (!manager || manager.MovementController == null || manager.PiecesController == null) return false;
+    var dockCtrl = manager.GetOrAddDockController();
+    var parentId = manager.m_nview != null && manager.m_nview.GetZDO() != null
+      ? manager.m_nview.GetZDO().GetInt(VehicleZdoVars.MBParentId, 0)
+      : manager.ParentManagerId;
 
-    var parentId = manager.m_nview.GetZDO().GetInt(VehicleZdoVars.MBParentId, 0);
-
-    if (MechanismSwitchCore.IsCurrentlyDocked(manager.VehicleParent != null, parentId, manager.ForceDocked))
+    // Case 1: Currently docked or approaching as a Child -> Undock.
+    if (MechanismSwitchCore.IsCurrentlyDocked(dockCtrl.IsDockingOrDocked, manager.VehicleParent != null, parentId))
     {
-      StartCoroutine(IgnoreCollisionWhileUndocking(manager, manager.VehicleParent));
-      VehicleManager.RemoveVehicleParent(manager);
-      Player.m_localPlayer.Message(MessageHud.MessageType.Center, ModTranslations.DockingMessages_Undocked);
+      dockCtrl.TryDockOrUndockNearest(out var undockMessage);
+      NotifyLocalPlayer(undockMessage, "Undocked");
+      return true;
     }
-    else
+
+    // Case 2: Configured as Parent with docked children -> Release docked children.
+    if (DockRole == VehicleDockRole.Parent && string.IsNullOrWhiteSpace(TargetStationId) && dockCtrl.HasDockedChildren)
     {
-      var vehiclePosition = manager.MovementController.m_body.worldCenterOfMass;
-      if (manager.PiecesController.m_dockAnchor != null)
+      dockCtrl.ReleaseAllDockedChildren();
+      NotifyLocalPlayer(ModTranslations.DockingMessages_Undocked, "Released docked vehicle(s)");
+      return true;
+    }
+
+    // Case 3: Bound to an exact Vehicle Station -> Stations are always Parent; this vehicle docks as Child.
+    if (!string.IsNullOrWhiteSpace(TargetStationId))
+    {
+      if (dockCtrl.RequestStationDock(TargetStationId))
       {
-        vehiclePosition = manager.PiecesController.m_dockAnchor.transform.position;
+        NotifyLocalPlayer(ModTranslations.DockingMessages_Docked, "Docking initiated");
+        return true;
       }
 
-      var maxCastDistance = PrefabConfig.VehicleDockVerticalHeight.Value;
-      VehicleManager? closestVehicleManager = null;
+      NotifyLocalPlayer(
+        VehicleUIPanel.FormatDockFailureReason(dockCtrl.LastFailureReason),
+        "Unable to dock at bound station.");
+      return false;
+    }
 
-      // square cast upwards. Do this first as it's better to match upwards first
-      if (closestVehicleManager == null && manager.OnboardCollider != null)
+    // Case 4: Parent role -> This vehicle stays put as Controller and pulls nearest eligible non-rail vehicle as Child.
+    if (DockRole == VehicleDockRole.Parent)
+    {
+      var candidates = dockCtrl.BuildDockCandidates(DockingConfig.DockRangeMeters);
+      var sorted = StationDockListCore.FilterAndSort(candidates, new GuiListState(sortAscending: true), StationDockSortField.Distance);
+      for (var i = 0; i < sorted.Count; i++)
       {
-        var bounds = manager.OnboardCollider.bounds;
-        var startPoint = MechanismSwitchCore.ComputeDockBoxCastStartPoint(manager.OnboardCollider.transform.position, bounds);
-        closestVehicleManager = VehicleCommands.GetNearestVehicleManagerInBox(startPoint, maxCastDistance, bounds, manager);
+        var candidate = sorted[i];
+        if (candidate.TargetKind != StationDockTargetKind.Vehicle || !candidate.IsInRange || candidate.IsRailVehicle || !candidate.IsChannelCompatible) continue;
+        var childVehicle = VehicleManager.GetVehicle(candidate.VehiclePersistentId);
+        if (childVehicle == null) continue;
+
+        if (dockCtrl.RequestPullChildVehicle(childVehicle))
+        {
+          NotifyLocalPlayer(ModTranslations.DockingMessages_Docked, "Pulling target vehicle to dock");
+          return true;
+        }
       }
 
-      if (closestVehicleManager == null)
-      {
-        closestVehicleManager = VehicleCommands.GetNearestVehicleManagerInSphere(vehiclePosition, PrefabConfig.VehicleDockSphericalRadius.Value, manager);
-      }
-
-      if (closestVehicleManager == null)
-      {
-        Player.m_localPlayer.Message(MessageHud.MessageType.Center, ModTranslations.DockingMessages_NoVehicleToDockFound);
-        return false;
-      }
-      VehicleManager.AddVehicleParent(closestVehicleManager, manager, true);
-      Player.m_localPlayer.Message(MessageHud.MessageType.Center, ModTranslations.DockingMessages_Docked);
-    }
-    return true;
-  }
-
-  public IEnumerator IgnoreCollisionWhileUndocking(VehicleManager childManager, VehicleManager? parentManager)
-  {
-    if (parentManager == null) yield break;
-    var childVehicleColliders = childManager.PiecesController.allVehicleColliders;
-    var parentVehicleColliders = parentManager.PiecesController.allVehicleColliders;
-
-    foreach (var collider in childVehicleColliders)
-    foreach (var pieceData in parentManager.PiecesController.m_prefabPieceDataItems)
-    foreach (var pieceCollider in pieceData.Value.AllColliders)
-    {
-
-      if (collider == null || pieceCollider == null) continue;
-      Physics.IgnoreCollision(collider, pieceCollider, true);
+      NotifyLocalPlayer(ModTranslations.DockingMessages_NoVehicleToDockFound, "No dockable vehicle in range.");
+      return false;
     }
 
-    foreach (var collider in childVehicleColliders)
-    foreach (var parentVehicleCollider in parentVehicleColliders)
-    {
-      if (collider == null || parentVehicleCollider == null) continue;
-      Physics.IgnoreCollision(collider, parentVehicleCollider, true);
-    }
-
-
-    yield return new WaitForSeconds(5f);
-
-    foreach (var collider in childVehicleColliders)
-    foreach (var pieceData in parentManager.PiecesController.m_prefabPieceDataItems)
-    foreach (var pieceCollider in pieceData.Value.AllColliders)
-    {
-
-      if (collider == null || pieceCollider == null) continue;
-      Physics.IgnoreCollision(collider, pieceCollider, false);
-    }
-
-    foreach (var collider in childVehicleColliders)
-    foreach (var parentVehicleCollider in parentVehicleColliders)
-    {
-      if (collider == null || parentVehicleCollider == null) continue;
-      Physics.IgnoreCollision(collider, parentVehicleCollider, false);
-    }
+    // Case 5: Child role (default) -> Dock this vehicle as Child to nearest eligible Station or Parent Vehicle.
+    var docked = dockCtrl.TryDockOrUndockNearest(out var dockMessage);
+    NotifyLocalPlayer(dockMessage, docked ? "Docking initiated" : "No dockable station or vehicle in range.");
+    return docked;
   }
 
   public bool TriggerSwivelPanel()

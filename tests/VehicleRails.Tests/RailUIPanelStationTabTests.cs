@@ -4,6 +4,7 @@ using Jotunn.Managers;
 using NUnit.Framework;
 using NUnity;
 using UnityEngine;
+using ValheimVehicles.Components;
 using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.SharedScripts.RailSystem;
 using ValheimVehicles.UI;
@@ -110,6 +111,38 @@ public class RailUIPanelStationTabTests
     finally
     {
       controller.Simulation.Graph.RemoveStation("st-hub");
+    }
+  }
+
+  [Test]
+  public void BuildNonRailStationVehicleCandidates_HandlesNull_ActiveStation_AndFallbackPosition()
+  {
+    Assert.That(RailUIPanel.BuildNonRailStationVehicleCandidates(null), Is.Empty);
+
+    var stationData = new VehicleStationData
+    {
+      StationId = "st-nonrail-test",
+      Name = "Harbor",
+      Position = new Vector3(10f, 0f, 10f),
+      DockOffset = new Vector3(0f, 0f, 5f)
+    };
+
+    // Fallback when station is not in ActiveById
+    var fallback = RailUIPanel.BuildNonRailStationVehicleCandidates(stationData);
+    Assert.That(fallback, Is.Not.Null);
+
+    // Active station path when registered in VehicleStationComponent.ActiveById
+    var stationGo = new GameObject("HarborStation");
+    var stationComp = stationGo.AddComponent<VehicleStationComponent>();
+    VehicleStationComponent.ActiveById["st-nonrail-test"] = stationComp;
+    try
+    {
+      var active = RailUIPanel.BuildNonRailStationVehicleCandidates(stationData);
+      Assert.That(active, Is.Not.Null);
+    }
+    finally
+    {
+      VehicleStationComponent.ActiveById.Remove("st-nonrail-test");
     }
   }
 }

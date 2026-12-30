@@ -119,7 +119,7 @@ public static class MechanismSwitchCore
       {
         return new MechanismIntendedActionDecision(
           MechanismIntendedActionKind.SelectAction,
-          MechanismAction.CommandsHud);
+          defaultAction);
       }
     }
 
@@ -163,14 +163,9 @@ public static class MechanismSwitchCore
       : MechanismInteractionOutcome.AltPress;
   }
 
-  public static bool IsCurrentlyDocked(bool hasVehicleParent, int parentId, bool forceDocked)
+  public static bool IsCurrentlyDocked(bool isDockingOrDocked, bool hasVehicleParent, int parentId)
   {
-    return hasVehicleParent || parentId != 0 || forceDocked;
-  }
-
-  public static Vector3 ComputeDockBoxCastStartPoint(Vector3 colliderPosition, Bounds colliderBounds)
-  {
-    return colliderPosition + new Vector3(0f, colliderBounds.extents.y, 0f);
+    return isDockingOrDocked || hasVehicleParent || parentId != 0;
   }
 
   public static MechanismIkMode EvaluateIkMode(bool isToggleInProgress, float lerpedHandDistance)
@@ -187,6 +182,14 @@ public static class MechanismSwitchCore
 
   public static string BuildHoverText(MechanismHoverTextInput input)
   {
+    if (input.SelectedAction == MechanismAction.None)
+    {
+      var disabledFormat = string.IsNullOrWhiteSpace(ModTranslations.Switch_DisabledHoverFormat)
+        ? "Disabled — {0}"
+        : ModTranslations.Switch_DisabledHoverFormat;
+      return string.Format(disabledFormat, input.AltActionLabel);
+    }
+
     var message = $"{input.CurrentActionPrefix} {input.ActionLabel}\n{input.AltActionLabel}";
 
     if (input.SelectedAction == MechanismAction.SwivelActivateMode)

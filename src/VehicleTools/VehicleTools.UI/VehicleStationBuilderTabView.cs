@@ -306,25 +306,92 @@ public static class VehicleStationBuilderTabView
         ? VehicleFabricationController.ScanAvailableResources(station, Player.m_localPlayer, out _)
         : new Dictionary<string, int>(StringComparer.Ordinal);
 
-      var availableEitr = station != null ? VehicleFabricationController.GetStationAvailableEitr(station) : 0f;
-      available.TryGetValue("Coal", out var availableCoal);
-      var allowCoal = FabricationConfig.AllowCoalFallback == null || FabricationConfig.AllowCoalFallback.Value;
+      var powerConfig = FabricationConfig.GetPowerConfig();
+      var isPowerSystemActive = Zolantris.ModUtils.Power.PowerServiceRegistry.IsPowerSystemActive;
+      var availableEitr = station != null && isPowerSystemActive
+        ? VehicleFabricationController.GetStationAvailableEitr(station)
+        : 0f;
+      var currentCharge = VehicleFabricationController.GetStationCoreCharge(stationId);
+      var powerEval = StationPowerCore.EvaluatePower(
+        plan.RequiredPowerEitr,
+        isPowerSystemActive,
+        availableEitr,
+        currentCharge,
+        powerConfig);
 
-      var hasPower = FabricationCostCalculator.HasSufficientPower(plan, availableEitr, availableCoal, allowCoal);
+      var hasPower = powerEval.HasSufficientPower;
       var hasResources = FabricationCostCalculator.HasAllResources(plan.ResourceCosts, available);
 
+      if (powerConfig.EnableSurtlingCorePower)
+      {
+        available.TryGetValue(powerConfig.ChargeItemPrefabName, out var availableCores);
+        var coresToFill = StationPowerCore.ComputeCoresToFill(
+          currentCharge,
+          powerConfig.MaxStationCharge,
+          powerConfig.ChargePerSurtlingCore);
+
+        var chargeStatusText = isPowerSystemActive && availableEitr > 0f
+          ? $"Power: Eitr Network ({availableEitr:0} Eitr) | Core Charge: {currentCharge:0}/{powerConfig.MaxStationCharge:0} | Available {powerConfig.ChargeItemPrefabName}: {availableCores}"
+          : $"Station Core Charge: {currentCharge:0} / {powerConfig.MaxStationCharge:0} (+{powerConfig.ChargePerSurtlingCore:0}/core) | Available {powerConfig.ChargeItemPrefabName}: {availableCores}";
+        CreateText(root, chargeStatusText, 13, new Color(0.85f, 0.9f, 1f));
+
+        var chargeRow = new GameObject("StationChargeRow", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+        chargeRow.transform.SetParent(root, false);
+        var chargeLayout = chargeRow.GetComponent<HorizontalLayoutGroup>();
+        chargeLayout.spacing = 8f;
+        chargeLayout.childControlWidth = true;
+        chargeLayout.childControlHeight = true;
+        chargeLayout.childForceExpandWidth = true;
+        chargeLayout.childForceExpandHeight = false;
+
+        var canAddOne = availableCores >= 1 && currentCharge < powerConfig.MaxStationCharge - 0.001f;
+        var canFill = availableCores >= 1 && coresToFill >= 1;
+
+        CreateButton(
+          chargeRow.transform,
+          $"Charge (+1 {powerConfig.ChargeItemPrefabName})",
+          canAddOne,
+          () =>
+          {
+            if (!canAddOne) return;
+            FabricationRPC.RequestChargeFromContainers(stationId, 1);
+            setStatus($"Charging station with 1 {powerConfig.ChargeItemPrefabName}...");
+          },
+          interactable: canAddOne);
+
+        CreateButton(
+          chargeRow.transform,
+          $"Charge (Fill: {Mathf.Min(availableCores, coresToFill)})",
+          canFill,
+          () =>
+          {
+            if (!canFill) return;
+            FabricationRPC.RequestChargeFromContainers(stationId, Mathf.Min(availableCores, coresToFill));
+            setStatus($"Charging station with {powerConfig.ChargeItemPrefabName}...");
+          },
+          interactable: canFill);
+      }
+
       var powerColor = hasPower ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.5f, 0.45f);
-      var powerText = allowCoal && plan.RequiredCoalFallback > 0
-        ? string.Format(
-          ResolveText(ToolsTranslations.StationBuilder_PowerWithCoalFormat, "Power: {0:0}/{1:0} Eitr (or {2}/{3} Coal)"),
-          availableEitr,
-          plan.RequiredPowerEitr,
-          availableCoal,
-          plan.RequiredCoalFallback)
-        : string.Format(
-          ResolveText(ToolsTranslations.StationBuilder_PowerEitrFormat, "Power: {0:0}/{1:0} Eitr"),
-          availableEitr,
-          plan.RequiredPowerEitr);
+      string powerText;
+      if (powerEval.SelectedSource == StationPowerSource.PowerNetworkEitr)
+      {
+        powerText = $"Required Energy: {plan.RequiredPowerEitr:0} — Ready (Eitr Network: {availableEitr:0} Eitr)";
+      }
+      else if (powerEval.SelectedSource == StationPowerSource.StationCoreCharge)
+      {
+        powerText = $"Required Energy: {plan.RequiredPowerEitr:0} — Ready (Core Charge: {currentCharge:0}/{powerConfig.MaxStationCharge:0})";
+      }
+      else if (powerEval.SelectedSource == StationPowerSource.FreePower)
+      {
+        powerText = $"Required Energy: {plan.RequiredPowerEitr:0} — Ready (Free Power)";
+      }
+      else
+      {
+        powerText = powerConfig.EnableSurtlingCorePower && powerEval.CoresNeededToMeetRequirement > 0
+          ? $"Required Energy: {plan.RequiredPowerEitr:0} — Need {powerEval.CoresNeededToMeetRequirement} more {powerConfig.ChargeItemPrefabName}(s)"
+          : $"Required Energy: {plan.RequiredPowerEitr:0} — Insufficient Power";
+      }
       CreateText(root, powerText, 13, powerColor);
 
       if (snapshot.State == FabricationState.Fabricating)

@@ -161,6 +161,16 @@ public class SteeringWheelComponent : MonoBehaviour, IAnimatorHandler, Hoverable
       }
     }
 
+    if (Controls != null && Controls.Manager != null)
+    {
+      var dockCtrl = Controls.Manager.DockController;
+      if (dockCtrl != null && (dockCtrl.IsDockingOrDocked || dockCtrl.HasDockedChildren))
+      {
+        var releasePrompt = BuildDockReleaseHoverLine(dockCtrl);
+        interactMessage += $"\n{releasePrompt}";
+      }
+    }
+
     if (Controls != null && Controls.MovementController && Controls.PiecesController && Controls.PiecesController.m_anchorPieces.Count > 0)
     {
       var anchorStatusTitle = Localization.instance.Localize("$valheim_vehicles_anchor_status");
@@ -345,6 +355,13 @@ public class SteeringWheelComponent : MonoBehaviour, IAnimatorHandler, Hoverable
 
     if (alt)
     {
+      var dockCtrl = ControllersInstance.Manager != null ? ControllersInstance.Manager.DockController : null;
+      if (dockCtrl != null && (dockCtrl.IsDockingOrDocked || dockCtrl.HasDockedChildren))
+      {
+        dockCtrl.RequestUndockOrReleaseAll();
+        return true;
+      }
+
       ToggleTutorial();
       return true;
     }
@@ -421,6 +438,28 @@ public class SteeringWheelComponent : MonoBehaviour, IAnimatorHandler, Hoverable
     ControllersInstance?.MovementController.SendRequestControl(
       player.GetPlayerID());
     return true;
+  }
+
+  public static string BuildDockReleaseHoverLine(VehicleDockController dockController)
+  {
+    var altKey = string.IsNullOrWhiteSpace(ModTranslations.SharedKeys_InteractAlt)
+      ? "[<color=yellow><b>Alt + E</b></color>]"
+      : ModTranslations.SharedKeys_InteractAlt;
+
+    if (dockController.IsDockingOrDocked)
+    {
+      var format = string.IsNullOrWhiteSpace(ModTranslations.Wheel_ReleaseDockFormat)
+        ? "Release Dock ({0})"
+        : ModTranslations.Wheel_ReleaseDockFormat;
+      var label = string.Format(format, dockController.ActiveTargetDisplayName);
+      return $"{altKey} {ModTranslations.WithBoldText(label, "yellow")}";
+    }
+
+    var childrenFormat = string.IsNullOrWhiteSpace(ModTranslations.Wheel_ReleaseDockedChildrenFormat)
+      ? "Release Docked Vehicle(s) ({0})"
+      : ModTranslations.Wheel_ReleaseDockedChildrenFormat;
+    var childrenLabel = string.Format(childrenFormat, dockController.GetDockedChildCount());
+    return $"{altKey} {ModTranslations.WithBoldText(childrenLabel, "yellow")}";
   }
 
   public bool UseItem(Humanoid user, ItemDrop.ItemData item)

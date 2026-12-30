@@ -138,6 +138,11 @@ public sealed class SwivelPanelState
            action == MechanismAction.SwivelEditMode;
   }
 
+  public static bool ShowsSwivelConfigTab(bool hasMechanismContext, MechanismAction selectedAction)
+  {
+    return !hasMechanismContext || UsesSwivelConnection(selectedAction);
+  }
+
   public static float GetAxisValue(Vector3 value, int axis)
   {
     return axis switch

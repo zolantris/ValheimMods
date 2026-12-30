@@ -55,6 +55,7 @@ public class RailPylonTowerControllerTests
     LoadValheimVehicleAssets.EitrTransferBeamMaterial = _prevEitrBeamMaterial;
     _sharedBeamMaterialField?.SetValue(null, _prevSharedBeamMaterial);
     _unity.Dispose();
+    EitrTransferBeamController.ResetRuntimeBeamRenderQueue();
   }
 
   private static GameObject BuildPylonHierarchy(
@@ -118,7 +119,10 @@ public class RailPylonTowerControllerTests
   [Test]
   public void Awake_InitializesBeamRenderersAndUsesAssetMaterialWhenAvailable()
   {
-    var assetMat = new Material(Shader.Find("Custom/EitrTransferBeam"));
+    var assetMat = new Material(Shader.Find("Custom/EitrTransferBeam"))
+    {
+      renderQueue = EitrTransferBeamController.BeamRenderQueue
+    };
     LoadValheimVehicleAssets.EitrTransferBeamMaterial = assetMat;
 
     var root = BuildPylonHierarchy();
@@ -138,6 +142,8 @@ public class RailPylonTowerControllerTests
     Assert.Multiple(() =>
     {
       Assert.That(leftBeam.sharedMaterial, Is.SameAs(assetMat));
+      Assert.That(leftBeam.sharedMaterial.renderQueue, Is.EqualTo(2889));
+      Assert.That(leftBeam.sortingOrder, Is.EqualTo(EitrTransferBeamController.BeamSortingOrder));
       Assert.That(rightBeam.sharedMaterial, Is.SameAs(assetMat));
       Assert.That(leftEitr.sharedMaterial, Is.SameAs(assetMat));
       Assert.That(rightEitr.sharedMaterial, Is.SameAs(assetMat));
@@ -172,7 +178,38 @@ public class RailPylonTowerControllerTests
       Assert.That(root.transform.Find("PylonBeam_Right")!.GetComponent<LineRenderer>(), Is.SameAs(existingLr));
       Assert.That(existingLr.sharedMaterial, Is.Not.Null);
       Assert.That(existingLr.sharedMaterial!.shader, Is.SameAs(fallbackShader));
+      Assert.That(existingLr.sharedMaterial.renderQueue, Is.EqualTo(2889));
+      Assert.That(existingLr.sortingOrder, Is.EqualTo(EitrTransferBeamController.BeamSortingOrder));
     });
+  }
+
+  [Test]
+  public void EnsureInitialized_ClonesStaleRenderQueueAssetMaterialToDefaultAndUpdatesLive()
+  {
+    var staleMat = new Material(Shader.Find("Custom/EitrTransferBeam"))
+    {
+      renderQueue = 3500
+    };
+    LoadValheimVehicleAssets.EitrTransferBeamMaterial = staleMat;
+
+    var root = BuildPylonHierarchy();
+    var controller = root.AddComponent<RailPylonTowerController>();
+    controller.EnsureInitialized();
+
+    var leftBeam = root.transform.Find("PylonBeam_Left")!.GetComponent<LineRenderer>()!;
+    Assert.Multiple(() =>
+    {
+      Assert.That(leftBeam.sharedMaterial, Is.Not.Null);
+      Assert.That(leftBeam.sharedMaterial, Is.Not.SameAs(staleMat));
+      Assert.That(leftBeam.sharedMaterial!.renderQueue, Is.EqualTo(2889));
+      Assert.That(leftBeam.sortingOrder, Is.EqualTo(EitrTransferBeamController.BeamSortingOrder));
+    });
+
+    // Live runtime queue update propagates immediately to cached pylon beam material
+    EitrTransferBeamController.SetRuntimeBeamRenderQueue(3001);
+    Assert.That(leftBeam.sharedMaterial!.renderQueue, Is.EqualTo(3001));
+    EitrTransferBeamController.ResetRuntimeBeamRenderQueue();
+    Assert.That(leftBeam.sharedMaterial!.renderQueue, Is.EqualTo(2889));
   }
 
   [Test]

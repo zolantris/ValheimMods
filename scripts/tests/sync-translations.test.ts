@@ -17,6 +17,7 @@ import {
   computeEffectiveBatchSize,
   detectGpuVramBytes,
   detectWindowsRegistryVramBytes,
+  diffChangedKeys,
   dictsEqual,
   discoverSecondaryOllamaUrl,
   discoverTranslationSets,
@@ -50,6 +51,7 @@ import {
   removeKeys,
   requestChatInterruptible,
   requestJsonInterruptible,
+  resetTranslationThinkSupportCache,
   resolveTranslationWorkers,
   runTranslationSwarm,
   saveJsonDict,
@@ -441,25 +443,34 @@ describe("ollama model selection, GPU VRAM, and HTTP client", () => {
     });
     expect(regOnly).toBe(16 * gb);
 
-    // Takes max of nvidia-smi (8 GB) and Windows registry (16 GB)
-    const combined = detectGpuVramBytes({
+    // Prefers live nvidia-smi (16 GB) over stale Windows registry entries (e.g. unplugged 24 GB eGPU)
+    const staleRegOut = [
+      "HKEY_LOCAL_MACHINE\\SYSTEM\\...\\0000",
+      `    HardwareInformation.qwMemorySize    REG_QWORD    0x${(16 * gb).toString(16)}`,
+      "HKEY_LOCAL_MACHINE\\SYSTEM\\...\\0003",
+      `    HardwareInformation.qwMemorySize    REG_QWORD    0x${(24 * gb).toString(16)}`,
+    ].join("\n");
+    const liveNvidia = detectGpuVramBytes({
       execFileSync: (file) => {
         if (file === "nvidia-smi") {
-          return "8192\n";
+          return "16384\n";
         }
-        return regOut;
+        return staleRegOut;
       },
       platform: "win32",
     });
-    expect(combined).toBe(16 * gb);
+    expect(liveNvidia).toBe(16 * gb);
 
     // Non-Windows skips registry
     expect(detectWindowsRegistryVramBytes({ platform: "linux" })).toBeNull();
 
-    // macOS sysctl fallback
+    // macOS sysctl fallback (default wired_limit_mb=0 -> 75% of hw.memsize)
     const macVram = detectGpuVramBytes({
-      execFileSync: (file) => {
-        if (file === "sysctl") {
+      execFileSync: (file, args) => {
+        if (file === "sysctl" && args[1] === "iogpu.wired_limit_mb") {
+          return "0\n";
+        }
+        if (file === "sysctl" && args[1] === "hw.memsize") {
           return String(32 * gb);
         }
         throw new Error("not found");
@@ -467,6 +478,21 @@ describe("ollama model selection, GPU VRAM, and HTTP client", () => {
       platform: "darwin",
     });
     expect(macVram).toBe(Math.floor(32 * gb * 0.75));
+
+    // macOS custom iogpu.wired_limit_mb takes precedence when > 0
+    const macWiredVram = detectGpuVramBytes({
+      execFileSync: (file, args) => {
+        if (file === "sysctl" && args[1] === "iogpu.wired_limit_mb") {
+          return "57344\n";
+        }
+        if (file === "sysctl" && args[1] === "hw.memsize") {
+          return String(64 * gb);
+        }
+        throw new Error("not found");
+      },
+      platform: "darwin",
+    });
+    expect(macWiredVram).toBe(57344 * 1024 * 1024);
   });
 
   it("discovers secondary Ollama URL and lists models", async () => {
@@ -2170,5 +2196,172 @@ describe("streaming Ollama chat and multi-GPU / multi-host translation swarm", (
     } finally {
       fs.rmSync(root, { force: true, recursive: true });
     }
+  });
+
+  it("parses --changed and --changed-ref flags", () => {
+    const defaults = parseCliArgs([]);
+    expect(defaults.changed).toBe(false);
+    expect(defaults.changedRef).toBe("HEAD");
+
+    const custom = parseCliArgs(["--changed", "--changed-ref", "origin/main"]);
+    expect(custom.changed).toBe(true);
+    expect(custom.changedRef).toBe("origin/main");
+  });
+
+  it("diffChangedKeys identifies added and modified keys only", () => {
+    const base = { same: "Same", edited: "Old Value", removed: "Gone" };
+    const current = { same: "Same", edited: "New Value", added: "Brand New" };
+    expect([...diffChangedKeys(base, current)].sort()).toEqual([
+      "added",
+      "edited",
+    ]);
+    expect([...diffChangedKeys(null, current)].sort()).toEqual([
+      "added",
+      "edited",
+      "same",
+    ]);
+  });
+
+  it("main --changed --verify --fix-verify only verifies and fixes changed keys", async () => {
+    const root = makeTempDir();
+    try {
+      const enPath = path.join(root, "Translations", "English", "mod.json");
+      const frPath = path.join(root, "Translations", "French", "mod.json");
+      saveJsonDict(enPath, {
+        same: "Hello",
+        renamed: "Open Vehicle GUI",
+      });
+      saveJsonDict(frPath, {
+        same: "Bonjour",
+        renamed: "HUD de commandes",
+      });
+
+      const verifiedKeys: string[] = [];
+      const fixedKeys: string[] = [];
+
+      const code = await main(
+        ["--root", root, "--changed", "--verify", "--fix-verify", "--no-gui"],
+        {
+          detectGpuVramBytesFn: async () => 16 * 1024 ** 3,
+          getChangedKeysFn: () => new Map([[enPath, new Set(["renamed"])]]),
+          listOllamaModelsFn: async () => ["gemma4:12b"],
+          verifyTranslationsFn: async ({ sourceData }) => {
+            verifiedKeys.push(...Object.keys(sourceData));
+            return {
+              renamed: {
+                reason: "Outdated translation after English rename",
+                suggestion: "Ouvrir l'interface du véhicule",
+              },
+            };
+          },
+          fixVerifiedFn: async ({ entries }) => {
+            fixedKeys.push(...Object.keys(entries));
+            return {
+              fixed: { renamed: "Ouvrir l'interface du véhicule" },
+              unfixed: [],
+            };
+          },
+        },
+      );
+
+      expect(code).toBe(0);
+      expect(verifiedKeys).toEqual(["renamed"]);
+      expect(fixedKeys).toEqual(["renamed"]);
+      expect(loadJsonDict(frPath)).toEqual({
+        same: "Bonjour",
+        renamed: "Ouvrir l'interface du véhicule",
+      });
+
+      // When no source keys changed, exits 0 without invoking Ollama.
+      const verifySpy = vi.fn(async () => ({}));
+      const listSpy = vi.fn(async () => ["gemma4:12b"]);
+      const noopCode = await main(
+        ["--root", root, "--changed", "--verify", "--fix-verify", "--no-gui"],
+        {
+          getChangedKeysFn: () => new Map([[enPath, new Set()]]),
+          listOllamaModelsFn: listSpy,
+          verifyTranslationsFn: verifySpy,
+        },
+      );
+      expect(noopCode).toBe(0);
+      expect(listSpy).not.toHaveBeenCalled();
+      expect(verifySpy).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("sends think:false for thinking-capable models and falls back on HTTP 400", async () => {
+    resetTranslationThinkSupportCache();
+    const bodies: Array<Record<string, unknown>> = [];
+
+    const mockFetch: typeof globalThis.fetch = async (_url, init) => {
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as Record<
+        string,
+        unknown
+      >;
+      bodies.push(parsed);
+      if (parsed.model === "gemma4:12b" && parsed.think === false && bodies.length === 2) {
+        return new Response('{"error":"model does not support think"}', {
+          status: 400,
+          statusText: "Bad Request",
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          done: true,
+          done_reason: "stop",
+          message: { content: JSON.stringify({ hello: "Bonjour" }) },
+        }),
+        { headers: { "Content-Type": "application/json" }, status: 200 },
+      );
+    };
+
+    // 1. Non-thinking model omits `think`
+    await translateBatchOllama({
+      batch: { hello: "Hello" },
+      deps: { fetch: mockFetch },
+      model: "gemma3:12b",
+      ollamaUrl: "http://127.0.0.1:11434",
+      sourceLang: "English",
+      targetLang: "French",
+    });
+    expect(bodies[0].think).toBeUndefined();
+
+    // 2. Thinking-capable model sends `think: false`; if rejected with 400, retries without `think` and caches it
+    const translated = await translateBatchOllama({
+      batch: { hello: "Hello" },
+      deps: { fetch: mockFetch },
+      model: "gemma4:12b",
+      ollamaUrl: "http://127.0.0.1:11434",
+      sourceLang: "English",
+      targetLang: "French",
+    });
+    expect(translated).toEqual({ hello: "Bonjour" });
+    expect(bodies[1].think).toBe(false);
+    expect(bodies[2].think).toBeUndefined();
+
+    // 3. Subsequent call for the same cached model skips `think`
+    await translateBatchOllama({
+      batch: { hello: "Hello" },
+      deps: { fetch: mockFetch },
+      model: "gemma4:12b",
+      ollamaUrl: "http://127.0.0.1:11434",
+      sourceLang: "English",
+      targetLang: "French",
+    });
+    expect(bodies[3].think).toBeUndefined();
+
+    // 4. Other thinking-capable models (e.g. qwen4:35b-a3b) still send `think: false`
+    await translateBatchOllama({
+      batch: { hello: "Hello" },
+      deps: { fetch: mockFetch },
+      model: "qwen4:35b-a3b",
+      ollamaUrl: "http://127.0.0.1:11434",
+      sourceLang: "English",
+      targetLang: "French",
+    });
+    expect(bodies[4].think).toBe(false);
+    resetTranslationThinkSupportCache();
   });
 });

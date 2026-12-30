@@ -24,7 +24,6 @@ public class VehicleCustomConfig : ISerializableConfig<VehicleCustomConfig, IVeh
   internal const string Key_HasCustomFloatationHeight = "vehicle_hasCustomFloatationHeight";
   internal const string Key_CustomFloatationHeight = "vehicle_customFloatationHeight";
   internal const string Key_CenterOfMassOffset = "vehicle_centerOfMassOffset";
-  internal const string Key_ForceDocked = "vehicle_forceDocked";
   internal const string Key_DockZdoId = "vehicle_dockZdoId";
   public const string Key_VehicleName = "vehicle_name";
   internal const string Key_BuildMode = "vehicle_buildMode";
@@ -41,32 +40,31 @@ public class VehicleCustomConfig : ISerializableConfig<VehicleCustomConfig, IVeh
   private string _version = ValheimRAFT_API.GetPluginVersion();
 
 #if VALHEIM
-  private float _treadDistance = PrefabConfig.VehicleLandMaxTreadWidth.Value;
+  private float _treadDistance = PrefabConfig.VehicleLandMaxTreadWidth != null ? PrefabConfig.VehicleLandMaxTreadWidth.Value : 18f;
 #else
   private float _treadDistance = 18f;
 #endif
 
   private float _treadHeight = 0f;
 #if VALHEIM
-  private float _treadLength = PrefabConfig.VehicleLandMaxTreadLength.Value;
+  private float _treadLength = PrefabConfig.VehicleLandMaxTreadLength != null ? PrefabConfig.VehicleLandMaxTreadLength.Value : 18f;
 #else
   private float _treadLength = 18f;
 #endif
 
 #if VALHEIM
-  private float _treadScaleX = PrefabConfig.ExperimentalTreadScaleX.Value;
+  private float _treadScaleX = PrefabConfig.ExperimentalTreadScaleX != null ? PrefabConfig.ExperimentalTreadScaleX.Value : 1f;
 #else
-  private float _treadScaleX = 1f
+  private float _treadScaleX = 1f;
 #endif
 
   private bool _hasCustomFloatationHeight = false;
   private float _customFloatationHeight = 0f;
   private VehicleBuildMode _buildMode = VehicleBuildMode.Expandable;
-  private bool _forceDocked = false;
   private ZDOID _dockZdoId = ZDOID.None;
   private string _vehicleName = "";
 #if VALHEIM
-  private float _centerOfMassOffset = PhysicsConfig.VehicleCenterOfMassOffset.Value;
+  private float _centerOfMassOffset = PhysicsConfig.VehicleCenterOfMassOffset != null ? PhysicsConfig.VehicleCenterOfMassOffset.Value : 0f;
 #else
   private float _centerOfMassOffset = 0f;
 #endif
@@ -147,12 +145,6 @@ public class VehicleCustomConfig : ISerializableConfig<VehicleCustomConfig, IVeh
     set => _centerOfMassOffset = value;
   }
 
-  public bool ForceDocked
-  {
-    get => _forceDocked;
-    set => _forceDocked = value;
-  }
-
   public ZDOID DockZdoId
   {
     get => _dockZdoId;
@@ -178,7 +170,7 @@ public class VehicleCustomConfig : ISerializableConfig<VehicleCustomConfig, IVeh
     pkg.Write(_treadLength);
     pkg.Write(_treadHeight);
     pkg.Write(_treadScaleX);
-    pkg.Write(_forceDocked);
+    pkg.Write(false); // Retired legacy vehicle_forceDocked slot preserved for wire compatibility.
     pkg.Write(_dockZdoId);
     pkg.Write(_vehicleName);
     pkg.Write((int)_buildMode);
@@ -197,7 +189,6 @@ public class VehicleCustomConfig : ISerializableConfig<VehicleCustomConfig, IVeh
     zdo.SetDelta(Key_HasCustomFloatationHeight, customConfig.HasCustomFloatationHeight);
     zdo.SetDelta(Key_CustomFloatationHeight, customConfig.CustomFloatationHeight);
     zdo.SetDelta(Key_CenterOfMassOffset, customConfig.CenterOfMassOffset);
-    zdo.SetDelta(Key_ForceDocked, customConfig.ForceDocked);
     zdo.SetDelta(Key_DockZdoId, customConfig._dockZdoId);
     zdo.SetDelta(Key_VehicleName, customConfig.VehicleName);
     zdo.SetDelta(Key_BuildMode, (int)customConfig.BuildMode);
@@ -215,7 +206,6 @@ public class VehicleCustomConfig : ISerializableConfig<VehicleCustomConfig, IVeh
       HasCustomFloatationHeight = zdo.GetBool(Key_HasCustomFloatationHeight, configFromComponent.HasCustomFloatationHeight),
       CustomFloatationHeight = zdo.GetFloat(Key_CustomFloatationHeight, configFromComponent.CustomFloatationHeight),
       CenterOfMassOffset = zdo.GetFloat(Key_CenterOfMassOffset, configFromComponent.CenterOfMassOffset),
-      ForceDocked = zdo.GetBool(Key_ForceDocked, configFromComponent.ForceDocked),
       DockZdoId = zdo.GetZDOID(Key_DockZdoId),
       VehicleName = zdo.GetString(Key_VehicleName, configFromComponent.VehicleName),
       BuildMode = (VehicleBuildMode)zdo.GetInt(Key_BuildMode, (int)configFromComponent.BuildMode)
@@ -232,7 +222,6 @@ public class VehicleCustomConfig : ISerializableConfig<VehicleCustomConfig, IVeh
     HasCustomFloatationHeight = config.HasCustomFloatationHeight;
     CustomFloatationHeight = config.CustomFloatationHeight;
     CenterOfMassOffset = config.CenterOfMassOffset;
-    ForceDocked = config.ForceDocked;
     DockZdoId = config.DockZdoId;
     VehicleName = config.VehicleName;
     BuildMode = config.BuildMode;
@@ -249,7 +238,6 @@ public class VehicleCustomConfig : ISerializableConfig<VehicleCustomConfig, IVeh
     config.HasCustomFloatationHeight = HasCustomFloatationHeight;
     config.CustomFloatationHeight = Mathf.Clamp(CustomFloatationHeight, -50f, 50f);
     config.CenterOfMassOffset = CenterOfMassOffset;
-    config.ForceDocked = ForceDocked;
     config.VehicleName = VehicleName;
     config.DockZdoId = DockZdoId;
     config.BuildMode = BuildMode;
@@ -268,10 +256,16 @@ public class VehicleCustomConfig : ISerializableConfig<VehicleCustomConfig, IVeh
       TreadLength = pkg.ReadSingle(),
       TreadHeight = pkg.ReadSingle(),
       TreadScaleX = pkg.ReadSingle(),
-      ForceDocked = pkg.ReadBool(),
-      DockZdoId = pkg.ReadZDOID(),
+      DockZdoId = ReadLegacyForceDockedAndDockZdoId(pkg),
       VehicleName = pkg.ReadString(),
       BuildMode = (VehicleBuildMode)pkg.ReadInt()
     };
+  }
+
+  private static ZDOID ReadLegacyForceDockedAndDockZdoId(ZPackage pkg)
+  {
+    // Consume retired legacy vehicle_forceDocked bool slot cleanly for wire compatibility.
+    _ = pkg.ReadBool();
+    return pkg.ReadZDOID();
   }
 }

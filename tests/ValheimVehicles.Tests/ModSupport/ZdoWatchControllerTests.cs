@@ -180,7 +180,7 @@ public class ZdoWatchControllerTests
   private void PatchPrefix(MethodBase? target, string prefixName)
   {
     if (target == null) return;
-    _harmony.Patch(target, prefix: new HarmonyMethod(typeof(ZdoWatchControllerTests), prefixName));
+    _harmony.Patch(target, prefix: new HarmonyMethod(typeof(ZdoWatchControllerTests), prefixName) { priority = Priority.First });
   }
 
   private static ZDO CreateFakeZdo(ZDOID uid, int persistentId = 0, bool saveClone = false)

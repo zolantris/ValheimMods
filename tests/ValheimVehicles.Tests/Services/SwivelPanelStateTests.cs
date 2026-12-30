@@ -98,6 +98,21 @@ public class SwivelPanelStateTests
     Assert.That(SwivelPanelState.UsesSwivelConnection(action), Is.EqualTo(expected));
   }
 
+  [TestCase(false, MechanismAction.None, true)]
+  [TestCase(false, MechanismAction.CommandsHud, true)]
+  [TestCase(true, MechanismAction.SwivelActivateMode, true)]
+  [TestCase(true, MechanismAction.SwivelEditMode, true)]
+  [TestCase(true, MechanismAction.None, false)]
+  [TestCase(true, MechanismAction.CommandsHud, false)]
+  [TestCase(true, MechanismAction.CreativeMode, false)]
+  [TestCase(true, MechanismAction.ColliderEditMode, false)]
+  [TestCase(true, MechanismAction.VehicleDock, false)]
+  [TestCase(true, MechanismAction.FireCannonGroup, false)]
+  public void ShowsSwivelConfigTab_RequiresSwivelContext(bool hasMechanismContext, MechanismAction action, bool expected)
+  {
+    Assert.That(SwivelPanelState.ShowsSwivelConfigTab(hasMechanismContext, action), Is.EqualTo(expected));
+  }
+
   [TestCase(0, 1f)]
   [TestCase(1, 2f)]
   [TestCase(2, 3f)]

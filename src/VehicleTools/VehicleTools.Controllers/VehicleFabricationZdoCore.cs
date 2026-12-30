@@ -68,13 +68,6 @@ public static class VehicleFabricationZdoCore
       }
     }
 
-    if (availableEitr < requiredPowerEitr && allowCoalFallback && requiredCoalFallback > 0)
-    {
-      totalCosts["Coal"] = totalCosts.TryGetValue("Coal", out var existingCoal)
-        ? existingCoal + requiredCoalFallback
-        : requiredCoalFallback;
-    }
-
     return totalCosts;
   }
 

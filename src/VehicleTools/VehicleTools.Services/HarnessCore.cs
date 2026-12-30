@@ -213,12 +213,59 @@ public static class HarnessCore
     return ClampMaxHarnessDistance(maxDistance);
   }
 
+  public static bool HasValidVehicleBounds(Bounds vehicleLocalBounds)
+  {
+    var size = vehicleLocalBounds.size;
+    var center = vehicleLocalBounds.center;
+    if (float.IsNaN(size.x) || float.IsInfinity(size.x) ||
+        float.IsNaN(size.y) || float.IsInfinity(size.y) ||
+        float.IsNaN(size.z) || float.IsInfinity(size.z) ||
+        float.IsNaN(center.x) || float.IsInfinity(center.x) ||
+        float.IsNaN(center.y) || float.IsInfinity(center.y) ||
+        float.IsNaN(center.z) || float.IsInfinity(center.z))
+    {
+      return false;
+    }
+
+    return size.sqrMagnitude > 0.0001f;
+  }
+
+  public static float ComputeDistanceBeyondVehicleBounds(
+    Vector3 playerLocalPos,
+    Bounds vehicleLocalBounds,
+    out Vector3 closestLocalPoint)
+  {
+    if (!HasValidVehicleBounds(vehicleLocalBounds))
+    {
+      closestLocalPoint = SanitizeVector3(playerLocalPos);
+      return 0f;
+    }
+
+    var safePlayerLocal = SanitizeVector3(playerLocalPos);
+    var min = vehicleLocalBounds.min;
+    var max = vehicleLocalBounds.max;
+    closestLocalPoint = new Vector3(
+      Math.Min(max.x, Math.Max(min.x, safePlayerLocal.x)),
+      Math.Min(max.y, Math.Max(min.y, safePlayerLocal.y)),
+      Math.Min(max.z, Math.Max(min.z, safePlayerLocal.z)));
+    return (safePlayerLocal - closestLocalPoint).magnitude;
+  }
+
+  /// <summary>
+  /// Valheim player IDs are signed 64-bit values from <c>Utils.GenerateUID()</c> and can be negative.
+  /// Only <c>0L</c> represents "no player".
+  /// </summary>
+  public static bool IsValidPlayerId(long playerId)
+  {
+    return playerId != 0L;
+  }
+
   public static bool CanTriggerSelfPull(
     bool beltActive,
     long tetheredPlayerId,
     long requestingPlayerId)
   {
-    return beltActive && tetheredPlayerId > 0 && tetheredPlayerId == requestingPlayerId;
+    return beltActive && IsValidPlayerId(tetheredPlayerId) && tetheredPlayerId == requestingPlayerId;
   }
 
   public const float StaleOccupantGraceSeconds = 3f;
@@ -234,7 +281,7 @@ public static class HarnessCore
     float missingSeconds,
     float graceSeconds = StaleOccupantGraceSeconds)
   {
-    if (!beltActive || occupantPlayerId <= 0 || occupantPresent) return false;
+    if (!beltActive || !IsValidPlayerId(occupantPlayerId) || occupantPresent) return false;
     if (float.IsNaN(missingSeconds)) return false;
     return missingSeconds >= Math.Max(0f, graceSeconds);
   }
@@ -278,7 +325,7 @@ public static class HarnessCore
   {
     if (!beltActive) return false;
     if (isSamePlayerInstance) return true;
-    return beltPlayerId > 0 && beltPlayerId == requestingPlayerId;
+    return IsValidPlayerId(beltPlayerId) && beltPlayerId == requestingPlayerId;
   }
 
   public static float SanitizeHoverHoldDuration(float holdDurationSeconds)

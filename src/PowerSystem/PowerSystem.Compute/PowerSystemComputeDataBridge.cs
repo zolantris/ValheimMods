@@ -7,6 +7,8 @@ using PowerSystem.Interfaces;
 using PowerSystem.Prefabs;
 using PowerSystem.RPC;
 using PowerSystem.Enums;
+using UnityEngine;
+using ZdoWatcher;
 using Zolantris.ModUtils;
 using Zolantris.ModUtils.Power;
 
@@ -69,6 +71,42 @@ public abstract partial class PowerSystemComputeData
   }
 
   /// <summary>
+  /// Resolves a power node's true world position. Vehicle-mounted pieces periodically have
+  /// their ZDO world position stamped to the vehicle origin by <c>VehiclePiecesController</c>,
+  /// so prefer the live scene transform when loaded, then reconstruct from parent vehicle ZDO
+  /// pose + <c>MBPosition</c> local offset, and finally fall back to <c>zdo.GetPosition()</c>.
+  /// </summary>
+  public static Vector3 ResolveWorldPosition(ZDO? zdo)
+  {
+    if (zdo == null || !zdo.IsValid())
+    {
+      return Vector3.zero;
+    }
+
+    if (ZNetScene.instance != null)
+    {
+      var instance = ZNetScene.instance.FindInstance(zdo);
+      if (instance != null)
+      {
+        return instance.transform.position;
+      }
+    }
+
+    var vehicleId = zdo.GetInt(PowerZdoVars.MBParentIdKey, 0);
+    if (vehicleId != 0 && ZdoWatchController.Instance != null)
+    {
+      var parentZdo = ZdoWatchController.Instance.GetZdo(vehicleId);
+      if (parentZdo != null && parentZdo.IsValid() &&
+          zdo.GetVec3(PowerZdoVars.MBPositionHash, out var localOffset))
+      {
+        return parentZdo.GetPosition() + parentZdo.GetRotation() * localOffset;
+      }
+    }
+
+    return zdo.GetPosition();
+  }
+
+  /// <summary>
   /// Should be run inside the validator.
   /// </summary>
   /// <param name="isPylon"></param>
@@ -82,7 +120,7 @@ public abstract partial class PowerSystemComputeData
       : PowerSharingMode.VehicleInternalOnly;
     Channel = NormalizeChannel(zdo.GetString(PowerZdoVars.PowerSystem_Channel, string.Empty));
     VehicleId = zdo.GetInt(PowerZdoVars.MBParentIdKey, 0);
-    Position = zdo.GetPosition();
+    Position = ResolveWorldPosition(zdo);
     // config sync.
     ConnectionRange = isPylon
       ? (PowerSystemConfig.PowerPylonRange?.Value ?? 25f)

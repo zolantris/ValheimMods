@@ -88,7 +88,7 @@ public class VehicleLogisticsPluginTests
   }
   private static bool GetFakeConfigSync(ref ConfigSync __result)
   {
-    __result = _fakeConfigSync ??= (ConfigSync)RuntimeHelpers.GetUninitializedObject(typeof(ConfigSync));
+    __result = _fakeConfigSync ??= ValheimMods.TestKit.ServerSyncTestHelper.CreateHeadlessConfigSync("VehicleLogistics");
     return false;
   }
   private static bool GetFakePieceManager(ref PieceManager? __result)
@@ -249,6 +249,7 @@ public class VehicleLogisticsPluginTests
     {
       boundKeys.Clear();
       Assert.That(VehicleLogisticsPlugin.ModConfigSync, Is.Not.Null);
+      ValheimMods.TestKit.ServerSyncTestHelper.InitializeHeadlessFields(VehicleLogisticsPlugin.ModConfigSync, VehicleLogisticsPlugin.ModName);
       awake.Invoke(plugin, null);
 
       Assert.Multiple(() =>

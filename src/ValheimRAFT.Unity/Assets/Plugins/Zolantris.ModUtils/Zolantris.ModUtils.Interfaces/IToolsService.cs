@@ -29,7 +29,6 @@ namespace Zolantris.ModUtils.Interfaces
     bool ShouldSuppressFallDamage(object? player);
     void AddDockPoint(Component? childDockAnchor, Component? parentDockAnchor);
     void RemoveAllRopes(Component? dockAnchor);
-    bool IsDockAnchor(Component? component, out Component? dockAnchor);
     bool TryRegisterLadder(Component? component, object piecesController);
     bool TryUnregisterLadder(Component? component, object piecesController);
     bool IsLadderGameObject(GameObject? go);
@@ -39,7 +38,6 @@ namespace Zolantris.ModUtils.Interfaces
     bool TryCapturePieceRopeTargets(GameObject? pieceGo, out List<(int TargetId, byte AttachmentIndex)>? targets);
     bool TryCaptureRopeAnchor(GameObject? pieceGo, out Component? ropeAnchor);
     void ApplySerializedRopes(Component? ropeAnchor, IReadOnlyList<(int TargetId, byte AttachmentIndex)> targets);
-    bool TryGetDockAttachPoint(Component? dockAnchor, out Transform? attachPoint);
   }
 
   /// <summary>
@@ -53,12 +51,6 @@ namespace Zolantris.ModUtils.Interfaces
     public bool ShouldSuppressFallDamage(object? player) => false;
     public void AddDockPoint(Component? childDockAnchor, Component? parentDockAnchor) { }
     public void RemoveAllRopes(Component? dockAnchor) { }
-
-    public bool IsDockAnchor(Component? component, out Component? dockAnchor)
-    {
-      dockAnchor = null;
-      return false;
-    }
 
     public bool TryRegisterLadder(Component? component, object piecesController) => false;
     public bool TryUnregisterLadder(Component? component, object piecesController) => false;
@@ -80,12 +72,6 @@ namespace Zolantris.ModUtils.Interfaces
     }
 
     public void ApplySerializedRopes(Component? ropeAnchor, IReadOnlyList<(int TargetId, byte AttachmentIndex)> targets) { }
-
-    public bool TryGetDockAttachPoint(Component? dockAnchor, out Transform? attachPoint)
-    {
-      attachPoint = dockAnchor != null ? dockAnchor.transform : null;
-      return attachPoint != null;
-    }
   }
 
   /// <summary>

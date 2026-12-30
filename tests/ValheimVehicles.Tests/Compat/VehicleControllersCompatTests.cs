@@ -198,7 +198,6 @@ public class VehicleControllersCompatTests
       PatchPrefix(AccessTools.Method(utilsType, "GetMainCamera"), nameof(Utils_GetMainCamera_Prefix));
     }
     PatchPrefix(AccessTools.Method(typeof(WaterZoneUtils), nameof(WaterZoneUtils.IsOnboard), new[] { typeof(Character) }), nameof(WaterZoneUtils_IsOnboard_Prefix));
-    PatchPrefix(AccessTools.Method(typeof(VehicleMovementController), "IsWindControllActive"), nameof(IsWindControlActive_Prefix));
 
     PatchPrefix(AccessTools.Method(typeof(Player), "Awake"), nameof(SkipPrefix));
     PatchPrefix(AccessTools.Method(typeof(Player), "OnDestroy"), nameof(SkipPrefix));

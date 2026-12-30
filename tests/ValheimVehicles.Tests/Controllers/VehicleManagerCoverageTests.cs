@@ -954,7 +954,6 @@ public class VehicleManagerCoverageTests
     cfg.HasCustomFloatationHeight = true;
     cfg.CustomFloatationHeight = 2.75f;
     cfg.CenterOfMassOffset = -0.5f;
-    cfg.ForceDocked = true;
     cfg.DockZdoId = new ZDOID(7, 9);
     cfg.VehicleName = "SS Coverage";
     cfg.BuildMode = VehicleBuildMode.Fixed;
@@ -967,7 +966,6 @@ public class VehicleManagerCoverageTests
     Assert.That(vm.HasCustomFloatationHeight, Is.True);
     Assert.That(vm.CustomFloatationHeight, Is.EqualTo(2.75f));
     Assert.That(vm.CenterOfMassOffset, Is.EqualTo(-0.5f));
-    Assert.That(vm.ForceDocked, Is.True);
     Assert.That(vm.DockZdoId, Is.EqualTo(new ZDOID(7, 9)));
     Assert.That(vm.VehicleName, Is.EqualTo("SS Coverage"));
     Assert.That(vm.BuildMode, Is.EqualTo(VehicleBuildMode.Fixed));
@@ -981,7 +979,6 @@ public class VehicleManagerCoverageTests
     vm.HasCustomFloatationHeight = false;
     vm.CustomFloatationHeight = 99f;
     vm.CenterOfMassOffset = 99f;
-    vm.ForceDocked = false;
     vm.DockZdoId = ZDOID.None;
     vm.VehicleName = "ignored";
     vm.BuildMode = VehicleBuildMode.Expandable;
@@ -1117,24 +1114,20 @@ public class VehicleManagerCoverageTests
     parent.PiecesController = CreatePiecesControllerWithColliders("ParentPieces");
     child.PiecesController = CreatePiecesControllerWithColliders("ChildPieces");
     child.MovementController = CreateMovementController(child.gameObject);
-    parent.PiecesController.m_dockAnchor = parent.gameObject.AddComponent<RopeAnchorComponent>();
-    child.PiecesController.m_dockAnchor = child.gameObject.AddComponent<RopeAnchorComponent>();
+    var parentClamp = parent.gameObject.AddComponent<VehicleDockClampComponent>();
+    parent.gameObject.AddComponent<RopeAnchorComponent>();
+    parent.PiecesController.RegisterDockClamp(parentClamp);
+    var childClamp = child.gameObject.AddComponent<VehicleDockClampComponent>();
+    child.gameObject.AddComponent<RopeAnchorComponent>();
+    child.PiecesController.RegisterDockClamp(childClamp);
 
     Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Register(VehicleTools.Services.ToolsService.Instance);
     try
     {
-      // When AddNewPiece does NOT assign MBParentId (stays 0), AddVehicleParent bails cleanly
-      _hookAddNewPieceAssignParentId = 0;
-      VehicleManager.AddVehicleParent(parent, child, isForceDocked: true);
-      Assert.That(_hookAddNewPieceCalls, Is.EqualTo(1));
-      Assert.That(child.ParentManagerId, Is.EqualTo(0));
-
       // When AddNewPiece assigns MBParentId = 2001, full parenting succeeds
       _hookAddNewPieceAssignParentId = 2001;
-      VehicleManager.AddVehicleParent(parent, child, isForceDocked: true);
+      VehicleManager.AddVehicleParent(parent, child);
       Assert.That(child.ParentManagerId, Is.EqualTo(2001));
-      Assert.That(child.Config.ForceDocked, Is.True);
-      Assert.That(_hookSaveConfigCalls, Is.EqualTo(1));
       Assert.That(_hookTryAddOrRemoveFrozenSyncCalls, Is.EqualTo(1));
       Assert.That(_hookDockAddPointCalls, Is.EqualTo(1));
       Assert.That(VehicleManager.VehicleChildToParentMap[2002], Is.EqualTo(2001));
@@ -1150,11 +1143,10 @@ public class VehicleManagerCoverageTests
       // RemoveVehicleParent valid path
       VehicleManager.RemoveVehicleParent(child);
       Assert.That(_hookRemoveVehicleDataCalls, Is.EqualTo(1));
-      Assert.That(child.Config.ForceDocked, Is.False);
       Assert.That(child.VehicleParent, Is.Null);
       Assert.That(_hookTryAddOrRemoveFrozenSyncCalls, Is.EqualTo(2));
       Assert.That(_hookDockRemoveAllRopesCalls, Is.EqualTo(1));
-      Assert.That(_hookSaveConfigCalls, Is.EqualTo(2));
+      Assert.That(_hookSaveConfigCalls, Is.EqualTo(1));
       Assert.That(VehicleManager.VehicleChildToParentMap.ContainsKey(2002), Is.False);
     }
     finally
@@ -1329,6 +1321,7 @@ public class VehicleManagerCoverageTests
     vm.InitializeAllComponents();
 
     Assert.That(vm.IsInitialized, Is.True);
+    Assert.That(vm.DockController, Is.Not.Null);
     Assert.That(vm.MovementController, Is.Not.Null);
     Assert.That(vm.OnboardController, Is.Not.Null);
     Assert.That(vm.LandMovementController, Is.Not.Null);

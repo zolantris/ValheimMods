@@ -70,6 +70,12 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
   public static ConfigEntry<float> LandVehicle_TurnInPlaceEitrPerDegree = null!;
   public static ConfigEntry<float> LandVehicle_InternalChargeRatePerSecond = null!;
 
+  // vehicle station power (overrides VehicleTools local FabricationConfig when PowerSystem is installed)
+  public static ConfigEntry<bool> VehicleStation_EnableSurtlingCorePower = null!;
+  public static ConfigEntry<float> VehicleStation_MaxCharge = null!;
+  public static ConfigEntry<float> VehicleStation_ChargePerSurtlingCore = null!;
+  public static ConfigEntry<bool> VehicleStation_RefundUnspentCoresOnDestroy = null!;
+
   public static LandVehiclePowerConfig GetLandVehiclePowerConfig()
   {
     return new LandVehiclePowerConfig
@@ -160,11 +166,19 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
     OnVehiclePowerConfigUpdated?.Invoke();
     VehiclePowerConfigBridge.ConfigProvider = GetLandVehiclePowerConfig;
     VehiclePowerConfigBridge.MechanismSwitchDefaultActionProvider =
-      () => Mechanism_Switch_DefaultAction != null ? Mechanism_Switch_DefaultAction.Value : MechanismAction.CommandsHud;
+      () => Mechanism_Switch_DefaultAction != null ? Mechanism_Switch_DefaultAction.Value : MechanismAction.None;
     VehiclePowerConfigBridge.SwivelEnergyDrainProvider =
       () => SwivelPowerDrain != null ? SwivelPowerDrain.Value : null;
     VehiclePowerConfigBridge.SwivelsRequirePowerProvider =
       () => Swivels_DoNotRequirePower != null ? !Swivels_DoNotRequirePower.Value : null;
+    VehiclePowerConfigBridge.StationMaxChargeProvider =
+      () => VehicleStation_MaxCharge != null ? VehicleStation_MaxCharge.Value : null;
+    VehiclePowerConfigBridge.StationChargePerSurtlingCoreProvider =
+      () => VehicleStation_ChargePerSurtlingCore != null ? VehicleStation_ChargePerSurtlingCore.Value : null;
+    VehiclePowerConfigBridge.StationEnableSurtlingCorePowerProvider =
+      () => VehicleStation_EnableSurtlingCorePower != null ? VehicleStation_EnableSurtlingCorePower.Value : null;
+    VehiclePowerConfigBridge.StationRefundCoresOnDestroyProvider =
+      () => VehicleStation_RefundUnspentCoresOnDestroy != null ? VehicleStation_RefundUnspentCoresOnDestroy.Value : null;
     VehiclePowerConfigBridge.RaiseVehiclePowerConfigUpdated();
   }
 
@@ -305,8 +319,8 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
         new AcceptableValueRange<float>(0f, 100f)));
 
     Mechanism_Switch_DefaultAction = config.BindUnique(SectionKey,
-      "Mechanism_Switch_DefaultAction", MechanismAction.CommandsHud,
-      ConfigHelpers.CreateConfigDescription("Default action of the mechanism switch. This will be overridden by UpdateIntendedAction if a closer matching action is detected nearby."));
+      "Mechanism_Switch_DefaultAction", MechanismAction.None,
+      ConfigHelpers.CreateConfigDescription("Default action of the mechanism switch. Defaults to None (Disabled) so accidental clicks do not open menus."));
 
     PowerPlate_IgnoreGodModeForEitrDrain = config.BindUnique(SectionKey,
       "PowerPlate_IgnoreGodModeForEitrDrain", false,
@@ -343,6 +357,32 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
         "Opacity multiplier for power transfer beams (lower = more translucent).",
         false, false,
         new AcceptableValueRange<float>(0.05f, 1.0f)));
+
+    VehicleStation_EnableSurtlingCorePower = config.BindUnique(SectionKey,
+      "VehicleStation_EnableSurtlingCorePower", true,
+      ConfigHelpers.CreateConfigDescription(
+        "Overrides VehicleTools local setting when PowerSystem is installed: allow charging Vehicle Stations with Surtling Cores as off-grid backup power.",
+        true, false));
+
+    VehicleStation_MaxCharge = config.BindUnique(SectionKey,
+      "VehicleStation_MaxCharge", 100f,
+      ConfigHelpers.CreateConfigDescription(
+        "Overrides VehicleTools local setting when PowerSystem is installed: maximum local Surtling Core charge stored in a Vehicle Station.",
+        true, false,
+        new AcceptableValueRange<float>(10f, 5000f)));
+
+    VehicleStation_ChargePerSurtlingCore = config.BindUnique(SectionKey,
+      "VehicleStation_ChargePerSurtlingCore", 50f,
+      ConfigHelpers.CreateConfigDescription(
+        "Overrides VehicleTools local setting when PowerSystem is installed: amount of local station power added by each Surtling Core.",
+        true, false,
+        new AcceptableValueRange<float>(10f, 1000f)));
+
+    VehicleStation_RefundUnspentCoresOnDestroy = config.BindUnique(SectionKey,
+      "VehicleStation_RefundUnspentCoresOnDestroy", true,
+      ConfigHelpers.CreateConfigDescription(
+        "Overrides VehicleTools local setting when PowerSystem is installed: drop unspent whole Surtling Cores when a Vehicle Station is destroyed/dismantled.",
+        true, false));
 
     PowerMechanismRange.SettingChanged += (sender, args) => UpdatePowerRanges();
     PowerPylonRange.SettingChanged += (sender, args) => UpdatePowerRanges();
@@ -391,11 +431,19 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
     OnVehiclePowerConfigUpdated?.Invoke();
     VehiclePowerConfigBridge.ConfigProvider = GetLandVehiclePowerConfig;
     VehiclePowerConfigBridge.MechanismSwitchDefaultActionProvider =
-      () => Mechanism_Switch_DefaultAction != null ? Mechanism_Switch_DefaultAction.Value : MechanismAction.CommandsHud;
+      () => Mechanism_Switch_DefaultAction != null ? Mechanism_Switch_DefaultAction.Value : MechanismAction.None;
     VehiclePowerConfigBridge.SwivelEnergyDrainProvider =
       () => SwivelPowerDrain != null ? SwivelPowerDrain.Value : null;
     VehiclePowerConfigBridge.SwivelsRequirePowerProvider =
       () => Swivels_DoNotRequirePower != null ? !Swivels_DoNotRequirePower.Value : null;
+    VehiclePowerConfigBridge.StationMaxChargeProvider =
+      () => VehicleStation_MaxCharge != null ? VehicleStation_MaxCharge.Value : null;
+    VehiclePowerConfigBridge.StationChargePerSurtlingCoreProvider =
+      () => VehicleStation_ChargePerSurtlingCore != null ? VehicleStation_ChargePerSurtlingCore.Value : null;
+    VehiclePowerConfigBridge.StationEnableSurtlingCorePowerProvider =
+      () => VehicleStation_EnableSurtlingCorePower != null ? VehicleStation_EnableSurtlingCorePower.Value : null;
+    VehiclePowerConfigBridge.StationRefundCoresOnDestroyProvider =
+      () => VehicleStation_RefundUnspentCoresOnDestroy != null ? VehicleStation_RefundUnspentCoresOnDestroy.Value : null;
     VehiclePowerConfigBridge.RaiseVehiclePowerConfigUpdated();
 
     // trigger synchronous updates

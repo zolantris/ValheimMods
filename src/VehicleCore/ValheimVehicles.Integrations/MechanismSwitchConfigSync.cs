@@ -19,7 +19,7 @@ public class MechanismSwitchConfigSync : PrefabConfigSync<MechanismSwitchCustomC
     var config = new MechanismSwitchCustomConfig();
     config.ApplyFrom(Config);
     config.SelectedAction = action;
-    CommitConfigChange(Config);
+    CommitConfigChange(config);
   }
 
   public void HandleSetSelectedSwivelId(int persistentSwivelId)

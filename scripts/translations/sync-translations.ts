@@ -12,6 +12,7 @@
  *   - translations/ui.ts            (ANSI color helpers & single-line TTY spinner)
  */
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -93,6 +94,8 @@ import {
 export interface CliArgs {
   batchSize: number;
   batchSizeExplicit: boolean;
+  changed: boolean;
+  changedRef: string;
   context: boolean;
   exportMissing: string | null;
   fix: boolean;
@@ -134,6 +137,9 @@ Options:
   --fix                        Prune extra keys, align key order, and translate missing keys via Ollama.
   --verify                     Run an Ollama semantic QA pass comparing translations against English
                                (combine with --fix to auto-apply valid suggestions).
+  --changed                    Limit --verify / --fix-verify to source keys added or edited relative to git
+                               (fast targeted QA when renaming or updating English strings).
+  --changed-ref <ref>          Git ref used by --changed (default: HEAD, covering staged + unstaged edits).
   --verify-file <path>         Per-file verify feedback JSON written by --verify and read by --fix-verify
                                (default: <root>/${DEFAULT_VERIFY_FILE}).
   --fix-verify                 Compose fixes via Ollama for the issues recorded in the --verify-file
@@ -165,6 +171,8 @@ export function parseCliArgs(
     args: [...argv],
     options: {
       "batch-size": { default: "20", type: "string" },
+      changed: { default: false, type: "boolean" },
+      "changed-ref": { default: "HEAD", type: "string" },
       context: { default: false, type: "boolean" },
       "export-missing": { type: "string" },
       fix: { default: false, type: "boolean" },
@@ -210,6 +218,8 @@ export function parseCliArgs(
   return {
     batchSize,
     batchSizeExplicit,
+    changed: Boolean(values.changed),
+    changedRef: values["changed-ref"] || "HEAD",
     context: Boolean(values.context),
     exportMissing: values["export-missing"] ?? null,
     fix: Boolean(values.fix),
@@ -235,12 +245,68 @@ export function parseCliArgs(
   };
 }
 
+export function diffChangedKeys(
+  baseData: TranslationDict | null,
+  currentData: TranslationDict,
+): Set<string> {
+  const changed = new Set<string>();
+  for (const [k, v] of Object.entries(currentData)) {
+    if (baseData === null || !Object.hasOwn(baseData, k) || baseData[k] !== v) {
+      changed.add(k);
+    }
+  }
+  return changed;
+}
+
+export function loadGitJsonDict(
+  root: string,
+  filePath: string,
+  gitRef: string,
+): TranslationDict | null {
+  const rel = toPosixRelative(root, filePath);
+  let stdout: string;
+  try {
+    stdout = execFileSync("git", ["show", `${gitRef}:${rel}`], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch {
+    return null;
+  }
+  const rawText = stdout.replace(/^\uFEFF/, "");
+  const parsed: unknown = JSON.parse(rawText);
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`Expected JSON object in ${gitRef}:${rel}`);
+  }
+  const result: TranslationDict = {};
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    result[String(k)] = v == null ? "" : String(v);
+  }
+  return result;
+}
+
+export function resolveChangedKeysBySource(
+  root: string,
+  sourceEntries: ReadonlyArray<{ sourcePath: string; sourceData: TranslationDict }>,
+  gitRef = "HEAD",
+): Map<string, Set<string>> {
+  const result = new Map<string, Set<string>>();
+  for (const { sourcePath, sourceData } of sourceEntries) {
+    if (result.has(sourcePath)) continue;
+    const baseData = loadGitJsonDict(root, sourcePath, gitRef);
+    result.set(sourcePath, diffChangedKeys(baseData, sourceData));
+  }
+  return result;
+}
+
 export interface MainRuntimeDeps {
   detectGpuVramBytesFn?: typeof detectGpuVramBytes;
   discoverOllamaWorkersFn?: typeof discoverOllamaWorkers;
   discoverRemoteOllamaPeersFn?: typeof discoverRemoteOllamaPeers;
   discoverSecondaryOllamaUrlFn?: typeof discoverSecondaryOllamaUrl;
   fixVerifiedFn?: typeof fixVerifiedTranslations;
+  getChangedKeysFn?: typeof resolveChangedKeysBySource;
   listOllamaModelsFn?: typeof listOllamaModels;
   ollamaDeps?: Partial<OllamaClientDeps>;
   outputStream?: NodeJS.WriteStream;
@@ -464,13 +530,44 @@ export async function main(
       }),
     );
 
+    const changedBySource =
+      args.changed && (args.verify || args.fixVerify)
+        ? (runtimeDeps?.getChangedKeysFn ?? resolveChangedKeysBySource)(
+            root,
+            entries.map((e) => ({
+              sourceData: e.sourceData,
+              sourcePath: e.audit.sourcePath,
+            })),
+            args.changedRef,
+          )
+        : null;
+
+    const hasChangedKeysToVerify =
+      args.verify &&
+      (changedBySource === null ||
+        entries.some((e) => {
+          const changed = changedBySource.get(e.audit.sourcePath);
+          if (!changed || changed.size === 0) return false;
+          for (const k of changed) {
+            if (
+              Object.hasOwn(e.targetData, k) &&
+              e.targetData[k].trim().length > 0
+            ) {
+              return true;
+            }
+          }
+          return false;
+        }));
+
     let hasUnresolvedVerify = false;
     if (args.fixVerify && Object.keys(verifyReport).length > 0) {
       for (const entry of entries) {
         const recorded = verifyReport[entry.rel];
         if (!recorded) continue;
+        const changed = changedBySource?.get(entry.audit.sourcePath);
         const unresolved = Object.entries(recorded).some(
           ([k, v]) =>
+            (changedBySource === null || Boolean(changed?.has(k))) &&
             Object.hasOwn(entry.sourceData, k) &&
             Object.hasOwn(entry.targetData, k) &&
             entry.targetData[k] === (v.translation ?? entry.targetData[k]),
@@ -483,9 +580,20 @@ export async function main(
     }
 
     const needsOllama =
-      args.verify ||
+      hasChangedKeysToVerify ||
       hasUnresolvedVerify ||
       (args.fix && entries.some((e) => e.audit.needsTranslation.length > 0));
+
+    if (
+      changedBySource !== null &&
+      !needsOllama &&
+      !args.pruneOnly
+    ) {
+      console.log(
+        `No changed ${args.sourceLang} translation keys found against ${args.changedRef}.`,
+      );
+      return 0;
+    }
 
     const listModels = runtimeDeps?.listOllamaModelsFn ?? listOllamaModels;
     const detectVram = runtimeDeps?.detectGpuVramBytesFn ?? detectGpuVramBytes;
@@ -798,8 +906,11 @@ export async function main(
     if (args.verify && resolvedWorkers.length > 0) {
       const allSourceKeys = new Set<string>();
       for (const entry of entries) {
+        const changed = changedBySource?.get(entry.audit.sourcePath);
         for (const k of Object.keys(entry.sourceData)) {
-          allSourceKeys.add(k);
+          if (changedBySource === null || changed?.has(k)) {
+            allSourceKeys.add(k);
+          }
         }
       }
       const verifyContexts = indexCsharpKeyUsage(root, [...allSourceKeys]);
@@ -809,12 +920,19 @@ export async function main(
       const pairsByFile = new Map<string, Record<string, VerifyBatchItem>>();
 
       for (const entry of entries) {
+        const changed = changedBySource?.get(entry.audit.sourcePath);
+        const scopedSource: TranslationDict = {};
+        for (const k of Object.keys(entry.sourceData)) {
+          if (changedBySource === null || changed?.has(k)) {
+            scopedSource[k] = entry.sourceData[k];
+          }
+        }
         issuesByFile.set(
           entry.rel,
-          findOverlongTitleIssues(entry.sourceData, entry.targetData),
+          findOverlongTitleIssues(scopedSource, entry.targetData),
         );
         const pairs: Record<string, VerifyBatchItem> = {};
-        for (const k of Object.keys(entry.sourceData)) {
+        for (const k of Object.keys(scopedSource)) {
           if (
             Object.hasOwn(entry.targetData, k) &&
             entry.targetData[k].trim().length > 0
@@ -1002,17 +1120,34 @@ export async function main(
         const usedCoder = Boolean(issueWorkerCoderByFile.get(entry.rel));
 
         if (issueKeys.length === 0) {
-          console.log(`${colorize("[QA OK]", ANSI_GREEN)} ${entry.rel}`);
-          delete verifyReport[entry.rel];
+          const pairs = pairsByFile.get(entry.rel) ?? {};
+          if (changedBySource === null || Object.keys(pairs).length > 0) {
+            console.log(`${colorize("[QA OK]", ANSI_GREEN)} ${entry.rel}`);
+          }
+          if (changedBySource === null) {
+            delete verifyReport[entry.rel];
+          } else {
+            removeKeys(verifyReport, entry.rel, Object.keys(pairs));
+          }
         } else {
           console.log(
             `${colorize("[QA]  ", ANSI_YELLOW)} ${entry.rel} (${issueKeys.length} issue(s))`,
           );
-          verifyReport[entry.rel] = buildFileEntries(
+          const builtEntries = buildFileEntries(
             entry.sourceData,
             entry.targetData,
             issues,
           );
+          if (changedBySource === null) {
+            verifyReport[entry.rel] = builtEntries;
+          } else {
+            const pairs = pairsByFile.get(entry.rel) ?? {};
+            removeKeys(verifyReport, entry.rel, Object.keys(pairs));
+            verifyReport[entry.rel] = {
+              ...(verifyReport[entry.rel] ?? {}),
+              ...builtEntries,
+            };
+          }
           const appliedKeys: string[] = [];
           for (const [k, info] of Object.entries(issues)) {
             const reason = info.reason ?? "";
@@ -1070,6 +1205,16 @@ export async function main(
           .map(([k]) => k);
         removeKeys(verifyReport, entry.rel, resolved);
         recorded = verifyReport[entry.rel] ?? {};
+        if (changedBySource !== null) {
+          const changed = changedBySource.get(entry.audit.sourcePath);
+          const scopedRecorded: Record<string, VerifyEntry> = {};
+          for (const [k, v] of Object.entries(recorded)) {
+            if (changed?.has(k)) {
+              scopedRecorded[k] = v;
+            }
+          }
+          recorded = scopedRecorded;
+        }
         if (Object.keys(recorded).length > 0) {
           filesWithPendingVerify.push({ entry, recorded });
         }
