@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx.Configuration;
 using HarmonyLib;
+using NSubstitute;
 using NUnit.Framework;
 using NUnity;
 using UnityEngine;
@@ -108,11 +109,18 @@ public class SwivelComponentBridgeCoverageTests
     _harmony = new Harmony($"com.valheimvehicles.tests.swivelbridgecov.{Guid.NewGuid():N}");
     InstallPatches(_harmony);
     global::PowerSystem.Services.PowerNetworkService.RegisterZdoHooks();
+    var fakePower = NSubstitute.Substitute.For<global::Zolantris.ModUtils.Power.IPowerService>();
+    fakePower.IsPowerSystemActive.Returns(true);
+    fakePower.DoSwivelsRequirePower.Returns(true);
+    global::Zolantris.ModUtils.Power.PowerServiceRegistry.Register(fakePower);
+    SwivelComponent.IsPoweredSwivel = true;
   }
 
   [TearDown]
   public void TearDown()
   {
+    global::Zolantris.ModUtils.Power.PowerServiceRegistry.Reset();
+    SwivelComponent.IsPoweredSwivel = false;
     global::PowerSystem.Services.PowerNetworkService.UnregisterZdoHooks();
     ResetState();
     ZNetInstanceField?.SetValue(null, _origZNet);

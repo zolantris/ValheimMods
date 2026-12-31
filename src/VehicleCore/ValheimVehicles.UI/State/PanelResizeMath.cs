@@ -54,5 +54,32 @@ public static class PanelResizeMath
     return new Vector2(x, y);
   }
 
+  public static Vector2 ClampPanelAnchoredPosition(
+    Vector2 anchoredPosition,
+    Vector2 rectSize,
+    Vector2 sizeDelta,
+    Vector2 parentRectSize,
+    float fallbackPanelWidth = 980f,
+    float fallbackPanelHeight = 760f,
+    float fallbackParentWidth = 1920f,
+    float fallbackParentHeight = 1080f,
+    float margin = 8f)
+  {
+    var effectivePanelSize = new Vector2(
+      IsPositiveFinite(rectSize.x) ? rectSize.x : (IsPositiveFinite(sizeDelta.x) ? sizeDelta.x : fallbackPanelWidth),
+      IsPositiveFinite(rectSize.y) ? rectSize.y : (IsPositiveFinite(sizeDelta.y) ? sizeDelta.y : fallbackPanelHeight));
+
+    var effectiveParentSize = new Vector2(
+      IsPositiveFinite(parentRectSize.x) ? parentRectSize.x : fallbackParentWidth,
+      IsPositiveFinite(parentRectSize.y) ? parentRectSize.y : fallbackParentHeight);
+
+    return ClampAnchoredPositionToParent(
+      anchoredPosition,
+      effectivePanelSize,
+      effectiveParentSize,
+      margin);
+  }
+
   private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+  private static bool IsPositiveFinite(float v) => IsFinite(v) && v > 0f;
 }

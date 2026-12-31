@@ -87,6 +87,7 @@ Tune transfer ranges, container dimensions, vacuum radius, beam visuals, and `Re
 
 ## Links & Support
 
+- [Automated Logistics Crates Tutorial](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleLogistics/docs/tutorials/Tutorial_Logistics.md)
 - [ValheimVehiclesFull Complete Suite](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimVehiclesFull/README.md)
 - [Join our Discord](https://discord.gg/jeUcpCvB3z)
 - [Report an Issue on GitHub](https://github.com/zolantris/ValheimMods/issues) (please attach `Player.log`)

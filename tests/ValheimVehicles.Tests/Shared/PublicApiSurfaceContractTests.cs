@@ -138,6 +138,7 @@ public class PublicApiSurfaceContractTests
       (Name: "VehicleRails", Assembly: typeof(global::VehicleRails.VehicleRailsPlugin).Assembly),
       (Name: "VehicleTools", Assembly: typeof(global::VehicleTools.VehicleToolsPlugin).Assembly),
       (Name: "VehicleUnderwater", Assembly: typeof(global::VehicleUnderwater.VehicleUnderwaterPlugin).Assembly),
+      (Name: "SwivelMechanisms", Assembly: typeof(global::SwivelMechanisms.SwivelMechanismsPlugin).Assembly),
     };
 
     Assert.Multiple(() =>
@@ -307,6 +308,11 @@ public class PublicApiSurfaceContractTests
       Assert.That(typeof(LogisticsBridgeRegistry).GetMethod(nameof(LogisticsBridgeRegistry.IsVehicleDocked)), Is.Not.Null);
       Assert.That(typeof(IWaterZoneService).GetProperty(nameof(IWaterZoneService.IsUnderwaterModuleActive)), Is.Not.Null);
       Assert.That(typeof(WaterZoneServiceRegistry).GetMethod(nameof(WaterZoneServiceRegistry.Register)), Is.Not.Null);
+      Assert.That(typeof(ISwivelService).GetProperty(nameof(ISwivelService.IsSwivelModuleActive)), Is.Not.Null);
+      Assert.That(typeof(ISwivelService).GetProperty(nameof(ISwivelService.IsSwivelPanelOpen)), Is.Not.Null);
+      Assert.That(typeof(SwivelServiceRegistry).GetMethod(nameof(SwivelServiceRegistry.Register)), Is.Not.Null);
+      Assert.That(typeof(SwivelServiceRegistry).GetMethod(nameof(SwivelServiceRegistry.Unregister)), Is.Not.Null);
+      Assert.That(typeof(SwivelServiceRegistry).GetMethod(nameof(SwivelServiceRegistry.Reset)), Is.Not.Null);
       Assert.That(typeof(LegacyConfigMigrator).GetMethod(nameof(LegacyConfigMigrator.MigrateFileIfNeeded)), Is.Not.Null);
       Assert.That(typeof(LegacyConfigMigrator).GetMethod(nameof(LegacyConfigMigrator.MigrateFromValheimRaft)), Is.Not.Null);
     });

@@ -133,6 +133,19 @@
       "softDependsOn": ["zolantris-PowerSystem"]
     },
     {
+      "id": "zolantris-SwivelMechanisms",
+      "guid": "zolantris.SwivelMechanisms",
+      "tier": "addon",
+      "status": "active",
+      "folder": "src/SwivelMechanisms",
+      "csproj": "src/SwivelMechanisms/SwivelMechanisms.csproj",
+      "manifestPath": "src/SwivelMechanisms/Thunderstore/manifest.json",
+      "hexiumConfigPath": "src/SwivelMechanisms/hexium.json",
+      "hasCode": true,
+      "dependsOn": ["zolantris-VehicleCore"],
+      "softDependsOn": ["zolantris-PowerSystem"]
+    },
+    {
       "id": "zolantris-VehicleRails",
       "guid": "zolantris.VehicleRails",
       "tier": "addon",
@@ -143,7 +156,7 @@
       "hexiumConfigPath": "src/VehicleRails/hexium.json",
       "hasCode": true,
       "dependsOn": ["zolantris-VehicleCore"],
-      "softDependsOn": ["zolantris-PowerSystem", "zolantris-Logistics"]
+      "softDependsOn": ["zolantris-PowerSystem", "zolantris-Logistics", "zolantris-SwivelMechanisms"]
     },
     {
       "id": "zolantris-VehicleTools",
@@ -156,7 +169,7 @@
       "hexiumConfigPath": "src/VehicleTools/hexium.json",
       "hasCode": true,
       "dependsOn": ["zolantris-VehicleCore"],
-      "softDependsOn": ["zolantris-Logistics"]
+      "softDependsOn": ["zolantris-Logistics", "zolantris-SwivelMechanisms"]
     },
     {
       "id": "zolantris-ValheimVehiclesFull",
@@ -175,7 +188,8 @@
         "zolantris-Logistics",
         "zolantris-VehicleRails",
         "zolantris-VehicleTools",
-        "zolantris-VehicleUnderwater"
+        "zolantris-VehicleUnderwater",
+        "zolantris-SwivelMechanisms"
       ],
       "softDependsOn": []
     }

@@ -1,4 +1,3 @@
-using PowerSystem.SharedScripts;
 // ReSharper disable ArrangeNamespaceBody
 // ReSharper disable NamespaceStyle
 
@@ -17,16 +16,7 @@ using Zolantris.ModUtils;
 
 namespace ValheimVehicles.SharedScripts
 {
-  [Flags]
-  public enum HingeAxis
-  {
-    None = 0,
-    X = 1,
-    Y = 2,
-    Z = 4
-  }
-
-  public class SwivelComponent : MonoBehaviour, ISwivelConfig
+  public class SwivelComponent : MonoBehaviour, ISwivelConfig, ISwivelParentMarker
   {
     public enum HingeDirection
     {
@@ -48,7 +38,7 @@ namespace ValheimVehicles.SharedScripts
 
     [Description("Swivel Energy Settings")]
     public static float SwivelEnergyDrain = 0.01f;
-    public static bool IsPoweredSwivel = true;
+    public static bool IsPoweredSwivel = false;
 
     public static List<SwivelComponent> Instances = new();
     public static float UpdateInterval = 0.01f;
@@ -595,6 +585,12 @@ namespace ValheimVehicles.SharedScripts
 
     public virtual void InitPowerConsumer()
     {
+      if (!PowerServiceRegistry.Current.IsPowerSystemActive)
+      {
+        swivelPowerConsumer = null;
+        return;
+      }
+
       if (swivelPowerConsumer == null)
       {
         swivelPowerConsumer = PowerConsumerHookRegistry.AttachConsumer(gameObject);
@@ -683,13 +679,13 @@ namespace ValheimVehicles.SharedScripts
 
     public virtual void UpdateBasePowerConsumption()
     {
-      if (!IsPoweredSwivel || swivelPowerConsumer == null) return;
+      if (!PowerServiceRegistry.Current.IsPowerSystemActive || !IsPoweredSwivel || swivelPowerConsumer == null) return;
       swivelPowerConsumer.SetPowerIntensity((int)GetPowerIntensityLevelFromLerp(_motionLerp));
     }
 
     public void DeactivatePowerConsumer()
     {
-      if (IsPoweredSwivel && swivelPowerConsumer != null)
+      if (PowerServiceRegistry.Current.IsPowerSystemActive && IsPoweredSwivel && swivelPowerConsumer != null)
       {
         swivelPowerConsumer.SetDemandState(false);
       }
@@ -697,7 +693,7 @@ namespace ValheimVehicles.SharedScripts
 
     public void ActivatePowerConsumer()
     {
-      if (IsPoweredSwivel && swivelPowerConsumer != null)
+      if (PowerServiceRegistry.Current.IsPowerSystemActive && IsPoweredSwivel && swivelPowerConsumer != null)
       {
         swivelPowerConsumer.SetDemandState(true);
       }
@@ -705,7 +701,7 @@ namespace ValheimVehicles.SharedScripts
 
     public virtual void UpdatePowerConsumer()
     {
-      if (!IsPoweredSwivel) return;
+      if (!PowerServiceRegistry.Current.IsPowerSystemActive || !IsPoweredSwivel) return;
       if (swivelPowerConsumer == null)
       {
         InitPowerConsumer();

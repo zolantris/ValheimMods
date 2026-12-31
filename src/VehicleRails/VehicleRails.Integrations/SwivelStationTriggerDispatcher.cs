@@ -4,7 +4,7 @@ using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Helpers;
 using ValheimVehicles.Integrations.RailSystem;
-using ValheimVehicles.RPC;
+using ValheimVehicles.Interfaces;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.RailSystem;
@@ -228,46 +228,18 @@ internal sealed class ValheimSwivelStationTriggerHost : ISwivelStationTriggerHos
   {
     _seenZdos.Clear();
 
-    foreach (var kvp in SwivelComponentBridge.ZdoToComponent)
+    var bridgeTargets = new List<SwivelCandidateTarget>();
+    SwivelRuntimeBridgeRegistry.Current.CollectCandidateSwivels(bridgeTargets);
+    for (var i = 0; i < bridgeTargets.Count; i++)
     {
-      var zdo = kvp.Key;
-      var bridge = kvp.Value;
-      if (zdo == null || !zdo.IsValid() || !_seenZdos.Add(zdo.m_uid)) continue;
-
-      var parentId = zdo.GetInt(VehicleZdoVars.MBParentId);
-      var worldPos = bridge != null ? bridge.transform.position : zdo.GetPosition();
-      results.Add(new SwivelStationTriggerTarget(zdo, parentId, worldPos));
-    }
-
-    foreach (var bridge in SwivelComponentBridge.ActiveInstances.Values)
-    {
-      if (bridge == null || !bridge.IsNetViewValid(out var netView)) continue;
-      var zdo = netView.GetZDO();
-      if (zdo == null || !zdo.IsValid() || !_seenZdos.Add(zdo.m_uid)) continue;
-
-      var parentId = zdo.GetInt(VehicleZdoVars.MBParentId);
-      results.Add(new SwivelStationTriggerTarget(zdo, parentId, bridge.transform.position));
-    }
-
-    // Dedicated servers and unloaded zones do not instantiate SwivelComponentBridge MonoBehaviours.
-    // Scan ZDOMan's authoritative live world ZDO table so server-side dock triggers always find every swivel.
-    if (ZDOMan.instance != null && ZDOMan.instance.m_objectsByID != null)
-    {
-      var swivelPrefabHash = PrefabNameHashes.Mechanism_Power_Consumer_Swivel;
-      foreach (var zdo in ZDOMan.instance.m_objectsByID.Values)
-      {
-        if (zdo == null || !zdo.IsValid()) continue;
-        if (zdo.GetPrefab() != swivelPrefabHash) continue;
-        if (!_seenZdos.Add(zdo.m_uid)) continue;
-
-        var parentId = zdo.GetInt(VehicleZdoVars.MBParentId);
-        results.Add(new SwivelStationTriggerTarget(zdo, parentId, zdo.GetPosition()));
-      }
+      var target = bridgeTargets[i];
+      if (target.Zdo == null || !target.Zdo.IsValid() || !_seenZdos.Add(target.Zdo.m_uid)) continue;
+      results.Add(new SwivelStationTriggerTarget(target.Zdo, target.ParentVehiclePersistentId, target.WorldPosition));
     }
   }
 
   public bool TriggerSwivelDockState(ZDO swivelZdo, bool isDocked)
   {
-    return SwivelPrefabConfigRPC.Server_TryTriggerStationDockState(swivelZdo, isDocked);
+    return SwivelRuntimeBridgeRegistry.Current.ServerTryTriggerStationDockState(swivelZdo, isDocked);
   }
 }

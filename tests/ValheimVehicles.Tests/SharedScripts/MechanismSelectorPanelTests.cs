@@ -68,6 +68,7 @@ public class MechanismSelectorPanelTests
 
     _fakeLocalization = (Localization)RuntimeHelpers.GetUninitializedObject(typeof(Localization));
     SwivelComponent.Instances.Clear();
+    global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Register(global::SwivelMechanisms.Services.SwivelRuntimeBridge.Instance);
     ClearSingletonInstance();
 
     _unity = new UnityTestHarness();
@@ -87,6 +88,7 @@ public class MechanismSelectorPanelTests
     _fakeLocalization = null;
     _fakeZdoWatch = null;
     SwivelComponent.Instances.Clear();
+    global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Reset();
     ClearSingletonInstance();
     _unity.Dispose();
   }
@@ -254,7 +256,7 @@ public class MechanismSelectorPanelTests
     setter.SelectedAction.Returns(action);
     setter.TargetSwivel.Returns(targetSwivel);
     setter.TargetSwivelId.Returns(targetSwivelId);
-    setter.GetNearestSwivels().Returns(nearestSwivels ?? new List<SwivelComponent>());
+    setter.GetNearestSwivels().Returns(nearestSwivels?.ConvertAll(s => (Component)s) ?? new List<Component>());
     return setter;
   }
 
@@ -370,7 +372,7 @@ public class MechanismSelectorPanelTests
       new List<SwivelComponent> { swivel, null! });
     panel.BindTo(setter);
 
-    var events = new List<SwivelComponent?>();
+    var events = new List<Component?>();
     panel.OnSwivelSelectedChanged = s => events.Add(s);
 
     // Out-of-bounds indices are ignored.

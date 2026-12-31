@@ -186,12 +186,15 @@ public class MechanismSwitchTests
     PatchPrefix(AccessTools.Method(AnimatorType, "SetIKPosition", new[] { AvatarIkGoalType, typeof(Vector3) }), nameof(SkipPrefix));
     PatchPrefix(AccessTools.Method(typeof(MechanismSwitchCustomConfig), nameof(MechanismSwitchCustomConfig.Load)), nameof(MechanismSwitchConfig_Load_Prefix));
     PatchPrefix(AccessTools.PropertyGetter(typeof(Collider), nameof(Collider.bounds)), nameof(Collider_GetBounds_Prefix));
+    global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Register(global::SwivelMechanisms.Services.SwivelRuntimeBridge.Instance);
     PatchPrefix(AccessTools.Method(typeof(ZdoWatchController), nameof(ZdoWatchController.GetZdoFromServerAsync)), nameof(GetZdoAsync_Prefix));
   }
 
   [TearDown]
   public void TearDown()
   {
+    SwivelComponent.IsPoweredSwivel = false;
+    global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Reset();
     PowerServiceRegistry.Reset();
     VehiclePowerConfigBridge.MechanismSwitchDefaultActionProvider = _prevDefaultActionProvider;
     MechanismSwitch.m_forceRunAnimateOnFixedUpdate = _prevForceAnimate;
@@ -260,7 +263,7 @@ public class MechanismSwitchTests
     return false;
   }
   private static bool BindUnified_Prefix() { _bindUnifiedCalls++; return false; }
-  private static bool ResolveSwivel_Prefix(ref SwivelComponent? __result) { __result = _fakeResolvedSwivel; return false; }
+  private static bool ResolveSwivel_Prefix(ref Component? __result) { __result = _fakeResolvedSwivel; return false; }
   private static bool ClearSwivelId_Prefix() { _clearSwivelIdCalls++; return false; }
   private static bool SetSelectedAction_Prefix() { _setSelectedActionCalls++; return false; }
   private static bool SetSwivelTargetId_Prefix() { _setSwivelTargetIdCalls++; return false; }
@@ -611,10 +614,12 @@ public class MechanismSwitchTests
     SwivelComponent.Instances.Add(poweredSwivel);
 
     var mockService = Substitute.For<IPowerService>();
+    mockService.IsPowerSystemActive.Returns(true);
     mockService.DoSwivelsRequirePower.Returns(true);
     mockService.GetMechanismRequiredPowerStatus(false).Returns("[NO POWER]");
     mockService.GetNetworkPowerStatusString("net_hover").Returns(" | Low");
     PowerServiceRegistry.Register(mockService);
+    SwivelComponent.IsPoweredSwivel = true;
 
     sw.TriggerSwivelAction();
     Assert.That(_nextMotionCalls, Is.EqualTo(2)); // blocked by power denied

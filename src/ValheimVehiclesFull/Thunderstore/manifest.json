@@ -2,7 +2,7 @@
   "name": "ValheimVehiclesFull",
   "version_number": "7.0.0",
   "website_url": "https://github.com/zolantris/ValheimMods",
-  "description": "ValheimVehiclesFull complete suite metapackage (no code). Installs ValheimRAFT and all modular vehicle add-ons: Land, Cannons, PowerSystem, Logistics, Rails, Tools, and Underwater.",
+  "description": "ValheimVehiclesFull complete suite metapackage (no code). Installs ValheimRAFT and all modular vehicle add-ons: Land, Cannons, PowerSystem, Logistics, Rails, Tools, Underwater, and SwivelMechanisms.",
   "dependencies": [
     "zolantris-ValheimRAFT-7.0.0",
     "zolantris-VehicleLand-7.0.0",
@@ -11,6 +11,7 @@
     "zolantris-Logistics-7.0.0",
     "zolantris-VehicleRails-7.0.0",
     "zolantris-VehicleTools-7.0.0",
-    "zolantris-VehicleUnderwater-7.0.0"
+    "zolantris-VehicleUnderwater-7.0.0",
+    "zolantris-SwivelMechanisms-7.0.0"
   ]
 }

@@ -86,7 +86,7 @@ public partial class VehiclePiecesControllerCoverageTests
     var swPlainNv = AttachZNetView(swPlainGo, swPlainZdo);
 
     bridge.m_pieces = new List<ZNetView> { swInvalidNv, swBedNv, swChildNv, swPlainNv };
-    p.m_swivelComponentBridgePieces.Add(bridge);
+    p.m_swivelControllers.Add(bridge);
 
     // First run without m_allPieces entry (fallback path)
     VehiclePiecesController.m_allPieces.Remove(901);

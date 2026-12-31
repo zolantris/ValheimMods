@@ -937,7 +937,6 @@ public class PrefabRegistryControllerTests
     PatchPrefix(AccessTools.Method(typeof(HarnessMechanismPrefab), nameof(HarnessMechanismPrefab.Register)), nameof(PipelineStepStub));
     PatchPrefix(AccessTools.Method(typeof(MechanismPrefabs), nameof(MechanismPrefabs.Register)), nameof(PipelineStepStub));
     PatchPrefix(AccessTools.Method(typeof(CustomMeshPrefabs), nameof(CustomMeshPrefabs.Register)), nameof(PipelineStepStub));
-    PatchPrefix(AccessTools.Method(typeof(SwivelPrefab), nameof(SwivelPrefab.Register)), nameof(PipelineStepStub));
     PatchPrefix(AccessTools.Method(typeof(ShipRudderPrefabs), nameof(ShipRudderPrefabs.Register)), nameof(PipelineStepStub));
     PatchPrefix(AccessTools.Method(typeof(CannonPrefabs), nameof(CannonPrefabs.Register)), nameof(PipelineStepStub));
     PatchPrefix(AccessTools.Method(typeof(ShipHullPrefabRegistry), nameof(ShipHullPrefabRegistry.Register)), nameof(PipelineStepStub));

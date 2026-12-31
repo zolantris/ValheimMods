@@ -20,6 +20,7 @@ flowchart TD
   LG["Logistics"]
   RL["VehicleRails"]
   UW["VehicleUnderwater"]
+  SM["SwivelMechanisms"]
 
   MU --> VC
   MU --> PS
@@ -30,10 +31,14 @@ flowchart TD
   VC --> LG
   VC --> RL
   VC --> UW
+  VC --> SM
   VL -. optional .-> PS
   LG -. optional .-> PS
   RL -. optional .-> PS
   RL -. optional .-> LG
+  RL -. optional .-> SM
+  VT -. optional .-> SM
+  SM -. optional .-> PS
 ```
 
 Installing `zolantris-ValheimVehiclesFull` automatically pulls all modular packages below (plus their shared dependencies `zolantris-VehicleCore` and `zolantris-ModUtils`):
@@ -48,10 +53,11 @@ Installing `zolantris-ValheimVehiclesFull` automatically pulls all modular packa
 | `zolantris-VehicleRails` | Automated rail networks, pylon routes, schedules, and Rail Platforms | [README](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleRails/README.md) |
 | `zolantris-VehicleTools` | Player harness, rope anchors, rope ladders, dock points, fabrication, and scrap | [README](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleTools/README.md) |
 | `zolantris-VehicleUnderwater` | Submarines, ballast depth control, water masks, and dry underwater zones | [README](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleUnderwater/README.md) |
+| `zolantris-SwivelMechanisms` | Standalone rotating/moving swivel mechanisms with looping motion and optional Eitr power | [README](https://github.com/zolantris/ValheimMods/blob/main/src/SwivelMechanisms/README.md) |
 
 Core dependencies installed automatically:
 
-- [zolantris-VehicleCore](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/README.md) — shared vehicle physics, Vehicle Hammer, Vehicle GUI, swivels, mechanisms, Vehicle Station, and bundled `ConvexHullLib` + `DynamicLocations`
+- [zolantris-VehicleCore](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/README.md) — shared vehicle physics, Vehicle Hammer, Vehicle GUI, mechanism switches, Vehicle Station, and bundled `ConvexHullLib` + `DynamicLocations`
 - [zolantris-ModUtils](https://github.com/zolantris/ValheimMods/blob/main/src/ModUtils/README.md) — shared utilities, cross-mod interface contracts, and `ZdoWatcher`
 
 ## Upgrading from ValheimRAFT v6 to v7
@@ -81,14 +87,27 @@ Core dependencies installed automatically:
 - `zolantris-VehicleRails`
 - `zolantris-VehicleTools`
 - `zolantris-VehicleUnderwater`
+- `zolantris-SwivelMechanisms`
 
 ## Tutorials & Guides
 
-- [Valheim RAFT Basics](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_Basics.md)
-- [Vehicle Storage & Saving](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_VehicleStorage.md)
-- [Vehicle Commands Interface](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_VehicleCommandsInterface.md)
-- [Cannons Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_Cannons.md)
-- [Power System Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_PowerSystem.md)
+| Module | Tutorial |
+| --- | --- |
+| **ValheimRAFT** | [Water Vehicles & Basics](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_Basics.md) |
+| **ValheimRAFT** | [Advanced Building: V4 Hulls, Airships, Rams & Boundary Chunks](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_AdvancedBuilding.md) |
+| **VehicleCore** | [Vehicle GUI, Commands & Blueprint Snapshots](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleGuiAndSnapshots.md) |
+| **VehicleCore** | [Unified Vehicle Docking & Towing](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleDocking.md) |
+| **VehicleCore** | [Vehicle Edge Grab & Convex-Hull Climbing](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleEdgeClimb.md) |
+| **VehicleTools** | [Vehicle Station: Fabrication & Scrapping](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleTools/docs/tutorials/Tutorial_FabricationAndScrapping.md) |
+| **VehicleTools** | [Vehicle Recall Tool & Recall Beacon](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleTools/docs/tutorials/Tutorial_VehicleRecall.md) |
+| **VehicleTools** | [Safety Harness, Ropes & Rope Ladders](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleTools/docs/tutorials/Tutorial_HarnessAndRopes.md) |
+| **SwivelMechanisms** | [Swivel Mechanisms & Mechanism Toggle Switches](https://github.com/zolantris/ValheimMods/blob/main/src/SwivelMechanisms/docs/tutorials/Tutorial_Swivels.md) |
+| **PowerSystem** | [Eitr Power System](https://github.com/zolantris/ValheimMods/blob/main/src/PowerSystem/docs/tutorials/Tutorial_PowerSystem.md) |
+| **Cannons** | [Cannons & Naval Combat](https://github.com/zolantris/ValheimMods/blob/main/src/Cannons/docs/tutorials/Tutorial_Cannons.md) |
+| **VehicleLand** | [Land Vehicles](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleLand/docs/tutorials/Tutorial_LandVehicles.md) |
+| **VehicleRails** | [Automated Rail Networks](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleRails/docs/tutorials/Tutorial_RailNetworks.md) |
+| **VehicleLogistics** | [Automated Logistics Crates](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleLogistics/docs/tutorials/Tutorial_Logistics.md) |
+| **VehicleUnderwater** | [Submarines & Dry Underwater Building](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleUnderwater/docs/tutorials/Tutorial_Underwater.md) |
 
 ## Community, Issues & Support
 

@@ -16,6 +16,7 @@
   using ValheimVehicles.Enums;
   using ValheimVehicles.Helpers;
   using ValheimVehicles.Integrations;
+  using ValheimVehicles.Interfaces;
   using ValheimVehicles.UI;
   using ValheimVehicles.Prefabs;
   using ValheimVehicles.Services;
@@ -351,11 +352,10 @@
         storedPieceData.SailData = storedSailData;
       }
 
-      var swivel = piecePrefabInstance.GetComponent<SwivelComponentBridge>();
-      if (swivel != null)
+      if (piecePrefabInstance.TryGetComponent<ISwivelController>(out var swivelController))
       {
-        storedPieceData.SwivelConfigData = swivel.Config.SerializeToJson();
-        storedPieceData.PersistentId = swivel.GetPersistentId();
+        storedPieceData.SwivelConfigData = swivelController.SerializeStoredConfig();
+        storedPieceData.PersistentId = swivelController.SwivelPersistentId;
       }
       var swivelParentId = zdo.GetInt(VehicleZdoVars.SwivelParentId);
       if (swivelParentId != 0)
@@ -591,7 +591,7 @@
       var piecesToSwivelParentIds = new Dictionary<int, List<StoredPieceData>>();
 
       // old persistentId to new swivelPiece.
-      var instantiatedSwivelPieces = new Dictionary<int, SwivelComponentBridge>();
+      var instantiatedSwivelPieces = new Dictionary<int, ISwivelController>();
       // old persistentId to new persistentId for remapping intra-vehicle references (e.g. ropes).
       var oldToNewPersistentIdMap = new Dictionary<int, int>();
       var pendingRopeRestores = new List<(Component Anchor, StoredRopeData RopeData, int SelfNewPersistentId)>();
@@ -626,7 +626,7 @@
         try
         {
           var parentTransform = vehicleShip.transform;
-          SwivelComponentBridge? swivelComponentInstance = null;
+          ISwivelController? swivelComponentInstance = null;
           if (vehicleDataPiece.PrefabSwivelParentId.HasValue && instantiatedSwivelPieces.TryGetValue(vehicleDataPiece.PrefabSwivelParentId.Value, out swivelComponentInstance))
           {
             parentTransform = swivelComponentInstance.transform;
@@ -637,28 +637,10 @@
 
           if (vehicleDataPiece.PrefabName == PrefabNames.SwivelPrefabName && vehicleDataPiece.PersistentId.HasValue && vehicleDataPiece.SwivelConfigData != null)
           {
-            var swivel = piecePrefabInstance.GetComponent<SwivelComponentBridge>();
-            if (!swivel)
+            if (!SwivelRuntimeBridgeRegistry.Current.TryApplyStoredSwivelConfig(piecePrefabInstance, vehicleDataPiece.SwivelConfigData, out var swivel) || swivel == null)
             {
               LoggerProvider.LogError($"Error finding swivel component on piece {piecePrefab.name}. This piece should have been instantiated before this child however it was not found.");
               continue;
-            }
-            // todo might have to deserialize async/after a couple frames. See below for coroutine.
-            swivel.Config.DeserializeFromJson(vehicleDataPiece.SwivelConfigData);
-            swivel.Config.ApplyTo(swivel);
-
-            if (swivel.m_nview == null)
-            {
-              swivel.WaitForZNetView((nv) =>
-              {
-                swivel.prefabConfigSync.Save(nv.GetZDO());
-                swivel.prefabConfigSync.Load();
-              });
-            }
-            else
-            {
-              swivel.prefabConfigSync.Save(swivel.m_nview.GetZDO());
-              swivel.prefabConfigSync.Load();
             }
             instantiatedSwivelPieces.Add(vehicleDataPiece.PersistentId.Value, swivel);
           }

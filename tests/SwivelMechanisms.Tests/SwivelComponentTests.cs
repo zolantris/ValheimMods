@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using NSubstitute;
 using NUnit.Framework;
 using NUnity;
 using UnityEngine;
@@ -70,6 +71,10 @@ public class SwivelComponentTests
   {
     _origAttachConsumerHandler = PowerConsumerHookRegistry.AttachConsumerHandler;
     PowerConsumerHookRegistry.AttachConsumerHandler = _ => new FakeConsumerHandle();
+    var fakePower = NSubstitute.Substitute.For<Zolantris.ModUtils.Power.IPowerService>();
+    fakePower.IsPowerSystemActive.Returns(true);
+    fakePower.DoSwivelsRequirePower.Returns(true);
+    PowerServiceRegistry.Register(fakePower);
     _origIsPowered = SwivelComponent.IsPoweredSwivel;
     _origRunUpdate = SwivelComponent.CanRunSwivelDuringUpdate;
     _origRunFixedUpdate = SwivelComponent.CanRunSwivelDuringFixedUpdate;
@@ -90,6 +95,7 @@ public class SwivelComponentTests
   [TearDown]
   public void TearDown()
   {
+    PowerServiceRegistry.Reset();
     PowerConsumerHookRegistry.AttachConsumerHandler = _origAttachConsumerHandler;
     SwivelComponent.Instances.Clear();
     SwivelComponent.IsPoweredSwivel = _origIsPowered;

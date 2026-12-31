@@ -486,7 +486,7 @@ public class PowerNetworkServiceTests
 
     // 1. Pre-register built-in participants before PowerSystem registers -> replay verifies load-order independence
     var registeredCount = PowerParticipantBootstrap.RegisterBuiltInParticipants();
-    Assert.That(registeredCount, Is.EqualTo(3));
+    Assert.That(registeredCount, Is.EqualTo(2));
     Assert.That(PowerServiceRegistry.IsPowerSystemActive, Is.False);
 
     // Register PowerNetworkService later -> should replay all 4 participants automatically

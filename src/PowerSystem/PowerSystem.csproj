@@ -29,8 +29,8 @@
         </AssemblyAttribute>
     </ItemGroup>
     <ItemGroup>
-        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles-power" LogicalName="valheim-vehicles-power" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles-power')"/>
-        <EmbeddedResource Include="$(SolutionDir)AssetBundle\valheim-vehicles-power.manifest" LogicalName="valheim-vehicles-power.manifest" Condition="Exists('$(SolutionDir)AssetBundle\valheim-vehicles-power.manifest')"/>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\power-system" LogicalName="power-system" Condition="Exists('$(SolutionDir)AssetBundle\power-system')"/>
+        <EmbeddedResource Include="$(SolutionDir)AssetBundle\power-system.manifest" LogicalName="power-system.manifest" Condition="Exists('$(SolutionDir)AssetBundle\power-system.manifest')"/>
     </ItemGroup>
     <ItemGroup>
         <Content Include="Assets\Translations\**\*.json" CopyToOutputDirectory="PreserveNewest"/>

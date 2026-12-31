@@ -488,7 +488,7 @@ public class PowerPluginAndRpcTests
     PowerSystemPlugin.EnsureStandaloneBundleAndProviders(typeof(PowerSystemPlugin).Assembly);
 
     var fakePowerBundle = (AssetBundle)RuntimeHelpers.GetUninitializedObject(typeof(AssetBundle));
-    ValheimVehicles.Prefabs.AssetBundleRegistry.RegisterBundle("valheim-vehicles-power", fakePowerBundle);
+    ValheimVehicles.Prefabs.AssetBundleRegistry.RegisterBundle("power-system", fakePowerBundle);
     var loadAsset = AccessTools.Method(typeof(AssetBundle), "LoadAsset", new[] { typeof(string), typeof(Type) });
     _harmony.Patch(
       loadAsset,

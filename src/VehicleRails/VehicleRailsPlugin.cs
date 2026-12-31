@@ -31,6 +31,7 @@ namespace VehicleRails;
 [BepInDependency(Jotunn.Main.ModGuid)]
 [BepInDependency("zolantris.PowerSystem", BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency("zolantris.VehicleLogistics", BepInDependency.DependencyFlags.SoftDependency)]
+[BepInDependency("zolantris.SwivelMechanisms", BepInDependency.DependencyFlags.SoftDependency)]
 [NetworkCompatibility(CompatibilityLevel.EveryoneMustHaveMod, VersionStrictness.Minor)]
 public class VehicleRailsPlugin : BaseUnityPlugin
 {

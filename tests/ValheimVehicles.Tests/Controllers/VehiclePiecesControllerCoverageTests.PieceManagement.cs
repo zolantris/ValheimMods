@@ -177,10 +177,10 @@ public partial class VehiclePiecesControllerCoverageTests
     var swivel = AttachUninitialized<SwivelComponentBridge>(swivelGo);
     var swivelNv = AttachZNetView(swivelGo, CreateZdo(new ZDOID(1L, 403u)));
     p.AddPieceDataForComponents(swivelNv);
-    Assert.That(p.m_swivelComponentBridgePieces, Does.Contain(swivel));
+    Assert.That(p.m_swivelControllers, Does.Contain(swivel));
     Assert.That(swivel.m_vehiclePiecesController, Is.SameAs(p));
     p.RemovePieceDataForComponents(swivelNv);
-    Assert.That(p.m_swivelComponentBridgePieces, Does.Not.Contain(swivel));
+    Assert.That(p.m_swivelControllers, Does.Not.Contain(swivel));
 
     // 4. WearNTear waterproof + Fireplace + EffectArea + CultivatableComponent
     var fireGo = new GameObject("FireplacePiece");

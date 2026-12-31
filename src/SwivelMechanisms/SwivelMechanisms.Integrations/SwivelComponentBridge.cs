@@ -11,6 +11,7 @@
   using ValheimVehicles.Helpers;
   using ValheimVehicles.Interfaces;
   using ValheimVehicles.RPC;
+  using ValheimVehicles.Serialization;
   using ValheimVehicles.Shared.Constants;
   using ValheimVehicles.SharedScripts;
   using ValheimVehicles.SharedScripts.Helpers;
@@ -38,10 +39,33 @@
   ///
   /// Notes
   /// IRaycastPieceActivator is used for simplicity. It will easily match any component extending this in unity.
-  public sealed class SwivelComponentBridge : SwivelComponent, IPieceActivatorHost, IPieceController, IRaycastPieceActivator, INetView, IPrefabConfig<SwivelCustomConfig>
+  public sealed class SwivelComponentBridge : SwivelComponent, ISwivelController, IPieceActivatorHost, IPieceController, IRaycastPieceActivator, INetView, IPrefabConfig<SwivelCustomConfig>
   {
     public VehiclePiecesController? m_vehiclePiecesController;
     public VehicleManager? m_vehicle => m_vehiclePiecesController == null ? null : m_vehiclePiecesController.Manager;
+
+    IReadOnlyCollection<ZNetView> ISwivelController.SwivelPieces => m_pieces;
+    IPowerConsumerHandle? ISwivelController.PowerConsumer => swivelPowerConsumer;
+
+    public void AttachToVehiclePiecesController(VehiclePiecesController controller)
+    {
+      m_vehiclePiecesController = controller;
+    }
+
+    void ISwivelController.AddNewPiece(GameObject piece)
+    {
+      AddNewPiece(piece);
+    }
+
+    void ISwivelController.RequestNextMotionState()
+    {
+      Request_NextMotionState();
+    }
+
+    public StoredSwivelCustomConfig? SerializeStoredConfig()
+    {
+      return Config.SerializeToJson();
+    }
 
     private int _persistentZdoId;
     public static readonly Dictionary<int, SwivelComponentBridge> ActiveInstances = [];
@@ -338,7 +362,7 @@
       while (isActiveAndEnabled)
       {
         yield return new WaitForFixedUpdate();
-        if (swivelPowerConsumer == null)
+        if (!PowerServiceRegistry.Current.IsPowerSystemActive || swivelPowerConsumer == null)
         {
           yield return null;
           continue;
@@ -564,13 +588,19 @@
 
     public override void InitPowerConsumer()
     {
+      if (!PowerServiceRegistry.Current.IsPowerSystemActive)
+      {
+        swivelPowerConsumer = null;
+        return;
+      }
+
       swivelPowerConsumer = PowerConsumerHookRegistry.AttachConsumer(gameObject);
       UpdatePowerConsumer();
     }
 
     public override void UpdatePowerConsumer()
     {
-      if (swivelPowerConsumer == null) return;
+      if (!PowerServiceRegistry.Current.IsPowerSystemActive || swivelPowerConsumer == null) return;
       if (!ZNet.instance) return;
       if (!this.IsNetViewValid(out var netView)) return;
       if (ZNet.instance.IsServer() || ZNet.IsSinglePlayer)

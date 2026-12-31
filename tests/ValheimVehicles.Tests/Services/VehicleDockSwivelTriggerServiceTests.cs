@@ -82,6 +82,7 @@ public class VehicleDockSwivelTriggerServiceTests
   [SetUp]
   public void SetUp()
   {
+    global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Register(global::SwivelMechanisms.Services.SwivelRuntimeBridge.Instance);
     VehicleDockSwivelTriggerService.Reset();
     VehicleStationDockRegistry.Reset();
   }
@@ -89,6 +90,7 @@ public class VehicleDockSwivelTriggerServiceTests
   [TearDown]
   public void TearDown()
   {
+    global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Reset();
     VehicleDockSwivelTriggerService.Reset();
     VehicleStationDockRegistry.Reset();
   }

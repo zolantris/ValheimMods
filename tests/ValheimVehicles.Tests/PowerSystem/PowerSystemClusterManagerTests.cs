@@ -90,6 +90,7 @@ public class PowerSystemClusterManagerTests
       PowerPrefabNames.GetStableHashCode(LogisticsPrefabNames.CollectorCrate), LogisticsPrefabNames.CollectorCrate, PowerClusterRole.PassiveConsumer));
     ResetState();
     PowerParticipantBootstrap.RegisterBuiltInParticipants();
+    global::SwivelMechanisms.SwivelMechanismsPlugin.RegisterPowerParticipants();
   }
 
   [TearDown]
@@ -97,6 +98,7 @@ public class PowerSystemClusterManagerTests
   {
     ResetState();
     PowerParticipantBootstrap.RegisterBuiltInParticipants();
+    global::SwivelMechanisms.SwivelMechanismsPlugin.RegisterPowerParticipants();
     ZdoManInstanceField?.SetValue(null, _previousZdoMan);
     _zdoObjectsById = null;
     if (_previousSetZdoString != null)

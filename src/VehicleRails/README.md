@@ -93,6 +93,7 @@ Customize beam counts, route-specific beam colors, travel speeds, station chargi
 
 ## Links & Support
 
+- [Automated Rail Networks Tutorial](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleRails/docs/tutorials/Tutorial_RailNetworks.md)
 - [ValheimVehiclesFull Complete Suite](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimVehiclesFull/README.md)
 - [Join our Discord](https://discord.gg/jeUcpCvB3z)
 - [Report an Issue on GitHub](https://github.com/zolantris/ValheimMods/issues) (please attach `Player.log`)

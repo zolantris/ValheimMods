@@ -19,8 +19,8 @@ public class StoredSwivelCustomConfig
 
   public string SwivelName
   {
-    get => SwivelPoseCore.NormalizeSwivelName(_swivelName);
-    set => _swivelName = SwivelPoseCore.NormalizeSwivelName(value);
+    get => SwivelBlueprintNormalization.NormalizeSwivelName(_swivelName);
+    set => _swivelName = SwivelBlueprintNormalization.NormalizeSwivelName(value);
   }
 
   /// <summary>
@@ -37,85 +37,85 @@ public class StoredSwivelCustomConfig
   {
     get;
     set;
-  } = new(SwivelCustomConfig.DefaultMaxEuler);
+  } = new(SwivelBlueprintNormalization.DefaultMaxEuler);
 
   public SerializableVector3 MovementOffset
   {
     get;
     set;
-  } = new(SwivelCustomConfig.DefaultMovementOffset);
+  } = new(SwivelBlueprintNormalization.DefaultMovementOffset);
 
   public SerializableVector3 StartPosition
   {
     get;
     set;
-  } = new(SwivelCustomConfig.DefaultStartPosition);
+  } = new(SwivelBlueprintNormalization.DefaultStartPosition);
 
   public SerializableVector3 StartEuler
   {
     get;
     set;
-  } = new(SwivelCustomConfig.DefaultStartEuler);
+  } = new(SwivelBlueprintNormalization.DefaultStartEuler);
 
   public SwivelMode Mode
   {
     get;
     set;
-  } = SwivelCustomConfig.DefaultMode;
+  } = SwivelBlueprintNormalization.DefaultMode;
 
-  private float _interpolationSpeed = SwivelInterpolationCore.DefaultSpeed;
+  private float _interpolationSpeed = SwivelBlueprintNormalization.DefaultInterpolationSpeed;
 
   public float InterpolationSpeed
   {
-    get => SwivelInterpolationCore.Normalize(_interpolationSpeed);
-    set => _interpolationSpeed = SwivelInterpolationCore.Normalize(value);
+    get => SwivelBlueprintNormalization.NormalizeInterpolationSpeed(_interpolationSpeed);
+    set => _interpolationSpeed = SwivelBlueprintNormalization.NormalizeInterpolationSpeed(value);
   }
 
   public HingeAxis HingeAxes
   {
     get;
     set;
-  } = SwivelCustomConfig.DefaultHingeAxes;
+  } = SwivelBlueprintNormalization.DefaultHingeAxes;
 
   private SwivelActivationTrigger _activationTrigger = SwivelActivationTrigger.Manual;
   public SwivelActivationTrigger ActivationTrigger
   {
-    get => SwivelStationTriggerCore.NormalizeTrigger(_activationTrigger);
-    set => _activationTrigger = SwivelStationTriggerCore.NormalizeTrigger(value);
+    get => SwivelBlueprintNormalization.NormalizeActivationTrigger(_activationTrigger);
+    set => _activationTrigger = SwivelBlueprintNormalization.NormalizeActivationTrigger(value);
   }
 
   private SwivelStationDockedState _stationDockedState = SwivelStationDockedState.AtTarget;
   public SwivelStationDockedState StationDockedState
   {
-    get => SwivelStationTriggerCore.NormalizeDockedState(_stationDockedState);
-    set => _stationDockedState = SwivelStationTriggerCore.NormalizeDockedState(value);
+    get => SwivelBlueprintNormalization.NormalizeStationDockedState(_stationDockedState);
+    set => _stationDockedState = SwivelBlueprintNormalization.NormalizeStationDockedState(value);
   }
 
   private SwivelLoopMode _loopMode = SwivelLoopMode.None;
   public SwivelLoopMode LoopMode
   {
-    get => SwivelLoopCore.NormalizeLoopMode(_loopMode);
-    set => _loopMode = SwivelLoopCore.NormalizeLoopMode(value);
+    get => SwivelBlueprintNormalization.NormalizeLoopMode(_loopMode);
+    set => _loopMode = SwivelBlueprintNormalization.NormalizeLoopMode(value);
   }
 
-  private int _maxLoops = SwivelLoopCore.DefaultMaxLoops;
+  private int _maxLoops = SwivelBlueprintNormalization.DefaultMaxLoops;
   public int MaxLoops
   {
-    get => SwivelLoopCore.NormalizeMaxLoops(_maxLoops);
-    set => _maxLoops = SwivelLoopCore.NormalizeMaxLoops(value);
+    get => SwivelBlueprintNormalization.NormalizeMaxLoops(_maxLoops);
+    set => _maxLoops = SwivelBlueprintNormalization.NormalizeMaxLoops(value);
   }
 
   private SwivelLoopDelayMode _loopDelayMode = SwivelLoopDelayMode.Instant;
   public SwivelLoopDelayMode LoopDelayMode
   {
-    get => SwivelLoopCore.NormalizeDelayMode(_loopDelayMode);
-    set => _loopDelayMode = SwivelLoopCore.NormalizeDelayMode(value);
+    get => SwivelBlueprintNormalization.NormalizeLoopDelayMode(_loopDelayMode);
+    set => _loopDelayMode = SwivelBlueprintNormalization.NormalizeLoopDelayMode(value);
   }
 
-  private float _loopDelaySeconds = SwivelLoopCore.DefaultDelaySeconds;
+  private float _loopDelaySeconds = SwivelBlueprintNormalization.DefaultLoopDelaySeconds;
   public float LoopDelaySeconds
   {
-    get => SwivelLoopCore.NormalizeDelaySeconds(_loopDelaySeconds);
-    set => _loopDelaySeconds = SwivelLoopCore.NormalizeDelaySeconds(value);
+    get => SwivelBlueprintNormalization.NormalizeLoopDelaySeconds(_loopDelaySeconds);
+    set => _loopDelaySeconds = SwivelBlueprintNormalization.NormalizeLoopDelaySeconds(value);
   }
 }

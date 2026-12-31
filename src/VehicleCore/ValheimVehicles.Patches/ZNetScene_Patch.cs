@@ -6,6 +6,7 @@ using UnityEngine;
 using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Integrations;
+using ValheimVehicles.Interfaces;
 using ValheimVehicles.Prefabs;
 using ValheimVehicles.Services;
 using ValheimVehicles.Shared.Constants;
@@ -286,8 +287,7 @@ public static class ZNetScene_Patch
 
     if (retainedSwivelIds.Count > 0)
     {
-      var swivelBridge = znetView.GetComponent<SwivelComponentBridge>();
-      if (swivelBridge != null && IsSwivelInRetainedSet(swivelBridge, retainedSwivelIds))
+      if (SwivelRuntimeBridgeRegistry.Current.ShouldRetainSwivelView(znetView, zdo, retainedSwivelIds))
       {
         return true;
       }
@@ -309,8 +309,7 @@ public static class ZNetScene_Patch
         return true;
       }
 
-      var parentSwivel = znetView.GetComponentInParent<SwivelComponentBridge>();
-      if (parentSwivel != null && IsSwivelComponentActive(parentSwivel))
+      if (SwivelRuntimeBridgeRegistry.Current.ShouldRetainSwivelView(znetView, zdo, retainedSwivelIds))
       {
         return true;
       }
@@ -331,7 +330,7 @@ public static class ZNetScene_Patch
       return true;
     }
 
-    if (VehicleManager.VehicleInstances.Count == 0 && SwivelComponentBridge.ActiveInstances.Count == 0)
+    if (VehicleManager.VehicleInstances.Count == 0 && SwivelRuntimeBridgeRegistry.Current.ActiveSwivelCount == 0)
     {
       return false;
     }
@@ -348,14 +347,9 @@ public static class ZNetScene_Patch
       }
     }
 
-    foreach (var swivelId in RetainedSwivelIdsBuffer)
+    if (SwivelRuntimeBridgeRegistry.Current.DoesAnyRetainedSwivelMatchZdo(zdo, RetainedSwivelIdsBuffer))
     {
-      if (SwivelComponentBridge.ActiveInstances.TryGetValue(swivelId, out var swivel) &&
-          IsSwivelComponentActive(swivel) &&
-          DoesSwivelMatchZdo(swivel, zdo))
-      {
-        return true;
-      }
+      return true;
     }
 
     return false;
@@ -478,48 +472,12 @@ public static class ZNetScene_Patch
       }
     }
 
-    var attachedSwivel = ResolveAttachedSwivel(localPlayer);
-    var parentedSwivel = ResolveParentedSwivel(localPlayer);
-
-    foreach (var kvp in SwivelComponentBridge.ActiveInstances)
-    {
-      var swivelId = kvp.Key;
-      var swivel = kvp.Value;
-      if (swivelId == 0 || !IsSwivelComponentActive(swivel))
-      {
-        continue;
-      }
-
-      var isAttachedToSwivel = attachedSwivel != null && attachedSwivel == swivel;
-      var isAssociatedWithSwivel = isAttachedToSwivel || (parentedSwivel != null && parentedSwivel == swivel);
-      if (!isAssociatedWithSwivel)
-      {
-        continue;
-      }
-
-      if (VehicleZoneRetentionCore.ShouldRetainOccupiedSwivel(
-            isSwivelActive: true,
-            hasLocalPlayer: true,
-            isLocalPlayerDead: false,
-            isLocalPlayerTeleporting: isTeleporting,
-            isPlayerAssociatedWithSwivel: true,
-            isPlayerAttachedToSwivel: isAttachedToSwivel,
-            playerPosition: playerPos,
-            teleportTargetPosition: teleportTargetPos,
-            swivelPosition: swivel.transform.position))
-      {
-        retainedSwivelIds.Add(swivelId);
-
-        if (swivel.m_vehicle != null && IsVehicleManagerActive(swivel.m_vehicle))
-        {
-          if (TryFindVehicleId(swivel.m_vehicle, out var ownerVehicleId) &&
-              retainedVehicleIds.Add(ownerVehicleId))
-          {
-            RetainedVehicleSeedBuffer.Add(ownerVehicleId);
-          }
-        }
-      }
-    }
+    SwivelRuntimeBridgeRegistry.Current.CollectRetainedSwivelIds(
+      localPlayer,
+      retainedSwivelIds,
+      retainedVehicleIds,
+      IsVehicleManagerActive,
+      vehicle => TryFindVehicleId(vehicle, out var id) ? id : 0);
 
     for (var i = 0; i < RetainedVehicleSeedBuffer.Count; i++)
     {
@@ -595,26 +553,6 @@ public static class ZNetScene_Patch
     return target.GetComponentInParent<VehicleManager>();
   }
 
-  private static SwivelComponentBridge? ResolveAttachedSwivel(Player localPlayer)
-  {
-    if (!localPlayer.m_attached || localPlayer.m_attachPoint == null)
-    {
-      return null;
-    }
-
-    return localPlayer.m_attachPoint.GetComponentInParent<SwivelComponentBridge>();
-  }
-
-  private static SwivelComponentBridge? ResolveParentedSwivel(Player localPlayer)
-  {
-    if (localPlayer.transform.parent == null)
-    {
-      return null;
-    }
-
-    return localPlayer.transform.parent.GetComponentInParent<SwivelComponentBridge>();
-  }
-
   private static Vector3 ResolveLiveVehiclePosition(VehicleManager vehicleManager)
   {
     if (vehicleManager.MovementController != null && vehicleManager.MovementController.m_body != null)
@@ -655,20 +593,6 @@ public static class ZNetScene_Patch
     return false;
   }
 
-  private static bool IsSwivelInRetainedSet(SwivelComponentBridge swivelBridge, HashSet<int> retainedSwivelIds)
-  {
-    foreach (var swivelId in retainedSwivelIds)
-    {
-      if (SwivelComponentBridge.ActiveInstances.TryGetValue(swivelId, out var retainedSwivel) &&
-          retainedSwivel == swivelBridge)
-      {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
   private static bool TryFindVehicleId(VehicleManager vehicleManager, out int vehicleId)
   {
     foreach (var kvp in VehicleManager.VehicleInstances)
@@ -694,16 +618,6 @@ public static class ZNetScene_Patch
     return vehicleManager.m_nview != null && ReferenceEquals(vehicleManager.m_nview.GetZDO(), zdo);
   }
 
-  private static bool DoesSwivelMatchZdo(SwivelComponentBridge swivel, ZDO zdo)
-  {
-    if (ReferenceEquals(swivel.m_zdo, zdo) || ReferenceEquals(swivel._currentZdo, zdo))
-    {
-      return true;
-    }
-
-    return swivel.m_nview != null && ReferenceEquals(swivel.m_nview.GetZDO(), zdo);
-  }
-
   internal static bool IsSwivelParentActive(int parentPersistentId)
   {
     if (parentPersistentId == 0)
@@ -711,30 +625,7 @@ public static class ZNetScene_Patch
       return false;
     }
 
-    if (!SwivelComponentBridge.ActiveInstances.TryGetValue(parentPersistentId, out var swivelComponentBridge))
-    {
-      return false;
-    }
-
-    return IsSwivelComponentActive(swivelComponentBridge);
-  }
-
-  private static bool IsSwivelComponentActive(SwivelComponentBridge? swivelComponentBridge)
-  {
-    if (swivelComponentBridge == null || !swivelComponentBridge.isActiveAndEnabled)
-    {
-      return false;
-    }
-
-    if (swivelComponentBridge.m_nview == null || !swivelComponentBridge.m_nview.IsValid())
-    {
-      return false;
-    }
-
-    var swivelZdo = swivelComponentBridge.m_zdo ??
-                    swivelComponentBridge._currentZdo ??
-                    swivelComponentBridge.m_nview.GetZDO();
-    return swivelZdo != null;
+    return SwivelRuntimeBridgeRegistry.Current.IsSwivelParentActive(parentPersistentId);
   }
 
   internal static bool IsVehicleParentActive(int parentPersistentId)

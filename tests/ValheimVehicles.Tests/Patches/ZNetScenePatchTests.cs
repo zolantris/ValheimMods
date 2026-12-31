@@ -140,6 +140,7 @@ public class ZNetScenePatchTests
     _unity.Registry.RealtimeSinceStartup = 1.0f;
 
     ZNetScene_Patch.ResetState();
+    global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Register(global::SwivelMechanisms.Services.SwivelRuntimeBridge.Instance);
     VehicleManager.VehicleInstances.Clear();
     VehicleManager.VehicleChildToParentMap.Clear();
     VehicleManager.VehicleParentToChildrenMap.Clear();
@@ -212,6 +213,7 @@ public class ZNetScenePatchTests
   public void TearDown()
   {
     ZNetScene_Patch.ResetState();
+    global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Reset();
     VehicleManager.VehicleInstances.Clear();
     VehicleManager.VehicleChildToParentMap.Clear();
     VehicleManager.VehicleParentToChildrenMap.Clear();

@@ -20,6 +20,7 @@ using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Docking;
 using ValheimVehicles.SharedScripts.Helpers;
 using ValheimVehicles.SharedScripts.Interfaces;
+using ValheimVehicles.SharedScripts.UI;
 using ValheimVehicles.UI;
 using ZdoWatcher;
 using Zolantris.ModUtils;
@@ -47,13 +48,13 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
     get;
     set;
   }
-  public List<SwivelComponent> nearbySwivelComponents = new();
+  public List<Component> nearbySwivelComponents = new();
   public MechanismSwitchConfigSync prefabConfigSync = new();
   public bool hasInitPrefabConfigSync = false;
   public MechanismSwitchCustomConfig Config => this.GetOrCache<MechanismSwitchConfigSync>(ref prefabConfigSync, ref hasInitPrefabConfigSync).Config;
   public static Vector3 detachOffset = new(0f, 0.5f, 0f);
 
-  public SwivelComponent? TargetSwivel
+  public Component? TargetSwivel
   {
     get;
     set;
@@ -78,7 +79,7 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
     }
   }
 
-  public List<SwivelComponent> NearestSwivels
+  public List<Component> NearestSwivels
   {
     get => nearbySwivelComponents;
     set => nearbySwivelComponents = value;
@@ -106,9 +107,9 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
     set => Config.TargetStationId = value ?? string.Empty;
   }
 
-  public List<SwivelComponent> GetNearestSwivels()
+  public List<Component> GetNearestSwivels()
   {
-    SwivelHelpers.FindAllSwivelsWithinRange(transform.position, out var nearbySwivels);
+    SwivelRuntimeBridgeRegistry.Current.FindAllSwivelsWithinRange(transform.position, out var nearbySwivels, out _);
     NearestSwivels = nearbySwivels;
     return nearbySwivels;
   }
@@ -171,9 +172,9 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
   public IEnumerator UpdateIntendedAction()
   {
     prefabConfigSync.Load();
-    SwivelComponent? closestSwivel = null;
+    Component? closestSwivel = null;
     var hasClosestSwivel = TargetSwivelId == 0 &&
-      SwivelHelpers.FindAllSwivelsWithinRange(transform.position, out _, out closestSwivel) &&
+      SwivelRuntimeBridgeRegistry.Current.FindAllSwivelsWithinRange(transform.position, out _, out closestSwivel) &&
       closestSwivel != null;
     var closestSwivelDistance = hasClosestSwivel
       ? Vector3.Distance(transform.position, closestSwivel!.transform.position)
@@ -218,7 +219,7 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
         SetMechanismAction(decision.Action);
         if (decision.ShouldBindParentSwivel && pieceController != null)
         {
-          var swivelComponent = pieceController.transform.GetComponent<SwivelComponent>();
+          var swivelComponent = pieceController.transform.GetComponent<ISwivelController>() as Component;
           SetMechanismSwivel(swivelComponent);
         }
         yield break;
@@ -276,15 +277,10 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
   /// All syncing is delegated through config when calling Save.
   /// </summary>
   /// <param name="swivel"></param>
-  public void SetMechanismSwivel(SwivelComponent swivel)
+  public void SetMechanismSwivel(Component? swivel)
   {
-    // must be set before apply from
-    // TargetSwivel = swivel;
-    // if (TargetSwivelId == 0)
-    // {
-    //   TargetSwivel = null;
-    // }
-    prefabConfigSync.Request_SetSwivelTargetId(swivel.SwivelPersistentId);
+    var persistentId = swivel != null ? SwivelRuntimeBridgeRegistry.Current.GetSwivelPersistentId(swivel) : 0;
+    prefabConfigSync.Request_SetSwivelTargetId(persistentId);
   }
 
   // public MechanismAction GetActivationActionFromString(string activationActionString)
@@ -506,18 +502,12 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
       TargetSwivel = MechanismSwitchCustomConfig.ResolveSwivel(TargetSwivelId);
     }
 
-    if (!SwivelUIPanelComponentIntegration.Instance)
+    if (SwivelRuntimeBridgeRegistry.Current.TryOpenUnifiedPanel(this, openConfigTab: true, isToggle: true))
     {
-      SwivelUIPanelComponentIntegration.Init();
-    }
-
-    if (SwivelUIPanelComponentIntegration.Instance)
-    {
-      SwivelUIPanelComponentIntegration.Instance.BindUnified(this, SwivelPanelTab.Config, true);
       return true;
     }
 
-    LoggerProvider.LogError("SwivelUIPanelComponentIntegration failed to initialize.");
+    LoggerProvider.LogWarning("SwivelMechanisms panel is not installed.");
     return false;
   }
 
@@ -531,7 +521,7 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
         {
           TargetSwivel = nearbySwivelComponents[0];
         }
-        else if (SwivelHelpers.FindAllSwivelsWithinRange(transform.position, out nearbySwivelComponents))
+        else if (SwivelRuntimeBridgeRegistry.Current.FindAllSwivelsWithinRange(transform.position, out nearbySwivelComponents, out _))
         {
           TargetSwivel = nearbySwivelComponents[0];
         }
@@ -541,25 +531,18 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
         TargetSwivel = MechanismSwitchCustomConfig.ResolveSwivel(TargetSwivelId);
         if (!TargetSwivel)
         {
-          // LoggerProvider.LogMessage($"Swivel with id {TargetSwivelId} not found. Resetting mechanism settings");
-          // prefabConfigSync.Request_ClearSwivelId();
           return;
         }
       }
     }
 
-
     if (TargetSwivel != null)
     {
-      if (PowerServiceRegistry.Current.DoSwivelsRequirePower &&
-          TargetSwivel.swivelPowerConsumer != null &&
-          TargetSwivel.swivelPowerConsumer.IsPowerDenied)
+      SwivelRuntimeBridgeRegistry.Current.TryTriggerSwivelAction(TargetSwivel, out var powerDenied);
+      if (powerDenied && Player.m_localPlayer != null)
       {
         Player.m_localPlayer.Message(MessageHud.MessageType.Center, "Not enough power to activate this swivel.");
-        return;
       }
-
-      TargetSwivel.Request_NextMotionState();
     }
     else
     {
@@ -592,14 +575,23 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
 
   public bool OnAltPressHandler()
   {
-    if (!SwivelUIPanelComponentIntegration.Instance)
+    if (SwivelRuntimeBridgeRegistry.Current.TryOpenUnifiedPanel(this, openConfigTab: false, isToggle: true))
     {
-      SwivelUIPanelComponentIntegration.Init();
+      return true;
     }
-    if (!SwivelUIPanelComponentIntegration.Instance) return false;
-    SwivelUIPanelComponentIntegration.Instance.BindUnified(this, SwivelPanelTab.Connection, true);
 
-    return true;
+    if (!MechanismSelectorPanel.Instance && Game.instance != null)
+    {
+      MechanismSelectorPanelIntegration.Init();
+    }
+
+    if (MechanismSelectorPanel.Instance != null)
+    {
+      MechanismSelectorPanel.Instance.BindTo(this, isToggle: true);
+      return true;
+    }
+
+    return false;
   }
 
   private bool hasHoldDelay = false;
@@ -673,16 +665,18 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
     }
 
     var hasTargetSwivel = TargetSwivel != null;
-    var hasPowerConsumer = hasTargetSwivel && TargetSwivel!.swivelPowerConsumer != null;
+    var isPowerDenied = false;
+    string? networkId = null;
+    var hasPowerConsumer = hasTargetSwivel &&
+      SwivelRuntimeBridgeRegistry.Current.TryGetSwivelPowerStatus(TargetSwivel, out isPowerDenied, out networkId);
     string? requiredPowerStatus = null;
     string? networkPowerStatus = null;
     if (hasPowerConsumer)
     {
-      var isPowerDenied = TargetSwivel!.swivelPowerConsumer!.IsPowerDenied;
       requiredPowerStatus = PowerServiceRegistry.Current.GetMechanismRequiredPowerStatus(!isPowerDenied);
       if (SelectedAction == MechanismAction.SwivelActivateMode)
       {
-        networkPowerStatus = PowerServiceRegistry.Current.GetNetworkPowerStatusString(TargetSwivel.swivelPowerConsumer.NetworkId);
+        networkPowerStatus = PowerServiceRegistry.Current.GetNetworkPowerStatusString(networkId ?? string.Empty);
       }
     }
 

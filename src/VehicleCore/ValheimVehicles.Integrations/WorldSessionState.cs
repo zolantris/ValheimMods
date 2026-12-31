@@ -28,8 +28,7 @@ public static class WorldSessionState
     BasePieceActivatorComponent.m_pendingPieces.Clear();
     BasePieceActivatorComponent.m_pendingTempPieces.Clear();
 
-    SwivelComponentBridge.AllSwivelPieces.Clear();
-    SwivelComponentBridge.ZdoToComponent.Clear();
+    global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Current.ResetZdoScopedState();
 
     VehicleOnboardController.CharacterOnboardDataItems.Clear();
     VehicleOnboardController.DelayedExitSubscriptions.Clear();

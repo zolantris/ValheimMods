@@ -43,6 +43,9 @@ namespace ValheimVehicles.Prefabs
     public const string VehicleCoreGuid = "zolantris.VehicleCore";
     public const string VehicleCorePackage = "zolantris-VehicleCore";
 
+    public const string SwivelMechanismsGuid = "zolantris.SwivelMechanisms";
+    public const string SwivelMechanismsPackage = "zolantris-SwivelMechanisms";
+
     private static readonly string[] V4HullInverseBases =
     {
       "hull_rib_wood",
@@ -160,6 +163,9 @@ namespace ValheimVehicles.Prefabs
 
         // VehicleLand
         new LegacyPrefabEntry(PrefabNames.LandVehicle, PrefabNames.LandVehicle, LandGuid, LandPackage),
+
+        // SwivelMechanisms
+        new LegacyPrefabEntry(PrefabNames.SwivelPrefabName, PrefabNames.SwivelPrefabName, SwivelMechanismsGuid, SwivelMechanismsPackage),
 
         // VehicleTools
         new LegacyPrefabEntry(PrefabNames.HarnessMechanism, PrefabNames.HarnessMechanism, ToolsGuid, ToolsPackage),

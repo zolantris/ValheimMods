@@ -10,7 +10,7 @@ Note that [ValheimRAFT](https://github.com/zolantris/ValheimMods/blob/main/src/V
 
 - **Player Safety Harness:** Fall-damage protection tether with auto-rewind, hang-glide bounce mode, hover line controls, and global pull-back hotkey.
 - **Ropes & Ladders:** Visual rope anchors and auto-extending climbable rope ladders that reach terrain or the seabed.
-- **Vehicle Docking Visuals:** Optional decorative mooring ropes between docked `ValheimVehicles_DockAttachpoint` clamps (dock clamps and core docking logic now ship natively in `VehicleCore`; see the [Unified Vehicle Docking Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-docking.md)).
+- **Vehicle Docking Visuals:** Optional decorative mooring ropes between docked `ValheimVehicles_DockAttachpoint` clamps (dock clamps and core docking logic now ship natively in `VehicleCore`; see the [Unified Vehicle Docking & Towing Guide](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleDocking.md)).
 - **Vehicle Fabrication & Scrapping:** Hologram preview controls, concurrent batch fabrication with Eitr lightning VFX, timestamped vehicle snapshots in `SavedVehicles`, and scrap container filtering with automatic backups under `SavedVehicles/Scrap`.
 
 ## Prefabs
@@ -74,8 +74,11 @@ Tune harness hotkeys, climb/return speeds, safe return offsets, torso overlay al
 
 ## Guides & Links
 
+- [Vehicle Station: Fabrication & Scrapping](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleTools/docs/tutorials/Tutorial_FabricationAndScrapping.md)
+- [Vehicle Recall Tool & Recall Beacon](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleTools/docs/tutorials/Tutorial_VehicleRecall.md)
+- [Safety Harness, Ropes & Rope Ladders](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleTools/docs/tutorials/Tutorial_HarnessAndRopes.md)
+- [Unified Vehicle Docking & Towing](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleDocking.md)
 - [Video: Vehicle Dock (Land to Water)](https://youtu.be/iJSqmvJZlzo)
-- [Vehicle Storage & Saving](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_VehicleStorage.md)
 - [Join our Discord](https://discord.gg/jeUcpCvB3z)
 - [Report an Issue on GitHub](https://github.com/zolantris/ValheimMods/issues) (please attach `Player.log`)
 - [Changelog](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/CHANGELOG.md)

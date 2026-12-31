@@ -264,7 +264,7 @@ public partial class VehiclePiecesControllerCoverageTests
     swivelChildZdo.Set(VehicleZdoVars.MBParentId, 805);
     var swivelChildNv = AttachZNetView(swivelChildGo, swivelChildZdo);
     swivelBridge.m_pieces = new List<ZNetView> { swivelChildNv };
-    p.m_swivelComponentBridgePieces.Add(swivelBridge);
+    p.m_swivelControllers.Add(swivelBridge);
     p.m_prefabPieceDataItems[swivelChildGo] = new PrefabPieceData { Prefab = swivelChildGo, IsSwivelChild = true, AllColliders = new(), HullColliders = new() };
 
     // 4. Unloaded bed ZDO (no ZNetScene instance)

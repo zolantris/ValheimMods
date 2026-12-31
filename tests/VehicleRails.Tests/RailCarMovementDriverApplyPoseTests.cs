@@ -868,7 +868,7 @@ public class RailCarMovementDriverApplyPoseTests
 
       var (_, _, _, _, pieces, _) = CreateRailRig(isRailVehicle: true);
       pieces.m_pieces = new List<ZNetView>();
-      var swivelPiecesField = typeof(VehiclePiecesController).GetField("m_swivelComponentBridgePieces", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+      var swivelPiecesField = typeof(VehiclePiecesController).GetField("m_swivelControllers", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
       swivelPiecesField.SetValue(pieces, Activator.CreateInstance(swivelPiecesField.FieldType));
       var serverPos = new Vector3(12f, 0f, 0f);
       ZdoPositionField.SetValue(pieces.m_zdo, serverPos);

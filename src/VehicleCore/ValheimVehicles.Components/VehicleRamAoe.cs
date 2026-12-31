@@ -658,7 +658,7 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
       return true;
     }
 
-    if (!RamConfig.CanHitSwivels.Value && collider.GetComponentInParent<SwivelComponent>())
+    if (!RamConfig.CanHitSwivels.Value && global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Current.IsColliderOnSwivel(collider))
     {
       return true;
     }

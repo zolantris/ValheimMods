@@ -195,8 +195,8 @@
     public readonly Dictionary<ZDOID, EffectArea>
       m_vehicleBurningEffectAreas = new();
 
-    public readonly List<SwivelComponentBridge>
-      m_swivelComponentBridgePieces = new();
+    public readonly List<ISwivelController>
+      m_swivelControllers = new();
 
 
     private Coroutine? _bedUpdateCoroutine;
@@ -1145,16 +1145,16 @@
       m_vehicleBurningEffectAreas.Remove(netView.m_zdo.m_uid);
     }
 
-    public void InitSwivelController(SwivelComponentBridge swivelComponentBridge)
+    public void InitSwivelController(ISwivelController swivelController)
     {
-      m_swivelComponentBridgePieces.Add(swivelComponentBridge);
-      swivelComponentBridge.m_vehiclePiecesController = this;
-      swivelComponentBridge.StartActivatePendingSwivelPieces();
+      m_swivelControllers.Add(swivelController);
+      swivelController.AttachToVehiclePiecesController(this);
+      swivelController.StartActivatePendingSwivelPieces();
     }
 
-    public void RemoveSwivelController(SwivelComponentBridge swivelComponentBridge)
+    public void RemoveSwivelController(ISwivelController swivelController)
     {
-      m_swivelComponentBridgePieces.Remove(swivelComponentBridge);
+      m_swivelControllers.Remove(swivelController);
     }
 
     public void RemovePiece(ZNetView netView)
@@ -1246,7 +1246,7 @@
             m_shieldGenerators.Add(shieldGenerator);
             ShieldGenerator_Patches.InitializeShieldWithConvexHull(shieldGenerator);
             break;
-          case SwivelComponentBridge swivelController:
+          case ISwivelController swivelController:
             InitSwivelController(swivelController);
             break;
           case WearNTear wnt when PrefabConfig.MakeAllPiecesWaterProof.Value:
@@ -1298,8 +1298,8 @@
         if (component == null) continue;
         switch (component)
         {
-          case SwivelComponentBridge swivelComponentBridge:
-            RemoveSwivelController(swivelComponentBridge);
+          case ISwivelController swivelController:
+            RemoveSwivelController(swivelController);
             break;
           case Fireplace fireplace:
             RemoveEffectAreaFromVehicle(netView);
@@ -2496,8 +2496,8 @@
 
       RemoveForeignZdoIds(Manager.PersistentZdoId, pieceToUpdateList, foreignZdoIds);
 
-      foreach (var swivelComponentBridge in m_swivelComponentBridgePieces)
-      foreach (var swivelItemNetView in swivelComponentBridge.m_pieces)
+      foreach (var swivelController in m_swivelControllers)
+      foreach (var swivelItemNetView in swivelController.SwivelPieces)
       {
         var zdo = swivelItemNetView.GetZDO();
         if (zdo == null || !zdo.IsValid())
@@ -2882,7 +2882,7 @@
 
     public bool TrySetSwivelPiecePosition(ZNetView nv)
     {
-      var swivel = nv.GetComponentInParent<SwivelComponentBridge>();
+      var swivel = nv.GetComponentInParent<ISwivelController>();
       if (swivel != null)
       {
         var zdo = nv.GetZDO();
@@ -4452,7 +4452,7 @@
       var zdo = netView.GetZDO();
       if (zdo == null) return;
 
-      var isSwivelParent = SwivelComponentBridge.IsSwivelParent(zdo);
+      var isSwivelParent = SwivelRuntimeBridgeRegistry.Current.IsSwivelParent(zdo);
 
       var character = netView.GetComponent<Character>();
       var shouldSkipAddingProperties = !isSwivelParent && character != null && character.IsPlayer();

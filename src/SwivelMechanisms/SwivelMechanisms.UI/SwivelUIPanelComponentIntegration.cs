@@ -174,7 +174,7 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     {
       _mechanismConfig.SelectedAction = _mechanismSwitch.SelectedAction;
       _mechanismConfig.TargetSwivelId = _mechanismSwitch.TargetSwivelId;
-      _mechanismConfig.TargetSwivel = ResolveSwivel(_mechanismConfig.TargetSwivelId) ?? _mechanismSwitch.TargetSwivel;
+      _mechanismConfig.TargetSwivel = ResolveSwivel(_mechanismConfig.TargetSwivelId) ?? (_mechanismSwitch.TargetSwivel as SwivelComponent);
       _mechanismConfig.DockRole = _mechanismSwitch.DockRole;
       _mechanismConfig.TargetStationId = _mechanismSwitch.TargetStationId ?? string.Empty;
       RefreshAvailableSwivels();
@@ -312,7 +312,7 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       }
     }
 
-    var connected = ResolveSwivel(_mechanismConfig.TargetSwivelId) ?? _mechanismConfig.TargetSwivel;
+    var connected = ResolveSwivel(_mechanismConfig.TargetSwivelId) ?? (_mechanismConfig.TargetSwivel as SwivelComponent);
     if (connected != null)
     {
       if (!_availableSwivels.Contains(connected))
@@ -763,7 +763,7 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
   {
     var selectedSwivel = CurrentSwivel != null && CurrentSwivel.SwivelPersistentId == _mechanismConfig.TargetSwivelId
       ? CurrentSwivel
-      : _mechanismConfig.TargetSwivel;
+      : _mechanismConfig.TargetSwivel as SwivelComponent;
     return SwivelPanelState.FormatSwivelSelectionSummary(
       _mechanismConfig.TargetSwivelId,
       selectedSwivel?.SwivelName,
@@ -1909,14 +1909,27 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       return SwivelResolverProvider(swivelId);
     }
 
-    return swivelId != 0 ? MechanismSwitchCustomConfig.ResolveSwivel(swivelId) : null;
+    return swivelId != 0 ? MechanismSwitchCustomConfig.ResolveSwivel(swivelId) as SwivelComponent : null;
   }
 
   private List<SwivelComponent> GetNearbySwivels(MechanismSwitch mechanismSwitch)
   {
-    return NearbySwivelsProvider != null
-      ? NearbySwivelsProvider(mechanismSwitch)
-      : mechanismSwitch.GetNearestSwivels();
+    if (NearbySwivelsProvider != null)
+    {
+      return NearbySwivelsProvider(mechanismSwitch);
+    }
+
+    var raw = mechanismSwitch.GetNearestSwivels();
+    var result = new List<SwivelComponent>(raw.Count);
+    for (var i = 0; i < raw.Count; i++)
+    {
+      if (raw[i] is SwivelComponent swivel)
+      {
+        result.Add(swivel);
+      }
+    }
+
+    return result;
   }
 
   private bool CheckMechanismValid(MechanismSwitch mechanismSwitch)

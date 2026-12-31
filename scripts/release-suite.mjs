@@ -225,6 +225,7 @@ const PACKAGE_DLLS = {
   "zolantris-VehicleLand": ["VehicleLand.dll"],
   "zolantris-VehicleRails": ["VehicleRails.dll"],
   "zolantris-VehicleTools": ["VehicleTools.dll"],
+  "zolantris-SwivelMechanisms": ["SwivelMechanisms.dll"],
 };
 
 function findPluginCsFiles(folderPath, maxDepth = 2) {

@@ -12,14 +12,21 @@ using Debug = UnityEngine.Debug;
 /// Builds non-overlapping split AssetBundles using Unity's built-in BuildPipeline.BuildAssetBundles:
 ///   Pass 1: Deduplicated vehicle-suite bundles (core, shaders, raft, land, cannons, logistics,
 ///           rails, tools, underwater, plus any other selected non-power bundles).
-///   Pass 2: Standalone self-contained <c>valheim-vehicles-power</c> bundle with ZERO external
+///   Pass 2: Standalone self-contained <c>power-system</c> bundle with ZERO external
 ///           bundle dependencies so <c>PowerSystem</c> works completely without <c>VehicleCore</c>.
 /// </summary>
 public static class SplitAssetBundleBuilder
 {
     public const string DefaultOutputDirectory = "AssetBundle";
-    public const string PowerBundleName = "valheim-vehicles-power";
+    public const string PowerBundleName = "power-system";
     public const string SuiteBundlePrefix = "valheim-vehicles-";
+
+    public static bool IsSuiteBundle(string bundleName)
+    {
+        return !string.IsNullOrWhiteSpace(bundleName) &&
+               (bundleName.StartsWith(SuiteBundlePrefix, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(bundleName, PowerBundleName, StringComparison.OrdinalIgnoreCase));
+    }
     public const BuildTarget DefaultBuildTarget = BuildTarget.StandaloneWindows64;
     public const BuildAssetBundleOptions DefaultBuildOptions =
         BuildAssetBundleOptions.ChunkBasedCompression |
@@ -243,7 +250,7 @@ public static class SplitAssetBundleBuilder
         var outputDir = ResolveOutputDirectoryFromArgs(Environment.GetCommandLineArgs());
         var allBundles = AssetDatabase.GetAllAssetBundleNames() ?? Array.Empty<string>();
         var suiteBundles = allBundles
-            .Where(n => n.StartsWith(SuiteBundlePrefix, StringComparison.OrdinalIgnoreCase))
+            .Where(SplitAssetBundleBuilder.IsSuiteBundle)
             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
@@ -727,8 +734,7 @@ public class SplitAssetBundleBuilderWindow : EditorWindow
 
         if (string.IsNullOrEmpty(_activeBundle) || !_bundleAssets.ContainsKey(_activeBundle))
         {
-            _activeBundle = _bundleNames.FirstOrDefault(n =>
-                                n.StartsWith(SplitAssetBundleBuilder.SuiteBundlePrefix, StringComparison.OrdinalIgnoreCase))
+            _activeBundle = _bundleNames.FirstOrDefault(SplitAssetBundleBuilder.IsSuiteBundle)
                             ?? _bundleNames.FirstOrDefault()
                             ?? string.Empty;
         }
@@ -741,7 +747,7 @@ public class SplitAssetBundleBuilderWindow : EditorWindow
         _selectedBundles.Clear();
         foreach (var bundle in _bundleNames)
         {
-            if (bundle.StartsWith(SplitAssetBundleBuilder.SuiteBundlePrefix, StringComparison.OrdinalIgnoreCase))
+            if (SplitAssetBundleBuilder.IsSuiteBundle(bundle))
             {
                 _selectedBundles.Add(bundle);
             }
@@ -844,7 +850,7 @@ public class SplitAssetBundleBuilderWindow : EditorWindow
                 _deterministic = EditorGUILayout.ToggleLeft("Deterministic", _deterministic, GUILayout.Width(105));
                 GUILayout.Space(12);
                 _buildPowerStandalone = EditorGUILayout.ToggleLeft(
-                    "Build valheim-vehicles-power Standalone (0 external deps)",
+                    "Build " + SplitAssetBundleBuilder.PowerBundleName + " Standalone (0 external deps)",
                     _buildPowerStandalone);
             }
         }

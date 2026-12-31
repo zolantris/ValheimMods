@@ -321,22 +321,20 @@ public class ProvidersAndModSupportTests
     ZdoWatchController.OnLoad!.Invoke(zdoA);
     Assert.That(VehiclePiecesController.m_allPieces.ContainsKey(vehicleIdA), Is.True);
     Assert.That(VehiclePiecesController.m_allPieces[vehicleIdA], Does.Contain(uidA));
-    Assert.That(SwivelComponentBridge.AllSwivelPieces.ContainsKey(swivelIdA), Is.True);
-    Assert.That(SwivelComponentBridge.AllSwivelPieces[swivelIdA], Does.Contain(uidA));
+    // Swivel ZDO hooks are registered by SwivelMechanismsPlugin independently of VehicleCore.
+    Assert.That(SwivelComponentBridge.AllSwivelPieces.ContainsKey(swivelIdA), Is.False);
 
     ZdoWatchController.OnReset!.Invoke(zdoA);
     Assert.That(VehiclePiecesController.m_allPieces[vehicleIdA], Does.Not.Contain(uidA));
-    Assert.That(SwivelComponentBridge.AllSwivelPieces[swivelIdA], Does.Not.Contain(uidA));
 
     var uidB = new ZDOID(202, 2);
     var zdoB = CreateStubZdo(uidB, piecePrefabHash, vehicleIdB, swivelIdB);
 
     ZdoWatchController.OnDeserialize!.Invoke(zdoB);
     Assert.That(VehiclePiecesController.m_allPieces[vehicleIdB], Does.Contain(uidB));
-    Assert.That(SwivelComponentBridge.AllSwivelPieces[swivelIdB], Does.Contain(uidB));
+    Assert.That(SwivelComponentBridge.AllSwivelPieces.ContainsKey(swivelIdB), Is.False);
 
     VehicleZDOWatcherDelegate.OnZdoReset(zdoB);
     Assert.That(VehiclePiecesController.m_allPieces[vehicleIdB], Does.Not.Contain(uidB));
-    Assert.That(SwivelComponentBridge.AllSwivelPieces[swivelIdB], Does.Not.Contain(uidB));
   }
 }

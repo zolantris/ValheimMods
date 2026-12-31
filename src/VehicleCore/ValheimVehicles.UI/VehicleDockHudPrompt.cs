@@ -364,7 +364,7 @@ public class VehicleDockHudPrompt : MonoBehaviour
     if (InventoryGui.IsVisible()) return true;
     if (VehicleUIPanel.Instance != null && VehicleUIPanel.Instance.State.IsOpen) return true;
     if (VehicleStationUIPanel.Instance != null && VehicleStationUIPanel.Instance.IsOpen) return true;
-    if (SwivelUIPanelComponentIntegration.Instance != null && SwivelUIPanelComponentIntegration.Instance.IsOpen) return true;
+    if (global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Current.IsSwivelPanelOpen) return true;
     return false;
   }
 

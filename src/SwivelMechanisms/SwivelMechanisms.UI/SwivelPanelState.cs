@@ -194,18 +194,15 @@ public sealed class SwivelPanelState
     float fallbackParentHeight = ReferenceCanvasHeight,
     float margin = 8f)
   {
-    var effectivePanelSize = new Vector2(
-      IsPositiveFinite(rectSize.x) ? rectSize.x : (IsPositiveFinite(sizeDelta.x) ? sizeDelta.x : DefaultPanelWidth),
-      IsPositiveFinite(rectSize.y) ? rectSize.y : (IsPositiveFinite(sizeDelta.y) ? sizeDelta.y : DefaultPanelHeight));
-
-    var effectiveParentSize = new Vector2(
-      IsPositiveFinite(parentRectSize.x) ? parentRectSize.x : fallbackParentWidth,
-      IsPositiveFinite(parentRectSize.y) ? parentRectSize.y : fallbackParentHeight);
-
-    return PanelResizeMath.ClampAnchoredPositionToParent(
+    return PanelResizeMath.ClampPanelAnchoredPosition(
       anchoredPosition,
-      effectivePanelSize,
-      effectiveParentSize,
+      rectSize,
+      sizeDelta,
+      parentRectSize,
+      DefaultPanelWidth,
+      DefaultPanelHeight,
+      fallbackParentWidth,
+      fallbackParentHeight,
       margin);
   }
 
