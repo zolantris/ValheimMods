@@ -2351,7 +2351,7 @@ describe("Failure summary & report file helpers", () => {
     }
   });
 
-  it("main disables .NET tiered compilation/PGO and isolates TEMP/TMP/TMPDIR for single and sharded test tasks", () => {
+  it("main keeps .NET Tier-0 QuickJIT enabled, disables PGO and promotion, and isolates TEMP/TMP/TMPDIR for single and sharded test tasks", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "vv-env-isolate-"));
     try {
       const projDir = path.join(root, "tests", "Sample.Tests");
@@ -2392,9 +2392,12 @@ describe("Failure summary & report file helpers", () => {
       assert.equal(buildEnv!.DOTNET_TieredCompilation, process.env.DOTNET_TieredCompilation);
       assert.equal(buildEnv!.DOTNET_TieredPGO, process.env.DOTNET_TieredPGO);
       assert.ok(singleEnv, "Expected dotnet test invocation env to be captured");
-      assert.equal(singleEnv!.DOTNET_TieredCompilation, "0");
+      assert.equal(singleEnv!.DOTNET_TieredCompilation, "1");
+      assert.equal(singleEnv!.DOTNET_TC_QuickJit, "1");
+      assert.equal(singleEnv!.DOTNET_TC_QuickJitForLoops, "1");
+      assert.equal(singleEnv!.DOTNET_TC_CallCountThreshold, "2147483647");
       assert.equal(singleEnv!.DOTNET_TieredPGO, "0");
-      assert.equal(singleEnv!.COMPlus_TieredCompilation, "0");
+      assert.notEqual(singleEnv!.COMPlus_TieredCompilation, "0");
       assert.ok(singleEnv!.TEMP && singleEnv!.TEMP.endsWith(path.join("Sample.Tests", "tmp")));
       assert.equal(singleEnv!.TMP, singleEnv!.TEMP);
       assert.equal(singleEnv!.TMPDIR, singleEnv!.TEMP);
@@ -2430,9 +2433,12 @@ describe("Failure summary & report file helpers", () => {
 
       main(["--no-coverage", "--no-cache"], root);
       assert.ok(parallelEnv, "Expected parallel runner invocation env to be captured");
-      assert.equal(parallelEnv!.DOTNET_TieredCompilation, "0");
+      assert.equal(parallelEnv!.DOTNET_TieredCompilation, "1");
+      assert.equal(parallelEnv!.DOTNET_TC_QuickJit, "1");
+      assert.equal(parallelEnv!.DOTNET_TC_QuickJitForLoops, "1");
+      assert.equal(parallelEnv!.DOTNET_TC_CallCountThreshold, "2147483647");
       assert.equal(parallelEnv!.DOTNET_TieredPGO, "0");
-      assert.equal(parallelEnv!.COMPlus_TieredCompilation, "0");
+      assert.notEqual(parallelEnv!.COMPlus_TieredCompilation, "0");
       assert.ok(runnerScriptSource.includes("task.tempDir"));
       assert.ok(runnerScriptSource.includes("TMPDIR: task.tempDir"));
 

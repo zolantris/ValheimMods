@@ -2496,8 +2496,10 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
   };
   const dotnetTestEnv = {
     ...dotnetEnv,
-    COMPlus_TieredCompilation: process.env.COMPlus_TieredCompilation ?? "0",
-    DOTNET_TieredCompilation: process.env.DOTNET_TieredCompilation ?? "0",
+    DOTNET_TieredCompilation: process.env.DOTNET_TieredCompilation ?? "1",
+    DOTNET_TC_QuickJit: process.env.DOTNET_TC_QuickJit ?? "1",
+    DOTNET_TC_QuickJitForLoops: process.env.DOTNET_TC_QuickJitForLoops ?? "1",
+    DOTNET_TC_CallCountThreshold: process.env.DOTNET_TC_CallCountThreshold ?? "2147483647",
     DOTNET_TieredPGO: process.env.DOTNET_TieredPGO ?? "0",
   };
 
