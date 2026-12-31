@@ -287,6 +287,7 @@ public class VehicleRecallBeaconComponentTests
   [TearDown]
   public void TearDown()
   {
+    RecallTransferVfxPool.ClearAll();
     VehicleRecallBeaconComponent.ClearActiveBeacons();
     CharacterAnimEvent_Patch.m_animatedHumanoids.Clear();
     PowerServiceRegistry.Reset();
@@ -1097,5 +1098,96 @@ public class VehicleRecallBeaconComponentTests
 
     Assert.That(beacon.Interact(player, hold: false, alt: true), Is.False);
     Assert.That(PlayerMessages, Contains.Item(ToolsTranslations.RecallBeacon_ErrorNoTool));
+  }
+
+  [Test]
+  public void ChargingHandheldTool_EmitsPortSwirlOnly_AndStopsSwirlOnCompleteAbortAndDestroy()
+  {
+    _harmony.Patch(
+      AccessTools.Method(typeof(LineRenderer), nameof(LineRenderer.SetPositions), new[] { typeof(Vector3[]) }),
+      prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.useWorldSpace)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.useWorldSpace)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.alignment)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.alignment)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.numCornerVertices)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.numCornerVertices)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.numCapVertices)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.numCapVertices)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.loop)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.textureMode)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.textureMode)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.widthMultiplier)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.widthCurve)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.widthCurve)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.startColor)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.endColor)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.sortingOrder)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.enabled)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.shadowCastingMode)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.receiveShadows)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.sharedMaterial)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.positionCount)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.positionCount)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.widthMultiplier)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.loop)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.startColor)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.endColor)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+    _harmony.Patch(AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.sortingOrder)), prefix: new HarmonyMethod(typeof(VehicleRecallBeaconComponentTests), nameof(SkipPrefix)));
+
+    var (root, beacon, _, hp, _, _) = CreateBeacon(withPoints: true, parentVehicleId: 77, storedEnergy: 200f);
+    var (playerGo, player, _, inv) = CreatePlayerWithInventory();
+    playerGo.transform.position = beacon.transform.position + Vector3.right;
+    var tool = CreateRecallToolItem(charge: 0f);
+    inv.AddItem(tool);
+
+    // 1. Completing charge spawns port swirl (zero beams) and stops swirl on Idle
+    Assert.That(beacon.Interact(player, hold: false, alt: false), Is.True);
+    beacon.StepHandheldAnimation(RecallBeaconChargeAnimationCore.DefaultSlotInDurationSeconds + 0.05f);
+    RecallTransferVfxPool.PlayTransferVfx(
+      RecallVfxKind.BeaconToPlayer,
+      beacon.transform.position,
+      playerGo.transform.position,
+      playerGo.transform,
+      durationSeconds: 1.1f,
+      beaconTransform: beacon.transform);
+    Assert.That(RecallTransferVfxPool.ActiveBeamCount, Is.EqualTo(0));
+    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(1));
+
+    beacon.StepHandheldAnimation(RecallBeaconChargeAnimationCore.ComputeTotalSlotAnimationDuration(beacon.ActiveChargingDuration));
+    Assert.That(beacon.IsSlotAnimationActive, Is.False);
+    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(0));
+
+    // 2. Aborting mid-charge (player walks away) stops swirl
+    RecallItemDataCodec.WriteChargeOnly(tool.m_customData, 0f, 100f);
+    Assert.That(beacon.Interact(player, hold: false, alt: false), Is.True);
+    RecallTransferVfxPool.PlayTransferVfx(
+      RecallVfxKind.BeaconToPlayer,
+      beacon.transform.position,
+      playerGo.transform.position,
+      playerGo.transform,
+      durationSeconds: 1.1f,
+      beaconTransform: beacon.transform);
+    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(1));
+    playerGo.transform.position = beacon.transform.position + Vector3.right * 10f;
+    beacon.StepHandheldAnimation(0.1f);
+    Assert.That(beacon.IsSlotAnimationActive, Is.False);
+    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(0));
+
+    // 3. Destroying beacon mid-charge stops swirl
+    playerGo.transform.position = beacon.transform.position + Vector3.right;
+    RecallItemDataCodec.WriteChargeOnly(tool.m_customData, 0f, 100f);
+    Assert.That(beacon.Interact(player, hold: false, alt: false), Is.True);
+    RecallTransferVfxPool.PlayTransferVfx(
+      RecallVfxKind.BeaconToPlayer,
+      beacon.transform.position,
+      playerGo.transform.position,
+      playerGo.transform,
+      durationSeconds: 1.1f,
+      beaconTransform: beacon.transform);
+    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(1));
+    Assert.That(hp, Is.Not.Null);
+    UnityEngine.Object.Destroy(root);
+    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(0));
   }
 }

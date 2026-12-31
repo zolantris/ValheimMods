@@ -252,6 +252,19 @@ public class VehicleRecallFlowTests
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.startColor)), prefix: new HarmonyMethod(typeof(VehicleRecallFlowTests), nameof(SetLineStartColorPrefix)));
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.endColor)), prefix: noOp);
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.useWorldSpace)), prefix: noOp);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.useWorldSpace)), prefix: noOp);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.alignment)), prefix: noOp);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.numCornerVertices)), prefix: noOp);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.numCapVertices)), prefix: noOp);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.loop)), prefix: noOp);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.textureMode)), prefix: noOp);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.widthMultiplier)), prefix: noOp);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.widthCurve)), prefix: noOp);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.startColor)), prefix: noOp);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.endColor)), prefix: noOp);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.sortingOrder)), prefix: noOp);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.enabled)), prefix: noOp);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.sharedMaterial)), prefix: noOp);
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.loop)), prefix: noOp);
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.widthMultiplier)), prefix: new HarmonyMethod(typeof(VehicleRecallFlowTests), nameof(SetLineWidthMultiplierPrefix)));
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.widthCurve)), prefix: noOp);
@@ -407,7 +420,7 @@ public class VehicleRecallFlowTests
     var earlyMaxWidth = 0f;
     foreach (var kv in RendererEnabledStates)
     {
-      if (kv.Value) earlyEnabledCount++;
+      if (kv.Value && kv.Key.gameObject.name != "UnderwaterPass") earlyEnabledCount++;
     }
     foreach (var kv in LineWidthMultipliers)
     {
@@ -432,7 +445,7 @@ public class VehicleRecallFlowTests
     var surgeMaxWidth = 0f;
     foreach (var kv in RendererEnabledStates)
     {
-      if (kv.Value) surgeEnabledCount++;
+      if (kv.Value && kv.Key.gameObject.name != "UnderwaterPass") surgeEnabledCount++;
     }
     foreach (var kv in LineWidthMultipliers)
     {
@@ -1094,10 +1107,10 @@ public class VehicleRecallFlowTests
       var activeEnabled = 0;
       foreach (var kv in RendererEnabledStates)
       {
-        if (kv.Value) activeEnabled++;
+        if (kv.Value && kv.Key.gameObject.name != "UnderwaterPass") activeEnabled++;
       }
 
-      // 3 base rings + 2 sky beams = 5 active renderers at full initial width
+      // 3 base rings + 2 sky beams = 5 active primary renderers at full initial width
       Assert.That(activeEnabled, Is.EqualTo(5), $"Cycle {cycle} should have 3 rings + 2 sky beams enabled");
       var maxWidth = 0f;
       foreach (var kv in LineWidthMultipliers)
@@ -1625,12 +1638,78 @@ public class VehicleRecallFlowTests
 
       Assert.That(foundSky, Is.True, "Expected destination sky beam arcing upward from beacon toward far-off player.");
 
+      var enabledSkyCount = 0;
+      var matchedArrivalWidth = false;
+      foreach (var kv in LineWidthMultipliers)
+      {
+        if (RendererEnabledStates.TryGetValue(kv.Key, out var isOn) &&
+            isOn &&
+            kv.Key.gameObject.name != "UnderwaterPass")
+        {
+          enabledSkyCount++;
+          if (Mathf.Approximately(kv.Value, RecallTransferVfxPool.SkyTeleportBeamWidth))
+          {
+            matchedArrivalWidth = true;
+          }
+        }
+      }
+
+      Assert.That(enabledSkyCount, Is.EqualTo(1), "Expected single arrival-style sky beam strand.");
+      Assert.That(matchedArrivalWidth, Is.True, "Expected destination sky beam width to match RecallTransferVfxPool.SkyTeleportBeamWidth.");
+
+      // Even if recalling player has TeleportAnimationSet.None, destination sky beam still renders
+      LinePositions.Clear();
+      comp.BeginRemoteDestinationBeam(
+        nearTarget,
+        farOrigin,
+        durationSeconds: 2.0f,
+        animationSetOverride: RecallTeleportAnimationSet.None,
+        colorOverride: Color.cyan);
+      Assert.That(LinePositions, Is.Not.Empty);
+
       // Break effect on destination beam keeps sky arc origin at beacon top
       LinePositions.Clear();
       comp.StopRemoteChannel(playBreakEffect: true);
       Assert.That(comp.IsBreakEffectActive, Is.True);
       comp.StopChannelImmediate();
       Assert.That(comp.IsDestinationBeamOnly, Is.False);
+
+      // Moving live targetTransform updates direct beam endpoint dynamically on each Step
+      var movingBeaconGo = new GameObject("MovingBeaconTransform");
+      try
+      {
+        movingBeaconGo.transform.position = new Vector3(10f, 1f, 0f);
+        comp.BeginRemoteChannel(
+          player,
+          startPos,
+          durationSeconds: 3.0f,
+          targetWorldPosition: Vector3.zero,
+          targetTransform: movingBeaconGo.transform);
+
+        movingBeaconGo.transform.position = new Vector3(22f, 3f, 5f);
+        LinePositions.Clear();
+        comp.Step(0.1f);
+
+        var movedEnd = movingBeaconGo.transform.position + Vector3.up * 1.35f;
+        var trackedMoved = false;
+        foreach (var arr in LinePositions.Values)
+        {
+          if (arr.Length == 28 &&
+              Vector3.Distance(arr[0], expectedStart) < 0.01f &&
+              Vector3.Distance(arr[arr.Length - 1], movedEnd) < 0.01f)
+          {
+            trackedMoved = true;
+            break;
+          }
+        }
+
+        Assert.That(trackedMoved, Is.True, "Expected direct connection beam to track moved live beacon Transform.");
+        comp.StopChannelImmediate();
+      }
+      finally
+      {
+        UnityEngine.Object.Destroy(movingBeaconGo);
+      }
     }
     finally
     {

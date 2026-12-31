@@ -6,6 +6,11 @@
     <Nullable>enable</Nullable>
     <DefineConstants>$(DefineConstants);TEST</DefineConstants>
     <DefineConstants Condition="'$(ExtraDefineConstants)' != ''">$(DefineConstants);$(ExtraDefineConstants)</DefineConstants>
+    <!-- Keep Tier-0 QuickJIT enabled (prevents aggressive Release inlining of Harmony targets) while disabling Dynamic PGO -->
+    <TieredCompilation>true</TieredCompilation>
+    <TieredCompilationQuickJit>true</TieredCompilationQuickJit>
+    <TieredCompilationQuickJitForLoops>true</TieredCompilationQuickJitForLoops>
+    <TieredPGO>false</TieredPGO>
     <IsPackable>false</IsPackable>
     <PreserveCompilationContext>true</PreserveCompilationContext>
     <Configurations>Debug;Release</Configurations>

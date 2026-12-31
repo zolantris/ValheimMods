@@ -768,6 +768,47 @@ public class UnityTestHarnessTests
         Assert.That(noUiGo2.AddComponent<MarkerComponent>(), Is.Not.Null);
     }
 
+    private sealed class AwakeSuppressSpy : MonoBehaviour
+    {
+        public static int AwakeCalls;
+        private void Awake() => AwakeCalls++;
+    }
+
+    private static bool SuppressAwakePrefix() => false;
+
+    [Test]
+    public void HarmonyAwakeSuppression_RemainsActiveAcrossRepeatedPatchUnpatchCycles()
+    {
+        var awakeMethod = AccessTools.Method(typeof(AwakeSuppressSpy), "Awake");
+        Assert.That(awakeMethod, Is.Not.Null);
+
+        AwakeSuppressSpy.AwakeCalls = 0;
+        var patcher = new Harmony($"com.nunity.tests.awakesuppress.{Guid.NewGuid():N}");
+        var prefix = new HarmonyMethod(typeof(UnityTestHarnessTests), nameof(SuppressAwakePrefix));
+
+        try
+        {
+            for (var i = 0; i < 65; i++)
+            {
+                patcher.Patch(awakeMethod, prefix: prefix);
+                var go = new GameObject($"AwakeSuppressed_{i}");
+                go.AddComponent<AwakeSuppressSpy>();
+                Assert.That(AwakeSuppressSpy.AwakeCalls, Is.EqualTo(0), $"Awake should remain suppressed on iteration {i}.");
+                patcher.Unpatch(awakeMethod, HarmonyPatchType.Prefix, patcher.Id);
+            }
+
+            // After unpatching, Awake must execute normally again.
+            var unpatchedGo = new GameObject("AwakeUnpatched");
+            unpatchedGo.AddComponent<AwakeSuppressSpy>();
+            Assert.That(AwakeSuppressSpy.AwakeCalls, Is.EqualTo(1));
+        }
+        finally
+        {
+            patcher.UnpatchAll(patcher.Id);
+            AwakeSuppressSpy.AwakeCalls = 0;
+        }
+    }
+
     [Test]
     public void Dispose_ThrowsOnSubsequentStepCalls()
     {

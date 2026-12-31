@@ -147,6 +147,9 @@ Adds a buildable **Vehicle Recall Beacon** (`ValheimVehicles_VehicleRecallBeacon
   - Registered in `VehicleTools` via `VehicleRecallBeaconPrefab.cs` (called from `ToolsPrefabs.Register()`), buildable through the Vehicle Build Hammer.
   - Mountable on any vehicle (parented via `VehicleZdoVars.MBParentId`) to serve as the vehicle's **binding point** and **Priority 1 arrival landing pad**; can also be placed at a stationary base as a tool recharging station.
   - Configurable `RequireBeaconOnVehicleToBind` (`bool`, default `true`) and `RequireBeaconOnVehicleToRecall` (`bool`, default `true`): when enabled, binding requires an active beacon on the vehicle and recalls fail cleanly with `RecallFailureReason.NoBeaconOnVehicle` if the beacon was destroyed or removed.
+- **Explicit Binding Invariant (Critical)**:
+  - Recall Beacons (both **standalone** and **vehicle-mounted**) must **only** be discovered or bound to a player's Recall Tool when that player explicitly interacts with the beacon (e.g., pressing `[E]` or using the Recall Tool on it).
+  - Never auto-discover or auto-bind beacons based on proximity, loaded zone presence, or opening `VehicleRecallUIPanel`. Active standalone beacon scans may only refresh live world positions/distances for beacons already recorded on the player's tool.
 - **ZDO Keys** (added to `src/ValheimRAFT.Unity/Assets/ValheimVehicles/SharedScripts/Shared.Constants/VehicleZdoVars.cs`):
   - `public const string RecallBeaconEnergy = "ValheimVehicles_RecallBeaconEnergy";` (`float`, current stored internal energy)
   - `public const string RecallBeaconEnergyCapacity = "ValheimVehicles_RecallBeaconEnergyCapacity";` (`float`, configured capacity)

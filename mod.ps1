@@ -222,7 +222,7 @@ Commands:
                        Options: -Status, -Stop, -Port <n>, -Backend <auto|cuda|vulkan>, -GpuFilter <regex>, -CudaDevice <id|uuid>, -VulkanIndex <n>, -FlashAttention, -Foreground, -Help
   translations         Audit, prune, and sync mod translation JSON files via Ollama (aliases: i18n, l10n, sync-translations)
                        Options: --help (or help), --verbose (-v), --context, --only <lang1,lang2>, --fix, --verify, --fix-verify, --verify-file <file>,
-                                --prune-only, --no-prune, --model <name>, --languages <l1,l2>, --export-missing <file>, --import-file <file>, --batch-size <n>
+                                --prune-only, --prune-unused, --dry-run, --no-prune, --model <name>, --languages <l1,l2>, --export-missing <file>, --import-file <file>, --batch-size <n>
   hooks                Configure Git core.hooksPath to .githooks (enables AI commit hooks)
   awake                Keep Windows awake via SetThreadExecutionState until Ctrl+C or timer (aliases: keep-awake, caffeinate)
                        Options: -Hours <n>, -Minutes <n>, -Seconds <n>, -KeepDisplay, -DryRun, -Help

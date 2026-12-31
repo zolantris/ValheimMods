@@ -240,6 +240,19 @@ public class VehicleRecallRPCTests
       AccessTools.Method(typeof(RecallTransferVfxPool), nameof(RecallTransferVfxPool.PlayTransferVfx)),
       prefix: new HarmonyMethod(typeof(VehicleRecallRPCTests), nameof(PlayTransferVfxPrefix)));
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.useWorldSpace)), prefix: skip);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.useWorldSpace)), prefix: skip);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.alignment)), prefix: skip);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.numCornerVertices)), prefix: skip);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.numCapVertices)), prefix: skip);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.loop)), prefix: skip);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.textureMode)), prefix: skip);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.widthMultiplier)), prefix: skip);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.widthCurve)), prefix: skip);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.startColor)), prefix: skip);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.endColor)), prefix: skip);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.sortingOrder)), prefix: skip);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.enabled)), prefix: skip);
+    _harmony.Patch(AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.sharedMaterial)), prefix: skip);
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.alignment)), prefix: skip);
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.numCornerVertices)), prefix: skip);
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.numCapVertices)), prefix: skip);
@@ -764,9 +777,9 @@ public class VehicleRecallRPCTests
     VehicleRecallRPC.BroadcastVfxToNearbyPeers(RecallVfxKind.BeaconToPlayer, Vector3.zero, Vector3.one, ZDOID.None);
     Assert.That(RpcCalls[RpcCalls.Count - 1].Method, Is.EqualTo(RPCEntity.GetRPCName(VehicleRecallRPC.RpcBeaconBroadcastVfx)));
     Assert.That(_playTransferVfxCalls, Is.EqualTo(1));
-    InvokePrivateStatic("Client_BeaconBroadcastVfx", 1L, (int)RecallVfxKind.BeaconToPlayer, new Vector3(500f, 0f, 0f), Vector3.zero, ZDOID.None, null);
+    InvokePrivateStatic("Client_BeaconBroadcastVfx", 1L, (int)RecallVfxKind.BeaconToPlayer, new Vector3(500f, 0f, 0f), Vector3.zero, ZDOID.None, null, 0);
     Assert.That(_playTransferVfxCalls, Is.EqualTo(1));
-    InvokePrivateStatic("Client_BeaconBroadcastVfx", 1L, (int)RecallVfxKind.BeaconToPlayer, Vector3.zero, Vector3.zero, ZDOID.None, Color.magenta);
+    InvokePrivateStatic("Client_BeaconBroadcastVfx", 1L, (int)RecallVfxKind.BeaconToPlayer, Vector3.zero, Vector3.zero, ZDOID.None, Color.magenta, 0);
     Assert.That(_playTransferVfxCalls, Is.EqualTo(2));
 
     // BroadcastBeaconSlotAnimation & Client_BeaconSlotAnimation (in range, out of range, self-echo)
@@ -1399,6 +1412,106 @@ public class VehicleRecallRPCTests
       Player.m_localPlayer = prevLocal;
       UnityEngine.Object.Destroy(beaconGo);
       UnityEngine.Object.Destroy(localGo);
+    }
+  }
+
+  [Test]
+  public void LiveVehicleBeacon_OverridesStaleZdoPosition_ForStatusAndChannelVfx()
+  {
+    const int vehicleId = 9001;
+    var staleZdoPos = new Vector3(0f, 0f, 0f);
+    var liveBeaconPos = new Vector3(250f, 4f, 150f);
+    var movedBeaconPos = new Vector3(260f, 4f, 160f);
+
+    var vehZdo = CreateZdo(901u, PrefabNames.WaterVehicleShip.GetStableHashCode(), staleZdoPos);
+    _registry.Register(vehicleId, vehZdo.m_uid);
+
+    var beaconZdo = CreateZdo(902u, PrefabNames.VehicleRecallBeacon.GetStableHashCode(), staleZdoPos);
+    beaconZdo.Set(VehicleZdoVars.MBParentId, vehicleId);
+
+    var beaconGo = new GameObject("LiveMountedVehicleBeacon");
+    beaconGo.transform.position = liveBeaconPos;
+    var nview = (ZNetView)FormatterServices.GetUninitializedObject(typeof(ZNetView));
+    typeof(ZNetView).GetField("m_zdo", AnyMember)?.SetValue(nview, beaconZdo);
+    _harness.Registry.RegisterComponent(beaconGo, nview);
+    var beacon = beaconGo.AddComponent<VehicleRecallBeaconComponent>();
+    typeof(VehicleRecallBeaconComponent).GetField("_nview", AnyMember)?.SetValue(beacon, nview);
+    VehicleRecallBeaconComponent.ClearActiveBeacons();
+    typeof(VehicleRecallBeaconComponent).GetMethod("OnEnable", AnyMember)!.Invoke(beacon, null);
+
+    var prevLocal = Player.m_localPlayer;
+    var observerGo = new GameObject("ObserverNearLiveVehicle");
+    var observer = (Player)FormatterServices.GetUninitializedObject(typeof(Player));
+    _harness.Registry.RegisterComponent(observerGo, observer);
+    Player.m_localPlayer = observer;
+    observerGo.transform.position = liveBeaconPos + Vector3.right * 4f;
+
+    try
+    {
+      // Lookup finds live mounted beacon even though ZDO is at (0,0,0)
+      var found = VehicleRecallBeaconComponent.FindBeaconTransformByAnchorId(vehicleId);
+      Assert.That(found, Is.SameAs(beaconGo.transform));
+
+      // BuildVehicleStatus reports live beacon position, not stale ZDO.position
+      var status = VehicleRecallRPC.BuildVehicleStatus(vehicleId);
+      Assert.That(status.Exists, Is.True);
+      Assert.That(status.WorldPosition, Is.EqualTo(liveBeaconPos));
+
+      // Remote observer near the LIVE vehicle sees the destination beam even though sender sent staleZdoPos
+      var farPlayerOrigin = new Vector3(1200f, 5f, 0f);
+      var destHost = VehicleRecallRPC.Client_ChannelVfx(
+        sender: 8888L,
+        active: true,
+        playBreakEffect: false,
+        playerZdoId: ZDOID.None,
+        playerPos: farPlayerOrigin,
+        durationSeconds: 3.0f,
+        hasTargetPos: true,
+        targetPos: staleZdoPos,
+        channelSequence: 1,
+        animationSetOverride: RecallTeleportAnimationSet.RisingRings,
+        colorOverride: Color.green,
+        widthScaleOverride: 1.0f,
+        vehiclePersistentId: vehicleId);
+
+      Assert.That(destHost, Is.Not.Null);
+      Assert.That(destHost!.IsDestinationBeamOnly, Is.True);
+      Assert.That(destHost.DestinationTransform, Is.SameAs(beaconGo.transform));
+
+      // Move vehicle beacon and step channel -> beam tracks live transform position
+      beaconGo.transform.position = movedBeaconPos;
+      destHost.Step(0.1f);
+      Assert.That(destHost.IsChanneling, Is.True);
+
+      // Now observer and recalling player are in the same area as the live vehicle
+      var nearPlayerPos = liveBeaconPos + Vector3.forward * 10f;
+      var sameAreaHost = VehicleRecallRPC.Client_ChannelVfx(
+        sender: 8888L,
+        active: true,
+        playBreakEffect: false,
+        playerZdoId: ZDOID.None,
+        playerPos: nearPlayerPos,
+        durationSeconds: 3.0f,
+        hasTargetPos: true,
+        targetPos: staleZdoPos,
+        channelSequence: 2,
+        animationSetOverride: RecallTeleportAnimationSet.RisingRings,
+        colorOverride: Color.green,
+        widthScaleOverride: 1.0f,
+        vehiclePersistentId: vehicleId);
+
+      Assert.That(sameAreaHost, Is.Not.Null);
+      Assert.That(sameAreaHost!.IsDestinationBeamOnly, Is.False);
+      Assert.That(sameAreaHost.TargetTransform, Is.SameAs(beaconGo.transform));
+      Assert.That(sameAreaHost.TargetWorldPosition, Is.EqualTo(movedBeaconPos));
+    }
+    finally
+    {
+      VehicleRecallBeaconComponent.ClearActiveBeacons();
+      VehicleRecallRPC.ClearRemoteChannelHosts();
+      Player.m_localPlayer = prevLocal;
+      UnityEngine.Object.Destroy(beaconGo);
+      UnityEngine.Object.Destroy(observerGo);
     }
   }
 }

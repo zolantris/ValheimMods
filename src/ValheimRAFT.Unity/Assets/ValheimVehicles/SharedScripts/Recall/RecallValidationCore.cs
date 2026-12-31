@@ -25,6 +25,21 @@ namespace ValheimVehicles.SharedScripts.Recall
     /// </summary>
     public static float ComputeEffectiveMaxDistance(int quality, float baseMaxDistanceMeters, float bonusPerLevel)
     {
+      return ComputeEffectiveMaxDistance(quality, baseMaxDistanceMeters, bonusPerLevel, bonusPerLevel);
+    }
+
+    /// <summary>
+    /// Computes the maximum allowed recall distance for a tool quality level, applying
+    /// <paramref name="highTierBonusPerLevel"/> starting at <paramref name="highTierStartQuality"/> (default Lv 4+).
+    /// Returns <see cref="float.PositiveInfinity"/> when <paramref name="baseMaxDistanceMeters"/> &lt;= 0.
+    /// </summary>
+    public static float ComputeEffectiveMaxDistance(
+      int quality,
+      float baseMaxDistanceMeters,
+      float bonusPerLevel,
+      float highTierBonusPerLevel,
+      int highTierStartQuality = 4)
+    {
       if (float.IsNaN(baseMaxDistanceMeters) || float.IsInfinity(baseMaxDistanceMeters) || baseMaxDistanceMeters <= 0f)
       {
         return float.PositiveInfinity;
@@ -34,8 +49,16 @@ namespace ValheimVehicles.SharedScripts.Recall
       var safeBonus = float.IsNaN(bonusPerLevel) || float.IsInfinity(bonusPerLevel) || bonusPerLevel < 0f
         ? 0f
         : bonusPerLevel;
+      var safeHighTierBonus = float.IsNaN(highTierBonusPerLevel) || float.IsInfinity(highTierBonusPerLevel) || highTierBonusPerLevel < 0f
+        ? 0f
+        : highTierBonusPerLevel;
+      var safeTierStart = highTierStartQuality < 2 ? 2 : highTierStartQuality;
 
-      return baseMaxDistanceMeters + (safeQuality - 1) * safeBonus;
+      var upgrades = safeQuality - 1;
+      var lowTierUpgrades = Math.Min(upgrades, safeTierStart - 2);
+      var highTierUpgrades = Math.Max(0, upgrades - lowTierUpgrades);
+
+      return baseMaxDistanceMeters + lowTierUpgrades * safeBonus + highTierUpgrades * safeHighTierBonus;
     }
 
     /// <summary>
@@ -171,10 +194,20 @@ namespace ValheimVehicles.SharedScripts.Recall
       float distanceEnergyCostPer1000m,
       float upgradeEnergyDiscountPerLevel,
       out float computedEnergyCost,
-      out float effectiveMaxDistance)
+      out float effectiveMaxDistance,
+      float upgradeDistanceBonusPerLevelHighTier = -1f,
+      int highTierStartQuality = 4)
     {
       computedEnergyCost = 0f;
-      effectiveMaxDistance = ComputeEffectiveMaxDistance(itemQuality, baseMaxRecallDistanceMeters, upgradeDistanceBonusPerLevel);
+      var effectiveHighTierBonus = upgradeDistanceBonusPerLevelHighTier < 0f
+        ? upgradeDistanceBonusPerLevel
+        : upgradeDistanceBonusPerLevelHighTier;
+      effectiveMaxDistance = ComputeEffectiveMaxDistance(
+        itemQuality,
+        baseMaxRecallDistanceMeters,
+        upgradeDistanceBonusPerLevel,
+        effectiveHighTierBonus,
+        highTierStartQuality);
 
       if (binding == null || !binding.IsBound)
       {

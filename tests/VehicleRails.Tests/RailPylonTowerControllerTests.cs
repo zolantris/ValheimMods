@@ -142,7 +142,7 @@ public class RailPylonTowerControllerTests
     Assert.Multiple(() =>
     {
       Assert.That(leftBeam.sharedMaterial, Is.SameAs(assetMat));
-      Assert.That(leftBeam.sharedMaterial.renderQueue, Is.EqualTo(2889));
+      Assert.That(leftBeam.sharedMaterial.renderQueue, Is.EqualTo(3001));
       Assert.That(leftBeam.sortingOrder, Is.EqualTo(EitrTransferBeamController.BeamSortingOrder));
       Assert.That(rightBeam.sharedMaterial, Is.SameAs(assetMat));
       Assert.That(leftEitr.sharedMaterial, Is.SameAs(assetMat));
@@ -178,7 +178,7 @@ public class RailPylonTowerControllerTests
       Assert.That(root.transform.Find("PylonBeam_Right")!.GetComponent<LineRenderer>(), Is.SameAs(existingLr));
       Assert.That(existingLr.sharedMaterial, Is.Not.Null);
       Assert.That(existingLr.sharedMaterial!.shader, Is.SameAs(fallbackShader));
-      Assert.That(existingLr.sharedMaterial.renderQueue, Is.EqualTo(2889));
+      Assert.That(existingLr.sharedMaterial.renderQueue, Is.EqualTo(3001));
       Assert.That(existingLr.sortingOrder, Is.EqualTo(EitrTransferBeamController.BeamSortingOrder));
     });
   }
@@ -201,7 +201,7 @@ public class RailPylonTowerControllerTests
     {
       Assert.That(leftBeam.sharedMaterial, Is.Not.Null);
       Assert.That(leftBeam.sharedMaterial, Is.Not.SameAs(staleMat));
-      Assert.That(leftBeam.sharedMaterial!.renderQueue, Is.EqualTo(2889));
+      Assert.That(leftBeam.sharedMaterial!.renderQueue, Is.EqualTo(3001));
       Assert.That(leftBeam.sortingOrder, Is.EqualTo(EitrTransferBeamController.BeamSortingOrder));
     });
 
@@ -209,7 +209,7 @@ public class RailPylonTowerControllerTests
     EitrTransferBeamController.SetRuntimeBeamRenderQueue(3001);
     Assert.That(leftBeam.sharedMaterial!.renderQueue, Is.EqualTo(3001));
     EitrTransferBeamController.ResetRuntimeBeamRenderQueue();
-    Assert.That(leftBeam.sharedMaterial!.renderQueue, Is.EqualTo(2889));
+    Assert.That(leftBeam.sharedMaterial!.renderQueue, Is.EqualTo(3001));
   }
 
   [Test]

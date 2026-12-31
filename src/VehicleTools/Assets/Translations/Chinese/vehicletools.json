@@ -135,6 +135,11 @@
   "valheim_vehicles_recall_ui_charge": "充能",
   "valheim_vehicles_recall_ui_refresh": "刷新",
   "valheim_vehicles_recall_ui_close": "关闭",
+  "valheim_vehicles_recall_ui_vfx_settings_title": "召回特效设置",
+  "valheim_vehicles_recall_ui_vfx_color_label": "特效颜色：",
+  "valheim_vehicles_recall_ui_vfx_color_reset": "重置",
+  "valheim_vehicles_recall_ui_vfx_color_hex_placeholder": "#FF9933",
+  "valheim_vehicles_recall_ui_vfx_anim_label": "动画：",
   "valheim_vehicles_recall_ui_fit_all": "全部显示",
   "valheim_vehicles_recall_ui_center_me": "我",
   "valheim_vehicles_recall_ui_you_marker": "我",
@@ -184,5 +189,6 @@
   "valheim_vehicles_recall_error_cancelled_moved": "召回已取消（移动过远）。",
   "valheim_vehicles_recall_error_cancelled_player": "召回已取消。",
   "valheim_vehicles_recall_error_network_unavailable": "错误：无法连接服务器进行召回。",
-  "valheim_vehicles_recall_error_teleport_failed": "错误：当前无法传送（正在传送中）。"
+  "valheim_vehicles_recall_error_teleport_failed": "错误：当前无法传送（正在传送中）。",
+  "valheim_vehicles_recall_error_invalid_color": "错误：颜色十六进制值无效（请使用 #RRGGBB 或 #RRGGBBAA）。"
 }

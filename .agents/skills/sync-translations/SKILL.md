@@ -44,6 +44,13 @@ If any files report `[DIFF]`, run `--fix` to prune stale keys, align key order, 
   ```bash
   node scripts/translations/sync-translations.ts --prune-only
   ```
+- To remove orphaned/unused keys (not referenced in C# or Unity `.prefab`/`.unity`/`.asset` files, and not a `_desc` sibling of a referenced key) from both English source and sibling language files:
+  ```bash
+  # Preview first without modifying files:
+  node scripts/translations/sync-translations.ts --prune-unused --dry-run
+  # Apply removal and align sibling files:
+  node scripts/translations/sync-translations.ts --prune-unused
+  ```
 
 ### 3. Fallback When Ollama Is Unavailable or Fails Validation
 If Ollama is not running (exit code `2`) or specific keys fail token validation:

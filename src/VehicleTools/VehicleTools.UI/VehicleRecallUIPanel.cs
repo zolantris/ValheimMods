@@ -14,6 +14,7 @@ using VehicleTools.Integrations;
 using VehicleTools.RPC;
 using VehicleTools.Services;
 using ZdoWatcher;
+using Zolantris.ModUtils;
 
 namespace VehicleTools.UI;
 
@@ -54,13 +55,29 @@ public class VehicleRecallUIPanel : MonoBehaviour
   private Transform? _rowsRoot;
   private Transform? _selectedBarRoot;
   private InputField? _renameInput;
+  private GameObject? _splitContent;
+  private GameObject? _settingsPopup;
+  private bool _isSettingsOpen;
+  private Image? _vfxColorSwatch;
+  private InputField? _vfxColorHexInput;
+  private Dropdown? _vfxAnimationDropdown;
   private Text? _statusText;
+
+  private static readonly RecallTeleportAnimationSet[] TeleportAnimationOptions =
+  {
+    RecallTeleportAnimationSet.RisingRings,
+    RecallTeleportAnimationSet.HelixSpiral,
+    RecallTeleportAnimationSet.LightningPillar,
+    RecallTeleportAnimationSet.OrbitalSwirl,
+    RecallTeleportAnimationSet.None
+  };
   private InteractiveWorldMapViewport? _mapViewport;
   private bool _inputBlocked;
 
   public static bool IsAnyOpen => _instance != null && _instance._isOpen;
 
   public bool IsOpen => _isOpen;
+  public bool IsSettingsOpen => _isSettingsOpen;
   public GuiListState ListState => _listState;
   public RecallListSortField SortField => _sortField;
   public int SelectedVehicleId => _selectedVehicleId;
@@ -86,6 +103,7 @@ public class VehicleRecallUIPanel : MonoBehaviour
     _hasUserNavigatedMap = false;
     _statusMessage = string.Empty;
     _statusIsError = false;
+    SetSettingsOpen(false);
 
     VehicleDiscoveryService.MigrateLegacyPlayerData(Player.m_localPlayer, toolItem);
     var initialBinding = toolItem != null && toolItem.m_customData != null
@@ -133,6 +151,7 @@ public class VehicleRecallUIPanel : MonoBehaviour
     _renameInput = null;
     _hasUserNavigatedMap = false;
     _listState.Reset(sortAscending: true);
+    SetSettingsOpen(false);
     VehicleRecallRPC.OnDiscoveredStatusReceived -= HandleDiscoveredStatusReply;
 
     if (_panelRoot != null)
@@ -275,7 +294,7 @@ public class VehicleRecallUIPanel : MonoBehaviour
 
     var records = VehicleDiscoveryService.Load(_activeToolItem);
     EnsureBoundVehicleInRecords(records);
-    EnsureNearbyStandaloneBeaconsInRecords(records);
+    RefreshLiveStandaloneBeaconPositions();
     var ids = new List<int>(records.Count);
     for (var i = 0; i < records.Count; i++)
     {
@@ -307,7 +326,7 @@ public class VehicleRecallUIPanel : MonoBehaviour
     {
       var records = VehicleDiscoveryService.Load(_activeToolItem);
       EnsureBoundVehicleInRecords(records);
-      EnsureNearbyStandaloneBeaconsInRecords(records);
+      RefreshLiveStandaloneBeaconPositions();
       RebuildEntries(player, records);
     }
 
@@ -439,7 +458,7 @@ public class VehicleRecallUIPanel : MonoBehaviour
     {
       var records = VehicleDiscoveryService.Load(_activeToolItem);
       EnsureBoundVehicleInRecords(records);
-      EnsureNearbyStandaloneBeaconsInRecords(records);
+      RefreshLiveStandaloneBeaconPositions();
       RebuildEntries(player, records);
     }
 
@@ -514,7 +533,7 @@ public class VehicleRecallUIPanel : MonoBehaviour
     {
       var records = VehicleDiscoveryService.Load(_activeToolItem);
       EnsureBoundVehicleInRecords(records);
-      EnsureNearbyStandaloneBeaconsInRecords(records);
+      RefreshLiveStandaloneBeaconPositions();
       var epoch = status != null && status.CurrentEpoch > 0 ? status.CurrentEpoch : RecallConstants.DefaultRecallEpoch;
       var updated = false;
       for (var i = 0; i < records.Count; i++)
@@ -583,7 +602,11 @@ public class VehicleRecallUIPanel : MonoBehaviour
     });
   }
 
-  private void EnsureNearbyStandaloneBeaconsInRecords(List<DiscoveredVehicleRecord> records)
+  /// <summary>
+  /// Refreshes live world positions for active standalone beacons so already-paired entries show
+  /// up-to-date distances. Critical invariant: never auto-discover or bind beacons from proximity.
+  /// </summary>
+  private void RefreshLiveStandaloneBeaconPositions()
   {
     _liveStandaloneBeaconPositions.Clear();
     VehicleRecallBeaconComponent.CollectActiveStandaloneBeacons(_standaloneBeaconsBuffer);
@@ -600,34 +623,6 @@ public class VehicleRecallUIPanel : MonoBehaviour
       {
         _liveStandaloneBeaconPositions[anchorId] = beaconTransform.position;
       }
-
-      var alreadyPresent = false;
-      for (var r = 0; r < records.Count; r++)
-      {
-        if (records[r].VehiclePersistentId == anchorId)
-        {
-          alreadyPresent = true;
-          break;
-        }
-      }
-
-      if (alreadyPresent) continue;
-
-      var epoch = beacon.GetRecallEpoch();
-      var customName = beacon.GetBeaconCustomName();
-      var displayName = !string.IsNullOrEmpty(customName)
-        ? customName
-        : $"{ToolsTranslations.RecallBeacon_Name} #{anchorId}";
-
-      records.Add(new DiscoveredVehicleRecord
-      {
-        VehiclePersistentId = anchorId,
-        DiscoveredEpoch = epoch,
-        LastKnownName = displayName,
-        VehicleVariant = "Beacon"
-      });
-
-      VehicleDiscoveryService.RecordDiscovery(_activeToolItem, anchorId, epoch, displayName, "Beacon");
     }
   }
 
@@ -779,6 +774,7 @@ public class VehicleRecallUIPanel : MonoBehaviour
 
     CreateActionButton(headerRow, "+", 38f, ZoomMapIn);
     CreateActionButton(headerRow, "-", 38f, ZoomMapOut);
+    CreateActionButton(headerRow, "⚙", 42f, ToggleSettings);
     CreateActionButton(headerRow, ToolsTranslations.RecallUI_FitAll, 80f, FitAllVehiclesOnMap);
     CreateActionButton(headerRow, ToolsTranslations.RecallUI_CenterMe, 56f, CenterMapOnPlayer);
     CreateActionButton(headerRow, ToolsTranslations.RecallUI_Close, 76f, Close);
@@ -786,6 +782,7 @@ public class VehicleRecallUIPanel : MonoBehaviour
     // Split Main Area: Left sidebar list + Right interactive map
     var splitGo = new GameObject("SplitContent", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
     splitGo.transform.SetParent(container.transform, false);
+    _splitContent = splitGo;
     var splitHlg = splitGo.GetComponent<HorizontalLayoutGroup>();
     splitHlg.spacing = 10f;
     splitHlg.childAlignment = TextAnchor.UpperLeft;
@@ -913,6 +910,9 @@ public class VehicleRecallUIPanel : MonoBehaviour
     var mapHint = CreateLabel(mapColGo.transform, ToolsTranslations.RecallUI_MapHint, 13, new Color(0.80f, 0.84f, 0.90f, 1f), TextAnchor.MiddleCenter, 22f, bold: false);
     mapHint.raycastTarget = false;
 
+    // Settings view replaces the map/split view when toggled via the header gear button (next to +/-)
+    BuildSettingsPopup(container.transform);
+
     // Bottom status/toast bar
     _statusText = CreateLabel(container.transform, string.Empty, 15, Color.white, TextAnchor.MiddleLeft, 26f, bold: false);
 
@@ -962,7 +962,437 @@ public class VehicleRecallUIPanel : MonoBehaviour
     RenderVisualRows();
     RenderMapPins();
     RenderSelectedActionBar();
+    SyncVfxColorVisual();
+    SyncVfxAnimationVisual();
     UpdateStatusVisual();
+  }
+
+  public void ToggleSettings()
+  {
+    SetSettingsOpen(!_isSettingsOpen);
+  }
+
+  public void SetSettingsOpen(bool open)
+  {
+    _isSettingsOpen = open;
+    if (_splitContent != null)
+    {
+      _splitContent.SetActive(!open);
+    }
+
+    if (_settingsPopup != null)
+    {
+      _settingsPopup.SetActive(open);
+      if (open)
+      {
+        SyncVfxColorVisual();
+        SyncVfxAnimationVisual();
+      }
+    }
+  }
+
+  private void BuildSettingsPopup(Transform parentTransform)
+  {
+    var popupGo = new GameObject("RecallVfxSettingsView", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+    popupGo.transform.SetParent(parentTransform, false);
+    var viewLe = popupGo.GetComponent<LayoutElement>();
+    viewLe.flexibleWidth = 1f;
+    viewLe.flexibleHeight = 1f;
+    viewLe.minHeight = 320f;
+
+    var popupBg = popupGo.GetComponent<Image>();
+    popupBg.color = new Color(0.08f, 0.10f, 0.14f, 0.90f);
+
+    var vlg = popupGo.GetComponent<VerticalLayoutGroup>();
+    vlg.padding = new RectOffset(20, 20, 16, 16);
+    vlg.spacing = 12f;
+    vlg.childAlignment = TextAnchor.UpperLeft;
+    vlg.childControlWidth = true;
+    vlg.childControlHeight = true;
+    vlg.childForceExpandWidth = false;
+    vlg.childForceExpandHeight = false;
+
+    var headerRow = VehicleGuiListComponent.CreateHorizontalRow(popupGo.transform, 38f);
+    var headerLabel = CreateLabel(headerRow, ToolsTranslations.RecallUI_VfxSettingsTitle, 18, GUIManager.Instance != null ? GUIManager.Instance.ValheimOrange : Color.yellow, TextAnchor.MiddleLeft, 34f, bold: true);
+    headerLabel.raycastTarget = false;
+    var headerLabelLe = headerLabel.GetComponent<LayoutElement>();
+    if (headerLabelLe != null) headerLabelLe.flexibleWidth = 1f;
+    CreateActionButton(headerRow, ToolsTranslations.RecallUI_Close, 76f, () => SetSettingsOpen(false));
+
+    // Global Recall VFX color row (client-side RecallConfig.TeleportVfxColor)
+    var vfxColorRow = VehicleGuiListComponent.CreateHorizontalRow(popupGo.transform, 42f);
+    var colorLabel = CreateLabel(vfxColorRow, ToolsTranslations.RecallUI_VfxColorLabel, 15, Color.white, TextAnchor.MiddleLeft, 36f, bold: false);
+    colorLabel.raycastTarget = false;
+    var colorLabelLe = colorLabel.GetComponent<LayoutElement>();
+    if (colorLabelLe != null)
+    {
+      colorLabelLe.minWidth = 100f;
+      colorLabelLe.preferredWidth = 110f;
+      colorLabelLe.flexibleWidth = 0f;
+    }
+
+    var swatchGo = new GameObject("VfxColorSwatch", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+    swatchGo.transform.SetParent(vfxColorRow, false);
+    var swatchLe = swatchGo.GetComponent<LayoutElement>();
+    swatchLe.minWidth = 38f;
+    swatchLe.preferredWidth = 38f;
+    swatchLe.minHeight = 36f;
+    swatchLe.preferredHeight = 36f;
+    swatchLe.flexibleWidth = 0f;
+    swatchLe.flexibleHeight = 0f;
+    _vfxColorSwatch = swatchGo.GetComponent<Image>();
+    _vfxColorSwatch.color = GetGlobalVfxColor();
+    var swatchBtn = swatchGo.GetComponent<Button>();
+    swatchBtn.targetGraphic = _vfxColorSwatch;
+    swatchBtn.onClick.AddListener(OpenVfxColorPicker);
+
+    _vfxColorHexInput = VehicleGuiListComponent.CreateSearchInput(
+      vfxColorRow,
+      FormatColorHex(GetGlobalVfxColor()),
+      _ => { },
+      ToolsTranslations.RecallUI_VfxColorHexPlaceholder);
+    _vfxColorHexInput.gameObject.name = "VfxColorHexInput";
+    _vfxColorHexInput.characterLimit = 9;
+    var hexLe = _vfxColorHexInput.GetComponent<LayoutElement>();
+    if (hexLe != null)
+    {
+      hexLe.minWidth = 140f;
+      hexLe.preferredWidth = 160f;
+      hexLe.minHeight = 36f;
+      hexLe.preferredHeight = 36f;
+      hexLe.flexibleWidth = 0f;
+    }
+    _vfxColorHexInput.onEndEdit.AddListener(val => ApplyGlobalVfxColorHex(val));
+
+    CreateActionButton(vfxColorRow, ToolsTranslations.RecallUI_VfxColorReset, 80f, () => ResetGlobalVfxColor());
+    VehicleGuiListComponent.AddActionSpacer(vfxColorRow);
+
+    // Global Recall teleport animation row (client-side RecallConfig.TeleportAnimationSet)
+    var vfxAnimRow = VehicleGuiListComponent.CreateHorizontalRow(popupGo.transform, 42f);
+    var animLabel = CreateLabel(vfxAnimRow, ToolsTranslations.RecallUI_VfxAnimLabel, 15, Color.white, TextAnchor.MiddleLeft, 36f, bold: false);
+    animLabel.raycastTarget = false;
+    var animLabelLe = animLabel.GetComponent<LayoutElement>();
+    if (animLabelLe != null)
+    {
+      animLabelLe.minWidth = 100f;
+      animLabelLe.preferredWidth = 110f;
+      animLabelLe.flexibleWidth = 0f;
+    }
+
+    _vfxAnimationDropdown = CreateAnimationDropdown(vfxAnimRow);
+    var ddLe = _vfxAnimationDropdown.GetComponent<LayoutElement>();
+    if (ddLe != null)
+    {
+      ddLe.minWidth = 220f;
+      ddLe.preferredWidth = 240f;
+      ddLe.flexibleWidth = 0f;
+    }
+    _vfxAnimationDropdown.SetValueWithoutNotify(FindAnimationOptionIndex(GetGlobalTeleportAnimationSet()));
+    _vfxAnimationDropdown.onValueChanged.AddListener(idx =>
+    {
+      if (idx >= 0 && idx < TeleportAnimationOptions.Length)
+      {
+        SetGlobalTeleportAnimationSet(TeleportAnimationOptions[idx]);
+      }
+    });
+    VehicleGuiListComponent.AddActionSpacer(vfxAnimRow);
+
+    popupGo.SetActive(false);
+    _settingsPopup = popupGo;
+  }
+
+  public static RecallTeleportAnimationSet GetGlobalTeleportAnimationSet()
+  {
+    return RecallConfig.GetTeleportAnimationSet();
+  }
+
+  public bool SetGlobalTeleportAnimationSet(RecallTeleportAnimationSet animationSet)
+  {
+    if (RecallConfig.TeleportAnimationSet != null)
+    {
+      RecallConfig.TeleportAnimationSet.Value = animationSet;
+    }
+
+    SyncVfxAnimationVisual(animationSet);
+#if DEBUG
+    SetStatus($"{ToolsTranslations.Recall_StatusSaved} (anim={animationSet})", isError: false);
+#else
+    SetStatus(ToolsTranslations.Recall_StatusSaved, isError: false);
+#endif
+    return true;
+  }
+
+  private void SyncVfxAnimationVisual(RecallTeleportAnimationSet? overrideSet = null)
+  {
+    if (_vfxAnimationDropdown == null) return;
+    var animSet = overrideSet ?? GetGlobalTeleportAnimationSet();
+    _vfxAnimationDropdown.SetValueWithoutNotify(FindAnimationOptionIndex(animSet));
+  }
+
+  private static int FindAnimationOptionIndex(RecallTeleportAnimationSet value)
+  {
+    for (var i = 0; i < TeleportAnimationOptions.Length; i++)
+    {
+      if (TeleportAnimationOptions[i] == value) return i;
+    }
+
+    return 0;
+  }
+
+  private static Dropdown CreateAnimationDropdown(Transform parent)
+  {
+    var ddGo = new GameObject("VfxAnimationDropdown", typeof(RectTransform), typeof(Image), typeof(Dropdown), typeof(LayoutElement));
+    ddGo.transform.SetParent(parent, false);
+    var bg = ddGo.GetComponent<Image>();
+    bg.color = new Color(0.14f, 0.16f, 0.22f, 0.95f);
+
+    var le = ddGo.GetComponent<LayoutElement>();
+    le.minWidth = 140f;
+    le.preferredWidth = 160f;
+    le.minHeight = 36f;
+    le.preferredHeight = 36f;
+    le.flexibleWidth = 1f;
+    le.flexibleHeight = 0f;
+
+    var dropdown = ddGo.GetComponent<Dropdown>();
+    dropdown.targetGraphic = bg;
+
+    var captionText = CreateLabel(ddGo.transform, string.Empty, 14, Color.white, TextAnchor.MiddleLeft, 34f, bold: false);
+    captionText.raycastTarget = false;
+    var captionRt = (RectTransform)captionText.transform;
+    captionRt.anchorMin = Vector2.zero;
+    captionRt.anchorMax = Vector2.one;
+    captionRt.offsetMin = new Vector2(10f, 2f);
+    captionRt.offsetMax = new Vector2(-24f, -2f);
+    dropdown.captionText = captionText;
+
+    var templateGo = new GameObject("Template", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
+    templateGo.transform.SetParent(ddGo.transform, false);
+    var templateRt = (RectTransform)templateGo.transform;
+    templateRt.anchorMin = new Vector2(0f, 0f);
+    templateRt.anchorMax = new Vector2(1f, 0f);
+    templateRt.pivot = new Vector2(0.5f, 1f);
+    templateRt.anchoredPosition = new Vector2(0f, -2f);
+    templateRt.sizeDelta = new Vector2(0f, 200f);
+    templateGo.GetComponent<Image>().color = new Color(0.10f, 0.12f, 0.16f, 0.98f);
+
+    var viewportGo = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
+    viewportGo.transform.SetParent(templateGo.transform, false);
+    var viewportRt = (RectTransform)viewportGo.transform;
+    viewportRt.anchorMin = Vector2.zero;
+    viewportRt.anchorMax = Vector2.one;
+    viewportRt.offsetMin = Vector2.zero;
+    viewportRt.offsetMax = Vector2.zero;
+
+    var contentGo = new GameObject("Content", typeof(RectTransform));
+    contentGo.transform.SetParent(viewportGo.transform, false);
+    var contentRt = (RectTransform)contentGo.transform;
+    contentRt.anchorMin = new Vector2(0f, 1f);
+    contentRt.anchorMax = new Vector2(1f, 1f);
+    contentRt.pivot = new Vector2(0.5f, 1f);
+    contentRt.sizeDelta = new Vector2(0f, 38f);
+
+    var itemGo = new GameObject("Item", typeof(RectTransform), typeof(Toggle));
+    itemGo.transform.SetParent(contentGo.transform, false);
+    var itemRt = (RectTransform)itemGo.transform;
+    itemRt.anchorMin = new Vector2(0f, 0.5f);
+    itemRt.anchorMax = new Vector2(1f, 0.5f);
+    itemRt.sizeDelta = new Vector2(0f, 38f);
+
+    var itemLabel = CreateLabel(itemGo.transform, string.Empty, 18, Color.white, TextAnchor.MiddleLeft, 38f, bold: false);
+    itemLabel.resizeTextForBestFit = true;
+    itemLabel.resizeTextMinSize = 14;
+    itemLabel.resizeTextMaxSize = 18;
+    var itemLabelRt = (RectTransform)itemLabel.transform;
+    itemLabelRt.anchorMin = Vector2.zero;
+    itemLabelRt.anchorMax = Vector2.one;
+    itemLabelRt.offsetMin = new Vector2(10f, 0f);
+    itemLabelRt.offsetMax = new Vector2(-10f, 0f);
+
+    var scrollRect = templateGo.GetComponent<ScrollRect>();
+    scrollRect.viewport = viewportRt;
+    scrollRect.content = contentRt;
+    scrollRect.horizontal = false;
+    scrollRect.vertical = true;
+
+    dropdown.template = templateRt;
+    dropdown.itemText = itemLabel;
+    templateGo.SetActive(false);
+
+    var options = new List<Dropdown.OptionData>(TeleportAnimationOptions.Length);
+    for (var i = 0; i < TeleportAnimationOptions.Length; i++)
+    {
+      options.Add(new Dropdown.OptionData(TeleportAnimationOptions[i].ToString()));
+    }
+
+    dropdown.ClearOptions();
+    dropdown.AddOptions(options);
+    return dropdown;
+  }
+
+  public static Color GetGlobalVfxColor()
+  {
+    return RecallConfig.TeleportVfxColor != null
+      ? RecallConfig.TeleportVfxColor.Value
+      : EitrTransferBeamConfig.DefaultRecallTeleportColor;
+  }
+
+  public static string FormatColorHex(Color color)
+  {
+    var r = Mathf.RoundToInt(Mathf.Clamp01(color.r) * 255f);
+    var g = Mathf.RoundToInt(Mathf.Clamp01(color.g) * 255f);
+    var b = Mathf.RoundToInt(Mathf.Clamp01(color.b) * 255f);
+    if (color.a < 0.999f)
+    {
+      var a = Mathf.RoundToInt(Mathf.Clamp01(color.a) * 255f);
+      return $"#{r:X2}{g:X2}{b:X2}{a:X2}";
+    }
+
+    return $"#{r:X2}{g:X2}{b:X2}";
+  }
+
+  public static bool TryParseColorHex(string? input, out Color color)
+  {
+    color = Color.white;
+    var trimmed = (input ?? string.Empty).Trim();
+    if (trimmed.StartsWith("#"))
+    {
+      trimmed = trimmed.Substring(1);
+    }
+
+    if (trimmed.Length == 3 || trimmed.Length == 4)
+    {
+      if (!TryParseHexNibble(trimmed[0], out var r) ||
+          !TryParseHexNibble(trimmed[1], out var g) ||
+          !TryParseHexNibble(trimmed[2], out var b))
+      {
+        return false;
+      }
+
+      var a = 255;
+      if (trimmed.Length == 4 && !TryParseHexNibble(trimmed[3], out a))
+      {
+        return false;
+      }
+
+      color = new Color(r / 255f, g / 255f, b / 255f, a / 255f);
+      return true;
+    }
+
+    if (trimmed.Length == 6 || trimmed.Length == 8)
+    {
+      if (!TryParseHexByte(trimmed, 0, out var r) ||
+          !TryParseHexByte(trimmed, 2, out var g) ||
+          !TryParseHexByte(trimmed, 4, out var b))
+      {
+        return false;
+      }
+
+      var a = 255;
+      if (trimmed.Length == 8 && !TryParseHexByte(trimmed, 6, out a))
+      {
+        return false;
+      }
+
+      color = new Color(r / 255f, g / 255f, b / 255f, a / 255f);
+      return true;
+    }
+
+    return false;
+  }
+
+  private static bool TryParseHexNibble(char c, out int value)
+  {
+    if (!TryHexDigit(c, out var d))
+    {
+      value = 0;
+      return false;
+    }
+
+    value = (d << 4) | d;
+    return true;
+  }
+
+  private static bool TryParseHexByte(string s, int index, out int value)
+  {
+    if (!TryHexDigit(s[index], out var hi) || !TryHexDigit(s[index + 1], out var lo))
+    {
+      value = 0;
+      return false;
+    }
+
+    value = (hi << 4) | lo;
+    return true;
+  }
+
+  private static bool TryHexDigit(char c, out int value)
+  {
+    if (c >= '0' && c <= '9') { value = c - '0'; return true; }
+    if (c >= 'a' && c <= 'f') { value = c - 'a' + 10; return true; }
+    if (c >= 'A' && c <= 'F') { value = c - 'A' + 10; return true; }
+    value = 0;
+    return false;
+  }
+
+  public bool SetGlobalVfxColor(Color color)
+  {
+    if (RecallConfig.TeleportVfxColor != null)
+    {
+      RecallConfig.TeleportVfxColor.Value = color;
+    }
+
+    SyncVfxColorVisual(color);
+#if DEBUG
+    SetStatus($"{ToolsTranslations.Recall_StatusSaved} (color={FormatColorHex(color)})", isError: false);
+#else
+    SetStatus(ToolsTranslations.Recall_StatusSaved, isError: false);
+#endif
+    return true;
+  }
+
+  public bool ApplyGlobalVfxColorHex(string? hexInput)
+  {
+    if (!TryParseColorHex(hexInput, out var parsed))
+    {
+      SetStatus(ToolsTranslations.Recall_ErrorInvalidColor, isError: true);
+      SyncVfxColorVisual();
+      return false;
+    }
+
+    return SetGlobalVfxColor(parsed);
+  }
+
+  public bool ResetGlobalVfxColor()
+  {
+    return SetGlobalVfxColor(EitrTransferBeamConfig.DefaultRecallTeleportColor);
+  }
+
+  public void OpenVfxColorPicker()
+  {
+    if (GUIManager.Instance == null) return;
+    GUIManager.Instance.CreateColorPicker(
+      new Vector2(0.5f, 0.5f),
+      new Vector2(0.5f, 0.5f),
+      new Vector2(0.5f, 0.5f),
+      GetGlobalVfxColor(),
+      ToolsTranslations.RecallUI_VfxColorLabel,
+      onColorChanged: c => SyncVfxColorVisual(c),
+      onColorSelected: c => SetGlobalVfxColor(c),
+      useAlpha: true);
+  }
+
+  private void SyncVfxColorVisual(Color? overrideColor = null)
+  {
+    var color = overrideColor ?? GetGlobalVfxColor();
+    if (_vfxColorSwatch != null)
+    {
+      _vfxColorSwatch.color = color;
+    }
+
+    if (_vfxColorHexInput != null)
+    {
+      _vfxColorHexInput.SetTextWithoutNotify(FormatColorHex(color));
+    }
   }
 
   private void UpdateToolSummaryVisual()

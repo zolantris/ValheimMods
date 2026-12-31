@@ -83,7 +83,11 @@ public class DockClampPrefabs : RegisterPrefab<DockClampPrefabs>
       CreatePlaceholderWrapPoint(prefab.transform, "wrap_point_back", new Vector3(0.504f, 0.21f, 0f));
     }
 
-    var piece = prefab.GetComponent<Piece>() ?? prefab.AddComponent<Piece>();
+    var piece = prefab.GetComponent<Piece>();
+    if (piece == null)
+    {
+      piece = prefab.AddComponent<Piece>();
+    }
     piece.m_name = "$valheim_vehicles_dock_anchor_point";
     piece.m_description = "$valheim_vehicles_dock_anchor_point_desc";
     if (LoadValheimAssets.woodFloorPiece != null)
@@ -93,8 +97,16 @@ public class DockClampPrefabs : RegisterPrefab<DockClampPrefabs>
 
     PrefabRegistryHelpers.AddNetViewWithPersistence(prefab);
 
-    var dockClamp = prefab.GetComponent<VehicleDockClampComponent>() ?? prefab.AddComponent<VehicleDockClampComponent>();
-    var haulRope = prefab.GetComponent<LineRenderer>() ?? prefab.AddComponent<LineRenderer>();
+    var dockClamp = prefab.GetComponent<VehicleDockClampComponent>();
+    if (dockClamp == null)
+    {
+      dockClamp = prefab.AddComponent<VehicleDockClampComponent>();
+    }
+    var haulRope = prefab.GetComponent<LineRenderer>();
+    if (haulRope == null)
+    {
+      haulRope = prefab.AddComponent<LineRenderer>();
+    }
     ConfigureHaulRopeRenderer(haulRope);
     dockClamp.m_haulRope = haulRope;
 

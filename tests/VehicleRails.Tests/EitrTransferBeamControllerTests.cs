@@ -111,7 +111,7 @@ internal sealed class BeamTestHarnessModule : IUnityHarnessModule
   public void Apply(Harmony harmony, UnityObjectRegistry registry)
   {
     _active = this;
-    _harmony = new Harmony(HarmonyId);
+    _harmony = harmony;
 
     // Optional Shader.Find override (runs before UnityRenderingHarnessModule when set)
     var shaderFind = AccessTools.Method(typeof(Shader), nameof(Shader.Find), new[] { typeof(string) });
@@ -145,7 +145,6 @@ internal sealed class BeamTestHarnessModule : IUnityHarnessModule
     PatchPrefix(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.numCapVertices)), nameof(Lr_SetNumCapVertices));
     PatchPrefix(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.widthCurve)), nameof(Lr_GetWidthCurve));
     PatchPrefix(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.widthCurve)), nameof(Lr_SetWidthCurve));
-    PatchPrefix(AccessTools.Method(typeof(LineRenderer), nameof(LineRenderer.SetPositions), new[] { typeof(Vector3[]) }), nameof(Lr_SetPositions));
 
     // AnimationCurve
     PatchPrefix(AccessTools.Constructor(typeof(AnimationCurve), new[] { typeof(Keyframe[]) }), nameof(Curve_Ctor));
@@ -179,7 +178,6 @@ internal sealed class BeamTestHarnessModule : IUnityHarnessModule
 
   public void Reset()
   {
-    _harmony?.UnpatchAll(HarmonyId);
     _harmony = null;
     _blocks.Clear();
     _rendererBlocks.Clear();
@@ -589,9 +587,10 @@ public class EitrTransferBeamControllerTests
       Assert.That(lr.numCapVertices, Is.EqualTo(2));
       Assert.That(lr.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off));
       Assert.That(lr.receiveShadows, Is.False);
-      Assert.That(EitrTransferBeamController.BeamRenderQueue, Is.EqualTo(2889));
-      Assert.That(EitrTransferBeamController.DefaultBeamRenderQueue, Is.EqualTo(2889));
-      Assert.That(EitrTransferBeamController.RuntimeBeamRenderQueue, Is.EqualTo(2889));
+      Assert.That(EitrTransferBeamController.BeamRenderQueue, Is.EqualTo(3001));
+      Assert.That(EitrTransferBeamController.DefaultBeamRenderQueue, Is.EqualTo(3001));
+      Assert.That(EitrTransferBeamController.UnderwaterBeamRenderQueue, Is.EqualTo(2499));
+      Assert.That(EitrTransferBeamController.RuntimeBeamRenderQueue, Is.EqualTo(3001));
       Assert.That(lr.sortingOrder, Is.EqualTo(EitrTransferBeamController.BeamSortingOrder));
       Assert.That(lr.sharedMaterial, Is.SameAs(mat));
       Assert.That(lr.textureMode, Is.EqualTo(LineTextureMode.Stretch));
@@ -690,16 +689,60 @@ public class EitrTransferBeamControllerTests
       Assert.That(EitrTransferBeamController.SetRuntimeBeamRenderQueue(9999), Is.EqualTo(EitrTransferBeamController.MaxBeamRenderQueue));
       Assert.That(EitrTransferBeamController.RuntimeBeamRenderQueue, Is.EqualTo(4000));
 
-      Assert.That(EitrTransferBeamController.SetRuntimeBeamRenderQueue(3001), Is.EqualTo(3001));
+      Assert.That(EitrTransferBeamController.SetRuntimeBeamRenderQueue(2889), Is.EqualTo(2889));
       EitrTransferBeamController.ResetRuntimeBeamRenderQueue();
-      Assert.That(EitrTransferBeamController.RuntimeBeamRenderQueue, Is.EqualTo(2889));
+      Assert.That(EitrTransferBeamController.RuntimeBeamRenderQueue, Is.EqualTo(3001));
 
-      Assert.That(observed, Is.EqualTo(new[] { 2000, 4000, 3001, 2889 }));
+      Assert.That(observed, Is.EqualTo(new[] { 2000, 4000, 2889, 3001 }));
     }
     finally
     {
       EitrTransferBeamController.OnBeamRenderQueueChanged -= Handler;
       EitrTransferBeamController.ResetRuntimeBeamRenderQueue();
+    }
+  }
+
+  [Test]
+  public void DualQueueUnderwaterPass_CreatesCached2499Material_AndSyncsLineRenderer()
+  {
+    EitrTransferBeamController.ClearUnderwaterMaterialCache();
+    try
+    {
+      Assert.That(EitrTransferBeamController.GetOrCreateUnderwaterMaterial(null), Is.Null);
+
+      var shader = Shader.Find("Custom/EitrTransferBeam") ?? Shader.Find("Sprites/Default");
+      var srcMat = new Material(shader) { renderQueue = EitrTransferBeamController.DefaultBeamRenderQueue };
+
+      var controller = CreateController();
+      controller.Initialize(srcMat, rngSeed: 42);
+      controller.SetPath(Vector3.zero, new Vector3(0f, 10f, 0f), applyJitter: false);
+
+      var uwLine = controller.UnderwaterLine;
+      Assert.That(uwLine, Is.Not.Null);
+      Assert.That(uwLine!.sharedMaterial, Is.Not.Null);
+      Assert.That(uwLine.sharedMaterial.renderQueue, Is.EqualTo(EitrTransferBeamController.UnderwaterBeamRenderQueue));
+      Assert.That(uwLine.positionCount, Is.EqualTo(controller.Line.positionCount));
+
+      // Calling GetOrCreateUnderwaterMaterial again returns the cached instance and enforces 2499
+      var cached = EitrTransferBeamController.GetOrCreateUnderwaterMaterial(srcMat);
+      Assert.That(cached, Is.SameAs(uwLine.sharedMaterial));
+      cached!.renderQueue = 3000;
+      var repaired = EitrTransferBeamController.GetOrCreateUnderwaterMaterial(srcMat);
+      Assert.That(repaired, Is.SameAs(cached));
+      Assert.That(repaired!.renderQueue, Is.EqualTo(2499));
+
+      // SyncUnderwaterPass null guards & position sync
+      EitrTransferBeamController.SyncUnderwaterPass(null, uwLine, null, true);
+      EitrTransferBeamController.SyncUnderwaterPass(controller.Line, null, null, true);
+      controller.Line.positionCount = 2;
+      controller.Line.SetPosition(0, new Vector3(1f, 2f, 3f));
+      controller.Line.SetPosition(1, new Vector3(4f, 5f, 6f));
+      EitrTransferBeamController.SyncUnderwaterPass(controller.Line, uwLine, null, syncPositions: true);
+      Assert.That(uwLine.positionCount, Is.EqualTo(2));
+    }
+    finally
+    {
+      EitrTransferBeamController.ClearUnderwaterMaterialCache();
     }
   }
 

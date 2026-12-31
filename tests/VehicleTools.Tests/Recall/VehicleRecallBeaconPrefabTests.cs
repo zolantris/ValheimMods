@@ -304,6 +304,7 @@ public class VehicleRecallBeaconPrefabTests
     Assert.That(visualGo.activeSelf, Is.False);
 
     Assert.That(AddedPieceConfigs.Count, Is.EqualTo(1));
+    Assert.That(AddedPieceConfigs[0].Category, Is.EqualTo(VehicleHammerTableCategories.Tools));
     var reqs = AddedPieceConfigs[0].Requirements;
     Assert.That(reqs.Length, Is.EqualTo(2));
     Assert.That(reqs[0].Item, Is.EqualTo("Bronze"));

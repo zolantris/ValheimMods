@@ -136,7 +136,7 @@ public static class VehicleRecallBeaconPrefab
       Name = "$valheim_vehicles_recall_beacon",
       Description = "$valheim_vehicles_recall_beacon_desc",
       Icon = icon,
-      Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Structure),
+      Category = PrefabRegistryController.SetCategoryName(VehicleHammerTableCategories.Tools),
       Enabled = beaconEnabled,
       Requirements = PrefabRecipeConfig.GetRequirements(PrefabNames.VehicleRecallBeacon)
     }), beaconEnabled);

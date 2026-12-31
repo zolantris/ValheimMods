@@ -61,6 +61,12 @@ namespace ValheimVehicles.SharedScripts.Recall
     public const float DefaultMaxHeight = 1.55f;
     public const float DefaultWaveAmplitude = 0.14f;
     public const float DefaultWaveFrequency = 3f;
+    public const float DefaultPortRadius = 0.28f;
+    public const float DefaultPortBaseHeight = -0.16f;
+    public const float DefaultPortMaxHeight = 0.16f;
+    public const float DefaultPortWaveAmplitude = 0.035f;
+    public const float DefaultPortLineWidth = 0.035f;
+    public const float DefaultPlayerLineWidth = 0.08f;
     public const float DefaultSkyBeamHeight = 52f;
     public const float DefaultSkyBeamHorizontalReach = 34f;
 
@@ -406,8 +412,9 @@ namespace ValheimVehicles.SharedScripts.Recall
     }
 
     /// <summary>
-    /// Fills <paramref name="buffer"/> in-place with an electrical connection beam that directly
-    /// touches <paramref name="start"/> (e.g. player) and <paramref name="end"/> (e.g. recall zone/beacon).
+    /// Fills <paramref name="buffer"/> in-place with an electrical sky-arc beam that shoots up
+    /// from <paramref name="start"/> (e.g. player), arcs high overhead, and comes down into
+    /// <paramref name="end"/> (e.g. top of the Recall Beacon).
     /// Crackle tapers to zero at both endpoints so the beam stays firmly anchored. Zero heap allocations per frame.
     /// </summary>
     public static int FillDirectBeamVertices(
@@ -435,14 +442,33 @@ namespace ValheimVehicles.SharedScripts.Recall
       var perpA = Vector3.Cross(dir, upRef).normalized;
       var perpB = Vector3.Cross(dir, perpA).normalized;
 
+      var apexHeight = hasDir ? Mathf.Clamp(8f + dist * 0.45f, 10f, 36f) : 0f;
+      var topY = Mathf.Max(start.y, end.y) + apexHeight;
+
+      // Cubic Bezier control points: shoot straight up from player, arc across the sky, drop down into beacon top.
+      var p1x = start.x + delta.x * 0.12f;
+      var p1z = start.z + delta.z * 0.12f;
+      var p2x = end.x - delta.x * 0.12f;
+      var p2z = end.z - delta.z * 0.12f;
+
       var count = buffer.Length;
       var inv = 1f / (count - 1);
-      var ampScale = hasDir ? Mathf.Min(0.45f, 0.08f + dist * 0.012f) : 0f;
+      var ampScale = hasDir ? Mathf.Min(0.65f, 0.12f + dist * 0.015f) : 0f;
 
       for (var i = 0; i < count; i++)
       {
         var t = i * inv;
-        var basePoint = Vector3.Lerp(start, end, t);
+        var oneMinusT = 1f - t;
+        var b0 = oneMinusT * oneMinusT * oneMinusT;
+        var b1 = 3f * oneMinusT * oneMinusT * t;
+        var b2 = 3f * oneMinusT * t * t;
+        var b3 = t * t * t;
+
+        var basePoint = new Vector3(
+          b0 * start.x + b1 * p1x + b2 * p2x + b3 * end.x,
+          b0 * start.y + b1 * topY + b2 * topY + b3 * end.y,
+          b0 * start.z + b1 * p1z + b2 * p2z + b3 * end.z);
+
         var envelope = Mathf.Sin(t * Mathf.PI);
         var freqA = t * 15f - safeElapsed * 6.0f + safeOffset * 13.7f;
         var freqB = t * 27f + safeElapsed * 8.5f + safeOffset * 21.3f;

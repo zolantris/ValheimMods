@@ -92,7 +92,7 @@ public class RenderingConfigTests
   }
 
   [Test]
-  public void OnBindConfig_DefaultsEitrTransferBeamRenderQueueTo2889_AndUpdatesLive()
+  public void OnBindConfig_DefaultsEitrTransferBeamRenderQueueTo3001_AndUpdatesLive()
   {
     var beamMat = new Material(Shader.Find("Custom/EitrTransferBeam"))
     {
@@ -105,10 +105,10 @@ public class RenderingConfigTests
 
     Assert.Multiple(() =>
     {
-      Assert.That(RenderingConfig.EitrTransferBeamRenderQueue.Value, Is.EqualTo(2889));
+      Assert.That(RenderingConfig.EitrTransferBeamRenderQueue.Value, Is.EqualTo(3001));
       Assert.That(RenderingConfig.EitrTransferBeamRenderQueue.Value, Is.EqualTo(EitrTransferBeamController.DefaultBeamRenderQueue));
-      Assert.That(EitrTransferBeamController.RuntimeBeamRenderQueue, Is.EqualTo(2889));
-      Assert.That(beamMat.renderQueue, Is.EqualTo(2889));
+      Assert.That(EitrTransferBeamController.RuntimeBeamRenderQueue, Is.EqualTo(3001));
+      Assert.That(beamMat.renderQueue, Is.EqualTo(3001));
     });
 
     RenderingConfig.EitrTransferBeamRenderQueue.Value = 3001;
