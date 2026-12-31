@@ -1,572 +1,261 @@
 # ValheimRAFT — Basics
 
-A quick-start guide to building and sailing your first vehicle.
+A quick-start guide to installing **ValheimVehicles v7**, building your first water vehicle, steering with sails or engine overrides, using anchors, and hauling with dock tie-offs.
 
 ---
 
-## Contents
+## Requirements & Installation
 
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [The Vehicle Hammer](#the-vehicle-hammer)
-- [Building Your First Water Vehicle](#building-your-first-water-vehicle)
-- [Steering and Sailing](#steering-and-sailing)
-- [Sails](#sails)
-- [Anchors](#anchors)
-- [Hull and Floatation](#hull-and-floatation)
-- [Creative Mode](#creative-mode)
-- [Config](#config)
-- [Vehicle Hauling](#vehicle-hauling)
-- [Common Problems](#common-problems)
-- [Further Reading](#further-reading)
-
----
-
-## Requirements
-
-- Valheim (latest version)
+- Valheim (Deep North `1.0.15`+)
 - [BepInEx 5.x](https://thunderstore.io/c/valheim/p/denikson/BepInExPack_Valheim/)
 - [Jotunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/)
-- ValheimRAFT (this mod)
+- **ValheimRAFT** (lite water-vehicle package — automatically installs `VehicleCore` and `VehicleTools`)
+  - Want every v7 add-on (Land, Cannons, PowerSystem, Logistics, Rails, Underwater, Swivels)? Install [ValheimVehiclesFull](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimVehiclesFull/README.md) instead.
 
-> **Recommended:** install everything
-> through [r2modman](https://thunderstore.io/package/ebkr/r2modman/) to avoid
-> manual path mistakes.
-
----
-
-## Installation
-
-1. Install r2modman and create a Valheim profile.
-2. Search for **ValheimRAFT** and install it — r2modman will pull in Jotunn and
-   BepInEx automatically.
-3. Launch Valheim through r2modman (use the **Start modded** button).
-
-### Manual installation (not recommended)
-
-- Place the `zolantris-ValheimRAFT` folder inside
-  `<ValheimGame>/BepInEx/plugins/`.
-- The folder **must** be named `ValheimRAFT` or `zolantris-ValheimRAFT` and
-  contain an `Assets` subfolder — this is required for custom sail textures to
-  load.
+> [!TIP]
+> Install everything through [r2modman](https://thunderstore.io/package/ebkr/r2modman/) (or Hexium.gg). On multiplayer servers, install the exact same modular packages and versions on both server and clients.
 
 ---
 
-## The Vehicle Hammer
+## Prefabs & Items
 
-The **Vehicle Hammer** is the primary build tool for all ValheimRAFT prefabs.
-See [Readme](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md#prefabs)
-for a full list of prefabs and their
-functions.
-
-- Craft it from the workbench once you have the mod installed.
-- Equip it like a normal hammer — right-click opens the build menu.
-- The menu is split into tabs: **Hull**, **Sails**, **Rigging**, **Mechanisms**,
-  **Utility**, and more.
-- All vehicle pieces must be placed while the Vehicle Hammer is equipped.
-
-> You cannot use the vanilla hammer to place ValheimRAFT pieces on a vehicle.
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Icon</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>Vehicle Hammer</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/vehicle_hammer.png" width="64" alt="Vehicle Hammer"/></td>
+      <td>Primary build tool for all ValheimVehicles pieces. Craft at a Workbench and right-click to open modular tabs.</td>
+    </tr>
+    <tr>
+      <td><b>Water Vehicle Base</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/vehicle_water.png" width="64" alt="Water Vehicle Base"/></td>
+      <td>Prefab ID: <code>ValheimVehicles_WaterVehicleShip</code> (<code>Vehicles</code> tab). Physics anchor placed on the water surface.</td>
+    </tr>
+    <tr>
+      <td><b>Steering Wheel</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/steering_wheel.png" width="64" alt="Steering Wheel"/></td>
+      <td>Prefab ID: <code>ValheimVehicles_ShipSteeringWheel</code> (<code>Propulsion</code> tab). Controls heading and speed; its facing direction sets forward.</td>
+    </tr>
+    <tr>
+      <td><b>Rudders &amp; Sails</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/raftmast.png" width="64" alt="Raft Sail"/></td>
+      <td>Add rudders (<code>rudder_basic</code>, advanced single/twin) and sails (<code>Raft</code>, <code>Karve</code>, <code>Viking</code>, <code>Drakkal</code>, or <code>Custom Sail</code>) from the <code>Propulsion</code> tab.</td>
+    </tr>
+    <tr>
+      <td><b>Ship Anchor</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/anchor_full_wood.png" width="64" alt="Ship Anchor"/></td>
+      <td>Prefab ID: <code>ValheimVehicles_ShipAnchor_Wood</code> (<code>Propulsion</code> tab). Physically holds position when lowered to terrain or seabed.</td>
+    </tr>
+    <tr>
+      <td><b>Boarding Ramp</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/boarding_ramp.png" width="64" alt="Boarding Ramp"/></td>
+      <td>Prefab ID: <code>MBBoardingRamp</code> / <code>MBBoardingRamp_Wide</code> (<code>Structure</code> tab). Extendable plank bridge resting on water or shoreline.</td>
+    </tr>
+    <tr>
+      <td><b>Vehicle Dock Tie-Off</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/dock_tie_off.png" width="64" alt="Vehicle Dock Tie-Off"/></td>
+      <td>Prefab ID: <code>ValheimVehicles_DockAttachpoint</code> (<code>Structure</code> tab). Used for docking, tethering (<code>E</code>), and hand-hauling (<code>Shift + E</code>).</td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
-## Building Your First Water Vehicle
+## Step-by-Step Guide
 
-### 1. Place the Water Vehicle in the water
+<table>
+  <thead>
+    <tr>
+      <th>Step</th>
+      <th>Screenshot</th>
+      <th>Instructions</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>1. Craft &amp; Open Vehicle Hammer</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/basics/basics_01_vehicle_hammer_menu.png" width="320" alt="Vehicle Hammer Menu"/></td>
+      <td>Craft the <b>Vehicle Hammer</b> at a Workbench, equip it, and right-click to open the modular build menu (<code>Vehicles</code>, <code>Hull</code>, <code>Propulsion</code>, <code>Structure</code>, <code>Tools</code>, and installed add-on tabs).</td>
+    </tr>
+    <tr>
+      <td><b>2. Place Water Vehicle Base</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/basics/basics_02_place_water_base.png" width="320" alt="Place Water Vehicle Base"/></td>
+      <td>Find open water and place a <b>Water Vehicle Base</b> (<code>ValheimVehicles_WaterVehicleShip</code>) on the water surface. Every ship piece attaches to this core.</td>
+    </tr>
+    <tr>
+      <td><b>3. Build Deck, Wheel &amp; Sail</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/basics/basics_03_first_raft_built.png" width="320" alt="First Raft Built"/></td>
+      <td>Place hull floor pieces from the <b>Hull</b> tab, add a <b>Steering Wheel</b> facing the direction you want to sail, and place at least one sail mast.</td>
+    </tr>
+    <tr>
+      <td><b>4. Take the Helm &amp; Sail</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/basics/basics_04_sailing_controls_hud.png" width="320" alt="Sailing Controls HUD"/></td>
+      <td>Press <b>E</b> on the Steering Wheel to take the helm. Use <b>W / S</b> to step between stopped, slow, half, and full speed, and <b>A / D</b> to steer.</td>
+    </tr>
+    <tr>
+      <td><b>5. Custom 3/4-Point Sail (Optional)</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/basics/basics_05_custom_sail_points.png" width="320" alt="Custom Sail Points"/></td>
+      <td>Select the 3- or 4-corner <b>Custom Sail</b> and click corner points on your masts. Sail power scales with area. Drop custom <code>.png</code> logos in the plugin <code>Assets</code> folder.</td>
+    </tr>
+    <tr>
+      <td><b>6. Anchor &amp; Boarding Ramp</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/basics/basics_06_anchor_and_ramp.png" width="320" alt="Anchor and Boarding Ramp"/></td>
+      <td>Place a <b>Ship Anchor</b> to hold position on water and a <b>Boarding Ramp</b> for easy loading and shore access. Interact with either piece using <b>E</b>.</td>
+    </tr>
+    <tr>
+      <td><b>7. Dynamic Bed Spawn (Optional)</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/basics/basics_07_dynamic_bed_spawn.png" width="320" alt="Dynamic Bed Spawn"/></td>
+      <td><b>DynamicLocations</b> (bundled inside <code>VehicleCore</code>) automatically tracks claimed beds and logout spots on moving ships so you respawn aboard even after the vessel moves.</td>
+    </tr>
+  </tbody>
+</table>
 
-Find open water. Open the build menu and place a **Water Vehicle** prefab. This
-is the invisible physics anchor every other piece attaches to — place it on the
-water surface.
-
-### 2. Add a Floor
-
-Switch to the **Hull** tab and place hull floor pieces on top of the vehicle
-core. Wood hull pieces are available early; iron hull pieces become available
-after smelting iron
-
-### 3. Add a Steering Wheel
-
-Place a **Steering Wheel** on the deck. The direction the wheel faces becomes
-the forward direction of the vehicle. You must have a wheel to sail.
-
-### 4. Add at Least One Sail
-
-Place any sail mast on the deck. Without a sail the vehicle will not move under
-wind power. See [Sails](#sails) for tier details.
-
-### 5. Board and Sail
-
-Walk up to the steering wheel and press **[Use]** (`E` by default) to take the
-helm. The vehicle is now under your control.
+---
 
 ## Propulsion Options
 
-<table style="width:100%; border-collapse:collapse;">
+<table>
   <thead>
     <tr>
-      <th style="padding:8px; border-bottom:2px solid #444;">Option</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">BepInExConfig</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">Config</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">Description</th>
+      <th>Option</th>
+      <th>BepInEx Config</th>
+      <th>Values</th>
+      <th>Description</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td style="padding:8px; white-space:nowrap;"><b>Wind (Sails)</b></td>
-      <td style="padding:8px;"><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/engine_speed_config_default.png" width="500"/></td>
-      <td style="padding:8px;">
-        <pre style="margin:0; font-size:12px;">Rudder Slow Speed = 5
-Rudder Half Speed = 0
-Rudder Full Speed = 0</pre>
-      </td>
-      <td style="padding:8px;">Default mode. Place sails to harness the wind. The more and larger the sails, the faster you go. With rudder speeds at <code>0</code> the vehicle is purely wind-driven — speed and direction are dictated by the wind.</td>
+      <td><b>Wind (Sails)</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/engine_speed_config_default.png" width="320" alt="Default Wind Config"/></td>
+      <td><code>Rudder Slow Speed = 5</code><br/><code>Rudder Half Speed = 0</code><br/><code>Rudder Full Speed = 0</code></td>
+      <td>Default mode. Place sails to harness wind power. Larger and more numerous sails increase speed.</td>
     </tr>
     <tr>
-      <td style="padding:8px; white-space:nowrap;"><b>Engine (Rudder Speed)</b></td>
-      <td style="padding:8px;"><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/engine_speed_config_overrides.png" width="500"/></td>
-      <td style="padding:8px;">
-        <pre style="margin:0; font-size:12px;">Rudder Slow Speed = 5
-Rudder Half Speed = 30
-Rudder Full Speed = 15</pre>
-      </td>
-      <td style="padding:8px;">Set <code>Rudder Half Speed</code> and <code>Rudder Full Speed</code> to non-zero values in <code>valheimraft.cfg</code> to add engine-like thrust on top of wind. This lets the vehicle move against the wind and reach much higher speeds. Values are additive with sail speed. Balanced engine prefabs may be added in a future update.</td>
-    </tr>
-  </tbody>
-</table>
-
-## Map and Minimap
-
-All Vehicles can be viewed on the map. There are three types of vehicles, each
-with their own minimap icon:
-
-<table style="width:100%; border-collapse:collapse;">
-  <thead>
-    <tr>
-      <th style="padding:8px; border-bottom:2px solid #444;">Vehicle Type</th>
-      <th style="padding:8px; border-bottom:2px solid #444; text-align:center;">Icon</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">Pin Label</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td style="padding:8px;">Water Vehicle</td>
-      <td style="padding:8px; text-align:center;"><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/vehicle_water.png" width="40"/></td>
-      <td style="padding:8px;"><code>V:&lt;name&gt;</code> or <code>Vehicle</code></td>
-      <td style="padding:8px;">Ships and water-based rafts sailing on the ocean surface.</td>
-    </tr>
-    <tr>
-      <td style="padding:8px;">Air Vehicle</td>
-      <td style="padding:8px; text-align:center;"><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/vehicle_air.png" width="40"/></td>
-      <td style="padding:8px;"><code>V:&lt;name&gt;</code> or <code>Vehicle</code></td>
-      <td style="padding:8px;">Flying vehicles operating above terrain and water.</td>
-    </tr>
-    <tr>
-      <td style="padding:8px;">Land Vehicle</td>
-      <td style="padding:8px; text-align:center;"><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/vehicle_land.png" width="40"/></td>
-      <td style="padding:8px;"><code>V:&lt;name&gt;</code> or <code>Vehicle</code></td>
-      <td style="padding:8px;">Wheeled/tread vehicles travelling overland.</td>
-    </tr>
-  </tbody>
-</table>
-
-Vehicles that have been given a name via the vehicle config panel show as
-`V:<name>` on the pin. Unnamed vehicles show as `V:Unnamed`.
-
-Example image of a vehicle pin on the minimap:
-
-<img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/vehicle_map_pins_all.png" width="400"/>
-
-For visibility distance look
-at [VisibleVehicleRadius](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/ValheimRAFT_AutoDoc.md#visiblevehicleradius)
-
-```yaml
-VisibleVehicleRadius = 75
-```
-
----
-
-## Per Vehicle Config Panel
-
-All vehicles have a config panel that can be accessed by interacting with the
-steering wheel while holding **Shift**. This panel allows you to set a custom
-name
-for the vehicle, toggle map visibility, and adjust other settings on a
-per-vehicle.
-
-1. Board the vehicle.
-2. Place a **Mechanism Switch** found in the Power tab of the Vehicle Hammer.
-3. Interact with the switch while holding **Shift + E** to open the configure
-   panel. Ensure the mode is set to **CommandsHud** — this will open the debug
-   panel which contains commands and shortcuts for building and configuring your
-   vehicle.
-4. Click **Config** in the debug panel.
-5. In the Config panel you can set a custom name for the vehicle and adjust the
-   floatation height.
-
-<table style="width:100%; border-collapse:collapse;">
-  <thead>
-    <tr>
-      <th style="padding:8px; border-bottom:2px solid #444;">Step</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">Image</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td style="padding:8px;"><b>1. Place the Mechanism Switch</b></td>
-      <td style="padding:8px;"><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/1_build_mechanical_switch.png" width="220"/></td>
-      <td style="padding:8px;">Open the Vehicle Hammer build menu, go to the <b>Power</b> tab, and place a <b>Mechanism Switch</b> somewhere accessible on your vehicle.</td>
-    </tr>
-    <tr>
-      <td style="padding:8px;"><b>2. Open the Configure Panel</b></td>
-      <td style="padding:8px;"><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/2_shift_e_open_configure.png" width="220"/></td>
-      <td style="padding:8px;">Hold <b>Shift + E</b> on the Mechanism Switch to open the configure panel. Set the mode to <b>CommandsHud</b> if it is not already.</td>
-    </tr>
-    <tr>
-      <td style="padding:8px;"><b>3. Open Config from the Debug Menu</b></td>
-      <td style="padding:8px;"><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/3_on_debug_menu_open_config_by_pressing_button.png" width="220"/></td>
-      <td style="padding:8px;">Press <b>E</b> on the switch to open the debug panel. Click the <b>Config</b> button to open the per-vehicle config panel.</td>
-    </tr>
-    <tr>
-      <td style="padding:8px;"><b>4. Vehicle Config Menu</b></td>
-      <td style="padding:8px;"><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/4_vehicle_config_menu.png" width="220"/></td>
-      <td style="padding:8px;">Set a custom <b>Vehicle Name</b> (shown on the minimap as <code>V:&lt;name&gt;</code>), adjust the <b>Custom Floatation Height</b>, and configure other per-vehicle settings.</td>
-    </tr>
-  </tbody>
-</table>
-
-## Steering and Sailing
-
-<table style="width:100%; border-collapse:collapse;">
-  <thead>
-    <tr>
-      <th style="padding:8px; border-bottom:2px solid #444;">Input</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">Action</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr><td style="padding:8px;"><code>W</code></td><td style="padding:8px;">Increase speed / raise sail</td></tr>
-    <tr><td style="padding:8px;"><code>S</code></td><td style="padding:8px;">Decrease speed / lower sail</td></tr>
-    <tr><td style="padding:8px;"><code>A</code> / <code>D</code></td><td style="padding:8px;">Turn left / right</td></tr>
-    <tr><td style="padding:8px;"><code>[Use]</code> on wheel</td><td style="padding:8px;">Board / leave helm</td></tr>
-  </tbody>
-</table>
-
-**Speed tiers:** stopped → slow → half → full. Each tier raises the sail higher.
-
-Steering responsiveness scales inversely with speed — the wheel turns faster at
-slow speed and slower at full speed.
-
-The direction the wheel faces is the ship's forward direction. Rotate the wheel
-during placement to change the ship's orientation.
-
----
-
-## Sails
-
-Each sail contributes independently to total speed. Multiple sails stack.
-
-<table style="width:100%; border-collapse:collapse;">
-  <thead>
-    <tr>
-      <th style="padding:8px; border-bottom:2px solid #444;">Sail</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">Tier</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">Notes</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr><td style="padding:8px;">Raft Sail</td><td style="padding:8px;">1</td><td style="padding:8px;">Starter sail, modest power</td></tr>
-    <tr><td style="padding:8px;">Karve Sail</td><td style="padding:8px;">2</td><td style="padding:8px;">Mid-tier power</td></tr>
-    <tr><td style="padding:8px;">Viking Sail</td><td style="padding:8px;">3</td><td style="padding:8px;">High power</td></tr>
-    <tr><td style="padding:8px;">Drakkal Sail</td><td style="padding:8px;">4</td><td style="padding:8px;">Highest power</td></tr>
-    <tr><td style="padding:8px;">Custom Sail (3- or 4-point)</td><td style="padding:8px;">1</td><td style="padding:8px;">Power scales with sail area — larger = faster</td></tr>
-  </tbody>
-</table>
-
-### Custom Sail textures
-
-Drop a `.png` image into the `Assets` folder inside your ValheimRAFT plugin
-directory. It will appear as an option when placing a Custom Sail. The `stag`
-and `pirate skull` logos ship with the mod by default.
-
----
-
-## Anchors
-
-Without an anchor the vehicle will drift when you leave the helm.
-
-- Place an **Anchor** prefab on the deck.
-- Interact with it to drop or raise the anchor.
-- The anchor physically touches the seabed or terrain to hold position — it
-  syncs across all clients.
-- **Flight mode** always allows an immediate stop regardless of whether an
-  anchor is placed.
-
-> Anchor materials require swamp biome resources.
-
----
-
-## Hull and Floatation
-
-Hull pieces (slabs, walls, ribs, prows, corners) do two things:
-
-1. Form the visible shape of the ship.
-2. Adjust the vehicle's **floatation height** based on the global config
-   `HullFloatationColliderLocation`.
-
-<table style="width:100%; border-collapse:collapse;">
-  <thead>
-    <tr>
-      <th style="padding:8px; border-bottom:2px solid #444;">Config Value</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">Behaviour</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr><td style="padding:8px;"><code>Fixed</code></td><td style="padding:8px;">Floatation locked at 0. Most stable. <b>Default.</b></td></tr>
-    <tr><td style="padding:8px;"><code>Average</code></td><td style="padding:8px;">Average height of all pieces on the vehicle.</td></tr>
-    <tr><td style="padding:8px;"><code>AverageVehiclePieces</code></td><td style="padding:8px;">Average of hull pieces only (ignores masts etc).</td></tr>
-    <tr><td style="padding:8px;"><code>Center</code></td><td style="padding:8px;">Midpoint between highest and lowest hull piece.</td></tr>
-    <tr><td style="padding:8px;"><code>Custom</code></td><td style="padding:8px;">Per-vehicle override — place the Floatation Prefab on the desired surface. ⚠️ Can launch the player if moved while aboard.</td></tr>
-  </tbody>
-</table>
-
-> Hull mechanics only apply to **V2 WaterVehicles**. Older V1 rafts are not
-> affected.
-
-### Sealing a hull
-
-To seal a ship against water entry combine:
-
-- **Hull Walls / Slabs** — sides and floor
-- **Hull Rib Sides** — curved walls (0–90°)
-- **Hull Rib Corners** — seal corners where ribs meet
-- **Ship Prow / Prow Sleek / Prow Cutter** — seal the front/back
-
----
-
-## Creative Mode
-
-Creative mode stops the vehicle in place and lets you build freely without
-resource costs.
-
-```
-vehicle creative
-```
-
-Run the command again to exit. While in creative mode the vehicle is held
-stationary so pieces can be snapped accurately.
-
-> Some third-party mods (e.g. Gizmo) override piece rotation in ways that
-> conflict with a moving vehicle. Always enter creative mode before using
-> rotation
-> mods on a ship.
-
----
-
-## ValheimRAFT Config
-
-ValheimRAFT has extensive config editable at runtime
-via [BepInEx Configuration Manager](https://thunderstore.io/c/valheim/p/Azumatt/Official_BepInEx_ConfigurationManager/).
-
-The config file is located in
-`<ValheimGame>/BepInEx/config/zolantris-ValheimRAFT.cfg` and is auto-generated
-if missing. Missing keys will also be added automatically when the mod updates
-with new config options.
-
-Key settings to know as a new player:
-
-<table style="width:100%; border-collapse:collapse;">
-  <thead>
-    <tr>
-      <th style="padding:8px; border-bottom:2px solid #444;">Setting</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">What it does</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr><td style="padding:8px;"><code>HullFloatationColliderLocation</code></td><td style="padding:8px;">Controls how hull pieces affect floatation. See <a href="#hull-and-floatation">Hull and Floatation</a>.</td></tr>
-    <tr><td style="padding:8px;"><code>ServerRaftUpdateZoneInterval</code></td><td style="padding:8px;">How often the server checks vehicle zones. Increase on low-spec servers.</td></tr>
-    <tr><td style="padding:8px;"><code>fixPlanBuildPositionIssues</code></td><td style="padding:8px;">Enables the PlanBuild coordinate fix patch. Disable if PlanBuild is not installed.</td></tr>
-  </tbody>
-</table>
-
-The full config reference is in
-the [auto-generated config doc](https://github.com/zolantris/ValheimMods/tree/main/src/ValheimRAFT/docs/ValheimRAFT_AutoDoc.md).
-
----
-
-## Vehicle Hauling
-
-Hauling lets you physically drag a vehicle by hand using the **Rope Anchor**
-prefab. This is useful for repositioning a vehicle on land, pulling it off a
-beach, or moving it short distances without needing to board and pilot it.
-
----
-
-### How It Works
-
-Approach a **Rope Anchor** placed on any vehicle and hold **Shift + [Use]** (
-`Shift + E` by default) to grab the haul rope. While holding it the vehicle will
-follow the direction you walk. Releasing the input drops the rope.
-
-Hauling consumes **stamina** continuously while you are moving and pulling. If
-your stamina hits zero you take damage, so keep an eye on it.
-
-> **Tip:** if you need to pause hauling, stop moving near the vehicle. Stamina
-> regenerates normally when you are stationary and the vehicle is not being
-> dragged. You will not take damage while resting.
-
----
-
-### Requirements
-
-- A **Rope Anchor** prefab placed on the vehicle you want to haul.
-- Enough stamina to complete the haul — bring food.
-
----
-
-### Step-by-Step
-
-1. Place a **Rope Anchor** on the vehicle using the Vehicle Hammer.
-2. Walk up to the Rope Anchor.
-3. Hold **Shift + E** to grab the haul rope and begin dragging.
-4. Walk in the direction you want the vehicle to move — it will follow you.
-5. If your stamina gets low, **stop moving** and let it regenerate before
-   continuing. The vehicle will hold its position while you rest nearby.
-6. Release **Shift + E** (or stop holding it) to drop the rope.
-
-<table style="width:100%; border-collapse:collapse;">
-  <thead>
-    <tr>
-      <th style="padding:8px; border-bottom:2px solid #444;">Step</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">Image</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td style="padding:8px;"><b>1. Start hauling</b></td>
-      <td style="padding:8px;"><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/haul1_start.png" width="220"/></td>
-      <td style="padding:8px;">Walk up to the <b>Rope Anchor</b> on the vehicle and hold <b>Shift + E</b> to grab the rope and begin dragging.</td>
-    </tr>
-    <tr>
-      <td style="padding:8px;"><b>2. Pull the vehicle</b></td>
-      <td style="padding:8px;"><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/haul2_pull_vehicle.png" width="220"/></td>
-      <td style="padding:8px;">Walk in the direction you want the vehicle to move. It will follow you. Stamina drains continuously while moving — watch the stamina bar.</td>
-    </tr>
-    <tr>
-      <td style="padding:8px;"><b>3. Stop and rest</b></td>
-      <td style="padding:8px;"><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/haul3_stop.png" width="220"/></td>
-      <td style="padding:8px;">Stop moving to let stamina regenerate. The vehicle holds its position while you rest. Release <b>Shift + E</b> to drop the rope entirely.</td>
+      <td><b>Engine (Rudder Override)</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/engine_speed_config_overrides.png" width="320" alt="Engine Rudder Override Config"/></td>
+      <td><code>Rudder Slow Speed = 5</code><br/><code>Rudder Half Speed = 30</code><br/><code>Rudder Full Speed = 15</code></td>
+      <td>Set non-zero half/full rudder speeds in config to add engine-like thrust against the wind. Additive with sail force.</td>
     </tr>
   </tbody>
 </table>
 
 ---
 
-### Stamina Management
+## Controls & UI
 
-<table style="width:100%; border-collapse:collapse;">
+<table>
   <thead>
     <tr>
-      <th style="padding:8px; border-bottom:2px solid #444;">Situation</th>
-      <th style="padding:8px; border-bottom:2px solid #444;">Stamina effect</th>
+      <th>Input</th>
+      <th>Action</th>
     </tr>
   </thead>
   <tbody>
-    <tr><td style="padding:8px;">Moving while hauling</td><td style="padding:8px;">Stamina drains continuously</td></tr>
-    <tr><td style="padding:8px;">Standing still near vehicle</td><td style="padding:8px;">Stamina regenerates normally</td></tr>
-    <tr><td style="padding:8px;">Stamina reaches 0</td><td style="padding:8px;">Player takes damage</td></tr>
+    <tr><td><code>W</code> / <code>S</code></td><td>Increase / decrease speed tier (stopped, slow, half, full)</td></tr>
+    <tr><td><code>A</code> / <code>D</code></td><td>Turn left / right (faster turn response at lower speeds)</td></tr>
+    <tr><td><code>E</code> on Wheel</td><td>Board / leave the helm</td></tr>
+    <tr><td><code>Shift + E</code> on Dock Tie-Off</td><td>Grab and haul an undocked/unanchored vehicle by hand</td></tr>
   </tbody>
 </table>
 
-Eat high-stamina foods before a long haul. Barley, cloudberries, and serpent
-stew are good choices in the mid-to-late game.
+### Map and Minimap Pins
+
+All vehicles appear on the minimap with type-specific icons (<code>V:&lt;name&gt;</code> or <code>V:Unnamed</code>). Configure the vehicle name, floatation height, ocean sway, and snapshots in the unified **Vehicle UI Panel** — see the [Vehicle GUI & Snapshots Guide](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleGuiAndSnapshots.md).
+
+<img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/vehicle_map_pins_all.png" width="400" alt="Vehicle Map Pins"/>
+
+<table>
+  <thead>
+    <tr>
+      <th>Vehicle Type</th>
+      <th>Icon</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>Water Vehicle</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/vehicle_water.png" width="40" alt="Water Vehicle Icon"/></td>
+      <td>Ships and rafts sailing on the ocean surface.</td>
+    </tr>
+    <tr>
+      <td><b>Air Vehicle</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/vehicle_air.png" width="40" alt="Air Vehicle Icon"/></td>
+      <td>Flying vessels operating above terrain and water.</td>
+    </tr>
+    <tr>
+      <td><b>Land Vehicle</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/vehicle_land.png" width="40" alt="Land Vehicle Icon"/></td>
+      <td>Tracked/wheeled vehicles traveling overland (requires <code>VehicleLand</code>).</td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
-### Tips
+## Vehicle Hauling (Dock Tie-Off)
 
-- The Rope Anchor can be placed anywhere on the vehicle — put it at the front or
-  the side depending on which direction you want to pull from.
-- Multiple Rope Anchors can be placed on a vehicle. Only the one you interact
-  with is active at a time.
-- For long overland moves consider using **Creative Mode** (`vehicle creative`)
-  to freeze the vehicle in place while you plan your route, then release it and
-  haul in short bursts.
+Hauling lets you drag an undocked, unanchored vehicle short distances on land or near shore using a **Vehicle Dock Tie-Off** (`ValheimVehicles_DockAttachpoint`, formerly Rope Anchor hauling). Hauling drains stamina while moving; stop moving to regenerate stamina before hitting zero.
+
+<table>
+  <thead>
+    <tr>
+      <th>Step</th>
+      <th>Screenshot</th>
+      <th>Instructions</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>1. Start Hauling</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/haul1_start.png" width="260" alt="Start Hauling"/></td>
+      <td>Walk up to a <b>Vehicle Dock Tie-Off</b> on the vehicle and hold <b>Shift + E</b> to grab the haul line.</td>
+    </tr>
+    <tr>
+      <td><b>2. Pull Vehicle</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/haul2_pull_vehicle.png" width="260" alt="Pull Vehicle"/></td>
+      <td>Walk in the direction you want the vehicle to move while watching your stamina bar.</td>
+    </tr>
+    <tr>
+      <td><b>3. Stop &amp; Rest</b></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT/docs/assets/haul3_stop.png" width="260" alt="Stop and Rest"/></td>
+      <td>Stop moving near the vehicle to let stamina recover. Release <b>Shift + E</b> to drop the rope.</td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
-## Common Problems
+## Key Config Options
 
-### The vehicle looks like a box / cube
+- `HullFloatationColliderLocation` (`Fixed` default): Controls how hull pieces influence floatation height.
+- `VisibleVehicleRadius` (`75` default): Distance at which vehicle pins appear on the minimap.
+- `ServerRaftUpdateZoneInterval`: Server zone-check frequency (tune higher on low-spec servers).
+- `fixPlanBuildPositionIssues`: Enables PlanBuild coordinate fix patches.
+- Full reference: [ValheimRAFT_AutoDoc.md](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/ValheimRAFT_AutoDoc.md).
 
-1. Check the mod is installed correctly — the `Assets` folder must exist inside
-   the plugin directory.
-2. Upgrading from v1.x? Run `vehicle recover` near the old raft.
-3. Disable all other mods except ValheimRAFT, Jotunn, and BepInEx, then test
-   again.
+---
 
-### The vehicle sank underground
+## Troubleshooting & Multiplayer Notes
 
-1. Go near the vehicle. Use `vehicle fixNearbyVehiclePositions`
-2. If admin and the first step fails run
-   `vehicle fixAllVehiclePositions 30 1000`. This will fix all vehicle
-   positions. The `30` is the lowest height the vehicle is allowed to be at. The
-   `1000` is max height (Example if there is an air vehicles or on a mountain
-   you dont want to force these vehicles to be touching land).
-
-Alternative manual (no-command) external fix (this requires knowledge of
-unityexplorer and is not recommended):
-
-1.
-
-Download [Unity Explorer](https://thunderstore.io/c/valheim/p/sinai-dev/UnityExplorer/).
-
-2. Search the object list for `ValheimVehicles_WaterVehicleShip`.
-3. In the Inspector, change only the **Y** value of LocalPosition to `+20` or
-   more.  
-   ⚠️ Never change X or Z — the vehicle will teleport to the other side of the
-   world.
-
-### The vehicle turns into a box when I sail near it (area loads)
-
-- Please run `vehicle fixNearbyVehiclePositions`.
-
-It's possible a client disconnected from the server and the server stopped
-updating vehicle positions which caused the miss in the saved zdos.
-
-This command should force the vehicles in the area of 250 radius to be fixed and
-sync their item positions correctly.
-
-- On a dedicated server this was largely fixed in `>=2.0.0`.
-- Single player rendering issues should be reported as a bug with your
-  `Player.log` attached.
-
-### Hull is making the ship sink
-
-- Switch `HullFloatationColliderLocation` to `Fixed` in config — this locks
-  floatation at 0 regardless of hull layout.
-- Remove and re-add one piece to force the floatation to recalculate.
-
-### My bed spawn doesn't update when the ship moves
-
-This is a known issue. Please use DynamicLocations (built-in with ValheimRAFt)
-and tag a bed. It should sync
-your spawn to the bed. And when you relog it will move you to your bed / vehicle
-if the vehicle has moved.
+- **Vehicle looks like a box:** Verify `ValheimRAFT`, `VehicleCore`, `VehicleTools`, and `Jotunn` are installed via r2modman. Run `vehicle recover` near legacy rafts.
+- **Vehicle sank underground or split apart on zone load:** Stand nearby and run `vehicle fixNearbyVehiclePositions`. Admins can run `vehicle fixAllVehiclePositions 30 1000`.
+- **Use Creative Mode when building with rotation mods:** Run `vehicle creative` to hold the ship stationary while placing pieces.
+- **Dedicated Servers:** Keep server and all clients on matching v7 package versions.
 
 ---
 
 ## Further Reading
 
-- [Vehicle Commands](./Tutorial_VehicleCommandsInterface.md) — full command
-  reference
-- [Vehicle Storage / Save & Spawn](./Tutorial_VehicleStorage.md) — save and
-  reload ship blueprints
-- [Cannons](./Tutorial_Cannons.md) — placing, grouping, aiming, and firing all
-  cannon types
-- [Power System Guide](./Tutorial_PowerSystem.md) — engines, batteries, pylons,
-  and swivels
-- [Vehicle Dock demo (video)](https://youtu.be/iJSqmvJZlzo) — loading a land
-  vehicle onto a water vehicle via the docking system
-
+- [Advanced Building: V4 Hulls, Airships, Rams & Boundary Chunks](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_AdvancedBuilding.md)
+- [Vehicle GUI, Commands & Blueprint Snapshots](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleGuiAndSnapshots.md)
+- [Unified Vehicle Docking & Towing](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleDocking.md)
+- [Vehicle Edge Grab & Convex-Hull Climbing](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleEdgeClimb.md)
+- [ValheimVehiclesFull Complete Suite](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimVehiclesFull/README.md)
