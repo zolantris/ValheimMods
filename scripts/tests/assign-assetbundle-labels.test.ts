@@ -12,6 +12,7 @@ import {
   BUNDLE_RAFT,
   BUNDLE_RAILS,
   BUNDLE_SHADERS,
+  BUNDLE_SWIVELS,
   BUNDLE_TOOLS,
   BUNDLE_UNDERWATER,
   classifyAssetPath,
@@ -58,6 +59,8 @@ describe("assign-assetbundle-labels", () => {
   });
 
   it("classifies module root assets and shaders correctly while leaving deps null", () => {
+    expect(BUNDLE_POWER).toBe("power-system");
+    expect(BUNDLE_SWIVELS).toBe("valheim-vehicles-swivels");
     expect(classifyAssetPath("Shaders/WaterMask.shader")).toBe(BUNDLE_SHADERS);
     expect(classifyAssetPath("Shaders/SharedHeightShader.cginc")).toBeNull();
     expect(classifyAssetPath("Shaders/Custom.hlsl")).toBeNull();
@@ -66,7 +69,7 @@ describe("assign-assetbundle-labels", () => {
       BUNDLE_CORE,
     );
     expect(classifyAssetPath("Prefabs/mechanism_swivel.prefab")).toBe(
-      BUNDLE_CORE,
+      BUNDLE_SWIVELS,
     );
     expect(classifyAssetPath("Prefabs/GUI/ship_compass.prefab")).toBe(
       BUNDLE_CORE,

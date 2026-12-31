@@ -75,6 +75,7 @@ Tune underwater visual shaders, overlay render queues, shell distortion, blur, a
 
 ## Links & Support
 
+- [Submarines & Dry Underwater Building Tutorial](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleUnderwater/docs/tutorials/Tutorial_Underwater.md)
 - [ValheimVehiclesFull Complete Suite](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimVehiclesFull/README.md)
 - [Video: Water Overhaul Demo](https://www.youtube.com/watch?v=qlB_sWbFfEA)
 - [Join our Discord](https://discord.gg/jeUcpCvB3z)

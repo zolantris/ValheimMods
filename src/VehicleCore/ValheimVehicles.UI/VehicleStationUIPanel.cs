@@ -1184,7 +1184,7 @@ public sealed class VehicleStationUIPanel : MonoBehaviour
   {
     var parentRect = panelRect.parent as RectTransform;
     var parentSize = parentRect != null ? parentRect.rect.size : Vector2.zero;
-    panelRect.anchoredPosition = SwivelPanelState.ClampPanelAnchoredPosition(
+    panelRect.anchoredPosition = PanelResizeMath.ClampPanelAnchoredPosition(
       panelRect.anchoredPosition,
       panelRect.rect.size,
       panelRect.sizeDelta,

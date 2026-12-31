@@ -95,7 +95,7 @@ Toggle cannons, tune reload times, and adjust cannonball inventory weight via [O
 
 ## Guides & Links
 
-- [Cannons Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_Cannons.md)
+- [Cannons & Naval Combat Guide](https://github.com/zolantris/ValheimMods/blob/main/src/Cannons/docs/tutorials/Tutorial_Cannons.md)
 - [Join our Discord](https://discord.gg/jeUcpCvB3z)
 - [Report an Issue on GitHub](https://github.com/zolantris/ValheimMods/issues) (please attach `Player.log`)
 - [Changelog](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/CHANGELOG.md)

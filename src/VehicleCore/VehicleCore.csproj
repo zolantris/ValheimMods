@@ -56,6 +56,7 @@
         <Compile Remove="..\ValheimRAFT.Unity\Assets\ValheimVehicles\SharedScripts\Cannons\**"/>
         <Compile Remove="..\ValheimRAFT.Unity\Assets\ValheimVehicles\SharedScripts\Land\**"/>
         <Compile Remove="..\ValheimRAFT.Unity\Assets\ValheimVehicles\SharedScripts\Water\**"/>
+        <Compile Remove="..\ValheimRAFT.Unity\Assets\ValheimVehicles\SharedScripts\Swivels\**"/>
     </ItemGroup>
     <ItemGroup Label="Internal ValheimVehicles scripts"><!-- Includes all namespace folders -->
         <!--        <Compile Include="ValheimVehicles.*\**\*.cs"/>-->

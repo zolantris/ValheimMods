@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Helpers;
+using ValheimVehicles.Interfaces;
 using ValheimVehicles.RPC;
 using ValheimVehicles.Serialization;
 using ValheimVehicles.Shared.Constants;
@@ -82,20 +83,21 @@ public class RailNetworkController : MonoBehaviour
     return _carZdoIds.TryGetValue(carId, out zdoId);
   }
 
-  public bool Server_TryReconcileSwivelDockState(SwivelComponentBridge? swivel)
+  public bool Server_TryReconcileSwivelDockState(object? swivelBridge)
   {
-    if (swivel == null || !swivel.IsNetViewValid(out var netView)) return false;
-    var zdo = netView.GetZDO();
-    if (zdo == null || !zdo.IsValid()) return false;
-
+    if (swivelBridge == null) return false;
     _swivelStationTriggerHost ??= new ValheimSwivelStationTriggerHost(this);
-    var parentId = zdo.GetInt(VehicleZdoVars.MBParentId);
-    var target = new SwivelStationTriggerTarget(zdo, parentId, swivel.transform.position);
-    return _swivelStationTriggerDispatcher.ReconcileSwivel(
-      target,
-      Simulation.Cars.Values,
-      Simulation.Graph.Stations.Values,
-      _swivelStationTriggerHost);
+    return SwivelRuntimeBridgeRegistry.Current.TryReconcileSwivelDockState(
+      swivelBridge,
+      (zdo, parentId, worldPos) =>
+      {
+        var target = new SwivelStationTriggerTarget(zdo, parentId, worldPos);
+        return _swivelStationTriggerDispatcher.ReconcileSwivel(
+          target,
+          Simulation.Cars.Values,
+          Simulation.Graph.Stations.Values,
+          _swivelStationTriggerHost);
+      });
   }
 
   private void Awake()

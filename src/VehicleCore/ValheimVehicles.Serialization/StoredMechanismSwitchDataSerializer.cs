@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Helpers;
 using ValheimVehicles.Integrations;
+using ValheimVehicles.Interfaces;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;
 using ZdoWatcher;
@@ -113,9 +115,11 @@ public static class StoredMechanismSwitchDataSerializer
 
     if (string.Equals(prefabName, PrefabNames.SwivelPrefabName, StringComparison.Ordinal))
     {
-      var loadedConfig = new SwivelCustomConfig();
-      loadedConfig = loadedConfig.LoadAll(pieceZdo, loadedConfig);
-      storedPieceData.SwivelConfigData = loadedConfig.SerializeToJson();
+      if (SwivelRuntimeBridgeRegistry.Current.TryReadStoredSwivelConfig(pieceZdo, out var storedSwivelConfig) &&
+          storedSwivelConfig != null)
+      {
+        storedPieceData.SwivelConfigData = storedSwivelConfig;
+      }
     }
 
     var isSwitchPrefab = string.Equals(prefabName, PrefabNames.Mechanism_ToggleSwitch, StringComparison.Ordinal);
@@ -258,7 +262,7 @@ public static class StoredMechanismSwitchDataSerializer
     MechanismSwitch? mechanismSwitch,
     MechanismAction selectedAction,
     int remappedTargetSwivelId,
-    SwivelComponent? resolvedSwivel = null)
+    Component? resolvedSwivel = null)
   {
     if (mechanismSwitch == null) return false;
 
@@ -302,7 +306,7 @@ public static class StoredMechanismSwitchDataSerializer
   public static int RestorePendingMechanismSwitches(
     IReadOnlyList<(MechanismSwitch Switch, StoredMechanismSwitchData? SwitchData, int OldPersistentId)>? pendingSwitchRestores,
     IReadOnlyDictionary<int, int>? oldToNewPersistentIdMap,
-    IReadOnlyDictionary<int, SwivelComponentBridge>? instantiatedSwivelPieces,
+    IReadOnlyDictionary<int, ISwivelController>? instantiatedSwivelPieces,
     IReadOnlyDictionary<int, int>? switchToSwivelReverseIndex)
   {
     if (pendingSwitchRestores == null || pendingSwitchRestores.Count == 0) return 0;
@@ -319,7 +323,7 @@ public static class StoredMechanismSwitchDataSerializer
         oldToNewPersistentIdMap,
         switchToSwivelReverseIndex);
 
-      SwivelComponent? resolvedSwivel = null;
+      Component? resolvedSwivel = null;
       var savedSwivelId = switchData?.TargetSwivelPersistentId ?? 0;
       if (savedSwivelId == 0 && oldSwitchId != 0 && switchToSwivelReverseIndex != null)
       {
@@ -331,7 +335,7 @@ public static class StoredMechanismSwitchDataSerializer
           instantiatedSwivelPieces.TryGetValue(savedSwivelId, out var swivelBridge) &&
           swivelBridge != null)
       {
-        resolvedSwivel = swivelBridge;
+        resolvedSwivel = swivelBridge as Component;
         if (remappedSwivelId == 0)
         {
           remappedSwivelId = swivelBridge.SwivelPersistentId;

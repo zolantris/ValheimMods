@@ -771,11 +771,12 @@ function Assert-ModRequiredAssetBundles {
         "ValheimRAFT"       = @("valheim-vehicles-raft")
         "VehicleLand"       = @("valheim-vehicles-land")
         "Cannons"           = @("valheim-vehicles-cannons")
-        "PowerSystem"       = @("valheim-vehicles-power")
+        "PowerSystem"       = @("power-system")
         "VehicleLogistics"  = @("valheim-vehicles-logistics")
         "VehicleRails"      = @("valheim-vehicles-rails")
         "VehicleTools"      = @("valheim-vehicles-tools")
         "VehicleUnderwater" = @("valheim-vehicles-underwater")
+        "SwivelMechanisms"  = @("valheim-vehicles-swivels")
     }
 
     $bundleKey = $null
@@ -796,6 +797,24 @@ function Assert-ModRequiredAssetBundles {
 
     if ($missing.Count -eq 0) {
         return
+    }
+
+    # Transitional fallback for PowerSystem until Unity Editor rebuilds power-system.
+    if ($bundleKey -eq "PowerSystem") {
+        $legacyPowerPath = Join-Path $bundleDir "valheim-vehicles-power"
+        if (Test-Path -LiteralPath $legacyPowerPath -PathType Leaf) {
+            Write-Warning "Split AssetBundle 'power-system' is missing; falling back to legacy bundle '$legacyPowerPath'. Run Unity menu 'Tools -> ValheimVehicles -> Split AssetBundle Builder' to generate power-system."
+            return
+        }
+    }
+
+    # Transitional fallback for SwivelMechanisms until Unity Editor rebuilds valheim-vehicles-swivels.
+    if ($bundleKey -eq "SwivelMechanisms") {
+        $coreFallbackPath = Join-Path $bundleDir "valheim-vehicles-core"
+        if (Test-Path -LiteralPath $coreFallbackPath -PathType Leaf) {
+            Write-Warning "Split AssetBundle 'valheim-vehicles-swivels' is missing; falling back to core bundle '$coreFallbackPath'. Run Unity menu 'Tools -> ValheimVehicles -> Split AssetBundle Builder' to generate valheim-vehicles-swivels."
+            return
+        }
     }
 
     # Fallback: accept monolithic AssetBundle\valheim-vehicles until the Unity Editor split build has been run.
@@ -902,7 +921,8 @@ $script:ValheimModularSatellites = @(
     [PSCustomObject]@{ Name = "VehicleTools"; Csproj = "src\VehicleTools\VehicleTools.csproj"; Assembly = "VehicleTools" },
     [PSCustomObject]@{ Name = "VehicleUnderwater"; Csproj = "src\VehicleUnderwater\VehicleUnderwater.csproj"; Assembly = "VehicleUnderwater" },
     [PSCustomObject]@{ Name = "Cannons"; Csproj = "src\Cannons\Cannons.csproj"; Assembly = "Cannons" },
-    [PSCustomObject]@{ Name = "VehicleLand"; Csproj = "src\VehicleLand\VehicleLand.csproj"; Assembly = "VehicleLand" }
+    [PSCustomObject]@{ Name = "VehicleLand"; Csproj = "src\VehicleLand\VehicleLand.csproj"; Assembly = "VehicleLand" },
+    [PSCustomObject]@{ Name = "SwivelMechanisms"; Csproj = "src\SwivelMechanisms\SwivelMechanisms.csproj"; Assembly = "SwivelMechanisms" }
 )
 
 $script:ValheimModularPackageDlls = @{
@@ -918,6 +938,7 @@ $script:ValheimModularPackageDlls = @{
     "zolantris-VehicleLand"       = @("VehicleLand.dll")
     "zolantris-VehicleRails"      = @("VehicleRails.dll")
     "zolantris-VehicleTools"      = @("VehicleTools.dll")
+    "zolantris-SwivelMechanisms"  = @("SwivelMechanisms.dll")
 }
 
 function Get-ModularSuitePackages {

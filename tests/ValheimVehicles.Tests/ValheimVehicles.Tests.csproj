@@ -60,6 +60,7 @@
     <ProjectReference Include="..\..\src\Cannons\Cannons.csproj" />
     <ProjectReference Include="..\..\src\VehicleLand\VehicleLand.csproj" />
     <ProjectReference Include="..\..\src\ValheimRAFT\ValheimRAFT.csproj" />
+    <ProjectReference Include="..\..\src\SwivelMechanisms\SwivelMechanisms.csproj" />
   </ItemGroup>
 
   <ItemGroup>

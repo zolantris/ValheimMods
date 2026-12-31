@@ -1,4 +1,4 @@
-﻿// ReSharper disable ArrangeNamespaceBody
+// ReSharper disable ArrangeNamespaceBody
 // ReSharper disable NamespaceStyle
 
 
@@ -23,7 +23,7 @@ namespace ValheimVehicles.SharedScripts.UI
     public GameObject panelContent;
     public bool IsEditing;
 
-    public List<SwivelComponent> nearestSwivels = new();
+    public List<Component> nearestSwivels = new();
 
     internal MechanismSwitchCustomConfig _currentPanelConfig = new();
     private TextMeshProUGUI _saveStatus;
@@ -31,12 +31,12 @@ namespace ValheimVehicles.SharedScripts.UI
     public IMechanismActionSetter? mechanismAction;
 
     public Action<MechanismAction>? OnSelectedActionChanged;
-    public Action<SwivelComponent?>? OnSwivelSelectedChanged;
+    public Action<Component?>? OnSwivelSelectedChanged;
     internal TMP_Dropdown swivelSelectorDropdown;
 
     [SerializeField] public SwivelUISharedStyles viewStyles = new();
 
-    public SwivelComponent? SelectedSwivel { get; set; }
+    public Component? SelectedSwivel { get; set; }
 
     public virtual void BindTo(IMechanismActionSetter mechanismActionSetter, bool isToggle = false)
     {
@@ -115,7 +115,7 @@ namespace ValheimVehicles.SharedScripts.UI
       {
         return;
       }
-      _currentPanelConfig.TargetSwivelId = SelectedSwivel.SwivelPersistentId;
+      _currentPanelConfig.TargetSwivelId = global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Current.GetSwivelPersistentId(SelectedSwivel);
 
       UnsetSavedState();
       OnSwivelSelectedChanged?.Invoke(SelectedSwivel);
@@ -146,7 +146,7 @@ namespace ValheimVehicles.SharedScripts.UI
         .Select(x =>
         {
           var dist = Vector3.Distance(selfPos, x.transform.position);
-          return $"({dist:F1}m) {PersistentIdToString(x.SwivelPersistentId)}";
+          return $"({dist:F1}m) {PersistentIdToString(global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Current.GetSwivelPersistentId(x))}";
         }).ToList();
 
       options.Insert(0, unsetSwivelId);

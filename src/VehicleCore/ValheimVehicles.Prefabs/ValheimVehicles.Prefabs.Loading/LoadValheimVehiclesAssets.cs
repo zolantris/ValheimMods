@@ -34,7 +34,7 @@ public class LoadValheimVehicleAssets : ILoadAssets
   [SkipValidation] public static GameObject ShipAnchorWood = null!;
 
   // mechanisms/energy
-  public static GameObject Mechanism_Swivel = null!;
+  [SkipValidation] public static GameObject Mechanism_Swivel = null!;
 
   // public static GameObject Mechanism_PowerSource_Coal = null!;
   [SkipValidation] public static GameObject Mechanism_Power_Source_Eitr = null!;
@@ -570,6 +570,9 @@ public class LoadValheimVehicleAssets : ILoadAssets
           ?? moduleBundle.LoadAsset<GameObject>("rail_vehicle_controls")
           ?? RailVehicleControls;
         break;
+      case "valheim-vehicles-swivels":
+        Mechanism_Swivel = moduleBundle.LoadAsset<GameObject>("mechanism_swivel.prefab") ?? Mechanism_Swivel;
+        break;
       case "valheim-vehicles-tools":
         PlayerHarness = moduleBundle.LoadAsset<GameObject>("player_harness.prefab") ?? PlayerHarness;
         HarnessMechanism = moduleBundle.LoadAsset<GameObject>("harness_mechanism.prefab") ?? HarnessMechanism;
@@ -577,7 +580,7 @@ public class LoadValheimVehicleAssets : ILoadAssets
       case "valheim-vehicles-underwater":
         ShipNautilus = moduleBundle.LoadAsset<GameObject>("nautilus.prefab") ?? ShipNautilus;
         break;
-      case "valheim-vehicles-power":
+      case "power-system":
         Mechanism_Power_Source_Eitr = moduleBundle.LoadAsset<GameObject>("mechanism_power_source_eitr.prefab") ?? Mechanism_Power_Source_Eitr;
         Mechanism_Power_Storage_Eitr = moduleBundle.LoadAsset<GameObject>("mechanism_power_storage_eitr.prefab") ?? Mechanism_Power_Storage_Eitr;
         Mechanism_Power_Activator_Plate = moduleBundle.LoadAsset<GameObject>("mechanism_activator_plate.prefab") ?? Mechanism_Power_Activator_Plate;

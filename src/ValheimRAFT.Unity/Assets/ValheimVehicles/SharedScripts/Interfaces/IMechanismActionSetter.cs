@@ -1,4 +1,4 @@
-﻿// ReSharper disable ArrangeNamespaceBody
+// ReSharper disable ArrangeNamespaceBody
 // ReSharper disable NamespaceStyle
 
 using System.Collections.Generic;
@@ -10,9 +10,9 @@ namespace ValheimVehicles.SharedScripts.Interfaces
   {
     public Transform transform { get; }
     public GameObject gameObject { get; }
-    public List<SwivelComponent> NearestSwivels { get; set; }
+    public List<Component> NearestSwivels { get; set; }
     public void SetMechanismAction(MechanismAction action);
-    public void SetMechanismSwivel(SwivelComponent swivel);
-    public List<SwivelComponent> GetNearestSwivels();
+    public void SetMechanismSwivel(Component? swivel);
+    public List<Component> GetNearestSwivels();
   }
 }

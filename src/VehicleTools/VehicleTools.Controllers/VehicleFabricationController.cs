@@ -12,6 +12,7 @@ using ValheimVehicles.Helpers;
 using ValheimVehicles.Integrations;
 using ValheimVehicles.Integrations.Logistics;
 using ValheimVehicles.Integrations.RailSystem;
+using ValheimVehicles.Interfaces;
 using ValheimVehicles.Patches;
 using ValheimVehicles.Prefabs;
 using ValheimVehicles.RPC;
@@ -1549,7 +1550,7 @@ public static class VehicleFabricationController
     }
 
     var oldToNewPersistentIdMap = new Dictionary<int, int>();
-    var instantiatedSwivelPieces = new Dictionary<int, SwivelComponentBridge>();
+    var instantiatedSwivelPieces = new Dictionary<int, ISwivelController>();
     var pendingRopeAnchors = new List<(RopeAnchorComponent Anchor, StoredRopeData RopeData)>();
     var pendingMechanismSwitches = new List<(MechanismSwitch Switch, StoredMechanismSwitchData? SwitchData, int OldPersistentId)>();
     var switchToSwivelReverseIndex = StoredMechanismSwitchDataSerializer.BuildSwitchToSwivelReverseIndex(vehicleData.Pieces);
@@ -1559,33 +1560,15 @@ public static class VehicleFabricationController
     void AttachPieceToVehicle(
       StoredPieceData pieceData,
       GameObject pieceGo,
-      SwivelComponentBridge? swivelParent)
+      ISwivelController? swivelParent)
     {
       if (pieceData.PrefabName == PrefabNames.SwivelPrefabName &&
           pieceData.PersistentId.HasValue &&
-          pieceData.SwivelConfigData != null)
+          pieceData.SwivelConfigData != null &&
+          SwivelRuntimeBridgeRegistry.Current.TryApplyStoredSwivelConfig(pieceGo, pieceData.SwivelConfigData, out var swivel) &&
+          swivel != null)
       {
-        var swivel = pieceGo.GetComponent<SwivelComponentBridge>();
-        if (swivel != null)
-        {
-          swivel.Config.DeserializeFromJson(pieceData.SwivelConfigData);
-          swivel.Config.ApplyTo(swivel);
-          if (swivel.m_nview == null)
-          {
-            swivel.WaitForZNetView(nv =>
-            {
-              swivel.prefabConfigSync.Save(nv.GetZDO());
-              swivel.prefabConfigSync.Load();
-            });
-          }
-          else
-          {
-            swivel.prefabConfigSync.Save(swivel.m_nview.GetZDO());
-            swivel.prefabConfigSync.Load();
-          }
-
-          instantiatedSwivelPieces[pieceData.PersistentId.Value] = swivel;
-        }
+        instantiatedSwivelPieces[pieceData.PersistentId.Value] = swivel;
       }
 
       var nview = pieceGo.GetComponent<ZNetView>();
@@ -1667,7 +1650,7 @@ public static class VehicleFabricationController
       var animated = new List<(
         StoredPieceData PieceData,
         GameObject Go,
-        SwivelComponentBridge? SwivelParent,
+        ISwivelController? SwivelParent,
         Vector3 StartPos,
         Vector3 TargetPos,
         Vector3 TargetScale,
@@ -1696,7 +1679,7 @@ public static class VehicleFabricationController
         if (prefab != null)
         {
           var parentTransform = vehicleManager.transform;
-          SwivelComponentBridge? swivelParent = null;
+          ISwivelController? swivelParent = null;
           if (pieceData.PrefabSwivelParentId.HasValue &&
               pieceData.PrefabSwivelParentId.Value != 0 &&
               instantiatedSwivelPieces.TryGetValue(pieceData.PrefabSwivelParentId.Value, out swivelParent) &&

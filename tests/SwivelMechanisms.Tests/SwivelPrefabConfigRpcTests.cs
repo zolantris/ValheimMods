@@ -539,6 +539,7 @@ public class SwivelPrefabConfigRpcTests
     }
     finally
     {
+      global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Reset();
       Zolantris.ModUtils.Interfaces.RailServiceRegistry.Reset();
       rbModule.Reset();
     }
@@ -624,6 +625,7 @@ public class SwivelPrefabConfigRpcTests
     }
     finally
     {
+      global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Reset();
       Zolantris.ModUtils.Interfaces.RailServiceRegistry.Reset();
       rbModule.Reset();
     }
@@ -655,6 +657,7 @@ public class SwivelPrefabConfigRpcTests
       panel.CurrentSwivel = bridge;
 
       // Setup RailNetworkController with a docked car matching this swivel's vehicle
+      global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Register(global::SwivelMechanisms.Services.SwivelRuntimeBridge.Instance);
       Zolantris.ModUtils.Interfaces.RailServiceRegistry.Register(VehicleRails.Services.RailNetworkService.Instance);
       var railGo = new GameObject("RailNetForSync");
       var railController = railGo.AddComponent<RailNetworkController>();
@@ -708,6 +711,7 @@ public class SwivelPrefabConfigRpcTests
     }
     finally
     {
+      global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Reset();
       Zolantris.ModUtils.Interfaces.RailServiceRegistry.Reset();
       rbModule.Reset();
     }
@@ -751,6 +755,7 @@ public class SwivelPrefabConfigRpcTests
       SwivelComponentBridge.ActiveInstances[802] = bridge2;
 
       var host = new ValheimSwivelStationTriggerHost(controller);
+      global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Register(global::SwivelMechanisms.Services.SwivelRuntimeBridge.Instance);
 
       Assert.Multiple(() =>
       {
@@ -781,6 +786,7 @@ public class SwivelPrefabConfigRpcTests
     }
     finally
     {
+      global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Reset();
       Zolantris.ModUtils.Interfaces.RailServiceRegistry.Reset();
       rbModule.Reset();
     }

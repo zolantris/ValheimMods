@@ -71,7 +71,7 @@ namespace ValheimVehicles.SharedScripts
       IsBed = false;
       IsPortal = false;
 #endif
-      var swivelComponentParent = prefab.GetComponentInParent<SwivelComponent>();
+      var swivelComponentParent = prefab.GetComponentInParent<ISwivelParentMarker>();
       IsSwivelChild = swivelComponentParent != null;
     }
 

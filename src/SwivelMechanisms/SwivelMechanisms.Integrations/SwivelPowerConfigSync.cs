@@ -3,6 +3,7 @@
 
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.SharedScripts;
+using Zolantris.ModUtils.Power;
 
 namespace ValheimVehicles.Integrations
 {
@@ -23,6 +24,7 @@ namespace ValheimVehicles.Integrations
       VehiclePowerConfigBridge.OnPowerConsumerConfigUpdated += HandleConsumerConfigUpdated;
       VehiclePowerConfigBridge.OnVehiclePowerConfigUpdated += HandleVehiclePowerConfigUpdated;
       VehiclePowerConfigBridge.OnSwivelPowerRequirementChanged += HandleSwivelPowerRequirementChanged;
+      PowerServiceRegistry.OnServiceChanged += HandlePowerServiceChanged;
     }
 
     public static void Unsubscribe()
@@ -32,20 +34,34 @@ namespace ValheimVehicles.Integrations
       VehiclePowerConfigBridge.OnPowerConsumerConfigUpdated -= HandleConsumerConfigUpdated;
       VehiclePowerConfigBridge.OnVehiclePowerConfigUpdated -= HandleVehiclePowerConfigUpdated;
       VehiclePowerConfigBridge.OnSwivelPowerRequirementChanged -= HandleSwivelPowerRequirementChanged;
+      PowerServiceRegistry.OnServiceChanged -= HandlePowerServiceChanged;
     }
 
     public static void SyncFromCurrentConfig()
     {
-      var requiresPower = VehiclePowerConfigBridge.SwivelsRequirePower;
-      if (requiresPower.HasValue)
-      {
-        HandleSwivelPowerRequirementChanged(requiresPower.Value);
-      }
+      var requiresPower = VehiclePowerConfigBridge.SwivelsRequirePower ??
+                          PowerServiceRegistry.Current.DoSwivelsRequirePower;
+      HandleSwivelPowerRequirementChanged(requiresPower);
 
       if (VehiclePowerConfigBridge.SwivelEnergyDrain.HasValue)
       {
         HandleVehiclePowerConfigUpdated();
       }
+      else if (!PowerServiceRegistry.Current.IsPowerSystemActive)
+      {
+        foreach (var swivel in SwivelComponent.Instances)
+        {
+          if (swivel != null)
+          {
+            swivel.swivelPowerConsumer = null;
+          }
+        }
+      }
+    }
+
+    private static void HandlePowerServiceChanged(IPowerService _)
+    {
+      SyncFromCurrentConfig();
     }
 
     private static void HandleConsumerConfigUpdated()

@@ -29,7 +29,6 @@ public static class RPCManager_Patches
       LoggerProvider.LogDebug("Registering Global RPC entities for ValheimVehicles");
 
       // registers the methods so RPCManager can reference them.
-      SwivelPrefabConfigRPC.RegisterAll();
       PrefabConfigRPC.RegisterAll();
       VehicleDeletionRPC.RegisterAll();
       VehicleDockRPC.RegisterAll();

@@ -90,7 +90,7 @@ Use [Official BepInEx Configuration Manager](https://thunderstore.io/c/valheim/p
 
 ## Guides & Links
 
-- [Power System Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_PowerSystem.md)
+- [Eitr Power System Guide](https://github.com/zolantris/ValheimMods/blob/main/src/PowerSystem/docs/tutorials/Tutorial_PowerSystem.md)
 - [ValheimVehiclesFull Complete Suite](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimVehiclesFull/README.md)
 - [Join our Discord](https://discord.gg/jeUcpCvB3z)
 - [Report an Issue on GitHub](https://github.com/zolantris/ValheimMods/issues) (please attach `Player.log`)

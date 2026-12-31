@@ -21,18 +21,15 @@ public abstract class VehicleZDOWatcherDelegate
   private static void OnZdoLoad(ZDO zdo)
   {
     VehiclePiecesController.InitZdo(zdo);
-    SwivelComponentBridge.InitZdo(zdo);
   }
 
   private static void OnZdoDeserialize(ZDO zdo)
   {
     VehiclePiecesController.InitZdo(zdo);
-    SwivelComponentBridge.InitZdo(zdo);
   }
 
   public static void OnZdoReset(ZDO zdo)
   {
     VehiclePiecesController.RemoveZDO(zdo);
-    SwivelComponentBridge.RemoveZdo(zdo);
   }
 }

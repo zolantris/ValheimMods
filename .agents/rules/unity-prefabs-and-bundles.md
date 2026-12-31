@@ -29,7 +29,8 @@ Every new `.prefab` file **must** have a sibling `<name>.prefab.meta` file with:
 | `VehicleRails` | `valheim-vehicles-rails` |
 | `VehicleUnderwater` | `valheim-vehicles-underwater` |
 | `Cannons` | `valheim-vehicles-cannons` |
-| `PowerSystem` | `valheim-vehicles-power` |
+| `PowerSystem` | `power-system` |
+| `SwivelMechanisms` | `valheim-vehicles-swivels` |
 | `ValheimRAFT` | `valheim-vehicles-raft` |
 | Shared shaders | `valheim-vehicles-shaders` |
 

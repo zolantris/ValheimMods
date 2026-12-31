@@ -2,6 +2,7 @@
 // ReSharper disable NamespaceStyle
 
 using System;
+using UnityEngine;
 using ValheimVehicles.Interfaces;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts.Docking;
@@ -15,7 +16,7 @@ namespace ValheimVehicles.SharedScripts
   {
     public MechanismAction SelectedAction = MechanismAction.None;
     public int TargetSwivelId = 0;
-    public SwivelComponent? TargetSwivel;
+    public Component? TargetSwivel;
     public VehicleDockRole DockRole = VehicleDockRole.Child;
     public string TargetStationId = string.Empty;
     public MechanismSwitchCustomConfig Config => this;
@@ -116,12 +117,10 @@ namespace ValheimVehicles.SharedScripts
       };
     }
 
-    public static SwivelComponent? ResolveSwivel(int id)
+    public static Component? ResolveSwivel(int id)
     {
-      if (id == 0 || ZdoWatchController.Instance == null) return null;
-      var netView = ZdoWatchController.Instance.GetInstance(id);
-      if (netView == null) return null;
-      return netView.GetComponent<SwivelComponent>();
+      if (id == 0) return null;
+      return SwivelRuntimeBridgeRegistry.Current.ResolveSwivelComponent(id);
     }
 
     private static MechanismAction ParseAction(string actionString)
@@ -141,7 +140,7 @@ namespace ValheimVehicles.SharedScripts
       set => TargetSwivelId = value;
     }
 
-    SwivelComponent? IMechanismSwitchConfig.TargetSwivel
+    Component? IMechanismSwitchConfig.TargetSwivel
     {
       get => ResolveSwivel(TargetSwivelId);
       set => TargetSwivelId = value != null && value.TryGetComponent(out ZNetView view) && view.GetZDO() != null

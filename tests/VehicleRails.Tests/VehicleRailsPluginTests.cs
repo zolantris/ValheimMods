@@ -817,12 +817,21 @@ public class VehicleRailsPluginTests
       Assert.That(attachedChild.GetComponent<WearNTear>(), Is.Null);
     });
 
-    // TryReconcileSwivelDockState with a real SwivelComponentBridge
-    var swivelGo = new GameObject("SwivelHost");
-    swivelGo.SetActive(false);
-    var swivelBridge = (SwivelComponentBridge)RuntimeHelpers.GetUninitializedObject(typeof(SwivelComponentBridge));
-    _harness.Registry.RegisterComponent(swivelGo, swivelBridge);
-    Assert.That(service.TryReconcileSwivelDockState(swivelBridge), Is.True);
+    // TryReconcileSwivelDockState delegates through SwivelRuntimeBridgeRegistry
+    var swivelHost = new GameObject("SwivelHost");
+    swivelHost.SetActive(false);
+    var prevBridge = ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Current;
+    try
+    {
+      var fakeBridge = NSubstitute.Substitute.For<ValheimVehicles.Interfaces.ISwivelRuntimeBridge>();
+      fakeBridge.TryReconcileSwivelDockState(swivelHost, Arg.Any<Func<ZDO, int, Vector3, bool>>()).Returns(true);
+      ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Register(fakeBridge);
+      Assert.That(service.TryReconcileSwivelDockState(swivelHost), Is.True);
+    }
+    finally
+    {
+      ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Register(prevBridge);
+    }
 
     // OnMinimapStart with a real Minimap instance
     var minimap = (Minimap)RuntimeHelpers.GetUninitializedObject(typeof(Minimap));

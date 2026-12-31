@@ -336,12 +336,8 @@ public sealed class RailNetworkService : IRailNetworkService
 
   public bool TryReconcileSwivelDockState(object swivelBridge)
   {
-    if (swivelBridge is SwivelComponentBridge bridge)
-    {
-      RailNetworkController.Instance?.Server_TryReconcileSwivelDockState(bridge);
-      return true;
-    }
-    return false;
+    if (swivelBridge == null || RailNetworkController.Instance == null) return false;
+    return RailNetworkController.Instance.Server_TryReconcileSwivelDockState(swivelBridge);
   }
 
   public void SyncVehicleNameToRailNetwork(GameObject vehicleGo, string newName)

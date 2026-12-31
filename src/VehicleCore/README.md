@@ -51,10 +51,10 @@ flowchart TD
 ```
 
 - **V2 Vehicle Physics & Convex Hull Engine:** Stable onboard collision, chunk boundaries, custom floatation markers, and `ConvexHullLib` mesh generation.
-- **Vehicle Edge Grab & Convex-Hull Climbing:** Swimming players can grab the outer convex-hull edge of any vehicle (`Water`, `Land`, `Air`, `Sub`, `Rail`), climb 360° around the perimeter, and mantle onto the deck ([Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-edge-climb.md)).
+- **Vehicle Edge Grab & Convex-Hull Climbing:** Swimming players can grab the outer convex-hull edge of any vehicle (`Water`, `Land`, `Air`, `Sub`, `Rail`), climb 360° around the perimeter, and mantle onto the deck ([Guide](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleEdgeClimb.md)).
 - **Vehicle Hammer & Custom Categories:** Centralized piece table shared across all VehicleCore add-ons.
 - **Vehicle GUI:** In-game panel with **Docs** (embedded per-mod README reader), **Changelog**, **Announcements / Mod Messages**, **Upcoming Changes**, **Binary Validation** (dependency & version health), and **Vehicle Snapshots**.
-- **Vehicle Station & Unified Vehicle Docking:** Land-placed Plains-tier dock (`Copper x3`, `BlackMetal x6`, `SurtlingCore x1`) for universal two-phase world-aligned docking (`90°`/`45°` yaw snap, kinematic zero-damage lock, HUD hotkey, `Docking` tab, and Rail/Vehicle towing) plus fabrication, scrapping, and logistics ([Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-docking.md)).
+- **Vehicle Station & Unified Vehicle Docking:** Land-placed Plains-tier dock (`Copper x3`, `BlackMetal x6`, `SurtlingCore x1`) for universal two-phase world-aligned docking (`90°`/`45°` yaw snap, kinematic zero-damage lock, HUD hotkey, `Docking` tab, and Rail/Vehicle towing) plus fabrication, scrapping, and logistics ([Guide](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleDocking.md)).
 - **Swivels & Mechanism Toggles:** Rotate or move linked prefabs remotely with configurable power requirements (falls back to free power when `PowerSystem` is not installed).
 - **Rams, Piers & Dirt Floors:** Ramming stakes/blades, ocean-floor extending piers, and cultivatable dirt floors.
 - **ServerSync Config & PlanBuild Support:** Server-synced configuration via BepInEx and optional PlanBuild local-position blueprint fixes (`fixPlanBuildPositionIssues`).
@@ -230,12 +230,11 @@ When loading a v6 save with only a subset of v7 add-ons installed, `VehicleCore`
 
 ## Configuration and Tutorials
 
+- [Vehicle GUI, Commands & Blueprint Snapshots](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleGuiAndSnapshots.md)
+- [Unified Vehicle Docking & Towing](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleDocking.md)
+- [Vehicle Edge Grab & Convex-Hull Climbing](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleEdgeClimb.md)
 - [Auto-generated Config Reference](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/ValheimRAFT_AutoDoc.md)
-- [Vehicle Edge Grab & Convex-Hull Climbing](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-edge-climb.md)
-- [Unified Vehicle Docking Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-docking.md)
 - [Official BepInEx Configuration Manager](https://thunderstore.io/c/valheim/p/Azumatt/Official_BepInEx_ConfigurationManager/)
-- [Vehicle Commands Interface](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_VehicleCommandsInterface.md)
-- [Vehicle Storage & Saving](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_VehicleStorage.md)
 - [Video: Swivels Tutorial](https://youtu.be/wtnUCGz2zek)
 
 ## Community, Issues & Support

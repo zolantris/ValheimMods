@@ -91,7 +91,6 @@ public class ValheimVehiclesPlugin : BaseUnityPlugin
   private RetryGuard _languageRetry;
 
   private MapPinSync _mapPinSync;
-  private SwivelUIPanelComponentIntegration _swivelUIPanel;
   private ScreenSizeWatcher _screenSizeWatcher;
 
   public static ValheimVehiclesPlugin Instance { get; private set; }
@@ -312,7 +311,6 @@ public class ValheimVehiclesPlugin : BaseUnityPlugin
   private void SetupComponents()
   {
     _mapPinSync = gameObject.AddComponent<MapPinSync>();
-    _swivelUIPanel = gameObject.AddComponent<SwivelUIPanelComponentIntegration>();
     _screenSizeWatcher = gameObject.AddComponent<ScreenSizeWatcher>();
   }
 

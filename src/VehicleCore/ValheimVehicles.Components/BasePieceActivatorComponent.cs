@@ -215,10 +215,7 @@
 
       if (!skipActivation && isSwivel)
       {
-        if (SwivelComponentBridge.ActiveInstances.TryGetValue(parentId, out var swivel))
-        {
-          swivel.StartActivatePendingSwivelPieces();
-        }
+        SwivelRuntimeBridgeRegistry.Current.StartActivatePendingSwivelPieces(parentId);
       }
     }
 
@@ -227,12 +224,8 @@
       var id = GetSwivelParentId(zdo);
       if (id == 0) return false;
 
-      var parentObj = ZdoWatchController.Instance.GetGameObject(id);
-
-      var swivelPieceActivator = parentObj == null ? null : parentObj.GetComponent<SwivelPieceActivator>();
-      if (swivelPieceActivator != null)
+      if (SwivelRuntimeBridgeRegistry.Current.TryActivateSwivelChildPiece(netView, zdo))
       {
-        swivelPieceActivator.ActivatePiece(netView);
         return true;
       }
 

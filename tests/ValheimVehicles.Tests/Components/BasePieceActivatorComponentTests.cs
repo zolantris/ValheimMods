@@ -117,6 +117,7 @@ public class BasePieceActivatorComponentTests
       _configFile.Bind("Propulsion", "DefaultPhysicsMode", global::ValheimVehicles.Enums.VehiclePhysicsMode.ForceSyncedRigidbody);
 
     ResetStaticState();
+    global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Register(global::SwivelMechanisms.Services.SwivelRuntimeBridge.Instance);
 
     SetHealthyGame(true);
     ZdoManInstanceField.SetValue(null, RuntimeHelpers.GetUninitializedObject(typeof(ZDOMan)));
@@ -168,6 +169,7 @@ public class BasePieceActivatorComponentTests
     _createdZdos.Clear();
 
     ResetStaticState();
+    global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Reset();
     ZNetView.m_forceDisableInit = _prevForceDisableInit;
     global::ValheimVehicles.BepInExConfig.PropulsionConfig.DefaultPhysicsMode = _prevPhysicsMode!;
     try { if (System.IO.File.Exists(_tempConfigPath)) System.IO.File.Delete(_tempConfigPath); } catch { }

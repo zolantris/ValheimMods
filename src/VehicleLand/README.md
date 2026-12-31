@@ -59,6 +59,8 @@
 
 ## Guides & Links
 
+- [Land Vehicles Tutorial](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleLand/docs/tutorials/Tutorial_LandVehicles.md)
+- [Unified Vehicle Docking & Towing](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleDocking.md)
 - [Video: Vehicle Dock (Land to Water)](https://youtu.be/iJSqmvJZlzo)
 - [ValheimVehiclesFull Complete Suite](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimVehiclesFull/README.md)
 - [Auto-generated Config Reference](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/ValheimRAFT_AutoDoc.md)

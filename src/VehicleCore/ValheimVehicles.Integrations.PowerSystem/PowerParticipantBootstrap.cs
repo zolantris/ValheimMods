@@ -22,12 +22,6 @@ namespace PowerSystem.Services
       var count = 0;
 
       PowerServiceRegistry.RegisterClusterParticipant(new PowerClusterParticipantDescriptor(
-        PrefabNames.SwivelPrefabName.GetStableHashCode(),
-        PrefabNames.SwivelPrefabName,
-        PowerClusterRole.Consumer));
-      count++;
-
-      PowerServiceRegistry.RegisterClusterParticipant(new PowerClusterParticipantDescriptor(
         PrefabNames.LandVehicle.GetStableHashCode(),
         PrefabNames.LandVehicle,
         PowerClusterRole.None));

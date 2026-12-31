@@ -94,7 +94,7 @@ public class PowerSystemPlugin : BaseUnityPlugin
 
   internal static void EnsureStandaloneBundleAndProviders(System.Reflection.Assembly assembly)
   {
-    var powerBundle = AssetBundleRegistry.TryLoadAndRegisterEmbeddedBundle("valheim-vehicles-power", assembly);
+    var powerBundle = AssetBundleRegistry.TryLoadAndRegisterEmbeddedBundle("power-system", assembly);
     if (powerBundle == null)
     {
       return;

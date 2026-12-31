@@ -198,12 +198,20 @@ public class StoredMechanismSwitchDataTests
     var switch2Piece = new VehicleStorageController.StoredPieceData { PrefabName = PrefabNames.Mechanism_ToggleSwitch };
     var childPiece = new VehicleStorageController.StoredPieceData { PrefabName = "wood_floor" };
 
-    StoredMechanismSwitchDataSerializer.PopulateCustomPieceDataFromZdo(swivelPiece, swivelZdo, PrefabNames.SwivelPrefabName);
-    StoredMechanismSwitchDataSerializer.PopulateCustomPieceDataFromZdo(switch1Piece, switch1Zdo, PrefabNames.Mechanism_ToggleSwitch);
-    StoredMechanismSwitchDataSerializer.PopulateCustomPieceDataFromZdo(switch2Piece, switch2Zdo, PrefabNames.Mechanism_ToggleSwitch);
-    StoredMechanismSwitchDataSerializer.PopulateCustomPieceDataFromZdo(childPiece, childPieceZdo, "wood_floor");
-    StoredMechanismSwitchDataSerializer.PopulateCustomPieceDataFromZdo(null!, swivelZdo, PrefabNames.SwivelPrefabName);
-    StoredMechanismSwitchDataSerializer.PopulateCustomPieceDataFromZdo(childPiece, null, "wood_floor");
+    global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Register(global::SwivelMechanisms.Services.SwivelRuntimeBridge.Instance);
+    try
+    {
+      StoredMechanismSwitchDataSerializer.PopulateCustomPieceDataFromZdo(swivelPiece, swivelZdo, PrefabNames.SwivelPrefabName);
+      StoredMechanismSwitchDataSerializer.PopulateCustomPieceDataFromZdo(switch1Piece, switch1Zdo, PrefabNames.Mechanism_ToggleSwitch);
+      StoredMechanismSwitchDataSerializer.PopulateCustomPieceDataFromZdo(switch2Piece, switch2Zdo, PrefabNames.Mechanism_ToggleSwitch);
+      StoredMechanismSwitchDataSerializer.PopulateCustomPieceDataFromZdo(childPiece, childPieceZdo, "wood_floor");
+      StoredMechanismSwitchDataSerializer.PopulateCustomPieceDataFromZdo(null!, swivelZdo, PrefabNames.SwivelPrefabName);
+      StoredMechanismSwitchDataSerializer.PopulateCustomPieceDataFromZdo(childPiece, null, "wood_floor");
+    }
+    finally
+    {
+      global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Reset();
+    }
 
     var pieces = new List<VehicleStorageController.StoredPieceData> { swivelPiece, switch1Piece, switch2Piece, childPiece };
     StoredMechanismSwitchDataSerializer.PopulateSwivelConnectionLinks(pieces);
@@ -325,7 +333,7 @@ public class StoredMechanismSwitchDataTests
       var restoredCount = StoredMechanismSwitchDataSerializer.RestorePendingMechanismSwitches(
         pending,
         new Dictionary<int, int>(), // empty map tests fallback to swivelBridge.GetPersistentId()
-        new Dictionary<int, SwivelComponentBridge> { [1001] = newSwivelBridge },
+        new Dictionary<int, global::ValheimVehicles.Interfaces.ISwivelController> { [1001] = newSwivelBridge },
         new Dictionary<int, int> { [2001] = 1001 });
 
       Assert.Multiple(() =>

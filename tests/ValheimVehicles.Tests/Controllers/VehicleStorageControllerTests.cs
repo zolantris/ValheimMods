@@ -1057,6 +1057,8 @@ public class VehicleStorageControllerTests
 
     var prevRaftService = global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Current;
     global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(global::ValheimRAFT.Services.RaftVehicleService.Instance);
+    var prevSwivelBridge = global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Current;
+    global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Register(global::SwivelMechanisms.Services.SwivelRuntimeBridge.Instance);
     bool ok;
     string savedPath;
     try
@@ -1066,6 +1068,7 @@ public class VehicleStorageControllerTests
     finally
     {
       global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(prevRaftService);
+      global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Register(prevSwivelBridge);
     }
     Assert.That(ok, Is.True);
     Assert.That(File.Exists(savedPath), Is.True);
@@ -1429,7 +1432,9 @@ public class VehicleStorageControllerTests
     var data = MakeSampleVehicleData("FullShip", VehicleVariant.Water, pieces);
 
     var prevRaftService = global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Current;
+    var prevSwivelBridge = global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Current;
     global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(global::ValheimRAFT.Services.RaftVehicleService.Instance);
+    global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Register(global::SwivelMechanisms.Services.SwivelRuntimeBridge.Instance);
     try
     {
       VehicleStorageController.SpawnVehicleFromData(data);
@@ -1437,6 +1442,7 @@ public class VehicleStorageControllerTests
     finally
     {
       global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(prevRaftService);
+      global::ValheimVehicles.Interfaces.SwivelRuntimeBridgeRegistry.Register(prevSwivelBridge);
     }
 
     // Verify topological sort order: root 100 first (only once!), then 200, then 300, then cycle 400 & 401, then non-swivels

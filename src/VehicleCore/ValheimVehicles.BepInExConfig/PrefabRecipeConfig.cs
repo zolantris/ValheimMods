@@ -240,6 +240,12 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
       ]
     },
     {
+      PrefabNames.SwivelPrefabName, [
+        new RequirementConfig { Item = "BronzeNails", Amount = 10, Recover = true },
+        new RequirementConfig { Item = "Bronze", Amount = 1, Recover = true }
+      ]
+    },
+    {
       PrefabNames.VehicleRecallTool, [
         new RequirementConfig { Item = "Bronze", Amount = 1, Recover = false, AmountPerLevel = 1 },
         new RequirementConfig { Item = "SurtlingCore", Amount = 1, Recover = false, AmountPerLevel = 1 }

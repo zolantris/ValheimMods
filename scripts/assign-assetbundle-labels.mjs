@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 export const BUNDLE_CORE = "valheim-vehicles-core";
 export const BUNDLE_SHADERS = "valheim-vehicles-shaders";
-export const BUNDLE_POWER = "valheim-vehicles-power";
+export const BUNDLE_POWER = "power-system";
 export const BUNDLE_RAILS = "valheim-vehicles-rails";
 export const BUNDLE_LOGISTICS = "valheim-vehicles-logistics";
 export const BUNDLE_TOOLS = "valheim-vehicles-tools";
@@ -12,6 +12,7 @@ export const BUNDLE_UNDERWATER = "valheim-vehicles-underwater";
 export const BUNDLE_LAND = "valheim-vehicles-land";
 export const BUNDLE_RAFT = "valheim-vehicles-raft";
 export const BUNDLE_CANNONS = "valheim-vehicles-cannons";
+export const BUNDLE_SWIVELS = "valheim-vehicles-swivels";
 
 export const ALL_BUNDLES = Object.freeze([
   BUNDLE_CORE,
@@ -24,6 +25,7 @@ export const ALL_BUNDLES = Object.freeze([
   BUNDLE_LAND,
   BUNDLE_RAFT,
   BUNDLE_CANNONS,
+  BUNDLE_SWIVELS,
 ]);
 
 export const DEFAULT_ASSETS_ROOT =
@@ -385,12 +387,16 @@ export function classifyAssetPath(relativePath) {
     return BUNDLE_CANNONS;
   }
 
-  // Core shared prefabs (station, hammer, swivels, switches, activator plates,
+  // SwivelMechanisms module.
+  if (stem === "mechanism_swivel") {
+    return BUNDLE_SWIVELS;
+  }
+
+  // Core shared prefabs (station, hammer, switches, activator plates,
   // base vehicle containers, steering wheel, keel, dirt floor, rams, and iron floor).
   if (
     stem === "vehicle_hammer" ||
     stem === "vehicle_station" ||
-    stem === "mechanism_swivel" ||
     stem === "mechanism_switch" ||
     stem === "mechanism_activator_plate" ||
     stem === "vehicle_ship" ||

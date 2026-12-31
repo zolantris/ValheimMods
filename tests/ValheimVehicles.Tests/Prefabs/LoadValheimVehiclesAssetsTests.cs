@@ -347,7 +347,7 @@ public class LoadValheimVehiclesAssetsTests
     LoadValheimVehicleAssets.Instance.InitModuleBundle("valheim-vehicles-underwater", fakeBundle);
     Assert.That(LoadValheimVehicleAssets.ShipNautilus, Is.Not.Null);
 
-    LoadValheimVehicleAssets.Instance.InitModuleBundle("valheim-vehicles-power", fakeBundle);
+    LoadValheimVehicleAssets.Instance.InitModuleBundle("power-system", fakeBundle);
     Assert.That(LoadValheimVehicleAssets.Mechanism_Power_Source_Eitr, Is.Not.Null);
     Assert.That(LoadValheimVehicleAssets.Mechanism_Power_Storage_Eitr, Is.Not.Null);
     Assert.That(LoadValheimVehicleAssets.Mechanism_Power_Activator_Plate, Is.Not.Null);

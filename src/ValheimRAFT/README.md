@@ -85,8 +85,8 @@ flowchart TD
 - Physical wood/chain ship anchors that stop and hold your vessel when reaching the seabed or land (synced across clients).
 - Extendable boarding ramps (normal and wide) with automatic sea collision.
 - Tiered structural masts (levels 1–3) for rigging custom sail layouts.
-- Universal **Vehicle Edge Grab & Convex-Hull Climbing**: swim up to any vehicle edge, press `E` / `Use`, climb 360° around the hull perimeter, and mantle onto the deck ([Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-edge-climb.md)).
-- **Unified Vehicle Docking:** Two-phase rotate-then-translate docking at Plains-tier Vehicle Stations (`90°`/`45°` level world alignment, kinematic zero-damage lock, HUD prompt & hotkey, and Vehicle-to-Vehicle / Rail towing) ([Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-docking.md)).
+- Universal **Vehicle Edge Grab & Convex-Hull Climbing**: swim up to any vehicle edge, press `E` / `Use`, climb 360° around the hull perimeter, and mantle onto the deck ([Guide](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleEdgeClimb.md)).
+- **Unified Vehicle Docking:** Two-phase rotate-then-translate docking at Plains-tier Vehicle Stations (`90°`/`45°` level world alignment, kinematic zero-damage lock, HUD prompt & hotkey, and Vehicle-to-Vehicle / Rail towing) ([Guide](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleDocking.md)).
 - Flight support and full VehicleCore physics, Vehicle Hammer, and Vehicle GUI integration.
 
 ## Prefabs
@@ -383,11 +383,11 @@ Custom sail patterns and logos can be loaded from the mod's `Assets` folder insi
 
 ## Tutorials
 
-- [Valheim RAFT Basics](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_Basics.md)
-- [Vehicle Edge Grab & Convex-Hull Climbing](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-edge-climb.md)
-- [Unified Vehicle Docking Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/vehicle-docking.md)
-- [Vehicle Storage & Saving](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_VehicleStorage.md)
-- [Vehicle Commands Interface](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_VehicleCommandsInterface.md)
+- [ValheimRAFT Basics](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_Basics.md)
+- [Advanced Building: V4 Hulls, Airships, Rams & Boundary Chunks](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_AdvancedBuilding.md)
+- [Vehicle GUI, Commands & Blueprint Snapshots](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleGuiAndSnapshots.md)
+- [Unified Vehicle Docking & Towing](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleDocking.md)
+- [Vehicle Edge Grab & Convex-Hull Climbing](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleEdgeClimb.md)
 - [Video: Swivels Tutorial](https://youtu.be/wtnUCGz2zek)
 - [Video: Vehicle Dock (Land to Water)](https://youtu.be/iJSqmvJZlzo)
 - [Video: BuildMode Tutorial](https://youtu.be/0vp61J1JgWA)

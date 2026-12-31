@@ -863,8 +863,7 @@ namespace ValheimVehicles.Prefabs
         LegacyPrefabCatalogDefaults.RegisterV6MovedPrefabs();
         global::ValheimVehicles.Providers.VehicleMovementProviderBootstrap.RegisterBuiltInProviders();
         global::ValheimVehicles.Providers.VehiclePieceModuleBootstrap.RegisterBuiltInModules();
-        global::ValheimVehicles.Integrations.SwivelPowerConfigSync.EnsureSubscribed();
-        global::PowerSystem.Services.PowerParticipantBootstrap.RegisterBuiltInParticipants();
+          global::PowerSystem.Services.PowerParticipantBootstrap.RegisterBuiltInParticipants();
         Zolantris.ModUtils.Power.PowerRuntimeHost.BeamMaterialProvider = () =>
         {
           if (LoadValheimVehicleAssets.EitrTransferBeamMaterial != null)
@@ -872,7 +871,7 @@ namespace ValheimVehicles.Prefabs
             return LoadValheimVehicleAssets.EitrTransferBeamMaterial;
           }
 
-          var powerBundle = AssetBundleRegistry.ResolveBundleOrFallback("valheim-vehicles-power");
+          var powerBundle = AssetBundleRegistry.ResolveBundleOrFallback("power-system");
           return powerBundle != null ? powerBundle.LoadAsset<Material>("M_EitrTransferBeam.mat") : null;
         };
         Zolantris.ModUtils.Power.PowerRuntimeHost.WireMaterialProvider =
@@ -894,7 +893,7 @@ namespace ValheimVehicles.Prefabs
           };
           if (loaded != null) return loaded;
 
-          var powerBundle = AssetBundleRegistry.ResolveBundleOrFallback("valheim-vehicles-power");
+          var powerBundle = AssetBundleRegistry.ResolveBundleOrFallback("power-system");
           if (powerBundle == null) return null;
           return key switch
           {
@@ -938,8 +937,6 @@ namespace ValheimVehicles.Prefabs
         Zolantris.ModUtils.Power.PowerRuntimeHost.AttachResizeHandleHandler = (rt, minSize, maxSize) =>
           global::ValheimVehicles.UI.PanelResizeHandle.Attach(rt, minSize, maxSize);
         Zolantris.ModUtils.Power.PowerRuntimeHost.SetPrefabCallbackRegistrar(callback => callback());
-        global::ValheimVehicles.RPC.SwivelPrefabConfigRPC.CoroutineHostProvider =
-          () => ValheimVehiclesPlugin.Instance;
         Zolantris.ModUtils.Power.PowerLocalization.LocalizeHandler = (key, fallback) =>
         {
           if (Localization.instance == null) return fallback;
@@ -994,8 +991,6 @@ namespace ValheimVehicles.Prefabs
       // ValheimVehicle Prefabs
       MechanismPrefabs.Register();
       CustomMeshPrefabs.Register();
-
-      SwivelPrefab.Register();
 
       // VehiclePrefabs
       VehiclePiecesPrefab.Register();
