@@ -698,7 +698,7 @@ public class LogisticsTransferVisualPoolTests
   {
     PlaceLocalPlayer(Vector3.zero);
 
-    // Asset material already at DefaultBeamRenderQueue (2889) is reused directly and cached
+    // Asset material already at DefaultBeamRenderQueue (3001) is reused directly and cached
     var assetMat = new Material(Shader.Find("Sprites/Default"))
     {
       renderQueue = EitrTransferBeamController.DefaultBeamRenderQueue
@@ -710,7 +710,7 @@ public class LogisticsTransferVisualPoolTests
     Assert.Multiple(() =>
     {
       Assert.That(sharedField.GetValue(_pool), Is.SameAs(assetMat));
-      Assert.That(((Material)sharedField.GetValue(_pool)!).renderQueue, Is.EqualTo(2889));
+      Assert.That(((Material)sharedField.GetValue(_pool)!).renderQueue, Is.EqualTo(3001));
       Assert.That(ownedField.GetValue(_pool), Is.Null);
     });
 
@@ -718,9 +718,9 @@ public class LogisticsTransferVisualPoolTests
     EitrTransferBeamController.SetRuntimeBeamRenderQueue(3001);
     Assert.That(assetMat.renderQueue, Is.EqualTo(3001));
     EitrTransferBeamController.ResetRuntimeBeamRenderQueue();
-    Assert.That(assetMat.renderQueue, Is.EqualTo(2889));
+    Assert.That(assetMat.renderQueue, Is.EqualTo(3001));
 
-    // Asset material at stale queue (3500) is cloned and clamped to 2889, updates live, then destroyed on OnDestroy
+    // Asset material at stale queue (3500) is cloned and clamped to 3001, updates live, then destroyed on OnDestroy
     sharedField.SetValue(_pool, null);
     var staleMat = new Material(Shader.Find("Sprites/Default"))
     {
@@ -733,14 +733,14 @@ public class LogisticsTransferVisualPoolTests
     {
       Assert.That(clonedMat, Is.Not.Null);
       Assert.That(clonedMat, Is.Not.SameAs(staleMat));
-      Assert.That(clonedMat.renderQueue, Is.EqualTo(2889));
+      Assert.That(clonedMat.renderQueue, Is.EqualTo(3001));
       Assert.That(ownedField.GetValue(_pool), Is.SameAs(clonedMat));
     });
 
     EitrTransferBeamController.SetRuntimeBeamRenderQueue(3005);
     Assert.That(clonedMat.renderQueue, Is.EqualTo(3005));
     EitrTransferBeamController.ResetRuntimeBeamRenderQueue();
-    Assert.That(clonedMat.renderQueue, Is.EqualTo(2889));
+    Assert.That(clonedMat.renderQueue, Is.EqualTo(3001));
 
     InvokeLifecycle(_pool, "OnDestroy");
     Assert.Multiple(() =>
@@ -750,7 +750,7 @@ public class LogisticsTransferVisualPoolTests
       Assert.That(sharedField.GetValue(_pool), Is.Null);
     });
 
-    // Clear cache and force Custom/EitrTransferBeam shader lookup to return null -> falls back to Sprites/Default at 2889
+    // Clear cache and force Custom/EitrTransferBeam shader lookup to return null -> falls back to Sprites/Default at 3001
     LoadValheimVehicleAssets.EitrTransferBeamMaterial = null;
     _returnNullForCustomBeamShader = true;
     ShaderFindCalls.Clear();
@@ -762,7 +762,7 @@ public class LogisticsTransferVisualPoolTests
       Assert.That(ShaderFindCalls, Does.Contain("Custom/EitrTransferBeam"));
       Assert.That(ShaderFindCalls, Does.Contain("Sprites/Default"));
       Assert.That(fallbackMat, Is.Not.Null);
-      Assert.That(fallbackMat.renderQueue, Is.EqualTo(2889));
+      Assert.That(fallbackMat.renderQueue, Is.EqualTo(3001));
     });
   }
 }

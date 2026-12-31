@@ -138,6 +138,11 @@ public static class ToolsTranslations
   public static string RecallUI_Charge = "Charge";
   public static string RecallUI_Refresh = "Refresh";
   public static string RecallUI_Close = "Close";
+  public static string RecallUI_VfxSettingsTitle = "Recall VFX Settings";
+  public static string RecallUI_VfxColorLabel = "VFX Color:";
+  public static string RecallUI_VfxColorReset = "Reset";
+  public static string RecallUI_VfxColorHexPlaceholder = "#FF9933";
+  public static string RecallUI_VfxAnimLabel = "Anim:";
   public static string RecallUI_FitAll = "Fit All";
   public static string RecallUI_CenterMe = "Me";
   public static string RecallUI_YouMarker = "You";
@@ -188,6 +193,7 @@ public static class ToolsTranslations
   public static string Recall_ErrorCancelledPlayer = "Recall cancelled.";
   public static string Recall_ErrorNetworkUnavailable = "Error: Unable to contact server for recall.";
   public static string Recall_ErrorTeleportFailed = "Error: Unable to teleport right now (already teleporting).";
+  public static string Recall_ErrorInvalidColor = "Error: Invalid color hex (use #RRGGBB or #RRGGBBAA).";
 
   public static void Initialize(string? translationsDirectory = null)
   {
@@ -326,6 +332,11 @@ public static class ToolsTranslations
     RecallUI_Charge = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_charge", "Charge");
     RecallUI_Refresh = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_refresh", "Refresh");
     RecallUI_Close = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_close", "Close");
+    RecallUI_VfxSettingsTitle = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_vfx_settings_title", "Recall VFX Settings");
+    RecallUI_VfxColorLabel = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_vfx_color_label", "VFX Color:");
+    RecallUI_VfxColorReset = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_vfx_color_reset", "Reset");
+    RecallUI_VfxColorHexPlaceholder = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_vfx_color_hex_placeholder", "#FF9933");
+    RecallUI_VfxAnimLabel = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_vfx_anim_label", "Anim:");
     RecallUI_SelectedBadge = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_selected_badge", "[DEFAULT]");
     RecallUI_EmptyList = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_empty_list", "No discovered vehicles yet. Board a vehicle with a Recall Beacon to discover it.");
     RecallUI_ToolSummaryFormat = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_tool_summary_format", "Tool Lv {0}  |  Charge: {1:0}/{2:0}");
@@ -363,6 +374,7 @@ public static class ToolsTranslations
     Recall_ErrorCancelledPlayer = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_error_cancelled_player", "Recall cancelled.");
     Recall_ErrorNetworkUnavailable = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_error_network_unavailable", "Error: Unable to contact server for recall.");
     Recall_ErrorTeleportFailed = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_error_teleport_failed", "Error: Unable to teleport right now (already teleporting).");
+    Recall_ErrorInvalidColor = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_error_invalid_color", "Error: Invalid color hex (use #RRGGBB or #RRGGBBAA).");
 
     Recall_Name = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_tool", "Vehicle Recall Tool");
     RecallBeacon_Name = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_beacon", "Vehicle Recall Beacon");
@@ -386,6 +398,11 @@ public static class ToolsTranslations
     RecallUI_Charge = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_charge", "Charge");
     RecallUI_Refresh = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_refresh", "Refresh");
     RecallUI_Close = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_close", "Close");
+    RecallUI_VfxSettingsTitle = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_vfx_settings_title", "Recall VFX Settings");
+    RecallUI_VfxColorLabel = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_vfx_color_label", "VFX Color:");
+    RecallUI_VfxColorReset = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_vfx_color_reset", "Reset");
+    RecallUI_VfxColorHexPlaceholder = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_vfx_color_hex_placeholder", "#FF9933");
+    RecallUI_VfxAnimLabel = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_vfx_anim_label", "Anim:");
     RecallUI_FitAll = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_fit_all", "Fit All");
     RecallUI_CenterMe = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_center_me", "Me");
     RecallUI_YouMarker = LocalizationHelper.SafeLocalize("$valheim_vehicles_recall_ui_you_marker", "You");

@@ -38,7 +38,7 @@ import {
   tokensEqual,
   toPosixRelative,
 } from "./audit.ts";
-import { indexCsharpKeyUsage } from "./context.ts";
+import { findUnusedTranslationKeys, indexCsharpKeyUsage } from "./context.ts";
 import {
   chunkRecord,
   detectGpuVramBytes,
@@ -97,6 +97,7 @@ export interface CliArgs {
   changed: boolean;
   changedRef: string;
   context: boolean;
+  dryRun: boolean;
   exportMissing: string | null;
   fix: boolean;
   fixVerify: boolean;
@@ -111,6 +112,7 @@ export interface CliArgs {
   ollamaUrl: string;
   onlyLanguages: string;
   pruneOnly: boolean;
+  pruneUnused: boolean;
   root: string;
   secondaryOllamaUrl: string;
   sourceLang: string;
@@ -145,6 +147,9 @@ Options:
   --fix-verify                 Compose fixes via Ollama for the issues recorded in the --verify-file
                                (run --verify first, or combine both flags).
   --prune-only                 Prune extra keys and align key order without calling Ollama.
+  --prune-unused               Remove orphaned/unused keys (not referenced in C# or Unity assets,
+                               and not a _desc sibling of a referenced key) from source and target files.
+  --dry-run                    Preview changes for --prune-unused without modifying any files.
   --no-prune                   Keep extra keys that are no longer in the source language.
   --model <name>               Explicit Ollama model name (default: auto-select best installed tier per GPU/host).
   --ollama-url <url>           Pin to a single Ollama base URL (default: auto-discover all local & LAN swarm workers).
@@ -174,6 +179,7 @@ export function parseCliArgs(
       changed: { default: false, type: "boolean" },
       "changed-ref": { default: "HEAD", type: "string" },
       context: { default: false, type: "boolean" },
+      "dry-run": { default: false, type: "boolean" },
       "export-missing": { type: "string" },
       fix: { default: false, type: "boolean" },
       "fix-verify": { default: false, type: "boolean" },
@@ -192,6 +198,7 @@ export function parseCliArgs(
       },
       only: { type: "string" },
       "prune-only": { default: false, type: "boolean" },
+      "prune-unused": { default: false, type: "boolean" },
       root: { default: process.cwd(), type: "string" },
       "secondary-ollama-url": { default: "off", type: "string" },
       "source-lang": { default: "English", type: "string" },
@@ -221,6 +228,7 @@ export function parseCliArgs(
     changed: Boolean(values.changed),
     changedRef: values["changed-ref"] || "HEAD",
     context: Boolean(values.context),
+    dryRun: Boolean(values["dry-run"]),
     exportMissing: values["export-missing"] ?? null,
     fix: Boolean(values.fix),
     fixVerify: Boolean(values["fix-verify"]),
@@ -235,6 +243,7 @@ export function parseCliArgs(
     ollamaUrl: values["ollama-url"] ?? "http://localhost:11434",
     onlyLanguages: values.only ?? values.lang ?? "",
     pruneOnly: Boolean(values["prune-only"]),
+    pruneUnused: Boolean(values["prune-unused"]),
     root: values.root ?? process.cwd(),
     secondaryOllamaUrl: values["secondary-ollama-url"] ?? "off",
     sourceLang: values["source-lang"] ?? "English",
@@ -504,6 +513,106 @@ export async function main(
       }
     }
     return 0;
+  }
+
+  if (args.pruneUnused) {
+    const uniqueSources = new Map<string, TranslationDict>();
+    for (const [sourceData, , audit] of allAudits) {
+      if (!uniqueSources.has(audit.sourcePath)) {
+        uniqueSources.set(audit.sourcePath, sourceData);
+      }
+    }
+
+    const allSourceKeys: string[] = [];
+    const seenSourceKeys = new Set<string>();
+    for (const sourceData of uniqueSources.values()) {
+      for (const k of Object.keys(sourceData)) {
+        if (!seenSourceKeys.has(k)) {
+          seenSourceKeys.add(k);
+          allSourceKeys.push(k);
+        }
+      }
+    }
+
+    const unusedKeys = findUnusedTranslationKeys(root, allSourceKeys);
+    let totalRemoved = 0;
+
+    if (args.dryRun) {
+      for (const [sourcePath, sourceData] of uniqueSources.entries()) {
+        const toRemove = Object.keys(sourceData).filter((k) =>
+          unusedKeys.has(k),
+        );
+        if (toRemove.length === 0) continue;
+        totalRemoved += toRemove.length;
+        const relSource = toPosixRelative(root, sourcePath);
+        console.log(
+          `${colorize("[DRY-RUN]", ANSI_YELLOW)} ${relSource}: would remove ${toRemove.length} unused key(s)`,
+        );
+        for (const k of toRemove) {
+          console.log(`  ${colorize("- unused:", ANSI_RED)} ${k}`);
+        }
+      }
+      if (totalRemoved === 0) {
+        console.log(`No unused ${args.sourceLang} translation keys found.`);
+      } else {
+        console.log(
+          `Dry run complete: ${totalRemoved} unused key(s) would be removed (re-run without --dry-run to apply).`,
+        );
+      }
+      return 0;
+    }
+
+    for (const [sourcePath, sourceData] of uniqueSources.entries()) {
+      const toRemove = Object.keys(sourceData).filter((k) => unusedKeys.has(k));
+      if (toRemove.length === 0) continue;
+      totalRemoved += toRemove.length;
+      for (const k of toRemove) {
+        delete sourceData[k];
+      }
+      saveJsonDict(sourcePath, sourceData);
+      const relSource = toPosixRelative(root, sourcePath);
+      console.log(
+        `${colorize("[PRUNE]", ANSI_CYAN)} ${relSource}: removed ${toRemove.length} unused key(s)`,
+      );
+      if (args.verbose) {
+        for (const k of toRemove) {
+          console.log(`  ${colorize("- unused:", ANSI_RED)} ${k}`);
+        }
+      }
+    }
+
+    // Recompute target audits against the updated source dictionaries.
+    for (let i = 0; i < allAudits.length; i++) {
+      const [sourceData, targetData, oldAudit] = allAudits[i];
+      allAudits[i] = [
+        sourceData,
+        targetData,
+        auditTranslation(
+          sourceData,
+          targetData,
+          oldAudit.sourcePath,
+          oldAudit.targetPath,
+          oldAudit.language,
+        ),
+      ];
+    }
+
+    if (!(args.pruneOnly || args.fix || args.verify || args.fixVerify)) {
+      if (totalRemoved === 0) {
+        console.log(`No unused ${args.sourceLang} translation keys found.`);
+      } else if (prune) {
+        for (const [sourceData, targetData, audit] of allAudits) {
+          const aligned = alignDictionary(sourceData, targetData, true);
+          if (!dictsEqual(aligned, targetData)) {
+            saveJsonDict(audit.targetPath, aligned);
+            console.log(
+              `${colorize("[SYNC]", ANSI_CYAN)} ${toPosixRelative(root, audit.targetPath)}`,
+            );
+          }
+        }
+      }
+      return 0;
+    }
   }
 
   if (args.pruneOnly || args.fix || args.verify || args.fixVerify) {
@@ -1495,11 +1604,7 @@ export async function main(
         }
       }
     }
-    const csContexts = indexCsharpKeyUsage(root, allSourceKeys);
-    const unusedKeys = allSourceKeys.filter((k) => {
-      const ctx = csContexts.get(k);
-      return !(ctx && (ctx.variable || ctx.usages.length > 0));
-    });
+    const unusedKeys = [...findUnusedTranslationKeys(root, allSourceKeys)];
     fs.mkdirSync(path.dirname(args.markdownReport), { recursive: true });
     fs.writeFileSync(
       args.markdownReport,

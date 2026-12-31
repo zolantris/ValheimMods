@@ -2,6 +2,9 @@
   <PropertyGroup>
     <!-- Automatically strip native InternalCall methods from UnityEngine*.dll in $(TargetDir) on CoreCLR (.NET 5+/8+) -->
     <NUnityAutoStub Condition="'$(NUnityAutoStub)' == '' And '$(TargetFrameworkIdentifier)' == '.NETCoreApp'">true</NUnityAutoStub>
+    <!-- Prevent .NET 8 Tiered Compilation / PGO from re-JITting Release methods and clobbering Harmony detours -->
+    <TieredCompilation Condition="'$(TieredCompilation)' == '' And '$(TargetFrameworkIdentifier)' == '.NETCoreApp'">false</TieredCompilation>
+    <TieredPGO Condition="'$(TieredPGO)' == '' And '$(TargetFrameworkIdentifier)' == '.NETCoreApp'">false</TieredPGO>
     <_NUnityStubGenDll>$(MSBuildThisFileDirectory)..\tools\net8.0\NUnity.StubGen.dll</_NUnityStubGenDll>
   </PropertyGroup>
 

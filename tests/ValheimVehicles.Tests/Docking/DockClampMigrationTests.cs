@@ -329,6 +329,13 @@ public class DockClampMigrationTests
     vmc.SetHaulingVehicle(player, clamp, true);
     Assert.That(vmc.isPlayerHaulingVehicle, Is.False);
 
+    // Passing a destroyed UnityEngine.Object haul anchor while blocked must not invoke StopHauling or throw
+    var destroyedClampGo = new GameObject("DestroyedClamp");
+    var destroyedClamp = destroyedClampGo.AddComponent<VehicleDockClampComponent>();
+    UnityEngine.Object.DestroyImmediate(destroyedClampGo);
+    Assert.DoesNotThrow(() => vmc.SetHaulingVehicle(player, destroyedClamp, true));
+    Assert.That(vmc.isPlayerHaulingVehicle, Is.False);
+
     // Undock, start hauling again, then verify WearNTear destruction cleans up
     typeof(VehicleDockController).GetField("_currentPhase", AnyMember)!.SetValue(dockCtrl, StationDockPhase.Undocked);
     Assert.That(clamp.Interact(player, hold: false, alt: true), Is.True);

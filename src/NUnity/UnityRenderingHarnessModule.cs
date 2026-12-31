@@ -193,6 +193,7 @@ public sealed class UnityRenderingHarnessModule : IUnityHarnessModule
         PatchStrip(harmony, AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.positionCount)), nameof(LR_SetPositionCount));
         PatchStrip(harmony, AccessTools.Method(typeof(LineRenderer), nameof(LineRenderer.SetPosition), new[] { typeof(int), typeof(Vector3) }), nameof(LR_SetPosition));
         PatchStrip(harmony, AccessTools.Method(typeof(LineRenderer), nameof(LineRenderer.SetPositions), new[] { typeof(Vector3[]) }), nameof(LR_SetPositions));
+        PatchStrip(harmony, AccessTools.Method(typeof(LineRenderer), nameof(LineRenderer.GetPositions), new[] { typeof(Vector3[]) }), nameof(LR_GetPositions));
         PatchStrip(harmony, AccessTools.Method(typeof(LineRenderer), nameof(LineRenderer.GetPosition), new[] { typeof(int) }), nameof(LR_GetPosition));
         PatchStrip(harmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.startWidth)), nameof(LR_GetStartWidth));
         PatchStrip(harmony, AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.startWidth)), nameof(LR_SetStartWidth));
@@ -560,6 +561,20 @@ public sealed class UnityRenderingHarnessModule : IUnityHarnessModule
             list[i] = positions[i];
         }
 
+        return false;
+    }
+
+    private static bool LR_GetPositions(LineRenderer __instance, Vector3[] positions, ref int __result)
+    {
+        if (_active == null || positions == null) { __result = 0; return false; }
+        var list = _active.GetOrCreateLineRendererState(__instance).Positions;
+        var copyCount = Math.Min(list.Count, positions.Length);
+        for (var i = 0; i < copyCount; i++)
+        {
+            positions[i] = list[i];
+        }
+
+        __result = copyCount;
         return false;
     }
 

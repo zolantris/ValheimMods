@@ -18,6 +18,7 @@ public class RecallConfig : BepInExBaseConfig<RecallConfig>
   public static ConfigEntry<float> UpgradeEnergyDiscountPerLevel { get; private set; } = null!;
   public static ConfigEntry<float> BaseMaxRecallDistanceMeters { get; private set; } = null!;
   public static ConfigEntry<float> UpgradeDistanceBonusPerLevel { get; private set; } = null!;
+  public static ConfigEntry<float> UpgradeDistanceBonusPerLevelHighTier { get; private set; } = null!;
   public static ConfigEntry<float> EitrToChargeRatio { get; private set; } = null!;
   public static ConfigEntry<float> ChargeRangeMeters { get; private set; } = null!;
   public static ConfigEntry<bool> AllowChargePlateAutoCharge { get; private set; } = null!;
@@ -156,7 +157,17 @@ public class RecallConfig : BepInExBaseConfig<RecallConfig>
       "UpgradeDistanceBonusPerLevel",
       500f,
       ConfigHelpers.CreateConfigDescription(
-        "Additional maximum recall distance (meters) gained per upgrade level.",
+        "Additional maximum recall distance (meters) gained per upgrade level for base tier upgrades (Levels 2-3).",
+        true,
+        false,
+        new AcceptableValueRange<float>(0f, 10000f)));
+
+    UpgradeDistanceBonusPerLevelHighTier = config.BindUnique(
+      SectionKey,
+      "UpgradeDistanceBonusPerLevelHighTier",
+      1000f,
+      ConfigHelpers.CreateConfigDescription(
+        "Additional maximum recall distance (meters) gained per upgrade level for high-tier upgrades (Levels 4+).",
         true,
         false,
         new AcceptableValueRange<float>(0f, 10000f)));

@@ -135,6 +135,11 @@
   "valheim_vehicles_recall_ui_charge": "Charge",
   "valheim_vehicles_recall_ui_refresh": "Actualiser",
   "valheim_vehicles_recall_ui_close": "Fermer",
+  "valheim_vehicles_recall_ui_vfx_settings_title": "Paramètres VFX du Rappel",
+  "valheim_vehicles_recall_ui_vfx_color_label": "Couleur VFX :",
+  "valheim_vehicles_recall_ui_vfx_color_reset": "Réinitialiser",
+  "valheim_vehicles_recall_ui_vfx_color_hex_placeholder": "#FF9933",
+  "valheim_vehicles_recall_ui_vfx_anim_label": "Anim :",
   "valheim_vehicles_recall_ui_fit_all": "Tout ajuster",
   "valheim_vehicles_recall_ui_center_me": "Moi",
   "valheim_vehicles_recall_ui_you_marker": "Vous",
@@ -184,5 +189,6 @@
   "valheim_vehicles_recall_error_cancelled_moved": "Rappel annulé (trop grande distance).",
   "valheim_vehicles_recall_error_cancelled_player": "Rappel annulé.",
   "valheim_vehicles_recall_error_network_unavailable": "Erreur : Impossible de contacter le serveur pour le rappel.",
-  "valheim_vehicles_recall_error_teleport_failed": "Erreur : Téléportation impossible pour le moment (téléportation déjà en cours)."
+  "valheim_vehicles_recall_error_teleport_failed": "Erreur : Téléportation impossible pour le moment (téléportation déjà en cours).",
+  "valheim_vehicles_recall_error_invalid_color": "Erreur : Code hexadécimal de couleur invalide (utilisez #RRGGBB ou #RRGGBBAA)."
 }

@@ -2350,4 +2350,102 @@ describe("Failure summary & report file helpers", () => {
       fs.rmSync(tmp, { force: true, recursive: true });
     }
   });
+
+  it("main disables .NET tiered compilation/PGO and isolates TEMP/TMP/TMPDIR for single and sharded test tasks", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "vv-env-isolate-"));
+    try {
+      const projDir = path.join(root, "tests", "Sample.Tests");
+      fs.mkdirSync(projDir, { recursive: true });
+      fs.writeFileSync(path.join(projDir, "Sample.Tests.csproj"), "<Project />", "utf8");
+      fs.writeFileSync(
+        path.join(root, "tests", "test-coverage.json"),
+        JSON.stringify({
+          enforceChangedFilesMin: false,
+          enforceGlobalMin: false,
+          excludePatterns: [],
+          includePatterns: ["src/**/*.cs"],
+          minLineCoverage: 90,
+          targetLineCoverage: 95,
+        }),
+        "utf8",
+      );
+
+      let buildEnv: Record<string, string | undefined> | undefined;
+      let singleEnv: Record<string, string | undefined> | undefined;
+      let singleTempExistedDuringRun = false;
+      spawnSyncMock.mockImplementation((cmd, args, options) => {
+        if (cmd === "dotnet" && args[0] === "--version") return { status: 0 };
+        if (cmd === "dotnet" && args[0] === "build") {
+          buildEnv = options?.env;
+          return { status: 0 };
+        }
+        if (cmd === "dotnet" && args[0] === "test") {
+          singleEnv = options?.env;
+          singleTempExistedDuringRun = Boolean(singleEnv?.TEMP && fs.existsSync(singleEnv.TEMP));
+          return { status: 0 };
+        }
+        return { status: 0, stdout: "" };
+      });
+
+      main(["--no-coverage", "--no-cache"], root);
+      assert.ok(buildEnv, "Expected dotnet build invocation env to be captured");
+      assert.equal(buildEnv!.DOTNET_TieredCompilation, process.env.DOTNET_TieredCompilation);
+      assert.equal(buildEnv!.DOTNET_TieredPGO, process.env.DOTNET_TieredPGO);
+      assert.ok(singleEnv, "Expected dotnet test invocation env to be captured");
+      assert.equal(singleEnv!.DOTNET_TieredCompilation, "0");
+      assert.equal(singleEnv!.DOTNET_TieredPGO, "0");
+      assert.equal(singleEnv!.COMPlus_TieredCompilation, "0");
+      assert.ok(singleEnv!.TEMP && singleEnv!.TEMP.endsWith(path.join("Sample.Tests", "tmp")));
+      assert.equal(singleEnv!.TMP, singleEnv!.TEMP);
+      assert.equal(singleEnv!.TMPDIR, singleEnv!.TEMP);
+      assert.equal(singleTempExistedDuringRun, true);
+
+      // Add enough test classes to trigger sharding (>= 10 classes => >= 2 shards)
+      for (let i = 0; i < 12; i++) {
+        fs.writeFileSync(
+          path.join(projDir, `Shard${i}Tests.cs`),
+          `[TestFixture] public class Shard${i}Tests { [Test] public void T() {} }`,
+          "utf8",
+        );
+      }
+
+      spawnSyncMock.mockReset();
+      let parallelEnv: Record<string, string | undefined> | undefined;
+      let runnerScriptSource = "";
+      let shardTempDirsExistedDuringRun: boolean[] = [];
+      spawnSyncMock.mockImplementation((cmd, args, options) => {
+        if (cmd === "dotnet" && args[0] === "--version") return { status: 0 };
+        if (cmd === "dotnet" && args[0] === "build") return { status: 0 };
+        if (cmd === process.execPath && args[0] === "-e") {
+          runnerScriptSource = String(args[1] ?? "");
+          parallelEnv = options?.env;
+          const parsedTasks = JSON.parse(String(parallelEnv?.VV_TEST_TASKS || "[]"));
+          shardTempDirsExistedDuringRun = parsedTasks.map((t: { tempDir?: string }) =>
+            Boolean(t.tempDir && fs.existsSync(t.tempDir)),
+          );
+          return { status: 0 };
+        }
+        return { status: 0, stdout: "" };
+      });
+
+      main(["--no-coverage", "--no-cache"], root);
+      assert.ok(parallelEnv, "Expected parallel runner invocation env to be captured");
+      assert.equal(parallelEnv!.DOTNET_TieredCompilation, "0");
+      assert.equal(parallelEnv!.DOTNET_TieredPGO, "0");
+      assert.equal(parallelEnv!.COMPlus_TieredCompilation, "0");
+      assert.ok(runnerScriptSource.includes("task.tempDir"));
+      assert.ok(runnerScriptSource.includes("TMPDIR: task.tempDir"));
+
+      const tasks = JSON.parse(String(parallelEnv!.VV_TEST_TASKS || "[]"));
+      assert.ok(tasks.length >= 2, `Expected >= 2 shards, got ${tasks.length}`);
+      const tempDirs = tasks.map((t: { tempDir?: string }) => t.tempDir);
+      assert.equal(new Set(tempDirs).size, tasks.length, "Each shard must get a distinct tempDir");
+      assert.ok(
+        shardTempDirsExistedDuringRun.every(Boolean),
+        "Every shard tempDir must exist when spawned",
+      );
+    } finally {
+      fs.rmSync(root, { force: true, recursive: true });
+    }
+  });
 });

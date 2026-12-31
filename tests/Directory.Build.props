@@ -6,6 +6,9 @@
     <Nullable>enable</Nullable>
     <DefineConstants>$(DefineConstants);TEST</DefineConstants>
     <DefineConstants Condition="'$(ExtraDefineConstants)' != ''">$(DefineConstants);$(ExtraDefineConstants)</DefineConstants>
+    <!-- Prevent .NET 8 Tiered Compilation / PGO from re-JITting Release methods and clobbering Harmony detours -->
+    <TieredCompilation>false</TieredCompilation>
+    <TieredPGO>false</TieredPGO>
     <IsPackable>false</IsPackable>
     <PreserveCompilationContext>true</PreserveCompilationContext>
     <Configurations>Debug;Release</Configurations>

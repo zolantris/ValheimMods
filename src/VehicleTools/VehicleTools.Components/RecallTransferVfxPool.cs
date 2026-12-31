@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using ValheimVehicles.SharedScripts.Recall;
 using VehicleTools.Config;
+using VehicleTools.Prefabs;
 using Zolantris.ModUtils;
 using Zolantris.ModUtils.Power;
 
@@ -25,6 +26,7 @@ public static class RecallTransferVfxPool
   {
     public GameObject Go = null!;
     public LineRenderer Line = null!;
+    public LineRenderer? UnderwaterLine;
     public RecallVfxKind Kind;
     public float Elapsed;
     public float Duration;
@@ -40,6 +42,8 @@ public static class RecallTransferVfxPool
   private static readonly Vector3 BeaconVerticalOffset = Vector3.up * 1.35f;
   private static readonly Vector3 PlayerVerticalOffset = Vector3.up * 1.1f;
   private const int SkyBeamVertexCount = 28;
+  public const float SkyTeleportBeamWidth = 0.55f;
+  public const float SkyTeleportBeamJitterScale = 1.25f;
   public const int TeleportVfxRenderQueue = EitrTransferBeamController.DefaultBeamRenderQueue;
   public static int ActiveTeleportVfxRenderQueue => EitrTransferBeamController.RuntimeBeamRenderQueue;
   public const int TeleportVfxSortingOrder = 10;
@@ -246,6 +250,89 @@ public static class RecallTransferVfxPool
 
   public static int ActiveBeamCount => _activeBeams.Count;
 
+  public static int ActiveSwirlCount
+  {
+    get
+    {
+      var count = 0;
+      for (var i = 0; i < _swirlPool.Count; i++)
+      {
+        var swirl = _swirlPool[i];
+        if (swirl != null && swirl.IsActive)
+        {
+          count++;
+        }
+      }
+
+      return count;
+    }
+  }
+
+  public static void StopSwirlsForTarget(Transform? primaryTarget, Transform? secondaryTarget = null)
+  {
+    if (ReferenceEquals(primaryTarget, null) && ReferenceEquals(secondaryTarget, null))
+    {
+      return;
+    }
+
+    for (var i = _swirlPool.Count - 1; i >= 0; i--)
+    {
+      var swirl = _swirlPool[i];
+      if (swirl == null)
+      {
+        _swirlPool.RemoveAt(i);
+        continue;
+      }
+
+      if (!swirl.IsActive)
+      {
+        continue;
+      }
+
+      var swirlTarget = swirl.TargetTransform;
+      if ((!ReferenceEquals(primaryTarget, null) && ReferenceEquals(swirlTarget, primaryTarget)) ||
+          (!ReferenceEquals(secondaryTarget, null) && ReferenceEquals(swirlTarget, secondaryTarget)))
+      {
+        swirl.StopEffect();
+      }
+    }
+  }
+
+  internal static void ResolvePortSwirlAnchor(
+    Transform? beaconTransform,
+    Vector3 fallbackBeaconPos,
+    out Transform? targetTransform,
+    out Vector3 fallbackPosition,
+    out Vector3 centerOffset)
+  {
+    if (beaconTransform != null)
+    {
+      var beaconComp = beaconTransform.GetComponent<VehicleRecallBeaconComponent>();
+      var portTransform = beaconComp != null ? beaconComp.HandheldPoint : null;
+      if (portTransform == null)
+      {
+        portTransform = beaconTransform.Find(VehicleRecallBeaconPrefab.HandheldPointChildName);
+      }
+
+      if (portTransform != null)
+      {
+        targetTransform = portTransform;
+        fallbackPosition = portTransform.position;
+        centerOffset = Vector3.zero;
+        return;
+      }
+
+      targetTransform = beaconTransform;
+      fallbackPosition = beaconTransform.position + BeaconVerticalOffset;
+      centerOffset = BeaconVerticalOffset;
+      return;
+    }
+
+    targetTransform = null;
+    fallbackPosition = fallbackBeaconPos + BeaconVerticalOffset;
+    centerOffset = Vector3.zero;
+  }
+
   public static void PlayTransferVfx(
     RecallVfxKind kind,
     Vector3 beaconPosition,
@@ -256,7 +343,6 @@ public static class RecallTransferVfxPool
     Color? colorOverride = null)
   {
     var resolvedBeaconPos = beaconTransform != null ? beaconTransform.position : beaconPosition;
-    var resolvedPlayerPos = playerTransform != null ? playerTransform.position : playerPosition;
     var mat = ResolveBeamMaterial(out var usesEitrBeamShader);
 
     if (kind == RecallVfxKind.SkyTeleportBeam)
@@ -288,16 +374,29 @@ public static class RecallTransferVfxPool
       return;
     }
 
-    var beamStart = kind == RecallVfxKind.PlayerToBeacon
-      ? resolvedPlayerPos + PlayerVerticalOffset
-      : resolvedBeaconPos + BeaconVerticalOffset;
-    var beamEnd = kind == RecallVfxKind.PlayerToBeacon
-      ? resolvedBeaconPos + BeaconVerticalOffset
-      : resolvedPlayerPos + PlayerVerticalOffset;
+    if (kind == RecallVfxKind.BeaconToPlayer)
+    {
+      ResolvePortSwirlAnchor(
+        beaconTransform,
+        resolvedBeaconPos,
+        out var portTarget,
+        out var fallbackPortPos,
+        out var centerOffset);
+      SpawnOrRefreshSwirl(
+        portTarget,
+        fallbackPortPos,
+        centerOffset,
+        durationSeconds,
+        mat,
+        usesEitrBeamShader,
+        colorOverride);
+      return;
+    }
 
-    var transferColor = colorOverride ?? (kind == RecallVfxKind.PlayerToBeacon
-      ? new Color(0.95f, 0.55f, 1f, 0.9f)
-      : new Color(0.35f, 0.92f, 1f, 0.95f));
+    var resolvedPlayerPos = playerTransform != null ? playerTransform.position : playerPosition;
+    var beamStart = resolvedPlayerPos + PlayerVerticalOffset;
+    var beamEnd = resolvedBeaconPos + BeaconVerticalOffset;
+    var transferColor = colorOverride ?? new Color(0.95f, 0.55f, 1f, 0.9f);
 
     SpawnOrRefreshBeam(
       kind,
@@ -309,11 +408,6 @@ public static class RecallTransferVfxPool
       mat,
       usesEitrBeamShader,
       transferColor);
-
-    if (kind == RecallVfxKind.BeaconToPlayer)
-    {
-      SpawnSwirl(playerTransform, resolvedPlayerPos, durationSeconds, mat, usesEitrBeamShader);
-    }
   }
 
   public static void StepActiveBeams(float deltaTime)
@@ -335,6 +429,7 @@ public static class RecallTransferVfxPool
       if (beam.Go == null || beam.Line == null || beam.Elapsed >= beam.Duration || outOfArea)
       {
         if (beam.Line != null) beam.Line.enabled = false;
+        if (beam.UnderwaterLine != null) beam.UnderwaterLine.enabled = false;
         beam.BeaconTransform = null;
         beam.PlayerTransform = null;
         _activeBeams.RemoveAt(i);
@@ -411,30 +506,33 @@ public static class RecallTransferVfxPool
         beam.End,
         beam.Elapsed,
         phaseOffset01: 0f,
-        jitterScale: 1.25f);
+        jitterScale: SkyTeleportBeamJitterScale);
       if (count > 0)
       {
         beam.Line.positionCount = count;
         beam.Line.SetPositions(_skyBeamBuffer);
+        if (beam.UnderwaterLine != null)
+        {
+          beam.UnderwaterLine.positionCount = count;
+          beam.UnderwaterLine.SetPositions(_skyBeamBuffer);
+        }
       }
 
       return;
     }
 
-    if (beam.Kind == RecallVfxKind.PlayerToBeacon)
-    {
-      if (beam.PlayerTransform != null) beam.Start = beam.PlayerTransform.position + PlayerVerticalOffset;
-      if (beam.BeaconTransform != null) beam.End = beam.BeaconTransform.position + BeaconVerticalOffset;
-    }
-    else
-    {
-      if (beam.BeaconTransform != null) beam.Start = beam.BeaconTransform.position + BeaconVerticalOffset;
-      if (beam.PlayerTransform != null) beam.End = beam.PlayerTransform.position + PlayerVerticalOffset;
-    }
+    if (beam.PlayerTransform != null) beam.Start = beam.PlayerTransform.position + PlayerVerticalOffset;
+    if (beam.BeaconTransform != null) beam.End = beam.BeaconTransform.position + BeaconVerticalOffset;
 
     beam.Line.positionCount = 2;
     beam.Line.SetPosition(0, beam.Start);
     beam.Line.SetPosition(1, beam.End);
+    if (beam.UnderwaterLine != null)
+    {
+      beam.UnderwaterLine.positionCount = 2;
+      beam.UnderwaterLine.SetPosition(0, beam.Start);
+      beam.UnderwaterLine.SetPosition(1, beam.End);
+    }
   }
 
   private static void SpawnOrRefreshBeam(
@@ -474,6 +572,8 @@ public static class RecallTransferVfxPool
           UpdateBeamEndpoints(existing);
           ApplyBeamColor(existing, color);
           existing.Line.enabled = true;
+          EitrTransferBeamController.EnsureUnderwaterPassLine(existing.Line, ref existing.UnderwaterLine);
+          EitrTransferBeamController.SyncUnderwaterPass(existing.Line, existing.UnderwaterLine, existing.PropBlock, syncPositions: true);
           return;
         }
       }
@@ -512,11 +612,39 @@ public static class RecallTransferVfxPool
     if (material != null) beam.Line.sharedMaterial = material;
     beam.Line.loop = false;
     beam.Line.sortingOrder = TeleportVfxSortingOrder;
-    beam.Line.widthMultiplier = kind == RecallVfxKind.SkyTeleportBeam ? 0.55f : 0.09f;
+    beam.Line.widthMultiplier = kind == RecallVfxKind.SkyTeleportBeam ? SkyTeleportBeamWidth : 0.09f;
     UpdateBeamEndpoints(beam);
     ApplyBeamColor(beam, color);
     beam.Line.enabled = true;
+    EitrTransferBeamController.EnsureUnderwaterPassLine(beam.Line, ref beam.UnderwaterLine);
+    EitrTransferBeamController.SyncUnderwaterPass(beam.Line, beam.UnderwaterLine, beam.PropBlock, syncPositions: true);
     _activeBeams.Add(beam);
+  }
+
+  internal static void ApplySkyBeamMaterialProperties(
+    LineRenderer line,
+    MaterialPropertyBlock pb,
+    EitrTransferBeamConfig cfg,
+    Color color,
+    float pathLength,
+    float edgeFade)
+  {
+    pb.SetColor(EitrTransferBeamController.ColorShaderId, color);
+    pb.SetVector(EitrTransferBeamController.ScrollSpeedShaderId, new Vector4(cfg.ScrollSpeed.x, 0f, 0f, 0f));
+    pb.SetFloat(EitrTransferBeamController.IntensityShaderId, cfg.Intensity);
+    pb.SetFloat(EitrTransferBeamController.ContrastShaderId, cfg.Contrast);
+    pb.SetFloat(EitrTransferBeamController.PulseSpeedShaderId, cfg.PulseSpeed);
+    pb.SetFloat(EitrTransferBeamController.PulseWidthShaderId, cfg.PulseWidth);
+    pb.SetFloat(EitrTransferBeamController.PulseIntensityShaderId, cfg.PulseIntensity);
+    pb.SetFloat(EitrTransferBeamController.EdgeFadeShaderId, edgeFade);
+    pb.SetFloat(EitrTransferBeamController.RadialSoftnessShaderId, cfg.RadialSoftness);
+    pb.SetFloat(EitrTransferBeamController.CoreOpacityShaderId, cfg.CoreOpacity);
+    pb.SetVector(
+      EitrTransferBeamController.MainTexStShaderId,
+      new Vector4(Mathf.Max(0.5f, pathLength * cfg.TextureTilingPerMeter), 1f, 0f, 0f));
+    line.SetPropertyBlock(pb);
+    line.startColor = Color.white;
+    line.endColor = Color.white;
   }
 
   private static void ApplyBeamColor(ActiveBeam beam, Color color)
@@ -527,23 +655,20 @@ public static class RecallTransferVfxPool
       {
         var pb = beam.PropBlock ??= new MaterialPropertyBlock();
         var cfg = RecallConfig.BuildTeleportBeamConfig();
-        pb.SetColor(EitrTransferBeamController.ColorShaderId, color);
-        pb.SetVector(EitrTransferBeamController.ScrollSpeedShaderId, new Vector4(cfg.ScrollSpeed.x, 0f, 0f, 0f));
-        pb.SetFloat(EitrTransferBeamController.IntensityShaderId, cfg.Intensity);
-        pb.SetFloat(EitrTransferBeamController.ContrastShaderId, cfg.Contrast);
-        pb.SetFloat(EitrTransferBeamController.PulseSpeedShaderId, cfg.PulseSpeed);
-        pb.SetFloat(EitrTransferBeamController.PulseWidthShaderId, cfg.PulseWidth);
-        pb.SetFloat(EitrTransferBeamController.PulseIntensityShaderId, cfg.PulseIntensity);
-        pb.SetFloat(EitrTransferBeamController.EdgeFadeShaderId, beam.Kind == RecallVfxKind.SkyTeleportBeam ? 0.08f : 0.04f);
-        pb.SetFloat(EitrTransferBeamController.RadialSoftnessShaderId, cfg.RadialSoftness);
-        pb.SetFloat(EitrTransferBeamController.CoreOpacityShaderId, cfg.CoreOpacity);
         var pathLen = beam.Kind == RecallVfxKind.SkyTeleportBeam
           ? RecallSwirlVfxCore.DefaultSkyBeamHeight
           : Mathf.Max(0.5f, Vector3.Distance(beam.Start, beam.End));
-        pb.SetVector(EitrTransferBeamController.MainTexStShaderId, new Vector4(Mathf.Max(0.5f, pathLen * cfg.TextureTilingPerMeter), 1f, 0f, 0f));
-        beam.Line.SetPropertyBlock(pb);
-        beam.Line.startColor = Color.white;
-        beam.Line.endColor = Color.white;
+        ApplySkyBeamMaterialProperties(
+          beam.Line,
+          pb,
+          cfg,
+          color,
+          pathLen,
+          beam.Kind == RecallVfxKind.SkyTeleportBeam ? 0.08f : 0.04f);
+        if (beam.UnderwaterLine != null)
+        {
+          EitrTransferBeamController.SyncUnderwaterPass(beam.Line, beam.UnderwaterLine, pb, syncPositions: false);
+        }
         return;
       }
       catch
@@ -556,35 +681,63 @@ public static class RecallTransferVfxPool
     {
       beam.Line.startColor = color;
       beam.Line.endColor = color;
+      if (beam.UnderwaterLine != null)
+      {
+        EitrTransferBeamController.SyncUnderwaterPass(beam.Line, beam.UnderwaterLine, null, syncPositions: false);
+      }
     }
   }
 
-  private static void SpawnSwirl(
+  private static void SpawnOrRefreshSwirl(
     Transform? target,
     Vector3 fallbackPos,
+    Vector3 centerOffset,
     float duration,
     Material? material,
-    bool usesEitrBeamShader)
+    bool usesEitrBeamShader,
+    Color? colorOverride)
   {
-    RecallSwirlVfxComponent? swirl = null;
-    for (var i = 0; i < _swirlPool.Count; i++)
+    RecallSwirlVfxComponent? inactiveSwirl = null;
+    for (var i = _swirlPool.Count - 1; i >= 0; i--)
     {
       var candidate = _swirlPool[i];
-      if (candidate != null && !candidate.IsActive)
+      if (candidate == null)
       {
-        swirl = candidate;
-        break;
+        _swirlPool.RemoveAt(i);
+        continue;
+      }
+
+      if (candidate.IsActive && target != null && candidate.TargetTransform == target)
+      {
+        candidate.Refresh(duration, material, usesEitrBeamShader, colorOverride);
+        return;
+      }
+
+      if (!candidate.IsActive && inactiveSwirl == null)
+      {
+        inactiveSwirl = candidate;
       }
     }
 
-    if (swirl == null)
+    if (inactiveSwirl == null)
     {
       var go = new GameObject("ValheimVehicles_RecallSwirlVfx");
-      swirl = go.AddComponent<RecallSwirlVfxComponent>();
-      _swirlPool.Add(swirl);
+      inactiveSwirl = go.AddComponent<RecallSwirlVfxComponent>();
+      _swirlPool.Add(inactiveSwirl);
     }
 
-    swirl.transform.position = fallbackPos;
-    swirl.Begin(target, duration, RecallSwirlVfxCore.DefaultRadius, material, usesEitrBeamShader);
+    inactiveSwirl.transform.position = fallbackPos;
+    inactiveSwirl.Begin(
+      target,
+      duration,
+      RecallSwirlVfxCore.DefaultPortRadius,
+      material,
+      usesEitrBeamShader,
+      centerOffset: centerOffset,
+      baseHeight: RecallSwirlVfxCore.DefaultPortBaseHeight,
+      maxHeight: RecallSwirlVfxCore.DefaultPortMaxHeight,
+      waveAmplitude: RecallSwirlVfxCore.DefaultPortWaveAmplitude,
+      lineWidth: RecallSwirlVfxCore.DefaultPortLineWidth,
+      colorOverride: colorOverride);
   }
 }

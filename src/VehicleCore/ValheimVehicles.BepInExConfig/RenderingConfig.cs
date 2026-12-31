@@ -101,7 +101,7 @@ public class RenderingConfig : BepInExBaseConfig<RenderingConfig>
       "EitrTransferBeamRenderQueue",
       EitrTransferBeamController.DefaultBeamRenderQueue,
       ConfigHelpers.CreateConfigDescription(
-        "Per-player Unity material renderQueue for all Eitr transfer beams (Power transfer, Storage/Logistics transfer & Collector pulls, Recall beams/rings, and Rail Pylons). Updates live without restart. Useful values: 2450=AlphaTest, 2889=Before WaterMask, 2899=WaterMask, 2900=Valheim Water, 3000=Transparent, 3001=After Water/UnderwaterShell, 3500=Transparent+500, 4000=Overlay.",
+        "Per-player Unity material renderQueue for the primary above-water pass of all Eitr transfer beams (Power transfer, Storage/Logistics transfer & Collector pulls, Recall beams/rings, and Rail Pylons). A companion underwater pass renders automatically at 2499 (ZTest LEqual, no wall x-ray) so beams stay visible both through water and against sky/walls. Updates live without restart. Default: 3001 (after Valheim water & UnderwaterShell).",
         false,
         false,
         new AcceptableValueRange<int>(

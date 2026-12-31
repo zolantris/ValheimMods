@@ -2494,6 +2494,12 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
     ...process.env,
     VALHEIM_MANAGED_DATA_PATH: managedDataPath,
   };
+  const dotnetTestEnv = {
+    ...dotnetEnv,
+    COMPlus_TieredCompilation: process.env.COMPlus_TieredCompilation ?? "0",
+    DOTNET_TieredCompilation: process.env.DOTNET_TieredCompilation ?? "0",
+    DOTNET_TieredPGO: process.env.DOTNET_TieredPGO ?? "0",
+  };
 
   let anyTestsExecuted = false;
   let scopeIsTestPath = false;
@@ -2676,6 +2682,8 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
                 .join("|");
               const shardResults = path.join(projResults, `shard-${i + 1}`);
               fs.mkdirSync(shardResults, { recursive: true });
+              const taskTempDir = path.join(shardResults, "tmp");
+              fs.mkdirSync(taskTempDir, { recursive: true });
               const shardShadowBinDir = path.join(shardResults, "shadow-bin");
               let useShadowBin = false;
               if (hasBuiltDll) {
@@ -2704,10 +2712,13 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
               testTasks.push({
                 config,
                 projBase: `${projBase} [shard ${i + 1}/${buckets.length}]`,
+                tempDir: taskTempDir,
                 testArgs: args,
               });
             }
           } else {
+            const taskTempDir = path.join(projResults, "tmp");
+            fs.mkdirSync(taskTempDir, { recursive: true });
             const shadowBinDir = path.join(projResults, "shadow-bin");
             let useShadowBin = false;
             if (hasBuiltDll) {
@@ -2733,7 +2744,12 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
               useShadowBin,
               verbose: opts.verbose,
             });
-            testTasks.push({ config, projBase, testArgs: args });
+            testTasks.push({
+              config,
+              projBase,
+              tempDir: taskTempDir,
+              testArgs: args,
+            });
           }
         }
       });
@@ -2769,9 +2785,12 @@ export function main(argv = process.argv.slice(2), repoRootOverride = null) {
       }
 
       if (testTasks.length === 1) {
-        const { projBase, testArgs } = testTasks[0];
+        const { projBase, tempDir, testArgs } = testTasks[0];
+        const taskEnv = tempDir
+          ? { ...dotnetTestEnv, TEMP: tempDir, TMP: tempDir, TMPDIR: tempDir }
+          : dotnetTestEnv;
         const res = spawnSync(dotnetExe, testArgs, {
-          env: dotnetEnv,
+          env: taskEnv,
           stdio: "inherit",
         });
         if (res.status !== 0) {
@@ -2859,7 +2878,10 @@ function runNext() {
   while (active < maxConcurrency && nextIdx < payload.length) {
     const task = payload[nextIdx++];
     active++;
-    const child = spawn(dotnetExe, task.testArgs, { env, stdio: ["ignore", "pipe", "pipe"] });
+    const taskEnv = task.tempDir
+      ? { ...env, TEMP: task.tempDir, TMP: task.tempDir, TMPDIR: task.tempDir }
+      : env;
+    const child = spawn(dotnetExe, task.testArgs, { env: taskEnv, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (d) => { stdout += d.toString(); });
@@ -2913,7 +2935,7 @@ runNext();
 `;
         const parallelRes = spawnSync(process.execPath, ["-e", runnerScript], {
           env: {
-            ...dotnetEnv,
+            ...dotnetTestEnv,
             VV_DOTNET_EXE: dotnetExe,
             VV_FAILURES_JSON: failuresJsonPath,
             VV_TEST_CONCURRENCY: String(concurrency),
