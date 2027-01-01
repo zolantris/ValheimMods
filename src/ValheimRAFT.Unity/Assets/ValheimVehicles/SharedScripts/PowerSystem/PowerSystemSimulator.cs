@@ -4,6 +4,7 @@ using PowerSystem.Enums;
 
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 using ValheimVehicles.SharedScripts.Modules;
 using PowerSystem.Compute;
 
@@ -104,12 +105,15 @@ namespace PowerSystem.SharedScripts
       SimulationData.Storages.ForEach(x => x.Load());
       SimulationData.Sources.ForEach(x => x.Load());
       SimulationData.Pylons.ForEach(x => x.Load());
+      SimulationData.ShieldGenerators.ForEach(x => x.Load());
+      SimulationData.ShieldEmitters.ForEach(x => x.Load());
 
       SortStoragesByEnergy(SimulationData.Storages);
       ConsolidateAllPendingFuel(SimulationData.Sources);
 
       // Step 1: Calculate Supply and Demand
       var consumerDemand = SimulationData.Consumers.Sum(c => c.GetRequestedEnergy(deltaTime));
+      var shieldDemand = EstimateShieldNetworkDemand(SimulationData, deltaTime);
       var conduitDemand = SimulationData.Conduits.Sum(c => c.EstimateTotalDemand(deltaTime));
       var storageDemand = SimulationData.Storages.Sum(s => s.EnergyCapacityRemaining);
 
@@ -122,7 +126,7 @@ namespace PowerSystem.SharedScripts
       var totalEnergyCapacity = GetTotalCapacityFromStorages(SimulationData.Storages);
 
       // demand must be zero before bailing on energy generation
-      var totalDemand = consumerDemand + conduitDemand + storageDemand;
+      var totalDemand = consumerDemand + shieldDemand + conduitDemand + storageDemand;
 
       // supply starts from actual stored energy; supply conduits add drained energy when executed
       var totalSupply = storageSupply;
@@ -170,6 +174,12 @@ namespace PowerSystem.SharedScripts
         }
       }
 
+      // Step 4b: Apply power to shield emitters via connected shield generators
+      if (SimulationData.ShieldEmitters.Count > 0 || SimulationData.ShieldGenerators.Count > 0)
+      {
+        RunShieldNetworkUpdate(SimulationData, deltaTime, ref totalSupply, outVisualEvents);
+      }
+
       // generate power to fulfill demand and target maximum storage capacity. 
       var hasChargeableStorageCapacity = totalEnergyCapacity > storageSupply;
 
@@ -205,6 +215,180 @@ namespace PowerSystem.SharedScripts
       SimulationData.Storages.ForEach(x => x.Save());
       SimulationData.Conduits.ForEach(x => x.Save());
       SimulationData.Consumers.ForEach(x => x.Save());
+      SimulationData.ShieldGenerators.ForEach(x => x.Save());
+      SimulationData.ShieldEmitters.ForEach(x => x.Save());
+    }
+
+    public static float EstimateShieldNetworkDemand(PowerSimulationData simData, float deltaTime)
+    {
+      if (simData == null || simData.ShieldEmitters.Count == 0 || simData.ShieldGenerators.Count == 0 || deltaTime <= 0f)
+      {
+        return 0f;
+      }
+
+      var totalGeneratorTransferRate = 0f;
+      for (var i = 0; i < simData.ShieldGenerators.Count; i++)
+      {
+        var gen = simData.ShieldGenerators[i];
+        if (gen == null) continue;
+        totalGeneratorTransferRate += gen.GetEffectiveTransferRatePerSecond();
+      }
+
+      if (totalGeneratorTransferRate <= 0f) return 0f;
+
+      var totalDemand = 0f;
+      var energyPerHp = PowerShieldEmitterData.EnergyPerHealthPointDefault > 0f
+        ? PowerShieldEmitterData.EnergyPerHealthPointDefault
+        : PowerShieldEmitterData.DefaultEnergyPerHealthPoint;
+
+      for (var i = 0; i < simData.ShieldEmitters.Count; i++)
+      {
+        var emitter = simData.ShieldEmitters[i];
+        if (emitter == null || !emitter.IsUserEnabled || emitter.CooldownRemainingSeconds > 0.001f)
+        {
+          continue;
+        }
+
+        var upkeep = emitter.ComputeUpkeepPerSecond() * deltaTime;
+        var missingHp = MathX.Max(0f, emitter.MaxHealth - emitter.Health);
+        var recharge = missingHp * energyPerHp;
+        totalDemand += upkeep + recharge;
+      }
+
+      return MathX.Min(totalDemand, totalGeneratorTransferRate * deltaTime);
+    }
+
+    public static float RunShieldNetworkUpdate(
+      PowerSimulationData simData,
+      float deltaTime,
+      ref float totalSupply,
+      List<PowerTransferVisualEvent>? outVisualEvents = null)
+    {
+      if (simData == null) return 0f;
+
+      var operationalGenerators = 0;
+      var totalGeneratorTransferRate = 0f;
+      var totalGeneratorHealthBonus = 0f;
+
+      for (var i = 0; i < simData.ShieldGenerators.Count; i++)
+      {
+        var gen = simData.ShieldGenerators[i];
+        if (gen == null) continue;
+        gen.LastDeliveredEnergyPerSecond = 0f;
+        gen.ConnectedShieldCount = simData.ShieldEmitters.Count;
+        var rate = gen.GetEffectiveTransferRatePerSecond();
+        if (rate > 0f)
+        {
+          operationalGenerators++;
+          totalGeneratorTransferRate += rate;
+          totalGeneratorHealthBonus += gen.HealthCapacityBonus;
+        }
+      }
+
+      if (simData.ShieldEmitters.Count == 0)
+      {
+        return 0f;
+      }
+
+      // Count eligible (enabled and not broken/on-cooldown) emitters sharing generator bandwidth.
+      var eligibleCount = 0;
+      for (var i = 0; i < simData.ShieldEmitters.Count; i++)
+      {
+        var emitter = simData.ShieldEmitters[i];
+        if (emitter != null && emitter.IsUserEnabled && emitter.CooldownRemainingSeconds <= 0.001f)
+        {
+          eligibleCount++;
+        }
+      }
+
+      var perEmitterTransferRate = eligibleCount > 0 ? totalGeneratorTransferRate / eligibleCount : 0f;
+      var supportRange = PowerShieldEmitterData.NearbyEmitterSupportRangeDefault > 0f
+        ? PowerShieldEmitterData.NearbyEmitterSupportRangeDefault
+        : PowerShieldEmitterData.DefaultNearbyEmitterSupportRange;
+      var supportRangeSqr = supportRange * supportRange;
+
+      var totalEnergyConsumed = 0f;
+
+      for (var i = 0; i < simData.ShieldEmitters.Count; i++)
+      {
+        var emitter = simData.ShieldEmitters[i];
+        if (emitter == null) continue;
+
+        var nearbySupportEmitters = 0;
+        if (emitter.ShieldType == PowerShieldType.Dome)
+        {
+          for (var j = 0; j < simData.ShieldEmitters.Count; j++)
+          {
+            if (i == j) continue;
+            var other = simData.ShieldEmitters[j];
+            if (other == null || other.IsOverloaded || !other.IsUserEnabled) continue;
+            if ((other.Position - emitter.Position).sqrMagnitude <= supportRangeSqr)
+            {
+              nearbySupportEmitters++;
+            }
+          }
+        }
+
+        emitter.StepSimulation(
+          deltaTime,
+          totalSupply,
+          perEmitterTransferRate,
+          operationalGenerators,
+          nearbySupportEmitters,
+          totalGeneratorHealthBonus,
+          out var consumed);
+
+        if (consumed > 0f)
+        {
+          totalSupply = MathX.Max(0f, totalSupply - consumed);
+          totalEnergyConsumed += consumed;
+
+          if (outVisualEvents != null)
+          {
+            var nearestGenerator = PowerTransferPathRouter.FindNearestNode(emitter.Position, simData.ShieldGenerators, emitter.Channel);
+            var sourcePos = nearestGenerator != null ? nearestGenerator.Position : Vector3.zero;
+            var sourceRange = nearestGenerator != null ? nearestGenerator.ConnectionRange : 0f;
+            if (nearestGenerator == null)
+            {
+              var nearestStorage = PowerTransferPathRouter.FindNearestNode(emitter.Position, simData.Storages, emitter.Channel);
+              if (nearestStorage != null)
+              {
+                sourcePos = nearestStorage.Position;
+                sourceRange = nearestStorage.ConnectionRange;
+              }
+            }
+
+            if (sourceRange > 0f)
+            {
+              PowerTransferPathRouter.EmitRoutedTransferEvents(
+                sourcePos,
+                sourceRange,
+                emitter.Position,
+                emitter.ConnectionRange,
+                emitter.Channel,
+                simData.Pylons,
+                isCharging: true,
+                consumed,
+                outVisualEvents);
+            }
+          }
+        }
+      }
+
+      if (totalEnergyConsumed > 0f && operationalGenerators > 0 && deltaTime > 0f)
+      {
+        var deliveredPerGenerator = (totalEnergyConsumed / deltaTime) / operationalGenerators;
+        for (var i = 0; i < simData.ShieldGenerators.Count; i++)
+        {
+          var gen = simData.ShieldGenerators[i];
+          if (gen != null && gen.GetEffectiveTransferRatePerSecond() > 0f)
+          {
+            gen.LastDeliveredEnergyPerSecond = deliveredPerGenerator;
+          }
+        }
+      }
+
+      return totalEnergyConsumed;
     }
 
     private static void EmitConduitVisuals(

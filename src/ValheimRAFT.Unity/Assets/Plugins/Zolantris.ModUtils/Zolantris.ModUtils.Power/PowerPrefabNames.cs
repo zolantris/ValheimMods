@@ -15,6 +15,12 @@ namespace Zolantris.ModUtils.Power
     public const string Mechanism_Power_Conduit_Charge_Plate = "ValheimVehicles_Power_Conduit_Charge_Plate";
     public const string Mechanism_Power_Conduit_Drain_Plate = "ValheimVehicles_Power_Conduit_Drain_Plate";
     public const string Mechanism_Power_Storage_Eitr = "ValheimVehicles_Power_Storage_Eitr";
+    public const string Mechanism_Power_Shield_Generator = "ValheimVehicles_Power_Shield_Generator";
+    public const string Mechanism_Power_Shield_Emitter_Dome = "ValheimVehicles_Power_Shield_Emitter_Dome";
+    public const string Mechanism_Power_Shield_Emitter_4x4 = "ValheimVehicles_Power_Shield_Emitter_4x4";
+    public const string Mechanism_Power_Shield_Emitter_8x8 = "ValheimVehicles_Power_Shield_Emitter_8x8";
+    public const string Mechanism_Power_Shield_Emitter_Custom = "ValheimVehicles_Power_Shield_Emitter_Custom";
+    public const string Item_Power_Shield_Remote = "ValheimVehicles_Power_Shield_Remote";
 
     public static readonly string[] AllCorePowerPrefabs =
     {
@@ -24,6 +30,16 @@ namespace Zolantris.ModUtils.Power
       Mechanism_Power_Conduit_Charge_Plate,
       Mechanism_Power_Conduit_Drain_Plate,
       Mechanism_Power_Storage_Eitr
+    };
+
+    public static readonly string[] AllShieldPrefabs =
+    {
+      Mechanism_Power_Shield_Generator,
+      Mechanism_Power_Shield_Emitter_Dome,
+      Mechanism_Power_Shield_Emitter_4x4,
+      Mechanism_Power_Shield_Emitter_8x8,
+      Mechanism_Power_Shield_Emitter_Custom,
+      Item_Power_Shield_Remote
     };
 
     /// <summary>

@@ -47,6 +47,22 @@ namespace PowerSystem.UI
     private PowerSharingMode _draftSharingMode = PowerSharingMode.VehicleInternalOnly;
     private string _draftChannel = string.Empty;
 
+    // Shield emitter draft state (populated when inspecting a Shield Emitter ZDO)
+    private bool _hasShieldEmitterDraft;
+    private PowerShieldType _draftShieldType = PowerShieldType.Dome;
+    private bool _draftShieldEnabled = true;
+    private float _draftShieldRadius = 8f;
+    private float _draftShieldWidth = 4f;
+    private float _draftShieldHeight = 4f;
+    private PowerShieldAttackMode _draftShieldAttackMode = PowerShieldAttackMode.BlockBothSides;
+
+    internal bool HasShieldEmitterDraft => _hasShieldEmitterDraft;
+    internal bool DraftShieldEnabled => _draftShieldEnabled;
+    internal float DraftShieldRadius => _draftShieldRadius;
+    internal float DraftShieldWidth => _draftShieldWidth;
+    internal float DraftShieldHeight => _draftShieldHeight;
+    internal PowerShieldAttackMode DraftShieldAttackMode => _draftShieldAttackMode;
+
     private bool _needsRebuild;
     private float _debugRefreshTimer;
     private const float DebugRefreshInterval = 1f;
@@ -125,6 +141,7 @@ namespace PowerSystem.UI
 
       _draftSharingMode = PowerSystemClusterManager.GetNodeSharingMode(zdo);
       _draftChannel = PowerSystemClusterManager.GetNodeChannel(zdo);
+      LoadShieldDraftFromZdo(zdo);
 
       EnsurePanelCreated();
       if (_titleText != null)
@@ -161,7 +178,78 @@ namespace PowerSystem.UI
       }
       _activeTab = ActiveTab.Settings;
       _activeZdo = null;
+      _hasShieldEmitterDraft = false;
       GUIManager.BlockInput(false);
+    }
+
+    internal void LoadShieldDraftFromZdo(ZDO? zdo)
+    {
+      _hasShieldEmitterDraft = false;
+      if (zdo == null || !zdo.IsValid()) return;
+      if (!PowerSystemRegistry.TryGetData<PowerShieldEmitterData>(zdo, out var emitterData) || emitterData == null)
+      {
+        return;
+      }
+
+      _hasShieldEmitterDraft = true;
+      _draftShieldType = emitterData.ShieldType;
+      _draftShieldEnabled = emitterData.IsUserEnabled;
+      _draftShieldRadius = emitterData.ConfiguredRadius;
+      _draftShieldWidth = emitterData.PanelWidth;
+      _draftShieldHeight = emitterData.PanelHeight;
+      _draftShieldAttackMode = emitterData.AttackMode;
+    }
+
+    internal void AdjustDraftShieldRadius(float delta)
+    {
+      if (!_hasShieldEmitterDraft || float.IsNaN(delta) || float.IsInfinity(delta)) return;
+      var minR = _draftShieldType == PowerShieldType.Custom ? 2f : PowerShieldEmitterData.DomeMinRadiusDefault;
+      var maxR = _draftShieldType == PowerShieldType.Custom ? 100f : PowerShieldEmitterData.DomeHardMaxRadiusDefault;
+      _draftShieldRadius = Mathf.Clamp(_draftShieldRadius + delta, minR, maxR);
+      _needsRebuild = true;
+    }
+
+    internal void AdjustDraftShieldPanelSize(float deltaWidth, float deltaHeight)
+    {
+      if (!_hasShieldEmitterDraft) return;
+      if (!float.IsNaN(deltaWidth) && !float.IsInfinity(deltaWidth))
+      {
+        _draftShieldWidth = Mathf.Clamp(_draftShieldWidth + deltaWidth, 1f, 32f);
+      }
+      if (!float.IsNaN(deltaHeight) && !float.IsInfinity(deltaHeight))
+      {
+        _draftShieldHeight = Mathf.Clamp(_draftShieldHeight + deltaHeight, 1f, 32f);
+      }
+      _needsRebuild = true;
+    }
+
+    internal void ToggleDraftShieldEnabled()
+    {
+      if (!_hasShieldEmitterDraft) return;
+      _draftShieldEnabled = !_draftShieldEnabled;
+      _needsRebuild = true;
+    }
+
+    internal void SetDraftShieldAttackMode(PowerShieldAttackMode mode)
+    {
+      if (!_hasShieldEmitterDraft) return;
+      _draftShieldAttackMode = mode;
+      _needsRebuild = true;
+    }
+
+    internal void RequestRebuildCustomHullForActiveZdo()
+    {
+      if (_activeZdo == null || !_activeZdo.IsValid()) return;
+      for (var i = 0; i < PowerShieldEmitterBridge.Instances.Count; i++)
+      {
+        var bridge = PowerShieldEmitterBridge.Instances[i];
+        if (bridge == null) continue;
+        var bridgeZdo = bridge.m_nview != null && bridge.m_nview.IsValid() ? bridge.m_nview.GetZDO() : bridge.Data?.zdo;
+        if (bridgeZdo != null && bridgeZdo.m_uid == _activeZdo.m_uid)
+        {
+          bridge.RequestRebuildCustomHull();
+        }
+      }
     }
 
     [ExcludeFromCodeCoverage(Justification = "Jotunn GUIManager uGUI panel creation glue.")]
@@ -367,10 +455,108 @@ namespace PowerSystem.UI
         _needsRebuild = true;
       });
 
+      if (_hasShieldEmitterDraft)
+      {
+        BuildShieldEmitterSettingsSection();
+      }
+
       // Save row
       var actionRow = CreateHorizontalRow(_contentRoot, 46f);
       var saveBtn = GUIManager.Instance.CreateButton(PowerLocalization.Localize(PowerLocalization.Key_PowerUI_SaveSettings, "Save Settings"), actionRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 200f, 42f);
       saveBtn.GetComponent<Button>().onClick.AddListener(OnSaveClicked);
+    }
+
+    [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI shield emitter settings section builder glue.")]
+    private void BuildShieldEmitterSettingsSection()
+    {
+      if (_contentRoot == null) return;
+
+      CreateLabel(
+        _contentRoot,
+        PowerLocalization.Localize(PowerLocalization.Key_ShieldUI_SectionHeader, "Shield Emitter Configuration:"),
+        18,
+        FontStyle.Bold,
+        new Color(0.72f, 0.92f, 1f));
+
+      var toggleRow = CreateHorizontalRow(_contentRoot, 42f);
+      var enabledLabel = _draftShieldEnabled
+        ? $"[X] {PowerLocalization.Localize(PowerLocalization.Key_ShieldUI_ToggleEnabled, "Shield Enabled")}"
+        : $"[ ] {PowerLocalization.Localize(PowerLocalization.Key_ShieldUI_ToggleEnabled, "Shield Enabled")}";
+      var toggleBtn = GUIManager.Instance.CreateButton(enabledLabel, toggleRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 240f, 38f);
+      toggleBtn.GetComponent<Button>().onClick.AddListener(ToggleDraftShieldEnabled);
+
+      // Attack Mode row
+      CreateLabel(
+        _contentRoot,
+        PowerLocalization.Localize(PowerLocalization.Key_ShieldAttackModeLabel, "Attack Rule"),
+        16,
+        FontStyle.Bold,
+        Color.white);
+      var attackRow = CreateHorizontalRow(_contentRoot, 42f);
+      var blockLabel = (_draftShieldAttackMode == PowerShieldAttackMode.BlockBothSides ? "[X] " : "[ ] ") +
+        PowerLocalization.Localize(PowerLocalization.Key_ShieldAttackModeBlockBoth, "Block Both Sides");
+      var blockBtn = GUIManager.Instance.CreateButton(blockLabel, attackRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 250f, 38f);
+      blockBtn.GetComponent<Button>().onClick.AddListener(() => SetDraftShieldAttackMode(PowerShieldAttackMode.BlockBothSides));
+
+      var interiorLabel = (_draftShieldAttackMode == PowerShieldAttackMode.AllowInteriorAttacks ? "[X] " : "[ ] ") +
+        PowerLocalization.Localize(PowerLocalization.Key_ShieldAttackModeAllowInterior, "Allow Interior Attacks");
+      var interiorBtn = GUIManager.Instance.CreateButton(interiorLabel, attackRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 270f, 38f);
+      interiorBtn.GetComponent<Button>().onClick.AddListener(() => SetDraftShieldAttackMode(PowerShieldAttackMode.AllowInteriorAttacks));
+
+      if (_draftShieldType == PowerShieldType.Dome || _draftShieldType == PowerShieldType.Custom)
+      {
+        var radiusRow = CreateHorizontalRow(_contentRoot, 42f);
+        CreateLabel(
+          radiusRow.transform,
+          $"{PowerLocalization.Localize(PowerLocalization.Key_ShieldRadiusLabel, "Radius")}: {_draftShieldRadius:F1}m",
+          16,
+          FontStyle.Normal,
+          Color.white);
+        var decBtn = GUIManager.Instance.CreateButton("-2m", radiusRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 72f, 38f);
+        decBtn.GetComponent<Button>().onClick.AddListener(() => AdjustDraftShieldRadius(-2f));
+        var incBtn = GUIManager.Instance.CreateButton("+2m", radiusRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 72f, 38f);
+        incBtn.GetComponent<Button>().onClick.AddListener(() => AdjustDraftShieldRadius(2f));
+      }
+      else
+      {
+        var widthRow = CreateHorizontalRow(_contentRoot, 42f);
+        CreateLabel(
+          widthRow.transform,
+          $"{PowerLocalization.Localize(PowerLocalization.Key_ShieldUI_WidthLabel, "Width")}: {_draftShieldWidth:F1}m",
+          16,
+          FontStyle.Normal,
+          Color.white);
+        var wDec = GUIManager.Instance.CreateButton("-1m", widthRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 72f, 38f);
+        wDec.GetComponent<Button>().onClick.AddListener(() => AdjustDraftShieldPanelSize(-1f, 0f));
+        var wInc = GUIManager.Instance.CreateButton("+1m", widthRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 72f, 38f);
+        wInc.GetComponent<Button>().onClick.AddListener(() => AdjustDraftShieldPanelSize(1f, 0f));
+
+        var heightRow = CreateHorizontalRow(_contentRoot, 42f);
+        CreateLabel(
+          heightRow.transform,
+          $"{PowerLocalization.Localize(PowerLocalization.Key_ShieldUI_HeightLabel, "Height")}: {_draftShieldHeight:F1}m",
+          16,
+          FontStyle.Normal,
+          Color.white);
+        var hDec = GUIManager.Instance.CreateButton("-1m", heightRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 72f, 38f);
+        hDec.GetComponent<Button>().onClick.AddListener(() => AdjustDraftShieldPanelSize(0f, -1f));
+        var hInc = GUIManager.Instance.CreateButton("+1m", heightRow.transform, Vector2.zero, Vector2.zero, Vector2.zero, 72f, 38f);
+        hInc.GetComponent<Button>().onClick.AddListener(() => AdjustDraftShieldPanelSize(0f, 1f));
+      }
+
+      if (_draftShieldType == PowerShieldType.Custom)
+      {
+        var hullRow = CreateHorizontalRow(_contentRoot, 42f);
+        var rebuildBtn = GUIManager.Instance.CreateButton(
+          PowerLocalization.Localize(PowerLocalization.Key_ShieldUI_RebuildHull, "Rebuild Convex Hull"),
+          hullRow.transform,
+          Vector2.zero,
+          Vector2.zero,
+          Vector2.zero,
+          240f,
+          38f);
+        rebuildBtn.GetComponent<Button>().onClick.AddListener(RequestRebuildCustomHullForActiveZdo);
+      }
     }
 
     [ExcludeFromCodeCoverage(Justification = "Jotunn uGUI debugger tab builder glue.")]
@@ -527,6 +713,16 @@ namespace PowerSystem.UI
       try
       {
         PowerSystemRPC.Request_UpdatePowerNodeSettings(_activeZdo.m_uid, _draftSharingMode, normalizedChannel);
+        if (_hasShieldEmitterDraft)
+        {
+          PowerShieldRPC.Request_ToggleShield(_activeZdo.m_uid, _draftShieldEnabled);
+          PowerShieldRPC.Request_UpdateShieldSettings(
+            _activeZdo.m_uid,
+            _draftShieldRadius,
+            _draftShieldWidth,
+            _draftShieldHeight,
+            _draftShieldAttackMode);
+        }
         _draftChannel = normalizedChannel;
 #if DEBUG
         SetStatus($"Saved (mode={_draftSharingMode}, channel={(string.IsNullOrEmpty(normalizedChannel) ? "default" : normalizedChannel)})", new Color(0.45f, 0.95f, 0.55f));

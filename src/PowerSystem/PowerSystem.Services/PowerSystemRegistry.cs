@@ -25,6 +25,8 @@ public static class PowerSystemRegistry
   internal static readonly List<PowerConduitData> _conduits = new();
   internal static readonly List<PowerConsumerData> _consumers = new();
   internal static readonly List<PowerPylonData> _pylons = new();
+  internal static readonly List<PowerShieldGeneratorData> _shieldGenerators = new();
+  internal static readonly List<PowerShieldEmitterData> _shieldEmitters = new();
 
   // linq batches for common types, for faster lookups
   private static readonly Dictionary<Type, IList> _typeBatches = new();
@@ -42,6 +44,8 @@ public static class PowerSystemRegistry
     else if (data is PowerConduitData conduit) _conduits.Add(conduit);
     else if (data is PowerConsumerData consumer) _consumers.Add(consumer);
     else if (data is PowerPylonData pylon) _pylons.Add(pylon);
+    else if (data is PowerShieldGeneratorData shieldGenerator) _shieldGenerators.Add(shieldGenerator);
+    else if (data is PowerShieldEmitterData shieldEmitter) _shieldEmitters.Add(shieldEmitter);
 
     PowerNetworkRebuildScheduler.Trigger();
 
@@ -67,6 +71,8 @@ public static class PowerSystemRegistry
     else if (d.Data is PowerConduitData conduit) _conduits.Remove(conduit);
     else if (d.Data is PowerConsumerData consumer) _consumers.Remove(consumer);
     else if (d.Data is PowerPylonData pylon) _pylons.Remove(pylon);
+    else if (d.Data is PowerShieldGeneratorData shieldGenerator) _shieldGenerators.Remove(shieldGenerator);
+    else if (d.Data is PowerShieldEmitterData shieldEmitter) _shieldEmitters.Remove(shieldEmitter);
 
     PowerNetworkRebuildScheduler.Trigger();
   }
@@ -90,6 +96,14 @@ public static class PowerSystemRegistry
   public static IReadOnlyList<PowerPylonData> GetAllPylons()
   {
     return _pylons;
+  }
+  public static IReadOnlyList<PowerShieldGeneratorData> GetAllShieldGenerators()
+  {
+    return _shieldGenerators;
+  }
+  public static IReadOnlyList<PowerShieldEmitterData> GetAllShieldEmitters()
+  {
+    return _shieldEmitters;
   }
 
   // Optionally: get all PowerNetworkData or raw PowerSystemComputeData
@@ -133,6 +147,8 @@ public static class PowerSystemRegistry
     if (typeof(T) == typeof(PowerConduitData)) return (IReadOnlyList<T>)_conduits;
     if (typeof(T) == typeof(PowerConsumerData)) return (IReadOnlyList<T>)_consumers;
     if (typeof(T) == typeof(PowerPylonData)) return (IReadOnlyList<T>)_pylons;
+    if (typeof(T) == typeof(PowerShieldGeneratorData)) return (IReadOnlyList<T>)_shieldGenerators;
+    if (typeof(T) == typeof(PowerShieldEmitterData)) return (IReadOnlyList<T>)_shieldEmitters;
 
     // fallback: slow path, dynamically filter and cache for less common types
     if (!_typeBatches.TryGetValue(typeof(T), out var batch))

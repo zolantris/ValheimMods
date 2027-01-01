@@ -1,5 +1,7 @@
 # add shield generator to power system
 
+> **Full Technical Specification & TODOs:** [powersystem-shield-generator-spec.md](./powersystem-shield-generator-spec.md)
+
 - shields are physical obstacles
 - types
   - bubble (bubble around area)

@@ -47,6 +47,7 @@ namespace PowerSystem.Services
       };
       PowerRuntimeHost.RailPowerHarnessFactory = () => new PowerSystemHarnessSimulation();
       PowerRpcManager.RegisterModuleRegistrar(PowerSystemRPC.RegisterAll);
+      PowerRpcManager.RegisterModuleRegistrar(PowerShieldRPC.RegisterAll);
       PowerRpcManager.RegisterModuleRegistrar(PlayerEitrRPC.RegisterAll);
       PowerRuntimeHost.RegisterPrefabCallback(PowerSystemPrefabs.Instance.RegisterPrefabs);
       ZdoWatchController.OnDeserialize += zdo => RegisterPowerData(zdo);
@@ -84,6 +85,11 @@ namespace PowerSystem.Services
     private static readonly int CoreConduitChargeHash = PowerPrefabNames.Mechanism_Power_Conduit_Charge_Plate.GetStableHashCode();
     private static readonly int CoreConduitDrainHash = PowerPrefabNames.Mechanism_Power_Conduit_Drain_Plate.GetStableHashCode();
     private static readonly int CoreStorageEitrHash = PowerPrefabNames.Mechanism_Power_Storage_Eitr.GetStableHashCode();
+    private static readonly int CoreShieldGeneratorHash = PowerPrefabNames.Mechanism_Power_Shield_Generator.GetStableHashCode();
+    private static readonly int CoreShieldEmitterDomeHash = PowerPrefabNames.Mechanism_Power_Shield_Emitter_Dome.GetStableHashCode();
+    private static readonly int CoreShieldEmitter4x4Hash = PowerPrefabNames.Mechanism_Power_Shield_Emitter_4x4.GetStableHashCode();
+    private static readonly int CoreShieldEmitter8x8Hash = PowerPrefabNames.Mechanism_Power_Shield_Emitter_8x8.GetStableHashCode();
+    private static readonly int CoreShieldEmitterCustomHash = PowerPrefabNames.Mechanism_Power_Shield_Emitter_Custom.GetStableHashCode();
 
     private static void RegisterHashes()
     {
@@ -94,6 +100,11 @@ namespace PowerSystem.Services
       RegisterHash(CoreConduitChargeHash, PowerPrefabNames.Mechanism_Power_Conduit_Charge_Plate);
       RegisterHash(CoreConduitDrainHash, PowerPrefabNames.Mechanism_Power_Conduit_Drain_Plate);
       RegisterHash(CoreStorageEitrHash, PowerPrefabNames.Mechanism_Power_Storage_Eitr);
+      RegisterHash(CoreShieldGeneratorHash, PowerPrefabNames.Mechanism_Power_Shield_Generator);
+      RegisterHash(CoreShieldEmitterDomeHash, PowerPrefabNames.Mechanism_Power_Shield_Emitter_Dome);
+      RegisterHash(CoreShieldEmitter4x4Hash, PowerPrefabNames.Mechanism_Power_Shield_Emitter_4x4);
+      RegisterHash(CoreShieldEmitter8x8Hash, PowerPrefabNames.Mechanism_Power_Shield_Emitter_8x8);
+      RegisterHash(CoreShieldEmitterCustomHash, PowerPrefabNames.Mechanism_Power_Shield_Emitter_Custom);
     }
 
     public static void RegisterHash(int hash, string hashName)
@@ -142,6 +153,13 @@ namespace PowerSystem.Services
           return new PowerSourceData(zdo);
         case var p when p == CorePylonHash:
           return new PowerPylonData(zdo);
+        case var p when p == CoreShieldGeneratorHash:
+          return new PowerShieldGeneratorData(zdo);
+        case var p when p == CoreShieldEmitterDomeHash:
+        case var p2 when p2 == CoreShieldEmitter4x4Hash:
+        case var p3 when p3 == CoreShieldEmitter8x8Hash:
+        case var p4 when p4 == CoreShieldEmitterCustomHash:
+          return new PowerShieldEmitterData(zdo);
         default:
           return null;
       }
@@ -396,6 +414,23 @@ namespace PowerSystem.Services
           if (PowerSystemRegistry.TryGetData<PowerPylonData>(zdo, out var pylon))
           {
             simData.Pylons.Add(pylon);
+          }
+        }
+        else if (prefab == CoreShieldGeneratorHash)
+        {
+          if (PowerSystemRegistry.TryGetData<PowerShieldGeneratorData>(zdo, out var shieldGen))
+          {
+            simData.ShieldGenerators.Add(shieldGen);
+          }
+        }
+        else if (prefab == CoreShieldEmitterDomeHash ||
+                 prefab == CoreShieldEmitter4x4Hash ||
+                 prefab == CoreShieldEmitter8x8Hash ||
+                 prefab == CoreShieldEmitterCustomHash)
+        {
+          if (PowerSystemRegistry.TryGetData<PowerShieldEmitterData>(zdo, out var shieldEmitter))
+          {
+            simData.ShieldEmitters.Add(shieldEmitter);
           }
         }
       }

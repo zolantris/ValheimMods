@@ -40,6 +40,13 @@ public class LoadValheimVehicleAssets : ILoadAssets
   [SkipValidation] public static GameObject Mechanism_Power_Source_Eitr = null!;
   [SkipValidation] public static GameObject Mechanism_Power_Storage_Eitr = null!;
   public static GameObject Mechanism_Power_Activator_Plate = null!;
+  [SkipValidation] public static GameObject? Mechanism_Power_Shield_Generator;
+  [SkipValidation] public static GameObject? Mechanism_Power_Shield_Emitter_Dome;
+  [SkipValidation] public static GameObject? Mechanism_Power_Shield_Emitter_4x4;
+  [SkipValidation] public static GameObject? Mechanism_Power_Shield_Emitter_8x8;
+  [SkipValidation] public static GameObject? Mechanism_Power_Shield_Emitter_Custom;
+  [SkipValidation] public static GameObject? Item_Power_Shield_Remote;
+  [SkipValidation] public static Material? PowerShieldMaterial;
 
   // hull
   [SkipValidation] public static GameObject ShipHullWoodAsset = null!;
@@ -582,6 +589,13 @@ public class LoadValheimVehicleAssets : ILoadAssets
         Mechanism_Power_Storage_Eitr = moduleBundle.LoadAsset<GameObject>("mechanism_power_storage_eitr.prefab") ?? Mechanism_Power_Storage_Eitr;
         Mechanism_Power_Activator_Plate = moduleBundle.LoadAsset<GameObject>("mechanism_activator_plate.prefab") ?? Mechanism_Power_Activator_Plate;
         Mechanism_PowerPylon = moduleBundle.LoadAsset<GameObject>("mechanism_power_pylon.prefab") ?? Mechanism_PowerPylon;
+        Mechanism_Power_Shield_Generator = moduleBundle.LoadAsset<GameObject>("mechanism_power_shield_generator.prefab") ?? Mechanism_Power_Shield_Generator;
+        Mechanism_Power_Shield_Emitter_Dome = moduleBundle.LoadAsset<GameObject>("mechanism_power_shield_emitter_dome.prefab") ?? Mechanism_Power_Shield_Emitter_Dome;
+        Mechanism_Power_Shield_Emitter_4x4 = moduleBundle.LoadAsset<GameObject>("mechanism_power_shield_emitter_4x4.prefab") ?? Mechanism_Power_Shield_Emitter_4x4;
+        Mechanism_Power_Shield_Emitter_8x8 = moduleBundle.LoadAsset<GameObject>("mechanism_power_shield_emitter_8x8.prefab") ?? Mechanism_Power_Shield_Emitter_8x8;
+        Mechanism_Power_Shield_Emitter_Custom = moduleBundle.LoadAsset<GameObject>("mechanism_power_shield_emitter_custom.prefab") ?? Mechanism_Power_Shield_Emitter_Custom;
+        Item_Power_Shield_Remote = moduleBundle.LoadAsset<GameObject>("item_power_shield_remote.prefab") ?? Item_Power_Shield_Remote;
+        PowerShieldMaterial = moduleBundle.LoadAsset<Material>("M_PowerShield.mat") ?? PowerShieldMaterial;
         EitrTransferBeamMaterial = moduleBundle.LoadAsset<Material>("M_EitrTransferBeam.mat") ?? EitrTransferBeamMaterial;
         if (EitrTransferBeamMaterial != null)
         {
@@ -620,6 +634,12 @@ public class LoadValheimVehicleAssets : ILoadAssets
     if (waterUndersideShader != null)
     {
       WaterUndersideMaterial = new Material(waterUndersideShader);
+    }
+
+    var powerShieldShader = shaderBundle.LoadAsset<Shader>("S_PowerShield.shader");
+    if (powerShieldShader != null && PowerShieldMaterial == null)
+    {
+      PowerShieldMaterial = new Material(powerShieldShader);
     }
   }
 }

@@ -127,6 +127,8 @@ public partial class PowerNetworkControllerIntegration : PowerNetworkController
       GetNetworkHealthStatusEnumeration(data, ref NetworkConsumerPowerStatus, ref poweredOrInactiveConsumers, ref inactiveDemandingConsumers);
     }
 
+    totalDemand += PowerSystemSimulator.EstimateShieldNetworkDemand(simData, dt);
+
     foreach (var data in simData.Storages)
     {
       totalSupply += data.Energy;
@@ -152,26 +154,41 @@ public partial class PowerNetworkControllerIntegration : PowerNetworkController
     UpdateNetworkPowerData(networkId, newData);
   }
 
-  [ExcludeFromCodeCoverage(Justification = "Valheim client MonoBehaviour bridge instance refresh wrapper.")]
   public static void Client_SyncActiveInstances()
   {
-
     foreach (var powerStorageComponentIntegration in PowerStorageBridge.Instances)
     {
-      powerStorageComponentIntegration.Data.Load();
+      if (powerStorageComponentIntegration != null)
+        powerStorageComponentIntegration.Data.Load();
     }
 
-    foreach (var powerStorageComponentIntegration in PowerConduitPlateBridge.Instances)
+    foreach (var powerConduitIntegration in PowerConduitPlateBridge.Instances)
     {
-      powerStorageComponentIntegration.Data.Load();
+      if (powerConduitIntegration != null)
+        powerConduitIntegration.Data.Load();
     }
-    foreach (var powerStorageComponentIntegration in PowerSourceBridge.Instances)
+    foreach (var powerSourceIntegration in PowerSourceBridge.Instances)
     {
-      powerStorageComponentIntegration.Data.Load();
+      if (powerSourceIntegration != null)
+        powerSourceIntegration.Data.Load();
     }
-    foreach (var powerStorageComponentIntegration in PowerConsumerBridge.Instances)
+    foreach (var powerConsumerIntegration in PowerConsumerBridge.Instances)
     {
-      powerStorageComponentIntegration.Data.Load();
+      if (powerConsumerIntegration != null)
+        powerConsumerIntegration.Data.Load();
+    }
+    foreach (var shieldGenerator in PowerShieldGeneratorBridge.Instances)
+    {
+      if (shieldGenerator != null)
+        shieldGenerator.Data.Load();
+    }
+    foreach (var shieldEmitter in PowerShieldEmitterBridge.Instances)
+    {
+      if (shieldEmitter != null)
+      {
+        shieldEmitter.Data.Load();
+        shieldEmitter.RefreshBarrierState(Time.time);
+      }
     }
   }
 
@@ -275,6 +292,7 @@ public partial class PowerNetworkControllerIntegration : PowerNetworkController
     {
       consumerDemand += simData.Consumers[i].GetRequestedEnergy(dt);
     }
+    consumerDemand += PowerSystemSimulator.EstimateShieldNetworkDemand(simData, dt);
     if (consumerDemand > 0.001f)
     {
       PowerNetworkDemandHistoryStore.Record(

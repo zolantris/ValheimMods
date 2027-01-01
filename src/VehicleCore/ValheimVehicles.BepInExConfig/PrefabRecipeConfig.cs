@@ -235,6 +235,46 @@ public class PrefabRecipeConfig : BepInExBaseConfig<PrefabRecipeConfig>
       ]
     },
     {
+      PrefabNames.Mechanism_Power_Shield_Generator, [
+        new RequirementConfig { Item = "BlackMetal", Amount = 8, Recover = true },
+        new RequirementConfig { Item = "BlackMarble", Amount = 8, Recover = true },
+        new RequirementConfig { Item = "Eitr", Amount = 12, Recover = true },
+        new RequirementConfig { Item = "SurtlingCore", Amount = 2, Recover = true }
+      ]
+    },
+    {
+      PrefabNames.Mechanism_Power_Shield_Emitter_Dome, [
+        new RequirementConfig { Item = "BlackMetal", Amount = 6, Recover = true },
+        new RequirementConfig { Item = "BlackMarble", Amount = 4, Recover = true },
+        new RequirementConfig { Item = "Eitr", Amount = 8, Recover = true }
+      ]
+    },
+    {
+      PrefabNames.Mechanism_Power_Shield_Emitter_4x4, [
+        new RequirementConfig { Item = "BlackMetal", Amount = 4, Recover = true },
+        new RequirementConfig { Item = "Eitr", Amount = 4, Recover = true }
+      ]
+    },
+    {
+      PrefabNames.Mechanism_Power_Shield_Emitter_8x8, [
+        new RequirementConfig { Item = "BlackMetal", Amount = 8, Recover = true },
+        new RequirementConfig { Item = "Eitr", Amount = 8, Recover = true }
+      ]
+    },
+    {
+      PrefabNames.Mechanism_Power_Shield_Emitter_Custom, [
+        new RequirementConfig { Item = "BlackMetal", Amount = 8, Recover = true },
+        new RequirementConfig { Item = "BlackMarble", Amount = 6, Recover = true },
+        new RequirementConfig { Item = "Eitr", Amount = 10, Recover = true }
+      ]
+    },
+    {
+      PrefabNames.Item_Power_Shield_Remote, [
+        new RequirementConfig { Item = "BlackMetal", Amount = 2, Recover = false },
+        new RequirementConfig { Item = "Eitr", Amount = 2, Recover = false }
+      ]
+    },
+    {
       PrefabNames.Mechanism_ToggleSwitch, [
         new RequirementConfig { Item = "Wood", Amount = 2, Recover = true }
       ]

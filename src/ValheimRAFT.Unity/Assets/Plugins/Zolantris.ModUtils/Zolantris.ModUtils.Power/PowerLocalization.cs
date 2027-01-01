@@ -74,6 +74,42 @@ namespace Zolantris.ModUtils.Power
     public const string Key_NetworkPower = "$valheim_vehicles_mechanism_network_power";
     public const string Key_NetworkDemand = "$valheim_vehicles_mechanism_network_demand";
 
+    public const string Key_ShieldGeneratorName = "$valheim_vehicles_mechanism_power_shield_generator";
+    public const string Key_ShieldGeneratorDesc = "$valheim_vehicles_mechanism_power_shield_generator_desc";
+    public const string Key_ShieldEmitterDomeName = "$valheim_vehicles_mechanism_power_shield_emitter_dome";
+    public const string Key_ShieldEmitterDomeDesc = "$valheim_vehicles_mechanism_power_shield_emitter_dome_desc";
+    public const string Key_ShieldEmitter4x4Name = "$valheim_vehicles_mechanism_power_shield_emitter_4x4";
+    public const string Key_ShieldEmitter4x4Desc = "$valheim_vehicles_mechanism_power_shield_emitter_4x4_desc";
+    public const string Key_ShieldEmitter8x8Name = "$valheim_vehicles_mechanism_power_shield_emitter_8x8";
+    public const string Key_ShieldEmitter8x8Desc = "$valheim_vehicles_mechanism_power_shield_emitter_8x8_desc";
+    public const string Key_ShieldEmitterCustomName = "$valheim_vehicles_mechanism_power_shield_emitter_custom";
+    public const string Key_ShieldEmitterCustomDesc = "$valheim_vehicles_mechanism_power_shield_emitter_custom_desc";
+    public const string Key_ShieldRemoteName = "$valheim_vehicles_item_power_shield_remote";
+    public const string Key_ShieldRemoteDesc = "$valheim_vehicles_item_power_shield_remote_desc";
+
+    public const string Key_ShieldStateActive = "$valheim_vehicles_shield_state_active";
+    public const string Key_ShieldStateDisabled = "$valheim_vehicles_shield_state_disabled";
+    public const string Key_ShieldStateUnpowered = "$valheim_vehicles_shield_state_unpowered";
+    public const string Key_ShieldStateOverloaded = "$valheim_vehicles_shield_state_overloaded";
+    public const string Key_ShieldIntegrityLabel = "$valheim_vehicles_shield_integrity_label";
+    public const string Key_ShieldTransferRateLabel = "$valheim_vehicles_shield_transfer_rate_label";
+    public const string Key_ShieldUpkeepLabel = "$valheim_vehicles_shield_upkeep_label";
+    public const string Key_ShieldRadiusLabel = "$valheim_vehicles_shield_radius_label";
+    public const string Key_ShieldAttackModeLabel = "$valheim_vehicles_shield_attack_mode_label";
+    public const string Key_ShieldAttackModeBlockBoth = "$valheim_vehicles_shield_attack_mode_block_both";
+    public const string Key_ShieldAttackModeAllowInterior = "$valheim_vehicles_shield_attack_mode_allow_interior";
+    public const string Key_ShieldInteractToggle = "$valheim_vehicles_shield_interact_toggle";
+    public const string Key_ShieldInteractSettings = "$valheim_vehicles_shield_interact_settings";
+    public const string Key_ShieldCooldownFormat = "$valheim_vehicles_shield_cooldown_format";
+    public const string Key_ShieldRemoteToggledFormat = "$valheim_vehicles_shield_remote_toggled_format";
+    public const string Key_ShieldRemoteNoShields = "$valheim_vehicles_shield_remote_no_shields";
+    public const string Key_ShieldRemoteBoundChannelFormat = "$valheim_vehicles_shield_remote_bound_channel_format";
+    public const string Key_ShieldUI_SectionHeader = "$valheim_vehicles_shield_ui_section_header";
+    public const string Key_ShieldUI_ToggleEnabled = "$valheim_vehicles_shield_ui_toggle_enabled";
+    public const string Key_ShieldUI_RebuildHull = "$valheim_vehicles_shield_ui_rebuild_hull";
+    public const string Key_ShieldUI_WidthLabel = "$valheim_vehicles_shield_ui_width_label";
+    public const string Key_ShieldUI_HeightLabel = "$valheim_vehicles_shield_ui_height_label";
+
     public static string WithBoldText(string text, string color = "white")
     {
       return $"<color={color}><b>{text}</b></color>";

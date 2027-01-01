@@ -76,6 +76,27 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
   public static ConfigEntry<float> VehicleStation_ChargePerSurtlingCore = null!;
   public static ConfigEntry<bool> VehicleStation_RefundUnspentCoresOnDestroy = null!;
 
+  // shields
+  public static ConfigEntry<float> Shield_OverloadCooldownSeconds = null!;
+  public static ConfigEntry<float> Shield_GeneratorTransferRatePerSecond = null!;
+  public static ConfigEntry<float> Shield_EnergyPerHealthPoint = null!;
+  public static ConfigEntry<float> Shield_BaseHealth = null!;
+  public static ConfigEntry<float> Shield_HealthPerGeneratorBonus = null!;
+  public static ConfigEntry<float> Shield_DomeMinRadius = null!;
+  public static ConfigEntry<float> Shield_DomeBaseMaxRadius = null!;
+  public static ConfigEntry<float> Shield_DomeRadiusBonusPerGenerator = null!;
+  public static ConfigEntry<float> Shield_DomeRadiusBonusPerNearbyEmitter = null!;
+  public static ConfigEntry<float> Shield_DomeHardMaxRadius = null!;
+  public static ConfigEntry<float> Shield_DomeUpkeepPerMeter = null!;
+  public static ConfigEntry<float> Shield_RectangleUpkeepPerSquareMeter = null!;
+  public static ConfigEntry<float> Shield_CustomUpkeepPerSquareMeter = null!;
+  public static ConfigEntry<PowerShieldAttackMode> Shield_DefaultAttackMode = null!;
+  public static ConfigEntry<float> Shield_RemoteMaxRange = null!;
+  public static ConfigEntry<bool> Shield_AllowOneWayExit = null!;
+  public static ConfigEntry<float> Shield_CustomHullPadding = null!;
+  public static ConfigEntry<float> Shield_CustomScanRadius = null!;
+  public static ConfigEntry<bool> Shield_UseValheimBubbleMaterialFirst = null!;
+
   public static LandVehiclePowerConfig GetLandVehiclePowerConfig()
   {
     return new LandVehiclePowerConfig
@@ -155,6 +176,46 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
 
     OnPowerConsumerConfigUpdated?.Invoke();
     VehiclePowerConfigBridge.RaisePowerConsumerConfigUpdated();
+  }
+
+  public static void UpdatePowerShields()
+  {
+    if (Shield_OverloadCooldownSeconds != null)
+      PowerShieldEmitterData.OverloadCooldownSecondsDefault = Shield_OverloadCooldownSeconds.Value;
+    if (Shield_GeneratorTransferRatePerSecond != null)
+      PowerShieldGeneratorData.TransferRatePerSecondDefault = Shield_GeneratorTransferRatePerSecond.Value;
+    if (Shield_EnergyPerHealthPoint != null)
+      PowerShieldEmitterData.EnergyPerHealthPointDefault = Shield_EnergyPerHealthPoint.Value;
+    if (Shield_BaseHealth != null)
+      PowerShieldEmitterData.BaseHealthDefault = Shield_BaseHealth.Value;
+    if (Shield_HealthPerGeneratorBonus != null)
+      PowerShieldGeneratorData.HealthCapacityBonusDefault = Shield_HealthPerGeneratorBonus.Value;
+    if (Shield_DomeMinRadius != null)
+      PowerShieldEmitterData.DomeMinRadiusDefault = Shield_DomeMinRadius.Value;
+    if (Shield_DomeBaseMaxRadius != null)
+      PowerShieldEmitterData.DomeBaseMaxRadiusDefault = Shield_DomeBaseMaxRadius.Value;
+    if (Shield_DomeRadiusBonusPerGenerator != null)
+    {
+      PowerShieldEmitterData.DomeRadiusBonusPerGeneratorDefault = Shield_DomeRadiusBonusPerGenerator.Value;
+      PowerShieldGeneratorData.DomeRadiusBonusDefault = Shield_DomeRadiusBonusPerGenerator.Value;
+    }
+    if (Shield_DomeRadiusBonusPerNearbyEmitter != null)
+      PowerShieldEmitterData.DomeRadiusBonusPerNearbyEmitterDefault = Shield_DomeRadiusBonusPerNearbyEmitter.Value;
+    if (Shield_DomeHardMaxRadius != null)
+      PowerShieldEmitterData.DomeHardMaxRadiusDefault = Shield_DomeHardMaxRadius.Value;
+    if (Shield_DomeUpkeepPerMeter != null)
+      PowerShieldEmitterData.DomeUpkeepPerMeterDefault = Shield_DomeUpkeepPerMeter.Value;
+    if (Shield_RectangleUpkeepPerSquareMeter != null)
+      PowerShieldEmitterData.RectangleUpkeepPerSquareMeterDefault = Shield_RectangleUpkeepPerSquareMeter.Value;
+    if (Shield_CustomUpkeepPerSquareMeter != null)
+      PowerShieldEmitterData.CustomUpkeepPerSquareMeterDefault = Shield_CustomUpkeepPerSquareMeter.Value;
+    if (Shield_DefaultAttackMode != null)
+      PowerShieldEmitterData.AttackModeDefault = Shield_DefaultAttackMode.Value;
+
+    foreach (var shieldGenerator in PowerSystemRegistry._shieldGenerators)
+    {
+      shieldGenerator.OnPropertiesUpdate();
+    }
   }
 
   public static event System.Action? OnPowerConsumerConfigUpdated;
@@ -384,6 +445,137 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
         "Overrides VehicleTools local setting when PowerSystem is installed: drop unspent whole Surtling Cores when a Vehicle Station is destroyed/dismantled.",
         true, false));
 
+    // shields
+    Shield_OverloadCooldownSeconds = config.BindUnique(SectionKey,
+      nameof(Shield_OverloadCooldownSeconds), PowerShieldEmitterData.DefaultOverloadCooldownSeconds,
+      ConfigHelpers.CreateConfigDescription(
+        "Cooldown duration in seconds after a shield is overwhelmed/destroyed. Broken shields cannot re-deploy or drain power until cooled down (default 300s = 5 minutes).",
+        true, false,
+        new AcceptableValueRange<float>(5f, 3600f)));
+
+    Shield_GeneratorTransferRatePerSecond = config.BindUnique(SectionKey,
+      nameof(Shield_GeneratorTransferRatePerSecond), PowerShieldGeneratorData.DefaultTransferRatePerSecond,
+      ConfigHelpers.CreateConfigDescription(
+        "Maximum Eitr energy per second each Shield Generator can transfer into connected shields. Fewer Shield Generators mean shields are easier to overwhelm.",
+        true, false,
+        new AcceptableValueRange<float>(1f, 500f)));
+
+    Shield_EnergyPerHealthPoint = config.BindUnique(SectionKey,
+      nameof(Shield_EnergyPerHealthPoint), PowerShieldEmitterData.DefaultEnergyPerHealthPoint,
+      ConfigHelpers.CreateConfigDescription(
+        "Eitr energy required to regenerate 1 point of shield integrity.",
+        true, false,
+        new AcceptableValueRange<float>(0.01f, 20f)));
+
+    Shield_BaseHealth = config.BindUnique(SectionKey,
+      nameof(Shield_BaseHealth), PowerShieldEmitterData.DefaultBaseHealth,
+      ConfigHelpers.CreateConfigDescription(
+        "Base shield integrity buffer before size and connected Shield Generator bonuses.",
+        true, false,
+        new AcceptableValueRange<float>(50f, 20000f)));
+
+    Shield_HealthPerGeneratorBonus = config.BindUnique(SectionKey,
+      nameof(Shield_HealthPerGeneratorBonus), PowerShieldGeneratorData.DefaultHealthCapacityBonus,
+      ConfigHelpers.CreateConfigDescription(
+        "Additional base shield integrity granted by each connected Shield Generator.",
+        true, false,
+        new AcceptableValueRange<float>(0f, 5000f)));
+
+    Shield_DomeMinRadius = config.BindUnique(SectionKey,
+      nameof(Shield_DomeMinRadius), PowerShieldEmitterData.DefaultDomeMinRadius,
+      ConfigHelpers.CreateConfigDescription(
+        "Minimum radius in meters for Dome Shield Emitters.",
+        true, false,
+        new AcceptableValueRange<float>(2f, 20f)));
+
+    Shield_DomeBaseMaxRadius = config.BindUnique(SectionKey,
+      nameof(Shield_DomeBaseMaxRadius), PowerShieldEmitterData.DefaultDomeBaseMaxRadius,
+      ConfigHelpers.CreateConfigDescription(
+        "Base maximum radius in meters for a single Dome Shield Emitter before nearby shield/generator bonuses.",
+        true, false,
+        new AcceptableValueRange<float>(4f, 60f)));
+
+    Shield_DomeRadiusBonusPerGenerator = config.BindUnique(SectionKey,
+      nameof(Shield_DomeRadiusBonusPerGenerator), PowerShieldEmitterData.DefaultDomeRadiusBonusPerGenerator,
+      ConfigHelpers.CreateConfigDescription(
+        "Extra maximum dome radius in meters added by each connected Shield Generator.",
+        true, false,
+        new AcceptableValueRange<float>(0f, 25f)));
+
+    Shield_DomeRadiusBonusPerNearbyEmitter = config.BindUnique(SectionKey,
+      nameof(Shield_DomeRadiusBonusPerNearbyEmitter), PowerShieldEmitterData.DefaultDomeRadiusBonusPerNearbyEmitter,
+      ConfigHelpers.CreateConfigDescription(
+        "Extra maximum dome radius in meters added by each nearby active shield emitter.",
+        true, false,
+        new AcceptableValueRange<float>(0f, 20f)));
+
+    Shield_DomeHardMaxRadius = config.BindUnique(SectionKey,
+      nameof(Shield_DomeHardMaxRadius), PowerShieldEmitterData.DefaultDomeHardMaxRadius,
+      ConfigHelpers.CreateConfigDescription(
+        "Absolute maximum radius in meters allowed for any Dome Shield Emitter.",
+        true, false,
+        new AcceptableValueRange<float>(10f, 150f)));
+
+    Shield_DomeUpkeepPerMeter = config.BindUnique(SectionKey,
+      nameof(Shield_DomeUpkeepPerMeter), PowerShieldEmitterData.DefaultDomeUpkeepPerMeter,
+      ConfigHelpers.CreateConfigDescription(
+        "Continuous Eitr upkeep per second per meter of Dome Shield radius.",
+        true, false,
+        new AcceptableValueRange<float>(0f, 20f)));
+
+    Shield_RectangleUpkeepPerSquareMeter = config.BindUnique(SectionKey,
+      nameof(Shield_RectangleUpkeepPerSquareMeter), PowerShieldEmitterData.DefaultRectangleUpkeepPerSquareMeter,
+      ConfigHelpers.CreateConfigDescription(
+        "Continuous Eitr upkeep per second per square meter of Rectangular (4x4 / 8x8) Shield panels.",
+        true, false,
+        new AcceptableValueRange<float>(0f, 10f)));
+
+    Shield_CustomUpkeepPerSquareMeter = config.BindUnique(SectionKey,
+      nameof(Shield_CustomUpkeepPerSquareMeter), PowerShieldEmitterData.DefaultCustomUpkeepPerSquareMeter,
+      ConfigHelpers.CreateConfigDescription(
+        "Continuous Eitr upkeep per second per square meter of Custom Convex Hull shield surface area.",
+        true, false,
+        new AcceptableValueRange<float>(0f, 10f)));
+
+    Shield_DefaultAttackMode = config.BindUnique(SectionKey,
+      nameof(Shield_DefaultAttackMode), PowerShieldAttackMode.BlockBothSides,
+      ConfigHelpers.CreateConfigDescription(
+        "Default combat attack rule for newly placed shields: BlockBothSides blocks all attacks; AllowInteriorAttacks lets defenders attack outward through the shield.",
+        true, false));
+
+    Shield_RemoteMaxRange = config.BindUnique(SectionKey,
+      nameof(Shield_RemoteMaxRange), PowerShieldRemoteService.DefaultMaxRange,
+      ConfigHelpers.CreateConfigDescription(
+        "Maximum range in meters at which the handheld Shield Remote can toggle shields on its bound channel.",
+        true, false,
+        new AcceptableValueRange<float>(10f, 500f)));
+
+    Shield_AllowOneWayExit = config.BindUnique(SectionKey,
+      nameof(Shield_AllowOneWayExit), true,
+      ConfigHelpers.CreateConfigDescription(
+        "When enabled, players inside a physical shield may exit outward, but cannot re-enter without turning off the shield via a Shield Remote.",
+        true, false));
+
+    Shield_CustomHullPadding = config.BindUnique(SectionKey,
+      nameof(Shield_CustomHullPadding), 1.25f,
+      ConfigHelpers.CreateConfigDescription(
+        "Outward padding in meters applied when generating Custom Convex Hull shield barriers.",
+        true, false,
+        new AcceptableValueRange<float>(0.25f, 8f)));
+
+    Shield_CustomScanRadius = config.BindUnique(SectionKey,
+      nameof(Shield_CustomScanRadius), PowerShieldEmitterData.DefaultCustomScanRadius,
+      ConfigHelpers.CreateConfigDescription(
+        "Default scan radius in meters used by standalone Custom Shield Emitters to wrap nearby base structures in a convex hull.",
+        true, false,
+        new AcceptableValueRange<float>(4f, 64f)));
+
+    Shield_UseValheimBubbleMaterialFirst = config.BindUnique(SectionKey,
+      nameof(Shield_UseValheimBubbleMaterialFirst), true,
+      ConfigHelpers.CreateConfigDescription(
+        "Prefer Valheim's native shield bubble material when available, falling back to the custom adaptive PowerShield shader.",
+        false, false));
+
     PowerMechanismRange.SettingChanged += (sender, args) => UpdatePowerRanges();
     PowerPylonRange.SettingChanged += (sender, args) => UpdatePowerRanges();
 
@@ -452,5 +644,21 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
     UpdatePowerStorages();
     UpdatePowerConduits();
     UpdatePowerConsumers();
+    UpdatePowerShields();
+
+    Shield_OverloadCooldownSeconds.SettingChanged += (_, _) => UpdatePowerShields();
+    Shield_GeneratorTransferRatePerSecond.SettingChanged += (_, _) => UpdatePowerShields();
+    Shield_EnergyPerHealthPoint.SettingChanged += (_, _) => UpdatePowerShields();
+    Shield_BaseHealth.SettingChanged += (_, _) => UpdatePowerShields();
+    Shield_HealthPerGeneratorBonus.SettingChanged += (_, _) => UpdatePowerShields();
+    Shield_DomeMinRadius.SettingChanged += (_, _) => UpdatePowerShields();
+    Shield_DomeBaseMaxRadius.SettingChanged += (_, _) => UpdatePowerShields();
+    Shield_DomeRadiusBonusPerGenerator.SettingChanged += (_, _) => UpdatePowerShields();
+    Shield_DomeRadiusBonusPerNearbyEmitter.SettingChanged += (_, _) => UpdatePowerShields();
+    Shield_DomeHardMaxRadius.SettingChanged += (_, _) => UpdatePowerShields();
+    Shield_DomeUpkeepPerMeter.SettingChanged += (_, _) => UpdatePowerShields();
+    Shield_RectangleUpkeepPerSquareMeter.SettingChanged += (_, _) => UpdatePowerShields();
+    Shield_CustomUpkeepPerSquareMeter.SettingChanged += (_, _) => UpdatePowerShields();
+    Shield_DefaultAttackMode.SettingChanged += (_, _) => UpdatePowerShields();
   }
 }

@@ -31,6 +31,24 @@
       public static readonly int Mechanism_Power_Storage_Eitr =
         PrefabNames.Mechanism_Power_Storage_Eitr.GetStableHashCode();
 
+      public static readonly int Mechanism_Power_Shield_Generator =
+        PrefabNames.Mechanism_Power_Shield_Generator.GetStableHashCode();
+
+      public static readonly int Mechanism_Power_Shield_Emitter_Dome =
+        PrefabNames.Mechanism_Power_Shield_Emitter_Dome.GetStableHashCode();
+
+      public static readonly int Mechanism_Power_Shield_Emitter_4x4 =
+        PrefabNames.Mechanism_Power_Shield_Emitter_4x4.GetStableHashCode();
+
+      public static readonly int Mechanism_Power_Shield_Emitter_8x8 =
+        PrefabNames.Mechanism_Power_Shield_Emitter_8x8.GetStableHashCode();
+
+      public static readonly int Mechanism_Power_Shield_Emitter_Custom =
+        PrefabNames.Mechanism_Power_Shield_Emitter_Custom.GetStableHashCode();
+
+      public static readonly int Item_Power_Shield_Remote =
+        PrefabNames.Item_Power_Shield_Remote.GetStableHashCode();
+
       public static readonly int Mechanism_Power_Consumer_Swivel = PrefabNames.SwivelPrefabName.GetStableHashCode();
       public static readonly int Mechanism_Power_Consumer_LandVehicle = PrefabNames.LandVehicle.GetStableHashCode();
       public static readonly int Mechanism_Power_Consumer_WaterVehicle = PrefabNames.WaterVehicleShip.GetStableHashCode();
@@ -338,6 +356,24 @@
 
       public static readonly string Mechanism_Power_Storage_Eitr =
         $"{ValheimVehiclesPrefix}_Power_Storage_Eitr";
+
+      public static readonly string Mechanism_Power_Shield_Generator =
+        $"{ValheimVehiclesPrefix}_Power_Shield_Generator";
+
+      public static readonly string Mechanism_Power_Shield_Emitter_Dome =
+        $"{ValheimVehiclesPrefix}_Power_Shield_Emitter_Dome";
+
+      public static readonly string Mechanism_Power_Shield_Emitter_4x4 =
+        $"{ValheimVehiclesPrefix}_Power_Shield_Emitter_4x4";
+
+      public static readonly string Mechanism_Power_Shield_Emitter_8x8 =
+        $"{ValheimVehiclesPrefix}_Power_Shield_Emitter_8x8";
+
+      public static readonly string Mechanism_Power_Shield_Emitter_Custom =
+        $"{ValheimVehiclesPrefix}_Power_Shield_Emitter_Custom";
+
+      public static readonly string Item_Power_Shield_Remote =
+        $"{ValheimVehiclesPrefix}_Power_Shield_Remote";
 
       public static readonly string PowderBarrel =
         $"{ValheimVehiclesPrefix}_Powder_Barrel";

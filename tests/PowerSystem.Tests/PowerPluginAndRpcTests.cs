@@ -46,8 +46,11 @@ public class PowerPluginAndRpcTests
   private static readonly Dictionary<string, Action<long, ZPackage>> RegisteredRouted = new();
   private static PrefabManager? _fakePrefabManager;
   private static PieceManager? _fakePieceManager;
+  private static ItemManager? _fakeItemManager;
   private static readonly List<string> AddedPieces = new();
+  private static readonly List<string> AddedItems = new();
   private static readonly Dictionary<string, CustomPiece> PiecesByName = new();
+  private static readonly Dictionary<string, CustomRecipe> RecipesByName = new();
 
   private static readonly FieldInfo ZNetInstanceField =
     typeof(ZNet).GetField("m_instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
@@ -85,7 +88,9 @@ public class PowerPluginAndRpcTests
     FakePeers.Clear();
     RegisteredRouted.Clear();
     AddedPieces.Clear();
+    AddedItems.Clear();
     PiecesByName.Clear();
+    RecipesByName.Clear();
     PowerRpcManager.ResetForTests();
     PowerRuntimeHost.Reset();
     PowerConsumerHookRegistry.Reset();
@@ -120,8 +125,10 @@ public class PowerPluginAndRpcTests
 
     PatchPrefix(typeof(PrefabManager).TypeInitializer, nameof(Skip));
     PatchPrefix(typeof(PieceManager).TypeInitializer, nameof(Skip));
+    PatchPrefix(typeof(ItemManager).TypeInitializer, nameof(Skip));
     _fakePrefabManager = (PrefabManager)RuntimeHelpers.GetUninitializedObject(typeof(PrefabManager));
     _fakePieceManager = (PieceManager)RuntimeHelpers.GetUninitializedObject(typeof(PieceManager));
+    _fakeItemManager = (ItemManager)RuntimeHelpers.GetUninitializedObject(typeof(ItemManager));
     var customEntityType = AccessTools.TypeByName("Jotunn.Entities.CustomEntity");
     if (customEntityType != null)
     {
@@ -132,12 +139,16 @@ public class PowerPluginAndRpcTests
     }
     PatchAllOverloads(typeof(CustomPiece), "ApplyPieceConfig", nameof(Skip));
     PatchAllOverloads(typeof(PieceConfig), "Apply", nameof(Skip));
+    PatchAllOverloads(typeof(ItemConfig), "GetRecipe", nameof(Skip));
     PatchPrefix(AccessTools.PropertySetter(typeof(CustomPiece), nameof(CustomPiece.Category)), nameof(Skip));
     PatchPrefix(AccessTools.PropertyGetter(typeof(PrefabManager), nameof(PrefabManager.Instance)), nameof(GetPrefabManager));
     PatchPrefix(AccessTools.Method(typeof(PrefabManager), nameof(PrefabManager.CreateClonedPrefab), new[] { typeof(string), typeof(GameObject) }), nameof(CreateClonedPrefab));
     PatchPrefix(AccessTools.PropertyGetter(typeof(PieceManager), nameof(PieceManager.Instance)), nameof(GetPieceManager));
     PatchPrefix(AccessTools.Method(typeof(PieceManager), nameof(PieceManager.GetPiece), new[] { typeof(string) }), nameof(GetPiece));
     PatchPrefix(AccessTools.Method(typeof(PieceManager), nameof(PieceManager.AddPiece), new[] { typeof(CustomPiece) }), nameof(AddPiece));
+    PatchPrefix(AccessTools.PropertyGetter(typeof(ItemManager), nameof(ItemManager.Instance)), nameof(GetItemManager));
+    PatchPrefix(AccessTools.Method(typeof(ItemManager), nameof(ItemManager.AddItem), new[] { typeof(CustomItem) }), nameof(AddItem));
+    PatchPrefix(AccessTools.Method(typeof(ItemManager), nameof(ItemManager.GetRecipe), new[] { typeof(string) }), nameof(GetRecipe));
   }
 
   [TearDown]
@@ -207,6 +218,13 @@ public class PowerPluginAndRpcTests
   private static bool AddPiece(CustomPiece __0)
   {
     if (__0 != null && __0.PiecePrefab != null) AddedPieces.Add(__0.PiecePrefab.name);
+    return false;
+  }
+  private static bool GetItemManager(ref ItemManager? __result) { __result = _fakeItemManager; return false; }
+  private static bool GetRecipe(string __0, ref CustomRecipe? __result) { RecipesByName.TryGetValue(__0, out __result); return false; }
+  private static bool AddItem(CustomItem __0)
+  {
+    if (__0 != null && __0.ItemPrefab != null) AddedItems.Add(__0.ItemPrefab.name);
     return false;
   }
 
@@ -442,10 +460,12 @@ public class PowerPluginAndRpcTests
     PowerRuntimeHost.SpriteAssetProvider = _ => null;
     PowerSystemPrefabs.ResetListenerForTests();
     PowerSystemPrefabs.Instance.RegisterPrefabs();
-    Assert.That(AddedPieces.Count, Is.EqualTo(5));
+    Assert.That(AddedPieces.Count, Is.EqualTo(10));
+    Assert.That(AddedItems.Count, Is.EqualTo(1));
 
     // Hosted mode with custom handlers & recipe toggle
     AddedPieces.Clear();
+    AddedItems.Clear();
     var prepared = 0;
     var customAdded = 0;
     var hoisted = 0;
@@ -464,16 +484,17 @@ public class PowerPluginAndRpcTests
     PowerSystemPrefabs.Instance.RegisterPrefabs();
     Assert.Multiple(() =>
     {
-      Assert.That(prepared, Is.EqualTo(5));
-      Assert.That(customAdded, Is.EqualTo(5));
-      Assert.That(hoisted, Is.EqualTo(1));
+      Assert.That(prepared, Is.EqualTo(10));
+      Assert.That(customAdded, Is.EqualTo(10));
+      Assert.That(hoisted, Is.EqualTo(3));
+      Assert.That(AddedItems.Count, Is.EqualTo(1));
       Assert.That(recipeCallback, Is.Not.Null);
       Assert.That(PowerSystemPrefabs.HasRegisteredPrefabs, Is.True);
     });
 
     // Idempotent second call via RegisterPrefabsIfNeeded / OnVanillaPrefabsAvailable
     PowerSystemPlugin.OnVanillaPrefabsAvailable();
-    Assert.That(prepared, Is.EqualTo(5));
+    Assert.That(prepared, Is.EqualTo(10));
 
     var pieceGo = new GameObject(PowerPrefabNames.Mechanism_Power_Pylon);
     pieceGo.AddComponent<Piece>();

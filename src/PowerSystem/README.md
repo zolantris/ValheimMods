@@ -13,6 +13,7 @@ When used alone, pieces appear in the vanilla Hammer **Misc** tab. When installe
 - **Power Pylons & Visual Arcs:** Extend power grids across long distances with visible electrical arcs and network inspection overlays.
 - **Charge & Drain Conduit Plates:** Charge the player with Eitr from your network, or drain player Eitr regen back into storage.
 - **Power Settings UI:** Configure network behavior, inspect connected nodes, and toggle debug views.
+- **Eitr Energy Shields `[>=7.0.0]`:** Deploy physical Dome, 4x4/8x8 Panel, and Custom Convex Hull shields powered by Shield Generators, with dynamic health tinting, impact distortion, progressive cracks, overload cooldowns, and a handheld Shield Remote.
 - **Automatic Suite Integration:** Seamlessly powers `VehicleCore` swivels, `VehicleLand`, `VehicleRails`, and `Logistics` via `ModUtils` service contracts.
 
 ## Prefabs
@@ -50,6 +51,36 @@ When used alone, pieces appear in the vanilla Hammer **Misc** tab. When installe
       <td><strong>Power Pylon</strong></td>
       <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/mechanism_power_pylon.png" width="64" alt="Power Pylon"/></td>
       <td>Prefab ID: <code>ValheimVehicles_Power_Pylon</code>. Extends grid connection range with visible electrical arcs and lets you inspect network info when interacted with.</td>
+    </tr>
+    <tr>
+      <td><strong>Shield Generator</strong></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/mechanism_power_shield_generator.png" width="64" alt="Shield Generator"/></td>
+      <td>Prefab ID: <code>ValheimVehicles_Power_Shield_Generator</code>. Converts network Eitr energy into shield transfer bandwidth, integrity bonuses, and extra Dome radius. Build multiple generators to resist sustained heavy attacks.</td>
+    </tr>
+    <tr>
+      <td><strong>Shield Emitter (Dome)</strong></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/mechanism_power_shield_emitter_dome.png" width="64" alt="Shield Emitter (Dome)"/></td>
+      <td>Prefab ID: <code>ValheimVehicles_Power_Shield_Emitter_Dome</code>. Projects a configurable spherical energy barrier whose upkeep scales with radius and whose max radius expands with nearby Shield Generators and emitters.</td>
+    </tr>
+    <tr>
+      <td><strong>Shield Emitter (4x4)</strong></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/mechanism_power_shield_emitter_4x4.png" width="64" alt="Shield Emitter (4x4)"/></td>
+      <td>Prefab ID: <code>ValheimVehicles_Power_Shield_Emitter_4x4</code>. Projects a 4x4m physical planar energy shield panel with configurable dimensions and attack pass-through rules.</td>
+    </tr>
+    <tr>
+      <td><strong>Shield Emitter (8x8)</strong></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/mechanism_power_shield_emitter_8x8.png" width="64" alt="Shield Emitter (8x8)"/></td>
+      <td>Prefab ID: <code>ValheimVehicles_Power_Shield_Emitter_8x8</code>. Projects an 8x8m physical planar energy shield panel for large gates, hulls, and base perimeters.</td>
+    </tr>
+    <tr>
+      <td><strong>Shield Emitter (Custom)</strong></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/mechanism_power_shield_emitter_custom.png" width="64" alt="Shield Emitter (Custom)"/></td>
+      <td>Prefab ID: <code>ValheimVehicles_Power_Shield_Emitter_Custom</code>. Wraps a vehicle or surrounding base structures in a custom 3D convex-hull energy barrier.</td>
+    </tr>
+    <tr>
+      <td><strong>Shield Remote</strong></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/GeneratedIcons/item_power_shield_remote.png" width="64" alt="Shield Remote"/></td>
+      <td>Prefab ID: <code>ValheimVehicles_Power_Shield_Remote</code> (Workbench item). Remotely toggles shields on your bound power channel so players who exit a physical shield can disable it to re-enter.</td>
     </tr>
   </tbody>
 </table>
@@ -91,6 +122,7 @@ Use [Official BepInEx Configuration Manager](https://thunderstore.io/c/valheim/p
 ## Guides & Links
 
 - [Power System Guide](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/docs/tutorials/Tutorial_PowerSystem.md)
+- [Power System Shields Guide](https://github.com/zolantris/ValheimMods/blob/main/src/PowerSystem/docs/PowerSystem_Shields.md)
 - [ValheimVehiclesFull Complete Suite](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimVehiclesFull/README.md)
 - [Join our Discord](https://discord.gg/jeUcpCvB3z)
 - [Report an Issue on GitHub](https://github.com/zolantris/ValheimMods/issues) (please attach `Player.log`)

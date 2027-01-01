@@ -30,6 +30,8 @@ namespace Zolantris.ModUtils.Power
 
     public static Func<Material?>? BeamMaterialProvider { get; set; }
     public static Func<Material?>? WireMaterialProvider { get; set; }
+    public static Func<Material?>? ShieldMaterialProvider { get; set; }
+    public static Func<GameObject, List<Vector3>?>? VehicleHullPointsProvider { get; set; }
     public static Func<bool>? ShouldBlockGameInputProvider { get; set; }
 
     public static Func<string, GameObject?>? PrefabAssetProvider { get; set; }
@@ -91,6 +93,8 @@ namespace Zolantris.ModUtils.Power
       _registerPrefabCallbackHandler = null;
       BeamMaterialProvider = null;
       WireMaterialProvider = null;
+      ShieldMaterialProvider = null;
+      VehicleHullPointsProvider = null;
       ShouldBlockGameInputProvider = null;
       PrefabAssetProvider = null;
       SpriteAssetProvider = null;

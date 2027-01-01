@@ -882,6 +882,49 @@ namespace ValheimVehicles.Prefabs
         Zolantris.ModUtils.Power.PowerRuntimeHost.ShouldBlockGameInputProvider =
           () => InputsConfig.PowerSettingsPanelBlocksGameInput != null &&
                 InputsConfig.PowerSettingsPanelBlocksGameInput.Value;
+        Zolantris.ModUtils.Power.PowerRuntimeHost.ShieldMaterialProvider = () =>
+        {
+          if (LoadValheimVehicleAssets.PowerShieldMaterial != null)
+          {
+            return LoadValheimVehicleAssets.PowerShieldMaterial;
+          }
+
+          var powerBundle = AssetBundleRegistry.ResolveBundleOrFallback("valheim-vehicles-power");
+          if (powerBundle != null)
+          {
+            var mat = powerBundle.LoadAsset<Material>("M_PowerShield.mat");
+            if (mat != null) return mat;
+          }
+
+          var shaderBundle = AssetBundleRegistry.ResolveBundleOrFallback("valheim-vehicles-shaders");
+          var shader = shaderBundle != null ? shaderBundle.LoadAsset<Shader>("S_PowerShield.shader") : null;
+          return shader != null ? new Material(shader) : null;
+        };
+        Zolantris.ModUtils.Power.PowerRuntimeHost.VehicleHullPointsProvider = emitterGo =>
+        {
+          if (emitterGo == null) return null;
+          var piecesController = emitterGo.GetComponentInParent<global::ValheimVehicles.Controllers.VehiclePiecesController>();
+          if (piecesController == null) return null;
+
+          var points = new List<Vector3>();
+          var emitterTransform = emitterGo.transform;
+          if (piecesController.OnboardCollider != null)
+          {
+            var b = piecesController.OnboardCollider.bounds;
+            var min = b.min;
+            var max = b.max;
+            points.Add(emitterTransform.InverseTransformPoint(min));
+            points.Add(emitterTransform.InverseTransformPoint(new Vector3(max.x, min.y, min.z)));
+            points.Add(emitterTransform.InverseTransformPoint(new Vector3(min.x, max.y, min.z)));
+            points.Add(emitterTransform.InverseTransformPoint(new Vector3(min.x, min.y, max.z)));
+            points.Add(emitterTransform.InverseTransformPoint(new Vector3(max.x, max.y, min.z)));
+            points.Add(emitterTransform.InverseTransformPoint(new Vector3(max.x, min.y, max.z)));
+            points.Add(emitterTransform.InverseTransformPoint(new Vector3(min.x, max.y, max.z)));
+            points.Add(emitterTransform.InverseTransformPoint(max));
+          }
+
+          return points.Count >= 4 ? points : null;
+        };
         Zolantris.ModUtils.Power.PowerRuntimeHost.PrefabAssetProvider = key =>
         {
           var loaded = key switch
@@ -890,6 +933,12 @@ namespace ValheimVehicles.Prefabs
             "Mechanism_Power_Source_Eitr" => LoadValheimVehicleAssets.Mechanism_Power_Source_Eitr,
             "Mechanism_Power_Activator_Plate" => LoadValheimVehicleAssets.Mechanism_Power_Activator_Plate,
             "Mechanism_PowerPylon" => LoadValheimVehicleAssets.Mechanism_PowerPylon,
+            "Mechanism_Power_Shield_Generator" => LoadValheimVehicleAssets.Mechanism_Power_Shield_Generator,
+            "Mechanism_Power_Shield_Emitter_Dome" => LoadValheimVehicleAssets.Mechanism_Power_Shield_Emitter_Dome,
+            "Mechanism_Power_Shield_Emitter_4x4" => LoadValheimVehicleAssets.Mechanism_Power_Shield_Emitter_4x4,
+            "Mechanism_Power_Shield_Emitter_8x8" => LoadValheimVehicleAssets.Mechanism_Power_Shield_Emitter_8x8,
+            "Mechanism_Power_Shield_Emitter_Custom" => LoadValheimVehicleAssets.Mechanism_Power_Shield_Emitter_Custom,
+            "Item_Power_Shield_Remote" => LoadValheimVehicleAssets.Item_Power_Shield_Remote,
             _ => null
           };
           if (loaded != null) return loaded;
@@ -902,6 +951,12 @@ namespace ValheimVehicles.Prefabs
             "Mechanism_Power_Source_Eitr" => powerBundle.LoadAsset<GameObject>("mechanism_power_source_eitr.prefab"),
             "Mechanism_Power_Activator_Plate" => powerBundle.LoadAsset<GameObject>("mechanism_activator_plate.prefab"),
             "Mechanism_PowerPylon" => powerBundle.LoadAsset<GameObject>("mechanism_power_pylon.prefab"),
+            "Mechanism_Power_Shield_Generator" => powerBundle.LoadAsset<GameObject>("mechanism_power_shield_generator.prefab"),
+            "Mechanism_Power_Shield_Emitter_Dome" => powerBundle.LoadAsset<GameObject>("mechanism_power_shield_emitter_dome.prefab"),
+            "Mechanism_Power_Shield_Emitter_4x4" => powerBundle.LoadAsset<GameObject>("mechanism_power_shield_emitter_4x4.prefab"),
+            "Mechanism_Power_Shield_Emitter_8x8" => powerBundle.LoadAsset<GameObject>("mechanism_power_shield_emitter_8x8.prefab"),
+            "Mechanism_Power_Shield_Emitter_Custom" => powerBundle.LoadAsset<GameObject>("mechanism_power_shield_emitter_custom.prefab"),
+            "Item_Power_Shield_Remote" => powerBundle.LoadAsset<GameObject>("item_power_shield_remote.prefab"),
             _ => null
           };
         };

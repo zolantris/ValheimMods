@@ -88,6 +88,7 @@ public class PowerSystemPlugin : BaseUnityPlugin
 
     HarmonyInstance = new Harmony(ModGuid);
     HarmonyHelper.TryPatchAll(HarmonyInstance, typeof(PowerRpcManagerPatches));
+    HarmonyHelper.TryPatchAll(HarmonyInstance, typeof(PowerShieldRemotePatches));
 
     LoggerProvider.LogInfo($"Plugin {ModName} {Version} initialized.");
   }
@@ -106,6 +107,12 @@ public class PowerSystemPlugin : BaseUnityPlugin
       "Mechanism_Power_Source_Eitr" => powerBundle.LoadAsset<GameObject>("mechanism_power_source_eitr.prefab"),
       "Mechanism_Power_Activator_Plate" => powerBundle.LoadAsset<GameObject>("mechanism_activator_plate.prefab"),
       "Mechanism_PowerPylon" => powerBundle.LoadAsset<GameObject>("mechanism_power_pylon.prefab"),
+      "Mechanism_Power_Shield_Generator" => powerBundle.LoadAsset<GameObject>("mechanism_power_shield_generator.prefab"),
+      "Mechanism_Power_Shield_Emitter_Dome" => powerBundle.LoadAsset<GameObject>("mechanism_power_shield_emitter_dome.prefab"),
+      "Mechanism_Power_Shield_Emitter_4x4" => powerBundle.LoadAsset<GameObject>("mechanism_power_shield_emitter_4x4.prefab"),
+      "Mechanism_Power_Shield_Emitter_8x8" => powerBundle.LoadAsset<GameObject>("mechanism_power_shield_emitter_8x8.prefab"),
+      "Mechanism_Power_Shield_Emitter_Custom" => powerBundle.LoadAsset<GameObject>("mechanism_power_shield_emitter_custom.prefab"),
+      "Item_Power_Shield_Remote" => powerBundle.LoadAsset<GameObject>("item_power_shield_remote.prefab"),
       _ => null
     };
     PowerRuntimeHost.SpriteAssetProvider ??= key =>
@@ -115,6 +122,13 @@ public class PowerSystemPlugin : BaseUnityPlugin
       var mat = powerBundle.LoadAsset<Material>("M_EitrTransferBeam.mat");
       if (mat != null) return mat;
       var shader = powerBundle.LoadAsset<Shader>("S_EitrTransferBeam.shader");
+      return shader != null ? new Material(shader) : null;
+    };
+    PowerRuntimeHost.ShieldMaterialProvider ??= () =>
+    {
+      var mat = powerBundle.LoadAsset<Material>("M_PowerShield.mat");
+      if (mat != null) return mat;
+      var shader = powerBundle.LoadAsset<Shader>("S_PowerShield.shader");
       return shader != null ? new Material(shader) : null;
     };
     PowerRuntimeHost.WireMaterialProvider ??= () =>
