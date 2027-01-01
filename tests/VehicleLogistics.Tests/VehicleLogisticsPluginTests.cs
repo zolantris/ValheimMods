@@ -514,6 +514,16 @@ public class VehicleLogisticsPluginTests
     Assert.That(LogisticsConfig.GetContainerDimensions(LogisticsCrateRole.Demand), Is.EqualTo((6, 4)));
     Assert.That(LogisticsConfig.GetContainerDimensions(LogisticsCrateRole.Buffer), Is.EqualTo((6, 4)));
     Assert.That(LogisticsConfig.GetContainerDimensions((LogisticsCrateRole)99), Is.EqualTo((6, 4)));
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(LogisticsConfig.SupplyContainerWidth.Description.Description, Does.Contain("Requires a game restart to apply the chest grid size update."));
+      Assert.That(LogisticsConfig.SupplyContainerHeight.Description.Description, Does.Contain("Requires a game restart to apply the chest grid size update."));
+      Assert.That(LogisticsConfig.DemandContainerWidth.Description.Description, Does.Contain("Requires a game restart to apply the chest grid size update."));
+      Assert.That(LogisticsConfig.DemandContainerHeight.Description.Description, Does.Contain("Requires a game restart to apply the chest grid size update."));
+      Assert.That(LogisticsConfig.BufferContainerWidth.Description.Description, Does.Contain("Requires a game restart to apply the chest grid size update."));
+      Assert.That(LogisticsConfig.BufferContainerHeight.Description.Description, Does.Contain("Requires a game restart to apply the chest grid size update."));
+    });
   }
 
   [Test]

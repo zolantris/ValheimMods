@@ -62,12 +62,16 @@ namespace PowerSystem.RPC
       BroadcastDirectTransferBeam_RPC = PowerRpcManager.RegisterRPC(nameof(RPC_PowerSystem_BroadcastDirectTransferBeam), RPC_PowerSystem_BroadcastDirectTransferBeam);
     }
 
-    public static void Request_UpdatePowerNodeSettings(ZDOID zdoid, PowerSharingMode sharingMode, string channel)
+    public static void Request_UpdatePowerNodeSettings(
+      ZDOID zdoid,
+      PowerSharingMode sharingMode,
+      string channel,
+      bool ignoreVehicles = false)
     {
       var normalized = PowerSystemComputeData.NormalizeChannel(channel);
       if (ZNet.instance == null || ZNet.instance.IsServer())
       {
-        ApplyPowerNodeSettingsOnServer(zdoid, sharingMode, normalized);
+        ApplyPowerNodeSettingsOnServer(zdoid, sharingMode, normalized, ignoreVehicles);
         return;
       }
 
@@ -77,10 +81,12 @@ namespace PowerSystem.RPC
       {
         localZdo.Set(PowerZdoVars.PowerSystem_SharingMode, (int)sharingMode);
         localZdo.Set(PowerZdoVars.PowerSystem_Channel, normalized);
+        localZdo.Set(PowerZdoVars.PowerSystem_IgnoreVehicles, ignoreVehicles);
         if (PowerSystemRegistry.TryGetData<PowerSystemComputeData>(localZdo, out var data) && data != null)
         {
           data.SharingMode = sharingMode;
           data.Channel = normalized;
+          data.IgnoreVehicles = ignoreVehicles;
         }
       }
 
@@ -88,6 +94,7 @@ namespace PowerSystem.RPC
       pkg.Write(zdoid);
       pkg.Write((int)sharingMode);
       pkg.Write(normalized);
+      pkg.Write(ignoreVehicles);
       UpdatePowerNodeSettings_RPC.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
     }
 
@@ -97,13 +104,18 @@ namespace PowerSystem.RPC
       var zdoid = pkg.ReadZDOID();
       var rawMode = pkg.ReadInt();
       var channel = pkg.ReadString();
+      var ignoreVehicles = pkg.GetPos() < pkg.Size() && pkg.ReadBool();
       var mode = Enum.IsDefined(typeof(PowerSharingMode), rawMode)
         ? (PowerSharingMode)rawMode
         : PowerSharingMode.VehicleInternalOnly;
-      ApplyPowerNodeSettingsOnServer(zdoid, mode, PowerSystemComputeData.NormalizeChannel(channel));
+      ApplyPowerNodeSettingsOnServer(zdoid, mode, PowerSystemComputeData.NormalizeChannel(channel), ignoreVehicles);
     }
 
-    private static void ApplyPowerNodeSettingsOnServer(ZDOID zdoid, PowerSharingMode sharingMode, string normalizedChannel)
+    private static void ApplyPowerNodeSettingsOnServer(
+      ZDOID zdoid,
+      PowerSharingMode sharingMode,
+      string normalizedChannel,
+      bool ignoreVehicles)
     {
       var zdo = ZDOMan.instance?.GetZDO(zdoid);
       if (zdo == null || !zdo.IsValid()) return;
@@ -114,11 +126,13 @@ namespace PowerSystem.RPC
 
       zdo.Set(PowerZdoVars.PowerSystem_SharingMode, (int)sharingMode);
       zdo.Set(PowerZdoVars.PowerSystem_Channel, normalizedChannel);
+      zdo.Set(PowerZdoVars.PowerSystem_IgnoreVehicles, ignoreVehicles);
 
       if (PowerSystemRegistry.TryGetData<PowerSystemComputeData>(zdo, out var data) && data != null)
       {
         data.SharingMode = sharingMode;
         data.Channel = normalizedChannel;
+        data.IgnoreVehicles = ignoreVehicles;
       }
 
       PowerNetworkRebuildScheduler.Trigger();

@@ -13,6 +13,7 @@ using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Enums;
 using ValheimVehicles.Helpers;
+using ValheimVehicles.Integrations;
 using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.RPC;
 using ValheimVehicles.Services;
@@ -799,6 +800,7 @@ public class VehicleDockControllerTests
   private static readonly Dictionary<(ZDO, int), Vector3> _zdoVec3Hashes = new();
   private static readonly Dictionary<ZDO, Vector3> _zdoPositions = new();
   private static readonly Dictionary<ZDO, Quaternion> _zdoRotations = new();
+  private static readonly Dictionary<(ZDO, string), Quaternion> _zdoQuaternions = new();
 
   private static void PatchFakeZdoMethods(Harmony harmony)
   {
@@ -814,6 +816,10 @@ public class VehicleDockControllerTests
       prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_GetString_Prefix)));
     harmony.Patch(AccessTools.Method(typeof(ZDO), nameof(ZDO.Set), new[] { typeof(string), typeof(int) }),
       prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_SetInt_Prefix)));
+    harmony.Patch(AccessTools.Method(typeof(ZDO), nameof(ZDO.Set), new[] { typeof(int), typeof(int) }),
+      prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_SetIntHash_Prefix)));
+    harmony.Patch(AccessTools.Method(typeof(ZDO), nameof(ZDO.Set), new[] { typeof(int), typeof(int), typeof(bool) }),
+      prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_SetIntHashOk_Prefix)));
     harmony.Patch(AccessTools.Method(typeof(ZDO), nameof(ZDO.GetInt), new[] { typeof(string), typeof(int) }),
       prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_GetInt_Prefix)));
     harmony.Patch(AccessTools.Method(typeof(ZDO), nameof(ZDO.GetInt), new[] { typeof(int), typeof(int) }),
@@ -832,6 +838,10 @@ public class VehicleDockControllerTests
       prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_SetVec3Hash_Prefix)));
     harmony.Patch(AccessTools.Method(typeof(ZDO), nameof(ZDO.GetVec3), new[] { typeof(string), typeof(Vector3) }),
       prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_GetVec3_Prefix)));
+    harmony.Patch(AccessTools.Method(typeof(ZDO), nameof(ZDO.Set), new[] { typeof(string), typeof(Quaternion) }),
+      prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_SetQuaternion_Prefix)));
+    harmony.Patch(AccessTools.Method(typeof(ZDO), nameof(ZDO.GetQuaternion), new[] { typeof(string), typeof(Quaternion) }),
+      prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_GetQuaternion_Prefix)));
     harmony.Patch(AccessTools.Method(typeof(ZDO), nameof(ZDO.SetPosition), new[] { typeof(Vector3) }),
       prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_SetPosition_Prefix)));
     harmony.Patch(AccessTools.Method(typeof(ZDO), nameof(ZDO.GetPosition)),
@@ -863,6 +873,18 @@ public class VehicleDockControllerTests
   {
     _zdoInts[(__instance, __0)] = __1;
     if (__instance != null && __instance.m_uid != ZDOID.None) ZDOExtraData.Set(__instance.m_uid, __0.GetStableHashCode(), __1);
+    return false;
+  }
+  private static bool ZDO_SetIntHash_Prefix(ZDO __instance, int __0, int __1)
+  {
+    _zdoIntHashes[(__instance, __0)] = __1;
+    if (__instance != null && __instance.m_uid != ZDOID.None) ZDOExtraData.Set(__instance.m_uid, __0, __1);
+    return false;
+  }
+  private static bool ZDO_SetIntHashOk_Prefix(ZDO __instance, int __0, int __1, bool __2)
+  {
+    _zdoIntHashes[(__instance, __0)] = __1;
+    if (__instance != null && __instance.m_uid != ZDOID.None) ZDOExtraData.Set(__instance.m_uid, __0, __1);
     return false;
   }
   private static bool ZDO_GetInt_Prefix(ZDO __instance, string __0, int __1, ref int __result)
@@ -912,6 +934,17 @@ public class VehicleDockControllerTests
   private static bool ZDO_GetVec3_Prefix(ZDO __instance, string __0, Vector3 __1, ref Vector3 __result)
   {
     __result = _zdoVec3s.TryGetValue((__instance, __0), out var v) ? v : __1;
+    return false;
+  }
+  private static bool ZDO_SetQuaternion_Prefix(ZDO __instance, string __0, Quaternion __1)
+  {
+    _zdoQuaternions[(__instance, __0)] = __1;
+    if (__instance != null && __instance.m_uid != ZDOID.None) ZDOExtraData.Set(__instance.m_uid, __0.GetStableHashCode(), __1);
+    return false;
+  }
+  private static bool ZDO_GetQuaternion_Prefix(ZDO __instance, string __0, Quaternion __1, ref Quaternion __result)
+  {
+    __result = _zdoQuaternions.TryGetValue((__instance, __0), out var v) ? v : __1;
     return false;
   }
   private static bool ZDO_SetPosition_Prefix(ZDO __instance, Vector3 __0)
@@ -1123,6 +1156,7 @@ public class VehicleDockControllerTests
       _zdoBools.Clear();
       _zdoVec3s.Clear();
       _zdoVec3Hashes.Clear();
+      _zdoQuaternions.Clear();
       _zdoPositions.Clear();
       _zdoRotations.Clear();
       _claimOwnershipCalls = 0;
@@ -1170,6 +1204,12 @@ public class VehicleDockControllerTests
       harmony.Patch(
         AccessTools.Method(typeof(ZDO), nameof(ZDO.Set), new[] { typeof(string), typeof(Vector3) }),
         prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_SetVec3_Prefix)));
+      harmony.Patch(
+        AccessTools.Method(typeof(ZDO), nameof(ZDO.Set), new[] { typeof(string), typeof(Quaternion) }),
+        prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_SetQuaternion_Prefix)));
+      harmony.Patch(
+        AccessTools.Method(typeof(ZDO), nameof(ZDO.GetQuaternion), new[] { typeof(string), typeof(Quaternion) }),
+        prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_GetQuaternion_Prefix)));
       harmony.Patch(
         AccessTools.Method(typeof(ZDO), nameof(ZDO.Set), new[] { typeof(int), typeof(Vector3) }),
         prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(ZDO_SetVec3Hash_Prefix)));
@@ -1763,6 +1803,505 @@ public class VehicleDockControllerTests
       zroutedField?.SetValue(null, prevZRouted);
       harmony.UnpatchAll(harmony.Id);
       VehicleDockRPC.ResetForTests();
+    }
+  }
+
+  private static bool IgnoreCollision_NoOp_Prefix() => false;
+
+  [Test]
+  public void VehicleTether_DisablesCollisions_PersistsAndRestoresRelativePose_AndBlocksRamDamage()
+  {
+    var harmony = new Harmony($"com.valheimvehicles.tests.tetherpersist.{Guid.NewGuid():N}");
+    harmony.Patch(
+      AccessTools.Method(typeof(ZDO), "IncreaseDataRevision"),
+      prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(IgnoreCollision_NoOp_Prefix)));
+    harmony.Patch(
+      AccessTools.Method(typeof(Physics), nameof(Physics.IgnoreCollision), new[] { typeof(Collider), typeof(Collider), typeof(bool) }),
+      prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(IgnoreCollision_NoOp_Prefix)));
+    _zdoStrings.Clear();
+    _zdoInts.Clear();
+    _zdoIntHashes.Clear();
+    _zdoFloats.Clear();
+    _zdoBools.Clear();
+    _zdoVec3s.Clear();
+    _zdoVec3Hashes.Clear();
+    _zdoPositions.Clear();
+    _zdoRotations.Clear();
+    var prevPieceOverlap = Mod_PieceOverlapConfig.PieceOverlap_Enabled;
+    var tempCfgPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"vv-tether-{Guid.NewGuid():N}.cfg");
+    var tempCfg = new BepInEx.Configuration.ConfigFile(tempCfgPath, false);
+    Mod_PieceOverlapConfig.PieceOverlap_Enabled = tempCfg.Bind("Mod: PieceOverlap", "PieceOverlap_Enabled", false);
+    PatchFakeZdoMethods(harmony);
+    var (nv, zdo) = CreateFakeZNetViewAndZdo(1102u);
+
+    try
+    {
+      _fakeNvIsValid = true;
+      _fakeNvIsOwner = true;
+
+      var parentRig = CreateVehicleRig("MotherShip", 1101, new Vector3(10f, 0f, 0f), Quaternion.Euler(0f, 30f, 0f), VehicleVariant.Water);
+      var childRig = CreateVehicleRig("ShuttleBoat", 1102, new Vector3(0f, 0f, 0f), Quaternion.identity, VehicleVariant.Water);
+      _scope.Harness.Registry.RegisterComponent(childRig.Go, nv);
+      childRig.Manager.m_nview = nv;
+      childRig.Dock.WaterLevelProvider = _ => 0f;
+      parentRig.Dock.WaterLevelProvider = _ => 0f;
+
+      // Add colliders so active tether collision ignore pairs are tracked.
+      var parentCol = parentRig.Go.AddComponent<BoxCollider>();
+      var childCol = childRig.Go.AddComponent<BoxCollider>();
+      parentRig.Pieces.allVehicleColliders = new List<Collider> { parentCol };
+      childRig.Pieces.allVehicleColliders = new List<Collider> { childCol };
+      var itemsField = typeof(global::ValheimVehicles.SharedScripts.BasePiecesController).GetField(
+        "m_prefabPieceDataItems",
+        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+      itemsField.SetValue(parentRig.Pieces, Activator.CreateInstance(itemsField.FieldType));
+      itemsField.SetValue(childRig.Pieces, Activator.CreateInstance(itemsField.FieldType));
+      parentRig.Pieces.m_pieces = new List<ZNetView>();
+      childRig.Pieces.m_pieces = new List<ZNetView>();
+      var zdoField = typeof(ZNetView).GetField("m_zdo", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+      zdoField?.SetValue(nv, zdo);
+      nv.m_persistent = true;
+
+      Assert.That(childRig.Dock.BeginVehicleTether(parentRig.Manager, -1, out var reason), Is.True, reason.ToString());
+      for (var i = 0; i < 160 && childRig.Dock.CurrentPhase != StationDockPhase.Docked; i++)
+      {
+        childRig.Dock.TickFixedUpdate(0.25f);
+        _scope.RigidbodyModule!.SimulateStep();
+      }
+
+      Assert.That(childRig.Dock.IsTetheredToVehicle, Is.True,
+        $"Phase={childRig.Dock.CurrentPhase}, TargetKind={childRig.Dock.ActiveTargetKind}, ParentId={childRig.Dock.DockedParentVehicleId}, LastFailure={childRig.Dock.LastFailureReason}");
+      Assert.That(childRig.Body.isKinematic, Is.True);
+      Assert.That(childRig.Body.detectCollisions, Is.False);
+      Assert.That(childRig.Dock.AreTransitCollidersDisabled, Is.True);
+      Assert.That(childRig.Dock.ActiveIgnoredTetherCollisionCount, Is.GreaterThan(0));
+      Assert.That(childRig.Dock.HasDockedParentLocalPose, Is.True);
+      Assert.That(childRig.Movement.m_frozenSync, Is.Not.Null);
+      Assert.That(childRig.Movement.m_frozenSync!.isFrozen, Is.True);
+
+      var savedLocalPos = childRig.Dock.DockedParentLocalPosition;
+      var savedLocalRot = childRig.Dock.DockedParentLocalRotation;
+      Assert.That(_zdoIntHashes[(zdo, VehicleZdoVars.MBParentId)], Is.EqualTo(1101));
+      Assert.That(_zdoVec3s[(zdo, VehicleZdoVars.DockedParentLocalPosition)], Is.EqualTo(savedLocalPos));
+
+      // Verify relative physics syncing when parent moves.
+      var movedParentPos = new Vector3(50f, 2f, -20f);
+      var movedParentRot = Quaternion.Euler(0f, 120f, 0f);
+      parentRig.Body.position = movedParentPos;
+      parentRig.Body.rotation = movedParentRot;
+      parentRig.Go.transform.SetPositionAndRotation(movedParentPos, movedParentRot);
+      childRig.Dock.TickFixedUpdate(0.05f);
+      _scope.RigidbodyModule!.SimulateStep();
+      var expectedChildPos = movedParentPos + movedParentRot * savedLocalPos;
+      var expectedChildRot = movedParentRot * savedLocalRot;
+      Assert.That(Vector3.Distance(childRig.Body.position, expectedChildPos), Is.LessThan(0.05f));
+      Assert.That(Quaternion.Angle(childRig.Body.rotation, expectedChildRot), Is.LessThan(1f));
+
+      // Verify FrozenRigidbodySync FixedUpdate syncs even without the old bogus worldPos+frozenLocalPos bug.
+      Assert.That(childRig.Movement.m_frozenSync.FrozenLocalPos, Is.EqualTo(savedLocalPos));
+
+      // Verify VehicleRamAoe blocks damage both parent -> child and child -> parent, including when only DockedParentVehicleId is set.
+      var parentRam = parentRig.Go.AddComponent<VehicleRamAoe>();
+      parentRam.m_vehicle = parentRig.Manager;
+      var childRam = childRig.Go.AddComponent<VehicleRamAoe>();
+      childRam.m_vehicle = childRig.Manager;
+      VehiclePiecesController.m_prefabPieceColliderToIdMap[parentCol] = 1101;
+      VehiclePiecesController.m_prefabPieceColliderToIdMap[childCol] = 1102;
+      Assert.That(parentRam.TryIgnoreVehicleCollider(childCol), Is.True);
+      Assert.That(childRam.TryIgnoreVehicleCollider(parentCol), Is.True);
+
+      // Clear parent/child maps to simulate simultaneous spawn before maps are populated.
+      VehicleManager.VehicleParentToChildrenMap.Clear();
+      VehicleManager.VehicleChildToParentMap.Clear();
+      Assert.That(parentRam.TryIgnoreVehicleCollider(childCol), Is.True);
+      Assert.That(childRam.TryIgnoreVehicleCollider(parentCol), Is.True);
+
+      // Simulate new session: child spawns BEFORE parent, then parent spawns at a new position.
+      VehicleManager.VehicleInstances.Remove(1101);
+      var restoredChildRig = CreateVehicleRig("RestoredShuttle", 1102, Vector3.zero, Quaternion.identity, VehicleVariant.Water);
+      restoredChildRig.Manager.m_nview = nv;
+      restoredChildRig.Go.AddComponent<BoxCollider>();
+      restoredChildRig.Dock.RestoreFromZdo();
+      Assert.That(restoredChildRig.Dock.IsTetheredToVehicle, Is.True);
+      Assert.That(restoredChildRig.Body.isKinematic, Is.True);
+      Assert.That(restoredChildRig.Body.detectCollisions, Is.False);
+      Assert.That(restoredChildRig.Dock.IsStationDockedNoDamageActive, Is.True);
+
+      // Parent spawns later at a completely new pose -> child snaps to parent's transformed local offset & re-enables frozen sync + collision ignore.
+      var lateParentPos = new Vector3(100f, 5f, 40f);
+      var lateParentRot = Quaternion.Euler(0f, -45f, 0f);
+      var lateParentRig = CreateVehicleRig("LateMotherShip", 1101, lateParentPos, lateParentRot, VehicleVariant.Water);
+      lateParentRig.Go.AddComponent<BoxCollider>();
+
+      Assert.That(restoredChildRig.Dock.TickFixedUpdate(0.05f), Is.True);
+      Assert.That(restoredChildRig.Dock.DockedParentVehicle, Is.SameAs(lateParentRig.Manager));
+      Assert.That(restoredChildRig.Movement.m_frozenSync, Is.Not.Null);
+      Assert.That(restoredChildRig.Movement.m_frozenSync!.isFrozen, Is.True);
+      Assert.That(restoredChildRig.Body.detectCollisions, Is.False);
+      Assert.That(restoredChildRig.Dock.ActiveIgnoredTetherCollisionCount, Is.GreaterThan(0));
+      var restoredExpectedPos = lateParentPos + lateParentRot * savedLocalPos;
+      var restoredExpectedRot = lateParentRot * savedLocalRot;
+      Assert.That(Vector3.Distance(restoredChildRig.Body.position, restoredExpectedPos), Is.LessThan(0.05f));
+      Assert.That(Quaternion.Angle(restoredChildRig.Body.rotation, restoredExpectedRot), Is.LessThan(1f));
+
+      // Rebuilding colliders refreshes active tether collision ignore pairs without throwing.
+      lateParentRig.Pieces.IgnoreAllVehicleColliders();
+      Assert.That(restoredChildRig.Dock.ActiveIgnoredTetherCollisionCount, Is.GreaterThan(0));
+
+      // Undocking clears active tether collision ignores and restores detectCollisions.
+      Assert.That(restoredChildRig.Dock.BeginUndock(clearZdo: true, immediate: true), Is.True);
+      Assert.That(restoredChildRig.Dock.ActiveIgnoredTetherCollisionCount, Is.EqualTo(0));
+      Assert.That(restoredChildRig.Body.detectCollisions, Is.True);
+      Assert.That(restoredChildRig.Dock.HasDockedParentLocalPose, Is.False);
+    }
+    finally
+    {
+      Mod_PieceOverlapConfig.PieceOverlap_Enabled = prevPieceOverlap;
+      if (System.IO.File.Exists(tempCfgPath)) System.IO.File.Delete(tempCfgPath);
+      VehiclePiecesController.m_prefabPieceColliderToIdMap.Clear();
+      ReleaseAllFakeZdos();
+      harmony.UnpatchAll(harmony.Id);
+    }
+  }
+
+  [Test]
+  public void DockingSafetyAndMultiplayerAudit_PiecesRigidbody_RpcLocalPose_OwnershipHandoff_MovingParent_AndTeleportSnap()
+  {
+    var harmony = new Harmony($"com.valheimvehicles.tests.dockaudit.{Guid.NewGuid():N}");
+    harmony.Patch(
+      AccessTools.Method(typeof(Physics), nameof(Physics.IgnoreCollision), new[] { typeof(Collider), typeof(Collider), typeof(bool) }),
+      prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(IgnoreCollision_NoOp_Prefix)));
+
+    var prevNoDamage = DockingConfig.DisableDamageWhileStationDocked!.Value;
+    try
+    {
+      // 1. Separate root PiecesController with its own m_localRigidbody, Collider, and ImpactEffect
+      var parentRig = CreateVehicleRig("AuditParent", 1201, new Vector3(10f, 0f, 0f), Quaternion.identity, VehicleVariant.Water);
+      var childRig = CreateVehicleRig("AuditChild", 1202, Vector3.zero, Quaternion.identity, VehicleVariant.Water);
+      var thirdPartyRig = CreateVehicleRig("ThirdPartyShip", 1203, new Vector3(5f, 0f, 0f), Quaternion.identity, VehicleVariant.Water);
+
+      var childPiecesGo = new GameObject("AuditChildPiecesRoot");
+      var childPiecesBody = childPiecesGo.AddComponent<Rigidbody>();
+      var childPieceCol = childPiecesGo.AddComponent<BoxCollider>();
+      var childImpact = childPiecesGo.AddComponent<ImpactEffect>();
+      childRig.Pieces.m_localRigidbody = childPiecesBody;
+      _harness.Registry.RegisterComponent(childPiecesGo, childRig.Pieces);
+
+      var parentPiecesGo = new GameObject("AuditParentPiecesRoot");
+      var parentPieceCol = parentPiecesGo.AddComponent<BoxCollider>();
+      _harness.Registry.RegisterComponent(parentPiecesGo, parentRig.Pieces);
+
+      // Even if DisableDamageWhileStationDocked is false, transit MUST force zero damage & disable PiecesController m_localRigidbody collisions
+      DockingConfig.DisableDamageWhileStationDocked.Value = false;
+      Assert.That(childRig.Dock.BeginVehicleTether(parentRig.Manager, -1, out var startReason), Is.True, startReason.ToString());
+      Assert.That(childRig.Dock.IsEnteringDock, Is.True);
+      Assert.That(childRig.Dock.IsStationDockedNoDamageActive, Is.True);
+      Assert.That(childRig.Body.detectCollisions, Is.False);
+      Assert.That(childPiecesBody.detectCollisions, Is.False);
+      Assert.That(childImpact.enabled, Is.False);
+      Assert.That(childRig.Dock.ActiveIgnoredTetherCollisionCount, Is.GreaterThan(0));
+
+      // Third-party VehicleRamAoe ignores a ship currently in docking transit
+      var thirdPartyRam = thirdPartyRig.Go.AddComponent<VehicleRamAoe>();
+      thirdPartyRam.m_vehicle = thirdPartyRig.Manager;
+      VehiclePiecesController.m_prefabPieceColliderToIdMap[childPieceCol] = 1202;
+      Assert.That(thirdPartyRam.TryIgnoreVehicleCollider(childPieceCol), Is.True);
+
+      // 2. Moving parent during approach: parent moves + rotates, child tracks live target pose and docks cleanly
+      DockingConfig.DisableDamageWhileStationDocked.Value = true;
+      var movedParentPos = new Vector3(14f, 0f, 3f);
+      var movedParentRot = Quaternion.Euler(0f, 45f, 0f);
+      parentRig.Body.position = movedParentPos;
+      parentRig.Body.rotation = movedParentRot;
+      parentRig.Go.transform.SetPositionAndRotation(movedParentPos, movedParentRot);
+
+      for (var i = 0; i < 160 && childRig.Dock.CurrentPhase != StationDockPhase.Docked; i++)
+      {
+        childRig.Dock.TickFixedUpdate(0.25f);
+        _scope.RigidbodyModule!.SimulateStep();
+      }
+      Assert.That(childRig.Dock.IsTetheredToVehicle, Is.True);
+      Assert.That(childPiecesBody.detectCollisions, Is.False);
+      Assert.That(childRig.Dock.TryGetAuthoritativeDockedPose(out var authPos, out var authRot), Is.True);
+      Assert.That(Vector3.Distance(authPos, childRig.Body.position), Is.LessThan(0.1f));
+      Assert.That(Quaternion.Angle(authRot, childRig.Body.rotation), Is.LessThan(1f));
+
+      // 3. Parent teleports > 150m -> FrozenRigidbodySync snaps child cleanly via OnLargeJumpSnap instead of stranding
+      var teleportPos = new Vector3(400f, 10f, -300f);
+      var teleportRot = Quaternion.Euler(0f, 135f, 0f);
+      parentRig.Body.position = teleportPos;
+      parentRig.Body.rotation = teleportRot;
+      parentRig.Go.transform.SetPositionAndRotation(teleportPos, teleportRot);
+      childRig.Dock.TickFixedUpdate(0.05f);
+      var expectedTeleportPos = teleportPos + teleportRot * childRig.Dock.DockedParentLocalPosition;
+      Assert.That(Vector3.Distance(childRig.Body.position, expectedTeleportPos), Is.LessThan(0.05f));
+
+      // Also cover FrozenRigidbodySync fallback direct snap (when OnLargeJumpSnap is null) and FrozenLocalRot getter
+      var prevSnapCb = childRig.Movement.m_frozenSync!.OnLargeJumpSnap;
+      Assert.That(Quaternion.Angle(childRig.Movement.m_frozenSync.FrozenLocalRot, childRig.Dock.DockedParentLocalRotation), Is.LessThan(0.1f));
+      childRig.Movement.m_frozenSync.OnLargeJumpSnap = null;
+      var fallbackTeleportPos = new Vector3(800f, 10f, -300f);
+      parentRig.Body.position = fallbackTeleportPos;
+      childRig.Movement.m_frozenSync.FixedUpdate();
+      Assert.That(Vector3.Distance(childRig.Body.position, fallbackTeleportPos + teleportRot * childRig.Dock.DockedParentLocalPosition), Is.LessThan(0.05f));
+      childRig.Movement.m_frozenSync.OnLargeJumpSnap = prevSnapCb;
+      parentRig.Body.position = teleportPos;
+      childRig.Dock.TickFixedUpdate(0.05f);
+
+      // 4. Multiplayer RPC sync preserves exact relative local pose on remote peer even from stale position
+      var syncPkg = VehicleDockRPC.SerializeSyncState(1202, childRig.Dock);
+      var remoteChild = CreateVehicleRig("RemoteChild", 1204, new Vector3(-999f, 0f, -999f), Quaternion.identity, VehicleVariant.Water);
+      VehicleManager.VehicleInstances[1202] = remoteChild.Manager;
+      Assert.That(VehicleDockRPC.ApplySyncStatePackage(syncPkg), Is.True);
+      Assert.That(remoteChild.Dock.HasDockedParentLocalPose, Is.True);
+      Assert.That(remoteChild.Dock.DockedParentLocalPosition, Is.EqualTo(childRig.Dock.DockedParentLocalPosition));
+      Assert.That(Vector3.Distance(remoteChild.Body.position, expectedTeleportPos), Is.LessThan(0.05f));
+      Assert.That(remoteChild.Dock.TryGetAuthoritativeDockedPose(out var remoteAuthPos, out _), Is.True);
+      Assert.That(Vector3.Distance(remoteAuthPos, expectedTeleportPos), Is.LessThan(0.05f));
+
+      // 5. Mid-approach ownership handoff: remote peer receives Translating with target pose & zero local durations,
+      //    then becomes owner and smoothly completes docking instead of freezing.
+      var handoffChild = CreateVehicleRig("HandoffChild", 1205, Vector3.zero, Quaternion.identity, VehicleVariant.Water);
+      handoffChild.Dock.ApplySyncedState(
+        StationDockPhase.Translating,
+        StationDockTargetKind.Vehicle,
+        string.Empty,
+        1201,
+        0,
+        0f,
+        true,
+        targetPosition: new Vector3(4f, 0f, 0f),
+        targetRotation: Quaternion.identity);
+      for (var i = 0; i < 80 && handoffChild.Dock.CurrentPhase != StationDockPhase.Docked; i++)
+      {
+        handoffChild.Dock.TickFixedUpdate(0.25f);
+        _scope.RigidbodyModule!.SimulateStep();
+      }
+      Assert.That(handoffChild.Dock.CurrentPhase, Is.EqualTo(StationDockPhase.Docked));
+      Assert.That(Vector3.Distance(handoffChild.Body.position, new Vector3(4f, 0f, 0f)), Is.LessThan(0.1f));
+
+      // 6. Parent sailing far out of range mid-approach safely aborts with OutOfRange
+      var abortParent = CreateVehicleRig("AbortParent", 1206, new Vector3(8f, 0f, 0f), Quaternion.identity, VehicleVariant.Water);
+      var abortChild = CreateVehicleRig("AbortChild", 1207, Vector3.zero, Quaternion.identity, VehicleVariant.Water);
+      Assert.That(abortChild.Dock.BeginVehicleTether(abortParent.Manager, -1, out _), Is.True);
+      abortParent.Body.position = new Vector3(200f, 0f, 0f);
+      abortParent.Go.transform.position = new Vector3(200f, 0f, 0f);
+      Assert.That(abortChild.Dock.TickFixedUpdate(0.05f), Is.False);
+      Assert.That(abortChild.Dock.LastFailureReason, Is.EqualTo(StationDockFailureReason.OutOfRange));
+      Assert.That(abortChild.Dock.CurrentPhase, Is.EqualTo(StationDockPhase.Undocking));
+
+      // Silence unused local warning
+      Assert.That(parentPieceCol, Is.Not.Null);
+    }
+    finally
+    {
+      DockingConfig.DisableDamageWhileStationDocked.Value = prevNoDamage;
+      VehiclePiecesController.m_prefabPieceColliderToIdMap.Clear();
+      VehicleRamAoe.ColliderVehicleIdMap.Clear();
+      harmony.UnpatchAll(harmony.Id);
+    }
+  }
+
+  [Test]
+  public void VehicleTether_PullThroughBaseClusterAndBystanderVehicles_ChildBypass_MutualReleaseImmunity_AndReloadReset()
+  {
+    var harmony = new Harmony($"com.valheimvehicles.tests.clusterpull.{Guid.NewGuid():N}");
+    harmony.Patch(
+      AccessTools.Method(typeof(Physics), nameof(Physics.IgnoreCollision), new[] { typeof(Collider), typeof(Collider), typeof(bool) }),
+      prefix: new HarmonyMethod(typeof(VehicleDockControllerTests), nameof(IgnoreCollision_NoOp_Prefix)));
+
+    var prevNoDamage = DockingConfig.DisableDamageWhileStationDocked!.Value;
+    var prevRange = DockingConfig.StationDockRangeMeters!.Value;
+    try
+    {
+      // Disable config toggle to prove transit/child safety and mutual release immunity do NOT rely on it.
+      DockingConfig.DisableDamageWhileStationDocked.Value = false;
+      DockingConfig.StationDockRangeMeters.Value = 30f;
+
+      var parentRig = CreateVehicleRig("ClusterParent", 1301, new Vector3(20f, 0f, 0f), Quaternion.identity, VehicleVariant.Water);
+      var childRig = CreateVehicleRig("ClusterChild", 1302, Vector3.zero, Quaternion.identity, VehicleVariant.Water);
+
+      // Separate root PiecesControllers (mirrors in-game scene hierarchy).
+      var parentPiecesGo = new GameObject("ClusterParentPiecesRoot");
+      var parentPieceCol = parentPiecesGo.AddComponent<BoxCollider>();
+      var parentDmgGo = new GameObject("ClusterParentDamageColliders");
+      parentDmgGo.transform.SetParent(parentRig.Go.transform, false);
+      parentRig.Movement.DamageColliders = parentDmgGo.transform;
+      var parentRam = parentDmgGo.AddComponent<VehicleRamAoe>();
+      parentRam.m_vehicle = parentRig.Manager;
+      parentRam.CanDamage = true;
+      parentRam.isReadyForCollisions = true;
+      parentRam.isRebuildingCollisions = false;
+      parentRam.MinimumVelocityToTriggerHit = 0f;
+      _harness.Registry.RegisterComponent(parentPiecesGo, parentRig.Pieces);
+
+      var childPiecesGo = new GameObject("ClusterChildPiecesRoot");
+      var childPiecesBody = childPiecesGo.AddComponent<Rigidbody>();
+      var childPieceCol = childPiecesGo.AddComponent<BoxCollider>();
+      var childImpact = childPiecesGo.AddComponent<ImpactEffect>();
+      childImpact.enabled = true;
+      var childStakeRamGo = new GameObject("ClusterChildStakeRam");
+      childStakeRamGo.transform.SetParent(childPiecesGo.transform, false);
+      var childStakeRam = childStakeRamGo.AddComponent<VehicleRamAoe>();
+      childStakeRam.m_vehicle = childRig.Manager;
+      childStakeRam.CanDamage = true;
+      childStakeRam.isReadyForCollisions = true;
+      childStakeRam.isRebuildingCollisions = false;
+      childStakeRam.MinimumVelocityToTriggerHit = 0f;
+      childRig.Pieces.m_localRigidbody = childPiecesBody;
+      _harness.Registry.RegisterComponent(childPiecesGo, childRig.Pieces);
+
+      var childDmgGo = new GameObject("ClusterChildDamageColliders");
+      childDmgGo.transform.SetParent(childRig.Go.transform, false);
+      childRig.Movement.DamageColliders = childDmgGo.transform;
+      var childHullRam = childDmgGo.AddComponent<VehicleRamAoe>();
+      childHullRam.m_vehicle = childRig.Manager;
+      childHullRam.CanDamage = true;
+      childHullRam.isReadyForCollisions = true;
+      childHullRam.isRebuildingCollisions = false;
+      childHullRam.MinimumVelocityToTriggerHit = 0f;
+
+      // Base piece cluster directly along the pull path (x = 4..16).
+      var clusterColliders = new List<Collider>();
+      for (var x = 4; x <= 16; x += 3)
+      {
+        var pieceGo = new GameObject($"BaseClusterPiece_{x}");
+        pieceGo.transform.position = new Vector3(x, 0f, 0f);
+        var col = pieceGo.AddComponent<BoxCollider>();
+        var piece = (Piece)RuntimeHelpers.GetUninitializedObject(typeof(Piece));
+        _harness.Registry.RegisterComponent(pieceGo, piece);
+        var wnt = (WearNTear)RuntimeHelpers.GetUninitializedObject(typeof(WearNTear));
+        _harness.Registry.RegisterComponent(pieceGo, wnt);
+        clusterColliders.Add(col);
+      }
+
+      // Two armed bystander vehicles parked directly in the middle of the pull path.
+      var bystanderA = CreateVehicleRig("BystanderA", 1303, new Vector3(7f, 0f, 0f), Quaternion.identity, VehicleVariant.Water);
+      var bystanderB = CreateVehicleRig("BystanderB", 1304, new Vector3(13f, 0f, 0f), Quaternion.identity, VehicleVariant.Water);
+      var bystanderAPiecesGo = new GameObject("BystanderAPiecesRoot");
+      var bystanderACol = bystanderAPiecesGo.AddComponent<BoxCollider>();
+      _harness.Registry.RegisterComponent(bystanderAPiecesGo, bystanderA.Pieces);
+      var bystanderBPiecesGo = new GameObject("BystanderBPiecesRoot");
+      var bystanderBCol = bystanderBPiecesGo.AddComponent<BoxCollider>();
+      _harness.Registry.RegisterComponent(bystanderBPiecesGo, bystanderB.Pieces);
+
+      var bystanderARam = bystanderA.Go.AddComponent<VehicleRamAoe>();
+      bystanderARam.m_vehicle = bystanderA.Manager;
+      bystanderARam.CanDamage = true;
+      bystanderARam.isReadyForCollisions = true;
+      bystanderARam.isRebuildingCollisions = false;
+      bystanderARam.MinimumVelocityToTriggerHit = 0f;
+
+      var bystanderBRam = bystanderB.Go.AddComponent<VehicleRamAoe>();
+      bystanderBRam.m_vehicle = bystanderB.Manager;
+      bystanderBRam.CanDamage = true;
+      bystanderBRam.isReadyForCollisions = true;
+      bystanderBRam.isRebuildingCollisions = false;
+      bystanderBRam.MinimumVelocityToTriggerHit = 0f;
+
+      // Intentionally do NOT register childPieceCol / parentPieceCol / bystander cols in
+      // m_prefabPieceColliderToIdMap or ColliderVehicleIdMap to prove GetComponentInParent fallback works.
+      Assert.That(VehicleDockController.IsSessionNoDamageVehiclePair(1301, 1302), Is.False);
+      Assert.That(VehicleDockController.IsSessionNoDamageVehiclePair(0, 1302), Is.False);
+      Assert.That(VehicleDockController.IsSessionNoDamageVehiclePair(1301, 1301), Is.False);
+
+      // Phase 1: Pull child directly through base piece cluster and both bystander ships.
+      Assert.That(childRig.Dock.BeginVehicleTether(parentRig.Manager, -1, out var reason), Is.True, reason.ToString());
+      var transitTicks = 0;
+      for (var i = 0; i < 200 && childRig.Dock.CurrentPhase != StationDockPhase.Docked; i++)
+      {
+        childRig.Dock.TickFixedUpdate(0.25f);
+        _scope.RigidbodyModule!.SimulateStep();
+
+        if (childRig.Dock.IsEnteringDock)
+        {
+          transitTicks++;
+          Assert.That(childRig.Body.isKinematic, Is.True);
+          Assert.That(childRig.Body.detectCollisions, Is.False);
+          Assert.That(childPiecesBody.detectCollisions, Is.False);
+          Assert.That(childDmgGo.activeSelf, Is.False);
+          Assert.That(childHullRam.CanDamage, Is.False);
+          Assert.That(childStakeRam.CanDamage, Is.False);
+          Assert.That(childImpact.enabled, Is.False);
+          Assert.That(childRig.Dock.IsStationDockedNoDamageActive, Is.True);
+
+          for (var c = 0; c < clusterColliders.Count; c++)
+          {
+            Assert.That(childHullRam.ShouldHit(clusterColliders[c]), Is.False);
+            Assert.That(childStakeRam.ShouldHit(clusterColliders[c]), Is.False);
+          }
+
+          // Armed bystanders ignore the unregistered collider on the transiting child ship.
+          Assert.That(bystanderARam.TryIgnoreVehicleCollider(childPieceCol), Is.True);
+          Assert.That(bystanderARam.ShouldHit(childPieceCol), Is.False);
+          Assert.That(bystanderBRam.TryIgnoreVehicleCollider(childPieceCol), Is.True);
+          Assert.That(bystanderBRam.ShouldHit(childPieceCol), Is.False);
+        }
+      }
+
+      Assert.That(transitTicks, Is.GreaterThan(0));
+      Assert.That(childRig.Dock.IsTetheredToVehicle, Is.True);
+
+      // Phase 2: While docked, child damage stays completely bypassed; parent remains active for unrelated hits.
+      Assert.That(childRig.Body.isKinematic, Is.True);
+      Assert.That(childRig.Body.detectCollisions, Is.False);
+      Assert.That(childPiecesBody.detectCollisions, Is.False);
+      Assert.That(childDmgGo.activeSelf, Is.False);
+      Assert.That(childHullRam.CanDamage, Is.False);
+      Assert.That(childStakeRam.CanDamage, Is.False);
+      Assert.That(childImpact.enabled, Is.False);
+      Assert.That(childRig.Dock.IsStationDockedNoDamageActive, Is.True);
+      Assert.That(childHullRam.IsVehicleStationDockedNoDamage(), Is.True);
+
+      Assert.That(parentRig.Body.isKinematic, Is.False);
+      Assert.That(parentRig.Body.detectCollisions, Is.True);
+      Assert.That(parentDmgGo.activeSelf, Is.True);
+      Assert.That(parentRam.CanDamage, Is.True);
+      Assert.That(parentRam.TryIgnoreVehicleCollider(bystanderACol), Is.False);
+      Assert.That(parentRam.TryIgnoreVehicleCollider(bystanderBCol), Is.False);
+      Assert.That(parentRam.TryIgnoreVehicleCollider(childPieceCol), Is.True);
+      Assert.That(parentRam.ShouldHit(childPieceCol), Is.False);
+
+      // Phase 3: Release child -> child colliders/rams turn back ON, but parent & child stay mutually immune.
+      Assert.That(childRig.Dock.BeginUndock(clearZdo: false, immediate: true), Is.True);
+      childRig.Dock.TickFixedUpdate(2.5f);
+      Assert.That(childRig.Dock.CurrentPhase, Is.EqualTo(StationDockPhase.Undocked));
+
+      Assert.That(childRig.Body.isKinematic, Is.False);
+      Assert.That(childRig.Body.detectCollisions, Is.True);
+      Assert.That(childPiecesBody.detectCollisions, Is.True);
+      Assert.That(childDmgGo.activeSelf, Is.True);
+      Assert.That(childHullRam.CanDamage, Is.True);
+      Assert.That(childStakeRam.CanDamage, Is.True);
+      Assert.That(childImpact.enabled, Is.True);
+
+      // Unrelated bystanders are targetable again after release.
+      Assert.That(childHullRam.TryIgnoreVehicleCollider(bystanderACol), Is.False);
+
+      // Parent and released child remain mutually immune for the rest of the session.
+      Assert.That(VehicleDockController.IsSessionNoDamageVehiclePair(1301, 1302), Is.True);
+      Assert.That(VehicleDockController.IsSessionNoDamageVehiclePair(1302, 1301), Is.True);
+      Assert.That(childHullRam.TryIgnoreVehicleCollider(parentPieceCol), Is.True);
+      Assert.That(childHullRam.ShouldHit(parentPieceCol), Is.False);
+      Assert.That(parentRam.TryIgnoreVehicleCollider(childPieceCol), Is.True);
+      Assert.That(parentRam.ShouldHit(childPieceCol), Is.False);
+
+      // Phase 4: World reload clears session mutual no-damage pairs.
+      WorldSessionState.ResetZdoScopedRegistries();
+      Assert.That(VehicleDockController.IsSessionNoDamageVehiclePair(1301, 1302), Is.False);
+      Assert.That(childHullRam.TryIgnoreVehicleCollider(parentPieceCol), Is.False);
+      Assert.That(parentRam.TryIgnoreVehicleCollider(childPieceCol), Is.False);
+
+      // Cover null collider guard
+      Assert.That(parentRam.TryIgnoreVehicleCollider(null!), Is.False);
+    }
+    finally
+    {
+      DockingConfig.DisableDamageWhileStationDocked.Value = prevNoDamage;
+      DockingConfig.StationDockRangeMeters.Value = prevRange;
+      VehiclePiecesController.m_prefabPieceColliderToIdMap.Clear();
+      VehicleRamAoe.ColliderVehicleIdMap.Clear();
+      harmony.UnpatchAll(harmony.Id);
     }
   }
 }

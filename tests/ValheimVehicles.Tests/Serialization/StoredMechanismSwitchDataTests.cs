@@ -351,10 +351,130 @@ public class StoredMechanismSwitchDataTests
       Assert.That(StoredMechanismSwitchDataSerializer.RestorePendingMechanismSwitches(null, null, null, null), Is.EqualTo(0));
       StoredMechanismSwitchDataSerializer.PopulateSwivelConnectionLinks(null);
       Assert.That(StoredMechanismSwitchDataSerializer.BuildSwitchToSwivelReverseIndex(null), Is.Empty);
+      Assert.That(StoredMechanismSwitchDataSerializer.BuildSwitchToSwivelMultiReverseIndex(null), Is.Empty);
     }
     finally
     {
       ZdoWatchController.Instance = prevWatchController;
+      rbModule.Reset();
+    }
+  }
+
+  [Test]
+  public void MultiSwivel_SnapshotLinks_MultiReverseIndex_RemapConnections_AndRestoreRoundTrip()
+  {
+    using var unity = new UnityTestHarness();
+    var rbModule = new RigidbodyHarnessModule();
+    unity.UseModule(rbModule);
+    unity.UseModule(new UnityMathAndHierarchyModule());
+    using var env = new ZdoTestEnv(509L);
+
+    try
+    {
+      var sw1Zdo = env.CreateZdo(509L, 1u);
+      var sw2Zdo = env.CreateZdo(509L, 2u);
+      var sw1Bridge = CreateSwivelBridgeWithZdo(unity, sw1Zdo, 9101);
+      var sw2Bridge = CreateSwivelBridgeWithZdo(unity, sw2Zdo, 9202);
+
+      var multiSwitchData = new StoredMechanismSwitchData
+      {
+        SelectedAction = MechanismAction.SwivelActivateMode,
+        TargetSwivelPersistentId = 1001,
+        SwivelTriggerMode = MechanismSwivelTriggerMode.CustomPerSwivel,
+        SwivelSyncPhaseAtTarget = true,
+        SwivelTargets = new List<StoredMechanismSwivelTarget>
+        {
+          new() { SwivelPersistentId = 1001, TargetMode = MechanismSwivelTargetMode.StartToEnd },
+          new() { SwivelPersistentId = 1002, TargetMode = MechanismSwivelTargetMode.EndToStart },
+          new() { SwivelPersistentId = 7777, TargetMode = MechanismSwivelTargetMode.ForceToEnd } // external
+        }
+      };
+
+      var pieces = new List<VehicleStorageController.StoredPieceData>
+      {
+        new() { PrefabName = PrefabNames.SwivelPrefabName, PersistentId = 1001, SwivelConfigData = new StoredSwivelCustomConfig() },
+        new() { PrefabName = PrefabNames.SwivelPrefabName, PersistentId = 1002, SwivelConfigData = new StoredSwivelCustomConfig() },
+        new() { PrefabName = PrefabNames.Mechanism_ToggleSwitch, PersistentId = 2001, MechanismSwitchData = multiSwitchData }
+      };
+
+      // Populate links registers switch 2001 on BOTH swivels
+      StoredMechanismSwitchDataSerializer.PopulateSwivelConnectionLinks(pieces);
+      Assert.Multiple(() =>
+      {
+        Assert.That(pieces[0].SwivelConfigData!.ConnectedMechanismSwitchIds, Is.EqualTo(new[] { 2001 }));
+        Assert.That(pieces[1].SwivelConfigData!.ConnectedMechanismSwitchIds, Is.EqualTo(new[] { 2001 }));
+      });
+
+      var multiReverse = StoredMechanismSwitchDataSerializer.BuildSwitchToSwivelMultiReverseIndex(pieces);
+      Assert.That(multiReverse[2001], Is.EqualTo(new[] { 1001, 1002 }));
+
+      // RemapConnections drops external swivel 7777 and preserves per-swivel TargetMode
+      var oldToNew = new Dictionary<int, int> { [1001] = 9101, [1002] = 9202 };
+      var (action, mode, remapped, syncPhase) = StoredMechanismSwitchDataSerializer.RemapConnections(
+        multiSwitchData, 2001, oldToNew, null, multiReverse);
+      Assert.Multiple(() =>
+      {
+        Assert.That(action, Is.EqualTo(MechanismAction.SwivelActivateMode));
+        Assert.That(mode, Is.EqualTo(MechanismSwivelTriggerMode.CustomPerSwivel));
+        Assert.That(syncPhase, Is.True);
+        Assert.That(remapped, Is.EqualTo(new[]
+        {
+          new MechanismSwivelTargetEntry(9101, MechanismSwivelTargetMode.StartToEnd),
+          new MechanismSwivelTargetEntry(9202, MechanismSwivelTargetMode.EndToStart)
+        }));
+      });
+
+      // Reverse multi-index fallback when SwitchData has no targets
+      var (_, _, fromReverse, _) = StoredMechanismSwitchDataSerializer.RemapConnections(
+        new StoredMechanismSwitchData { SelectedAction = MechanismAction.SwivelActivateMode },
+        2001, oldToNew, null, multiReverse);
+      Assert.That(fromReverse.ConvertAll(x => x.SwivelId), Is.EqualTo(new[] { 9101, 9202 }));
+
+      // RestorePendingMechanismSwitches restores all targets, modes, and phase to live switch & ZDO
+      var newSwitchZdo = env.CreateZdo(509L, 3u);
+      var (restoredSwitch, _) = CreateSwitchWithZdo(unity, newSwitchZdo, MechanismAction.None, 0, hasInitLoaded: true);
+      var pending = new List<(MechanismSwitch, StoredMechanismSwitchData?, int)>
+      {
+        (restoredSwitch, multiSwitchData, 2001)
+      };
+
+      var count = StoredMechanismSwitchDataSerializer.RestorePendingMechanismSwitches(
+        pending,
+        oldToNew,
+        new Dictionary<int, global::ValheimVehicles.Interfaces.ISwivelController>
+        {
+          [1001] = sw1Bridge,
+          [1002] = sw2Bridge
+        },
+        null,
+        multiReverse);
+
+      Assert.Multiple(() =>
+      {
+        Assert.That(count, Is.EqualTo(1));
+        Assert.That(restoredSwitch.SwivelTriggerMode, Is.EqualTo(MechanismSwivelTriggerMode.CustomPerSwivel));
+        Assert.That(restoredSwitch.SwivelSyncPhaseAtTarget, Is.True);
+        Assert.That(restoredSwitch.TargetSwivelId, Is.EqualTo(9101));
+        Assert.That(restoredSwitch.SwivelTargets, Has.Count.EqualTo(2));
+        Assert.That(restoredSwitch.SwivelTargets[1], Is.EqualTo(new MechanismSwivelTargetEntry(9202, MechanismSwivelTargetMode.EndToStart)));
+        Assert.That(newSwitchZdo.GetString(VehicleZdoVars.Mechanism_Swivel_Targets), Is.EqualTo("9101:0,9202:1"));
+        Assert.That(newSwitchZdo.GetInt(VehicleZdoVars.Mechanism_Swivel_TriggerMode), Is.EqualTo((int)MechanismSwivelTriggerMode.CustomPerSwivel));
+        Assert.That(newSwitchZdo.GetBool(VehicleZdoVars.Mechanism_Swivel_SyncPhaseAtTarget), Is.True);
+      });
+
+      // FromZdo reads multi-swivel ZDO back cleanly
+      var roundTripped = StoredMechanismSwitchDataSerializer.FromZdo(newSwitchZdo);
+      Assert.Multiple(() =>
+      {
+        Assert.That(roundTripped, Is.Not.Null);
+        Assert.That(roundTripped!.SwivelTriggerMode, Is.EqualTo(MechanismSwivelTriggerMode.CustomPerSwivel));
+        Assert.That(roundTripped.SwivelSyncPhaseAtTarget, Is.True);
+        Assert.That(roundTripped.SwivelTargets, Has.Count.EqualTo(2));
+        Assert.That(roundTripped.TargetSwivelPersistentId, Is.EqualTo(9101));
+      });
+    }
+    finally
+    {
       rbModule.Reset();
     }
   }

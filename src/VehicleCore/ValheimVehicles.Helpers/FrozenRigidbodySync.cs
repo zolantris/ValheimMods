@@ -7,13 +7,17 @@ namespace ValheimVehicles.Helpers;
 public class FrozenRigidbodySync
 {
   private Vector3 frozenLocalPos;
-  private Quaternion frozenLocalRot;
+  private Quaternion frozenLocalRot = Quaternion.identity;
   public bool isFrozen;
   public bool mustSync = true;
 
 
   public Rigidbody m_body;
   public Rigidbody m_targetBody;
+  public System.Action<Vector3, Quaternion>? OnLargeJumpSnap;
+
+  public Vector3 FrozenLocalPos => frozenLocalPos;
+  public Quaternion FrozenLocalRot => frozenLocalRot;
 
   public void Init(Rigidbody current, Rigidbody target)
   {
@@ -30,7 +34,18 @@ public class FrozenRigidbodySync
     return m_targetBody.rotation * frozenLocalRot;
   }
 
+  public void SetFrozenLocalPose(Vector3 localPos, Quaternion localRot)
+  {
+    frozenLocalPos = localPos;
+    frozenLocalRot = localRot;
+  }
+
   public void SetFrozenState(bool val)
+  {
+    SetFrozenState(val, preserveLocalPose: false);
+  }
+
+  public void SetFrozenState(bool val, bool preserveLocalPose)
   {
     if (!m_body || !m_body.isKinematic || !m_targetBody)
     {
@@ -38,7 +53,7 @@ public class FrozenRigidbodySync
       return;
     }
 
-    if (val)
+    if (val && !preserveLocalPose)
     {
       SyncFrozenPosition();
     }
@@ -57,8 +72,21 @@ public class FrozenRigidbodySync
     var worldPos = GetFrozenSyncPoint();
     var worldRot = GetFrozenSyncRotation();
 
-    if (Vector3.Distance(worldPos + frozenLocalPos, m_body.position) > 150f)
+    if (Vector3.Distance(worldPos, m_body.position) > 150f)
     {
+      if (OnLargeJumpSnap != null)
+      {
+        OnLargeJumpSnap(worldPos, worldRot);
+      }
+      else
+      {
+        m_body.position = worldPos;
+        m_body.rotation = worldRot;
+        if (m_body.transform != null)
+        {
+          m_body.transform.SetPositionAndRotation(worldPos, worldRot);
+        }
+      }
       return;
     }
 

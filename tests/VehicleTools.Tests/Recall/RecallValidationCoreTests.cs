@@ -19,47 +19,6 @@ public class RecallValidationCoreTests
   }
 
   [Test]
-  public void ComputeEffectiveMaxDistance_HighTierBonusAppliesFromLevel4()
-  {
-    Assert.That(RecallValidationCore.ComputeEffectiveMaxDistance(1, 1000f, 500f, 1000f), Is.EqualTo(1000f));
-    Assert.That(RecallValidationCore.ComputeEffectiveMaxDistance(2, 1000f, 500f, 1000f), Is.EqualTo(1500f));
-    Assert.That(RecallValidationCore.ComputeEffectiveMaxDistance(3, 1000f, 500f, 1000f), Is.EqualTo(2000f));
-    Assert.That(RecallValidationCore.ComputeEffectiveMaxDistance(4, 1000f, 500f, 1000f), Is.EqualTo(3000f));
-    Assert.That(RecallValidationCore.ComputeEffectiveMaxDistance(5, 1000f, 500f, 1000f), Is.EqualTo(4000f));
-    Assert.That(RecallValidationCore.ComputeEffectiveMaxDistance(6, 1000f, 500f, 1000f), Is.EqualTo(5000f));
-
-    // Edge cases: negative/NaN high-tier bonus clamps to 0, tier start clamps to 2
-    Assert.That(RecallValidationCore.ComputeEffectiveMaxDistance(4, 1000f, 500f, -100f), Is.EqualTo(2000f));
-    Assert.That(RecallValidationCore.ComputeEffectiveMaxDistance(4, 1000f, 500f, float.NaN), Is.EqualTo(2000f));
-    Assert.That(RecallValidationCore.ComputeEffectiveMaxDistance(2, 1000f, 500f, 1000f, highTierStartQuality: 1), Is.EqualTo(2000f));
-    Assert.That(float.IsPositiveInfinity(RecallValidationCore.ComputeEffectiveMaxDistance(4, 0f, 500f, 1000f)), Is.True);
-  }
-
-  [Test]
-  public void ValidateTeleportRequest_UsesHighTierDistanceBonus()
-  {
-    var binding = new RecallBindingState { VehiclePersistentId = 1, RecallEpoch = 2, StoredCharge = 500f };
-    var status = new RecallVehicleStatus { VehiclePersistentId = 1, Exists = true, CurrentEpoch = 2, HasActiveBeacon = true };
-
-    var lv3Result = RecallValidationCore.ValidateTeleportRequest(
-      binding, status, 3, 2500f, 0f, true, true, true, true, 4,
-      1000f, 500f, 25f, 50f, 0f, out _, out var lv3Max, upgradeDistanceBonusPerLevelHighTier: 1000f);
-    Assert.That(lv3Max, Is.EqualTo(2000f));
-    Assert.That(lv3Result, Is.EqualTo(RecallFailureReason.OutOfRange));
-
-    var lv4Result = RecallValidationCore.ValidateTeleportRequest(
-      binding, status, 4, 2500f, 0f, true, true, true, true, 4,
-      1000f, 500f, 25f, 50f, 0f, out _, out var lv4Max, upgradeDistanceBonusPerLevelHighTier: 1000f);
-    Assert.That(lv4Max, Is.EqualTo(3000f));
-    Assert.That(lv4Result, Is.EqualTo(RecallFailureReason.None));
-
-    var lv4TooFar = RecallValidationCore.ValidateTeleportRequest(
-      binding, status, 4, 3500f, 0f, true, true, true, true, 4,
-      1000f, 500f, 25f, 50f, 0f, out _, out _, upgradeDistanceBonusPerLevelHighTier: 1000f);
-    Assert.That(lv4TooFar, Is.EqualTo(RecallFailureReason.OutOfRange));
-  }
-
-  [Test]
   public void ComputeEffectiveMaxChargeCapacity_SixLevelsScaleBy50()
   {
     Assert.That(RecallValidationCore.ComputeEffectiveMaxChargeCapacity(1, 100f, 50f), Is.EqualTo(100f));

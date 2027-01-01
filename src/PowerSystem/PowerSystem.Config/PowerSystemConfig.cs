@@ -319,7 +319,7 @@ public class PowerSystemConfig : BepInExBaseConfig<PowerSystemConfig>
         new AcceptableValueRange<float>(0f, 100f)));
 
     Mechanism_Switch_DefaultAction = config.BindUnique(SectionKey,
-      "Mechanism_Switch_DefaultAction", MechanismAction.None,
+      "Mechanism_Switch_DefaultAction_v2", MechanismAction.None,
       ConfigHelpers.CreateConfigDescription("Default action of the mechanism switch. Defaults to None (Disabled) so accidental clicks do not open menus."));
 
     PowerPlate_IgnoreGodModeForEitrDrain = config.BindUnique(SectionKey,

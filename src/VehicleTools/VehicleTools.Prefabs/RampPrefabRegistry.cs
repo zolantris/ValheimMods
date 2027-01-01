@@ -18,12 +18,13 @@ public class RampPrefabRegistry : RegisterPrefab<RampPrefabRegistry>
 
   private static void RegisterBoardingRamp()
   {
+    var bundle = AssetBundleRegistry.ResolveBundleOrFallback("valheim-vehicles-tools") ?? LoadValheimVehicleAssets._bundle;
     var woodPole2PrefabPiece =
       PrefabManager.Instance.GetPrefab("wood_pole2").GetComponent<Piece>();
 
     var mbBoardingRamp =
       PrefabManager.Instance.CreateClonedPrefab(PrefabNames.BoardingRamp,
-        LoadValheimRaftAssets.boardingRampAsset);
+        bundle.LoadAsset<GameObject>("boarding_ramp.prefab"));
     var floor = mbBoardingRamp.transform
       .Find("Ramp/Segment/SegmentAnchor/Floor").gameObject;
     var newFloor = Object.Instantiate(

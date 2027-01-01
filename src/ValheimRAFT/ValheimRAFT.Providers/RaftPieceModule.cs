@@ -56,7 +56,6 @@ namespace ValheimVehicles.Providers
              pieceName.IndexOf("mast", StringComparison.OrdinalIgnoreCase) >= 0 ||
              pieceName.IndexOf("rudder", StringComparison.OrdinalIgnoreCase) >= 0 ||
              pieceName.IndexOf("anchor", StringComparison.OrdinalIgnoreCase) >= 0 ||
-             pieceName.IndexOf("boardingramp", StringComparison.OrdinalIgnoreCase) >= 0 ||
              pieceName.IndexOf("hull", StringComparison.OrdinalIgnoreCase) >= 0 ||
              pieceName.IndexOf("ram", StringComparison.OrdinalIgnoreCase) >= 0 ||
              pieceName.IndexOf("steering", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -83,11 +82,6 @@ namespace ValheimVehicles.Providers
         else if (raftAdd.IsSailComponent(component))
         {
           SailPieces.Add(component);
-        }
-        else if (raftAdd.IsBoardingRampComponent(component))
-        {
-          raftAdd.OnBoardingRampAdded(component);
-          _boardingRampsList.Add(component);
         }
         else if (raftAdd.IsAnchorMechanismComponent(component))
         {
@@ -179,10 +173,6 @@ namespace ValheimVehicles.Providers
             }
           }
         }
-        else if (raftRemove.IsBoardingRampComponent(component))
-        {
-          _boardingRampsList.Remove(component);
-        }
       }
     }
 
@@ -222,7 +212,6 @@ namespace ValheimVehicles.Providers
       if (name.IndexOf("mast", StringComparison.OrdinalIgnoreCase) >= 0) Masts.Add(piece);
       if (name.IndexOf("rudder", StringComparison.OrdinalIgnoreCase) >= 0) Rudders.Add(piece);
       if (name.IndexOf("anchor", StringComparison.OrdinalIgnoreCase) >= 0) Anchors.Add(piece);
-      if (name.IndexOf("boardingramp", StringComparison.OrdinalIgnoreCase) >= 0) BoardingRamps.Add(piece);
       if (name.IndexOf("hull", StringComparison.OrdinalIgnoreCase) >= 0) Hulls.Add(piece);
       if (name.IndexOf("boardingramp", StringComparison.OrdinalIgnoreCase) < 0 &&
           name.IndexOf("ram", StringComparison.OrdinalIgnoreCase) >= 0)

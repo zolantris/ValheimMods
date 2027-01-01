@@ -59,6 +59,10 @@ public struct MechanismHoverTextInput
   public bool HasPowerConsumer { get; set; }
   public string? RequiredPowerStatus { get; set; }
   public string? NetworkPowerStatus { get; set; }
+  public int ConnectedSwivelCount { get; set; }
+  public string? SwivelTriggerModeLabel { get; set; }
+  public int PoweredSwivelCount { get; set; }
+  public int PowerDeniedSwivelCount { get; set; }
 }
 
 /// <summary>
@@ -197,19 +201,42 @@ public static class MechanismSwitchCore
       message += $"\n{input.AltHoldActionLabel}";
     }
 
-    if (input.HasTargetSwivel && input.HasPowerConsumer)
+    if (IsSwivelAction(input.SelectedAction) && input.ConnectedSwivelCount > 1)
     {
-      message += $"\n[{input.RequiredPowerStatus}]";
+      var multiFormat = string.IsNullOrWhiteSpace(ModTranslations.Switch_MultiSwivelHoverFormat)
+        ? "{0} Swivels Connected — {1}"
+        : ModTranslations.Switch_MultiSwivelHoverFormat;
+      var modeLabel = string.IsNullOrWhiteSpace(input.SwivelTriggerModeLabel)
+        ? ModTranslations.Swivel_TriggerModeSyncAll
+        : input.SwivelTriggerModeLabel!;
+      message += $"\n{string.Format(multiFormat, input.ConnectedSwivelCount, modeLabel)}";
     }
 
-    if (IsSwivelAction(input.SelectedAction) && !input.HasTargetSwivel)
+    if (input.HasTargetSwivel && input.HasPowerConsumer)
+    {
+      if (input.ConnectedSwivelCount > 1 && input.PoweredSwivelCount > 0 && input.PowerDeniedSwivelCount > 0)
+      {
+        var partialFormat = string.IsNullOrWhiteSpace(ModTranslations.Switch_PartialPowerStatusFormat)
+          ? "{0}/{1} Powered"
+          : ModTranslations.Switch_PartialPowerStatusFormat;
+        var total = input.PoweredSwivelCount + input.PowerDeniedSwivelCount;
+        message += $"\n[{string.Format(partialFormat, input.PoweredSwivelCount, total)}]";
+      }
+      else
+      {
+        message += $"\n[{input.RequiredPowerStatus}]";
+      }
+    }
+
+    if (IsSwivelAction(input.SelectedAction) && !input.HasTargetSwivel && input.ConnectedSwivelCount <= 0)
     {
       message += $"\n{input.NoMechanismNearbyLabel}";
     }
 
     if (input.SelectedAction == MechanismAction.SwivelActivateMode &&
         input.HasTargetSwivel &&
-        input.HasPowerConsumer)
+        input.HasPowerConsumer &&
+        input.ConnectedSwivelCount <= 1)
     {
       message += input.NetworkPowerStatus;
     }

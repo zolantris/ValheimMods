@@ -356,5 +356,48 @@ public class SwivelMechanismsPackageTests
     Assert.That(bridge.FindAllSwivelsWithinRange(Vector3.zero, out var nearby, out var closest), Is.False);
     Assert.That(nearby, Is.Empty);
     Assert.That(closest, Is.Null);
+
+    // TryGetSwivelMotionState
+    Assert.That(bridge.TryGetSwivelMotionState(null, out var nullState), Is.False);
+    Assert.That(nullState, Is.EqualTo(MotionState.AtStart));
+    swivelComp.currentMotionState = MotionState.AtTarget;
+    Assert.That(bridge.TryGetSwivelMotionState(swivelComp, out var liveState), Is.True);
+    Assert.That(liveState, Is.EqualTo(MotionState.AtTarget));
+
+    // TryTriggerSwivelBatch: empty / null
+    Assert.That(bridge.TryTriggerSwivelBatch(null!, out var t0, out var d0), Is.False);
+    Assert.That(t0, Is.EqualTo(0));
+    Assert.That(d0, Is.EqualTo(0));
+
+    // TryTriggerSwivelBatch: plain SwivelComponent fallback + power denial skipping
+    var plain1 = CreateSwivelGo("BatchPlain1").AddComponent<TestSwivelConfigBridge>();
+    var plain2 = CreateSwivelGo("BatchPlain2").AddComponent<TestSwivelConfigBridge>();
+    var consumer2 = new TestConsumerHandle { IsPowerDenied = true };
+    plain2.swivelPowerConsumer = consumer2;
+
+    var powerSvc = Substitute.For<IPowerService>();
+    powerSvc.IsPowerSystemActive.Returns(true);
+    powerSvc.DoSwivelsRequirePower.Returns(true);
+    PowerServiceRegistry.Register(powerSvc);
+    SwivelComponent.IsPoweredSwivel = true;
+
+    var batchResult = bridge.TryTriggerSwivelBatch(
+      new List<(Component, MechanismSwivelCommandKind)>
+      {
+        (plain1, MechanismSwivelCommandKind.DriveToEnd),
+        (plain2, MechanismSwivelCommandKind.DriveToStart),
+        (plain1, MechanismSwivelCommandKind.None)
+      },
+      out var triggered,
+      out var denied);
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(batchResult, Is.True);
+      Assert.That(triggered, Is.EqualTo(1));
+      Assert.That(denied, Is.EqualTo(1));
+      Assert.That(plain1.RequestNextCalls, Is.EqualTo(1));
+      Assert.That(plain2.RequestNextCalls, Is.EqualTo(0));
+    });
   }
 }

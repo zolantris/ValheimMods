@@ -67,9 +67,9 @@ public class PowerPylonComponentIntegration : PowerPylon, Hoverable, Interactabl
       baseString += PowerNetworkController.GetNetworkPowerStatusString(NetworkId);
     }
 
-    baseString += "\n[<color=yellow><b>Hold E</b></color>] Power Settings & Debugger";
+    baseString += "\n" + PowerHoverComponent.GetOpenSettingsHoverHint();
 
-    return baseString;
+    return PowerHoverComponent.LocalizeHoverText(baseString);
   }
 
   public string GetHoverName()
@@ -97,7 +97,8 @@ public class PowerPylonComponentIntegration : PowerPylon, Hoverable, Interactabl
   }
   public bool Interact(Humanoid user, bool hold, bool alt)
   {
-    if (hold)
+    if (hold) return false;
+    if (PowerHoverComponent.IsRunModifierHeld())
     {
       var zdo = m_nview != null && m_nview.IsValid() ? m_nview.GetZDO() : null;
       PowerUIEvents.RequestOpenPowerPiece(zdo, PowerLocalization.Localize(PowerLocalization.Key_PowerPylonName, "Power Pylon"));

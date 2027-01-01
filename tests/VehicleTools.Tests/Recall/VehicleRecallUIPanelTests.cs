@@ -15,13 +15,11 @@ using ValheimVehicles.Prefabs;
 using ValheimVehicles.SharedScripts;
 using ValheimVehicles.SharedScripts.Recall;
 using VehicleTools.Components;
-using VehicleTools.Config;
 using VehicleTools.Controllers;
 using VehicleTools.RPC;
 using VehicleTools.Services;
 using VehicleTools.UI;
 using ZdoWatcher;
-using Zolantris.ModUtils;
 using Zolantris.ModUtils.Power;
 
 namespace VehicleTools.Tests.Recall;
@@ -606,14 +604,6 @@ public class VehicleRecallUIPanelTests
       var panel = VehicleRecallUIPanel.EnsureInstance();
       panel.Open(tool);
 
-      // Proximity alone must NOT auto-discover standalone beacons onto another player's tool.
-      Assert.That(panel.GetVisibleEntries(), Is.Empty);
-      Assert.That(VehicleDiscoveryService.Load(tool), Is.Empty);
-
-      // After physically discovering/pairing the beacon, it appears with live position and distance.
-      VehicleDiscoveryService.RecordDiscovery(tool, standaloneBeaconId, standaloneBeacon.GetRecallEpoch(), standaloneBeacon.GetBeaconCustomName(), "Beacon");
-      panel.Open(tool);
-
       var visible = panel.GetVisibleEntries();
       Assert.That(visible, Has.Count.EqualTo(1));
       Assert.That(visible[0].VehiclePersistentId, Is.EqualTo(standaloneBeaconId));
@@ -672,176 +662,6 @@ public class VehicleRecallUIPanelTests
     Assert.That(VehicleRecallUIPanel.ResolveVehicleSpriteName("Water"), Is.EqualTo(SpriteNames.WaterVehicle));
     Assert.That(VehicleRecallUIPanel.ResolveVehicleSpriteName(null), Is.EqualTo(SpriteNames.WaterVehicle));
     Assert.That(VehicleRecallUIPanel.ResolveVehicleSprite("Beacon"), Is.Null);
-  }
-
-  [Test]
-  public void GlobalVfxColor_SetApplyHexAndReset_UpdatesRecallConfigGlobally()
-  {
-    var tempPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"recall-vfx-color-{Guid.NewGuid():N}.cfg");
-    var prevProp = typeof(RecallConfig).GetProperty(nameof(RecallConfig.TeleportVfxColor), BindingFlags.Public | BindingFlags.Static)!;
-    var prevEntry = prevProp.GetValue(null);
-    var prevWidthProp = typeof(RecallConfig).GetProperty(nameof(RecallConfig.TeleportVfxWidthScale), BindingFlags.Public | BindingFlags.Static)!;
-    var prevOpacityProp = typeof(RecallConfig).GetProperty(nameof(RecallConfig.TeleportVfxOpacity), BindingFlags.Public | BindingFlags.Static)!;
-    var prevWidth = prevWidthProp.GetValue(null);
-    var prevOpacity = prevOpacityProp.GetValue(null);
-
-    try
-    {
-      // Fallback when config entry is uninitialized
-      prevProp.SetValue(null, null);
-      Assert.That(VehicleRecallUIPanel.GetGlobalVfxColor(), Is.EqualTo(EitrTransferBeamConfig.DefaultRecallTeleportColor));
-
-      var cfg = new BepInEx.Configuration.ConfigFile(tempPath, false);
-      prevProp.SetValue(null, cfg.Bind("Vehicle Recall", "TeleportVfxColor", EitrTransferBeamConfig.DefaultRecallTeleportColor));
-
-      var tool = CreateRecallTool(charge: 50f, quality: 2);
-      var panel = VehicleRecallUIPanel.EnsureInstance();
-      panel.Open(tool);
-
-      // Valid hex with '#'
-      Assert.That(panel.ApplyGlobalVfxColorHex("#3399FF"), Is.True);
-      Assert.That(panel.StatusIsError, Is.False);
-      Assert.That(RecallConfig.TeleportVfxColor.Value.r, Is.EqualTo(0x33 / 255f).Within(0.01f));
-      Assert.That(RecallConfig.TeleportVfxColor.Value.g, Is.EqualTo(0x99 / 255f).Within(0.01f));
-      Assert.That(RecallConfig.TeleportVfxColor.Value.b, Is.EqualTo(0xFF / 255f).Within(0.01f));
-      Assert.That(VehicleRecallUIPanel.FormatColorHex(RecallConfig.TeleportVfxColor.Value), Is.EqualTo("#3399FF"));
-
-      // Valid hex without '#' and with alpha
-      Assert.That(panel.ApplyGlobalVfxColorHex(" 11AA2280 "), Is.True);
-      Assert.That(panel.StatusIsError, Is.False);
-      Assert.That(RecallConfig.TeleportVfxColor.Value.a, Is.EqualTo(0x80 / 255f).Within(0.01f));
-      Assert.That(VehicleRecallUIPanel.FormatColorHex(RecallConfig.TeleportVfxColor.Value), Is.EqualTo("#11AA2280"));
-
-      // Valid short hex (#RGB and #RGBA)
-      Assert.That(panel.ApplyGlobalVfxColorHex("#F0A"), Is.True);
-      Assert.That(VehicleRecallUIPanel.FormatColorHex(RecallConfig.TeleportVfxColor.Value), Is.EqualTo("#FF00AA"));
-      Assert.That(panel.ApplyGlobalVfxColorHex("#0f88"), Is.True);
-      Assert.That(VehicleRecallUIPanel.FormatColorHex(RecallConfig.TeleportVfxColor.Value), Is.EqualTo("#00FF8888"));
-
-      // Invalid/empty hex returns false, sets error toast, and leaves config untouched
-      var lastValid = RecallConfig.TeleportVfxColor.Value;
-      Assert.That(panel.ApplyGlobalVfxColorHex(""), Is.False);
-      Assert.That(panel.StatusIsError, Is.True);
-      Assert.That(panel.ApplyGlobalVfxColorHex("#ZZZ"), Is.False);
-      Assert.That(panel.ApplyGlobalVfxColorHex("#000G"), Is.False);
-      Assert.That(panel.ApplyGlobalVfxColorHex("#1122GG"), Is.False);
-      Assert.That(panel.ApplyGlobalVfxColorHex("#112233ZZ"), Is.False);
-      Assert.That(panel.ApplyGlobalVfxColorHex("not-a-color"), Is.False);
-      Assert.That(panel.StatusIsError, Is.True);
-      Assert.That(RecallConfig.TeleportVfxColor.Value, Is.EqualTo(lastValid));
-
-      // Reset restores default
-      Assert.That(panel.ResetGlobalVfxColor(), Is.True);
-      Assert.That(panel.StatusIsError, Is.False);
-      Assert.That(RecallConfig.TeleportVfxColor.Value, Is.EqualTo(EitrTransferBeamConfig.DefaultRecallTeleportColor));
-
-      // Patch GUIManager.CreateColorPicker so we can invoke both preview and confirm callbacks headlessly
-      _capturedColorChanged = null;
-      _capturedColorSelected = null;
-      var pickerMethod = AccessTools.Method(typeof(GUIManager), nameof(GUIManager.CreateColorPicker));
-      _harmony.Patch(pickerMethod, prefix: new HarmonyMethod(typeof(VehicleRecallUIPanelTests), nameof(CaptureColorPickerPrefix)));
-
-      Assert.DoesNotThrow(() => panel.OpenVfxColorPicker());
-      Assert.That(_capturedColorChanged, Is.Not.Null);
-      Assert.That(_capturedColorSelected, Is.Not.Null);
-
-      _capturedColorChanged!.DynamicInvoke(new Color(0.2f, 0.4f, 0.6f, 1f));
-      _capturedColorSelected!.DynamicInvoke(new Color(0.2f, 0.4f, 0.6f, 1f));
-      Assert.That(RecallConfig.TeleportVfxColor.Value.r, Is.EqualTo(0.2f).Within(0.01f));
-      Assert.That(RecallConfig.TeleportVfxColor.Value.g, Is.EqualTo(0.4f).Within(0.01f));
-      Assert.That(RecallConfig.TeleportVfxColor.Value.b, Is.EqualTo(0.6f).Within(0.01f));
-
-      panel.Close();
-    }
-    finally
-    {
-      _capturedColorChanged = null;
-      _capturedColorSelected = null;
-      prevProp.SetValue(null, prevEntry);
-      prevWidthProp.SetValue(null, prevWidth);
-      prevOpacityProp.SetValue(null, prevOpacity);
-      if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath);
-    }
-  }
-
-  private static Delegate? _capturedColorChanged;
-  private static Delegate? _capturedColorSelected;
-
-  private static bool CaptureColorPickerPrefix(
-    Delegate onColorChanged,
-    Delegate onColorSelected)
-  {
-    _capturedColorChanged = onColorChanged;
-    _capturedColorSelected = onColorSelected;
-    return false;
-  }
-
-  [Test]
-  public void GlobalTeleportAnimation_SetAndSettingsView_UpdatesConfigAndHidesMap()
-  {
-    var tempPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"recall-vfx-anim-{Guid.NewGuid():N}.cfg");
-    var prevAnimProp = typeof(RecallConfig).GetProperty(nameof(RecallConfig.TeleportAnimationSet), BindingFlags.Public | BindingFlags.Static)!;
-    var prevColorProp = typeof(RecallConfig).GetProperty(nameof(RecallConfig.TeleportVfxColor), BindingFlags.Public | BindingFlags.Static)!;
-    var prevAnim = prevAnimProp.GetValue(null);
-    var prevColor = prevColorProp.GetValue(null);
-
-    try
-    {
-      prevAnimProp.SetValue(null, null);
-      Assert.That(VehicleRecallUIPanel.GetGlobalTeleportAnimationSet(), Is.EqualTo(RecallTeleportAnimationSet.RisingRings));
-
-      var cfg = new BepInEx.Configuration.ConfigFile(tempPath, false);
-      prevAnimProp.SetValue(null, cfg.Bind("Vehicle Recall", "TeleportAnimationSet", RecallTeleportAnimationSet.RisingRings));
-      prevColorProp.SetValue(null, cfg.Bind("Vehicle Recall", "TeleportVfxColor", EitrTransferBeamConfig.DefaultRecallTeleportColor));
-
-      var tool = CreateRecallTool(charge: 50f, quality: 2);
-      var panel = VehicleRecallUIPanel.EnsureInstance();
-      panel.Open(tool);
-
-      var splitField = typeof(VehicleRecallUIPanel).GetField("_splitContent", AnyMember)!;
-      var settingsField = typeof(VehicleRecallUIPanel).GetField("_settingsPopup", AnyMember)!;
-      var splitGo = (GameObject)splitField.GetValue(panel)!;
-      var settingsGo = (GameObject)settingsField.GetValue(panel)!;
-
-      // Opens on the map view by default
-      Assert.That(panel.IsSettingsOpen, Is.False);
-      Assert.That(splitGo.activeSelf, Is.True);
-      Assert.That(settingsGo.activeSelf, Is.False);
-
-      // Toggling the gear hides the map and shows settings
-      panel.ToggleSettings();
-      Assert.That(panel.IsSettingsOpen, Is.True);
-      Assert.That(splitGo.activeSelf, Is.False);
-      Assert.That(settingsGo.activeSelf, Is.True);
-
-      // Selecting an animation updates config globally and shows saved status
-      Assert.That(panel.SetGlobalTeleportAnimationSet(RecallTeleportAnimationSet.HelixSpiral), Is.True);
-      Assert.That(panel.StatusIsError, Is.False);
-      Assert.That(RecallConfig.TeleportAnimationSet.Value, Is.EqualTo(RecallTeleportAnimationSet.HelixSpiral));
-
-      Assert.That(panel.SetGlobalTeleportAnimationSet(RecallTeleportAnimationSet.None), Is.True);
-      Assert.That(RecallConfig.TeleportAnimationSet.Value, Is.EqualTo(RecallTeleportAnimationSet.None));
-
-      // Toggling again restores the map view
-      panel.ToggleSettings();
-      Assert.That(panel.IsSettingsOpen, Is.False);
-      Assert.That(splitGo.activeSelf, Is.True);
-      Assert.That(settingsGo.activeSelf, Is.False);
-
-      // Closing while settings are open resets back to map view
-      panel.SetSettingsOpen(true);
-      Assert.That(panel.IsSettingsOpen, Is.True);
-      panel.Close();
-      Assert.That(panel.IsSettingsOpen, Is.False);
-      Assert.That(splitGo.activeSelf, Is.True);
-      Assert.That(settingsGo.activeSelf, Is.False);
-    }
-    finally
-    {
-      prevAnimProp.SetValue(null, prevAnim);
-      prevColorProp.SetValue(null, prevColor);
-      if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath);
-    }
   }
 
   private static bool ReturnTruePrefix(ref bool __result)

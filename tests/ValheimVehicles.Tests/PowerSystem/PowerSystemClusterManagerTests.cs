@@ -12,6 +12,7 @@ using NUnit.Framework;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Integrations;
+using ValheimVehicles.Integrations.PowerSystem;
 using PowerSystem.Services;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;

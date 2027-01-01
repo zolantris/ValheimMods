@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
+using ValheimVehicles.Helpers;
 using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.Prefabs;
 using ValheimVehicles.RPC;
@@ -47,6 +48,12 @@ public class VehicleDockController : MonoBehaviour
   private Vector3 _exitPosition;
   private Quaternion _exitRotation = Quaternion.identity;
   private bool _hasExitPose;
+  private Vector3 _dockedParentLocalPosition = InvalidDockedPosition;
+  private Quaternion _dockedParentLocalRotation = Quaternion.identity;
+  private bool _hasDockedParentLocalPose;
+  private Vector3 _approachParentLocalTargetPos = InvalidDockedPosition;
+  private Quaternion _approachParentLocalTargetRot = Quaternion.identity;
+  private bool _hasApproachParentLocalTarget;
   private float _stageDurationSeconds;
   private float _turnDurationSeconds;
   private float _moveDurationSeconds;
@@ -76,6 +83,7 @@ public class VehicleDockController : MonoBehaviour
   private bool _visualizeDockPoints;
 
   private readonly List<(Collider A, Collider B)> _ignoredUndockCollisions = [];
+  private readonly List<(Collider A, Collider B)> _ignoredTetherCollisions = [];
   private readonly HashSet<string> _autoDockRearmStations = new(StringComparer.Ordinal);
   private readonly List<string> _autoDockRearmClearScratch = [];
   private int _cachedPersistentZdoId;
@@ -102,6 +110,29 @@ public class VehicleDockController : MonoBehaviour
   {
     _sharedRopeTetherMaterial = null;
     _sharedFallbackTetherMaterial = null;
+  }
+
+  // Session-scoped mutual no-damage pairs between vehicles that have docked/undocked together.
+  // Cleared on world reload via WorldSessionState so releasing vehicles never damage each other.
+  private static readonly HashSet<(int LowId, int HighId)> SessionNoDamageVehiclePairs = new();
+
+  public static void RegisterSessionNoDamageVehiclePair(int vehicleIdA, int vehicleIdB)
+  {
+    if (vehicleIdA == 0 || vehicleIdB == 0 || vehicleIdA == vehicleIdB) return;
+    var pair = vehicleIdA < vehicleIdB ? (vehicleIdA, vehicleIdB) : (vehicleIdB, vehicleIdA);
+    SessionNoDamageVehiclePairs.Add(pair);
+  }
+
+  public static bool IsSessionNoDamageVehiclePair(int vehicleIdA, int vehicleIdB)
+  {
+    if (vehicleIdA == 0 || vehicleIdB == 0 || vehicleIdA == vehicleIdB) return false;
+    var pair = vehicleIdA < vehicleIdB ? (vehicleIdA, vehicleIdB) : (vehicleIdB, vehicleIdA);
+    return SessionNoDamageVehiclePairs.Contains(pair);
+  }
+
+  public static void ClearSessionNoDamageVehiclePairs()
+  {
+    SessionNoDamageVehiclePairs.Clear();
   }
 
   // Thin integration boundaries for headless NUnity testing.
@@ -147,6 +178,48 @@ public class VehicleDockController : MonoBehaviour
       position = _targetPosition;
       rotation = _targetRotation;
       return true;
+    }
+
+    position = Vector3.zero;
+    rotation = Quaternion.identity;
+    return false;
+  }
+
+  /// <summary>
+  /// Returns true with the authoritative world pose whenever this vehicle is docked at a station
+  /// OR tethered to a resolved parent vehicle (so <see cref="VehicleZSyncTransform"/> never fights
+  /// <see cref="VehicleDockController"/> on non-owner clients).
+  /// </summary>
+  public bool TryGetAuthoritativeDockedPose(out Vector3 position, out Quaternion rotation)
+  {
+    if (TryGetAuthoritativeStationDockPose(out position, out rotation))
+    {
+      return true;
+    }
+
+    if (IsTetheredToVehicle && _dockedParentVehicle != null)
+    {
+      var manager = Manager;
+      if (manager != null &&
+          manager.MovementController != null &&
+          manager.MovementController.m_frozenSync != null &&
+          manager.MovementController.m_frozenSync.isFrozen &&
+          manager.MovementController.m_frozenSync.m_targetBody != null)
+      {
+        var syncPos = manager.MovementController.m_frozenSync.GetFrozenSyncPoint();
+        var syncRot = manager.MovementController.m_frozenSync.GetFrozenSyncRotation();
+        if (StationDockAlignmentCore.IsFinite(syncPos) && StationDockAlignmentCore.IsFinite(syncRot))
+        {
+          position = syncPos;
+          rotation = syncRot;
+          return true;
+        }
+      }
+
+      if (TryComputeParentWorldPose(_dockedParentVehicle, out position, out rotation))
+      {
+        return true;
+      }
     }
 
     position = Vector3.zero;
@@ -270,8 +343,16 @@ public class VehicleDockController : MonoBehaviour
   {
     get
     {
+      // Always guarantee zero collision/ram damage while kinematically transiting into or out of a dock
+      // AND while tethered as a child vehicle (only the parent vehicle collides/damages while docked),
+      // even if a server admin disabled DisableDamageWhileStationDocked.
+      if (IsEnteringDock || IsExitingDock || IsTetheredToVehicle)
+      {
+        return true;
+      }
+
       if (!DockingConfig.IsDisableDamageWhileStationDocked) return false;
-      if (_isNoDamageActive || IsDockingOrDocked || IsExitingDock || _currentPhase == StationDockPhase.Undocking)
+      if (_isNoDamageActive || IsDockingOrDocked || _currentPhase == StationDockPhase.Undocking)
       {
         return true;
       }
@@ -352,9 +433,15 @@ public class VehicleDockController : MonoBehaviour
     VehicleStationDockRegistry.EnsureRegisteredWithLogisticsBridge();
   }
 
+  public Vector3 DockedParentLocalPosition => _dockedParentLocalPosition;
+  public Quaternion DockedParentLocalRotation => _dockedParentLocalRotation;
+  public bool HasDockedParentLocalPose => _hasDockedParentLocalPose;
+  public int ActiveIgnoredTetherCollisionCount => _ignoredTetherCollisions.Count;
+
   private void OnDestroy()
   {
     DestroyDockTetherRope();
+    RestoreIgnoredTetherCollisions();
     RestoreIgnoredUndockCollisions();
     var persistentId = Manager != null ? Manager.PersistentZdoId : _cachedPersistentZdoId;
     if (persistentId != 0)
@@ -420,33 +507,25 @@ public class VehicleDockController : MonoBehaviour
   }
 
   /// <summary>
-  /// Resolves the authoritative world-space dock point for a Vehicle Station (preferring a linked
-  /// station-side Dock Clamp within <see cref="DockingConfig.ClampLinkRadiusMeters"/> when present).
+  /// Resolves the authoritative world-space dock point for a Vehicle Station using its configured
+  /// <see cref="VehicleStationComponent.DockOffset"/>. Station-side tie-off clamps only anchor the
+  /// visual tether rope and do not override the station's dock offset.
   /// </summary>
   public static Vector3 ResolveStationDockWorldPosition(VehicleStationComponent station)
   {
     if (station == null) return Vector3.zero;
-    var linkedClamp = VehicleDockClampComponent.FindNearestStationClamp(
-      station.transform.position,
-      DockingConfig.ClampLinkRadiusMeters);
-    return linkedClamp != null
-      ? linkedClamp.WorldAttachPosition
-      : station.transform.TransformPoint(station.DockOffset);
+    return station.transform.TransformPoint(station.DockOffset);
   }
 
   public static Vector3 ResolveStationExitWorldPosition(VehicleStationComponent station)
   {
     if (station == null) return Vector3.zero;
-    var linkedClamp = VehicleDockClampComponent.FindNearestStationClamp(
-      station.transform.position,
-      DockingConfig.ClampLinkRadiusMeters);
-    DockClampPose? clampPose = linkedClamp != null ? linkedClamp.ToDockClampPose(0) : (DockClampPose?)null;
     var targetPose = StationDockAlignmentCore.ComputeStationTargetPose(
       station.transform.position,
       station.transform.rotation,
       station.DockOffset,
       station.DockYawOffset,
-      clampPose);
+      stationClamp: null);
     StationDockAlignmentCore.ComputeEntryExitWorldPose(
       targetPose,
       station.EntryExitOffset,
@@ -821,9 +900,13 @@ public class VehicleDockController : MonoBehaviour
   /// <summary>
   /// Shared nearest-dock / release entry point used by both <see cref="MechanismSwitch"/>
   /// and <see cref="VehicleDockClampComponent"/>. Releases the dock if currently docking or docked;
-  /// otherwise initiates docking to the nearest eligible Station or Parent Vehicle within range.
+  /// otherwise initiates docking to the nearest eligible Station (or Parent Vehicle when
+  /// <paramref name="stationsOnly"/> is <c>false</c>) within range.
   /// </summary>
-  public bool TryDockOrUndockNearest(out string feedbackMessage, int explicitClampIndex = -1)
+  public bool TryDockOrUndockNearest(
+    out string feedbackMessage,
+    int explicitClampIndex = -1,
+    bool stationsOnly = false)
   {
     var manager = Manager;
     if (manager == null || manager.MovementController == null || manager.PiecesController == null)
@@ -855,6 +938,11 @@ public class VehicleDockController : MonoBehaviour
     for (var i = 0; i < sorted.Count; i++)
     {
       var candidate = sorted[i];
+      if (stationsOnly && candidate.TargetKind != StationDockTargetKind.Station)
+      {
+        continue;
+      }
+
       if (!candidate.IsInRange || candidate.IsOccupied || candidate.IsFabricating || !candidate.IsChannelCompatible)
       {
         continue;
@@ -883,9 +971,11 @@ public class VehicleDockController : MonoBehaviour
       }
     }
 
-    feedbackMessage = string.IsNullOrWhiteSpace(ModTranslations.DockingMessages_NoVehicleToDockFound)
-      ? "No dockable station or vehicle in range."
-      : ModTranslations.DockingMessages_NoVehicleToDockFound;
+    feedbackMessage = stationsOnly
+      ? "No dockable station in range."
+      : (string.IsNullOrWhiteSpace(ModTranslations.DockingMessages_NoVehicleToDockFound)
+        ? "No dockable station or vehicle in range."
+        : ModTranslations.DockingMessages_NoVehicleToDockFound);
     return false;
   }
 
@@ -1020,19 +1110,12 @@ public class VehicleDockController : MonoBehaviour
       return false;
     }
 
-    var linkedStationClamp = VehicleDockClampComponent.FindNearestStationClamp(
-      station.transform.position,
-      DockingConfig.ClampLinkRadiusMeters);
-    DockClampPose? stationClampPose = linkedStationClamp != null
-      ? linkedStationClamp.ToDockClampPose(0)
-      : (DockClampPose?)null;
-
     var stationPose = StationDockAlignmentCore.ComputeStationTargetPose(
       station.transform.position,
       station.transform.rotation,
       station.DockOffset,
       station.DockYawOffset,
-      stationClampPose);
+      stationClamp: null);
 
     var body = manager.MovementController.m_body;
     var vehiclePos = body.position;
@@ -1312,7 +1395,21 @@ public class VehicleDockController : MonoBehaviour
     _selectedClampIndex = alignment.SelectedClampIndex;
     _snappedWorldYawDegrees = alignment.SnappedWorldYawDegrees;
 
+    // Cache target pose in parent-local space so if the parent vehicle moves or turns
+    // during the approach, the child tracks the live clamp position instead of docking into empty space.
+    var parentBody = parentVehicle.MovementController != null ? parentVehicle.MovementController.m_body : null;
+    var parentPos = parentBody != null ? parentBody.position : parentVehicle.transform.position;
+    var parentRot = StationDockAlignmentCore.SafeNormalize(
+      parentBody != null ? parentBody.rotation : parentVehicle.transform.rotation);
+    var invParentRot = Quaternion.Inverse(parentRot);
+    _approachParentLocalTargetPos = invParentRot * (alignment.DesiredWorldPosition - parentPos);
+    _approachParentLocalTargetRot = StationDockAlignmentCore.SafeNormalize(invParentRot * alignment.DesiredWorldRotation);
+    _hasApproachParentLocalTarget = StationDockAlignmentCore.IsFinite(_approachParentLocalTargetPos) &&
+                                    StationDockAlignmentCore.IsFinite(_approachParentLocalTargetRot);
+
     StartTwoPhaseApproach(childBody, alignment);
+    RegisterSessionNoDamageVehiclePair(manager.PersistentZdoId, parentVehicle.PersistentZdoId);
+    ApplyTetherCollisionIgnore(parentVehicle);
     if (_currentPhase != StationDockPhase.Docked)
     {
       PersistNoDamageStateToZdo();
@@ -1365,6 +1462,16 @@ public class VehicleDockController : MonoBehaviour
     {
       VehicleStationDockRegistry.UnregisterStationDock(manager.PersistentZdoId);
 
+      var priorParentId = previousParent != null && previousParent.PersistentZdoId != 0
+        ? previousParent.PersistentZdoId
+        : (_dockedParentVehicleId != 0 ? _dockedParentVehicleId : manager.ParentManagerId);
+      if (priorParentId != 0)
+      {
+        // Keep parent and released child mutually immune to each other's damage colliders
+        // for the rest of the session (cleared on world reload) so separating ships never damage each other.
+        RegisterSessionNoDamageVehiclePair(manager.PersistentZdoId, priorParentId);
+      }
+
       if (previousParent != null || manager.ParentManagerId != 0)
       {
         VehicleManager.RemoveVehicleParent(manager);
@@ -1380,12 +1487,19 @@ public class VehicleDockController : MonoBehaviour
       }
     }
 
+    RestoreIgnoredTetherCollisions();
     ApplyTemporaryUndockCollisionIgnore(previousStation, previousParent);
 
     _dockedStationId = string.Empty;
     _dockedStation = null;
     _dockedParentVehicle = null;
     _dockedParentVehicleId = 0;
+    _dockedParentLocalPosition = InvalidDockedPosition;
+    _dockedParentLocalRotation = Quaternion.identity;
+    _hasDockedParentLocalPose = false;
+    _approachParentLocalTargetPos = InvalidDockedPosition;
+    _approachParentLocalTargetRot = Quaternion.identity;
+    _hasApproachParentLocalTarget = false;
     _hasRestoredFromZdo = true;
     _hasResolvedActiveTarget = false;
     _restoredTargetGraceRemainingSeconds = 0f;
@@ -1406,18 +1520,12 @@ public class VehicleDockController : MonoBehaviour
     if (shouldGuidedExit && wasStationDock && previousStation != null && body != null)
     {
       previousStation.SyncDockingProfileFromZdo();
-      var linkedStationClamp = VehicleDockClampComponent.FindNearestStationClamp(
-        previousStation.transform.position,
-        DockingConfig.ClampLinkRadiusMeters);
-      DockClampPose? stationClampPose = linkedStationClamp != null
-        ? linkedStationClamp.ToDockClampPose(0)
-        : (DockClampPose?)null;
       var stationPose = StationDockAlignmentCore.ComputeStationTargetPose(
         previousStation.transform.position,
         previousStation.transform.rotation,
         previousStation.DockOffset,
         previousStation.DockYawOffset,
-        stationClampPose);
+        stationClamp: null);
 
       StationDockAlignmentCore.ComputeEntryExitWorldPose(
         stationPose,
@@ -1468,7 +1576,6 @@ public class VehicleDockController : MonoBehaviour
       {
         HideDockTetherRope();
         LockBodyKinematicZeroVelocity(body);
-        ApplyDockingColliderSafety(disablePhysicsCollisions: true, disableDamageColliders: true);
         _startPosition = body.position;
         _startRotation = body.rotation;
         _exitMoveDurationSeconds = exitMoveDur;
@@ -1476,6 +1583,7 @@ public class VehicleDockController : MonoBehaviour
         _elapsedExitSeconds = 0f;
         _exitTimeoutSeconds = Mathf.Max(DockingConfig.ApproachTimeoutSeconds, exitTotalDur + 2f);
         _currentPhase = StationDockPhase.ExitingDock;
+        ApplyDockingColliderSafety(disablePhysicsCollisions: true, disableDamageColliders: true);
         _lastFailureReason = failureReason;
         RaiseDockStateChanged();
         return true;
@@ -1596,10 +1704,16 @@ public class VehicleDockController : MonoBehaviour
     LockBodyKinematicZeroVelocity(body);
 
     // Non-owner remote peers hold the authoritative station dock pose directly when docked
-    // (avoiding interpolated Rigidbody.Move jitter/bounces) and otherwise rely on ZSyncTransform.
+    // (avoiding interpolated Rigidbody.Move jitter/bounces) and sync relative to parent vehicle
+    // when tethered; otherwise rely on ZSyncTransform.
     if (!IsLocalAuthoritativeOwner())
     {
-      if (TryGetAuthoritativeStationDockPose(out var dockPos, out var dockRot))
+      if (_activeTargetKind == StationDockTargetKind.Vehicle && _currentPhase == StationDockPhase.Docked)
+      {
+        ApplyDockingColliderSafety(disablePhysicsCollisions: true, disableDamageColliders: true);
+        SyncVehicleTetherFrozenPhysics(manager);
+      }
+      else if (TryGetAuthoritativeStationDockPose(out var dockPos, out var dockRot))
       {
         HoldNonOwnerStationDockPose(body, dockPos, dockRot);
       }
@@ -1608,6 +1722,55 @@ public class VehicleDockController : MonoBehaviour
 
     if (IsEnteringDock)
     {
+      // Handle mid-approach ZDO ownership handoff: if this peer just took ownership and has
+      // zero local approach durations, recompute remaining turn/move durations from current pose.
+      if (_stageDurationSeconds <= 0.0001f &&
+          _turnDurationSeconds <= 0.0001f &&
+          _moveDurationSeconds <= 0.0001f &&
+          StationDockAlignmentCore.IsFinite(_targetPosition) &&
+          StationDockAlignmentCore.IsFinite(_targetRotation))
+      {
+        _startPosition = body.position;
+        _startRotation = body.rotation;
+        _stagingPosition = body.position;
+        StationDockAlignmentCore.ComputeTwoPhaseDurations(
+          _startPosition,
+          _startRotation,
+          _targetPosition,
+          _targetRotation,
+          DockingConfig.YawTurnSpeedDegPerSec,
+          DockingConfig.ApproachSpeedMetersPerSec,
+          out _turnDurationSeconds,
+          out _moveDurationSeconds,
+          out var resumedTotalDur,
+          out _);
+        _elapsedApproachSeconds = 0f;
+        _approachTimeoutSeconds = Mathf.Max(DockingConfig.ApproachTimeoutSeconds, resumedTotalDur + 2f);
+      }
+
+      // If docking to a moving parent vehicle, update target pose from parent's live transform
+      // and abort cleanly if the parent sails far out of range mid-approach.
+      if (_activeTargetKind == StationDockTargetKind.Vehicle &&
+          _dockedParentVehicle != null &&
+          _hasApproachParentLocalTarget)
+      {
+        var parentBody = _dockedParentVehicle.MovementController != null
+          ? _dockedParentVehicle.MovementController.m_body
+          : null;
+        var parentPos = parentBody != null ? parentBody.position : _dockedParentVehicle.transform.position;
+        var parentRot = StationDockAlignmentCore.SafeNormalize(
+          parentBody != null ? parentBody.rotation : _dockedParentVehicle.transform.rotation);
+        var maxAbortDist = Mathf.Max(DockingConfig.DockRangeMeters * 1.5f, 30f);
+        if (Vector3.Distance(body.position, parentPos) > maxAbortDist)
+        {
+          BeginUndock(clearZdo: true, failureReason: StationDockFailureReason.OutOfRange, immediate: true);
+          return false;
+        }
+
+        _targetPosition = parentPos + parentRot * _approachParentLocalTargetPos;
+        _targetRotation = StationDockAlignmentCore.SafeNormalize(parentRot * _approachParentLocalTargetRot);
+      }
+
       _elapsedApproachSeconds += dt;
 
       if (_elapsedApproachSeconds >= _approachTimeoutSeconds)
@@ -1658,17 +1821,8 @@ public class VehicleDockController : MonoBehaviour
     {
       if (_activeTargetKind == StationDockTargetKind.Vehicle)
       {
-        if (manager.MovementController.m_frozenSync != null &&
-            manager.MovementController.m_frozenSync.isFrozen)
-        {
-          manager.MovementController.m_frozenSync.FixedUpdate();
-        }
-        else if (_dockedParentVehicle != null &&
-                 _dockedParentVehicle.MovementController != null &&
-                 _dockedParentVehicle.MovementController.m_body != null)
-        {
-          EnsureVehicleParentFrozenSync();
-        }
+        ApplyDockingColliderSafety(disablePhysicsCollisions: true, disableDamageColliders: true);
+        SyncVehicleTetherFrozenPhysics(manager);
       }
       else
       {
@@ -1746,7 +1900,31 @@ public class VehicleDockController : MonoBehaviour
       _dockedParentVehicle = parent;
       _hasResolvedActiveTarget = parent != null;
       _restoredTargetGraceRemainingSeconds = _hasResolvedActiveTarget ? 0f : DefaultRestoredTargetGraceSeconds;
+      _selectedClampIndex = zdo.GetInt(VehicleZdoVars.DockedClampIndex, -1);
+      _snappedWorldYawDegrees = zdo.GetFloat(VehicleZdoVars.DockedWorldYaw, transform.eulerAngles.y);
       _isNoDamageActive = zdo.GetBool(VehicleZdoVars.StationDockedNoDamage, DockingConfig.IsDisableDamageWhileStationDocked);
+
+      var savedLocalPos = zdo.GetVec3(VehicleZdoVars.DockedParentLocalPosition, InvalidDockedPosition);
+      var savedLocalRot = zdo.GetQuaternion(VehicleZdoVars.DockedParentLocalRotation, Quaternion.identity);
+      if (StationDockAlignmentCore.IsFinite(savedLocalPos) && StationDockAlignmentCore.IsFinite(savedLocalRot))
+      {
+        _dockedParentLocalPosition = savedLocalPos;
+        _dockedParentLocalRotation = StationDockAlignmentCore.SafeNormalize(savedLocalRot);
+        _hasDockedParentLocalPose = true;
+      }
+      else
+      {
+        _dockedParentLocalPosition = InvalidDockedPosition;
+        _dockedParentLocalRotation = Quaternion.identity;
+        _hasDockedParentLocalPose = false;
+      }
+
+      var savedDockedPos = zdo.GetVec3(VehicleZdoVars.DockedPosition, InvalidDockedPosition);
+      _targetPosition = StationDockAlignmentCore.IsFinite(savedDockedPos)
+        ? savedDockedPos
+        : ResolveCurrentWorldPosition(manager);
+      _targetRotation = Quaternion.Euler(0f, _snappedWorldYawDegrees, 0f);
+
       _currentPhase = StationDockPhase.Docked;
       ApplyRestoredDockPoseAndSafety();
       RaiseDockStateChanged();
@@ -1763,26 +1941,49 @@ public class VehicleDockController : MonoBehaviour
     var manager = Manager;
     if (manager == null) return;
 
+    var isVehicleTether = _activeTargetKind == StationDockTargetKind.Vehicle;
     var body = ResolveVehicleRigidbody(manager);
     if (body != null)
     {
       LockBodyKinematicZeroVelocity(body);
     }
 
-    if (_activeTargetKind == StationDockTargetKind.Station &&
+    if (!isVehicleTether &&
         StationDockAlignmentCore.IsFinite(_targetPosition) &&
         StationDockAlignmentCore.IsFinite(_targetRotation))
     {
       SafeSnapDockedPose(body, _targetPosition, _targetRotation);
       SyncExactDockedPoseToZdo(forceWrite: false);
     }
-    else if (_activeTargetKind == StationDockTargetKind.Vehicle && _dockedParentVehicle != null)
+    else if (isVehicleTether)
     {
-      manager.VehicleParent = _dockedParentVehicle;
-      EnsureVehicleParentFrozenSync();
+      if (_dockedParentVehicle != null)
+      {
+        manager.VehicleParent = _dockedParentVehicle;
+        manager.ParentManagerId = _dockedParentVehicle.PersistentZdoId;
+        if (manager.PersistentZdoId != 0 && _dockedParentVehicle.PersistentZdoId != 0)
+        {
+          VehicleManager.AddVehicleChildToParentMap(manager.PersistentZdoId, _dockedParentVehicle.PersistentZdoId);
+          RegisterSessionNoDamageVehiclePair(manager.PersistentZdoId, _dockedParentVehicle.PersistentZdoId);
+        }
+
+        if (_hasDockedParentLocalPose && TryComputeParentWorldPose(_dockedParentVehicle, out var parentWorldPos, out var parentWorldRot))
+        {
+          _targetPosition = parentWorldPos;
+          _targetRotation = parentWorldRot;
+          SafeSnapDockedPose(body, _targetPosition, _targetRotation);
+        }
+
+        EnsureVehicleParentFrozenSync();
+        ApplyTetherCollisionIgnore(_dockedParentVehicle);
+      }
+      else if (StationDockAlignmentCore.IsFinite(_targetPosition) && StationDockAlignmentCore.IsFinite(_targetRotation))
+      {
+        SafeSnapDockedPose(body, _targetPosition, _targetRotation);
+      }
     }
 
-    ApplyDockingColliderSafety(disablePhysicsCollisions: false, disableDamageColliders: true);
+    ApplyDockingColliderSafety(disablePhysicsCollisions: isVehicleTether, disableDamageColliders: true);
   }
 
   /// <summary>
@@ -1797,7 +1998,9 @@ public class VehicleDockController : MonoBehaviour
     float snappedYaw,
     bool noDamageActive,
     Vector3? targetPosition = null,
-    Quaternion? targetRotation = null)
+    Quaternion? targetRotation = null,
+    Vector3? parentLocalPosition = null,
+    Quaternion? parentLocalRotation = null)
   {
     _hasRestoredFromZdo = true;
     _currentPhase = phase;
@@ -1807,6 +2010,32 @@ public class VehicleDockController : MonoBehaviour
     _selectedClampIndex = clampIndex;
     _snappedWorldYawDegrees = snappedYaw;
     _isNoDamageActive = noDamageActive;
+
+    if (targetPosition.HasValue && StationDockAlignmentCore.IsFinite(targetPosition.Value))
+    {
+      _targetPosition = targetPosition.Value;
+    }
+
+    if (targetRotation.HasValue && StationDockAlignmentCore.IsFinite(targetRotation.Value))
+    {
+      _targetRotation = StationDockAlignmentCore.SafeNormalize(targetRotation.Value);
+    }
+
+    if (parentLocalPosition.HasValue &&
+        parentLocalRotation.HasValue &&
+        StationDockAlignmentCore.IsFinite(parentLocalPosition.Value) &&
+        StationDockAlignmentCore.IsFinite(parentLocalRotation.Value))
+    {
+      _dockedParentLocalPosition = parentLocalPosition.Value;
+      _dockedParentLocalRotation = StationDockAlignmentCore.SafeNormalize(parentLocalRotation.Value);
+      _hasDockedParentLocalPose = true;
+    }
+    else if (phase == StationDockPhase.Undocked || targetKind != StationDockTargetKind.Vehicle)
+    {
+      _dockedParentLocalPosition = InvalidDockedPosition;
+      _dockedParentLocalRotation = Quaternion.identity;
+      _hasDockedParentLocalPose = false;
+    }
 
     if (targetKind == StationDockTargetKind.Station && !string.IsNullOrEmpty(_dockedStationId))
     {
@@ -1855,7 +2084,28 @@ public class VehicleDockController : MonoBehaviour
       if (phase == StationDockPhase.Docked && _dockedParentVehicle != null && Manager != null)
       {
         Manager.VehicleParent = _dockedParentVehicle;
+        Manager.ParentManagerId = parentVehicleId;
+        if (Manager.PersistentZdoId != 0)
+        {
+          VehicleManager.AddVehicleChildToParentMap(Manager.PersistentZdoId, parentVehicleId);
+          RegisterSessionNoDamageVehiclePair(Manager.PersistentZdoId, parentVehicleId);
+        }
+
+        if (_hasDockedParentLocalPose && TryComputeParentWorldPose(_dockedParentVehicle, out var parentWorldPos, out var parentWorldRot))
+        {
+          _targetPosition = parentWorldPos;
+          _targetRotation = parentWorldRot;
+          var syncedBody = ResolveVehicleRigidbody(Manager);
+          SafeSnapDockedPose(syncedBody, _targetPosition, _targetRotation);
+        }
+
+        if (Manager.MovementController != null && Manager.MovementController.zsyncTransform != null)
+        {
+          Manager.MovementController.zsyncTransform.ClientSyncCore?.Reset();
+        }
+
         EnsureVehicleParentFrozenSync();
+        ApplyTetherCollisionIgnore(_dockedParentVehicle);
       }
     }
     else if (phase == StationDockPhase.Undocked)
@@ -1885,7 +2135,9 @@ public class VehicleDockController : MonoBehaviour
         {
           SafeSnapDockedPose(dockedBody, dockPos, dockRot);
         }
-        ApplyDockingColliderSafety(disablePhysicsCollisions: false, disableDamageColliders: true);
+        ApplyDockingColliderSafety(
+          disablePhysicsCollisions: targetKind == StationDockTargetKind.Vehicle,
+          disableDamageColliders: true);
       }
       else if (phase == StationDockPhase.Undocking)
       {
@@ -1929,9 +2181,7 @@ public class VehicleDockController : MonoBehaviour
       var linkedClamp = VehicleDockClampComponent.FindNearestStationClamp(
         station.transform.position,
         DockingConfig.ClampLinkRadiusMeters);
-      var dockPos = linkedClamp != null
-        ? linkedClamp.WorldAttachPosition
-        : station.transform.TransformPoint(station.DockOffset);
+      var dockPos = station.transform.TransformPoint(station.DockOffset);
       var exitPos = ResolveStationExitWorldPosition(station);
       var refPos = ResolveClosestDockReferencePosition(manager, dockPos);
 
@@ -2127,7 +2377,6 @@ public class VehicleDockController : MonoBehaviour
   private void StartTwoPhaseApproach(Rigidbody body, StationDockAlignmentResult alignment)
   {
     LockBodyKinematicZeroVelocity(body);
-    ApplyDockingColliderSafety(disablePhysicsCollisions: true, disableDamageColliders: true);
 
     _startPosition = body.position;
     _startRotation = body.rotation;
@@ -2147,6 +2396,7 @@ public class VehicleDockController : MonoBehaviour
 
     if (alignment.TotalDurationSeconds <= 0.0001f)
     {
+      ApplyDockingColliderSafety(disablePhysicsCollisions: true, disableDamageColliders: true);
       body.Move(_targetPosition, _targetRotation);
       EnterDockedState(broadcastState: false);
       return;
@@ -2162,13 +2412,16 @@ public class VehicleDockController : MonoBehaviour
         ? StationDockPhase.Rotating
         : StationDockPhase.Translating;
     }
+
+    ApplyDockingColliderSafety(disablePhysicsCollisions: true, disableDamageColliders: true);
   }
 
   private void EnterDockedState(bool broadcastState = true)
   {
     _currentPhase = StationDockPhase.Docked;
     _isNoDamageActive = DockingConfig.IsDisableDamageWhileStationDocked;
-    ApplyDockingColliderSafety(disablePhysicsCollisions: false, disableDamageColliders: true);
+    var isVehicleTether = _activeTargetKind == StationDockTargetKind.Vehicle;
+    ApplyDockingColliderSafety(disablePhysicsCollisions: isVehicleTether, disableDamageColliders: true);
 
     var manager = Manager;
     if (manager != null)
@@ -2185,10 +2438,24 @@ public class VehicleDockController : MonoBehaviour
         _cachedPersistentZdoId = manager.PersistentZdoId;
         VehicleStationDockRegistry.RegisterStationDock(_dockedStationId, manager.PersistentZdoId);
       }
-      else if (_activeTargetKind == StationDockTargetKind.Vehicle && _dockedParentVehicle != null)
+      else if (isVehicleTether && _dockedParentVehicle != null)
       {
+        var body = ResolveVehicleRigidbody(manager);
+        if (body != null)
+        {
+          LockBodyKinematicZeroVelocity(body);
+          if (StationDockAlignmentCore.IsFinite(_targetPosition) &&
+              StationDockAlignmentCore.IsFinite(_targetRotation))
+          {
+            SafeSnapDockedPose(body, _targetPosition, _targetRotation);
+          }
+        }
+
+        CaptureDockedParentLocalPose(_dockedParentVehicle);
         VehicleManager.AddVehicleParent(_dockedParentVehicle, manager);
+        RegisterSessionNoDamageVehiclePair(manager.PersistentZdoId, _dockedParentVehicle.PersistentZdoId);
         EnsureVehicleParentFrozenSync();
+        ApplyTetherCollisionIgnore(_dockedParentVehicle);
         AttachOptionalDockRopeVisual(_dockedParentVehicle, manager);
       }
     }
@@ -2241,25 +2508,38 @@ public class VehicleDockController : MonoBehaviour
     if (manager == null) return;
 
     var body = manager.MovementController != null ? manager.MovementController.m_body : null;
-    if (body != null && _collidersDisabledForTransit != disablePhysicsCollisions)
+    var piecesBody = manager.PiecesController != null ? manager.PiecesController.m_localRigidbody : null;
+    if (body != null && body.detectCollisions == disablePhysicsCollisions)
     {
       body.detectCollisions = !disablePhysicsCollisions;
-      _collidersDisabledForTransit = disablePhysicsCollisions;
     }
 
-    var shouldDisableDamage = disableDamageColliders && DockingConfig.IsDisableDamageWhileStationDocked;
+    if (piecesBody != null && piecesBody.detectCollisions == disablePhysicsCollisions)
+    {
+      piecesBody.detectCollisions = !disablePhysicsCollisions;
+    }
+
+    _collidersDisabledForTransit = disablePhysicsCollisions;
+
+    // Always disable damage colliders, ram components, & impact effects during active kinematic
+    // transit AND while tethered as a docked child vehicle (only the parent vehicle collides/damages),
+    // regardless of DisableDamageWhileStationDocked.
+    var forceChildOrTransitNoDamage =
+      IsEnteringDock ||
+      IsExitingDock ||
+      (_activeTargetKind == StationDockTargetKind.Vehicle && _currentPhase == StationDockPhase.Docked);
+    var shouldDisableDamage = disableDamageColliders &&
+                              (forceChildOrTransitNoDamage || DockingConfig.IsDisableDamageWhileStationDocked);
     if (_damageCollidersDisabledForDock == shouldDisableDamage) return;
     _damageCollidersDisabledForDock = shouldDisableDamage;
 
     var shouldEnable = !shouldDisableDamage;
-    var impactEffects = manager.GetComponentsInChildren<ImpactEffect>(true);
-    for (var i = 0; i < impactEffects.Length; i++)
+    ToggleImpactEffects(manager.gameObject, shouldEnable);
+    ToggleVehicleRamDamage(manager.gameObject, shouldEnable);
+    if (manager.PiecesController != null)
     {
-      var impact = impactEffects[i];
-      if (impact != null && impact.enabled != shouldEnable)
-      {
-        impact.enabled = shouldEnable;
-      }
+      ToggleImpactEffects(manager.PiecesController.gameObject, shouldEnable);
+      ToggleVehicleRamDamage(manager.PiecesController.gameObject, shouldEnable);
     }
 
     if (manager.MovementController != null && manager.MovementController.DamageColliders != null)
@@ -2268,6 +2548,34 @@ public class VehicleDockController : MonoBehaviour
       if (dmgGo != null && dmgGo.activeSelf != shouldEnable)
       {
         dmgGo.SetActive(shouldEnable);
+      }
+    }
+  }
+
+  private static void ToggleImpactEffects(GameObject root, bool enabled)
+  {
+    if (root == null) return;
+    var impactEffects = root.GetComponentsInChildren<ImpactEffect>(true);
+    for (var i = 0; i < impactEffects.Length; i++)
+    {
+      var impact = impactEffects[i];
+      if (impact != null && impact.enabled != enabled)
+      {
+        impact.enabled = enabled;
+      }
+    }
+  }
+
+  private static void ToggleVehicleRamDamage(GameObject root, bool canDamage)
+  {
+    if (root == null) return;
+    var rams = root.GetComponentsInChildren<VehicleRamAoe>(true);
+    for (var i = 0; i < rams.Length; i++)
+    {
+      var ram = rams[i];
+      if (ram != null && ram.CanDamage != canDamage)
+      {
+        ram.CanDamage = canDamage;
       }
     }
   }
@@ -2309,6 +2617,52 @@ public class VehicleDockController : MonoBehaviour
     return zdo == null || zdo.IsOwner();
   }
 
+  private void CaptureDockedParentLocalPose(VehicleManager parentVehicle)
+  {
+    var parentBody = parentVehicle.MovementController != null ? parentVehicle.MovementController.m_body : null;
+    var parentPos = parentBody != null ? parentBody.position : parentVehicle.transform.position;
+    var parentRot = parentBody != null ? parentBody.rotation : parentVehicle.transform.rotation;
+    var invParentRot = Quaternion.Inverse(StationDockAlignmentCore.SafeNormalize(parentRot));
+    var childPos = StationDockAlignmentCore.IsFinite(_targetPosition) ? _targetPosition : ResolveCurrentWorldPosition(Manager);
+    var childRot = StationDockAlignmentCore.IsFinite(_targetRotation) ? _targetRotation : transform.rotation;
+
+    _dockedParentLocalPosition = invParentRot * (childPos - parentPos);
+    _dockedParentLocalRotation = StationDockAlignmentCore.SafeNormalize(invParentRot * childRot);
+    _hasDockedParentLocalPose = StationDockAlignmentCore.IsFinite(_dockedParentLocalPosition) &&
+                                StationDockAlignmentCore.IsFinite(_dockedParentLocalRotation);
+  }
+
+  private bool TryComputeParentWorldPose(VehicleManager parentVehicle, out Vector3 worldPos, out Quaternion worldRot)
+  {
+    worldPos = Vector3.zero;
+    worldRot = Quaternion.identity;
+    if (!_hasDockedParentLocalPose || parentVehicle == null) return false;
+
+    var parentBody = parentVehicle.MovementController != null ? parentVehicle.MovementController.m_body : null;
+    var parentPos = parentBody != null ? parentBody.position : parentVehicle.transform.position;
+    var parentRot = StationDockAlignmentCore.SafeNormalize(
+      parentBody != null ? parentBody.rotation : parentVehicle.transform.rotation);
+    worldPos = parentPos + parentRot * _dockedParentLocalPosition;
+    worldRot = StationDockAlignmentCore.SafeNormalize(parentRot * _dockedParentLocalRotation);
+    return StationDockAlignmentCore.IsFinite(worldPos) && StationDockAlignmentCore.IsFinite(worldRot);
+  }
+
+  private void SyncVehicleTetherFrozenPhysics(VehicleManager manager)
+  {
+    if (manager.MovementController == null) return;
+    if (manager.MovementController.m_frozenSync != null &&
+        manager.MovementController.m_frozenSync.isFrozen)
+    {
+      manager.MovementController.m_frozenSync.FixedUpdate();
+    }
+    else if (_dockedParentVehicle != null &&
+             _dockedParentVehicle.MovementController != null &&
+             _dockedParentVehicle.MovementController.m_body != null)
+    {
+      EnsureVehicleParentFrozenSync();
+    }
+  }
+
   private void EnsureVehicleParentFrozenSync()
   {
     var manager = Manager;
@@ -2317,7 +2671,21 @@ public class VehicleDockController : MonoBehaviour
     manager.MovementController.TryAddOrRemoveFrozenSync();
     if (manager.MovementController.m_frozenSync != null)
     {
-      manager.MovementController.m_frozenSync.SetFrozenState(true);
+      var syncBody = ResolveVehicleRigidbody(manager);
+      manager.MovementController.m_frozenSync.OnLargeJumpSnap =
+        (snapPos, snapRot) => SafeSnapDockedPose(syncBody, snapPos, snapRot);
+
+      if (_hasDockedParentLocalPose)
+      {
+        manager.MovementController.m_frozenSync.SetFrozenLocalPose(
+          _dockedParentLocalPosition,
+          _dockedParentLocalRotation);
+        manager.MovementController.m_frozenSync.SetFrozenState(true, preserveLocalPose: true);
+      }
+      else
+      {
+        manager.MovementController.m_frozenSync.SetFrozenState(true);
+      }
     }
   }
 
@@ -2379,6 +2747,7 @@ public class VehicleDockController : MonoBehaviour
         _dockedParentVehicle = resolvedParent;
         _hasResolvedActiveTarget = true;
         _restoredTargetGraceRemainingSeconds = 0f;
+        ApplyRestoredDockPoseAndSafety();
         return true;
       }
     }
@@ -2570,30 +2939,114 @@ public class VehicleDockController : MonoBehaviour
     body.useGravity = true;
   }
 
+  /// <summary>
+  /// Re-applies active collision ignores between this vehicle and its tethered parent or any
+  /// docked child vehicles (called whenever colliders are rebuilt or spawned).
+  /// </summary>
+  public void RefreshTetherCollisionIgnore()
+  {
+    var manager = Manager;
+    if (manager == null) return;
+
+    if (_activeTargetKind == StationDockTargetKind.Vehicle && _dockedParentVehicle != null)
+    {
+      ApplyTetherCollisionIgnore(_dockedParentVehicle);
+    }
+
+    if (manager.PersistentZdoId != 0 &&
+        VehicleManager.VehicleParentToChildrenMap.TryGetValue(manager.PersistentZdoId, out var childIds) &&
+        childIds.Count > 0)
+    {
+      foreach (var childId in childIds)
+      {
+        var child = VehicleManager.GetVehicle(childId);
+        if (child != null && child.DockController != null)
+        {
+          child.DockController.ApplyTetherCollisionIgnore(manager);
+        }
+      }
+    }
+  }
+
+  private static List<Collider> CollectAllVehicleColliders(VehicleManager? vehicle)
+  {
+    var result = new List<Collider>();
+    if (vehicle == null) return result;
+
+    var seen = new HashSet<Collider>();
+    var rootColliders = vehicle.GetComponentsInChildren<Collider>(true);
+    for (var i = 0; i < rootColliders.Length; i++)
+    {
+      var c = rootColliders[i];
+      if (c != null && seen.Add(c)) result.Add(c);
+    }
+
+    if (vehicle.PiecesController != null)
+    {
+      var pieceColliders = vehicle.PiecesController.GetComponentsInChildren<Collider>(true);
+      for (var i = 0; i < pieceColliders.Length; i++)
+      {
+        var c = pieceColliders[i];
+        if (c != null && seen.Add(c)) result.Add(c);
+      }
+    }
+
+    return result;
+  }
+
+  private void ApplyTetherCollisionIgnore(VehicleManager? parentVehicle)
+  {
+    RestoreIgnoredTetherCollisions();
+    var manager = Manager;
+    if (manager == null || parentVehicle == null) return;
+
+    var childColliders = CollectAllVehicleColliders(manager);
+    var parentColliders = CollectAllVehicleColliders(parentVehicle);
+    IgnoreColliderPairs(childColliders, parentColliders, _ignoredTetherCollisions);
+  }
+
+  private void RestoreIgnoredTetherCollisions()
+  {
+    for (var i = 0; i < _ignoredTetherCollisions.Count; i++)
+    {
+      var (a, b) = _ignoredTetherCollisions[i];
+      if (a != null && b != null)
+      {
+        Physics.IgnoreCollision(a, b, false);
+      }
+    }
+
+    _ignoredTetherCollisions.Clear();
+  }
+
   private void ApplyTemporaryUndockCollisionIgnore(
     VehicleStationComponent? station,
     VehicleManager? parentVehicle)
   {
     RestoreIgnoredUndockCollisions();
     var manager = Manager;
-    if (manager == null || manager.PiecesController == null) return;
+    if (manager == null) return;
 
-    var vehicleColliders = manager.PiecesController.allVehicleColliders;
-    if (vehicleColliders == null || vehicleColliders.Count == 0) return;
+    var vehicleColliders = CollectAllVehicleColliders(manager);
+    if (vehicleColliders.Count == 0) return;
 
     if (station != null)
     {
       var stationColliders = station.GetComponentsInChildren<Collider>(true);
-      IgnoreColliderPairs(vehicleColliders, stationColliders);
+      IgnoreColliderPairs(vehicleColliders, stationColliders, _ignoredUndockCollisions);
     }
 
-    if (parentVehicle != null && parentVehicle.PiecesController != null)
+    if (parentVehicle != null)
     {
-      IgnoreColliderPairs(vehicleColliders, parentVehicle.PiecesController.allVehicleColliders);
+      var parentColliders = CollectAllVehicleColliders(parentVehicle);
+      IgnoreColliderPairs(vehicleColliders, parentColliders, _ignoredUndockCollisions);
     }
   }
 
-  private void IgnoreColliderPairs(IReadOnlyList<Collider> left, IReadOnlyList<Collider>? right)
+  private static void IgnoreColliderPairs(
+    IReadOnlyList<Collider> left,
+    IReadOnlyList<Collider>? right,
+    List<(Collider A, Collider B)> trackedPairs)
   {
     if (right == null || right.Count == 0) return;
     for (var i = 0; i < left.Count; i++)
@@ -2605,7 +3058,7 @@ public class VehicleDockController : MonoBehaviour
         var b = right[j];
         if (b == null || a == b) continue;
         Physics.IgnoreCollision(a, b, true);
-        _ignoredUndockCollisions.Add((a, b));
+        trackedPairs.Add((a, b));
       }
     }
   }
@@ -2691,6 +3144,7 @@ public class VehicleDockController : MonoBehaviour
     if (zdo == null || !zdo.IsOwner()) return;
 
     var isStationDock = _activeTargetKind == StationDockTargetKind.Station && !string.IsNullOrEmpty(_dockedStationId);
+    var isVehicleTether = _activeTargetKind == StationDockTargetKind.Vehicle && _dockedParentVehicleId != 0;
     zdo.Set(VehicleZdoVars.DockedStationId, isStationDock ? _dockedStationId : string.Empty);
     zdo.Set(VehicleZdoVars.DockedClampIndex, _selectedClampIndex);
     zdo.Set(VehicleZdoVars.DockedWorldYaw, _snappedWorldYawDegrees);
@@ -2699,6 +3153,8 @@ public class VehicleDockController : MonoBehaviour
     if (isStationDock && StationDockAlignmentCore.IsFinite(_targetPosition))
     {
       zdo.Set(VehicleZdoVars.DockedPosition, _targetPosition);
+      zdo.Set(VehicleZdoVars.DockedParentLocalPosition, InvalidDockedPosition);
+      zdo.Set(VehicleZdoVars.DockedParentLocalRotation, Quaternion.identity);
       if (_hasExitPose && StationDockAlignmentCore.IsFinite(_exitPosition))
       {
         zdo.Set(VehicleZdoVars.DockedExitPosition, _exitPosition);
@@ -2712,6 +3168,19 @@ public class VehicleDockController : MonoBehaviour
 
       SyncExactDockedPoseToZdo(forceWrite: true);
     }
+    else if (isVehicleTether)
+    {
+      zdo.Set(VehicleZdoVars.MBParentId, _dockedParentVehicleId);
+      if (StationDockAlignmentCore.IsFinite(_targetPosition))
+      {
+        zdo.Set(VehicleZdoVars.DockedPosition, _targetPosition);
+      }
+      if (_hasDockedParentLocalPose)
+      {
+        zdo.Set(VehicleZdoVars.DockedParentLocalPosition, _dockedParentLocalPosition);
+        zdo.Set(VehicleZdoVars.DockedParentLocalRotation, _dockedParentLocalRotation);
+      }
+    }
   }
 
   private void ClearDockStateInZdo()
@@ -2723,6 +3192,8 @@ public class VehicleDockController : MonoBehaviour
 
     zdo.Set(VehicleZdoVars.DockedStationId, string.Empty);
     zdo.Set(VehicleZdoVars.DockedPosition, InvalidDockedPosition);
+    zdo.Set(VehicleZdoVars.DockedParentLocalPosition, InvalidDockedPosition);
+    zdo.Set(VehicleZdoVars.DockedParentLocalRotation, Quaternion.identity);
     zdo.Set(VehicleZdoVars.DockedExitPosition, InvalidDockedPosition);
     zdo.Set(VehicleZdoVars.DockedExitYaw, 0f);
     zdo.Set(VehicleZdoVars.DockedClampIndex, -1);

@@ -206,12 +206,22 @@ namespace PowerSystem.SharedScripts
       for (var rIdx = 0; rIdx < receiverStorages.Count && remainingTransferBudget >= MinTransferThreshold; rIdx++)
       {
         var receiver = receiverStorages[rIdx];
+        if (receiver.IgnoreVehicles)
+        {
+          continue;
+        }
+
         var needed = receiver.EnergyCapacityRemaining;
         if (needed < MinTransferThreshold) continue;
 
         for (var sIdx = 0; sIdx < senderStorages.Count && needed >= MinTransferThreshold && remainingTransferBudget >= MinTransferThreshold; sIdx++)
         {
           var sender = senderStorages[sIdx];
+          if (sender.IgnoreVehicles)
+          {
+            continue;
+          }
+
           if (requireSenderShared && sender.SharingMode != PowerSharingMode.Shared)
           {
             continue;

@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Net;
+using System.Threading;
 using System.Threading.Tasks;
 using NSubstitute;
 using NUnit.Framework;
-using RemoteJsonLib;
 using ValheimVehicles.Serialization.Snapshots;
 using ValheimVehicles.Services;
 
@@ -19,7 +18,7 @@ public class VehicleGuiServicesTests
     Assert.Throws<ArgumentNullException>(() => new RemoteVehiclePackService(null!));
     Assert.Throws<ArgumentNullException>(() => RemoteVehiclePackService.BuildGitHubContentsUrl(null!));
 
-    var http = Substitute.For<IRemoteJsonClient>();
+    var http = Substitute.For<IRemoteJsonFetcher>();
     var service = new RemoteVehiclePackService(http);
 
     var defaultSrc = RemoteVehiclePackService.CreateDefaultValheimModsSource();
@@ -27,12 +26,9 @@ public class VehicleGuiServicesTests
     Assert.That(defaultSrc.Path, Is.EqualTo("vehicle-snapshots"));
     Assert.That(ghUrl, Does.Contain("api.github.com/repos/zolantris/ValheimMods/contents/vehicle-snapshots?ref=main"));
 
-    http.FetchJsonAsync(ghUrl, Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
-      RemoteJsonResult.Ok(
-        "[{\"type\":\"dir\",\"name\":\"sub\"},{\"type\":\"file\",\"name\":\"readme.md\",\"download_url\":\"http://x/r.md\"},{\"type\":\"file\",\"name\":\"vehicle-snapshot.schema.json\",\"download_url\":\"http://x/schema.json\"},{\"type\":\"file\",\"name\":\"drakkar.json\",\"download_url\":\"http://x/drakkar.json\"},{\"type\":\"file\",\"name\":\"empty.json\",\"download_url\":\"\"}]",
-        "application/json",
-        HttpStatusCode.OK,
-        128)));
+    http.FetchJsonAsync(ghUrl, Arg.Any<bool>(), Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(
+      RemoteJsonFetchResult.Ok(
+        "[{\"type\":\"dir\",\"name\":\"sub\"},{\"type\":\"file\",\"name\":\"readme.md\",\"download_url\":\"http://x/r.md\"},{\"type\":\"file\",\"name\":\"vehicle-snapshot.schema.json\",\"download_url\":\"http://x/schema.json\"},{\"type\":\"file\",\"name\":\"drakkar.json\",\"download_url\":\"http://x/drakkar.json\"},{\"type\":\"file\",\"name\":\"empty.json\",\"download_url\":\"\"}]")));
 
     var ghList = await service.ListVehiclesAsync(defaultSrc);
     Assert.That(ghList.Count, Is.EqualTo(1));
@@ -46,31 +42,28 @@ public class VehicleGuiServicesTests
       PackName = "CommunityPack",
       ManifestUrl = "https://thunderstore.io/pack/manifest.json"
     };
-    http.FetchJsonAsync(tsSrc.ManifestUrl, Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
-      RemoteJsonResult.Ok(
-        "{\"vehicles\":[{\"name\":\"Skiff\",\"url\":\"https://ts/skiff.json\"},{\"name\":\"\",\"url\":\"\"}]}",
-        "application/json",
-        HttpStatusCode.OK,
-        64)));
+    http.FetchJsonAsync(tsSrc.ManifestUrl, Arg.Any<bool>(), Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(
+      RemoteJsonFetchResult.Ok(
+        "{\"vehicles\":[{\"name\":\"Skiff\",\"url\":\"https://ts/skiff.json\"},{\"name\":\"\",\"url\":\"\"}]}")));
     var tsList = await service.ListVehiclesAsync(tsSrc);
     Assert.That(tsList.Count, Is.EqualTo(1));
     Assert.That(tsList[0].Name, Is.EqualTo("Skiff"));
     Assert.That(tsList[0].OriginType, Is.EqualTo(VehicleSnapshotOriginType.Thunderstore));
 
     // GitHub / Thunderstore list failures throw with clear message
-    http.FetchJsonAsync(ghUrl, Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
-      RemoteJsonResult.Fail(RemoteJsonErrorCode.HttpError, "HTTP 403")));
+    http.FetchJsonAsync(ghUrl, Arg.Any<bool>(), Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(
+      RemoteJsonFetchResult.Fail("HTTP 403")));
     Assert.ThrowsAsync<InvalidOperationException>(() => service.ListVehiclesAsync(defaultSrc));
 
-    http.FetchJsonAsync(tsSrc.ManifestUrl, Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
-      RemoteJsonResult.Fail(RemoteJsonErrorCode.InvalidContentType, "non-json")));
+    http.FetchJsonAsync(tsSrc.ManifestUrl, Arg.Any<bool>(), Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(
+      RemoteJsonFetchResult.Fail("non-json")));
     Assert.ThrowsAsync<InvalidOperationException>(() => service.ListVehiclesAsync(tsSrc));
 
     // Download & sanitize valid
     var validJson = "{\"SchemaVersion\":2,\"ModVersion\":\"3.0.0\",\"VehicleName\":\"Drakkar\",\"Pieces\":[]}";
-    http.GetContentLengthAsync("http://x/drakkar.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult<long?>(validJson.Length));
-    http.FetchJsonAsync("http://x/drakkar.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
-      RemoteJsonResult.Ok(validJson, "text/plain", HttpStatusCode.OK, validJson.Length)));
+    http.GetContentLengthAsync("http://x/drakkar.json", Arg.Any<bool>(), Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<long?>(validJson.Length));
+    http.FetchJsonAsync("http://x/drakkar.json", Arg.Any<bool>(), Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(
+      RemoteJsonFetchResult.Ok(validJson)));
 
     var dl = await service.DownloadAndSanitizeAsync(ghList[0]);
     Assert.That(dl.Success, Is.True);
@@ -79,9 +72,9 @@ public class VehicleGuiServicesTests
     Assert.That(dl.SerializedJson, Does.Contain("Drakkar"));
 
     var legacyJson = "{\"ModVersion\":\"6.0.0\",\"VehicleName\":\"\",\"Pieces\":[{\"Position\":{\"x\":1.2,\"y\":2.3,\"z\":3.4},\"Rotation\":{\"x\":0,\"y\":0,\"z\":0,\"w\":1},\"PrefabName\":\"ValheimVehicles_Ship_Hull_Wood\",\"PrefabId\":123,\"RopeData\":{\"Connections\":[]}}]}";
-    http.GetContentLengthAsync("http://x/legacy.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult<long?>(legacyJson.Length));
-    http.FetchJsonAsync("http://x/legacy.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
-      RemoteJsonResult.Ok(legacyJson, "text/plain", HttpStatusCode.OK, legacyJson.Length)));
+    http.GetContentLengthAsync("http://x/legacy.json", Arg.Any<bool>(), Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<long?>(legacyJson.Length));
+    http.FetchJsonAsync("http://x/legacy.json", Arg.Any<bool>(), Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(
+      RemoteJsonFetchResult.Ok(legacyJson)));
     var legacyDl = await service.DownloadAndSanitizeAsync(new RemoteVehicleDescriptor
     {
       Name = "LegacyShip",
@@ -95,23 +88,23 @@ public class VehicleGuiServicesTests
     Assert.That(legacyDl.SerializedJson, Does.Contain("\"PrefabName\": \"ValheimVehicles_Ship_Hull_Wood\""));
 
     // Oversized remote file rejected
-    http.GetContentLengthAsync("http://x/huge.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult<long?>(VehicleSnapshotSchema.MaxJsonByteLength + 1));
+    http.GetContentLengthAsync("http://x/huge.json", Arg.Any<bool>(), Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<long?>(VehicleSnapshotSchema.MaxJsonByteLength + 1));
     var hugeDl = await service.DownloadAndSanitizeAsync(new RemoteVehicleDescriptor { Name = "Huge", DownloadUrl = "http://x/huge.json" });
     Assert.That(hugeDl.Success, Is.False);
     Assert.That(hugeDl.ErrorMessage, Does.Contain("exceeds max size"));
 
     // Non-JSON / HTTP failure propagated
-    http.GetContentLengthAsync("http://x/html.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult<long?>(10));
-    http.FetchJsonAsync("http://x/html.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
-      RemoteJsonResult.Fail(RemoteJsonErrorCode.InvalidContentType, "Rejected non-JSON Content-Type 'text/html'.")));
+    http.GetContentLengthAsync("http://x/html.json", Arg.Any<bool>(), Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<long?>(10));
+    http.FetchJsonAsync("http://x/html.json", Arg.Any<bool>(), Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(
+      RemoteJsonFetchResult.Fail("Rejected non-JSON Content-Type 'text/html'.")));
     var htmlDl = await service.DownloadAndSanitizeAsync(new RemoteVehicleDescriptor { Name = "Html", DownloadUrl = "http://x/html.json" });
     Assert.That(htmlDl.Success, Is.False);
     Assert.That(htmlDl.ErrorMessage, Does.Contain("non-JSON"));
 
     // Invalid JSON rejected
-    http.GetContentLengthAsync("http://x/bad.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult<long?>(10));
-    http.FetchJsonAsync("http://x/bad.json", Arg.Any<RemoteJsonRequestOptions>()).Returns(Task.FromResult(
-      RemoteJsonResult.Ok("{broken", "application/json", HttpStatusCode.OK, 7)));
+    http.GetContentLengthAsync("http://x/bad.json", Arg.Any<bool>(), Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<long?>(10));
+    http.FetchJsonAsync("http://x/bad.json", Arg.Any<bool>(), Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(
+      RemoteJsonFetchResult.Ok("{broken")));
     var badDl = await service.DownloadAndSanitizeAsync(new RemoteVehicleDescriptor { Name = "Bad", DownloadUrl = "http://x/bad.json" });
     Assert.That(badDl.Success, Is.False);
 

@@ -119,6 +119,7 @@ public abstract partial class PowerSystemComputeData
       ? (PowerSharingMode)rawSharingMode
       : PowerSharingMode.VehicleInternalOnly;
     Channel = NormalizeChannel(zdo.GetString(PowerZdoVars.PowerSystem_Channel, string.Empty));
+    IgnoreVehicles = zdo.GetBool(PowerZdoVars.PowerSystem_IgnoreVehicles, false);
     VehicleId = zdo.GetInt(PowerZdoVars.MBParentIdKey, 0);
     Position = ResolveWorldPosition(zdo);
     // config sync.
@@ -150,6 +151,9 @@ public abstract partial class PowerSystemComputeData
           break;
         case PowerZdoVars.PowerSystem_Channel:
           PowerZdoDeltaWriter.SetDelta(zdo, PowerZdoVars.PowerSystem_Channel, Channel);
+          break;
+        case PowerZdoVars.PowerSystem_IgnoreVehicles:
+          PowerZdoDeltaWriter.SetDelta(zdo, PowerZdoVars.PowerSystem_IgnoreVehicles, IgnoreVehicles);
           break;
       }
     }

@@ -68,15 +68,52 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
     set
     {
       targetSwivelId = value;
+      var config = Config;
       if (value == 0)
       {
         TargetSwivel = null;
+        config.TargetSwivelId = 0;
+        config.SwivelTargets.Clear();
       }
       else
       {
         TargetSwivel = MechanismSwitchCustomConfig.ResolveSwivel(value);
+        config.TargetSwivelId = value;
+        if (config.SwivelTargets.Count == 0 || config.SwivelTargets[0].SwivelId != value)
+        {
+          config.SwivelTargets = new List<MechanismSwivelTargetEntry>
+          {
+            new MechanismSwivelTargetEntry(value, MechanismSwivelTargetMode.StartToEnd)
+          };
+        }
       }
     }
+  }
+
+  public MechanismSwivelTriggerMode SwivelTriggerMode
+  {
+    get => MechanismSwivelTriggerCore.NormalizeTriggerMode(Config.SwivelTriggerMode);
+    set => Config.SwivelTriggerMode = MechanismSwivelTriggerCore.NormalizeTriggerMode(value);
+  }
+
+  public List<MechanismSwivelTargetEntry> SwivelTargets
+  {
+    get => Config.SwivelTargets;
+    set
+    {
+      var normalized = MechanismSwivelTargetsCodec.NormalizeList(value);
+      Config.SwivelTargets = normalized;
+      var primaryId = normalized.Count > 0 ? normalized[0].SwivelId : 0;
+      targetSwivelId = primaryId;
+      Config.TargetSwivelId = primaryId;
+      TargetSwivel = primaryId != 0 ? MechanismSwitchCustomConfig.ResolveSwivel(primaryId) : null;
+    }
+  }
+
+  public bool SwivelSyncPhaseAtTarget
+  {
+    get => Config.SwivelSyncPhaseAtTarget;
+    set => Config.SwivelSyncPhaseAtTarget = value;
   }
 
   public List<Component> NearestSwivels
@@ -118,7 +155,11 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
   {
     base.Awake();
     m_nview = GetComponent<ZNetView>();
-    prefabConfigSync = gameObject.AddComponent<MechanismSwitchConfigSync>();
+    if (!hasInitPrefabConfigSync)
+    {
+      var existingSync = GetComponent<MechanismSwitchConfigSync>();
+      prefabConfigSync = existingSync != null ? existingSync : gameObject.AddComponent<MechanismSwitchConfigSync>();
+    }
   }
 
   public void Start()
@@ -192,6 +233,40 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
     {
       case MechanismIntendedActionKind.VerifyExistingSwivel:
       {
+        var configuredTargets = Config.GetNormalizedSwivelTargets();
+        if (configuredTargets.Count > 1)
+        {
+          var validTargets = new List<MechanismSwivelTargetEntry>(configuredTargets.Count);
+          for (var i = 0; i < configuredTargets.Count; i++)
+          {
+            var entry = configuredTargets[i];
+            yield return ZdoWatchController.Instance.GetZdoFromServerAsync(entry.SwivelId, (asyncZdo) =>
+            {
+              if (asyncZdo != null)
+              {
+                validTargets.Add(entry);
+              }
+            });
+          }
+
+          if (validTargets.Count == 0)
+          {
+            LoggerProvider.LogDebug("All configured swivels not found. Resetting mechanism settings");
+            prefabConfigSync.Request_ClearSwivelId();
+          }
+          else if (validTargets.Count < configuredTargets.Count)
+          {
+            LoggerProvider.LogDebug($"Pruned {configuredTargets.Count - validTargets.Count} missing swivel target(s).");
+            prefabConfigSync.Request_SetSwivelTargets(validTargets, SwivelTriggerMode);
+          }
+          else
+          {
+            TargetSwivel = MechanismSwitchCustomConfig.ResolveSwivel(validTargets[0].SwivelId);
+          }
+
+          yield break;
+        }
+
         var shouldResolve = false;
         yield return ZdoWatchController.Instance.GetZdoFromServerAsync(targetSwivelId, (asyncZdo) =>
         {
@@ -345,7 +420,8 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
 
   public bool OnHoldActionHandler()
   {
-    if (!MechanismSwitchCore.CanTriggerHoldAction(SelectedAction, TargetSwivel != null)) return false;
+    var hasSwivel = TargetSwivel != null || Config.GetNormalizedSwivelTargets().Count > 0;
+    if (!MechanismSwitchCore.CanTriggerHoldAction(SelectedAction, hasSwivel)) return false;
 
     TriggerSwivelPanel();
     return true;
@@ -451,9 +527,37 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
       return true;
     }
 
-    // Case 3: Bound to an exact Vehicle Station -> Stations are always Parent; this vehicle docks as Child.
+    // Case 3: Bound to an exact Vehicle (vehicle_<id>) or Vehicle Station.
     if (!string.IsNullOrWhiteSpace(TargetStationId))
     {
+      if (TargetStationId.StartsWith("vehicle_", StringComparison.Ordinal) &&
+          int.TryParse(TargetStationId.Substring("vehicle_".Length), out var targetVehicleId) &&
+          targetVehicleId != 0)
+      {
+        var targetVehicle = VehicleManager.GetVehicle(targetVehicleId);
+        if (targetVehicle == null)
+        {
+          NotifyLocalPlayer(
+            VehicleUIPanel.FormatDockFailureReason(StationDockFailureReason.TargetUnavailable),
+            "Selected vehicle is unavailable.");
+          return false;
+        }
+
+        var vehicleDockOk = DockRole == VehicleDockRole.Parent
+          ? dockCtrl.RequestPullChildVehicle(targetVehicle)
+          : dockCtrl.RequestVehicleTether(targetVehicle);
+        if (vehicleDockOk)
+        {
+          NotifyLocalPlayer(ModTranslations.DockingMessages_Docked, "Docking initiated");
+          return true;
+        }
+
+        NotifyLocalPlayer(
+          VehicleUIPanel.FormatDockFailureReason(dockCtrl.LastFailureReason),
+          "Unable to dock with bound vehicle.");
+        return false;
+      }
+
       if (dockCtrl.RequestStationDock(TargetStationId))
       {
         NotifyLocalPlayer(ModTranslations.DockingMessages_Docked, "Docking initiated");
@@ -513,6 +617,13 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
 
   public void TriggerSwivelAction()
   {
+    var targets = Config.GetNormalizedSwivelTargets();
+    if (targets.Count > 1)
+    {
+      TriggerConfiguredSwivels(targets);
+      return;
+    }
+
     if (!TargetSwivel)
     {
       if (TargetSwivelId == 0)
@@ -539,14 +650,93 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
     if (TargetSwivel != null)
     {
       SwivelRuntimeBridgeRegistry.Current.TryTriggerSwivelAction(TargetSwivel, out var powerDenied);
-      if (powerDenied && Player.m_localPlayer != null)
+      if (powerDenied)
       {
-        Player.m_localPlayer.Message(MessageHud.MessageType.Center, "Not enough power to activate this swivel.");
+        NotifyLocalPlayer(ModTranslations.Switch_NoPowerSingleSwivel, "Not enough power to activate this swivel.");
       }
     }
     else
     {
       LoggerProvider.LogError("No swivel detected but the user is toggling a swivel action.");
+    }
+  }
+
+  private void TriggerConfiguredSwivels(List<MechanismSwivelTargetEntry> targets)
+  {
+    var resolvedEntries = new List<MechanismSwivelTargetEntry>(targets.Count);
+    var resolvedComponents = new Dictionary<int, Component>(targets.Count);
+    var currentStates = new List<MotionState>(targets.Count);
+
+    for (var i = 0; i < targets.Count; i++)
+    {
+      var entry = targets[i];
+      var comp = MechanismSwitchCustomConfig.ResolveSwivel(entry.SwivelId);
+      if (comp == null && entry.SwivelId == TargetSwivelId && TargetSwivel != null)
+      {
+        comp = TargetSwivel;
+      }
+
+      if (comp == null) continue;
+      if (resolvedComponents.ContainsKey(entry.SwivelId)) continue;
+
+      resolvedEntries.Add(entry);
+      resolvedComponents[entry.SwivelId] = comp;
+
+      if (SwivelRuntimeBridgeRegistry.Current.TryGetSwivelMotionState(comp, out var motionState))
+      {
+        currentStates.Add(motionState);
+      }
+    }
+
+    if (resolvedEntries.Count == 0)
+    {
+      return;
+    }
+
+    var triggerMode = SwivelTriggerMode;
+    var nextPhase = MechanismSwivelTriggerCore.ResolveNextSwitchPhase(
+      triggerMode,
+      SwivelSyncPhaseAtTarget,
+      currentStates);
+    var commands = MechanismSwivelTriggerCore.ResolveCommands(
+      triggerMode,
+      resolvedEntries,
+      nextPhase);
+
+    var batch = new List<(Component Swivel, MechanismSwivelCommandKind Command)>(commands.Count);
+    for (var i = 0; i < commands.Count; i++)
+    {
+      var cmd = commands[i];
+      if (resolvedComponents.TryGetValue(cmd.SwivelId, out var comp) && cmd.Kind != MechanismSwivelCommandKind.None)
+      {
+        batch.Add((comp, cmd.Kind));
+      }
+    }
+
+    SwivelRuntimeBridgeRegistry.Current.TryTriggerSwivelBatch(batch, out var triggeredCount, out var powerDeniedCount);
+
+    if (triggeredCount == 0 && powerDeniedCount > 0)
+    {
+      NotifyLocalPlayer(ModTranslations.Switch_NoPowerMultiSwivel, "Not enough power to activate connected swivels.");
+      return;
+    }
+
+    if (triggeredCount > 0)
+    {
+      if (triggerMode != MechanismSwivelTriggerMode.ToggleCurrent)
+      {
+        SwivelSyncPhaseAtTarget = nextPhase;
+        prefabConfigSync.Request_SetSwivelSyncPhase(nextPhase);
+      }
+
+      if (powerDeniedCount > 0)
+      {
+        var total = triggeredCount + powerDeniedCount;
+        var format = string.IsNullOrWhiteSpace(ModTranslations.Switch_PartialPowerActivatedFormat)
+          ? "Activated {0}/{1} swivels (some lack power)."
+          : ModTranslations.Switch_PartialPowerActivatedFormat;
+        NotifyLocalPlayer(string.Format(format, triggeredCount, total), format);
+      }
     }
   }
 
@@ -664,21 +854,75 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
       prefabConfigSync.Load();
     }
 
-    var hasTargetSwivel = TargetSwivel != null;
+    var targets = Config.GetNormalizedSwivelTargets();
+    var connectedCount = targets.Count;
+    var hasTargetSwivel = TargetSwivel != null || connectedCount > 0;
     var isPowerDenied = false;
     string? networkId = null;
-    var hasPowerConsumer = hasTargetSwivel &&
-      SwivelRuntimeBridgeRegistry.Current.TryGetSwivelPowerStatus(TargetSwivel, out isPowerDenied, out networkId);
+    var hasPowerConsumer = false;
+    var poweredCount = 0;
+    var deniedCount = 0;
+
+    if (connectedCount > 1)
+    {
+      for (var i = 0; i < targets.Count; i++)
+      {
+        var comp = MechanismSwitchCustomConfig.ResolveSwivel(targets[i].SwivelId);
+        if (comp == null && targets[i].SwivelId == TargetSwivelId)
+        {
+          comp = TargetSwivel;
+        }
+
+        if (comp != null && SwivelRuntimeBridgeRegistry.Current.TryGetSwivelPowerStatus(comp, out var targetDenied, out var targetNetId))
+        {
+          hasPowerConsumer = true;
+          if (targetDenied)
+          {
+            deniedCount++;
+          }
+          else
+          {
+            poweredCount++;
+          }
+
+          if (networkId == null)
+          {
+            networkId = targetNetId;
+          }
+        }
+      }
+
+      isPowerDenied = hasPowerConsumer && poweredCount == 0 && deniedCount > 0;
+    }
+    else
+    {
+      var singleTarget = TargetSwivel;
+      if (singleTarget == null && connectedCount == 1)
+      {
+        singleTarget = MechanismSwitchCustomConfig.ResolveSwivel(targets[0].SwivelId);
+      }
+
+      hasPowerConsumer = singleTarget != null &&
+        SwivelRuntimeBridgeRegistry.Current.TryGetSwivelPowerStatus(singleTarget, out isPowerDenied, out networkId);
+    }
+
     string? requiredPowerStatus = null;
     string? networkPowerStatus = null;
     if (hasPowerConsumer)
     {
       requiredPowerStatus = PowerServiceRegistry.Current.GetMechanismRequiredPowerStatus(!isPowerDenied);
-      if (SelectedAction == MechanismAction.SwivelActivateMode)
+      if (SelectedAction == MechanismAction.SwivelActivateMode && connectedCount <= 1)
       {
         networkPowerStatus = PowerServiceRegistry.Current.GetNetworkPowerStatusString(networkId ?? string.Empty);
       }
     }
+
+    var triggerModeLabel = SwivelTriggerMode switch
+    {
+      MechanismSwivelTriggerMode.ToggleCurrent => ModTranslations.Swivel_TriggerModeToggleCurrent,
+      MechanismSwivelTriggerMode.CustomPerSwivel => ModTranslations.Swivel_TriggerModeCustomPerSwivel,
+      _ => ModTranslations.Swivel_TriggerModeSyncAll
+    };
 
     return MechanismSwitchCore.BuildHoverText(new MechanismHoverTextInput
     {
@@ -691,7 +935,11 @@ public class MechanismSwitch : AnimatedLeverMechanism, IAnimatorHandler, Interac
       HasTargetSwivel = hasTargetSwivel,
       HasPowerConsumer = hasPowerConsumer,
       RequiredPowerStatus = requiredPowerStatus,
-      NetworkPowerStatus = networkPowerStatus
+      NetworkPowerStatus = networkPowerStatus,
+      ConnectedSwivelCount = connectedCount > 0 ? connectedCount : (TargetSwivel != null ? 1 : 0),
+      SwivelTriggerModeLabel = triggerModeLabel,
+      PoweredSwivelCount = poweredCount,
+      PowerDeniedSwivelCount = deniedCount
     });
   }
 }

@@ -228,6 +228,9 @@ public class MechanismSwitchDockingTests
     Assert.That(sw.TriggerDockSequence(), Is.False);
 
     // 4. Unbound Child role docks to nearest Station, then after removing station docks to nearest Vehicle!
+    // Return ShipB to its starting distance (10m) so st_bound (8m) is genuinely the closer target.
+    shipB.Body.position = new Vector3(10f, 0f, 0f);
+    shipB.Go.transform.position = new Vector3(10f, 0f, 0f);
     sw.TargetStationId = string.Empty;
     sw.DockRole = VehicleDockRole.Child;
     Assert.That(sw.TriggerDockSequence(), Is.True);
@@ -414,5 +417,84 @@ public class MechanismSwitchDockingTests
     saveBtn2!.onClick.Invoke();
     Assert.That(committed!.DockRole, Is.EqualTo(VehicleDockRole.Parent));
     Assert.That(committed.TargetStationId, Is.Empty);
+  }
+
+  [Test]
+  public void SwivelUnifiedPanel_DockSettings_ListsNearbyVehicles_ShowsBindVehicleAndNeedsClamp_AndTriggersBoundVehicle()
+  {
+    var ownShip = CreateVehicle("OwnShip", 801, Vector3.zero);
+    var clampedVehicle = CreateVehicle("ClampedLand", 802, new Vector3(6f, 0f, 0f));
+    var unclampedVehicle = CreateVehicle("BareBoat", 803, new Vector3(4f, 0f, 0f));
+    unclampedVehicle.Pieces.m_dockClamps.Clear();
+
+    var sw = CreateSwitch(ownShip.Go.transform);
+    sw.SelectedAction = MechanismAction.VehicleDock;
+    sw.DockRole = VehicleDockRole.Child;
+
+    var panelGo = new GameObject("MechanismPanelVehicles");
+    var panel = panelGo.AddComponent<SwivelUIPanelComponentIntegration>();
+    panel.IsMechanismValidProvider = _ => true;
+    panel.NearbySwivelsProvider = _ => new List<SwivelComponent>();
+    MechanismSwitchCustomConfig? committed = null;
+    panel.CommitConnectionProvider = (_, cfg) => committed = cfg;
+
+    panel.BindUnified(sw, SwivelPanelTab.Connection, isToggle: false);
+    Assert.That(panel.IsOpen, Is.True);
+
+    Button? bindVehicleBtn = null;
+    Button? needsClampBtn = null;
+    Button? saveBtn = null;
+    foreach (var btn in panel.CanvasRoot!.GetComponentsInChildren<Button>(true))
+    {
+      var txt = btn.GetComponentInChildren<Text>()?.text ?? string.Empty;
+      if (txt == "Bind Vehicle") bindVehicleBtn = btn;
+      if (txt == "Needs Clamp") needsClampBtn = btn;
+      if (btn.gameObject.name == "FooterSaveButton") saveBtn = btn;
+    }
+
+    Assert.That(bindVehicleBtn, Is.Not.Null);
+    Assert.That(bindVehicleBtn!.interactable, Is.True);
+    Assert.That(needsClampBtn, Is.Not.Null);
+    Assert.That(needsClampBtn!.interactable, Is.False);
+    Assert.That(saveBtn, Is.Not.Null);
+
+    // Binding a vehicle persists vehicle_<id> and keeps Parent role button enabled.
+    bindVehicleBtn.onClick.Invoke();
+    saveBtn = null;
+    foreach (var btn in panel.CanvasRoot.GetComponentsInChildren<Button>(true))
+    {
+      if (btn.gameObject.name == "FooterSaveButton") saveBtn = btn;
+    }
+    Assert.That(saveBtn, Is.Not.Null);
+    saveBtn!.onClick.Invoke();
+    Assert.That(committed, Is.Not.Null);
+    Assert.That(committed!.TargetStationId, Is.EqualTo($"vehicle_{clampedVehicle.Manager.PersistentZdoId}"));
+
+    Button? parentRoleBtn = null;
+    foreach (var btn in panel.CanvasRoot.GetComponentsInChildren<Button>(true))
+    {
+      var txt = btn.GetComponentInChildren<Text>()?.text ?? string.Empty;
+      if (txt.Contains("Parent (Pull")) parentRoleBtn = btn;
+    }
+    Assert.That(parentRoleBtn, Is.Not.Null);
+    Assert.That(parentRoleBtn!.interactable, Is.True);
+
+    // Triggering MechanismSwitch with a bound vehicle works for both Child and Parent roles.
+    sw.TargetStationId = "vehicle_802";
+    sw.DockRole = VehicleDockRole.Child;
+    Assert.That(sw.TriggerDockSequence(), Is.True);
+    Assert.That(ownShip.Dock.DockedParentVehicleId, Is.EqualTo(802));
+    Assert.That(sw.TriggerDockSequence(), Is.True);
+    ownShip.Dock.TickFixedUpdate(2f);
+
+    sw.DockRole = VehicleDockRole.Parent;
+    Assert.That(sw.TriggerDockSequence(), Is.True);
+    Assert.That(clampedVehicle.Dock.DockedParentVehicleId, Is.EqualTo(801));
+    Assert.That(clampedVehicle.Dock.BeginUndock(clearZdo: false, immediate: true), Is.True);
+
+    // Missing bound vehicle returns false cleanly.
+    sw.TargetStationId = "vehicle_9999";
+    Assert.That(sw.TriggerDockSequence(), Is.False);
+    Assert.That(unclampedVehicle.Manager, Is.Not.Null);
   }
 }

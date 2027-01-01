@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 using BepInEx;
 using BepInEx.Bootstrap;
 using Jotunn.Managers;
-using RemoteJsonLib;
 using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.BepInExConfig;
@@ -1133,14 +1132,12 @@ public sealed partial class VehicleUIPanel : MonoBehaviour
     }
   }
 
-  private static readonly RemoteJsonClient SharedRemoteJsonClient = new();
-
   [ExcludeFromCodeCoverage(Justification = "Unity uGUI panel adapter; domain state is covered by VehicleGuiState, VehicleAdminGate, PanelResizeMath, and VehicleTargetResolver.")]
   private async Task LoadPublicVehiclesAsync(RemoteVehiclePackSource source)
   {
     try
     {
-      var service = new RemoteVehiclePackService(SharedRemoteJsonClient);
+      var service = new RemoteVehiclePackService(OptionalRemoteJsonFetcher.Shared);
       var list = await service.ListVehiclesAsync(source).ConfigureAwait(false);
       _publicVehicles = list;
     }
@@ -1160,7 +1157,7 @@ public sealed partial class VehicleUIPanel : MonoBehaviour
   {
     try
     {
-      var service = new RemoteVehiclePackService(SharedRemoteJsonClient);
+      var service = new RemoteVehiclePackService(OptionalRemoteJsonFetcher.Shared);
       var res = await service.DownloadAndSanitizeAsync(desc).ConfigureAwait(false);
       if (!res.Success || string.IsNullOrWhiteSpace(res.SerializedJson))
       {

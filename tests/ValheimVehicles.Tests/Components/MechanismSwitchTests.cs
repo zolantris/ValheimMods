@@ -95,11 +95,17 @@ public class MechanismSwitchTests
   private static int _clearSwivelIdCalls;
   private static int _setSelectedActionCalls;
   private static int _setSwivelTargetIdCalls;
+  private static int _setSwivelTargetsCalls;
+  private static int _setSwivelSyncPhaseCalls;
+  private static bool _lastSwivelSyncPhase;
+  private static int _lastPrunedTargetsCount;
   private static int _physicsIgnoreCalls;
   private static readonly List<string> PlayerMessages = new();
   private static VehicleManager? _fakeBoxDockTarget;
   private static VehicleManager? _fakeSphereDockTarget;
   private static SwivelComponent? _fakeResolvedSwivel;
+  private static Dictionary<int, Component?> _fakeResolvedSwivelsById = new();
+  private static Func<int, ZDO?>? _fakeAsyncZdoResolver;
   private static ZDO? _fakeAsyncZdo;
   private static bool _fakeInitPanelCreatesInstance = true;
   private static SwivelUIPanelComponentIntegration? _fakePanelToAssign;
@@ -132,11 +138,17 @@ public class MechanismSwitchTests
     _clearSwivelIdCalls = 0;
     _setSelectedActionCalls = 0;
     _setSwivelTargetIdCalls = 0;
+    _setSwivelTargetsCalls = 0;
+    _setSwivelSyncPhaseCalls = 0;
+    _lastSwivelSyncPhase = false;
+    _lastPrunedTargetsCount = -1;
     _physicsIgnoreCalls = 0;
     PlayerMessages.Clear();
     _fakeBoxDockTarget = null;
     _fakeSphereDockTarget = null;
     _fakeResolvedSwivel = null;
+    _fakeResolvedSwivelsById.Clear();
+    _fakeAsyncZdoResolver = null;
     _fakeAsyncZdo = null;
     _fakeInitPanelCreatesInstance = true;
     _fakePanelToAssign = null;
@@ -176,9 +188,6 @@ public class MechanismSwitchTests
     PatchPrefix(AccessTools.Method(typeof(SwivelUIPanelComponentIntegration), nameof(SwivelUIPanelComponentIntegration.Init)), nameof(InitPanel_Prefix));
     PatchPrefix(AccessTools.Method(typeof(SwivelUIPanelComponentIntegration), nameof(SwivelUIPanelComponentIntegration.BindUnified), new[] { typeof(MechanismSwitch), typeof(SwivelPanelTab), typeof(bool) }), nameof(BindUnified_Prefix));
     PatchPrefix(AccessTools.Method(typeof(MechanismSwitchCustomConfig), nameof(MechanismSwitchCustomConfig.ResolveSwivel)), nameof(ResolveSwivel_Prefix));
-    PatchPrefix(AccessTools.Method(typeof(MechanismSwitchConfigSync), nameof(MechanismSwitchConfigSync.Request_ClearSwivelId)), nameof(ClearSwivelId_Prefix));
-    PatchPrefix(AccessTools.Method(typeof(MechanismSwitchConfigSync), nameof(MechanismSwitchConfigSync.Request_SetSelectedAction)), nameof(SetSelectedAction_Prefix));
-    PatchPrefix(AccessTools.Method(typeof(MechanismSwitchConfigSync), nameof(MechanismSwitchConfigSync.Request_SetSwivelTargetId)), nameof(SetSwivelTargetId_Prefix));
     PatchPrefix(AccessTools.Method(typeof(TargetController), nameof(TargetController.Request_ManualFireAllCannonGroups)), nameof(FireCannon_Prefix));
     PatchPrefix(AccessTools.Method(typeof(SwivelComponent), nameof(SwivelComponent.Request_NextMotionState)), nameof(NextMotion_Prefix));
     PatchPrefix(AccessTools.Method(typeof(Physics), nameof(Physics.IgnoreCollision), new[] { typeof(Collider), typeof(Collider), typeof(bool) }), nameof(IgnoreCollision_Prefix));
@@ -234,7 +243,12 @@ public class MechanismSwitchTests
     __result = new MechanismSwitchCustomConfig
     {
       SelectedAction = __1 != null ? __1.SelectedAction : __instance.SelectedAction,
-      TargetSwivelId = __1 != null ? __1.TargetSwivelId : __instance.TargetSwivelId
+      TargetSwivelId = __1 != null ? __1.TargetSwivelId : __instance.TargetSwivelId,
+      SwivelTriggerMode = __1 != null ? __1.SwivelTriggerMode : __instance.SwivelTriggerMode,
+      SwivelTargets = __1 != null && __1.SwivelTargets != null
+        ? new List<MechanismSwivelTargetEntry>(__1.SwivelTargets)
+        : new List<MechanismSwivelTargetEntry>(__instance.SwivelTargets),
+      SwivelSyncPhaseAtTarget = __1 != null ? __1.SwivelSyncPhaseAtTarget : __instance.SwivelSyncPhaseAtTarget
     };
     return false;
   }
@@ -263,16 +277,42 @@ public class MechanismSwitchTests
     return false;
   }
   private static bool BindUnified_Prefix() { _bindUnifiedCalls++; return false; }
-  private static bool ResolveSwivel_Prefix(ref Component? __result) { __result = _fakeResolvedSwivel; return false; }
-  private static bool ClearSwivelId_Prefix() { _clearSwivelIdCalls++; return false; }
-  private static bool SetSelectedAction_Prefix() { _setSelectedActionCalls++; return false; }
-  private static bool SetSwivelTargetId_Prefix() { _setSwivelTargetIdCalls++; return false; }
+  private static bool ResolveSwivel_Prefix(int __0, ref Component? __result)
+  {
+    if (_fakeResolvedSwivelsById.TryGetValue(__0, out var mapped))
+    {
+      __result = mapped;
+      return false;
+    }
+
+    __result = _fakeResolvedSwivel;
+    return false;
+  }
+  private sealed class RecordingMechanismSwitchConfigSync : MechanismSwitchConfigSync
+  {
+    public override void Request_ClearSwivelId() => _clearSwivelIdCalls++;
+    public override void Request_SetSelectedAction(MechanismAction action) => _setSelectedActionCalls++;
+    public override void Request_SetSwivelTargetId(int persistentSwivelId) => _setSwivelTargetIdCalls++;
+    public override void Request_SetSwivelTargets(
+      IReadOnlyList<MechanismSwivelTargetEntry>? targets,
+      MechanismSwivelTriggerMode triggerMode)
+    {
+      _setSwivelTargetsCalls++;
+      _lastPrunedTargetsCount = targets?.Count ?? 0;
+    }
+    public override void Request_SetSwivelSyncPhase(bool phaseAtTarget)
+    {
+      _setSwivelSyncPhaseCalls++;
+      _lastSwivelSyncPhase = phaseAtTarget;
+    }
+  }
   private static bool FireCannon_Prefix() { _fireCannonCalls++; return false; }
   private static bool NextMotion_Prefix() { _nextMotionCalls++; return false; }
   private static bool IgnoreCollision_Prefix() { _physicsIgnoreCalls++; return false; }
   private static bool GetZdoAsync_Prefix(int __0, Action<ZDO?> __1, ref IEnumerator __result)
   {
-    __1?.Invoke(_fakeAsyncZdo);
+    var zdo = _fakeAsyncZdoResolver != null ? _fakeAsyncZdoResolver(__0) : _fakeAsyncZdo;
+    __1?.Invoke(zdo);
     __result = EmptyEnum();
     return false;
   }
@@ -281,6 +321,7 @@ public class MechanismSwitchTests
   private (GameObject root, MechanismSwitch sw, ZNetView nv, ZDO zdo) CreateSwitch(bool withPanel = true)
   {
     var root = new GameObject("MechSwitch");
+    root.SetActive(false);
     var lever = new GameObject("lever");
     lever.transform.SetParent(root.transform, false);
     var handle = new GameObject("lever_handle");
@@ -298,11 +339,17 @@ public class MechanismSwitchTests
     var nv = (ZNetView)RuntimeHelpers.GetUninitializedObject(typeof(ZNetView));
     ZNetViewZdoField.SetValue(nv, zdo);
     ZNetViewFunctionsField.SetValue(nv, Activator.CreateInstance(ZNetViewFunctionsField.FieldType)!);
-    _unity.Registry.RegisterComponent(root, nv);
 
     var sw = root.AddComponent<MechanismSwitch>();
-    sw.prefabConfigSync.m_nview = nv;
-    sw.prefabConfigSync.controller = sw;
+    var recordingSync = root.AddComponent<RecordingMechanismSwitchConfigSync>();
+    recordingSync.controller = sw;
+    recordingSync.HasInitLoaded = false;
+    sw.prefabConfigSync = recordingSync;
+    sw.hasInitPrefabConfigSync = true;
+    root.SetActive(true);
+    _unity.Registry.RegisterComponent(root, nv);
+    sw.m_nview = nv;
+    recordingSync.m_nview = nv;
 
     if (withPanel)
     {
@@ -399,7 +446,10 @@ public class MechanismSwitchTests
     // Step through UpdateIntendedAction + WaitForSeconds(5) + second UpdateIntendedAction
     var steps = 0;
     while (steps++ < 10 && routine.MoveNext()) { }
-    Assert.That(steps, Is.LessThan(10), "ScheduleIntendedAction must exit wait loop and complete.");
+    Assert.That(
+      steps,
+      Is.LessThan(10),
+      $"ScheduleIntendedAction must exit wait loop and complete. current={routine.Current}, active={sw.isActiveAndEnabled}, syncNull={sw.prefabConfigSync == null}, loaded={sw.prefabConfigSync?.HasInitLoaded}, m_nviewNull={sw.m_nview == null}, nvValid={sw.IsNetViewValid()}");
 
     // Disabled switch exits cleanly right away
     sw.gameObject.SetActive(false);
@@ -630,6 +680,7 @@ public class MechanismSwitchTests
     Assert.That(_nextMotionCalls, Is.EqualTo(3));
 
     // GetHoverText routes through PowerServiceRegistry.Current
+    sw.prefabConfigSync.HasInitLoaded = true;
     mockConsumer.IsPowerDenied.Returns(true);
     sw.SelectedAction = MechanismAction.SwivelActivateMode;
     sw.TargetSwivel = poweredSwivel;
@@ -698,5 +749,110 @@ public class MechanismSwitchTests
     var clamp = clampGo.AddComponent<VehicleDockClampComponent>();
     pieces.RegisterDockClamp(clamp);
     Assert.That(sw.TriggerDockSequence(), Is.False);
+  }
+
+  [Test]
+  public void MultiSwivel_TriggerAction_PowerDenial_PartialPrune_AndHoverText()
+  {
+    var (_, sw, _, zdo) = CreateSwitch();
+    var prevZw = ZdoWatchController.Instance;
+    CreateFakeZdoWatch();
+    try
+    {
+      var c1 = Substitute.For<IPowerConsumerHandle>();
+      c1.IsPowerDenied.Returns(false);
+      c1.NetworkId.Returns("net-1");
+      var c2 = Substitute.For<IPowerConsumerHandle>();
+      c2.IsPowerDenied.Returns(true);
+      c2.NetworkId.Returns("net-2");
+
+      var sw1 = CreateMinimalSwivel("Sw1", Vector3.zero, c1);
+      var sw2 = CreateMinimalSwivel("Sw2", new Vector3(2f, 0f, 0f), c2);
+      sw1.SwivelPersistentId = 101;
+      sw2.SwivelPersistentId = 202;
+      _fakeResolvedSwivelsById[101] = sw1;
+      _fakeResolvedSwivelsById[202] = sw2;
+
+      var powerSvc = Substitute.For<IPowerService>();
+      powerSvc.IsPowerSystemActive.Returns(true);
+      powerSvc.DoSwivelsRequirePower.Returns(true);
+      powerSvc.GetMechanismRequiredPowerStatus(true).Returns("Powered");
+      powerSvc.GetMechanismRequiredPowerStatus(false).Returns("No Power");
+      PowerServiceRegistry.Register(powerSvc);
+      SwivelComponent.IsPoweredSwivel = true;
+
+      sw.SelectedAction = MechanismAction.SwivelActivateMode;
+      sw.SwivelTriggerMode = MechanismSwivelTriggerMode.SyncAll;
+      sw.SwivelSyncPhaseAtTarget = false;
+      sw.SwivelTargets = new List<MechanismSwivelTargetEntry>
+      {
+        new(101, MechanismSwivelTargetMode.StartToEnd),
+        new(202, MechanismSwivelTargetMode.StartToEnd)
+      };
+
+      // Partial power: 1 powered, 1 denied -> activates 1, flips phase, notifies player
+      PlayerMessages.Clear();
+      sw.TriggerSwivelAction();
+      Assert.Multiple(() =>
+      {
+        Assert.That(_nextMotionCalls, Is.EqualTo(1));
+        Assert.That(_setSwivelSyncPhaseCalls, Is.EqualTo(1));
+        Assert.That(_lastSwivelSyncPhase, Is.True);
+        Assert.That(PlayerMessages, Has.Some.Contains("1/2"));
+      });
+
+      // Full power denial: activates 0, does NOT flip phase, notifies player
+      c1.IsPowerDenied.Returns(true);
+      _setSwivelSyncPhaseCalls = 0;
+      PlayerMessages.Clear();
+      sw.TriggerSwivelAction();
+      Assert.Multiple(() =>
+      {
+        Assert.That(_nextMotionCalls, Is.EqualTo(1));
+        Assert.That(_setSwivelSyncPhaseCalls, Is.EqualTo(0));
+        Assert.That(PlayerMessages, Has.Some.Contains("power").IgnoreCase);
+      });
+
+      // ToggleCurrent does not persist sync phase
+      c1.IsPowerDenied.Returns(false);
+      c2.IsPowerDenied.Returns(false);
+      sw.SwivelTriggerMode = MechanismSwivelTriggerMode.ToggleCurrent;
+      _setSwivelSyncPhaseCalls = 0;
+      sw.TriggerSwivelAction();
+      Assert.That(_nextMotionCalls, Is.EqualTo(3));
+      Assert.That(_setSwivelSyncPhaseCalls, Is.EqualTo(0));
+
+      // Multi-swivel hover text: partial power & all powered & all denied
+      c2.IsPowerDenied.Returns(true);
+      sw.SwivelTriggerMode = MechanismSwivelTriggerMode.CustomPerSwivel;
+      var partialHover = sw.GetHoverText();
+      Assert.That(partialHover, Does.Contain("2 Swivels Connected"));
+      Assert.That(partialHover, Does.Contain("Custom States"));
+      Assert.That(partialHover, Does.Contain("[1/2 Powered]"));
+
+      // UpdateIntendedAction: partial prune removes missing ID without clearing valid ID
+      _fakeAsyncZdoResolver = id => id == 101 ? zdo : null;
+      var pruneRoutine = sw.UpdateIntendedAction();
+      while (pruneRoutine.MoveNext()) { }
+      Assert.That(_setSwivelTargetsCalls, Is.EqualTo(1));
+      Assert.That(_lastPrunedTargetsCount, Is.EqualTo(1));
+
+      // UpdateIntendedAction: all missing clears all
+      _clearSwivelIdCalls = 0;
+      _fakeAsyncZdoResolver = _ => null;
+      var clearRoutine = sw.UpdateIntendedAction();
+      while (clearRoutine.MoveNext()) { }
+      Assert.That(_clearSwivelIdCalls, Is.EqualTo(1));
+
+      // UpdateIntendedAction: all valid resolves primary swivel
+      _fakeAsyncZdoResolver = _ => zdo;
+      var keepRoutine = sw.UpdateIntendedAction();
+      while (keepRoutine.MoveNext()) { }
+      Assert.That(sw.TargetSwivel, Is.SameAs(sw1));
+    }
+    finally
+    {
+      SetFakeZdoWatchInstance(prevZw);
+    }
   }
 }

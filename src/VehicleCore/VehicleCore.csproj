@@ -69,7 +69,6 @@
         <ProjectReference Include="..\ConvexHullLib\ConvexHullLib.csproj"/>
         <ProjectReference Include="..\DynamicLocations\DynamicLocations.csproj"/>
         <ProjectReference Include="..\ZdoWatcher\ZdoWatcher.csproj"/>
-        <ProjectReference Include="..\RemoteJsonLib\RemoteJsonLib.csproj"/>
     </ItemGroup>
 
     <!-- Required for vehicle syncing (lots of players not using bepinex config manager)   -->

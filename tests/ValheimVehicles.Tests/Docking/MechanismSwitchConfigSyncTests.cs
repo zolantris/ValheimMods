@@ -167,11 +167,72 @@ public class MechanismSwitchConfigSyncTests
     Assert.That(_committedConfigs[0].SelectedAction, Is.EqualTo(MechanismAction.VehicleDock));
     Assert.That(_committedConfigs[1].TargetSwivelId, Is.EqualTo(99));
 
-    // 6. RegisterRPCListeners registers both RPCs on SafeRPCHandler & ZNetView.m_functions
+    // 6. RegisterRPCListeners registers all RPCs on SafeRPCHandler & ZNetView.m_functions
     sync.RegisterRPCListeners();
     Assert.That(sync.rpcHandler, Is.Not.Null);
     Assert.That(sync.rpcHandler!.IsRegistered("RPC_SetSelectedAction"), Is.True);
     Assert.That(sync.rpcHandler!.IsRegistered("RPC_SetSwivelTargetId"), Is.True);
+    Assert.That(sync.rpcHandler!.IsRegistered("RPC_SetSwivelTargets"), Is.True);
+    Assert.That(sync.rpcHandler!.IsRegistered("RPC_SetSwivelSyncPhase"), Is.True);
+
+    // 7. Multi-swivel targets & sync phase requests (owner, non-owner, invalid NetView, RPC handlers)
+    var multiTargets = new List<MechanismSwivelTargetEntry>
+    {
+      new(101, MechanismSwivelTargetMode.StartToEnd),
+      new(202, MechanismSwivelTargetMode.EndToStart)
+    };
+
+    _fakeIsValid = true;
+    _fakeIsOwner = true;
+    _committedConfigs.Clear();
+    sync.Request_SetSwivelTargets(multiTargets, MechanismSwivelTriggerMode.CustomPerSwivel);
+    sync.Request_SetSwivelSyncPhase(true);
+    Assert.That(_committedConfigs, Has.Count.EqualTo(2));
+    Assert.That(_committedConfigs[0].SwivelTriggerMode, Is.EqualTo(MechanismSwivelTriggerMode.CustomPerSwivel));
+    Assert.That(_committedConfigs[0].SwivelTargets, Is.EqualTo(multiTargets));
+    Assert.That(_committedConfigs[0].TargetSwivelId, Is.EqualTo(101));
+    Assert.That(_committedConfigs[1].SwivelSyncPhaseAtTarget, Is.True);
+
+    _fakeIsOwner = false;
+    _rpcCalls.Clear();
+    sync.Request_SetSwivelTargets(multiTargets, MechanismSwivelTriggerMode.SyncAll);
+    sync.Request_SetSwivelSyncPhase(false);
+    Assert.That(_rpcCalls, Has.Count.EqualTo(2));
+    Assert.That(_rpcCalls[0].method, Is.EqualTo("RPC_SetSwivelTargets"));
+    Assert.That(_rpcCalls[1].method, Is.EqualTo("RPC_SetSwivelSyncPhase"));
+
+    _fakeIsValid = false;
+    _rpcCalls.Clear();
+    sync.Request_SetSwivelTargets(multiTargets, MechanismSwivelTriggerMode.SyncAll);
+    sync.Request_SetSwivelSyncPhase(true);
+    Assert.That(_rpcCalls, Is.Empty);
+
+    var rpcTargetsMethod = typeof(MechanismSwitchConfigSync).GetMethod("RPC_SetSwivelTargets", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var rpcPhaseMethod = typeof(MechanismSwitchConfigSync).GetMethod("RPC_SetSwivelSyncPhase", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+    var targetsPkg = new ZPackage();
+    targetsPkg.Write((int)MechanismSwivelTriggerMode.CustomPerSwivel);
+    targetsPkg.Write(MechanismSwivelTargetsCodec.Serialize(multiTargets));
+    var phasePkg = new ZPackage();
+    phasePkg.Write(true);
+
+    // Invalid / non-owner guards
+    _fakeIsValid = false;
+    rpcTargetsMethod.Invoke(sync, new object[] { 1L, targetsPkg });
+    rpcPhaseMethod.Invoke(sync, new object[] { 1L, phasePkg });
+    _fakeIsValid = true;
+    _fakeIsOwner = false;
+    rpcTargetsMethod.Invoke(sync, new object[] { 1L, targetsPkg });
+    rpcPhaseMethod.Invoke(sync, new object[] { 1L, phasePkg });
+
+    // Owner valid execution
+    _fakeIsOwner = true;
+    _committedConfigs.Clear();
+    rpcTargetsMethod.Invoke(sync, new object[] { 1L, targetsPkg });
+    rpcPhaseMethod.Invoke(sync, new object[] { 1L, phasePkg });
+    Assert.That(_committedConfigs, Has.Count.EqualTo(2));
+    Assert.That(_committedConfigs[0].SwivelTargets, Is.EqualTo(multiTargets));
+    Assert.That(_committedConfigs[1].SwivelSyncPhaseAtTarget, Is.True);
   }
 
   private static bool ZNetView_IsValid_Prefix(ref bool __result) { __result = _fakeIsValid; return false; }

@@ -59,8 +59,7 @@ public class LoadValheimRaftAssets : ILoadAssets
     logoPirateSkull = LoadWithFallback<Texture>(coreBundle, assetBundle, "pirate_skull_uncompressed.png");
     logoStag = LoadWithFallback<Texture>(coreBundle, assetBundle, "stag.png");
     anchor_rope = LoadWithFallback<GameObject>(toolsBundle, assetBundle, "anchor_rope.prefab");
-    boardingRampAsset =
-      assetBundle.LoadAsset<GameObject>("boarding_ramp.prefab");
+    boardingRampAsset = LoadWithFallback<GameObject>(toolsBundle, assetBundle, "boarding_ramp.prefab")!;
     ropeLadder = LoadWithFallback<GameObject>(toolsBundle, assetBundle, "rope_ladder.prefab")!;
     sailMat = assetBundle.LoadAsset<Material>("SailMat.mat");
     dirtFloor = LoadWithFallback<GameObject>(coreBundle, assetBundle, "dirt_floor.prefab")!;

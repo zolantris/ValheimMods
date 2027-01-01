@@ -103,27 +103,7 @@ public class RecallTransferVfxPoolTests
       AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.endColor)),
       prefix: new HarmonyMethod(typeof(RecallTransferVfxPoolTests), nameof(SetEndColorPrefix)));
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.useWorldSpace)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.useWorldSpace)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.alignment)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.numCornerVertices)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.numCapVertices)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.alignment)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.numCornerVertices)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.numCapVertices)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.loop)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.textureMode)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.textureMode)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.widthMultiplier)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.widthCurve)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.widthCurve)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.endColor)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.sortingOrder)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.enabled)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.shadowCastingMode)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.receiveShadows)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.sharedMaterial)), prefix: noOp);
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.positionCount)), prefix: noOp);
-    _harmony.Patch(AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.positionCount)), prefix: noOp);
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.widthMultiplier)), prefix: noOp);
     _harmony.Patch(AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.loop)), prefix: noOp);
     _harmony.Patch(AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.material)), prefix: noOp);
@@ -150,16 +130,12 @@ public class RecallTransferVfxPoolTests
   }
 
   [Test]
-  public void PlayTransferVfx_BeaconToPlayer_SpawnsPortSwirlWithoutPlayerBeam_RefreshesSeamlessly_AndExpires()
+  public void PlayTransferVfx_TracksMovingBeaconAndPlayer_RefreshesDuplicate_AndExpiresViaRunnerUpdate()
   {
     var beaconGo = new GameObject("Beacon");
     beaconGo.transform.position = new Vector3(1f, 2f, 3f);
-    var portGo = new GameObject(VehicleTools.Prefabs.VehicleRecallBeaconPrefab.HandheldPointChildName);
-    portGo.transform.SetParent(beaconGo.transform, false);
-    portGo.transform.localPosition = new Vector3(0f, 1.65f, -0.65f);
-    var beaconComp = beaconGo.AddComponent<VehicleRecallBeaconComponent>();
     var playerGo = new GameObject("Player");
-    playerGo.transform.position = new Vector3(14f, 2f, 13f);
+    playerGo.transform.position = new Vector3(4f, 2f, 3f);
 
     RecallTransferVfxPool.PlayTransferVfx(
       RecallVfxKind.BeaconToPlayer,
@@ -169,152 +145,42 @@ public class RecallTransferVfxPoolTests
       durationSeconds: 1.0f,
       beaconTransform: beaconGo.transform);
 
-    Assert.That(RecallTransferVfxPool.ActiveBeamCount, Is.EqualTo(0));
-    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(1));
-    Assert.That(beaconComp.HandheldPoint, Is.SameAs(portGo.transform));
+    Assert.That(RecallTransferVfxPool.ActiveBeamCount, Is.EqualTo(1));
 
-    // Move beacon and move player far away, then step via NUnity Update -> swirl stays tightly around port
-    beaconGo.transform.position = new Vector3(10f, 5f, 3f);
-    playerGo.transform.position = new Vector3(40f, 5f, 30f);
-    _harness.StepUpdate(0.3f);
-
-    LineRenderer? swirlLine = null;
-    foreach (var kvp in PositionsByLine)
-    {
-      if (kvp.Value.Length == RecallSwirlVfxComponent.DefaultVertexCount)
-      {
-        swirlLine = kvp.Key;
-        break;
-      }
-    }
-
-    Assert.That(swirlLine, Is.Not.Null);
-    Assert.That(EnabledByLine[swirlLine!], Is.True);
-    var swirlVerts = PositionsByLine[swirlLine!];
-    for (var i = 0; i < swirlVerts.Length; i++)
-    {
-      var dx = swirlVerts[i].x - portGo.transform.position.x;
-      var dz = swirlVerts[i].z - portGo.transform.position.z;
-      var horizDist = Mathf.Sqrt(dx * dx + dz * dz);
-      Assert.That(horizDist, Is.EqualTo(RecallSwirlVfxCore.DefaultPortRadius).Within(0.01f));
-      Assert.That(Mathf.Abs(swirlVerts[i].y - portGo.transform.position.y), Is.LessThanOrEqualTo(0.25f));
-    }
-
-    // Calling again for the same port refreshes seamlessly (extends duration, keeps elapsed continuous, zero beams)
-    var poolField = typeof(RecallTransferVfxPool).GetField("_swirlPool", BindingFlags.Static | BindingFlags.NonPublic)!;
-    var swirlList = (List<RecallSwirlVfxComponent>)poolField.GetValue(null)!;
-    Assert.That(swirlList.Count, Is.EqualTo(1));
-    var swirlComp = swirlList[0];
-    var elapsedBeforeRefresh = swirlComp.Elapsed;
-    Assert.That(elapsedBeforeRefresh, Is.GreaterThan(0.2f));
-
+    // Calling again for same kind + transforms refreshes instead of stacking duplicate beams
     RecallTransferVfxPool.PlayTransferVfx(
       RecallVfxKind.BeaconToPlayer,
       beaconGo.transform.position,
       playerGo.transform.position,
       playerGo.transform,
       durationSeconds: 1.0f,
-      beaconTransform: beaconGo.transform,
-      colorOverride: new Color(0.2f, 1f, 0.8f, 1f));
+      beaconTransform: beaconGo.transform);
+    Assert.That(RecallTransferVfxPool.ActiveBeamCount, Is.EqualTo(1));
 
+    // Move both transforms and step via NUnity Update (exercises BeamRunner.Update -> StepActiveBeams)
+    beaconGo.transform.position = new Vector3(10f, 5f, 3f);
+    playerGo.transform.position = new Vector3(14f, 5f, 7f);
+    _harness.StepUpdate(0.25f);
+
+    LineRenderer? beamLine = null;
+    foreach (var kvp in PositionsByLine)
+    {
+      if (kvp.Value.Length == 2)
+      {
+        beamLine = kvp.Key;
+        break;
+      }
+    }
+
+    Assert.That(beamLine, Is.Not.Null);
+    Assert.That(PositionsByLine[beamLine!][0], Is.EqualTo(beaconGo.transform.position + Vector3.up * 1.35f));
+    Assert.That(PositionsByLine[beamLine!][1], Is.EqualTo(playerGo.transform.position + Vector3.up * 1.1f));
+    Assert.That(EnabledByLine[beamLine!], Is.True);
+
+    // Step past duration -> runner disables and recycles beam instead of leaving it stuck
+    _harness.StepUpdate(1.0f);
     Assert.That(RecallTransferVfxPool.ActiveBeamCount, Is.EqualTo(0));
-    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(1));
-    Assert.That(swirlComp.Elapsed, Is.EqualTo(elapsedBeforeRefresh).Within(0.001f));
-    Assert.That(swirlComp.Duration, Is.GreaterThan(1.2f));
-
-    // Step past extended duration -> swirl disables cleanly
-    _harness.StepUpdate(1.5f);
-    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(0));
-    Assert.That(EnabledByLine[swirlLine!], Is.False);
-
-    // Calling Refresh on an inactive swirl is a safe no-op
-    swirlComp.Refresh(1.0f);
-    Assert.That(swirlComp.IsActive, Is.False);
-
-    // Reuse pooled swirl with invalid duration/radius fallbacks and default null color
-    swirlComp.Begin(portGo.transform, durationSeconds: 0.01f, radius: 0.001f, lineWidth: 0.001f);
-    Assert.That(swirlComp.IsActive, Is.True);
-    Assert.That(swirlComp.Duration, Is.EqualTo(1.0f).Within(0.001f));
-    Assert.That(swirlComp.Radius, Is.EqualTo(RecallSwirlVfxCore.DefaultRadius).Within(0.001f));
-    swirlComp.StopEffect();
-    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(0));
-  }
-
-  [Test]
-  public void PortSwirl_FallbackAnchors_DestroyedTargetAutoStop_DestroyedPoolEntry_AndStopSwirlsForTarget()
-  {
-    // 1. Direct child named handheld_point (without VehicleRecallBeaconComponent)
-    var bareBeacon = new GameObject("BareBeacon");
-    var barePort = new GameObject(VehicleTools.Prefabs.VehicleRecallBeaconPrefab.HandheldPointChildName);
-    barePort.transform.SetParent(bareBeacon.transform, false);
-    barePort.transform.localPosition = new Vector3(0f, 1.2f, -0.5f);
-    RecallTransferVfxPool.ResolvePortSwirlAnchor(bareBeacon.transform, Vector3.zero, out var bareTarget, out var bareFallback, out var bareOffset);
-    Assert.That(bareTarget, Is.SameAs(barePort.transform));
-    Assert.That(bareFallback, Is.EqualTo(barePort.transform.position));
-    Assert.That(bareOffset, Is.EqualTo(Vector3.zero));
-
-    // 2. Beacon transform without handheld_point falls back to beacon + vertical offset
-    var noPortBeacon = new GameObject("NoPortBeacon");
-    noPortBeacon.transform.position = new Vector3(3f, 1f, 2f);
-    RecallTransferVfxPool.ResolvePortSwirlAnchor(noPortBeacon.transform, Vector3.zero, out var noPortTarget, out var noPortFallback, out var noPortOffset);
-    Assert.That(noPortTarget, Is.SameAs(noPortBeacon.transform));
-    Assert.That(noPortFallback, Is.EqualTo(noPortBeacon.transform.position + Vector3.up * 1.35f));
-    Assert.That(noPortOffset, Is.EqualTo(Vector3.up * 1.35f));
-
-    // 3. Null beacon transform falls back to world beacon position + vertical offset
-    RecallTransferVfxPool.ResolvePortSwirlAnchor(null, new Vector3(5f, 0f, 4f), out var nullTarget, out var nullFallback, out var nullOffset);
-    Assert.That(nullTarget, Is.Null);
-    Assert.That(nullFallback, Is.EqualTo(new Vector3(5f, 1.35f, 4f)));
-    Assert.That(nullOffset, Is.EqualTo(Vector3.zero));
-
-    // Spawn swirl on barePort and verify destroying the target auto-stops the swirl on next Step
-    RecallTransferVfxPool.PlayTransferVfx(
-      RecallVfxKind.BeaconToPlayer,
-      bareBeacon.transform.position,
-      Vector3.right * 10f,
-      durationSeconds: 2.0f,
-      beaconTransform: bareBeacon.transform);
-    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(1));
-    Assert.That(RecallTransferVfxPool.ActiveBeamCount, Is.EqualTo(0));
-    UnityEngine.Object.Destroy(barePort);
-    _harness.StepUpdate(0.05f);
-    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(0));
-
-    // Spawn swirl on noPortBeacon and verify StopSwirlsForTarget matches secondary target & ignores null/unmatched
-    RecallTransferVfxPool.PlayTransferVfx(
-      RecallVfxKind.BeaconToPlayer,
-      noPortBeacon.transform.position,
-      Vector3.zero,
-      durationSeconds: 2.0f,
-      beaconTransform: noPortBeacon.transform);
-    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(1));
-    RecallTransferVfxPool.StopSwirlsForTarget(null, null);
-    RecallTransferVfxPool.StopSwirlsForTarget(bareBeacon.transform);
-    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(1));
-    RecallTransferVfxPool.StopSwirlsForTarget(null, noPortBeacon.transform);
-    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(0));
-
-    // Destroy pooled swirl GameObject externally and ensure SpawnOrRefreshSwirl & StopSwirlsForTarget prune it cleanly
-    var poolField = typeof(RecallTransferVfxPool).GetField("_swirlPool", BindingFlags.Static | BindingFlags.NonPublic)!;
-    var swirlList = (List<RecallSwirlVfxComponent>)poolField.GetValue(null)!;
-    Assert.That(swirlList.Count, Is.GreaterThan(0));
-    UnityEngine.Object.Destroy(swirlList[0].gameObject);
-    RecallTransferVfxPool.StopSwirlsForTarget(noPortBeacon.transform);
-    Assert.That(swirlList.Count, Is.EqualTo(0));
-
-    // Add another destroyed entry and verify SpawnOrRefreshSwirl prunes and allocates a fresh swirl
-    var tempGo = new GameObject("TempSwirl");
-    var tempSwirl = tempGo.AddComponent<RecallSwirlVfxComponent>();
-    swirlList.Add(tempSwirl);
-    UnityEngine.Object.Destroy(tempGo);
-    RecallTransferVfxPool.PlayTransferVfx(
-      RecallVfxKind.BeaconToPlayer,
-      noPortBeacon.transform.position,
-      Vector3.zero,
-      durationSeconds: 1.0f,
-      beaconTransform: noPortBeacon.transform);
-    Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(1));
-    Assert.That(swirlList.Count, Is.EqualTo(1));
+    Assert.That(EnabledByLine[beamLine!], Is.False);
   }
 
   [Test]
@@ -332,21 +198,10 @@ public class RecallTransferVfxPoolTests
       playerGo.transform,
       durationSeconds: 0.5f,
       beaconTransform: beaconGo.transform);
-    Assert.That(RecallTransferVfxPool.ActiveBeamCount, Is.EqualTo(1));
-
-    // Calling again for same kind + transforms refreshes instead of stacking duplicate beams
-    RecallTransferVfxPool.PlayTransferVfx(
-      RecallVfxKind.PlayerToBeacon,
-      beaconGo.transform.position,
-      playerGo.transform.position,
-      playerGo.transform,
-      durationSeconds: 0.5f,
-      beaconTransform: beaconGo.transform);
-    Assert.That(RecallTransferVfxPool.ActiveBeamCount, Is.EqualTo(1));
 
     playerGo.transform.position = new Vector3(5f, 1f, 0f);
     beaconGo.transform.position = new Vector3(1f, 1f, 0f);
-    _harness.StepUpdate(0.1f);
+    RecallTransferVfxPool.StepActiveBeams(0.1f);
 
     LineRenderer? beamLine = null;
     foreach (var kvp in PositionsByLine)
@@ -362,10 +217,9 @@ public class RecallTransferVfxPoolTests
     Assert.That(PositionsByLine[beamLine!][0], Is.EqualTo(playerGo.transform.position + Vector3.up * 1.1f));
     Assert.That(PositionsByLine[beamLine!][1], Is.EqualTo(beaconGo.transform.position + Vector3.up * 1.35f));
 
-    // Expire via BeamRunner.Update to return to pool, then spawn again to exercise pool reuse
-    _harness.StepUpdate(1.0f);
+    // Expire to return to pool, then spawn again to exercise pool reuse
+    RecallTransferVfxPool.StepActiveBeams(1.0f);
     Assert.That(RecallTransferVfxPool.ActiveBeamCount, Is.EqualTo(0));
-    Assert.That(EnabledByLine[beamLine!], Is.False);
 
     RecallTransferVfxPool.PlayTransferVfx(
       RecallVfxKind.PlayerToBeacon,
@@ -412,7 +266,7 @@ public class RecallTransferVfxPoolTests
 
     Assert.That(skyLine, Is.Not.Null);
     Assert.That(SortingOrderByLine[skyLine!], Is.EqualTo(RecallTransferVfxPool.TeleportVfxSortingOrder));
-    Assert.That(RecallTransferVfxPool.TeleportVfxRenderQueue, Is.EqualTo(3001));
+    Assert.That(RecallTransferVfxPool.TeleportVfxRenderQueue, Is.EqualTo(2889));
     Assert.That(RecallTransferVfxPool.TeleportVfxRenderQueue, Is.EqualTo(EitrTransferBeamController.DefaultBeamRenderQueue));
     Assert.That(RecallTransferVfxPool.ActiveTeleportVfxRenderQueue, Is.EqualTo(EitrTransferBeamController.RuntimeBeamRenderQueue));
     var verts = PositionsByLine[skyLine!];
@@ -491,7 +345,7 @@ public class RecallTransferVfxPoolTests
     try
     {
       var beamMat = (Material)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Material));
-      queues[beamMat] = 3001;
+      queues[beamMat] = 2889;
       PowerRuntimeHost.BeamMaterialProvider = () => beamMat;
 
       var beaconGo = new GameObject("MatBeacon");
@@ -504,19 +358,8 @@ public class RecallTransferVfxPoolTests
         durationSeconds: 1.0f,
         beaconTransform: beaconGo.transform);
 
-      // Port swirl sets _Color via MaterialPropertyBlock with zero player beams and keeps vertex colors white
-      Assert.That(RecallTransferVfxPool.ActiveBeamCount, Is.EqualTo(0));
-      Assert.That(RecallTransferVfxPool.ActiveSwirlCount, Is.EqualTo(1));
-      Assert.That(colorsSet.Count, Is.GreaterThanOrEqualTo(1));
-
-      RecallTransferVfxPool.PlayTransferVfx(
-        RecallVfxKind.PlayerToBeacon,
-        beaconGo.transform.position,
-        playerGo.transform.position,
-        playerGo.transform,
-        durationSeconds: 1.0f,
-        beaconTransform: beaconGo.transform);
-      Assert.That(RecallTransferVfxPool.ActiveBeamCount, Is.EqualTo(1));
+      // Both the transfer beam and the swirl ring should set _Color via MaterialPropertyBlock
+      // and keep vertex colors white so M_EitrTransferBeam.mat's purple _Color does not multiply them.
       Assert.That(colorsSet.Count, Is.GreaterThanOrEqualTo(2));
       foreach (var sc in StartColorByLine.Values)
       {
@@ -622,19 +465,19 @@ public class RecallTransferVfxPoolTests
       Assert.That(RecallTransferVfxPool.GetOverlayMaterial(sourceMat), Is.SameAs(first));
       Assert.That(first.renderQueue, Is.EqualTo(3001));
       EitrTransferBeamController.ResetRuntimeBeamRenderQueue();
-      Assert.That(first.renderQueue, Is.EqualTo(3001));
+      Assert.That(first.renderQueue, Is.EqualTo(2889));
 
-      // Materials from older AssetBundles (e.g. 3500) are cloned and clamped down to ActiveTeleportVfxRenderQueue (3001)
+      // Materials from older AssetBundles (e.g. 3500) are cloned and clamped down to ActiveTeleportVfxRenderQueue (2889)
       var staleHighQueueMat = (Material)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Material));
       queues[staleHighQueueMat] = 3500;
       var clampedMat = RecallTransferVfxPool.GetOverlayMaterial(staleHighQueueMat);
       Assert.That(clampedMat, Is.Not.Null);
       Assert.That(clampedMat, Is.Not.SameAs(staleHighQueueMat));
-      Assert.That(clampedMat!.renderQueue, Is.EqualTo(3001));
+      Assert.That(clampedMat!.renderQueue, Is.EqualTo(2889));
 
-      // Materials already at ActiveTeleportVfxRenderQueue (3001, matching M_EitrTransferBeam.mat) are reused directly without cloning
+      // Materials already at ActiveTeleportVfxRenderQueue (2889, matching M_EitrTransferBeam.mat) are reused directly without cloning
       var exactQueueMat = (Material)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Material));
-      queues[exactQueueMat] = 3001;
+      queues[exactQueueMat] = 2889;
       Assert.That(RecallTransferVfxPool.GetOverlayMaterial(exactQueueMat), Is.SameAs(exactQueueMat));
 
       // When BeamMaterialProvider returns null, ResolveBeamMaterial logs fallback and sets usesEitrBeamShader = false
@@ -768,14 +611,14 @@ public class RecallTransferVfxPoolTests
       // Null material and null texture are safely ignored
       RecallTransferVfxPool.EnsureBeamTextureWrapMode(null);
       var emptyMat = (Material)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Material));
-      queues[emptyMat] = 3001;
+      queues[emptyMat] = 2889;
       mainTextures[emptyMat] = null;
       RecallTransferVfxPool.EnsureBeamTextureWrapMode(emptyMat);
 
       // Misconfigured beam texture (Clamp U / Repeat V) is fixed to Repeat U / Clamp V on ResolveBeamMaterial
       var beamMat = (Material)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Material));
       var beamTex = (Texture)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Texture2D));
-      queues[beamMat] = 3001;
+      queues[beamMat] = 2889;
       mainTextures[beamMat] = beamTex;
       wrapU[beamTex] = TextureWrapMode.Clamp;
       wrapV[beamTex] = TextureWrapMode.Repeat;
@@ -787,19 +630,12 @@ public class RecallTransferVfxPoolTests
       Assert.That(wrapU[beamTex], Is.EqualTo(TextureWrapMode.Repeat));
       Assert.That(wrapV[beamTex], Is.EqualTo(TextureWrapMode.Clamp));
 
-      // Verify RecallTransferVfxPool (PlayerToBeacon, SkyTeleportBeam) and RecallSwirlVfxComponent (BeaconToPlayer) emit ScrollSpeed.y == 0
+      // Verify RecallTransferVfxPool (SkyTeleportBeam & BeaconToPlayer) and RecallSwirlVfxComponent emit ScrollSpeed.y == 0
       var beaconGo = new GameObject("ScrollBeacon");
       var playerGo = new GameObject("ScrollPlayer");
       vectorsSet.Clear();
       RecallTransferVfxPool.PlayTransferVfx(
         RecallVfxKind.BeaconToPlayer,
-        beaconGo.transform.position,
-        playerGo.transform.position,
-        playerGo.transform,
-        durationSeconds: 0.5f,
-        beaconTransform: beaconGo.transform);
-      RecallTransferVfxPool.PlayTransferVfx(
-        RecallVfxKind.PlayerToBeacon,
         beaconGo.transform.position,
         playerGo.transform.position,
         playerGo.transform,

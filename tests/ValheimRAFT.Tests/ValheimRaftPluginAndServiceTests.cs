@@ -307,7 +307,6 @@ public class ValheimRaftPluginAndServiceTests
       nameof(InterceptRecoverRaft));
 
     // Patch unrelated component lifecycle / native Unity math stubs
-    PatchPrefix(AccessTools.Method(typeof(BoardingRampComponent), "Awake"), nameof(SkipNoOp));
     PatchPrefix(AccessTools.Method(typeof(VehicleAnchorMechanismController), nameof(VehicleAnchorMechanismController.Awake)), nameof(SkipNoOp));
     PatchPrefix(AccessTools.Method(typeof(VehicleMovementController), nameof(VehicleMovementController.Awake)), nameof(SkipNoOp));
     PatchPrefix(AccessTools.Method(typeof(VehicleMovementController), "OnEnable"), nameof(SkipNoOp));
@@ -491,7 +490,6 @@ public class ValheimRaftPluginAndServiceTests
   private static bool InterceptMastRegister() { RegisteredPrefabCalls.Add(nameof(CustomVehicleMastRegistry)); return false; }
   private static bool InterceptSailRegister() { RegisteredPrefabCalls.Add(nameof(SailPrefabs)); return false; }
   private static bool InterceptAnchorRegister() { RegisteredPrefabCalls.Add(nameof(AnchorPrefabs)); return false; }
-  private static bool InterceptRampRegister() { RegisteredPrefabCalls.Add(nameof(RampPrefabRegistry)); return false; }
 
   private static bool Paths_GetPluginPath(ref string __result)
   {
@@ -861,14 +859,13 @@ public class ValheimRaftPluginAndServiceTests
     PatchPrefix(AccessTools.Method(typeof(CustomVehicleMastRegistry), nameof(CustomVehicleMastRegistry.OnRegister)), nameof(InterceptMastRegister));
     PatchPrefix(AccessTools.Method(typeof(SailPrefabs), nameof(SailPrefabs.OnRegister)), nameof(InterceptSailRegister));
     PatchPrefix(AccessTools.Method(typeof(AnchorPrefabs), nameof(AnchorPrefabs.OnRegister)), nameof(InterceptAnchorRegister));
-    PatchPrefix(AccessTools.Method(typeof(RampPrefabRegistry), nameof(RampPrefabRegistry.OnRegister)), nameof(InterceptRampRegister));
 
     var prefabs = RaftPrefabs.Instance;
     Assert.That(prefabs.ModuleId, Is.EqualTo("ValheimRAFT"));
     Assert.That(prefabs.ModGuid, Is.EqualTo(ValheimRaftPlugin.ModGuid));
     Assert.That(prefabs.LoadOrder, Is.EqualTo(101));
 
-    // 1. No bundle anywhere -> skips Init, still registers all 6 registries
+    // 1. No bundle anywhere -> skips Init, still registers all 5 registries
     LoadValheimVehicleAssets._bundle = null!;
     prefabs.RegisterPrefabs();
     Assert.That(InitRaftAssetBundles.Count, Is.EqualTo(0));
@@ -878,8 +875,7 @@ public class ValheimRaftPluginAndServiceTests
       nameof(ShipHullPrefabRegistry),
       nameof(CustomVehicleMastRegistry),
       nameof(SailPrefabs),
-      nameof(AnchorPrefabs),
-      nameof(RampPrefabRegistry)
+      nameof(AnchorPrefabs)
     }));
 
     // 2. Fallback to LoadValheimVehicleAssets._bundle
@@ -888,7 +884,7 @@ public class ValheimRaftPluginAndServiceTests
     LoadValheimVehicleAssets._bundle = fallbackBundle;
     prefabs.RegisterPrefabs();
     Assert.That(InitRaftAssetBundles, Is.EqualTo(new[] { fallbackBundle }));
-    Assert.That(RegisteredPrefabCalls.Count, Is.EqualTo(6));
+    Assert.That(RegisteredPrefabCalls.Count, Is.EqualTo(5));
 
     // 3. Dedicated bundle in AssetBundleRegistry takes precedence
     RegisteredPrefabCalls.Clear();
@@ -897,7 +893,7 @@ public class ValheimRaftPluginAndServiceTests
     AssetBundleRegistry.RegisterBundle("valheim-vehicles-raft", dedicatedBundle);
     prefabs.RegisterPrefabs();
     Assert.That(InitRaftAssetBundles, Is.EqualTo(new[] { dedicatedBundle }));
-    Assert.That(RegisteredPrefabCalls.Count, Is.EqualTo(6));
+    Assert.That(RegisteredPrefabCalls.Count, Is.EqualTo(5));
   }
 
   #endregion
@@ -912,7 +908,6 @@ public class ValheimRaftPluginAndServiceTests
     var mast = go.AddComponent<MastComponent>();
     var sail = go.AddComponent<SailComponent>();
     var rudder = go.AddComponent<RudderComponent>();
-    var ramp = go.AddComponent<BoardingRampComponent>();
     var anchor = go.AddComponent<VehicleAnchorMechanismController>();
     var piece = go.AddComponent<Piece>();
 
@@ -924,7 +919,6 @@ public class ValheimRaftPluginAndServiceTests
     Assert.That(svc.IsSailComponent(piece), Is.False);
     Assert.That(svc.IsRudderComponent(rudder), Is.True);
     Assert.That(svc.IsRudderComponent(piece), Is.False);
-    Assert.That(svc.IsBoardingRampComponent(ramp), Is.True);
     Assert.That(svc.IsBoardingRampComponent(piece), Is.False);
     Assert.That(svc.IsAnchorMechanismComponent(anchor), Is.True);
     Assert.That(svc.IsAnchorMechanismComponent(piece), Is.False);
@@ -945,18 +939,14 @@ public class ValheimRaftPluginAndServiceTests
   {
     var svc = RaftVehicleService.Instance;
     var go = new GameObject("AnchorAndRamp");
-    var ramp = go.AddComponent<BoardingRampComponent>();
     var piece = go.AddComponent<Piece>();
     var anchor = go.AddComponent<VehicleAnchorMechanismController>();
     var vmGo = new GameObject("VehicleMovement");
     var vm = vmGo.AddComponent<VehicleMovementController>();
     var otherMb = go.AddComponent<RudderComponent>();
 
-    // OnBoardingRampAdded ignores non-ramp and updates real ramp
+    // OnBoardingRampAdded is a no-op in ValheimRAFT (boarding ramps moved to VehicleTools)
     Assert.DoesNotThrow(() => svc.OnBoardingRampAdded(piece));
-    Assert.DoesNotThrow(() => svc.OnBoardingRampAdded(ramp));
-    var updateRampField = typeof(BoardingRampComponent).GetField("m_updateRamp", BindingFlags.Instance | BindingFlags.NonPublic)!;
-    Assert.That((bool)updateRampField.GetValue(ramp)!, Is.True);
 
     // InitializeAnchorComponent: non-anchor is no-op
     Assert.DoesNotThrow(() => svc.InitializeAnchorComponent(piece, vm));
@@ -1386,7 +1376,7 @@ public class ValheimRaftPluginAndServiceTests
     var names = new[]
     {
       "MBSail", "MBRaftMast", "ValheimVehicles_ShipRudderBasic",
-      "ValheimVehicles_ShipAnchor_Wood", "MBBoardingRamp",
+      "ValheimVehicles_ShipAnchor_Wood",
       "ValheimVehicles_hull_floor_2x2_wood", "RamBlade", "ShipSteeringWheel"
     };
 
@@ -1406,7 +1396,7 @@ public class ValheimRaftPluginAndServiceTests
     Assert.That(module.Masts, Has.Count.EqualTo(1));
     Assert.That(module.Rudders, Has.Count.EqualTo(1));
     Assert.That(module.Anchors, Has.Count.EqualTo(1));
-    Assert.That(module.BoardingRamps, Has.Count.EqualTo(1));
+    Assert.That(module.BoardingRamps, Is.Empty);
     Assert.That(module.Hulls, Has.Count.EqualTo(1));
     Assert.That(module.Rams, Has.Count.EqualTo(1));
     Assert.That(module.SteeringWheels, Has.Count.EqualTo(1));

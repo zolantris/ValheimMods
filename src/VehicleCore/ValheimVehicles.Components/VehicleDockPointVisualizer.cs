@@ -482,16 +482,12 @@ public sealed class VehicleDockPointVisualizer : MonoBehaviour
 
     if (_station != null)
     {
-      var linkedClamp = VehicleDockClampComponent.FindNearestStationClamp(
-        _station.transform.position,
-        BepInExConfig.DockingConfig.ClampLinkRadiusMeters);
-      DockClampPose? clampPose = linkedClamp != null ? linkedClamp.ToDockClampPose(0) : (DockClampPose?)null;
       var targetPose = StationDockAlignmentCore.ComputeStationTargetPose(
         _station.transform.position,
         _station.transform.rotation,
         _station.DockOffset,
         _station.DockYawOffset,
-        clampPose);
+        stationClamp: null);
 
       StationDockAlignmentCore.ComputeEntryExitWorldPose(
         targetPose,

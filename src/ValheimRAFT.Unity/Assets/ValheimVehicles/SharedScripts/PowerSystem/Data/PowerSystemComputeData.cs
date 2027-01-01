@@ -82,6 +82,8 @@ namespace PowerSystem.Compute
 
     public string Channel { get; set; } = string.Empty;
 
+    public bool IgnoreVehicles { get; set; }
+
     public int VehicleId { get; set; }
 
     public Vector3 Position { get; set; }
@@ -112,6 +114,13 @@ namespace PowerSystem.Compute
       if (string.Equals(Channel, normalized, StringComparison.Ordinal)) return;
       Channel = normalized;
       MarkDirty(PowerZdoVars.PowerSystem_Channel);
+    }
+
+    public void SetIgnoreVehicles(bool ignoreVehicles)
+    {
+      if (IgnoreVehicles == ignoreVehicles) return;
+      IgnoreVehicles = ignoreVehicles;
+      MarkDirty(PowerZdoVars.PowerSystem_IgnoreVehicles);
     }
 
     // actions

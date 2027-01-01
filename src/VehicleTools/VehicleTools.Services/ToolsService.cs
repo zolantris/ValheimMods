@@ -68,6 +68,16 @@ public sealed class ToolsService : IToolsService
     return go != null && go.GetComponent<RopeLadderComponent>() != null;
   }
 
+  public bool IsBoardingRampComponent(Component component) => component is BoardingRampComponent;
+
+  public void OnBoardingRampAdded(Component ramp)
+  {
+    if (ramp is BoardingRampComponent boardingRamp)
+    {
+      boardingRamp.ForceRampUpdate();
+    }
+  }
+
   public bool TryRedirectDraggedRopeHover(ref GameObject? hover)
   {
     RopeAnchorComponent.m_draggingRopeTo = null;

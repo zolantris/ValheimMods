@@ -271,6 +271,12 @@ public static class VehicleDockRPC
     pkg.Write(controller.IsNoDamageActive);
     pkg.Write(controller.TargetPosition);
     pkg.Write(controller.TargetRotation);
+    pkg.Write(controller.HasDockedParentLocalPose);
+    if (controller.HasDockedParentLocalPose)
+    {
+      pkg.Write(controller.DockedParentLocalPosition);
+      pkg.Write(controller.DockedParentLocalRotation);
+    }
     return pkg;
   }
 
@@ -288,12 +294,26 @@ public static class VehicleDockRPC
     var noDamage = pkg.ReadBool();
     Vector3? targetPos = null;
     Quaternion? targetRot = null;
+    Vector3? parentLocalPos = null;
+    Quaternion? parentLocalRot = null;
     if (pkg.GetPos() < pkg.Size())
     {
       targetPos = pkg.ReadVector3();
       if (pkg.GetPos() < pkg.Size())
       {
         targetRot = pkg.ReadQuaternion();
+        if (pkg.GetPos() < pkg.Size())
+        {
+          var hasLocalPose = pkg.ReadBool();
+          if (hasLocalPose && pkg.GetPos() < pkg.Size())
+          {
+            parentLocalPos = pkg.ReadVector3();
+            if (pkg.GetPos() < pkg.Size())
+            {
+              parentLocalRot = pkg.ReadQuaternion();
+            }
+          }
+        }
       }
     }
 
@@ -316,7 +336,18 @@ public static class VehicleDockRPC
     }
 
     var controller = vehicle.GetOrAddDockController();
-    controller.ApplySyncedState(phase, targetKind, stationId, parentVehicleId, clampIndex, snappedYaw, noDamage, targetPos, targetRot);
+    controller.ApplySyncedState(
+      phase,
+      targetKind,
+      stationId,
+      parentVehicleId,
+      clampIndex,
+      snappedYaw,
+      noDamage,
+      targetPos,
+      targetRot,
+      parentLocalPos,
+      parentLocalRot);
     return true;
   }
 

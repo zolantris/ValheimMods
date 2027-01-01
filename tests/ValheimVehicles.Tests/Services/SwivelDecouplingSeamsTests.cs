@@ -111,8 +111,13 @@ public class SwivelDecouplingSeamsTests
       Assert.That(noop.TryGetSwivelPowerStatus(null, out var denied, out var netId), Is.False);
       Assert.That(denied, Is.False);
       Assert.That(netId, Is.Null);
+      Assert.That(noop.TryGetSwivelMotionState(null, out var motionState), Is.False);
+      Assert.That(motionState, Is.EqualTo(MotionState.AtStart));
       Assert.That(noop.TryTriggerSwivelAction(null, out var triggerDenied), Is.False);
       Assert.That(triggerDenied, Is.False);
+      Assert.That(noop.TryTriggerSwivelBatch(new List<(Component, MechanismSwivelCommandKind)>(), out var trigCount, out var denCount), Is.False);
+      Assert.That(trigCount, Is.EqualTo(0));
+      Assert.That(denCount, Is.EqualTo(0));
       Assert.That(noop.TryOpenUnifiedPanel(null!, false, false), Is.False);
       Assert.That(noop.TryReadStoredSwivelConfig(zdo, out var readCfg), Is.False);
       Assert.That(readCfg, Is.Null);

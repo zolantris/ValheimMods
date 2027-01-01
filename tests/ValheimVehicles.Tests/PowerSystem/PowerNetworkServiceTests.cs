@@ -16,6 +16,7 @@ using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Integrations;
 using PowerSystem.Services;
+using ValheimVehicles.Integrations.PowerSystem;
 using ValheimVehicles.Integrations.RailSystem;
 using ValheimVehicles.Shared.Constants;
 using ValheimVehicles.SharedScripts;

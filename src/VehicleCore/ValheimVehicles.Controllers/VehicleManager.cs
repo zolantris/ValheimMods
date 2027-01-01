@@ -228,23 +228,27 @@
       if (parentManager == null || childManager == null) return;
       if (parentManager.PiecesController == null || childManager.PiecesController == null) return;
 
-      if (childManager.m_nview != null && childManager.m_nview.IsValid())
-      {
-        parentManager.PiecesController.AddNewPiece(childManager.Manager.m_nview);
-      }
+      var childZdo = childManager.m_nview != null && childManager.m_nview.IsValid()
+        ? childManager.m_nview.GetZDO()
+        : null;
 
-      var parentId = childManager.m_nview != null && childManager.m_nview.GetZDO() != null
-        ? childManager.m_nview.GetZDO().GetInt(VehicleZdoVars.MBParentId, 0)
-        : parentManager.PersistentZdoId;
-
-      if (parentId == 0)
+      var parentId = parentManager.PersistentZdoId;
+      if (parentId == 0 && childZdo != null)
       {
-        parentId = parentManager.PersistentZdoId;
+        parentId = childZdo.GetInt(VehicleZdoVars.MBParentId, 0);
       }
 
       if (parentId == 0)
       {
         return;
+      }
+
+      // Persist MBParentId directly on the child vehicle ZDO instead of calling AddNewPiece,
+      // which would reparent nested land vehicles under the parent's PiecesController and
+      // conflict with world-space FrozenRigidbodySync / parent piece-destruction routines.
+      if (childZdo != null && childZdo.IsOwner())
+      {
+        childZdo.Set(VehicleZdoVars.MBParentId, parentId);
       }
 
       AddVehicleChildToParentMap(childManager.PersistentZdoId, parentId);
@@ -296,9 +300,9 @@
         Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Current.RemoveAllRopes(childClamp);
       }
 
-      if (childZdo != null && childManager.VehicleConfigSync != null)
+      if (childZdo != null && childManager._vehicleConfigSync != null)
       {
-        childManager.VehicleConfigSync.Save(childZdo);
+        childManager._vehicleConfigSync.Save(childZdo);
       }
     }
 

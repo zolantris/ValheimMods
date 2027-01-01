@@ -407,18 +407,52 @@ public class SwivelUIPanelComponentIntegrationTests
     Assert.That(panel.IsOpen, Is.True);
     var root = panel.CanvasRoot!.transform;
 
-    // Verify panel title uses "Mechanism Toggle Controls".
+    // Verify panel title uses "Mechanism Toggle Controls" and legacy "Edit Swivel" mode is not offered.
     var headerTexts = root.GetComponentsInChildren<Text>(true).Select(t => t.text).ToList();
     Assert.That(headerTexts, Has.Member("Mechanism Toggle Controls"));
+    Assert.That(HasButtonByText(root, "Edit Swivel"), Is.False);
+    Assert.That(HasButtonByText(root, "[SELECTED] Activate Swivel"), Is.True);
 
-    // Select swivel2 from nearby rows, clear connection, re-select swivel1, and save connection.
-    FindButtonByText(root, "Select").onClick.Invoke();
+    // Connect swivel2 as well (multi-select), switch trigger mode to Custom States, cycle per-swivel mode,
+    // verify Config tab Editing Swivel bar, then Clear All and save connection.
+    FindButtonByText(root, "Sync All").onClick.Invoke();
+    FindButtonByText(root, "Toggle Each").onClick.Invoke();
+    FindButtonByText(root, "Custom States").onClick.Invoke();
+    FindButtonByText(root, "Connect").onClick.Invoke();
     Assert.That(panel.State.HasUnsavedConnectionChanges, Is.True);
-    FindButtonByText(root, "No Connection").onClick.Invoke();
+
+    // Cycle swivel 202's target mode from Start -> End to End -> Start (re-query after row rebuild)
+    var targetModeBtn = root.GetComponentsInChildren<Button>(true)
+      .First(b => b.gameObject.name == "TargetModeButton_202");
+    targetModeBtn.onClick.Invoke();
+    var rebuiltModeBtn = root.GetComponentsInChildren<Button>(true)
+      .First(b => b.gameObject.name == "TargetModeButton_202");
+    Assert.That(rebuiltModeBtn.GetComponentInChildren<Text>(true)!.text, Is.EqualTo("End -> Start"));
+
     FindButtonByText(root, "Save Connection").onClick.Invoke();
-    Assert.That(savedConnections.Count, Is.EqualTo(1));
-    Assert.That(savedConnections[0].TargetSwivelId, Is.EqualTo(0));
-    Assert.That(panel.State.HasUnsavedConnectionChanges, Is.False);
+    Assert.Multiple(() =>
+    {
+      Assert.That(savedConnections.Count, Is.EqualTo(1));
+      Assert.That(savedConnections[0].SwivelTriggerMode, Is.EqualTo(MechanismSwivelTriggerMode.CustomPerSwivel));
+      Assert.That(savedConnections[0].SwivelTargets, Has.Count.EqualTo(2));
+      Assert.That(savedConnections[0].SwivelTargets[1].TargetMode, Is.EqualTo(MechanismSwivelTargetMode.EndToStart));
+      Assert.That(panel.State.HasUnsavedConnectionChanges, Is.False);
+    });
+
+    // Switch to SwivelConfig tab with 2 connected swivels -> Editing Swivel selector bar allows switching target.
+    Assert.That(HasButtonByText(root, "Swivel Config"), Is.True);
+    FindButtonByText(root, "Swivel Config").onClick.Invoke();
+    Assert.That(panel.State.ActiveTab, Is.EqualTo(SwivelPanelTab.Config));
+    root.GetComponentsInChildren<Button>(true).First(b => b.gameObject.name == "EditSwivelButton_101").onClick.Invoke();
+    Assert.That(panel.CurrentSwivel, Is.SameAs(swivel1));
+
+    // Switch back to Connection tab, Clear All, and save connection.
+    FindButtonByText(root, "Connection").onClick.Invoke();
+    FindButtonByText(root, "Clear All").onClick.Invoke();
+    FindButtonByText(root, "Save Connection").onClick.Invoke();
+    Assert.That(savedConnections.Count, Is.EqualTo(2));
+    Assert.That(savedConnections[1].TargetSwivelId, Is.EqualTo(0));
+    Assert.That(savedConnections[1].SwivelTargets, Is.Empty);
 
     // Switch to SwivelConfig tab with no swivel selected -> shows unavailable card.
     Assert.That(HasButtonByText(root, "Swivel Config"), Is.True);
@@ -431,7 +465,7 @@ public class SwivelUIPanelComponentIntegrationTests
     // SwivelConfig tab is hidden for non-swivel modes.
     Assert.That(HasButtonByText(root, "Swivel Config"), Is.False);
     FindButtonByText(root, "Save Connection").onClick.Invoke();
-    Assert.That(savedConnections[1].SelectedAction, Is.EqualTo(MechanismAction.CommandsHud));
+    Assert.That(savedConnections[2].SelectedAction, Is.EqualTo(MechanismAction.CommandsHud));
 
     // Opening a non-swivel mechanism with SwivelPanelTab.Config falls back to Connection tab.
     var noneMech = CreateMechanismSwitch(Vector3.zero, MechanismAction.None, 0, null);
@@ -722,5 +756,33 @@ public class SwivelUIPanelComponentIntegrationTests
         Assert.That(txt.verticalOverflow, Is.EqualTo(VerticalWrapMode.Truncate));
       });
     }
+  }
+
+  [Test]
+  public void BindUnified_LegacySwivelEditMode_NormalizesToActivateSwivelAndHidesEditOption()
+  {
+    var swivel = CreateSwivel();
+    swivel.SwivelPersistentId = 303;
+    var mech = CreateMechanismSwitch(Vector3.zero, MechanismAction.SwivelEditMode, 303, swivel);
+    var savedConnections = new List<MechanismSwitchCustomConfig>();
+
+    var panel = CreatePanel(out _);
+    panel.NearbySwivelsProvider = _ => new List<SwivelComponent> { swivel };
+    panel.SwivelResolverProvider = id => id == 303 ? swivel : null;
+    panel.IsMechanismValidProvider = _ => true;
+    panel.CommitConnectionProvider = (_, cfg) => savedConnections.Add(cfg);
+
+    panel.BindUnified(mech, SwivelPanelTab.Connection);
+    var root = panel.CanvasRoot!.transform;
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(HasButtonByText(root, "Edit Swivel"), Is.False);
+      Assert.That(HasButtonByText(root, "[SELECTED] Activate Swivel"), Is.True);
+    });
+
+    FindButtonByText(root, "Save Connection").onClick.Invoke();
+    Assert.That(savedConnections, Has.Count.EqualTo(1));
+    Assert.That(savedConnections[0].SelectedAction, Is.EqualTo(MechanismAction.SwivelActivateMode));
   }
 }

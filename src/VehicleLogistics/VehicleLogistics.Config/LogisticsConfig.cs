@@ -355,7 +355,7 @@ public class LogisticsConfig : BepInExBaseConfig<LogisticsConfig>
       "SupplyContainerWidth",
       6,
       ConfigHelpers.CreateConfigDescription(
-        "Inventory column width for Supply crates.",
+        "Inventory column width for Supply crates. Requires a game restart to apply the chest grid size update.",
         true,
         false,
         new AcceptableValueRange<int>(2, 8)));
@@ -365,7 +365,7 @@ public class LogisticsConfig : BepInExBaseConfig<LogisticsConfig>
       "SupplyContainerHeight",
       4,
       ConfigHelpers.CreateConfigDescription(
-        "Inventory row height for Supply crates.",
+        "Inventory row height for Supply crates. Requires a game restart to apply the chest grid size update.",
         true,
         false,
         new AcceptableValueRange<int>(2, 8)));
@@ -375,7 +375,7 @@ public class LogisticsConfig : BepInExBaseConfig<LogisticsConfig>
       "DemandContainerWidth",
       6,
       ConfigHelpers.CreateConfigDescription(
-        "Inventory column width for Demand crates.",
+        "Inventory column width for Demand crates. Requires a game restart to apply the chest grid size update.",
         true,
         false,
         new AcceptableValueRange<int>(2, 8)));
@@ -385,7 +385,7 @@ public class LogisticsConfig : BepInExBaseConfig<LogisticsConfig>
       "DemandContainerHeight",
       4,
       ConfigHelpers.CreateConfigDescription(
-        "Inventory row height for Demand crates.",
+        "Inventory row height for Demand crates. Requires a game restart to apply the chest grid size update.",
         true,
         false,
         new AcceptableValueRange<int>(2, 8)));
@@ -395,7 +395,7 @@ public class LogisticsConfig : BepInExBaseConfig<LogisticsConfig>
       "BufferContainerWidth",
       6,
       ConfigHelpers.CreateConfigDescription(
-        "Inventory column width for Buffer crates.",
+        "Inventory column width for Buffer crates. Requires a game restart to apply the chest grid size update.",
         true,
         false,
         new AcceptableValueRange<int>(2, 8)));
@@ -405,7 +405,7 @@ public class LogisticsConfig : BepInExBaseConfig<LogisticsConfig>
       "BufferContainerHeight",
       4,
       ConfigHelpers.CreateConfigDescription(
-        "Inventory row height for Buffer crates.",
+        "Inventory row height for Buffer crates. Requires a game restart to apply the chest grid size update.",
         true,
         false,
         new AcceptableValueRange<int>(2, 8)));

@@ -38,6 +38,7 @@ namespace ValheimVehicles;
 [BepInDependency(ZdoWatcherPlugin.ModGuid)]
 [BepInDependency(DynamicLocationsPlugin.BepInGuid, DynamicLocationsPlugin.Version)]
 [BepInDependency(Jotunn.Main.ModGuid)]
+[BepInDependency("zolantris.PowerSystem", BepInDependency.DependencyFlags.SoftDependency)]
 [NetworkCompatibility(CompatibilityLevel.EveryoneMustHaveMod, VersionStrictness.Minor)]
 public class ValheimVehiclesPlugin : BaseUnityPlugin
 {
@@ -164,6 +165,7 @@ public class ValheimVehiclesPlugin : BaseUnityPlugin
     AddPhysicsSettings();
     RegisterCoreConsoleCommands();
 
+    Zolantris.ModUtils.Power.PowerRuntimeHost.DeferStandalonePrefabRegistration = true;
     PrefabManager.OnVanillaPrefabsAvailable += () =>
     {
       PrefabRegistryController.Initialize(config, VehicleCoreApi.PackageId, BuildInfo.Version);

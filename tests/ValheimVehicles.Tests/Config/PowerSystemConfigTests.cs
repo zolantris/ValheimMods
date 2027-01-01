@@ -30,6 +30,7 @@ public class PowerSystemConfigTests
   public void OneTimeSetUp()
   {
     _tempConfigPath = Path.Combine(Path.GetTempPath(), $"vv_power_config_test_{Guid.NewGuid():N}.cfg");
+    File.WriteAllText(_tempConfigPath, $"[{PowerSystemConfig.SectionKey}]\nMechanism_Switch_DefaultAction = CommandsHud\n");
     _configFile = new ConfigFile(_tempConfigPath, false);
     _powerConfig = new PowerSystemConfig();
     _powerConfig.OnBindConfig(_configFile);
@@ -55,6 +56,14 @@ public class PowerSystemConfigTests
       Assert.That(landCfg.InternalChargeRatePerSecond, Is.EqualTo(5f));
       Assert.That(landCfg.RequirePower, Is.True);
     }
+
+  [Test]
+  public void OnBindConfig_IgnoresLegacyCommandsHudDefault_AndDefaultsMechanismSwitchToNone()
+  {
+    Assert.That(PowerSystemConfig.Mechanism_Switch_DefaultAction.Definition.Key, Is.EqualTo("Mechanism_Switch_DefaultAction_v2"));
+    Assert.That(PowerSystemConfig.Mechanism_Switch_DefaultAction.Value, Is.EqualTo(MechanismAction.None));
+    Assert.That(global::ValheimVehicles.BepInExConfig.VehiclePowerConfigBridge.MechanismSwitchDefaultAction, Is.EqualTo(MechanismAction.None));
+  }
 
     [Test]
     public void OnBindConfig_DefaultsPowerTransferBeamColorsToMatchChargePlate_AndAppliesOverrides()

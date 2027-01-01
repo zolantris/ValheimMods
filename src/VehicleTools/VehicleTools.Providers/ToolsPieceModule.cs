@@ -21,6 +21,7 @@ namespace ValheimVehicles.Providers
 
     public HashSet<Piece> TrackedPieces { get; } = new HashSet<Piece>();
     public HashSet<Piece> Ladders { get; } = new HashSet<Piece>();
+    public HashSet<Piece> BoardingRamps { get; } = new HashSet<Piece>();
     public HashSet<Piece> DockAnchors { get; } = new HashSet<Piece>();
     public Piece? PrimaryDockAnchor { get; private set; }
 
@@ -28,6 +29,10 @@ namespace ValheimVehicles.Providers
     List<Component> IToolsPieceModule.Ladders => _ladderComponents;
     private readonly List<Component> _ladderComponents = new List<Component>();
     public List<Component> LadderComponents => _ladderComponents;
+
+    List<Component> IToolsPieceModule.BoardingRamps => _boardingRampsList;
+    private readonly List<Component> _boardingRampsList = new List<Component>();
+    public List<Component> BoardingRampComponents => _boardingRampsList;
 
     public Bounds LastLocalBounds { get; private set; }
     public bool WasDestroyed { get; private set; }
@@ -37,6 +42,7 @@ namespace ValheimVehicles.Providers
       if (string.IsNullOrEmpty(pieceName)) return false;
       return pieceName!.IndexOf("rope", StringComparison.OrdinalIgnoreCase) >= 0 ||
              pieceName.IndexOf("ladder", StringComparison.OrdinalIgnoreCase) >= 0 ||
+             pieceName.IndexOf("boardingramp", StringComparison.OrdinalIgnoreCase) >= 0 ||
              pieceName.IndexOf("dock", StringComparison.OrdinalIgnoreCase) >= 0 ||
              pieceName.IndexOf("harness", StringComparison.OrdinalIgnoreCase) >= 0;
     }
@@ -65,6 +71,11 @@ namespace ValheimVehicles.Providers
         {
           _ladderComponents.Add(component);
         }
+        else if (toolsService.IsBoardingRampComponent(component))
+        {
+          toolsService.OnBoardingRampAdded(component);
+          _boardingRampsList.Add(component);
+        }
       }
     }
 
@@ -85,6 +96,10 @@ namespace ValheimVehicles.Providers
         {
           _ladderComponents.Remove(component);
         }
+        else if (toolsService.IsBoardingRampComponent(component))
+        {
+          _boardingRampsList.Remove(component);
+        }
       }
     }
 
@@ -102,6 +117,11 @@ namespace ValheimVehicles.Providers
         Ladders.Add(piece);
       }
 
+      if (name.IndexOf("boardingramp", StringComparison.OrdinalIgnoreCase) >= 0)
+      {
+        BoardingRamps.Add(piece);
+      }
+
       if (name.IndexOf("dock", StringComparison.OrdinalIgnoreCase) >= 0)
       {
         DockAnchors.Add(piece);
@@ -117,6 +137,7 @@ namespace ValheimVehicles.Providers
       if (piece == null) return;
       TrackedPieces.Remove(piece);
       Ladders.Remove(piece);
+      BoardingRamps.Remove(piece);
       if (DockAnchors.Remove(piece) && PrimaryDockAnchor == piece)
       {
         PrimaryDockAnchor = null;
@@ -137,10 +158,12 @@ namespace ValheimVehicles.Providers
     {
       TrackedPieces.Clear();
       Ladders.Clear();
+      BoardingRamps.Clear();
       DockAnchors.Clear();
       PrimaryDockAnchor = null;
 
       _ladderComponents.Clear();
+      _boardingRampsList.Clear();
 
       WasDestroyed = true;
     }

@@ -266,7 +266,16 @@ public class VehicleStorageControllerTests
       AccessTools.Method(typeof(RopeAnchorComponent), nameof(RopeAnchorComponent.ApplySerializedRopes)),
       nameof(RopeAnchor_ApplySerializedRopes));
     PatchPrefix(
-      AccessTools.Method(typeof(StoredMechanismSwitchDataSerializer), nameof(StoredMechanismSwitchDataSerializer.RestorePendingMechanismSwitches)),
+      AccessTools.Method(
+        typeof(StoredMechanismSwitchDataSerializer),
+        nameof(StoredMechanismSwitchDataSerializer.RestorePendingMechanismSwitches),
+        new[]
+        {
+          typeof(IReadOnlyList<(MechanismSwitch, StoredMechanismSwitchData?, int)>),
+          typeof(IReadOnlyDictionary<int, int>),
+          typeof(IReadOnlyDictionary<int, global::ValheimVehicles.Interfaces.ISwivelController>),
+          typeof(IReadOnlyDictionary<int, int>)
+        }),
       nameof(SwitchSerializer_RestorePending));
     PatchPrefix(
       AccessTools.Method(typeof(TMP_Dropdown), nameof(TMP_Dropdown.ClearOptions)),

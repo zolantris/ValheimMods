@@ -374,10 +374,7 @@
 
       if (isHauling && IsHaulingBlockedByDockOrAnchor())
       {
-        if (ropeComponent != null && !(ropeComponent is UnityEngine.Object unityRopeObj && unityRopeObj == null))
-        {
-          ropeComponent.StopHauling();
-        }
+        ropeComponent?.StopHauling();
         isPlayerHaulingVehicle = false;
         HaulingPlayer = null;
         HaulingRopeComponent = null;

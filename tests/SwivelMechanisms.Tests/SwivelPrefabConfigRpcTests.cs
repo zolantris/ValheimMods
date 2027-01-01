@@ -984,4 +984,128 @@ public class SwivelPrefabConfigRpcTests
   {
     yield break;
   }
+
+  [Test]
+  public void TriggerBatchRpc_And_ServerExecuteSwivelCommand_SyncMultipleSwivelsOnSharedServerTimestamp()
+  {
+    using var unity = new UnityTestHarness();
+    var rbModule = new RigidbodyHarnessModule();
+    unity.UseModule(rbModule);
+    unity.UseModule(new UnityMathAndHierarchyModule());
+    using var env = new TestZdoEnv(220L, isDedicated: true);
+
+    var routedInstanceField = typeof(ZRoutedRpc).GetField("s_instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!;
+    var prevRouted = routedInstanceField.GetValue(null);
+    var prevBatchRpc = SwivelPrefabConfigRPC.TriggerBatchRPC;
+
+    try
+    {
+      var hostGo = new GameObject("BatchHost");
+      var hostBehaviour = hostGo.AddComponent<PowerNetworkController>();
+      SwivelPrefabConfigRPC.CoroutineHostProvider = () => hostBehaviour;
+
+      var zdo1 = env.MakeZdo(220L, 1u);
+      var zdo2 = env.MakeZdo(220L, 2u);
+      var zdoLoop = env.MakeZdo(220L, 3u);
+
+      var cfg1 = new SwivelCustomConfig
+      {
+        Mode = SwivelMode.Rotate,
+        HingeAxes = HingeAxis.Y,
+        MaxEuler = new Vector3(0f, 180f, 0f),
+        MotionState = MotionState.AtStart,
+        ActivationTrigger = SwivelActivationTrigger.Manual,
+        LoopMode = SwivelLoopMode.None
+      };
+      var cfg2 = new SwivelCustomConfig
+      {
+        Mode = SwivelMode.Rotate,
+        HingeAxes = HingeAxis.Y,
+        MaxEuler = new Vector3(0f, 180f, 0f),
+        MotionState = MotionState.AtTarget,
+        ActivationTrigger = SwivelActivationTrigger.Manual,
+        LoopMode = SwivelLoopMode.None
+      };
+      var cfgLoop = new SwivelCustomConfig
+      {
+        Mode = SwivelMode.Move,
+        MovementOffset = new Vector3(0f, 4f, 0f),
+        MotionState = MotionState.AtStart,
+        ActivationTrigger = SwivelActivationTrigger.Manual,
+        LoopMode = SwivelLoopMode.Infinite
+      };
+      cfg1.SaveAll(zdo1, cfg1);
+      cfg2.SaveAll(zdo2, cfg2);
+      cfgLoop.SaveAll(zdoLoop, cfgLoop);
+
+      // Register ZNet host so StartCoroutine works inside Request_TriggerBatch
+      var znetGo = new GameObject("ZNetBatchHost");
+      unity.Registry.RegisterComponent(znetGo, ZNet.instance);
+      var routed = (ZRoutedRpc)RuntimeHelpers.GetUninitializedObject(typeof(ZRoutedRpc));
+      typeof(ZRoutedRpc).GetField("m_server", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
+        .SetValue(routed, true);
+      typeof(ZRoutedRpc).GetField("m_id", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
+        .SetValue(routed, 1L);
+      routedInstanceField.SetValue(null, routed);
+
+      var bridge1 = CreateBridgeWithZdo(unity, zdo1, 501);
+      var bridge2 = CreateBridgeWithZdo(unity, zdo2, 502);
+      SwivelComponentBridge.ZdoToComponent[zdo1] = bridge1;
+      SwivelComponentBridge.ZdoToComponent[zdo2] = bridge2;
+
+      var capturedPkg = new ZPackage();
+      var sendCount = 0;
+      SwivelPrefabConfigRPC.TriggerBatchRPC = new RPCEntity("TestTriggerBatch", (_, pkg) =>
+      {
+        sendCount++;
+        capturedPkg = pkg;
+        return EmptyCoroutine();
+      });
+
+      // Empty batch does nothing
+      SwivelPrefabConfigRPC.Request_TriggerBatch(null);
+      SwivelPrefabConfigRPC.Request_TriggerBatch(new List<(ZDO, MechanismSwivelCommandKind)>());
+      Assert.That(sendCount, Is.EqualTo(0));
+
+      // Send 3-swivel batch: DriveToEnd on zdo1, DriveToStart on zdo2, DriveToEnd on looping zdoLoop
+      var batch = new List<(ZDO, MechanismSwivelCommandKind)>
+      {
+        (zdo1, MechanismSwivelCommandKind.DriveToEnd),
+        (zdo2, MechanismSwivelCommandKind.DriveToStart),
+        (zdoLoop, MechanismSwivelCommandKind.DriveToEnd)
+      };
+      SwivelPrefabConfigRPC.Request_TriggerBatch(batch);
+      Assert.That(sendCount, Is.EqualTo(1));
+
+      // Execute batch RPC on server
+      DrainEnumerator(SwivelPrefabConfigRPC.RPC_Swivel_TriggerBatch(1L, capturedPkg));
+      Assert.Multiple(() =>
+      {
+        Assert.That((MotionState)zdo1.GetInt(SwivelCustomConfig.Key_MotionState), Is.EqualTo(MotionState.ToTarget));
+        Assert.That((MotionState)zdo2.GetInt(SwivelCustomConfig.Key_MotionState), Is.EqualTo(MotionState.ToStart));
+        Assert.That((MotionState)zdoLoop.GetInt(SwivelCustomConfig.Key_MotionState), Is.EqualTo(MotionState.ToTarget));
+        Assert.That(SwivelPrefabConfigRPC.IsLoopActive(zdoLoop.m_uid), Is.True);
+      });
+
+      // ToggleNext cancels active loop on zdoLoop and settles back to Start (at 0% progress, completes immediately to AtStart)
+      Assert.That(SwivelPrefabConfigRPC.Server_ExecuteSwivelCommand(zdoLoop, MechanismSwivelCommandKind.ToggleNext), Is.True);
+      Assert.That(SwivelPrefabConfigRPC.IsLoopActive(zdoLoop.m_uid), Is.False);
+      Assert.That((MotionState)zdoLoop.GetInt(SwivelCustomConfig.Key_MotionState), Is.EqualTo(MotionState.AtStart));
+
+      // Guard invalid ZDO / None command
+      Assert.That(SwivelPrefabConfigRPC.Server_ExecuteSwivelCommand(null, MechanismSwivelCommandKind.ToggleNext), Is.False);
+      Assert.That(SwivelPrefabConfigRPC.Server_ExecuteSwivelCommand(zdo1, MechanismSwivelCommandKind.None), Is.False);
+
+      // RegisterAll registers TriggerBatchRPC
+      var rpcManager = typeof(RPCManager);
+      Assert.That(rpcManager, Is.Not.Null);
+      SwivelPrefabConfigRPC.RPC_Swivel_TriggerBatch(1L, null!);
+    }
+    finally
+    {
+      SwivelPrefabConfigRPC.TriggerBatchRPC = prevBatchRpc;
+      routedInstanceField.SetValue(null, prevRouted);
+      rbModule.Reset();
+    }
+  }
 }

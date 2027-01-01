@@ -29,6 +29,7 @@ namespace Zolantris.ModUtils.Power
     public const string PowerSystem_Intensity_Level = "PowerSystem_ConsumerLevel";
     public const string PowerSystem_SharingMode = "ValheimVehicles_PowerSharingMode";
     public const string PowerSystem_Channel = "ValheimVehicles_PowerChannel";
+    public const string PowerSystem_IgnoreVehicles = "ValheimVehicles_PowerIgnoreVehicles";
 
     public static readonly string[] AllPowerZdoKeys =
     {
@@ -46,7 +47,8 @@ namespace Zolantris.ModUtils.Power
       PowerSystem_BasePowerConsumption,
       PowerSystem_Intensity_Level,
       PowerSystem_SharingMode,
-      PowerSystem_Channel
+      PowerSystem_Channel,
+      PowerSystem_IgnoreVehicles
     };
 
     public static bool IsPowerZdoKey(string? key)

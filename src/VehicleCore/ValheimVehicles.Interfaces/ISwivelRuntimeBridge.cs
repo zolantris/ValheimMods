@@ -8,6 +8,7 @@ using ValheimVehicles.Components;
 using ValheimVehicles.Controllers;
 using ValheimVehicles.Serialization;
 using ValheimVehicles.Shared.Constants;
+using ValheimVehicles.SharedScripts;
 using Zolantris.ModUtils.Power;
 
 namespace ValheimVehicles.Interfaces
@@ -69,7 +70,12 @@ namespace ValheimVehicles.Interfaces
     int GetSwivelPersistentId(Component? swivelComponent);
     bool FindAllSwivelsWithinRange(Vector3 origin, out List<Component> nearbySwivels, out Component? closestSwivel);
     bool TryGetSwivelPowerStatus(Component? swivelComponent, out bool isPowerDenied, out string? networkId);
+    bool TryGetSwivelMotionState(Component? swivelComponent, out MotionState motionState);
     bool TryTriggerSwivelAction(Component? swivelComponent, out bool powerDenied);
+    bool TryTriggerSwivelBatch(
+      IReadOnlyList<(Component Swivel, MechanismSwivelCommandKind Command)> commands,
+      out int triggeredCount,
+      out int powerDeniedCount);
     bool TryOpenUnifiedPanel(MechanismSwitch mechanismSwitch, bool openConfigTab, bool isToggle);
 
     bool TryReadStoredSwivelConfig(ZDO pieceZdo, out StoredSwivelCustomConfig? storedConfig);
@@ -138,9 +144,25 @@ namespace ValheimVehicles.Interfaces
       return false;
     }
 
+    public bool TryGetSwivelMotionState(Component? swivelComponent, out MotionState motionState)
+    {
+      motionState = MotionState.AtStart;
+      return false;
+    }
+
     public bool TryTriggerSwivelAction(Component? swivelComponent, out bool powerDenied)
     {
       powerDenied = false;
+      return false;
+    }
+
+    public bool TryTriggerSwivelBatch(
+      IReadOnlyList<(Component Swivel, MechanismSwivelCommandKind Command)> commands,
+      out int triggeredCount,
+      out int powerDeniedCount)
+    {
+      triggeredCount = 0;
+      powerDeniedCount = 0;
       return false;
     }
 

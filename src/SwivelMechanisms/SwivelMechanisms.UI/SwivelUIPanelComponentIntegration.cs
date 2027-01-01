@@ -7,6 +7,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Components;
+using ValheimVehicles.Controllers;
 using ValheimVehicles.Helpers;
 using ValheimVehicles.Integrations;
 using ValheimVehicles.Integrations.RailSystem;
@@ -172,8 +173,21 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
 
     if (_mechanismSwitch != null)
     {
-      _mechanismConfig.SelectedAction = _mechanismSwitch.SelectedAction;
-      _mechanismConfig.TargetSwivelId = _mechanismSwitch.TargetSwivelId;
+      _mechanismConfig.SelectedAction = _mechanismSwitch.SelectedAction == MechanismAction.SwivelEditMode
+        ? MechanismAction.SwivelActivateMode
+        : _mechanismSwitch.SelectedAction;
+      _mechanismConfig.SwivelTriggerMode = MechanismSwivelTriggerCore.NormalizeTriggerMode(_mechanismSwitch.SwivelTriggerMode);
+      _mechanismConfig.SwivelSyncPhaseAtTarget = _mechanismSwitch.SwivelSyncPhaseAtTarget;
+      var loadedTargets = _mechanismSwitch.Config.GetNormalizedSwivelTargets();
+      if (loadedTargets.Count == 0 && _mechanismSwitch.TargetSwivelId != 0)
+      {
+        loadedTargets.Add(new MechanismSwivelTargetEntry(
+          _mechanismSwitch.TargetSwivelId,
+          MechanismSwivelTargetMode.StartToEnd));
+      }
+
+      _mechanismConfig.SwivelTargets = loadedTargets;
+      _mechanismConfig.TargetSwivelId = loadedTargets.Count > 0 ? loadedTargets[0].SwivelId : 0;
       _mechanismConfig.TargetSwivel = ResolveSwivel(_mechanismConfig.TargetSwivelId) ?? (_mechanismSwitch.TargetSwivel as SwivelComponent);
       _mechanismConfig.DockRole = _mechanismSwitch.DockRole;
       _mechanismConfig.TargetStationId = _mechanismSwitch.TargetStationId ?? string.Empty;
@@ -299,8 +313,14 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
   private void RefreshAvailableSwivels()
   {
     _availableSwivels.Clear();
+    if (_mechanismSwitch == null)
+    {
+      CurrentSwivel = null;
+      return;
+    }
+
+    var previousEditingId = CurrentSwivel != null ? CurrentSwivel.SwivelPersistentId : 0;
     CurrentSwivel = null;
-    if (_mechanismSwitch == null) return;
 
     var nearby = GetNearbySwivels(_mechanismSwitch);
     for (var i = 0; i < nearby.Count; i++)
@@ -312,14 +332,43 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       }
     }
 
-    var connected = ResolveSwivel(_mechanismConfig.TargetSwivelId) ?? (_mechanismConfig.TargetSwivel as SwivelComponent);
-    if (connected != null)
+    var normalizedTargets = _mechanismConfig.GetNormalizedSwivelTargets();
+    SwivelComponent? firstResolved = null;
+    SwivelComponent? preservedEditing = null;
+
+    for (var i = 0; i < normalizedTargets.Count; i++)
     {
-      if (!_availableSwivels.Contains(connected))
+      var targetId = normalizedTargets[i].SwivelId;
+      var resolved = ResolveSwivel(targetId);
+      if (resolved == null && targetId == _mechanismConfig.TargetSwivelId)
       {
-        _availableSwivels.Add(connected);
+        resolved = _mechanismConfig.TargetSwivel as SwivelComponent;
       }
-      CurrentSwivel = connected;
+
+      if (resolved == null) continue;
+      if (!_availableSwivels.Contains(resolved))
+      {
+        _availableSwivels.Add(resolved);
+      }
+
+      if (firstResolved == null)
+      {
+        firstResolved = resolved;
+      }
+
+      if (previousEditingId != 0 && resolved.SwivelPersistentId == previousEditingId)
+      {
+        preservedEditing = resolved;
+      }
+    }
+
+    if (preservedEditing != null)
+    {
+      CurrentSwivel = preservedEditing;
+    }
+    else if (firstResolved != null)
+    {
+      CurrentSwivel = firstResolved;
     }
   }
 
@@ -701,7 +750,7 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
         VehicleGuiWidgets.HeadingColor);
       Widgets.CreateWrappedText(
         rightCol,
-        "Swivel connections are only used by Activate Swivel and Edit Swivel modes.",
+        "Swivel connections are only used by Activate Swivel mode.",
         15,
         Color.gray);
       return;
@@ -718,12 +767,17 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
 
     _clearConnectionButton = Widgets.CreateButton(
       headerRow,
-      ResolveText(ModTranslations.Swivel_NoConnectionOption, "No Connection"),
+      ResolveText(ModTranslations.Swivel_ClearAllConnections, "Clear All"),
       180f,
       ClearSwivelSelection,
-      _mechanismConfig.TargetSwivelId != 0,
+      _mechanismConfig.GetNormalizedSwivelTargets().Count > 0,
       centerText: true);
     _focusables.Add(_clearConnectionButton.gameObject);
+
+    if (_mechanismConfig.SelectedAction == MechanismAction.SwivelActivateMode)
+    {
+      BuildTriggerModeSelector(rightCol);
+    }
 
     _swivelSelectionSummaryText = Widgets.CreateWrappedText(rightCol, BuildSwivelSelectionSummary(), 15, VehicleGuiWidgets.ParagraphColor);
 
@@ -749,10 +803,42 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     RebuildSwivelConnectionRows();
   }
 
+  private void BuildTriggerModeSelector(Transform parent)
+  {
+    Widgets.CreateText(
+      parent,
+      ResolveText(ModTranslations.Swivel_TriggerModeLabel, "Trigger Mode"),
+      16,
+      VehicleGuiWidgets.HeadingColor);
+
+    var modeRow = VehicleGuiWidgets.CreateRow(parent);
+    AddMechanismTriggerModeButton(modeRow, MechanismSwivelTriggerMode.SyncAll);
+    AddMechanismTriggerModeButton(modeRow, MechanismSwivelTriggerMode.ToggleCurrent);
+    AddMechanismTriggerModeButton(modeRow, MechanismSwivelTriggerMode.CustomPerSwivel);
+
+    Widgets.CreateWrappedText(
+      parent,
+      SwivelPanelState.FormatTriggerModeDescription(_mechanismConfig.SwivelTriggerMode),
+      14,
+      VehicleGuiWidgets.ParagraphColor);
+  }
+
+  private void AddMechanismTriggerModeButton(Transform parent, MechanismSwivelTriggerMode mode)
+  {
+    var active = _mechanismConfig.SwivelTriggerMode == mode;
+    var btn = Widgets.CreateSubTabButton(parent, SwivelPanelState.FormatTriggerModeLabel(mode), active, () =>
+    {
+      _mechanismConfig.SwivelTriggerMode = mode;
+      _state.MarkConnectionEdited();
+      ShowUnsavedStatus();
+      RebuildUnifiedContent();
+    });
+    _focusables.Add(btn.gameObject);
+  }
+
   private void ClearSwivelSelection()
   {
-    _mechanismConfig.TargetSwivelId = 0;
-    _mechanismConfig.TargetSwivel = null;
+    _mechanismConfig.SetSwivelTargets(null);
     CurrentSwivel = null;
     _state.MarkConnectionEdited();
     ShowUnsavedStatus();
@@ -761,18 +847,34 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
 
   private string BuildSwivelSelectionSummary()
   {
-    var selectedSwivel = CurrentSwivel != null && CurrentSwivel.SwivelPersistentId == _mechanismConfig.TargetSwivelId
-      ? CurrentSwivel
-      : _mechanismConfig.TargetSwivel as SwivelComponent;
-    return SwivelPanelState.FormatSwivelSelectionSummary(
-      _mechanismConfig.TargetSwivelId,
-      selectedSwivel?.SwivelName,
+    return SwivelPanelState.FormatMultiSwivelSelectionSummary(
+      _mechanismConfig.GetNormalizedSwivelTargets(),
+      _mechanismConfig.SwivelTriggerMode,
+      id =>
+      {
+        for (var i = 0; i < _availableSwivels.Count; i++)
+        {
+          if (_availableSwivels[i] != null && _availableSwivels[i].SwivelPersistentId == id)
+          {
+            return _availableSwivels[i].SwivelName;
+          }
+        }
+
+        return ResolveSwivel(id)?.SwivelName;
+      },
       ResolveText(ModTranslations.Swivel_NoConnectionOption, "No Connection"));
   }
 
   private void RebuildSwivelConnectionRows()
   {
     if (_swivelRowsRoot == null || _mechanismSwitch == null) return;
+
+    var targets = _mechanismConfig.GetNormalizedSwivelTargets();
+    var targetModeById = new Dictionary<int, MechanismSwivelTargetMode>(targets.Count);
+    for (var i = 0; i < targets.Count; i++)
+    {
+      targetModeById[targets[i].SwivelId] = targets[i].TargetMode;
+    }
 
     if (_swivelSelectionSummaryText != null)
     {
@@ -781,7 +883,7 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
 
     if (_clearConnectionButton != null)
     {
-      var canClear = _mechanismConfig.TargetSwivelId != 0;
+      var canClear = targets.Count > 0;
       _clearConnectionButton.interactable = canClear;
       var clearImg = _clearConnectionButton.GetComponent<Image>();
       if (clearImg != null)
@@ -802,14 +904,15 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       if (swivel == null) continue;
       var id = swivel.SwivelPersistentId;
       var distance = Vector3.Distance(switchPos, swivel.transform.position);
-      var isSelected = id == _mechanismConfig.TargetSwivelId;
+      var isConnected = targetModeById.TryGetValue(id, out var targetMode);
       var swivelName = swivel.SwivelName;
       options.Add(new SwivelConnectionOption(
         id,
         distance,
-        SwivelPanelState.FormatSwivelRowLabel(id, distance, isSelected, swivelName),
-        isSelected,
-        swivelName));
+        SwivelPanelState.FormatSwivelRowLabel(id, distance, isConnected, swivelName),
+        isConnected,
+        swivelName,
+        isConnected ? targetMode : MechanismSwivelTargetMode.StartToEnd));
       swivelById[id] = swivel;
     }
 
@@ -825,6 +928,9 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
         Color.gray);
       return;
     }
+
+    var showPerSwivelMode = _mechanismConfig.SelectedAction == MechanismAction.SwivelActivateMode &&
+      _mechanismConfig.SwivelTriggerMode == MechanismSwivelTriggerMode.CustomPerSwivel;
 
     for (var i = 0; i < filtered.Count; i++)
     {
@@ -853,20 +959,34 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
       var capturedId = option.PersistentId;
+      if (showPerSwivelMode && option.IsSelected)
+      {
+        var modeButton = Widgets.CreateButton(
+          rowContainer.transform,
+          SwivelPanelState.FormatTargetModeLabel(option.TargetMode),
+          135f,
+          () =>
+          {
+            CycleSwivelTargetMode(capturedId);
+          },
+          true,
+          centerText: true);
+        modeButton.gameObject.name = $"TargetModeButton_{capturedId}";
+        modeButton.GetComponent<Image>().color = VehicleGuiWidgets.TabInactiveColor;
+        _focusables.Add(modeButton.gameObject);
+      }
+
+      var connectLabel = option.IsSelected
+        ? ResolveText(ModTranslations.Swivel_ConnectedButton, "Connected")
+        : ResolveText(ModTranslations.Swivel_ConnectButton, "Connect");
       var selectButton = Widgets.CreateButton(
         rowContainer.transform,
-        option.IsSelected ? "Selected" : "Select",
-        110f,
+        connectLabel,
+        125f,
         () =>
         {
           if (!swivelById.TryGetValue(capturedId, out var chosen)) return;
-          _mechanismConfig.TargetSwivelId = chosen.SwivelPersistentId;
-          _mechanismConfig.TargetSwivel = chosen;
-          CurrentSwivel = chosen;
-          LoadCurrentSwivelConfig();
-          _state.MarkConnectionEdited();
-          ShowUnsavedStatus();
-          RebuildSwivelConnectionRows();
+          ToggleSwivelConnection(chosen);
         },
         true,
         centerText: true);
@@ -875,6 +995,69 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
         : VehicleGuiWidgets.TabInactiveColor;
       _focusables.Add(selectButton.gameObject);
     }
+  }
+
+  private void ToggleSwivelConnection(SwivelComponent swivel)
+  {
+    var id = swivel.SwivelPersistentId;
+    var updated = _mechanismConfig.GetNormalizedSwivelTargets();
+    var existingIndex = -1;
+    for (var i = 0; i < updated.Count; i++)
+    {
+      if (updated[i].SwivelId == id)
+      {
+        existingIndex = i;
+        break;
+      }
+    }
+
+    if (existingIndex >= 0)
+    {
+      updated.RemoveAt(existingIndex);
+      if (CurrentSwivel != null && CurrentSwivel.SwivelPersistentId == id)
+      {
+        CurrentSwivel = updated.Count > 0 ? ResolveSwivel(updated[0].SwivelId) : null;
+      }
+    }
+    else
+    {
+      updated.Add(new MechanismSwivelTargetEntry(id, MechanismSwivelTargetMode.StartToEnd));
+      CurrentSwivel = swivel;
+    }
+
+    _mechanismConfig.SwivelTargets = updated;
+    _mechanismConfig.TargetSwivelId = updated.Count > 0 ? updated[0].SwivelId : 0;
+    _mechanismConfig.TargetSwivel = _mechanismConfig.TargetSwivelId != 0
+      ? ResolveSwivel(_mechanismConfig.TargetSwivelId) ?? CurrentSwivel
+      : null;
+
+    LoadCurrentSwivelConfig();
+    _state.MarkConnectionEdited();
+    ShowUnsavedStatus();
+    RebuildSwivelConnectionRows();
+  }
+
+  private void CycleSwivelTargetMode(int swivelId)
+  {
+    var updated = _mechanismConfig.GetNormalizedSwivelTargets();
+    var changed = false;
+    for (var i = 0; i < updated.Count; i++)
+    {
+      if (updated[i].SwivelId == swivelId)
+      {
+        updated[i] = new MechanismSwivelTargetEntry(
+          swivelId,
+          SwivelPanelState.CycleTargetMode(updated[i].TargetMode));
+        changed = true;
+        break;
+      }
+    }
+
+    if (!changed) return;
+    _mechanismConfig.SwivelTargets = updated;
+    _state.MarkConnectionEdited();
+    ShowUnsavedStatus();
+    RebuildSwivelConnectionRows();
   }
 
   private void BuildConfigTab()
@@ -888,6 +1071,11 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     {
       CreateInfoCard(_contentRoot, GetUnavailableMessage(unavailable));
       return;
+    }
+
+    if (_mechanismSwitch != null && _mechanismConfig.GetNormalizedSwivelTargets().Count > 1)
+    {
+      BuildEditingSwivelSelectorCard(_contentRoot);
     }
 
     var modeCard = VehicleGuiWidgets.CreateColumnCard(_contentRoot, "SwivelModeCard");
@@ -1509,16 +1697,24 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     var config = new MechanismSwitchCustomConfig
     {
       SelectedAction = _mechanismConfig.SelectedAction,
-      TargetSwivelId = _mechanismConfig.TargetSwivelId,
-      TargetSwivel = CurrentSwivel,
+      SwivelTriggerMode = MechanismSwivelTriggerCore.NormalizeTriggerMode(_mechanismConfig.SwivelTriggerMode),
+      SwivelTargets = _mechanismConfig.GetNormalizedSwivelTargets(),
+      SwivelSyncPhaseAtTarget = _mechanismConfig.SwivelSyncPhaseAtTarget,
       DockRole = _mechanismConfig.DockRole,
       TargetStationId = _mechanismConfig.TargetStationId ?? string.Empty
     };
+    config.TargetSwivelId = config.SwivelTargets.Count > 0 ? config.SwivelTargets[0].SwivelId : 0;
+    config.TargetSwivel = config.TargetSwivelId != 0
+      ? ResolveSwivel(config.TargetSwivelId) ?? CurrentSwivel
+      : null;
 
     CommitConnection(_mechanismSwitch, config);
     _mechanismSwitch.SelectedAction = config.SelectedAction;
+    _mechanismSwitch.SwivelTriggerMode = config.SwivelTriggerMode;
+    _mechanismSwitch.SwivelTargets = config.SwivelTargets;
+    _mechanismSwitch.SwivelSyncPhaseAtTarget = config.SwivelSyncPhaseAtTarget;
     _mechanismSwitch.TargetSwivelId = config.TargetSwivelId;
-    _mechanismSwitch.TargetSwivel = CurrentSwivel;
+    _mechanismSwitch.TargetSwivel = config.TargetSwivel;
     _mechanismSwitch.DockRole = config.DockRole;
     _mechanismSwitch.TargetStationId = config.TargetStationId;
     _state.MarkConnectionSaved();
@@ -1526,12 +1722,16 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
 #if DEBUG
     var savedMsg = SwivelPanelState.FormatConnectionSavedStatus(
       config.SelectedAction,
+      config.SwivelTargets.Count,
+      config.SwivelTriggerMode,
       config.TargetSwivelId,
       isDebugBuild: true,
       savedLabel: ModTranslations.Swivel_Saved);
 #else
     var savedMsg = SwivelPanelState.FormatConnectionSavedStatus(
       config.SelectedAction,
+      config.SwivelTargets.Count,
+      config.SwivelTriggerMode,
       config.TargetSwivelId,
       isDebugBuild: false,
       savedLabel: ModTranslations.Swivel_Saved);
@@ -1570,6 +1770,38 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       savedLabel: ModTranslations.Swivel_Saved);
 #endif
     SetStatus(savedMsg, false);
+  }
+
+  private void BuildEditingSwivelSelectorCard(Transform parent)
+  {
+    var selectorCard = VehicleGuiWidgets.CreateColumnCard(parent, "EditingSwivelCard");
+    Widgets.CreateText(
+      selectorCard,
+      ResolveText(ModTranslations.Swivel_EditingSwivelLabel, "Editing Swivel"),
+      18,
+      VehicleGuiWidgets.HeadingColor);
+
+    var row = VehicleGuiWidgets.CreateRow(selectorCard);
+    var targets = _mechanismConfig.GetNormalizedSwivelTargets();
+    for (var i = 0; i < targets.Count; i++)
+    {
+      var targetId = targets[i].SwivelId;
+      var targetSwivel = ResolveSwivel(targetId);
+      if (targetSwivel == null) continue;
+
+      var isEditing = CurrentSwivel != null && CurrentSwivel.SwivelPersistentId == targetId;
+      var name = SwivelPoseCore.NormalizeSwivelName(targetSwivel.SwivelName);
+      var label = string.IsNullOrEmpty(name) ? $"#{targetId}" : $"{name} (#{targetId})";
+      var btn = Widgets.CreateSubTabButton(row, label, isEditing, () =>
+      {
+        CurrentSwivel = targetSwivel;
+        LoadCurrentSwivelConfig();
+        _state.MarkConfigSaved();
+        RebuildUnifiedContent();
+      });
+      btn.gameObject.name = $"EditSwivelButton_{targetId}";
+      _focusables.Add(btn.gameObject);
+    }
   }
 
   private void CreateInfoCard(Transform parent, string message)
@@ -1638,7 +1870,9 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       16,
       VehicleGuiWidgets.ParagraphColor);
 
-    var hasBoundStation = !string.IsNullOrWhiteSpace(_mechanismConfig.TargetStationId);
+    var rawTargetId = _mechanismConfig.TargetStationId ?? string.Empty;
+    var hasBoundVehicle = rawTargetId.StartsWith("vehicle_", StringComparison.Ordinal);
+    var hasBoundStation = !string.IsNullOrWhiteSpace(rawTargetId) && !hasBoundVehicle;
     var roleRow = VehicleGuiWidgets.CreateRow(rightCol);
 
     var isChildRole = _mechanismConfig.DockRole == VehicleDockRole.Child;
@@ -1657,10 +1891,17 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       true,
       centerText: true);
     childBtn.GetComponent<Image>().color = isChildRole ? VehicleGuiWidgets.TabActiveColor : VehicleGuiWidgets.TabInactiveColor;
+    var childBtnText = childBtn.GetComponentInChildren<Text>(true);
+    if (childBtnText != null)
+    {
+      childBtnText.resizeTextForBestFit = true;
+      childBtnText.resizeTextMinSize = 10;
+      childBtnText.resizeTextMaxSize = 15;
+    }
     _focusables.Add(childBtn.gameObject);
 
     var isParentRole = _mechanismConfig.DockRole == VehicleDockRole.Parent;
-    var parentLabel = ResolveText(ModTranslations.Switch_DockRoleParent, "Parent (Pull Other Vehicle to Dock)");
+    var parentLabel = "Parent (Pull Vehicle)";
     var parentBtn = Widgets.CreateButton(
       roleRow,
       isParentRole ? $"[SELECTED] {parentLabel}" : parentLabel,
@@ -1668,7 +1909,10 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       () =>
       {
         _mechanismConfig.DockRole = VehicleDockRole.Parent;
-        _mechanismConfig.TargetStationId = string.Empty;
+        if (hasBoundStation)
+        {
+          _mechanismConfig.TargetStationId = string.Empty;
+        }
         _state.MarkConnectionEdited();
         ShowUnsavedStatus();
         RebuildUnifiedContent();
@@ -1678,6 +1922,13 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     parentBtn.GetComponent<Image>().color = isParentRole && !hasBoundStation
       ? VehicleGuiWidgets.TabActiveColor
       : VehicleGuiWidgets.TabInactiveColor;
+    var parentBtnText = parentBtn.GetComponentInChildren<Text>(true);
+    if (parentBtnText != null)
+    {
+      parentBtnText.resizeTextForBestFit = true;
+      parentBtnText.resizeTextMinSize = 10;
+      parentBtnText.resizeTextMaxSize = 15;
+    }
     _focusables.Add(parentBtn.gameObject);
 
     if (hasBoundStation)
@@ -1692,14 +1943,14 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     var stationHeaderRow = VehicleGuiWidgets.CreateRow(rightCol);
     var stationLabel = Widgets.CreateText(
       stationHeaderRow,
-      ResolveText(ModTranslations.Switch_TargetStationLabel, "Target Vehicle Station:"),
+      "Target Station / Vehicle:",
       18,
       VehicleGuiWidgets.HeadingColor);
     stationLabel.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
     var autoBtn = Widgets.CreateButton(
       stationHeaderRow,
-      string.IsNullOrWhiteSpace(_mechanismConfig.TargetStationId)
+      string.IsNullOrWhiteSpace(rawTargetId)
         ? $"[SELECTED] {ResolveText(ModTranslations.Switch_TargetStationAuto, "Auto (Nearest Vehicle / Station)")}"
         : ResolveText(ModTranslations.Switch_TargetStationAuto, "Auto (Nearest Vehicle / Station)"),
       260f,
@@ -1712,21 +1963,37 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       },
       true,
       centerText: true);
-    autoBtn.GetComponent<Image>().color = string.IsNullOrWhiteSpace(_mechanismConfig.TargetStationId)
+    autoBtn.GetComponent<Image>().color = string.IsNullOrWhiteSpace(rawTargetId)
       ? VehicleGuiWidgets.TabActiveColor
       : VehicleGuiWidgets.TabInactiveColor;
     _focusables.Add(autoBtn.gameObject);
 
-    var currentTargetSummary = string.IsNullOrWhiteSpace(_mechanismConfig.TargetStationId)
-      ? ResolveText(ModTranslations.Switch_TargetStationAuto, "Auto (Nearest Vehicle / Station)")
-      : $"Bound Station: {_mechanismConfig.TargetStationId}";
+    string currentTargetSummary;
+    if (string.IsNullOrWhiteSpace(rawTargetId))
+    {
+      currentTargetSummary = ResolveText(ModTranslations.Switch_TargetStationAuto, "Auto (Nearest Vehicle / Station)");
+    }
+    else if (hasBoundVehicle)
+    {
+      var boundName = rawTargetId;
+      if (int.TryParse(rawTargetId.Substring("vehicle_".Length), out var boundVehicleId))
+      {
+        var boundVehicle = VehicleManager.GetVehicle(boundVehicleId);
+        boundName = boundVehicle != null ? VehicleDockController.GetVehicleDisplayName(boundVehicle) : $"Vehicle #{boundVehicleId}";
+      }
+      currentTargetSummary = $"Bound Vehicle: {boundName}";
+    }
+    else
+    {
+      currentTargetSummary = $"Bound Station: {rawTargetId}";
+    }
     _dockStationSelectionSummaryText = Widgets.CreateWrappedText(rightCol, currentTargetSummary, 15, VehicleGuiWidgets.ParagraphColor);
 
     var searchInput = VehicleGuiListComponent.CreateListControls(
       rightCol,
       _dockStationListState,
       ResolveText(ModTranslations.DockUI_SortDistance, "Sort: Distance"),
-      ResolveText(ModTranslations.Switch_TargetStationSearchPlaceholder, "Search stations..."),
+      "Search stations or vehicles...",
       RebuildMechanismDockStationRows);
     _focusables.Add(searchInput.gameObject);
 
@@ -1750,12 +2017,18 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
     VehicleGuiWidgets.ClearChildren(_dockStationRowsRoot);
 
     var switchPos = _mechanismSwitch.transform.position;
+    var ownPieces = _mechanismSwitch.GetComponentInParent<VehiclePiecesController>();
+    var ownVehicle = ownPieces != null ? ownPieces.Manager : null;
+    var requireClamp = DockingConfig.IsDockClampRequiredOnVehicle;
+    var selectedTargetId = _mechanismConfig.TargetStationId ?? string.Empty;
     var candidates = new List<StationDockCandidate>();
+
     foreach (var kvp in VehicleStationComponent.ActiveById)
     {
       var station = kvp.Value;
       if (station == null) continue;
       var dist = Vector3.Distance(switchPos, station.transform.position);
+      var isBound = string.Equals(station.StationId, selectedTargetId, StringComparison.Ordinal);
       candidates.Add(new StationDockCandidate
       {
         TargetKind = StationDockTargetKind.Station,
@@ -1765,48 +2038,100 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
         WorldPosition = station.transform.position,
         DistanceMeters = dist,
         IsInRange = dist <= DockingConfig.DockRangeMeters,
-        IsDockedHere = string.Equals(station.StationId, _mechanismConfig.TargetStationId, StringComparison.Ordinal),
-        StatusBadge = string.Equals(station.StationId, _mechanismConfig.TargetStationId, StringComparison.Ordinal) ? "Bound" : "Station"
+        IsDockedHere = isBound,
+        HasDockClamp = true,
+        StatusBadge = isBound ? "Bound" : "Station"
+      });
+    }
+
+    foreach (var kvp in VehicleManager.VehicleInstances)
+    {
+      var other = kvp.Value;
+      if (other == null) continue;
+      if (ownVehicle != null && ReferenceEquals(other, ownVehicle)) continue;
+
+      var otherPos = other.MovementController != null && other.MovementController.m_body != null
+        ? other.MovementController.m_body.position
+        : other.transform.position;
+      var dist = Vector3.Distance(switchPos, otherPos);
+      var targetId = other.PersistentZdoId != 0 ? $"vehicle_{other.PersistentZdoId}" : string.Empty;
+      if (string.IsNullOrEmpty(targetId)) continue;
+
+      var clampCount = other.PiecesController != null
+        ? other.PiecesController.GetDockClampPoses().Count
+        : 0;
+      var hasClamp = clampCount > 0;
+      var isBound = string.Equals(targetId, selectedTargetId, StringComparison.Ordinal);
+      candidates.Add(new StationDockCandidate
+      {
+        TargetKind = StationDockTargetKind.Vehicle,
+        TargetId = targetId,
+        VehiclePersistentId = other.PersistentZdoId,
+        DisplayName = VehicleDockController.GetVehicleDisplayName(other),
+        VariantLabel = VehicleDockController.GetVariantLabel(other),
+        WorldPosition = otherPos,
+        DistanceMeters = dist,
+        IsInRange = dist <= DockingConfig.DockRangeMeters,
+        IsDockedHere = isBound,
+        IsRailVehicle = other.IsRailVehicle,
+        HasDockClamp = hasClamp,
+        ClampCount = clampCount,
+        StatusBadge = isBound ? "Bound" : (requireClamp && !hasClamp ? "Needs Clamp" : VehicleDockController.GetVariantLabel(other))
       });
     }
 
     var filtered = StationDockListCore.FilterAndSort(candidates, _dockStationListState, StationDockSortField.Distance);
     if (filtered.Count == 0)
     {
-      Widgets.CreateWrappedText(_dockStationRowsRoot, "No Vehicle Stations found.", 15, Color.gray);
+      Widgets.CreateWrappedText(_dockStationRowsRoot, "No Vehicle Stations or Vehicles found.", 15, Color.gray);
       return;
     }
 
     for (var i = 0; i < filtered.Count; i++)
     {
-      var station = filtered[i];
-      var isSelected = string.Equals(station.TargetId, _mechanismConfig.TargetStationId, StringComparison.Ordinal);
+      var candidate = filtered[i];
+      var isVehicle = candidate.TargetKind == StationDockTargetKind.Vehicle;
+      var isSelected = string.Equals(candidate.TargetId, selectedTargetId, StringComparison.Ordinal);
+      var needsClamp = isVehicle && requireClamp && !candidate.HasDockClamp;
       var row = VehicleGuiListComponent.CreateHorizontalRow(_dockStationRowsRoot, 46f);
-      row.gameObject.name = $"SwitchDockStationRow_{station.TargetId}";
+      row.gameObject.name = isVehicle
+        ? $"SwitchDockVehicleRow_{candidate.TargetId}"
+        : $"SwitchDockStationRow_{candidate.TargetId}";
 
-      var distText = $"{Mathf.RoundToInt(Mathf.Max(0f, station.DistanceMeters))}m";
+      var distText = $"{Mathf.RoundToInt(Mathf.Max(0f, candidate.DistanceMeters))}m";
+      var typeTag = isVehicle ? $" [{candidate.VariantLabel}]" : string.Empty;
+      var clampTag = needsClamp ? " - Needs Clamp" : string.Empty;
       var labelText = isSelected
-        ? $"[SELECTED] {station.DisplayName} ({distText})"
-        : $"{station.DisplayName} ({distText})";
-      var label = Widgets.CreateText(row, labelText, 16, isSelected ? VehicleGuiWidgets.SuccessColor : Color.white);
+        ? $"[SELECTED] {candidate.DisplayName}{typeTag} ({distText})"
+        : $"{candidate.DisplayName}{typeTag} ({distText}){clampTag}";
+      var labelColor = isSelected
+        ? VehicleGuiWidgets.SuccessColor
+        : (needsClamp ? Color.gray : Color.white);
+      var label = Widgets.CreateText(row, labelText, 16, labelColor);
       label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
       VehicleGuiListComponent.AddActionSpacer(row);
 
-      var stationId = station.TargetId;
+      var targetId = candidate.TargetId;
+      var buttonLabel = isSelected
+        ? "Selected"
+        : (needsClamp ? "Needs Clamp" : (isVehicle ? "Bind Vehicle" : "Bind Station"));
       var selectBtn = Widgets.CreateButton(
         row,
-        isSelected ? "Selected" : "Bind Station",
+        buttonLabel,
         140f,
         () =>
         {
-          _mechanismConfig.TargetStationId = stationId;
-          _mechanismConfig.DockRole = VehicleDockRole.Child;
+          _mechanismConfig.TargetStationId = targetId;
+          if (!isVehicle)
+          {
+            _mechanismConfig.DockRole = VehicleDockRole.Child;
+          }
           _state.MarkConnectionEdited();
           ShowUnsavedStatus();
           RebuildUnifiedContent();
         },
-        !isSelected,
+        !isSelected && !needsClamp,
         centerText: true);
       _focusables.Add(selectBtn.gameObject);
     }
@@ -1819,7 +2144,6 @@ public class SwivelUIPanelComponentIntegration : SwivelUIPanelComponent
       MechanismAction.None,
       MechanismAction.VehicleDock,
       MechanismAction.SwivelActivateMode,
-      MechanismAction.SwivelEditMode,
       MechanismAction.FireCannonGroup,
       MechanismAction.CommandsHud,
       MechanismAction.CreativeMode,

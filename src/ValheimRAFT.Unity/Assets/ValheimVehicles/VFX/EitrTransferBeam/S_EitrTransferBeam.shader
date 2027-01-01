@@ -15,20 +15,18 @@ Shader "Custom/EitrTransferBeam"
         _CoreOpacity ("Core Opacity", Range(0.05, 1.0)) = 0.72
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Blend Source", Float) = 5 // SrcAlpha
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Blend Destination", Float) = 1 // One (Additive)
-        [Enum(UnityEngine.Rendering.BlendOp)] _BlendOp ("Blend Operation", Float) = 4 // Max (idempotent for dual-queue 2499+3001)
     }
 
     SubShader
     {
         Tags
         {
-            "Queue" = "Transparent+1"
+            "Queue" = "Transparent-111"
             "IgnoreProjector" = "True"
             "RenderType" = "Transparent"
             "PreviewType" = "Plane"
         }
 
-        BlendOp [_BlendOp]
         Blend [_SrcBlend] [_DstBlend]
         Cull Off
         Lighting Off

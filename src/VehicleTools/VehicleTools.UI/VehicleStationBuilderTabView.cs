@@ -4,7 +4,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading.Tasks;
 using Jotunn.Managers;
-using RemoteJsonLib;
 using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.BepInExConfig;
@@ -718,7 +717,7 @@ public static class VehicleStationBuilderTabView
     EnsureBuildRemoteSourcesLoaded(setStatus);
     try
     {
-      var service = new RemoteVehiclePackService(SharedRemoteJsonClient);
+      var service = new RemoteVehiclePackService(OptionalRemoteJsonFetcher.Shared);
       var allSnapshots = new List<RemoteVehicleDescriptor>();
       for (var i = 0; i < _buildRemoteSources.Sources.Count; i++)
       {
@@ -754,7 +753,7 @@ public static class VehicleStationBuilderTabView
   {
     try
     {
-      var service = new RemoteVehiclePackService(SharedRemoteJsonClient);
+      var service = new RemoteVehiclePackService(OptionalRemoteJsonFetcher.Shared);
       var result = await service.DownloadAndSanitizeAsync(descriptor);
       if (!result.Success || string.IsNullOrWhiteSpace(result.SerializedJson))
       {
@@ -827,8 +826,6 @@ public static class VehicleStationBuilderTabView
         ex.Message));
     }
   }
-
-  private static readonly RemoteJsonClient SharedRemoteJsonClient = new();
 
   [ExcludeFromCodeCoverage(Justification = "Unity/Jotunn uGUI panel adapter.")]
   private static void BuildInfoSubTab(Transform root, StationFabricationSnapshot snapshot)

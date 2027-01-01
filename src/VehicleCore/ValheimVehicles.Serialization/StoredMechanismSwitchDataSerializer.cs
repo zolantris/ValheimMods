@@ -25,6 +25,51 @@ public static class StoredMechanismSwitchDataSerializer
     return Enum.TryParse(actionString, out MechanismAction parsed) ? parsed : fallback;
   }
 
+  private static List<MechanismSwivelTargetEntry> ExtractTargetEntries(StoredMechanismSwitchData? switchData)
+  {
+    var result = new List<MechanismSwivelTargetEntry>();
+    if (switchData == null) return result;
+
+    if (switchData.SwivelTargets != null && switchData.SwivelTargets.Count > 0)
+    {
+      for (var i = 0; i < switchData.SwivelTargets.Count; i++)
+      {
+        var item = switchData.SwivelTargets[i];
+        if (item == null || item.SwivelPersistentId == 0) continue;
+        result.Add(new MechanismSwivelTargetEntry(item.SwivelPersistentId, item.TargetMode));
+      }
+    }
+
+    result = MechanismSwivelTargetsCodec.NormalizeList(result);
+    if (result.Count == 0 && switchData.TargetSwivelPersistentId != 0)
+    {
+      result.Add(new MechanismSwivelTargetEntry(
+        switchData.TargetSwivelPersistentId,
+        MechanismSwivelTargetMode.StartToEnd));
+    }
+
+    return result;
+  }
+
+  private static List<StoredMechanismSwivelTarget>? ToStoredTargets(
+    IReadOnlyList<MechanismSwivelTargetEntry>? entries)
+  {
+    var normalized = MechanismSwivelTargetsCodec.NormalizeList(entries);
+    if (normalized.Count == 0) return null;
+
+    var list = new List<StoredMechanismSwivelTarget>(normalized.Count);
+    for (var i = 0; i < normalized.Count; i++)
+    {
+      list.Add(new StoredMechanismSwivelTarget
+      {
+        SwivelPersistentId = normalized[i].SwivelId,
+        TargetMode = normalized[i].TargetMode
+      });
+    }
+
+    return list;
+  }
+
   /// <summary>
   /// Reads a <see cref="StoredMechanismSwitchData"/> directly from a piece ZDO.
   /// Returns null when the ZDO is null/invalid or contains neither switch setting
@@ -35,11 +80,19 @@ public static class StoredMechanismSwitchDataSerializer
     if (zdo == null || !zdo.IsValid()) return null;
 
     var rawAction = zdo.GetString(VehicleZdoVars.ToggleSwitchAction, string.Empty);
-    var targetSwivelId = zdo.GetInt(VehicleZdoVars.Mechanism_Swivel_TargetId, 0);
+    var legacyTargetSwivelId = zdo.GetInt(VehicleZdoVars.Mechanism_Swivel_TargetId, 0);
+    var rawTargets = zdo.GetString(VehicleZdoVars.Mechanism_Swivel_Targets, string.Empty);
+    var targets = MechanismSwivelTargetsCodec.Deserialize(rawTargets, legacyTargetSwivelId);
+    var primaryId = targets.Count > 0 ? targets[0].SwivelId : 0;
+    var triggerMode = MechanismSwivelTriggerCore.NormalizeTriggerMode(
+      (MechanismSwivelTriggerMode)zdo.GetInt(
+        VehicleZdoVars.Mechanism_Swivel_TriggerMode,
+        (int)MechanismSwivelTriggerMode.SyncAll));
+    var syncPhase = zdo.GetBool(VehicleZdoVars.Mechanism_Swivel_SyncPhaseAtTarget, false);
 
     if (!isKnownMechanismSwitchPrefab &&
         string.IsNullOrEmpty(rawAction) &&
-        targetSwivelId == 0)
+        primaryId == 0)
     {
       return null;
     }
@@ -47,7 +100,10 @@ public static class StoredMechanismSwitchDataSerializer
     return new StoredMechanismSwitchData
     {
       SelectedAction = ParseAction(rawAction, MechanismAction.None),
-      TargetSwivelPersistentId = targetSwivelId
+      TargetSwivelPersistentId = primaryId,
+      SwivelTriggerMode = triggerMode,
+      SwivelTargets = ToStoredTargets(targets),
+      SwivelSyncPhaseAtTarget = syncPhase
     };
   }
 
@@ -68,6 +124,17 @@ public static class StoredMechanismSwitchDataSerializer
     var zdoTargetId = zdo != null && zdo.IsValid()
       ? zdo.GetInt(VehicleZdoVars.Mechanism_Swivel_TargetId, 0)
       : 0;
+    var zdoRawTargets = zdo != null && zdo.IsValid()
+      ? zdo.GetString(VehicleZdoVars.Mechanism_Swivel_Targets, string.Empty)
+      : string.Empty;
+    var zdoTriggerMode = zdo != null && zdo.IsValid()
+      ? MechanismSwivelTriggerCore.NormalizeTriggerMode(
+          (MechanismSwivelTriggerMode)zdo.GetInt(
+            VehicleZdoVars.Mechanism_Swivel_TriggerMode,
+            (int)MechanismSwivelTriggerMode.SyncAll))
+      : MechanismSwivelTriggerMode.SyncAll;
+    var zdoSyncPhase = zdo != null && zdo.IsValid() &&
+      zdo.GetBool(VehicleZdoVars.Mechanism_Swivel_SyncPhaseAtTarget, false);
 
     var hasLoadedSync = mechanismSwitch.prefabConfigSync != null && mechanismSwitch.prefabConfigSync.HasInitLoaded;
     var selectedAction = hasLoadedSync
@@ -76,16 +143,45 @@ public static class StoredMechanismSwitchDataSerializer
         ? ParseAction(zdoAction, mechanismSwitch.SelectedAction)
         : mechanismSwitch.SelectedAction);
 
-    var targetSwivelId = mechanismSwitch.TargetSwivelId != 0
-      ? mechanismSwitch.TargetSwivelId
-      : (hasLoadedSync && mechanismSwitch.prefabConfigSync != null && mechanismSwitch.prefabConfigSync.Config.TargetSwivelId != 0
-        ? mechanismSwitch.prefabConfigSync.Config.TargetSwivelId
-        : zdoTargetId);
+    var triggerMode = hasLoadedSync && mechanismSwitch.prefabConfigSync != null
+      ? MechanismSwivelTriggerCore.NormalizeTriggerMode(mechanismSwitch.prefabConfigSync.Config.SwivelTriggerMode)
+      : zdoTriggerMode;
+    var syncPhase = hasLoadedSync && mechanismSwitch.prefabConfigSync != null
+      ? mechanismSwitch.prefabConfigSync.Config.SwivelSyncPhaseAtTarget
+      : zdoSyncPhase;
+
+    List<MechanismSwivelTargetEntry> targets;
+    if (hasLoadedSync && mechanismSwitch.prefabConfigSync != null)
+    {
+      targets = mechanismSwitch.prefabConfigSync.Config.GetNormalizedSwivelTargets();
+      if (targets.Count == 0 && mechanismSwitch.TargetSwivelId != 0)
+      {
+        targets.Add(new MechanismSwivelTargetEntry(
+          mechanismSwitch.TargetSwivelId,
+          MechanismSwivelTargetMode.StartToEnd));
+      }
+    }
+    else
+    {
+      targets = MechanismSwivelTargetsCodec.Deserialize(
+        zdoRawTargets,
+        mechanismSwitch.TargetSwivelId != 0 ? mechanismSwitch.TargetSwivelId : zdoTargetId);
+    }
+
+    if (targets.Count == 0 && zdoTargetId != 0 && !hasLoadedSync)
+    {
+      targets.Add(new MechanismSwivelTargetEntry(zdoTargetId, MechanismSwivelTargetMode.StartToEnd));
+    }
+
+    var primaryId = targets.Count > 0 ? targets[0].SwivelId : 0;
 
     return new StoredMechanismSwitchData
     {
       SelectedAction = selectedAction,
-      TargetSwivelPersistentId = targetSwivelId
+      TargetSwivelPersistentId = primaryId,
+      SwivelTriggerMode = triggerMode,
+      SwivelTargets = ToStoredTargets(targets),
+      SwivelSyncPhaseAtTarget = syncPhase
     };
   }
 
@@ -159,19 +255,23 @@ public static class StoredMechanismSwitchDataSerializer
       var piece = pieces[i];
       if (piece?.MechanismSwitchData == null) continue;
 
-      var targetSwivelId = piece.MechanismSwitchData.TargetSwivelPersistentId;
-      if (targetSwivelId == 0 || !swivelsById.TryGetValue(targetSwivelId, out var swivelConfig))
-      {
-        continue;
-      }
-
       var switchId = piece.PersistentId ?? 0;
       if (switchId == 0) continue;
 
-      swivelConfig.ConnectedMechanismSwitchIds ??= new List<int>();
-      if (!swivelConfig.ConnectedMechanismSwitchIds.Contains(switchId))
+      var targetEntries = ExtractTargetEntries(piece.MechanismSwitchData);
+      for (var t = 0; t < targetEntries.Count; t++)
       {
-        swivelConfig.ConnectedMechanismSwitchIds.Add(switchId);
+        var targetSwivelId = targetEntries[t].SwivelId;
+        if (targetSwivelId == 0 || !swivelsById.TryGetValue(targetSwivelId, out var swivelConfig))
+        {
+          continue;
+        }
+
+        swivelConfig.ConnectedMechanismSwitchIds ??= new List<int>();
+        if (!swivelConfig.ConnectedMechanismSwitchIds.Contains(switchId))
+        {
+          swivelConfig.ConnectedMechanismSwitchIds.Add(switchId);
+        }
       }
     }
 
@@ -192,6 +292,26 @@ public static class StoredMechanismSwitchDataSerializer
     IEnumerable<VehicleStorageController.StoredPieceData>? pieces)
   {
     var map = new Dictionary<int, int>();
+    var multiMap = BuildSwitchToSwivelMultiReverseIndex(pieces);
+    foreach (var kvp in multiMap)
+    {
+      if (kvp.Value.Count > 0)
+      {
+        map[kvp.Key] = kvp.Value[0];
+      }
+    }
+
+    return map;
+  }
+
+  /// <summary>
+  /// Builds a 1-to-many reverse lookup from saved Mechanism Switch persistent ID to all saved
+  /// target Swivel persistent IDs using <see cref="StoredSwivelCustomConfig.ConnectedMechanismSwitchIds"/>.
+  /// </summary>
+  public static Dictionary<int, List<int>> BuildSwitchToSwivelMultiReverseIndex(
+    IEnumerable<VehicleStorageController.StoredPieceData>? pieces)
+  {
+    var map = new Dictionary<int, List<int>>();
     if (pieces == null) return map;
 
     foreach (var piece in pieces)
@@ -208,9 +328,17 @@ public static class StoredMechanismSwitchDataSerializer
       for (var i = 0; i < switchIds.Count; i++)
       {
         var switchOldId = switchIds[i];
-        if (switchOldId != 0 && !map.ContainsKey(switchOldId))
+        if (switchOldId == 0) continue;
+
+        if (!map.TryGetValue(switchOldId, out var list))
         {
-          map[switchOldId] = swivelOldId;
+          list = new List<int>();
+          map[switchOldId] = list;
+        }
+
+        if (!list.Contains(swivelOldId))
+        {
+          list.Add(swivelOldId);
         }
       }
     }
@@ -230,28 +358,66 @@ public static class StoredMechanismSwitchDataSerializer
     IReadOnlyDictionary<int, int>? oldToNewPersistentIdMap,
     IReadOnlyDictionary<int, int>? switchToSwivelReverseIndex = null)
   {
+    var (action, _, remappedTargets, _) = RemapConnections(
+      switchData,
+      switchOldPersistentId,
+      oldToNewPersistentIdMap,
+      switchToSwivelReverseIndex,
+      null);
+
+    return (action, remappedTargets.Count > 0 ? remappedTargets[0].SwivelId : 0);
+  }
+
+  /// <summary>
+  /// Remaps all saved swivel targets on a Mechanism Switch while preserving each target's
+  /// <see cref="MechanismSwivelTargetMode"/>, trigger mode, and sync phase.
+  /// </summary>
+  public static (
+    MechanismAction SelectedAction,
+    MechanismSwivelTriggerMode TriggerMode,
+    List<MechanismSwivelTargetEntry> RemappedTargets,
+    bool SyncPhaseAtTarget) RemapConnections(
+    StoredMechanismSwitchData? switchData,
+    int switchOldPersistentId,
+    IReadOnlyDictionary<int, int>? oldToNewPersistentIdMap,
+    IReadOnlyDictionary<int, int>? switchToSwivelReverseIndex = null,
+    IReadOnlyDictionary<int, List<int>>? switchToSwivelMultiReverseIndex = null)
+  {
     var action = switchData != null ? switchData.SelectedAction : MechanismAction.None;
-    var savedTargetSwivelId = switchData != null ? switchData.TargetSwivelPersistentId : 0;
+    var triggerMode = switchData != null
+      ? MechanismSwivelTriggerCore.NormalizeTriggerMode(switchData.SwivelTriggerMode)
+      : MechanismSwivelTriggerMode.SyncAll;
+    var syncPhase = switchData != null && switchData.SwivelSyncPhaseAtTarget;
+    var savedEntries = ExtractTargetEntries(switchData);
 
-    if (savedTargetSwivelId == 0 &&
-        switchOldPersistentId != 0 &&
-        switchToSwivelReverseIndex != null &&
-        switchToSwivelReverseIndex.TryGetValue(switchOldPersistentId, out var reverseTargetId))
+    if (savedEntries.Count == 0 && switchOldPersistentId != 0)
     {
-      savedTargetSwivelId = reverseTargetId;
+      if (switchToSwivelMultiReverseIndex != null &&
+          switchToSwivelMultiReverseIndex.TryGetValue(switchOldPersistentId, out var reverseList) &&
+          reverseList != null)
+      {
+        for (var i = 0; i < reverseList.Count; i++)
+        {
+          if (reverseList[i] != 0)
+          {
+            savedEntries.Add(new MechanismSwivelTargetEntry(
+              reverseList[i],
+              MechanismSwivelTargetMode.StartToEnd));
+          }
+        }
+      }
+      else if (switchToSwivelReverseIndex != null &&
+               switchToSwivelReverseIndex.TryGetValue(switchOldPersistentId, out var reverseTargetId) &&
+               reverseTargetId != 0)
+      {
+        savedEntries.Add(new MechanismSwivelTargetEntry(
+          reverseTargetId,
+          MechanismSwivelTargetMode.StartToEnd));
+      }
     }
 
-    if (savedTargetSwivelId == 0 || oldToNewPersistentIdMap == null || oldToNewPersistentIdMap.Count == 0)
-    {
-      return (action, 0);
-    }
-
-    if (oldToNewPersistentIdMap.TryGetValue(savedTargetSwivelId, out var remappedId) && remappedId != 0)
-    {
-      return (action, remappedId);
-    }
-
-    return (action, 0);
+    var remapped = MechanismSwivelTargetsCodec.RemapIds(savedEntries, oldToNewPersistentIdMap);
+    return (action, triggerMode, remapped, syncPhase);
   }
 
   /// <summary>
@@ -264,24 +430,65 @@ public static class StoredMechanismSwitchDataSerializer
     int remappedTargetSwivelId,
     Component? resolvedSwivel = null)
   {
+    var targets = remappedTargetSwivelId != 0
+      ? new List<MechanismSwivelTargetEntry>
+        {
+          new MechanismSwivelTargetEntry(remappedTargetSwivelId, MechanismSwivelTargetMode.StartToEnd)
+        }
+      : new List<MechanismSwivelTargetEntry>();
+
+    return ApplyRestoredSwitchData(
+      mechanismSwitch,
+      selectedAction,
+      MechanismSwivelTriggerMode.SyncAll,
+      targets,
+      syncPhaseAtTarget: false,
+      resolvedSwivel);
+  }
+
+  /// <summary>
+  /// Applies a restored action, trigger mode, multi-swivel target list, and sync phase
+  /// to a spawned/fabricated <see cref="MechanismSwitch"/> and persists it to its ZDO.
+  /// </summary>
+  public static bool ApplyRestoredSwitchData(
+    MechanismSwitch? mechanismSwitch,
+    MechanismAction selectedAction,
+    MechanismSwivelTriggerMode triggerMode,
+    IReadOnlyList<MechanismSwivelTargetEntry>? remappedTargets,
+    bool syncPhaseAtTarget,
+    Component? resolvedSwivel = null)
+  {
     if (mechanismSwitch == null) return false;
+
+    var normalizedTargets = MechanismSwivelTargetsCodec.NormalizeList(remappedTargets);
+    var normalizedTriggerMode = MechanismSwivelTriggerCore.NormalizeTriggerMode(triggerMode);
+    var primaryId = normalizedTargets.Count > 0 ? normalizedTargets[0].SwivelId : 0;
 
     var config = new MechanismSwitchCustomConfig
     {
       SelectedAction = selectedAction,
-      TargetSwivelId = remappedTargetSwivelId,
-      TargetSwivel = resolvedSwivel
+      TargetSwivelId = primaryId,
+      TargetSwivel = resolvedSwivel,
+      SwivelTriggerMode = normalizedTriggerMode,
+      SwivelTargets = normalizedTargets,
+      SwivelSyncPhaseAtTarget = syncPhaseAtTarget
     };
 
     if (mechanismSwitch.prefabConfigSync != null)
     {
       mechanismSwitch.prefabConfigSync.Config.SelectedAction = selectedAction;
-      mechanismSwitch.prefabConfigSync.Config.TargetSwivelId = remappedTargetSwivelId;
+      mechanismSwitch.prefabConfigSync.Config.SwivelTriggerMode = normalizedTriggerMode;
+      mechanismSwitch.prefabConfigSync.Config.SwivelTargets = new List<MechanismSwivelTargetEntry>(normalizedTargets);
+      mechanismSwitch.prefabConfigSync.Config.SwivelSyncPhaseAtTarget = syncPhaseAtTarget;
+      mechanismSwitch.prefabConfigSync.Config.TargetSwivelId = primaryId;
       mechanismSwitch.prefabConfigSync.Config.TargetSwivel = resolvedSwivel;
     }
 
     mechanismSwitch.SelectedAction = selectedAction;
-    mechanismSwitch.TargetSwivelId = remappedTargetSwivelId;
+    mechanismSwitch.SwivelTriggerMode = normalizedTriggerMode;
+    mechanismSwitch.SwivelTargets = normalizedTargets;
+    mechanismSwitch.SwivelSyncPhaseAtTarget = syncPhaseAtTarget;
+    mechanismSwitch.TargetSwivelId = primaryId;
     if (resolvedSwivel != null)
     {
       mechanismSwitch.TargetSwivel = resolvedSwivel;
@@ -309,6 +516,24 @@ public static class StoredMechanismSwitchDataSerializer
     IReadOnlyDictionary<int, ISwivelController>? instantiatedSwivelPieces,
     IReadOnlyDictionary<int, int>? switchToSwivelReverseIndex)
   {
+    return RestorePendingMechanismSwitches(
+      pendingSwitchRestores,
+      oldToNewPersistentIdMap,
+      instantiatedSwivelPieces,
+      switchToSwivelReverseIndex,
+      switchToSwivelMultiReverseIndex: null);
+  }
+
+  /// <summary>
+  /// Restores all pending <see cref="MechanismSwitch"/> panels using a 1-to-many reverse index.
+  /// </summary>
+  public static int RestorePendingMechanismSwitches(
+    IReadOnlyList<(MechanismSwitch Switch, StoredMechanismSwitchData? SwitchData, int OldPersistentId)>? pendingSwitchRestores,
+    IReadOnlyDictionary<int, int>? oldToNewPersistentIdMap,
+    IReadOnlyDictionary<int, ISwivelController>? instantiatedSwivelPieces,
+    IReadOnlyDictionary<int, int>? switchToSwivelReverseIndex,
+    IReadOnlyDictionary<int, List<int>>? switchToSwivelMultiReverseIndex)
+  {
     if (pendingSwitchRestores == null || pendingSwitchRestores.Count == 0) return 0;
 
     var restored = 0;
@@ -317,32 +542,85 @@ public static class StoredMechanismSwitchDataSerializer
       var (mechanismSwitch, switchData, oldSwitchId) = pendingSwitchRestores[i];
       if (mechanismSwitch == null) continue;
 
-      var (selectedAction, remappedSwivelId) = RemapConnection(
-        switchData,
-        oldSwitchId,
-        oldToNewPersistentIdMap,
-        switchToSwivelReverseIndex);
+      var action = switchData != null ? switchData.SelectedAction : MechanismAction.None;
+      var triggerMode = switchData != null
+        ? MechanismSwivelTriggerCore.NormalizeTriggerMode(switchData.SwivelTriggerMode)
+        : MechanismSwivelTriggerMode.SyncAll;
+      var syncPhase = switchData != null && switchData.SwivelSyncPhaseAtTarget;
 
-      Component? resolvedSwivel = null;
-      var savedSwivelId = switchData?.TargetSwivelPersistentId ?? 0;
-      if (savedSwivelId == 0 && oldSwitchId != 0 && switchToSwivelReverseIndex != null)
+      var savedEntries = ExtractTargetEntries(switchData);
+      if (savedEntries.Count == 0 && oldSwitchId != 0)
       {
-        switchToSwivelReverseIndex.TryGetValue(oldSwitchId, out savedSwivelId);
-      }
-
-      if (savedSwivelId != 0 &&
-          instantiatedSwivelPieces != null &&
-          instantiatedSwivelPieces.TryGetValue(savedSwivelId, out var swivelBridge) &&
-          swivelBridge != null)
-      {
-        resolvedSwivel = swivelBridge as Component;
-        if (remappedSwivelId == 0)
+        if (switchToSwivelMultiReverseIndex != null &&
+            switchToSwivelMultiReverseIndex.TryGetValue(oldSwitchId, out var reverseIds) &&
+            reverseIds != null)
         {
-          remappedSwivelId = swivelBridge.SwivelPersistentId;
+          for (var r = 0; r < reverseIds.Count; r++)
+          {
+            if (reverseIds[r] != 0)
+            {
+              savedEntries.Add(new MechanismSwivelTargetEntry(
+                reverseIds[r],
+                MechanismSwivelTargetMode.StartToEnd));
+            }
+          }
+        }
+        else if (switchToSwivelReverseIndex != null &&
+                 switchToSwivelReverseIndex.TryGetValue(oldSwitchId, out var reverseId) &&
+                 reverseId != 0)
+        {
+          savedEntries.Add(new MechanismSwivelTargetEntry(
+            reverseId,
+            MechanismSwivelTargetMode.StartToEnd));
         }
       }
 
-      if (ApplyRestoredSwitchData(mechanismSwitch, selectedAction, remappedSwivelId, resolvedSwivel))
+      var remappedEntries = new List<MechanismSwivelTargetEntry>(savedEntries.Count);
+      var seenNewIds = new HashSet<int>();
+      Component? primaryResolvedSwivel = null;
+
+      for (var t = 0; t < savedEntries.Count; t++)
+      {
+        var saved = savedEntries[t];
+        var newId = 0;
+        if (oldToNewPersistentIdMap != null &&
+            oldToNewPersistentIdMap.TryGetValue(saved.SwivelId, out var mappedId) &&
+            mappedId != 0)
+        {
+          newId = mappedId;
+        }
+
+        Component? resolvedComp = null;
+        if (instantiatedSwivelPieces != null &&
+            instantiatedSwivelPieces.TryGetValue(saved.SwivelId, out var swivelBridge) &&
+            swivelBridge != null)
+        {
+          resolvedComp = swivelBridge as Component;
+          if (newId == 0)
+          {
+            newId = swivelBridge.SwivelPersistentId;
+          }
+        }
+
+        if (newId == 0 || !seenNewIds.Add(newId))
+        {
+          continue;
+        }
+
+        remappedEntries.Add(new MechanismSwivelTargetEntry(newId, saved.TargetMode));
+        if (primaryResolvedSwivel == null && resolvedComp != null)
+        {
+          primaryResolvedSwivel = resolvedComp;
+        }
+      }
+
+      if (ApplyRestoredSwitchData(
+            mechanismSwitch,
+            action,
+            triggerMode,
+            remappedEntries,
+            syncPhase,
+            primaryResolvedSwivel))
       {
         restored++;
       }

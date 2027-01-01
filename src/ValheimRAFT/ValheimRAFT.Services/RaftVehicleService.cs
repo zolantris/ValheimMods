@@ -26,17 +26,11 @@ namespace ValheimRAFT.Services
     public bool IsMastComponent(Component component) => component is MastComponent;
     public bool IsSailComponent(Component component) => component is SailComponent;
     public bool IsRudderComponent(Component component) => component is RudderComponent;
-    public bool IsBoardingRampComponent(Component component) => component is BoardingRampComponent;
+    public bool IsBoardingRampComponent(Component component) => false;
     public bool IsAnchorMechanismComponent(Component component) => component is VehicleAnchorMechanismController;
     public bool IsSailPrefabName(string? name) => !string.IsNullOrEmpty(name) && SailPrefabs.IsSail(name!);
 
-    public void OnBoardingRampAdded(Component ramp)
-    {
-      if (ramp is BoardingRampComponent boardingRamp)
-      {
-        boardingRamp.ForceRampUpdate();
-      }
-    }
+    public void OnBoardingRampAdded(Component ramp) { }
 
     public void InitializeAnchorComponent(Component anchorComponent, MonoBehaviour? movementController)
     {

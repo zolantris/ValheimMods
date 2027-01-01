@@ -111,6 +111,7 @@ public static class SwivelPrefabConfigRPC
   public static RPCEntity BroadCastMotionRPC;
   public static RPCEntity NextMotionRPC;
   public static RPCEntity SetMotionRPC;
+  public static RPCEntity TriggerBatchRPC;
 
   private static readonly Dictionary<ZDOID, Coroutine?> _pendingMotionCoroutines = new();
   private static readonly Dictionary<ZDOID, SwivelMotionUpdateData> _pendingMotionUpdateLerps = new();
@@ -143,6 +144,23 @@ public static class SwivelPrefabConfigRPC
     BroadCastMotionRPC = RPCManager.RegisterRPC(nameof(RPC_Swivel_BroadCastMotionUpdate), RPC_Swivel_BroadCastMotionUpdate);
     NextMotionRPC = RPCManager.RegisterRPC(nameof(RPC_Swivel_NextMotionState), RPC_Swivel_NextMotionState);
     SetMotionRPC = RPCManager.RegisterRPC(nameof(RPC_Swivel_SetMotionState), RPC_Swivel_SetMotionState);
+    TriggerBatchRPC = RPCManager.RegisterRPC(nameof(RPC_Swivel_TriggerBatch), RPC_Swivel_TriggerBatch);
+  }
+
+  public static void Request_TriggerBatch(
+    IReadOnlyList<(ZDO SwivelZdo, MechanismSwivelCommandKind Command)>? commands)
+  {
+    if (commands == null || commands.Count == 0) return;
+
+    var pkg = new ZPackage();
+    pkg.Write(commands.Count);
+    for (var i = 0; i < commands.Count; i++)
+    {
+      pkg.Write(commands[i].SwivelZdo.m_uid);
+      pkg.Write((int)commands[i].Command);
+    }
+
+    TriggerBatchRPC.Send(ZRoutedRpc.instance.GetServerPeerID(), pkg);
   }
 
   public static void Request_SetMotionState(ZDO zdo, MotionState motionState)
@@ -198,6 +216,82 @@ public static class SwivelPrefabConfigRPC
       PrefabConfigRPC.Request_SyncConfigKeys(zdo, [SwivelCustomConfig.Key_MotionState], sender);
     }
 
+    ExecuteToggleNextCommand(zdo, swivelConfig, currentMotionState, nextMotionState, overrideStartTime: null);
+    yield break;
+  }
+
+  public static IEnumerator RPC_Swivel_TriggerBatch(long sender, ZPackage pkg)
+  {
+    if (pkg == null) yield break;
+    pkg.SetPos(0);
+
+    var count = pkg.ReadInt();
+    if (count <= 0) yield break;
+
+    var batchStartTime = ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : 0.0;
+    for (var i = 0; i < count; i++)
+    {
+      var zdoId = pkg.ReadZDOID();
+      var command = (MechanismSwivelCommandKind)pkg.ReadInt();
+      var zdo = ZDOMan.instance != null ? ZDOMan.instance.GetZDO(zdoId) : null;
+      if (zdo == null || !zdo.IsValid())
+      {
+        continue;
+      }
+
+      Server_ExecuteSwivelCommand(zdo, command, batchStartTime);
+    }
+  }
+
+  /// <summary>
+  /// Server-authoritative single-entry executor for multi-swivel mechanism switch commands.
+  /// Passing <paramref name="batchStartTime"/> starts all swivels in a batch on the exact same server tick.
+  /// </summary>
+  public static bool Server_ExecuteSwivelCommand(
+    ZDO? zdo,
+    MechanismSwivelCommandKind command,
+    double? batchStartTime = null)
+  {
+    if (zdo == null || !zdo.IsValid()) return false;
+
+    var swivelConfig = new SwivelCustomConfig();
+    swivelConfig = swivelConfig.Load(zdo, swivelConfig);
+    var currentMotionState = (MotionState)zdo.GetInt(SwivelCustomConfig.Key_MotionState, (int)swivelConfig.MotionState);
+
+    if (command == MechanismSwivelCommandKind.ToggleNext)
+    {
+      var nextMotionState = SwivelCustomConfig.GetNextMotionState(currentMotionState);
+      ExecuteToggleNextCommand(zdo, swivelConfig, currentMotionState, nextMotionState, batchStartTime);
+      return true;
+    }
+
+    if (command != MechanismSwivelCommandKind.DriveToEnd &&
+        command != MechanismSwivelCommandKind.DriveToStart)
+    {
+      return false;
+    }
+
+    var isLoopRunning = _activeLoopSessions.ContainsKey(zdo.m_uid);
+    if (!SwivelStationTriggerCore.TryResolveMechanismCommandAction(
+          swivelConfig,
+          currentMotionState,
+          isLoopRunning,
+          command,
+          out var action))
+    {
+      return false;
+    }
+
+    return ExecuteResolvedSwivelAction(zdo, swivelConfig, currentMotionState, action, batchStartTime);
+  }
+
+  private static void ExecuteToggleNextCommand(
+    ZDO zdo,
+    SwivelCustomConfig swivelConfig,
+    MotionState currentMotionState,
+    MotionState nextMotionState,
+    double? overrideStartTime)
+  {
     // Manual activation while a loop is already active cancels the loop cleanly
     // and settles the swivel back to Start so Infinite loops can always be turned off.
     if (_activeLoopSessions.ContainsKey(zdo.m_uid))
@@ -207,11 +301,11 @@ public static class SwivelPrefabConfigRPC
       {
         StopSwivelUpdate(zdo.m_uid);
         PowerConsumerHookRegistry.SetConsumerDemand(zdo, false);
-        yield break;
+        return;
       }
 
-      Internal_SetAndNotifyMotionState(zdo, MotionState.ToStart, true);
-      yield break;
+      Internal_SetAndNotifyMotionState(zdo, MotionState.ToStart, true, overrideStartTime);
+      return;
     }
 
     if (SwivelPoseCore.SupportsMotion(swivelConfig.Mode) &&
@@ -225,12 +319,12 @@ public static class SwivelPrefabConfigRPC
       if (session != null)
       {
         _activeLoopSessions[zdo.m_uid] = session;
-        Internal_SetAndNotifyMotionState(zdo, firstLeg, true);
-        yield break;
+        Internal_SetAndNotifyMotionState(zdo, firstLeg, true, overrideStartTime);
+        return;
       }
     }
 
-    Internal_SetAndNotifyMotionState(zdo, nextMotionState, true);
+    Internal_SetAndNotifyMotionState(zdo, nextMotionState, true, overrideStartTime);
   }
 
   public static void Server_OnSwivelConfigLoaded(ZDO zdo, SwivelCustomConfig config)
@@ -268,11 +362,21 @@ public static class SwivelPrefabConfigRPC
       return false;
     }
 
+    return ExecuteResolvedSwivelAction(zdo, swivelConfig, currentMotionState, action, overrideStartTime: null);
+  }
+
+  private static bool ExecuteResolvedSwivelAction(
+    ZDO zdo,
+    SwivelCustomConfig swivelConfig,
+    MotionState currentMotionState,
+    SwivelStationAction action,
+    double? overrideStartTime)
+  {
     switch (action.Kind)
     {
       case SwivelStationActionKind.TransitionSingle:
         CancelLoop(zdo.m_uid);
-        Internal_SetAndNotifyMotionState(zdo, action.TargetTransitionState, true);
+        Internal_SetAndNotifyMotionState(zdo, action.TargetTransitionState, true, overrideStartTime);
         return true;
 
       case SwivelStationActionKind.StartLoop:
@@ -285,7 +389,7 @@ public static class SwivelPrefabConfigRPC
           out _);
         if (session == null) return false;
         _activeLoopSessions[zdo.m_uid] = session;
-        Internal_SetAndNotifyMotionState(zdo, action.TargetTransitionState, true);
+        Internal_SetAndNotifyMotionState(zdo, action.TargetTransitionState, true, overrideStartTime);
         return true;
       }
 
@@ -293,7 +397,7 @@ public static class SwivelPrefabConfigRPC
         CancelLoop(zdo.m_uid);
         if (SwivelStationTriggerCore.TryResolveSingleTransition(currentMotionState, MotionState.AtStart, out var returnLeg))
         {
-          Internal_SetAndNotifyMotionState(zdo, returnLeg, true);
+          Internal_SetAndNotifyMotionState(zdo, returnLeg, true, overrideStartTime);
         }
         else
         {
@@ -348,7 +452,8 @@ public static class SwivelPrefabConfigRPC
   /// </summary>
   /// <param name="zdo"></param>
   /// <param name="currentState"></param>
-  public static void Server_StartMotion(ZDO zdo, MotionState currentState)
+  /// <param name="overrideStartTime"></param>
+  public static void Server_StartMotion(ZDO zdo, MotionState currentState, double? overrideStartTime = null)
   {
     if (ResolveCoroutineHost() == null) return;
     var swivelConfig = new SwivelCustomConfig();
@@ -368,7 +473,7 @@ public static class SwivelPrefabConfigRPC
 
     var update = new SwivelMotionUpdateData
     {
-      StartTime = ZNet.instance.GetTimeSeconds(), // Use the game/server clock, not Time.time!
+      StartTime = overrideStartTime ?? ZNet.instance.GetTimeSeconds(), // Use the game/server clock, not Time.time!
       Duration = duration,
       DurationLerp = initialDurationLerp,
       MotionState = currentState,
@@ -526,7 +631,11 @@ public static class SwivelPrefabConfigRPC
     PrefabConfigRPC.Request_SyncConfigKeys(zdo, [SwivelCustomConfig.Key_MotionState]);
   }
 
-  private static void Internal_SetAndNotifyMotionState(ZDO zdo, MotionState state, bool canStartMotion)
+  private static void Internal_SetAndNotifyMotionState(
+    ZDO zdo,
+    MotionState state,
+    bool canStartMotion,
+    double? overrideStartTime = null)
   {
     if (zdo == null) return;
 
@@ -540,7 +649,7 @@ public static class SwivelPrefabConfigRPC
     if (canStartMotion && (state == MotionState.ToStart || state == MotionState.ToTarget))
     {
       PowerConsumerHookRegistry.SetConsumerDemand(zdo, true);
-      Server_StartMotion(zdo, state);
+      Server_StartMotion(zdo, state, overrideStartTime);
     }
     else
     {

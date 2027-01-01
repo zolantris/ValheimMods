@@ -108,6 +108,45 @@ namespace ValheimVehicles.SharedScripts
       if (!SwivelPoseCore.SupportsMotion(config.Mode)) return false;
 
       var desiredEnd = ResolveDesiredEndState(isDocked, config.StationDockedState);
+      return TryResolveDesiredEndAction(config, currentState, isLoopRunning, desiredEnd, out action);
+    }
+
+    /// <summary>
+    /// Determines the server action for a mechanism switch endpoint command
+    /// (<see cref="MechanismSwivelCommandKind.DriveToEnd"/> or <see cref="MechanismSwivelCommandKind.DriveToStart"/>)
+    /// regardless of the swivel's <see cref="SwivelActivationTrigger"/> setting.
+    /// </summary>
+    public static bool TryResolveMechanismCommandAction(
+      SwivelCustomConfig? config,
+      MotionState currentState,
+      bool isLoopRunning,
+      MechanismSwivelCommandKind commandKind,
+      out SwivelStationAction action)
+    {
+      action = SwivelStationAction.NoOp;
+      if (config == null) return false;
+      if (!SwivelPoseCore.SupportsMotion(config.Mode)) return false;
+
+      if (commandKind != MechanismSwivelCommandKind.DriveToEnd &&
+          commandKind != MechanismSwivelCommandKind.DriveToStart)
+      {
+        return false;
+      }
+
+      var desiredEnd = commandKind == MechanismSwivelCommandKind.DriveToEnd
+        ? MotionState.AtTarget
+        : MotionState.AtStart;
+      return TryResolveDesiredEndAction(config, currentState, isLoopRunning, desiredEnd, out action);
+    }
+
+    private static bool TryResolveDesiredEndAction(
+      SwivelCustomConfig config,
+      MotionState currentState,
+      bool isLoopRunning,
+      MotionState desiredEnd,
+      out SwivelStationAction action)
+    {
+      action = SwivelStationAction.NoOp;
       var loopMode = SwivelLoopCore.NormalizeLoopMode(config.LoopMode);
 
       if (loopMode == SwivelLoopMode.None)
@@ -121,7 +160,7 @@ namespace ValheimVehicles.SharedScripts
         return true;
       }
 
-      // Looping swivel controlled by station dock condition:
+      // Looping swivel controlled by an endpoint command:
       // Active side (desiredEnd == AtTarget) runs the configured loop;
       // Rest side (desiredEnd == AtStart) cancels any active loop and settles at Start.
       if (desiredEnd == MotionState.AtTarget)

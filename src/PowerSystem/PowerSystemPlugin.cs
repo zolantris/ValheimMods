@@ -126,6 +126,12 @@ public class PowerSystemPlugin : BaseUnityPlugin
 
   internal static void OnVanillaPrefabsAvailable()
   {
+    if (PowerRuntimeHost.HasPrefabCallbackRegistrar || PowerRuntimeHost.DeferStandalonePrefabRegistration)
+    {
+      LoggerProvider.LogInfo("[PowerSystem] Deferring prefab registration to external host.");
+      return;
+    }
+
     PowerSystemPrefabs.Instance.RegisterPrefabsIfNeeded();
   }
 
