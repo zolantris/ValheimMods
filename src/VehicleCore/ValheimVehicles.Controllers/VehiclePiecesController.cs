@@ -341,7 +341,7 @@
     internal List<Bed> m_bedPieces = [];
 
     internal List<Component> m_boardingRamps =>
-      PieceModuleHost.RaftModule != null ? PieceModuleHost.RaftModule.BoardingRamps : (_fallbackBoardingRamps ??= []);
+      PieceModuleHost.ToolsModule != null ? PieceModuleHost.ToolsModule.BoardingRamps : (_fallbackBoardingRamps ??= []);
 
     internal List<ZNetView> m_hullPieces =>
       PieceModuleHost.RaftModule != null ? PieceModuleHost.RaftModule.HullPieces : (_fallbackHullPieces ??= []);
@@ -5369,6 +5369,11 @@
           if (vehicleCollider == vehicleCollider2) continue;
           Physics.IgnoreCollision(vehicleCollider, vehicleCollider2, true);
         }
+      }
+
+      if (Manager.DockController != null)
+      {
+        Manager.DockController.RefreshTetherCollisionIgnore();
       }
     }
     public List<Collider> allVehicleColliders = new();

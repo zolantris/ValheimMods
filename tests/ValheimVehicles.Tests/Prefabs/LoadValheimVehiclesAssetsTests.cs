@@ -175,7 +175,7 @@ public class LoadValheimVehiclesAssetsTests
     Assert.That(LoadValheimVehicleAssets.UnderwaterShellMaterial, Is.Not.Null);
     Assert.That(LoadValheimVehicleAssets.EitrTransferBeamMaterial, Is.Not.Null);
     Assert.That(LoadValheimVehicleAssets.EitrTransferBeamMaterial!.renderQueue, Is.EqualTo(EitrTransferBeamController.RuntimeBeamRenderQueue));
-    Assert.That(LoadValheimVehicleAssets.EitrTransferBeamMaterial.renderQueue, Is.EqualTo(3001));
+    Assert.That(LoadValheimVehicleAssets.EitrTransferBeamMaterial.renderQueue, Is.EqualTo(2889));
     Assert.That(LoadValheimVehicleAssets.VehicleSprites, Is.Not.Null);
     Assert.That(LoadValheimVehicleAssets.LiberationSansFontAsset, Is.Not.Null);
     Assert.That(LoadValheimVehicleAssets.Mechanism_PowerPylon, Is.Not.Null);

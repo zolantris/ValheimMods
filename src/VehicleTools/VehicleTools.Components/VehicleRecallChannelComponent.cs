@@ -48,16 +48,12 @@ public class VehicleRecallChannelComponent : MonoBehaviour
   private Action<RecallFailureReason>? _onCancel;
 
   private LineRenderer?[]? _ringRenderers;
-  private LineRenderer?[]? _ringUnderwaterRenderers;
   private MaterialPropertyBlock?[]? _propBlocks;
   private readonly Vector3[] _ringBuffer = new Vector3[RingVertexCount];
   private LineRenderer?[]? _skyBeamRenderers;
-  private LineRenderer?[]? _skyBeamUnderwaterRenderers;
   private MaterialPropertyBlock?[]? _skyBeamPropBlocks;
   private readonly Vector3[] _skyBeamBuffer = new Vector3[SkyBeamVertexCount];
   private Vector3 _targetWorldPosition;
-  private Transform? _targetTransform;
-  private Transform? _destinationTransform;
   private bool _hasTargetWorldPosition;
   private bool _isBreakEffectActive;
   private float _breakEffectElapsed;
@@ -79,9 +75,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
   public bool IsDestinationBeamOnly => _isDestinationBeamOnly;
   public bool IsBreakEffectActive => _isBreakEffectActive;
   public bool HasTargetWorldPosition => _hasTargetWorldPosition;
-  public Vector3 TargetWorldPosition => _targetTransform != null ? _targetTransform.position : _targetWorldPosition;
-  public Transform? TargetTransform => _targetTransform;
-  public Transform? DestinationTransform => _destinationTransform;
+  public Vector3 TargetWorldPosition => _targetWorldPosition;
   public RecallTeleportAnimationSet ActiveAnimationSet => _activeAnimationSet;
   public Color ActiveBeamColor => _activeBeamConfig.Color;
   public float Elapsed => _elapsed;
@@ -96,8 +90,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     float durationSeconds,
     Action<Player, ItemDrop.ItemData> onComplete,
     Action<RecallFailureReason>? onCancel = null,
-    Vector3? targetWorldPosition = null,
-    Transform? targetTransform = null)
+    Vector3? targetWorldPosition = null)
   {
     if (player == null || toolItem == null || onComplete == null) return;
 
@@ -118,10 +111,8 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     _duration = durationSeconds > 0.05f ? durationSeconds : 0.1f;
     _elapsed = 0f;
     _effectElapsed = 0f;
-    _targetTransform = targetTransform;
-    _destinationTransform = null;
-    _hasTargetWorldPosition = targetTransform != null || targetWorldPosition.HasValue;
-    _targetWorldPosition = targetTransform != null ? targetTransform.position : (targetWorldPosition ?? Vector3.zero);
+    _hasTargetWorldPosition = targetWorldPosition.HasValue;
+    _targetWorldPosition = targetWorldPosition ?? Vector3.zero;
     _isChanneling = true;
     _onComplete = onComplete;
     _onCancel = onCancel;
@@ -129,7 +120,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     EnsureRingRenderers();
     UpdateRingVisuals(0f);
     LoggerProvider.LogInfo(
-      $"[VehicleRecallChannel] BeginChannel (remote=false, dur={_duration:0.00}s, anim={_activeAnimationSet}, hasBeamMat={_hasBeamMaterial}, hasTarget={_hasTargetWorldPosition}, liveTarget={targetTransform != null}).");
+      $"[VehicleRecallChannel] BeginChannel (remote=false, dur={_duration:0.00}s, anim={_activeAnimationSet}, hasBeamMat={_hasBeamMaterial}, hasTarget={_hasTargetWorldPosition}).");
   }
 
   /// <summary>
@@ -145,8 +136,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     Vector3? targetWorldPosition = null,
     RecallTeleportAnimationSet? animationSetOverride = null,
     Color? colorOverride = null,
-    float? widthScaleOverride = null,
-    Transform? targetTransform = null)
+    float? widthScaleOverride = null)
   {
     ResetBreakEffect();
     DestroyChannelVisuals();
@@ -163,10 +153,8 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     _duration = durationSeconds > 0.05f ? durationSeconds : 0.1f;
     _elapsed = 0f;
     _effectElapsed = 0f;
-    _targetTransform = targetTransform;
-    _destinationTransform = null;
-    _hasTargetWorldPosition = targetTransform != null || targetWorldPosition.HasValue;
-    _targetWorldPosition = targetTransform != null ? targetTransform.position : (targetWorldPosition ?? Vector3.zero);
+    _hasTargetWorldPosition = targetWorldPosition.HasValue;
+    _targetWorldPosition = targetWorldPosition ?? Vector3.zero;
     _isChanneling = true;
     _onComplete = null;
     _onCancel = null;
@@ -174,7 +162,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     EnsureRingRenderers();
     UpdateRingVisuals(0f);
     LoggerProvider.LogInfo(
-      $"[VehicleRecallChannel] BeginRemoteChannel (hasPlayer={remotePlayer != null}, dur={_duration:0.00}s, anim={_activeAnimationSet}, hasBeamMat={_hasBeamMaterial}, hasTarget={_hasTargetWorldPosition}, liveTarget={targetTransform != null}).");
+      $"[VehicleRecallChannel] BeginRemoteChannel (hasPlayer={remotePlayer != null}, dur={_duration:0.00}s, anim={_activeAnimationSet}, hasBeamMat={_hasBeamMaterial}, hasTarget={_hasTargetWorldPosition}).");
   }
 
   /// <summary>
@@ -188,8 +176,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     float durationSeconds,
     RecallTeleportAnimationSet? animationSetOverride = null,
     Color? colorOverride = null,
-    float? widthScaleOverride = null,
-    Transform? destinationTransform = null)
+    float? widthScaleOverride = null)
   {
     ResetBreakEffect();
     DestroyChannelVisuals();
@@ -201,10 +188,8 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     _remoteWidthScaleOverride = widthScaleOverride;
     _player = null;
     _toolItem = null;
-    _destinationTransform = destinationTransform;
-    _targetTransform = null;
-    _remoteFallbackCenter = destinationTransform != null ? destinationTransform.position : destinationPosition;
-    _startPosition = _remoteFallbackCenter;
+    _remoteFallbackCenter = destinationPosition;
+    _startPosition = destinationPosition;
     _duration = durationSeconds > 0.05f ? durationSeconds : 0.1f;
     _elapsed = 0f;
     _effectElapsed = 0f;
@@ -217,9 +202,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     EnsureRingRenderers();
     UpdateRingVisuals(0f);
 
-    var nearestBeacon = destinationTransform != null
-      ? destinationTransform
-      : VehicleRecallBeaconComponent.FindNearestBeaconTransform(_remoteFallbackCenter, 5.0f);
+    var nearestBeacon = VehicleRecallBeaconComponent.FindNearestBeaconTransform(destinationPosition, 5.0f);
     if (nearestBeacon != null)
     {
       var beaconComp = nearestBeacon.GetComponent<VehicleRecallBeaconComponent>();
@@ -230,7 +213,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     }
 
     LoggerProvider.LogInfo(
-      $"[VehicleRecallChannel] BeginRemoteDestinationBeam (dur={_duration:0.00}s, anim={_activeAnimationSet}, hasBeamMat={_hasBeamMaterial}, liveDest={destinationTransform != null}).");
+      $"[VehicleRecallChannel] BeginRemoteDestinationBeam (dur={_duration:0.00}s, anim={_activeAnimationSet}, hasBeamMat={_hasBeamMaterial}).");
   }
 
   public void StopRemoteChannel(bool playBreakEffect)
@@ -250,7 +233,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
       $"[VehicleRecallChannel] StopRemoteChannel (playBreak={playBreakEffect}, elapsed={_elapsed:0.00}/{_duration:0.00}s).");
     var breakCenter = GetActiveCenter();
     var hadTarget = _hasTargetWorldPosition;
-    var breakTarget = GetActiveTargetPosition();
+    var breakTarget = _targetWorldPosition;
     _isChanneling = false;
     _isRemoteVisualOnly = false;
 
@@ -269,19 +252,9 @@ public class VehicleRecallChannelComponent : MonoBehaviour
 
   private Vector3 GetActiveCenter()
   {
-    if (_isDestinationBeamOnly && _destinationTransform != null)
-    {
-      return _destinationTransform.position;
-    }
-
     return _player != null
       ? _player.transform.position
       : (_isRemoteVisualOnly ? _remoteFallbackCenter : _startPosition);
-  }
-
-  private Vector3 GetActiveTargetPosition()
-  {
-    return _targetTransform != null ? _targetTransform.position : _targetWorldPosition;
   }
 
   public void StopChannelImmediate()
@@ -302,7 +275,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     if (!_isChanneling) return;
     var breakCenter = GetActiveCenter();
     var hadTarget = _hasTargetWorldPosition;
-    var breakTarget = GetActiveTargetPosition();
+    var breakTarget = _targetWorldPosition;
     LoggerProvider.LogInfo(
       $"[VehicleRecallChannel] CancelChannel (reason={reason}, elapsed={_elapsed:0.00}/{_duration:0.00}s).");
     _isChanneling = false;
@@ -465,7 +438,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     _activeAnimationSet = ResolveAnimationSet();
     _activeBeamConfig = ResolveBeamConfig();
 
-    if (_activeAnimationSet == RecallTeleportAnimationSet.None && !_isDestinationBeamOnly)
+    if (_activeAnimationSet == RecallTeleportAnimationSet.None)
     {
       StopChannelVisuals();
       return;
@@ -531,9 +504,6 @@ public class VehicleRecallChannelComponent : MonoBehaviour
       }
 
       lr.enabled = i < BaseRingCount;
-      _ringUnderwaterRenderers ??= new LineRenderer?[TotalRingCount];
-      EitrTransferBeamController.EnsureUnderwaterPassLine(lr, ref _ringUnderwaterRenderers[i]);
-      EitrTransferBeamController.SyncUnderwaterPass(lr, _ringUnderwaterRenderers[i], null, syncPositions: false);
     }
 
     if (_skyBeamRenderers == null)
@@ -574,8 +544,11 @@ public class VehicleRecallChannelComponent : MonoBehaviour
       lr.loop = false;
       lr.textureMode = LineTextureMode.Stretch;
       lr.sortingOrder = RecallTransferVfxPool.TeleportVfxSortingOrder;
-      lr.widthCurve = AnimationCurve.Constant(0f, 1f, 1f);
-      lr.widthMultiplier = RecallTransferVfxPool.SkyTeleportBeamWidth;
+      lr.widthCurve = new AnimationCurve(
+        new Keyframe(0f, startW),
+        new Keyframe(0.5f, midW),
+        new Keyframe(1f, endW));
+      lr.widthMultiplier = currentWidthMultiplier;
       lr.startColor = Color.white;
       lr.endColor = Color.white;
       if (mat != null)
@@ -583,10 +556,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
         lr.sharedMaterial = mat;
       }
 
-      lr.enabled = _hasTargetWorldPosition && (!_isDestinationBeamOnly || i == 0);
-      _skyBeamUnderwaterRenderers ??= new LineRenderer?[SkyBeamCount];
-      EitrTransferBeamController.EnsureUnderwaterPassLine(lr, ref _skyBeamUnderwaterRenderers[i]);
-      EitrTransferBeamController.SyncUnderwaterPass(lr, _skyBeamUnderwaterRenderers[i], null, syncPositions: false);
+      lr.enabled = _hasTargetWorldPosition;
     }
   }
 
@@ -635,7 +605,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
 
   private void UpdateRingVisuals(float effectElapsedSeconds)
   {
-    if (_activeAnimationSet == RecallTeleportAnimationSet.None && !_isDestinationBeamOnly)
+    if (_activeAnimationSet == RecallTeleportAnimationSet.None)
     {
       StopChannelVisuals();
       return;
@@ -699,10 +669,6 @@ public class VehicleRecallChannelComponent : MonoBehaviour
       if (count <= 0)
       {
         lr.enabled = false;
-        if (_ringUnderwaterRenderers != null && _ringUnderwaterRenderers[i] != null)
-        {
-          _ringUnderwaterRenderers[i]!.enabled = false;
-        }
         continue;
       }
 
@@ -713,15 +679,6 @@ public class VehicleRecallChannelComponent : MonoBehaviour
         ? profile.WidthMultiplier * (0.75f + 0.25f * strandVisibility)
         : profile.WidthMultiplier;
       lr.SetPositions(_ringBuffer);
-      if (_ringUnderwaterRenderers != null && _ringUnderwaterRenderers[i] != null)
-      {
-        var uw = _ringUnderwaterRenderers[i]!;
-        uw.enabled = true;
-        uw.loop = isLoop;
-        uw.positionCount = count;
-        uw.widthMultiplier = lr.widthMultiplier;
-        uw.SetPositions(_ringBuffer);
-      }
 
       var tinted = escalatedColor;
       tinted.a = Mathf.Clamp01(escalatedColor.a * alpha * strandVisibility);
@@ -766,33 +723,18 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     }
 
     var origin = GetActiveCenter() + Vector3.up * (_isDestinationBeamOnly ? 1.35f : 1.1f);
-    var activeTargetPos = GetActiveTargetPosition();
     var useDirectBeam = !_isDestinationBeamOnly &&
-                        RecallSwirlVfxCore.ShouldUseDirectConnectionBeam(origin, activeTargetPos);
-    var directTargetEnd = activeTargetPos + Vector3.up * 1.35f;
+                        RecallSwirlVfxCore.ShouldUseDirectConnectionBeam(origin, _targetWorldPosition);
+    var directTargetEnd = _targetWorldPosition + Vector3.up * 1.35f;
     var beamLength = useDirectBeam
-      ? Mathf.Max(0.5f, Vector3.Distance(origin, directTargetEnd))
+      ? Mathf.Max(1.0f, Vector3.Distance(origin, directTargetEnd))
       : RecallSwirlVfxCore.DefaultSkyBeamHeight;
-    var edgeFade = useDirectBeam ? 0.04f : 0.08f;
-
-    // Match the exact single-bolt visual of the arrival SkyTeleportBeam (RecallTransferVfxPool).
-    var arrivalFade = _isDestinationBeamOnly
-      ? RecallSwirlVfxCore.ComputeFadeAlpha(_elapsed, _duration, fadeInSeconds: 0.15f, fadeOutSeconds: 0.65f)
-      : 1f;
-    var baseColor = _activeBeamConfig.Color;
-    var tinted = _isDestinationBeamOnly ? baseColor : escalatedColor;
-    tinted.a = Mathf.Clamp01(baseColor.a * arrivalFade);
+    var tilesX = Mathf.Max(1.0f, beamLength * _activeBeamConfig.TextureTilingPerMeter * 0.5f);
 
     for (var i = 0; i < _skyBeamRenderers.Length; i++)
     {
       var lr = _skyBeamRenderers[i];
       if (lr == null) continue;
-
-      if (_isDestinationBeamOnly && i > 0)
-      {
-        lr.enabled = false;
-        continue;
-      }
 
       var count = useDirectBeam
         ? RecallSwirlVfxCore.FillDirectBeamVertices(
@@ -801,14 +743,14 @@ public class VehicleRecallChannelComponent : MonoBehaviour
             directTargetEnd,
             effectElapsedSeconds,
             phaseOffset01: (float)i / SkyBeamCount,
-            jitterScale: RecallTransferVfxPool.SkyTeleportBeamJitterScale)
+            jitterScale: profile.JitterScale)
         : RecallSwirlVfxCore.FillSkyBeamVertices(
             _skyBeamBuffer,
             origin,
-            activeTargetPos,
+            _targetWorldPosition,
             effectElapsedSeconds,
-            phaseOffset01: _isDestinationBeamOnly ? 0f : (float)i / SkyBeamCount,
-            jitterScale: RecallTransferVfxPool.SkyTeleportBeamJitterScale);
+            phaseOffset01: (float)i / SkyBeamCount,
+            jitterScale: profile.JitterScale * 1.25f);
 
       if (count <= 0)
       {
@@ -819,17 +761,11 @@ public class VehicleRecallChannelComponent : MonoBehaviour
       lr.enabled = true;
       lr.loop = false;
       lr.positionCount = count;
-      lr.widthMultiplier = RecallTransferVfxPool.SkyTeleportBeamWidth;
+      lr.widthMultiplier = profile.WidthMultiplier * (i == 0 ? 1.1f : 0.65f);
       lr.SetPositions(_skyBeamBuffer);
-      if (_skyBeamUnderwaterRenderers != null && _skyBeamUnderwaterRenderers[i] != null)
-      {
-        var uw = _skyBeamUnderwaterRenderers[i]!;
-        uw.enabled = true;
-        uw.loop = false;
-        uw.positionCount = count;
-        uw.widthMultiplier = lr.widthMultiplier;
-        uw.SetPositions(_skyBeamBuffer);
-      }
+
+      var tinted = escalatedColor;
+      tinted.a = Mathf.Clamp01(escalatedColor.a * profile.AlphaMultiplier * (i == 0 ? 1.0f : 0.7f));
 
       if (_hasBeamMaterial)
       {
@@ -840,11 +776,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
           if (_skyBeamPropBlocks != null) _skyBeamPropBlocks[i] = pb;
         }
 
-        RecallTransferVfxPool.ApplySkyBeamMaterialProperties(lr, pb, _activeBeamConfig, tinted, beamLength, edgeFade);
-        if (_skyBeamUnderwaterRenderers != null && _skyBeamUnderwaterRenderers[i] != null)
-        {
-          EitrTransferBeamController.SyncUnderwaterPass(lr, _skyBeamUnderwaterRenderers[i], pb, syncPositions: false);
-        }
+        ApplyBeamShaderProperties(lr, pb, tinted, tilesX, useDirectBeam ? 0.04f : 0.08f, profile, progress01);
       }
       else
       {
@@ -885,7 +817,6 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     lr.SetPropertyBlock(pb);
     lr.startColor = Color.white;
     lr.endColor = Color.white;
-    SyncChannelUnderwaterProperties(lr, pb);
   }
 
   private void StartBreakEffect(Vector3 center, bool hasTarget, Vector3 targetPos)
@@ -937,7 +868,7 @@ public class VehicleRecallChannelComponent : MonoBehaviour
 
   private void UpdateBreakEffectVisuals(float t01)
   {
-    if (_activeAnimationSet == RecallTeleportAnimationSet.None && !_isDestinationBeamOnly)
+    if (_activeAnimationSet == RecallTeleportAnimationSet.None)
     {
       StopChannelVisuals();
       return;
@@ -1093,24 +1024,6 @@ public class VehicleRecallChannelComponent : MonoBehaviour
 
   private void DestroyChannelVisuals()
   {
-    if (_ringUnderwaterRenderers != null)
-    {
-      for (var i = 0; i < _ringUnderwaterRenderers.Length; i++)
-      {
-        var uw = _ringUnderwaterRenderers[i];
-        if (uw != null)
-        {
-          uw.enabled = false;
-          if (_hasBeamMaterial)
-          {
-            uw.SetPropertyBlock(null);
-          }
-        }
-      }
-    }
-
-    _ringUnderwaterRenderers = null;
-
     if (_ringRenderers != null)
     {
       for (var i = 0; i < _ringRenderers.Length; i++)
@@ -1137,24 +1050,6 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     }
 
     _propBlocks = null;
-
-    if (_skyBeamUnderwaterRenderers != null)
-    {
-      for (var i = 0; i < _skyBeamUnderwaterRenderers.Length; i++)
-      {
-        var uw = _skyBeamUnderwaterRenderers[i];
-        if (uw != null)
-        {
-          uw.enabled = false;
-          if (_hasBeamMaterial)
-          {
-            uw.SetPropertyBlock(null);
-          }
-        }
-      }
-    }
-
-    _skyBeamUnderwaterRenderers = null;
 
     if (_skyBeamRenderers != null)
     {
@@ -1184,29 +1079,12 @@ public class VehicleRecallChannelComponent : MonoBehaviour
     _skyBeamPropBlocks = null;
   }
 
-  private void SyncChannelUnderwaterProperties(LineRenderer source, MaterialPropertyBlock pb)
-  {
-    if (_ringRenderers != null && _ringUnderwaterRenderers != null)
-    {
-      for (var i = 0; i < _ringRenderers.Length && i < _ringUnderwaterRenderers.Length; i++)
-      {
-        if (_ringRenderers[i] == source && _ringUnderwaterRenderers[i] != null)
-        {
-          EitrTransferBeamController.SyncUnderwaterPass(source, _ringUnderwaterRenderers[i], pb, syncPositions: false);
-          return;
-        }
-      }
-    }
-  }
-
   private void ClearCallbacks()
   {
     _onComplete = null;
     _onCancel = null;
     _player = null;
     _toolItem = null;
-    _targetTransform = null;
-    _destinationTransform = null;
     _hasTargetWorldPosition = false;
     _targetWorldPosition = Vector3.zero;
   }

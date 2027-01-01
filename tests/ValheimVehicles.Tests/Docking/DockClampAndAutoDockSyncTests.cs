@@ -375,6 +375,61 @@ public class DockClampAndAutoDockSyncTests
   }
 
   [Test]
+  public void StationTieOffClamp_ConnectsVisualRope_WithoutOverridingStationDockOffset()
+  {
+    var stationPos = Vector3.zero;
+    var dockOffset = new Vector3(0f, 0f, 8f);
+    var (station, _) = CreateStationWithZdo("station_tieoff_no_override", stationPos, dockOffset);
+    station.ApplyDockYawOffset(0f, persistToZdo: false);
+    station.ApplyEntryExitOffset(new Vector3(0f, 0f, 6f), persistToZdo: false);
+
+    // Place a station-side vehicle tie-off within link radius at a very different location/rotation.
+    var tieOffGo = new GameObject("StationTieOff");
+    tieOffGo.transform.position = new Vector3(5f, 1.5f, 2f);
+    tieOffGo.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+    var tieOff = tieOffGo.AddComponent<VehicleDockClampComponent>();
+
+    var expectedDockPos = station.transform.TransformPoint(dockOffset);
+    var expectedExitPos = expectedDockPos + new Vector3(0f, 0f, 6f);
+
+    // Dock and exit resolvers must keep using the station's configured DockOffset / DockYawOffset.
+    Assert.That(VehicleDockController.ResolveStationDockWorldPosition(station), Is.EqualTo(expectedDockPos));
+    Assert.That(VehicleDockController.ResolveStationExitWorldPosition(station).x, Is.EqualTo(expectedExitPos.x).Within(0.01f));
+    Assert.That(VehicleDockController.ResolveStationExitWorldPosition(station).z, Is.EqualTo(expectedExitPos.z).Within(0.01f));
+
+    // Visual tether resolver must still connect to the placed tie-off.
+    Assert.That(VehicleDockController.ResolveStationTetherWorldPosition(station), Is.EqualTo(tieOff.WorldAttachPosition));
+
+    // Visualizer must render the station's configured DockOffset / DockYawOffset, not the tie-off.
+    var visualizer = VehicleDockPointVisualizer.EnsureForStation(station);
+    Assert.That(
+      visualizer.TryResolveVisualizationGeometry(out var vizDockPos, out var vizDockFwd, out var vizExitPos, out _, out _),
+      Is.True);
+    Assert.That(vizDockPos, Is.EqualTo(expectedDockPos));
+    Assert.That(Vector3.Dot(vizDockFwd, Vector3.forward), Is.EqualTo(1f).Within(0.001f));
+    Assert.That(vizExitPos.x, Is.EqualTo(expectedExitPos.x).Within(0.01f));
+    Assert.That(vizExitPos.z, Is.EqualTo(expectedExitPos.z).Within(0.01f));
+
+    // Vehicle docking aligns the boat's clamp to the station's configured DockOffset while the tether rope connects to the tie-off.
+    var boat = CreateVehicleRig("TieOffBoat", 620, new Vector3(0f, 0f, 12f), Quaternion.identity);
+    Assert.That(boat.Dock.BeginStationDock(station, -1, 0, out _), Is.True);
+    var expectedBoatTargetPos = expectedDockPos - (Quaternion.Euler(0f, boat.Dock.SnappedWorldYawDegrees, 0f) * boat.Clamp.transform.localPosition);
+    Assert.That(boat.Dock.TargetPosition.x, Is.EqualTo(expectedBoatTargetPos.x).Within(0.01f));
+    Assert.That(boat.Dock.TargetPosition.z, Is.EqualTo(expectedBoatTargetPos.z).Within(0.01f));
+    Assert.That(boat.Dock.SnappedWorldYawDegrees, Is.EqualTo(0f).Within(0.1f));
+    Assert.That(boat.Dock.TryResolveDockTetherEndpoints(out _, out var tetherTarget), Is.True);
+    Assert.That(tetherTarget, Is.EqualTo(tieOff.WorldAttachPosition));
+
+    // Candidate query reports the station's DockOffset position (not the tie-off position).
+    var candidates = boat.Dock.BuildDockCandidates(30f);
+    var stationCandidate = candidates.Find(c => c.TargetKind == StationDockTargetKind.Station && c.TargetId == station.StationId);
+    Assert.That(stationCandidate, Is.Not.Null);
+    Assert.That(stationCandidate!.WorldPosition, Is.EqualTo(expectedDockPos));
+    Assert.That(stationCandidate.HasDockClamp, Is.True);
+    Assert.That(stationCandidate.ClampCount, Is.EqualTo(1));
+  }
+
+  [Test]
   public void DockTetherRope_UsesValheimRopeMaterialWhenAvailable_AndFallsBackGracefully()
   {
     var (station, _) = CreateStationWithZdo("station_mat", Vector3.zero, new Vector3(0f, 0f, 8f));
@@ -458,6 +513,34 @@ public class DockClampAndAutoDockSyncTests
 
     Assert.That(rig.Dock.TryDockOrUndockNearest(out _), Is.True);
     Assert.That(rig.Dock.IsDockingOrDocked, Is.False);
+  }
+
+  [Test]
+  public void DockClamp_Interact_IgnoresNearbyVehicle_AndDocksOnlyToNearestStation()
+  {
+    var rig = CreateVehicleRig("ClampBoat", 811, Vector3.zero, Quaternion.identity);
+    var nearbyParent = CreateVehicleRig("CloserParentVehicle", 812, new Vector3(0f, 0f, 5f), Quaternion.identity);
+    var messages = new List<string>();
+    rig.Clamp.PlayerMessageHandler = messages.Add;
+
+    // Only a nearby vehicle is in range -> dock clamp must NOT dock to it.
+    Assert.That(rig.Clamp.Interact(null!, hold: false, alt: false), Is.False);
+    Assert.That(rig.Dock.IsDockingOrDocked, Is.False);
+    Assert.That(rig.Dock.DockedParentVehicle, Is.Null);
+    Assert.That(messages, Has.Count.EqualTo(1));
+    Assert.That(messages[0], Does.Contain("station").IgnoreCase);
+
+    // Direct call with stationsOnly: true behaves identically.
+    Assert.That(rig.Dock.TryDockOrUndockNearest(out var stationOnlyMsg, stationsOnly: true), Is.False);
+    Assert.That(stationOnlyMsg, Does.Contain("station").IgnoreCase);
+    Assert.That(nearbyParent.Dock.HasDockedChildren, Is.False);
+
+    // Now place a farther land station inside docking range -> dock clamp docks to the station, not the closer vehicle.
+    var (station, _) = CreateStationWithZdo("st_land_only", new Vector3(0f, 0f, 12f), Vector3.zero);
+    Assert.That(rig.Clamp.Interact(null!, hold: false, alt: false), Is.True);
+    Assert.That(rig.Dock.IsDockingOrDockedAtStation, Is.True);
+    Assert.That(rig.Dock.DockedStationId, Is.EqualTo(station.StationId));
+    Assert.That(rig.Dock.DockedParentVehicle, Is.Null);
   }
 
   [Test]

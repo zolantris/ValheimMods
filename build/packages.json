@@ -51,8 +51,8 @@
       "manifestPath": "src/VehicleCore/Thunderstore/manifest.json",
       "hexiumConfigPath": "src/VehicleCore/hexium.json",
       "hasCode": true,
-      "dependsOn": ["zolantris-ModUtils", "zolantris-RemoteJsonLib"],
-      "softDependsOn": ["zolantris-PowerSystem"]
+      "dependsOn": ["zolantris-ModUtils"],
+      "softDependsOn": ["zolantris-PowerSystem", "zolantris-RemoteJsonLib"]
     },
     {
       "id": "zolantris-PowerSystem",

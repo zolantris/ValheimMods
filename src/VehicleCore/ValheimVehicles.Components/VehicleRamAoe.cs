@@ -536,7 +536,9 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
   /// <returns></returns>
   public override bool ShouldHit(Collider collider)
   {
+    if (IsVehicleStationDockedNoDamage()) return false;
     if (!IsReady()) return false;
+    if (TryIgnoreVehicleCollider(collider)) return false;
     var colliderObj = collider.gameObject;
 
     // don't hit terrain or items with vehicles.
@@ -584,7 +586,7 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
 
   public bool TryIgnoreVehicleCollider(Collider collider)
   {
-    if (m_vehicle == null || m_vehicle.PiecesController == null) return false;
+    if (m_vehicle == null || m_vehicle.PiecesController == null || collider == null) return false;
     var vehicleId = 0;
 
     VehiclePiecesController.m_prefabPieceColliderToIdMap.TryGetValue(collider, out vehicleId);
@@ -593,26 +595,83 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
       ColliderVehicleIdMap.TryGetValue(collider, out vehicleId);
     }
 
+    // Fallback for newly spawned, rebuilt, or convex-hull colliders not yet in the static dictionaries.
+    if (vehicleId == 0)
+    {
+      var otherPieces = collider.GetComponentInParent<VehiclePiecesController>();
+      if (otherPieces != null && otherPieces.Manager != null)
+      {
+        vehicleId = otherPieces.Manager.PersistentZdoId;
+      }
+      else
+      {
+        var otherMgr = collider.GetComponentInParent<VehicleManager>();
+        if (otherMgr != null)
+        {
+          vehicleId = otherMgr.PersistentZdoId;
+        }
+      }
+    }
+
     if (vehicleId == 0) return false;
-    // add additional logic if necessary. (Might need more parent checks)
 
     // same vehicle.
     if (vehicleId == m_vehicle.PersistentZdoId) return true;
 
-    if (VehicleManager.VehicleChildToParentMap.ContainsKey(vehicleId) || VehicleManager.VehicleParentToChildrenMap.TryGetValue(vehicleId, out var childrenIds) && childrenIds != null && childrenIds.Contains(vehicleId))
+    // Released parent-child pairs remain mutually immune to ram damage for the rest of the session
+    // (restored on world reload) so undocking vehicles can never damage each other while separating.
+    if (VehicleDockController.IsSessionNoDamageVehiclePair(m_vehicle.PersistentZdoId, vehicleId))
     {
       IgnoreCollider(collider);
       return true;
     }
 
-    // is a child collider hitting parent. These colliders should be ignored/never fire again.
-    if (m_vehicle.VehicleParent != null && m_vehicle.VehicleParent.PersistentZdoId == vehicleId)
+    if (VehicleManager.VehicleChildToParentMap.ContainsKey(vehicleId) ||
+        VehicleManager.VehicleChildToParentMap.ContainsKey(m_vehicle.PersistentZdoId) ||
+        (VehicleManager.VehicleParentToChildrenMap.TryGetValue(vehicleId, out var childrenIds) &&
+         childrenIds != null &&
+         childrenIds.Contains(m_vehicle.PersistentZdoId)) ||
+        (VehicleManager.VehicleParentToChildrenMap.TryGetValue(m_vehicle.PersistentZdoId, out var myChildrenIds) &&
+         myChildrenIds != null &&
+         myChildrenIds.Contains(vehicleId)))
     {
-      if (vehicleId == m_vehicle.VehicleParent.PersistentZdoId)
+      IgnoreCollider(collider);
+      return true;
+    }
+
+    // Also block damage if dock controllers already record a parent-child tether or active dock transit
+    // (covers simultaneous spawn/load and pulling a vehicle through bystander ships).
+    if (m_vehicle.DockController != null && m_vehicle.DockController.DockedParentVehicleId == vehicleId)
+    {
+      IgnoreCollider(collider);
+      return true;
+    }
+
+    var otherVehicle = VehicleManager.GetVehicle(vehicleId);
+    if (otherVehicle != null)
+    {
+      if (otherVehicle.VehicleParent != null)
       {
         IgnoreCollider(collider);
         return true;
       }
+
+      if (otherVehicle.DockController != null &&
+          (otherVehicle.DockController.DockedParentVehicleId == m_vehicle.PersistentZdoId ||
+           otherVehicle.DockController.IsEnteringDock ||
+           otherVehicle.DockController.IsExitingDock ||
+           otherVehicle.DockController.IsTetheredToVehicle))
+      {
+        IgnoreCollider(collider);
+        return true;
+      }
+    }
+
+    // is a child collider hitting parent. These colliders should be ignored/never fire again.
+    if (m_vehicle.VehicleParent != null && m_vehicle.VehicleParent.PersistentZdoId == vehicleId)
+    {
+      IgnoreCollider(collider);
+      return true;
     }
 
     return false;
@@ -761,8 +820,9 @@ public class VehicleRamAoe : ValheimAoe, IDeferredTrigger
 
   public bool IsVehicleStationDockedNoDamage()
   {
-    return m_vehicle != null &&
-           m_vehicle.DockController != null &&
+    if (m_vehicle == null) return false;
+    if (m_vehicle.VehicleParent != null) return true;
+    return m_vehicle.DockController != null &&
            m_vehicle.DockController.IsStationDockedNoDamageActive;
   }
 

@@ -704,6 +704,11 @@ public class VehicleRamAoeTests
     Assert.That(ram.ShouldHit(sailorCol), Is.False);
 
     move.m_body.linearVelocity = new Vector3(10f, 0f, 0f);
+    // While still parented (docked as child), ShouldHit must bypass damage.
+    Assert.That(ram.ShouldHit(sailorCol), Is.False);
+
+    // Once detached from parent, normal ram hit checks resume.
+    manager.VehicleParent = null;
     Assert.That(ram.ShouldHit(sailorCol), Is.True);
   }
 

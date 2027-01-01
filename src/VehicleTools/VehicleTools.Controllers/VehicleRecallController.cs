@@ -46,10 +46,7 @@ public static class VehicleRecallController
     var bonus = RecallConfig.UpgradeDistanceBonusPerLevel != null
       ? RecallConfig.UpgradeDistanceBonusPerLevel.Value
       : 500f;
-    var highTierBonus = RecallConfig.UpgradeDistanceBonusPerLevelHighTier != null
-      ? RecallConfig.UpgradeDistanceBonusPerLevelHighTier.Value
-      : 1000f;
-    return RecallValidationCore.ComputeEffectiveMaxDistance(quality, baseDist, bonus, highTierBonus);
+    return RecallValidationCore.ComputeEffectiveMaxDistance(quality, baseDist, bonus);
   }
 
   public static float ComputeRecallEnergyCost(float distanceMeters, int quality)
@@ -540,15 +537,12 @@ public static class VehicleRecallController
     ShowRecallMessage(player, startMsg);
 
     var status = VehicleTools.RPC.VehicleRecallRPC.BuildVehicleStatus(state.VehiclePersistentId);
-    var liveTargetTransform = VehicleTools.RPC.VehicleRecallRPC.ResolveLiveAnchorTransform(state.VehiclePersistentId);
-    Vector3? targetWorldPosition = liveTargetTransform != null
-      ? liveTargetTransform.position
-      : (status.Exists ? status.WorldPosition : (Vector3?)null);
+    Vector3? targetWorldPosition = status.Exists ? status.WorldPosition : (Vector3?)null;
 
     StartChannel(player, item, (p, toolItem) =>
     {
       VehicleTools.RPC.VehicleRecallRPC.RequestTeleportFromClient(p, toolItem);
-    }, targetWorldPosition: targetWorldPosition, targetTransform: liveTargetTransform, vehiclePersistentId: state.VehiclePersistentId);
+    }, targetWorldPosition: targetWorldPosition);
   }
 
   /// <summary>
@@ -567,9 +561,7 @@ public static class VehicleRecallController
     ItemDrop.ItemData item,
     Action<Player, ItemDrop.ItemData> onComplete,
     Action<RecallFailureReason>? onCancel = null,
-    Vector3? targetWorldPosition = null,
-    Transform? targetTransform = null,
-    int vehiclePersistentId = 0)
+    Vector3? targetWorldPosition = null)
   {
     if (player == null || item == null) return;
     if (_channelComponent == null)
@@ -633,29 +625,24 @@ public static class VehicleRecallController
       }
 
       onCancel?.Invoke(reason);
-    }, targetWorldPosition, targetTransform);
+    }, targetWorldPosition);
 
     if (_channelComponent.IsChanneling)
     {
       var beamCfg = RecallConfig.BuildTeleportBeamConfig();
       var widthScale = RecallConfig.TeleportVfxWidthScale != null ? RecallConfig.TeleportVfxWidthScale.Value : 1.0f;
-      var effectiveTargetPos = targetTransform != null
-        ? targetTransform.position
-        : (targetWorldPosition ?? Vector3.zero);
-      var effectiveHasTarget = targetTransform != null || targetWorldPosition.HasValue;
       VehicleTools.RPC.VehicleRecallRPC.BroadcastChannelVfx(
         active: true,
         playBreakEffect: false,
         playerZdoId,
         player.transform.position,
         duration,
-        effectiveHasTarget,
-        effectiveTargetPos,
+        targetWorldPosition.HasValue,
+        targetWorldPosition ?? Vector3.zero,
         channelSequence: channelSeq,
         animationSetOverride: RecallConfig.GetTeleportAnimationSet(),
         colorOverride: beamCfg.Color,
-        widthScaleOverride: widthScale,
-        vehiclePersistentId: vehiclePersistentId);
+        widthScaleOverride: widthScale);
     }
   }
 

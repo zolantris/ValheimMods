@@ -330,4 +330,61 @@ public class SwivelPanelStateTests
         Does.Contain("Exiting").And.Contain("starts looping"));
     });
   }
+
+  [Test]
+  public void MultiSwivelHelpers_CycleTargetMode_Labels_Descriptions_Summary_AndSavedStatus()
+  {
+    Assert.Multiple(() =>
+    {
+      Assert.That(SwivelPanelState.CycleTargetMode(MechanismSwivelTargetMode.StartToEnd), Is.EqualTo(MechanismSwivelTargetMode.EndToStart));
+      Assert.That(SwivelPanelState.CycleTargetMode(MechanismSwivelTargetMode.EndToStart), Is.EqualTo(MechanismSwivelTargetMode.ToggleCurrent));
+      Assert.That(SwivelPanelState.CycleTargetMode(MechanismSwivelTargetMode.ToggleCurrent), Is.EqualTo(MechanismSwivelTargetMode.ForceToEnd));
+      Assert.That(SwivelPanelState.CycleTargetMode(MechanismSwivelTargetMode.ForceToEnd), Is.EqualTo(MechanismSwivelTargetMode.ForceToStart));
+      Assert.That(SwivelPanelState.CycleTargetMode(MechanismSwivelTargetMode.ForceToStart), Is.EqualTo(MechanismSwivelTargetMode.StartToEnd));
+
+      Assert.That(SwivelPanelState.FormatTriggerModeLabel(MechanismSwivelTriggerMode.SyncAll), Is.EqualTo("Sync All"));
+      Assert.That(SwivelPanelState.FormatTriggerModeLabel(MechanismSwivelTriggerMode.ToggleCurrent), Is.EqualTo("Toggle Each"));
+      Assert.That(SwivelPanelState.FormatTriggerModeLabel(MechanismSwivelTriggerMode.CustomPerSwivel), Is.EqualTo("Custom States"));
+
+      Assert.That(SwivelPanelState.FormatTriggerModeDescription(MechanismSwivelTriggerMode.SyncAll), Does.Contain("lockstep"));
+      Assert.That(SwivelPanelState.FormatTriggerModeDescription(MechanismSwivelTriggerMode.ToggleCurrent), Does.Contain("independently"));
+      Assert.That(SwivelPanelState.FormatTriggerModeDescription(MechanismSwivelTriggerMode.CustomPerSwivel), Does.Contain("configured behavior"));
+
+      Assert.That(SwivelPanelState.FormatTargetModeLabel(MechanismSwivelTargetMode.StartToEnd), Is.EqualTo("Start -> End"));
+      Assert.That(SwivelPanelState.FormatTargetModeLabel(MechanismSwivelTargetMode.EndToStart), Is.EqualTo("End -> Start"));
+      Assert.That(SwivelPanelState.FormatTargetModeLabel(MechanismSwivelTargetMode.ToggleCurrent), Is.EqualTo("Toggle"));
+      Assert.That(SwivelPanelState.FormatTargetModeLabel(MechanismSwivelTargetMode.ForceToEnd), Is.EqualTo("Force End"));
+      Assert.That(SwivelPanelState.FormatTargetModeLabel(MechanismSwivelTargetMode.ForceToStart), Is.EqualTo("Force Start"));
+
+      Assert.That(
+        SwivelPanelState.FormatMultiSwivelSelectionSummary(null, MechanismSwivelTriggerMode.SyncAll, null, "No Connection"),
+        Is.EqualTo("No Connection"));
+      Assert.That(
+        SwivelPanelState.FormatMultiSwivelSelectionSummary(
+          new[] { new MechanismSwivelTargetEntry(42, MechanismSwivelTargetMode.StartToEnd) },
+          MechanismSwivelTriggerMode.SyncAll,
+          id => id == 42 ? "Bow Gate" : null),
+        Is.EqualTo("Selected: Bow Gate (#42)"));
+      Assert.That(
+        SwivelPanelState.FormatMultiSwivelSelectionSummary(
+          new[]
+          {
+            new MechanismSwivelTargetEntry(1, MechanismSwivelTargetMode.StartToEnd),
+            new MechanismSwivelTargetEntry(2, MechanismSwivelTargetMode.EndToStart)
+          },
+          MechanismSwivelTriggerMode.CustomPerSwivel),
+        Is.EqualTo("2 Swivels Connected (Custom States)"));
+
+      Assert.That(
+        SwivelPanelState.FormatConnectionSavedStatus(MechanismAction.SwivelActivateMode, 2, MechanismSwivelTriggerMode.SyncAll, 101, isDebugBuild: false),
+        Is.EqualTo("Saved"));
+      Assert.That(
+        SwivelPanelState.FormatConnectionSavedStatus(MechanismAction.SwivelActivateMode, 2, MechanismSwivelTriggerMode.CustomPerSwivel, 101, isDebugBuild: true),
+        Is.EqualTo("Saved (action=SwivelActivateMode, count=2, mode=CustomPerSwivel, primarySwivelId=101)"));
+
+      var opt = new SwivelConnectionOption(10, 2f, "lbl", true, "Door", MechanismSwivelTargetMode.EndToStart);
+      Assert.That(opt.IsConnected, Is.True);
+      Assert.That(opt.TargetMode, Is.EqualTo(MechanismSwivelTargetMode.EndToStart));
+    });
+  }
 }

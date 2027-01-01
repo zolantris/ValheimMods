@@ -24,6 +24,7 @@ namespace Zolantris.ModUtils.Power
     public const string Key_NetworkFuelCapacity = "$valheim_vehicles_mechanism_network_fuel_capacity";
     public const string Key_PowerSourceAddOne = "[<color=yellow><b>$KEY_Use</b></color>] $valheim_vehicles_mechanism_interact_add_one";
     public const string Key_PowerSourceAddMany = "[<color=yellow><b>$KEY_AltPlace+$KEY_Use</b></color>] $valheim_vehicles_mechanism_interact_add_many";
+    public const string Key_PowerSourceFill = "$valheim_vehicles_mechanism_interact_fill";
     public const string Key_PowerSourceFuelNameEitr = "$valheim_vehicles_mechanism_fuel_name_eitr";
     public const string Key_PowerSourceAddedFromContainer = "$valheim_vehicles_mechanism_added_from_container";
     public const string Key_PowerSourceAddedFromPlayer = "$valheim_vehicles_mechanism_added_from_player";
@@ -46,6 +47,11 @@ namespace Zolantris.ModUtils.Power
     public const string Key_PowerUI_ModeSharedUnselected = "$valheim_vehicles_power_ui_mode_shared_unselected";
     public const string Key_PowerUI_ModeInternalHint = "$valheim_vehicles_power_ui_mode_internal_hint";
     public const string Key_PowerUI_ModeSharedHint = "$valheim_vehicles_power_ui_mode_shared_hint";
+    public const string Key_PowerUI_IgnoreVehiclesLabel = "$valheim_vehicles_power_ui_ignore_vehicles_label";
+    public const string Key_PowerUI_IgnoreVehiclesSelected = "$valheim_vehicles_power_ui_ignore_vehicles_selected";
+    public const string Key_PowerUI_IgnoreVehiclesUnselected = "$valheim_vehicles_power_ui_ignore_vehicles_unselected";
+    public const string Key_PowerUI_IgnoreVehiclesHint = "$valheim_vehicles_power_ui_ignore_vehicles_hint";
+    public const string Key_PowerUI_HoverOpenHint = "$valheim_vehicles_power_ui_hover_open_hint";
     public const string Key_PowerUI_ChannelLabel = "$valheim_vehicles_power_ui_channel_label";
     public const string Key_PowerUI_ChannelPlaceholder = "$valheim_vehicles_power_ui_channel_placeholder";
     public const string Key_PowerUI_ResetDefault = "$valheim_vehicles_power_ui_reset_default";

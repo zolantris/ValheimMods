@@ -56,6 +56,7 @@ namespace Zolantris.ModUtils.Power
     }
 
     public static bool HasPrefabCallbackRegistrar => _registerPrefabCallbackHandler != null;
+    public static bool DeferStandalonePrefabRegistration { get; set; }
 
     public static void RegisterPrefabCallback(Action callback)
     {
@@ -89,6 +90,7 @@ namespace Zolantris.ModUtils.Power
     {
       PendingPrefabCallbacks.Clear();
       _registerPrefabCallbackHandler = null;
+      DeferStandalonePrefabRegistration = false;
       BeamMaterialProvider = null;
       WireMaterialProvider = null;
       ShouldBlockGameInputProvider = null;

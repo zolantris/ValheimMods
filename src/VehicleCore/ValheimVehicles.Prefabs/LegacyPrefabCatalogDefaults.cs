@@ -171,6 +171,8 @@ namespace ValheimVehicles.Prefabs
         new LegacyPrefabEntry(PrefabNames.HarnessMechanism, PrefabNames.HarnessMechanism, ToolsGuid, ToolsPackage),
         new LegacyPrefabEntry(PrefabNames.MBRopeAnchor, PrefabNames.MBRopeAnchor, ToolsGuid, ToolsPackage),
         new LegacyPrefabEntry(PrefabNames.MBRopeLadder, PrefabNames.MBRopeLadder, ToolsGuid, ToolsPackage),
+        new LegacyPrefabEntry(PrefabNames.BoardingRamp, PrefabNames.BoardingRamp, ToolsGuid, ToolsPackage),
+        new LegacyPrefabEntry(PrefabNames.BoardingRampWide, PrefabNames.BoardingRampWide, ToolsGuid, ToolsPackage),
 
         // VehicleCore (Dock Clamps & Haul Handles unified into DockAttachpoint in VehicleCore)
         new LegacyPrefabEntry(PrefabNames.DockAttachpoint, PrefabNames.DockAttachpoint, VehicleCoreGuid, VehicleCorePackage),
@@ -198,8 +200,6 @@ namespace ValheimVehicles.Prefabs
 
         // ValheimRAFT (peer water add-on; preserved if user runs VehicleCore without ValheimRAFT)
         new LegacyPrefabEntry(PrefabNames.ShipAnchorWood, PrefabNames.ShipAnchorWood, ValheimRaftGuid, ValheimRaftPackage),
-        new LegacyPrefabEntry(PrefabNames.BoardingRamp, PrefabNames.BoardingRamp, ValheimRaftGuid, ValheimRaftPackage),
-        new LegacyPrefabEntry(PrefabNames.BoardingRampWide, PrefabNames.BoardingRampWide, ValheimRaftGuid, ValheimRaftPackage),
         new LegacyPrefabEntry(PrefabNames.ShipRudderBasic, PrefabNames.ShipRudderBasic, ValheimRaftGuid, ValheimRaftPackage),
         new LegacyPrefabEntry(PrefabNames.ShipRudderAdvancedWood, PrefabNames.ShipRudderAdvancedWood, ValheimRaftGuid, ValheimRaftPackage),
         new LegacyPrefabEntry(PrefabNames.ShipRudderAdvancedIron, PrefabNames.ShipRudderAdvancedIron, ValheimRaftGuid, ValheimRaftPackage),

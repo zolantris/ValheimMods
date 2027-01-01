@@ -135,6 +135,18 @@ public sealed class SwivelRuntimeBridge : ISwivelRuntimeBridge
     return true;
   }
 
+  public bool TryGetSwivelMotionState(Component? swivelComponent, out MotionState motionState)
+  {
+    if (swivelComponent is SwivelComponent swivel)
+    {
+      motionState = swivel.MotionState;
+      return true;
+    }
+
+    motionState = MotionState.AtStart;
+    return false;
+  }
+
   public bool TryTriggerSwivelAction(Component? swivelComponent, out bool powerDenied)
   {
     powerDenied = false;
@@ -143,11 +155,7 @@ public sealed class SwivelRuntimeBridge : ISwivelRuntimeBridge
       return false;
     }
 
-    if (PowerServiceRegistry.Current.IsPowerSystemActive &&
-        PowerServiceRegistry.Current.DoSwivelsRequirePower &&
-        SwivelComponent.IsPoweredSwivel &&
-        swivel.swivelPowerConsumer != null &&
-        swivel.swivelPowerConsumer.IsPowerDenied)
+    if (IsSwivelPowerDenied(swivel))
     {
       powerDenied = true;
       return false;
@@ -155,6 +163,65 @@ public sealed class SwivelRuntimeBridge : ISwivelRuntimeBridge
 
     swivel.Request_NextMotionState();
     return true;
+  }
+
+  public bool TryTriggerSwivelBatch(
+    IReadOnlyList<(Component Swivel, MechanismSwivelCommandKind Command)> commands,
+    out int triggeredCount,
+    out int powerDeniedCount)
+  {
+    triggeredCount = 0;
+    powerDeniedCount = 0;
+    if (commands == null || commands.Count == 0)
+    {
+      return false;
+    }
+
+    var rpcBatch = new List<(ZDO SwivelZdo, MechanismSwivelCommandKind Command)>();
+    for (var i = 0; i < commands.Count; i++)
+    {
+      var (component, command) = commands[i];
+      if (command == MechanismSwivelCommandKind.None || component is not SwivelComponent swivel)
+      {
+        continue;
+      }
+
+      if (IsSwivelPowerDenied(swivel))
+      {
+        powerDeniedCount++;
+        continue;
+      }
+
+      if (swivel is SwivelComponentBridge bridge && bridge.IsNetViewValid(out var netView))
+      {
+        var zdo = netView.GetZDO();
+        if (zdo != null && zdo.IsValid())
+        {
+          rpcBatch.Add((zdo, command));
+          triggeredCount++;
+          continue;
+        }
+      }
+
+      swivel.Request_NextMotionState();
+      triggeredCount++;
+    }
+
+    if (rpcBatch.Count > 0)
+    {
+      SwivelPrefabConfigRPC.Request_TriggerBatch(rpcBatch);
+    }
+
+    return triggeredCount > 0;
+  }
+
+  private static bool IsSwivelPowerDenied(SwivelComponent swivel)
+  {
+    return PowerServiceRegistry.Current.IsPowerSystemActive &&
+           PowerServiceRegistry.Current.DoSwivelsRequirePower &&
+           SwivelComponent.IsPoweredSwivel &&
+           swivel.swivelPowerConsumer != null &&
+           swivel.swivelPowerConsumer.IsPowerDenied;
   }
 
   public bool TryOpenUnifiedPanel(MechanismSwitch mechanismSwitch, bool openConfigTab, bool isToggle)

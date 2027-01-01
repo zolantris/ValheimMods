@@ -2,6 +2,7 @@
 // ReSharper disable NamespaceStyle
 
 using System;
+using System.Collections.Generic;
 using ValheimVehicles.Components;
 using ValheimVehicles.BepInExConfig;
 using ValheimVehicles.Helpers;
@@ -26,12 +27,33 @@ public class MechanismSwitchConfigSync : PrefabConfigSync<MechanismSwitchCustomC
   {
     var config = new MechanismSwitchCustomConfig();
     config.ApplyFrom(Config);
-    config.TargetSwivelId = persistentSwivelId;
+    config.SetSingleSwivelTarget(persistentSwivelId);
 
     CommitConfigChange(config);
   }
 
-  public void Request_SetSelectedAction(MechanismAction action)
+  public void HandleSetSwivelTargets(
+    IReadOnlyList<MechanismSwivelTargetEntry>? targets,
+    MechanismSwivelTriggerMode triggerMode)
+  {
+    var config = new MechanismSwitchCustomConfig();
+    config.ApplyFrom(Config);
+    config.SwivelTriggerMode = MechanismSwivelTriggerCore.NormalizeTriggerMode(triggerMode);
+    config.SetSwivelTargets(targets);
+
+    CommitConfigChange(config);
+  }
+
+  public void HandleSetSwivelSyncPhase(bool phaseAtTarget)
+  {
+    var config = new MechanismSwitchCustomConfig();
+    config.ApplyFrom(Config);
+    config.SwivelSyncPhaseAtTarget = phaseAtTarget;
+
+    CommitConfigChange(config);
+  }
+
+  public virtual void Request_SetSelectedAction(MechanismAction action)
   {
     if (!this.IsNetViewValid(out var netView)) return;
 
@@ -47,7 +69,7 @@ public class MechanismSwitchConfigSync : PrefabConfigSync<MechanismSwitchCustomC
     }
   }
 
-  public void Request_SetSwivelTargetId(int persistentSwivelId)
+  public virtual void Request_SetSwivelTargetId(int persistentSwivelId)
   {
     if (!this.IsNetViewValid(out var netView)) return;
 
@@ -63,7 +85,42 @@ public class MechanismSwitchConfigSync : PrefabConfigSync<MechanismSwitchCustomC
     }
   }
 
-  public void Request_ClearSwivelId()
+  public virtual void Request_SetSwivelTargets(
+    IReadOnlyList<MechanismSwivelTargetEntry>? targets,
+    MechanismSwivelTriggerMode triggerMode)
+  {
+    if (!this.IsNetViewValid(out var netView)) return;
+
+    if (netView.IsOwner())
+    {
+      HandleSetSwivelTargets(targets, triggerMode);
+    }
+    else
+    {
+      var pkg = new ZPackage();
+      pkg.Write((int)MechanismSwivelTriggerCore.NormalizeTriggerMode(triggerMode));
+      pkg.Write(MechanismSwivelTargetsCodec.Serialize(targets));
+      netView.InvokeRPC(netView.GetZDO().GetOwner(), nameof(RPC_SetSwivelTargets), pkg);
+    }
+  }
+
+  public virtual void Request_SetSwivelSyncPhase(bool phaseAtTarget)
+  {
+    if (!this.IsNetViewValid(out var netView)) return;
+
+    if (netView.IsOwner())
+    {
+      HandleSetSwivelSyncPhase(phaseAtTarget);
+    }
+    else
+    {
+      var pkg = new ZPackage();
+      pkg.Write(phaseAtTarget);
+      netView.InvokeRPC(netView.GetZDO().GetOwner(), nameof(RPC_SetSwivelSyncPhase), pkg);
+    }
+  }
+
+  public virtual void Request_ClearSwivelId()
   {
     Request_SetSwivelTargetId(0);
   }
@@ -88,11 +145,33 @@ public class MechanismSwitchConfigSync : PrefabConfigSync<MechanismSwitchCustomC
     HandleSetSelectedSwivelId(persistentSwivelId);
   }
 
+  private void RPC_SetSwivelTargets(long sender, ZPackage pkg)
+  {
+    if (!this.IsNetViewValid(out var netView) || !netView.IsOwner()) return;
+    pkg.SetPos(0);
+
+    var triggerMode = MechanismSwivelTriggerCore.NormalizeTriggerMode((MechanismSwivelTriggerMode)pkg.ReadInt());
+    var rawTargets = pkg.ReadString() ?? string.Empty;
+    var targets = MechanismSwivelTargetsCodec.Deserialize(rawTargets);
+    HandleSetSwivelTargets(targets, triggerMode);
+  }
+
+  private void RPC_SetSwivelSyncPhase(long sender, ZPackage pkg)
+  {
+    if (!this.IsNetViewValid(out var netView) || !netView.IsOwner()) return;
+    pkg.SetPos(0);
+
+    var phaseAtTarget = pkg.ReadBool();
+    HandleSetSwivelSyncPhase(phaseAtTarget);
+  }
+
   public override void RegisterRPCListeners()
   {
     base.RegisterRPCListeners();
 
     rpcHandler?.Register<ZPackage>(nameof(RPC_SetSelectedAction), RPC_SetSelectedAction);
     rpcHandler?.Register<ZPackage>(nameof(RPC_SetSwivelTargetId), RPC_SetSwivelTargetId);
+    rpcHandler?.Register<ZPackage>(nameof(RPC_SetSwivelTargets), RPC_SetSwivelTargets);
+    rpcHandler?.Register<ZPackage>(nameof(RPC_SetSwivelSyncPhase), RPC_SetSwivelSyncPhase);
   }
 }

@@ -2,14 +2,14 @@
 
 <img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/VehicleTools/Thunderstore/icon.png" width="128" alt="VehicleTools"/>
 
-**VehicleTools** provides utility tools for the **ValheimVehicles v7** modular suite: the player safety harness, rope anchors, climbable rope ladders, vehicle dock attachpoints, blueprint fabrication, and automated vehicle scrapping.
+**VehicleTools** provides utility tools for the **ValheimVehicles v7** modular suite: the player safety harness, rope anchors, climbable rope ladders, extendable boarding ramps, vehicle dock attachpoints, blueprint fabrication, and automated vehicle scrapping.
 
-Note that [ValheimRAFT](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md) automatically includes `VehicleTools` so classic ropes, ladders, and dock anchors are always available on lite installs.
+Note that [ValheimRAFT](https://github.com/zolantris/ValheimMods/blob/main/src/ValheimRAFT/README.md) automatically includes `VehicleTools` so classic ropes, ladders, boarding ramps, and dock anchors are always available on lite installs.
 
 ## Features
 
 - **Player Safety Harness:** Fall-damage protection tether with auto-rewind, hang-glide bounce mode, hover line controls, and global pull-back hotkey.
-- **Ropes & Ladders:** Visual rope anchors and auto-extending climbable rope ladders that reach terrain or the seabed.
+- **Ropes, Ladders & Boarding Ramps:** Visual rope anchors, auto-extending climbable rope ladders that reach terrain or the seabed, and extendable boarding ramps (normal and wide) with configurable segment counts.
 - **Vehicle Docking Visuals:** Optional decorative mooring ropes between docked `ValheimVehicles_DockAttachpoint` clamps (dock clamps and core docking logic now ship natively in `VehicleCore`; see the [Unified Vehicle Docking & Towing Guide](https://github.com/zolantris/ValheimMods/blob/main/src/VehicleCore/docs/tutorials/Tutorial_VehicleDocking.md)).
 - **Vehicle Fabrication & Scrapping:** Hologram preview controls, concurrent batch fabrication with Eitr lightning VFX, timestamped vehicle snapshots in `SavedVehicles`, and scrap container filtering with automatic backups under `SavedVehicles/Scrap`.
 
@@ -38,6 +38,11 @@ Note that [ValheimRAFT](https://github.com/zolantris/ValheimMods/blob/main/src/V
       <td><strong>Rope Ladder</strong></td>
       <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/rope_ladder.png" width="64" alt="Rope Ladder"/></td>
       <td>Prefab ID: <code>MBRopeLadder</code> (<code>Structure</code> tab, 10 Wood). Climbable ladder that automatically extends down to the ground or seafloor as terrain changes.</td>
+    </tr>
+    <tr>
+      <td><strong>Boarding Ramp (Normal &amp; Wide)</strong></td>
+      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/boarding_ramp.png" width="64" alt="Boarding Ramp"/></td>
+      <td>Prefab ID: <code>MBBoardingRamp</code> / <code>MBBoardingRamp_Wide</code> (<code>Structure</code> tab, 10–20 Wood, 4–8 IronNails). Extendable plank bridge that rests on the ocean surface or shoreline for easy boarding. Press <code>Shift+E</code> (<code>AltPlace + Use</code>) to edit segment count (2–32).</td>
     </tr>
   </tbody>
 </table>

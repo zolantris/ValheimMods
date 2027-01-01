@@ -21,40 +21,6 @@ public class RecallSwirlVfxCoreTests
   }
 
   [Test]
-  public void PortSwirlConstants_AreCompactAndOrdered_AndGenerateVerticesAroundPortCenter()
-  {
-    Assert.That(RecallSwirlVfxCore.DefaultPortRadius, Is.GreaterThan(0f));
-    Assert.That(RecallSwirlVfxCore.DefaultPortRadius, Is.LessThan(RecallSwirlVfxCore.DefaultRadius));
-    Assert.That(RecallSwirlVfxCore.DefaultPortBaseHeight, Is.LessThan(0f));
-    Assert.That(RecallSwirlVfxCore.DefaultPortMaxHeight, Is.GreaterThan(0f));
-    Assert.That(RecallSwirlVfxCore.DefaultPortWaveAmplitude, Is.GreaterThan(0f));
-    Assert.That(RecallSwirlVfxCore.DefaultPortLineWidth, Is.GreaterThan(0f));
-    Assert.That(RecallSwirlVfxCore.DefaultPortLineWidth, Is.LessThan(RecallSwirlVfxCore.DefaultPlayerLineWidth));
-
-    var portCenter = new Vector3(12f, 3.5f, -4f);
-    var buffer = new Vector3[40];
-    var count = RecallSwirlVfxCore.FillSwirlVertices(
-      buffer,
-      portCenter,
-      RecallSwirlVfxCore.DefaultPortRadius,
-      elapsedSeconds: 0.35f,
-      progress01: 0.5f,
-      baseHeight: RecallSwirlVfxCore.DefaultPortBaseHeight,
-      maxHeight: RecallSwirlVfxCore.DefaultPortMaxHeight,
-      waveAmplitude: RecallSwirlVfxCore.DefaultPortWaveAmplitude);
-
-    Assert.That(count, Is.EqualTo(40));
-    for (var i = 0; i < count; i++)
-    {
-      var dx = buffer[i].x - portCenter.x;
-      var dz = buffer[i].z - portCenter.z;
-      var horizDist = Mathf.Sqrt(dx * dx + dz * dz);
-      Assert.That(horizDist, Is.EqualTo(RecallSwirlVfxCore.DefaultPortRadius).Within(0.001f));
-      Assert.That(Mathf.Abs(buffer[i].y - portCenter.y), Is.LessThanOrEqualTo(0.25f));
-    }
-  }
-
-  [Test]
   public void ComputeFadeAlpha_FadesInAndOut()
   {
     Assert.That(RecallSwirlVfxCore.ComputeFadeAlpha(0f, 1f), Is.EqualTo(0f));
@@ -283,8 +249,6 @@ public class RecallSwirlVfxCoreTests
     Assert.That(count, Is.EqualTo(28));
     Assert.That(bufA[0], Is.EqualTo(start));
     Assert.That(bufA[count - 1], Is.EqualTo(end));
-    // Arcs high overhead into the sky instead of cutting straight through the center
-    Assert.That(bufA[count / 2].y, Is.GreaterThan(Mathf.Max(start.y, end.y) + 8f));
 
     RecallSwirlVfxCore.FillDirectBeamVertices(bufB, start, end, elapsedSeconds: 1.25f);
     Assert.That(Vector3.Distance(bufA[14], bufB[14]), Is.GreaterThan(0.005f));

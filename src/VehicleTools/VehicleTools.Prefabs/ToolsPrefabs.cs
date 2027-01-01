@@ -31,6 +31,7 @@ public sealed class ToolsPrefabs : IPrefabModule
     HarnessMechanismPrefab.Register();
     RopeAnchorPrefabRegistry.Register();
     RopeLadderPrefabRegistry.Register();
+    RampPrefabRegistry.Register();
     VehicleRecallItemRegistry.Register();
     VehicleRecallBeaconPrefab.Register();
   }

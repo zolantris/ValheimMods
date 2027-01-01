@@ -73,10 +73,10 @@ namespace PowerSystem.Prefabs
 
     public void RegisterPrefabs()
     {
-      if (!_recipeListenerRegistered)
+      if (!_recipeListenerRegistered && PowerRuntimeHost.SubscribeRecipeChanged != null)
       {
         _recipeListenerRegistered = true;
-        PowerRuntimeHost.SubscribeRecipeChanged?.Invoke(OnRecipeEnabledChanged);
+        PowerRuntimeHost.SubscribeRecipeChanged.Invoke(OnRecipeEnabledChanged);
       }
 
       var registeredAny = false;
@@ -150,7 +150,7 @@ namespace PowerSystem.Prefabs
         : "Hammer";
       var category = PowerRuntimeHost.PowerCategoryNameProvider != null
         ? PowerRuntimeHost.PowerCategoryNameProvider()
-        : "Misc";
+        : "Power";
       var enabled = PowerRuntimeHost.IsRecipeEnabledProvider != null
         ? PowerRuntimeHost.IsRecipeEnabledProvider(prefabName)
         : true;
@@ -172,6 +172,11 @@ namespace PowerSystem.Prefabs
       }
       else if (PieceManager.Instance != null)
       {
+        if (PowerRuntimeHost.PowerCategoryNameProvider == null)
+        {
+          PieceManager.Instance.AddPieceCategory(pieceTable, category);
+        }
+
         PieceManager.Instance.AddPiece(customPiece);
       }
     }

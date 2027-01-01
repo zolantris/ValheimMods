@@ -278,7 +278,7 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
     var hasAuthoritativeDockPose =
       _vehicleManager != null &&
       _vehicleManager.DockController != null &&
-      _vehicleManager.DockController.TryGetAuthoritativeStationDockPose(out dockPos, out dockRot);
+      _vehicleManager.DockController.TryGetAuthoritativeDockedPose(out dockPos, out dockRot);
 
     if (hasAuthoritativeDockPose)
     {
@@ -804,7 +804,7 @@ public class VehicleZSyncTransform : MonoBehaviour, IMonoUpdater
 
     if (_vehicleManager != null &&
         _vehicleManager.DockController != null &&
-        _vehicleManager.DockController.TryGetAuthoritativeStationDockPose(out var dockPos, out var dockRot))
+        _vehicleManager.DockController.TryGetAuthoritativeDockedPose(out var dockPos, out var dockRot))
     {
       MakeBodyKinematicSafe(m_body, RigidbodyInterpolation.Interpolate);
       m_isKinematicBody = true;

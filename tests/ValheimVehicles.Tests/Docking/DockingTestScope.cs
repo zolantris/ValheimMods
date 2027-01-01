@@ -8,6 +8,7 @@ using NUnity;
 using UnityEngine;
 using UnityEngine.UI;
 using ValheimVehicles.BepInExConfig;
+using ValheimVehicles.Controllers;
 using ValheimVehicles.Services;
 using ValheimVehicles.SharedScripts.Docking;
 using ValheimVehicles.Tests.RailSystem;
@@ -42,6 +43,7 @@ internal sealed class DockingTestScope : IDisposable
 
   public DockingTestScope(bool enableRigidbody = false, bool enableUi = false, bool seedGameGlobals = false)
   {
+    VehicleDockController.ClearSessionNoDamageVehiclePairs();
     Harness = new UnityTestHarness();
     Harness.UseModule(new UnityMathAndHierarchyModule());
     Harness.UseModule(new UnityRenderingHarnessModule());
@@ -240,6 +242,7 @@ internal sealed class DockingTestScope : IDisposable
     }
 
     _uiHarmony?.UnpatchAll(_uiHarmony.Id);
+    VehicleDockController.ClearSessionNoDamageVehiclePairs();
     Harness.Dispose();
   }
 }

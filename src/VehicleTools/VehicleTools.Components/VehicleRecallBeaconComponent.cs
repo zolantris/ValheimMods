@@ -150,46 +150,6 @@ public class VehicleRecallBeaconComponent : MonoBehaviour, Hoverable, Interactab
     return best;
   }
 
-  /// <summary>
-  /// Finds the live rendered beacon Transform for a recall anchor persistent ID:
-  /// matches mounted beacons by <see cref="ParentVehicleId"/> and standalone beacons
-  /// by resolving their persistent ID via <see cref="ZdoWatchController"/> and <see cref="ZNetScene"/>.
-  /// Returns null when the beacon is not currently loaded/active.
-  /// </summary>
-  public static Transform? FindBeaconTransformByAnchorId(int anchorPersistentId)
-  {
-    if (anchorPersistentId == 0) return null;
-
-    foreach (var beacon in ActiveBeacons)
-    {
-      if (beacon == null) continue;
-      if (beacon.ParentVehicleId == anchorPersistentId)
-      {
-        var t = beacon.transform;
-        if (t != null) return t;
-      }
-    }
-
-    if (ZdoWatchController.Instance != null && ZNetScene.instance != null)
-    {
-      var zdo = ZdoWatchController.Instance.GetZdo(anchorPersistentId);
-      if (zdo != null && zdo.IsValid())
-      {
-        var nv = ZNetScene.instance.FindInstance(zdo);
-        if (nv != null)
-        {
-          var beaconComp = nv.GetComponent<VehicleRecallBeaconComponent>();
-          if (beaconComp != null && beaconComp.transform != null)
-          {
-            return beaconComp.transform;
-          }
-        }
-      }
-    }
-
-    return null;
-  }
-
   public float StoredEnergy
   {
     get
@@ -292,7 +252,6 @@ public class VehicleRecallBeaconComponent : MonoBehaviour, Hoverable, Interactab
     _teleportPulseDuration = 0f;
     _teleportPulseColor = null;
     ApplyChargingGlow(0f);
-    RecallTransferVfxPool.StopSwirlsForTarget(_handheldPoint, transform);
     if (_handheldVisual != null)
     {
       _handheldVisual.gameObject.SetActive(false);
@@ -557,7 +516,6 @@ public class VehicleRecallBeaconComponent : MonoBehaviour, Hoverable, Interactab
       {
         _isSlotAnimActive = false;
         _slotAnimElapsed = 0f;
-        RecallTransferVfxPool.StopSwirlsForTarget(_handheldPoint, transform);
         var completedPlayer = _slottedPlayer;
         var gainedTotal = _transferredDuringSlot;
         if (gainedTotal > 0.001f && completedPlayer != null)
@@ -618,7 +576,6 @@ public class VehicleRecallBeaconComponent : MonoBehaviour, Hoverable, Interactab
   {
     _isSlotAnimActive = false;
     _slotAnimElapsed = 0f;
-    RecallTransferVfxPool.StopSwirlsForTarget(_handheldPoint, transform);
     ApplySlotAnimationFrame(new RecallBeaconSlotAnimFrame
     {
       IsVisible = false,

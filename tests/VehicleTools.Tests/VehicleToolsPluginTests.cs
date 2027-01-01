@@ -55,6 +55,7 @@ public class VehicleToolsPluginTests
   private static int _harnessRegisterCalls;
   private static int _ropeAnchorRegisterCalls;
   private static int _ropeLadderRegisterCalls;
+  private static int _rampRegisterCalls;
   private static int _addDockPointCalls;
   private static RopeAnchorComponent? _lastDockChild;
   private static RopeAnchorComponent? _lastDockParent;
@@ -132,6 +133,7 @@ public class VehicleToolsPluginTests
   private static bool HarnessOnRegisterPrefix() { _harnessRegisterCalls++; return false; }
   private static bool RopeAnchorOnRegisterPrefix() { _ropeAnchorRegisterCalls++; return false; }
   private static bool RopeLadderOnRegisterPrefix() { _ropeLadderRegisterCalls++; return false; }
+  private static bool RampOnRegisterPrefix() { _rampRegisterCalls++; return false; }
   private static bool AddDockPointPrefix(RopeAnchorComponent __instance, RopeAnchorComponent __0)
   {
     _addDockPointCalls++;
@@ -324,6 +326,7 @@ public class VehicleToolsPluginTests
     _harnessRegisterCalls = 0;
     _ropeAnchorRegisterCalls = 0;
     _ropeLadderRegisterCalls = 0;
+    _rampRegisterCalls = 0;
     _addDockPointCalls = 0;
     _lastDockChild = null;
     _lastDockParent = null;
@@ -616,6 +619,7 @@ public class VehicleToolsPluginTests
     // Skip RopeAnchorComponent.Awake and RopeLadderComponent.Awake so we can attach cleanly in headless tests
     PatchPrefix(AccessTools.Method(typeof(RopeAnchorComponent), nameof(RopeAnchorComponent.Awake)), nameof(Skip));
     PatchPrefix(AccessTools.Method(typeof(RopeLadderComponent), "Awake"), nameof(Skip));
+    PatchPrefix(AccessTools.Method(typeof(BoardingRampComponent), "Awake"), nameof(Skip));
 
     // ShouldSuppressFallDamage
     var player = (Player)RuntimeHelpers.GetUninitializedObject(typeof(Player));
@@ -689,6 +693,19 @@ public class VehicleToolsPluginTests
       Assert.That(service.IsLadderGameObject(otherGo), Is.False);
       Assert.That(service.IsLadderGameObject(ladderGo), Is.True);
     });
+
+    // BoardingRampComponent helpers
+    var rampGo = new GameObject("boarding_ramp");
+    var rampComp = rampGo.AddComponent<BoardingRampComponent>();
+    Assert.Multiple(() =>
+    {
+      Assert.That(service.IsBoardingRampComponent(otherComp), Is.False);
+      Assert.That(service.IsBoardingRampComponent(rampComp), Is.True);
+    });
+    Assert.DoesNotThrow(() => service.OnBoardingRampAdded(otherComp));
+    Assert.DoesNotThrow(() => service.OnBoardingRampAdded(rampComp));
+    var updateRampField = typeof(BoardingRampComponent).GetField("m_updateRamp", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    Assert.That((bool)updateRampField.GetValue(rampComp)!, Is.True);
 
     // TryRedirectDraggedRopeHover
     GameObject? hover = null;
@@ -928,6 +945,7 @@ public class VehicleToolsPluginTests
     PatchPrefix(AccessTools.Method(typeof(HarnessMechanismPrefab), nameof(HarnessMechanismPrefab.OnRegister)), nameof(HarnessOnRegisterPrefix));
     PatchPrefix(AccessTools.Method(typeof(RopeAnchorPrefabRegistry), nameof(RopeAnchorPrefabRegistry.OnRegister)), nameof(RopeAnchorOnRegisterPrefix));
     PatchPrefix(AccessTools.Method(typeof(RopeLadderPrefabRegistry), nameof(RopeLadderPrefabRegistry.OnRegister)), nameof(RopeLadderOnRegisterPrefix));
+    PatchPrefix(AccessTools.Method(typeof(RampPrefabRegistry), nameof(RampPrefabRegistry.OnRegister)), nameof(RampOnRegisterPrefix));
     PatchPrefix(AccessTools.Method(typeof(RopeAnchorComponent), nameof(RopeAnchorComponent.Awake)), nameof(Skip));
     PatchPrefix(AccessTools.Method(typeof(Piece), "Awake"), nameof(Skip));
     PatchPrefix(AccessTools.Method(typeof(WearNTear), "Awake"), nameof(Skip));
@@ -980,6 +998,7 @@ public class VehicleToolsPluginTests
       Assert.That(_harnessRegisterCalls, Is.EqualTo(1));
       Assert.That(_ropeAnchorRegisterCalls, Is.EqualTo(1));
       Assert.That(_ropeLadderRegisterCalls, Is.EqualTo(1));
+      Assert.That(_rampRegisterCalls, Is.EqualTo(1));
       Assert.That(AddedPieces, Is.Empty);
     });
   }

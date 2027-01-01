@@ -409,7 +409,7 @@ public class VehicleDockClampComponent : MonoBehaviour, Hoverable, Interactable,
     var manager = _parentPiecesController.Manager;
     var dockCtrl = manager.GetOrAddDockController();
     var clampIndex = _parentPiecesController.m_dockClamps.IndexOf(this);
-    var ok = dockCtrl.TryDockOrUndockNearest(out var message, clampIndex);
+    var ok = dockCtrl.TryDockOrUndockNearest(out var message, clampIndex, stationsOnly: true);
     NotifyPlayer(user, message);
     return ok;
   }

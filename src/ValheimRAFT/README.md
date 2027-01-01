@@ -307,11 +307,6 @@ All water-vehicle pieces are found in the **Vehicle Hammer** build menu (provide
       </td>
       <td>Prefab ID: <code>ValheimVehicles_ShipAnchor_Wood</code> (<code>Propulsion</code> tab, 20 RoundLog, 3 Chain). Physically anchors the ship when lowered to terrain or seabed (synced in multiplayer). Required to stop immediately on water.</td>
     </tr>
-    <tr>
-      <td><strong>Boarding Ramp (Normal &amp; Wide)</strong></td>
-      <td><img src="https://raw.githubusercontent.com/zolantris/ValheimMods/main/src/ValheimRAFT.Unity/Assets/ValheimVehicles/Icons/boarding_ramp.png" width="64" alt="Boarding Ramp"/></td>
-      <td>Prefab ID: <code>MBBoardingRamp</code> / <code>MBBoardingRamp_Wide</code> (<code>Structure</code> tab, 10–20 Wood, 4–8 IronNails). Extendable plank bridge that rests on the ocean surface for easy boarding.</td>
-    </tr>
   </tbody>
 </table>
 

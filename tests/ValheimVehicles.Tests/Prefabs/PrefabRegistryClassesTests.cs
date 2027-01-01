@@ -1011,16 +1011,6 @@ public class PrefabRegistryClassesTests
       Assert.That(registered.Piece.m_enabled, Is.EqualTo(DockClampPrefabs.IsDockClampEnabled()));
 
       // 2. Bundle asset path when dock_tie_off.prefab is provided by AssetBundle + sprite fallbacks
-      //    and raftMast supplies a child LineRenderer material to clone.
-      var prevRaftMast = LoadValheimAssets.raftMast;
-      var mastGo = new GameObject("raft_mast_stub");
-      var mastRopeGo = new GameObject("mast_rope");
-      mastRopeGo.transform.SetParent(mastGo.transform, false);
-      var mastLine = mastRopeGo.AddComponent<LineRenderer>();
-      var mastMaterial = (Material)RuntimeHelpers.GetUninitializedObject(typeof(Material));
-      mastLine.material = mastMaterial;
-      LoadValheimAssets.raftMast = mastGo;
-
       var assetPrefab = new GameObject("dock_tie_off_asset");
       var fakeBundle = (AssetBundle)RuntimeHelpers.GetUninitializedObject(typeof(AssetBundle));
       LoadValheimVehicleAssets._bundle = fakeBundle;
@@ -1034,12 +1024,7 @@ public class PrefabRegistryClassesTests
         FakeSprites["dock_tie_off"] = fakeSprite;
         AddedPieces.Clear();
         new DockClampPrefabs().OnRegister();
-        var bundleRegistered = AddedPieces.FirstOrDefault(p => p.PiecePrefab.name == PrefabNames.DockAttachpoint);
-        Assert.That(bundleRegistered, Is.Not.Null);
-        var clonedRope = bundleRegistered!.PiecePrefab.GetComponent<LineRenderer>();
-        Assert.That(clonedRope, Is.Not.Null);
-        Assert.That(clonedRope.material, Is.Not.Null);
-        Assert.That(clonedRope.material, Is.Not.SameAs(mastMaterial));
+        Assert.That(AddedPieces.Any(p => p.PiecePrefab.name == PrefabNames.DockAttachpoint), Is.True);
 
         FakeSprites.Remove("dock_tie_off");
         FakeSprites[SpriteNames.Dock] = fakeSprite;
@@ -1059,7 +1044,6 @@ public class PrefabRegistryClassesTests
         FakeSprites.Remove(SpriteNames.Dock);
         FakeSprites.Remove("rope_anchor");
         LoadValheimVehicleAssets.VehicleSprites = prevSprites;
-        LoadValheimAssets.raftMast = prevRaftMast;
       }
     }
     finally

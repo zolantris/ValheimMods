@@ -35,6 +35,7 @@ public static class WorldSessionState
 
     PersistentIdHelper.ClearMBParentCache();
     VehicleBed_Patch.ClearCache();
+    VehicleDockController.ClearSessionNoDamageVehiclePairs();
   }
 
   public static void OnSessionTeardown()
@@ -65,6 +66,7 @@ public static class WorldSessionState
   {
     VehicleOnboardController.CharacterOnboardDataItems.Clear();
     ShieldGenerator_Patches.Reset();
+    VehicleDockController.ClearSessionNoDamageVehiclePairs();
   }
 
   /// <summary>

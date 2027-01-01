@@ -64,6 +64,116 @@ namespace ValheimVehicles.Tests.PowerSystem
       storage.SetSharingMode(PowerSharingMode.Shared);
       storage.SetChannel("Alpha");
       Assert.That(storage.Channel, Is.EqualTo("Alpha"));
+
+      Assert.That(storage.IgnoreVehicles, Is.False);
+      storage.SetIgnoreVehicles(true);
+      Assert.That(storage.IgnoreVehicles, Is.True);
+      // Setting same value again is a no-op
+      storage.SetIgnoreVehicles(true);
+      storage.SetIgnoreVehicles(false);
+      Assert.That(storage.IgnoreVehicles, Is.False);
+    }
+
+    [Test]
+    public void ClusterBuilder_IgnoreVehicles_PreventsCrossBoundaryMergeButKeepsSameVehicleMerged()
+    {
+      var baseNode = new TestNode { Pos = Vector3.zero, VehicleId = 0, Channel = "Home", Sharing = PowerSharingMode.Shared };
+      var vehNodeA = new TestNode { Pos = new Vector3(2f, 0f, 0f), VehicleId = 42, Channel = "Home", Sharing = PowerSharingMode.Shared };
+      var vehNodeB = new TestNode { Pos = new Vector3(20f, 0f, 0f), VehicleId = 42, Channel = "Home", Sharing = PowerSharingMode.Shared };
+
+      // Base node ignores vehicles -> stays isolated from vehicle, even though both are Shared on same channel.
+      var baseIgnoresClusters = PowerClusterBuilder.BuildClusters(
+        new List<TestNode> { baseNode, vehNodeA, vehNodeB },
+        n => n.Pos,
+        n => n.VehicleId,
+        n => n.Range,
+        n => n.Channel,
+        n => n.Sharing,
+        n => n.VehicleId == 0);
+      Assert.That(baseIgnoresClusters.Count, Is.EqualTo(2));
+
+      // Vehicle node ignores vehicles -> vehicle nodes stay merged together, isolated from base.
+      var vehIgnoresClusters = PowerClusterBuilder.BuildClusters(
+        new List<TestNode> { baseNode, vehNodeA, vehNodeB },
+        n => n.Pos,
+        n => n.VehicleId,
+        n => n.Range,
+        n => n.Channel,
+        n => n.Sharing,
+        n => n.VehicleId == 42);
+      Assert.That(vehIgnoresClusters.Count, Is.EqualTo(2));
+      Assert.That(vehIgnoresClusters[0].Count, Is.EqualTo(1));
+      Assert.That(vehIgnoresClusters[1].Count, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void CrossNetworkTransfer_IgnoreVehiclesOnBaseOrVehicle_BlocksTransfer()
+    {
+      var baseNet = new PowerSimulationData { NetworkId = "base-1" };
+      var baseIgnoring = MakeStorage(500f, 800f, vehicleId: 0, Vector3.zero, channel: "Home");
+      baseIgnoring.IgnoreVehicles = true;
+      baseNet.Storages.Add(baseIgnoring);
+
+      var vehicleNet = new PowerSimulationData { NetworkId = "veh-1" };
+      var vehicleStorage = MakeStorage(0f, 400f, vehicleId: 10, new Vector3(3f, 0f, 0f), channel: "Home", sharingMode: PowerSharingMode.Shared);
+      vehicleNet.Storages.Add(vehicleStorage);
+
+      var events = new List<PowerTransferVisualEvent>();
+      Assert.That(PowerCrossNetworkTransferSimulator.SimulateTransfers(new List<PowerSimulationData> { baseNet, vehicleNet }, events), Is.EqualTo(0));
+      Assert.That(vehicleStorage.Energy, Is.EqualTo(0f));
+
+      // Now base does NOT ignore vehicles, but vehicle storage DOES ignore vehicles -> still blocked.
+      baseIgnoring.IgnoreVehicles = false;
+      vehicleStorage.IgnoreVehicles = true;
+      Assert.That(PowerCrossNetworkTransferSimulator.SimulateTransfers(new List<PowerSimulationData> { baseNet, vehicleNet }, events), Is.EqualTo(0));
+      Assert.That(vehicleStorage.Energy, Is.EqualTo(0f));
+
+      // Reverse direction (vehicle exporting to base) is also blocked when either ignores vehicles.
+      vehicleStorage.Energy = 300f;
+      baseIgnoring.Energy = 0f;
+      Assert.That(PowerCrossNetworkTransferSimulator.SimulateTransfers(new List<PowerSimulationData> { baseNet, vehicleNet }, events), Is.EqualTo(0));
+      Assert.That(baseIgnoring.Energy, Is.EqualTo(0f));
+
+      // Unblocking both allows transfer again.
+      vehicleStorage.IgnoreVehicles = false;
+      Assert.That(PowerCrossNetworkTransferSimulator.SimulateTransfers(new List<PowerSimulationData> { baseNet, vehicleNet }, events), Is.EqualTo(1));
+      Assert.That(baseIgnoring.Energy, Is.GreaterThan(0f));
+    }
+
+    [Test]
+    public void PowerZdoVars_IgnoreVehicles_IsRegisteredAndPrefixed()
+    {
+      Assert.That(Zolantris.ModUtils.Power.PowerZdoVars.PowerSystem_IgnoreVehicles, Does.StartWith("ValheimVehicles_"));
+      Assert.That(Zolantris.ModUtils.Power.PowerZdoVars.IsPowerZdoKey(Zolantris.ModUtils.Power.PowerZdoVars.PowerSystem_IgnoreVehicles), Is.True);
+      Assert.That(PowerSystemClusterManager.GetNodeIgnoreVehicles(null), Is.False);
+    }
+
+    [Test]
+    public void PowerHoverComponent_RunModifierHintAndOverride_Works()
+    {
+      try
+      {
+        global::PowerSystem.Integrations.PowerHoverComponent.IsRunModifierHeldOverride = () => true;
+        Assert.That(global::PowerSystem.Integrations.PowerHoverComponent.IsRunModifierHeld(), Is.True);
+        global::PowerSystem.Integrations.PowerHoverComponent.IsRunModifierHeldOverride = () => false;
+        Assert.That(global::PowerSystem.Integrations.PowerHoverComponent.IsRunModifierHeld(), Is.False);
+        Assert.That(global::PowerSystem.Integrations.PowerHoverComponent.GetOpenSettingsHoverHint(), Does.Contain("$KEY_Run+$KEY_Use"));
+
+        global::PowerSystem.Integrations.PowerHoverComponent.IsCrouchModifierHeldOverride = () => true;
+        Assert.That(global::PowerSystem.Integrations.PowerHoverComponent.IsCrouchModifierHeld(), Is.True);
+        global::PowerSystem.Integrations.PowerHoverComponent.IsCrouchModifierHeldOverride = () => false;
+        Assert.That(global::PowerSystem.Integrations.PowerHoverComponent.IsCrouchModifierHeld(), Is.False);
+
+        Assert.That(global::PowerSystem.Integrations.PowerHoverComponent.CalculateFillFuelAmount(69.77f, 100f, 50), Is.EqualTo(30));
+        Assert.That(global::PowerSystem.Integrations.PowerHoverComponent.CalculateFillFuelAmount(69.77f, 100f, 12), Is.EqualTo(12));
+        Assert.That(global::PowerSystem.Integrations.PowerHoverComponent.CalculateFillFuelAmount(100f, 100f, 10), Is.EqualTo(0));
+        Assert.That(global::PowerSystem.Integrations.PowerHoverComponent.CalculateFillFuelAmount(50f, 100f, 0), Is.EqualTo(0));
+      }
+      finally
+      {
+        global::PowerSystem.Integrations.PowerHoverComponent.IsRunModifierHeldOverride = null;
+        global::PowerSystem.Integrations.PowerHoverComponent.IsCrouchModifierHeldOverride = null;
+      }
     }
 
     [Test]
@@ -309,6 +419,7 @@ namespace ValheimVehicles.Tests.PowerSystem
       Assert.That(formatted, Does.Contain("Vehicle #5"));
       Assert.That(formatted, Does.Contain("Channel: Fleet-1"));
       Assert.That(formatted, Does.Contain("Sharing: VehicleInternalOnly"));
+      Assert.That(formatted, Does.Contain("Ignore Vehicles: No"));
       Assert.That(formatted, Does.Contain("Pylons: 0"));
 
       // Also cover consumers + charge/drain conduits in formatter

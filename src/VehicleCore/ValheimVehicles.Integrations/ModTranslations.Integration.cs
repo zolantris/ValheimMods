@@ -115,6 +115,11 @@ public partial class ModTranslations
     DockingMessages_NoVehicleToDockFound = SafeLocalize("$valheim_vehicles_vehicle_dock_messages_no_dockable_vehicle_found");
     DockingMessages_Undocked = SafeLocalize("$valheim_vehicles_vehicle_dock_messages_undock_success");
     DockingMessages_Docked = SafeLocalize("$valheim_vehicles_vehicle_dock_messages_dock_success");
+    Switch_MultiSwivelHoverFormat = SafeLocalize("$valheim_vehicles_switch_multi_swivel_hover_format") ?? Switch_MultiSwivelHoverFormat;
+    Switch_PartialPowerStatusFormat = SafeLocalize("$valheim_vehicles_switch_partial_power_status_format") ?? Switch_PartialPowerStatusFormat;
+    Switch_NoPowerSingleSwivel = SafeLocalize("$valheim_vehicles_switch_no_power_single_swivel") ?? Switch_NoPowerSingleSwivel;
+    Switch_NoPowerMultiSwivel = SafeLocalize("$valheim_vehicles_switch_no_power_multi_swivel") ?? Switch_NoPowerMultiSwivel;
+    Switch_PartialPowerActivatedFormat = SafeLocalize("$valheim_vehicles_switch_partial_power_activated_format") ?? Switch_PartialPowerActivatedFormat;
 
     // debug exposed for now.
     MechanismMode_VehicleConfig = SafeLocalize($"Vehicle Config");
@@ -405,6 +410,24 @@ public partial class ModTranslations
 
     Mechanism_Switch_Swivel_SelectedSwivel = SafeLocalize("$valheim_vehicles_mechanism_switch_swivel_target_swivel");
     SharedKey_Mode = SafeLocalize("$valheim_vehicles_shared_keys_mode");
+
+    Swivel_TriggerModeLabel = SafeLocalize("$valheim_vehicles_swivel_trigger_mode_label") ?? Swivel_TriggerModeLabel;
+    Swivel_TriggerModeSyncAll = SafeLocalize("$valheim_vehicles_swivel_trigger_mode_sync_all") ?? Swivel_TriggerModeSyncAll;
+    Swivel_TriggerModeToggleCurrent = SafeLocalize("$valheim_vehicles_swivel_trigger_mode_toggle_current") ?? Swivel_TriggerModeToggleCurrent;
+    Swivel_TriggerModeCustomPerSwivel = SafeLocalize("$valheim_vehicles_swivel_trigger_mode_custom_per_swivel") ?? Swivel_TriggerModeCustomPerSwivel;
+    Swivel_TriggerModeSyncAllDesc = SafeLocalize("$valheim_vehicles_swivel_trigger_mode_sync_all_desc") ?? Swivel_TriggerModeSyncAllDesc;
+    Swivel_TriggerModeToggleCurrentDesc = SafeLocalize("$valheim_vehicles_swivel_trigger_mode_toggle_current_desc") ?? Swivel_TriggerModeToggleCurrentDesc;
+    Swivel_TriggerModeCustomPerSwivelDesc = SafeLocalize("$valheim_vehicles_swivel_trigger_mode_custom_per_swivel_desc") ?? Swivel_TriggerModeCustomPerSwivelDesc;
+    Swivel_TargetModeStartToEnd = SafeLocalize("$valheim_vehicles_swivel_target_mode_start_to_end") ?? Swivel_TargetModeStartToEnd;
+    Swivel_TargetModeEndToStart = SafeLocalize("$valheim_vehicles_swivel_target_mode_end_to_start") ?? Swivel_TargetModeEndToStart;
+    Swivel_TargetModeToggle = SafeLocalize("$valheim_vehicles_swivel_target_mode_toggle") ?? Swivel_TargetModeToggle;
+    Swivel_TargetModeForceEnd = SafeLocalize("$valheim_vehicles_swivel_target_mode_force_end") ?? Swivel_TargetModeForceEnd;
+    Swivel_TargetModeForceStart = SafeLocalize("$valheim_vehicles_swivel_target_mode_force_start") ?? Swivel_TargetModeForceStart;
+    Swivel_ConnectButton = SafeLocalize("$valheim_vehicles_swivel_connect_button") ?? Swivel_ConnectButton;
+    Swivel_ConnectedButton = SafeLocalize("$valheim_vehicles_swivel_connected_button") ?? Swivel_ConnectedButton;
+    Swivel_ClearAllConnections = SafeLocalize("$valheim_vehicles_swivel_clear_all_connections") ?? Swivel_ClearAllConnections;
+    Swivel_EditingSwivelLabel = SafeLocalize("$valheim_vehicles_swivel_editing_swivel_label") ?? Swivel_EditingSwivelLabel;
+    Swivel_MultiConnectionSummaryFormat = SafeLocalize("$valheim_vehicles_swivel_multi_connection_summary_format") ?? Swivel_MultiConnectionSummaryFormat;
   }
 
   [ExcludeFromCodeCoverage(Justification = "Valheim Localization.instance command translations loader.")]

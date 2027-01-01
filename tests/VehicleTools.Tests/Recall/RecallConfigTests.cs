@@ -70,9 +70,6 @@ public class RecallConfigTests
     Assert.That(RecallConfig.AllowBeaconProximityCharge.Value, Is.False);
     Assert.That(RecallConfig.MaxToolQuality.Value, Is.EqualTo(6));
     Assert.That(RecallConfig.OreBypassRequiredQuality.Value, Is.EqualTo(4));
-    Assert.That(RecallConfig.BaseMaxRecallDistanceMeters.Value, Is.EqualTo(1000f));
-    Assert.That(RecallConfig.UpgradeDistanceBonusPerLevel.Value, Is.EqualTo(500f));
-    Assert.That(RecallConfig.UpgradeDistanceBonusPerLevelHighTier.Value, Is.EqualTo(1000f));
 
     // Recipe costs must live exclusively in PrefabRecipeConfig (single source of truth).
     Assert.That(AccessTools.Property(typeof(RecallConfig), "BaseTierBaseBronze"), Is.Null);

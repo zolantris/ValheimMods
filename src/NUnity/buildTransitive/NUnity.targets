@@ -2,11 +2,6 @@
   <PropertyGroup>
     <!-- Automatically strip native InternalCall methods from UnityEngine*.dll in $(TargetDir) on CoreCLR (.NET 5+/8+) -->
     <NUnityAutoStub Condition="'$(NUnityAutoStub)' == '' And '$(TargetFrameworkIdentifier)' == '.NETCoreApp'">true</NUnityAutoStub>
-    <!-- Keep Tier-0 QuickJIT enabled (prevents aggressive Release inlining of Harmony targets) while disabling Dynamic PGO -->
-    <TieredCompilation Condition="'$(TieredCompilation)' == '' And '$(TargetFrameworkIdentifier)' == '.NETCoreApp'">true</TieredCompilation>
-    <TieredCompilationQuickJit Condition="'$(TieredCompilationQuickJit)' == '' And '$(TargetFrameworkIdentifier)' == '.NETCoreApp'">true</TieredCompilationQuickJit>
-    <TieredCompilationQuickJitForLoops Condition="'$(TieredCompilationQuickJitForLoops)' == '' And '$(TargetFrameworkIdentifier)' == '.NETCoreApp'">true</TieredCompilationQuickJitForLoops>
-    <TieredPGO Condition="'$(TieredPGO)' == '' And '$(TargetFrameworkIdentifier)' == '.NETCoreApp'">false</TieredPGO>
     <_NUnityStubGenDll>$(MSBuildThisFileDirectory)..\tools\net8.0\NUnity.StubGen.dll</_NUnityStubGenDll>
   </PropertyGroup>
 

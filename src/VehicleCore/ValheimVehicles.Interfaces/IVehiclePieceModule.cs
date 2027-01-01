@@ -43,11 +43,12 @@ namespace ValheimVehicles.Interfaces
   }
 
   /// <summary>
-  /// Extended piece-module contract for the Tools add-on owning ladder piece collections (Phase 0.3).
+  /// Extended piece-module contract for the Tools add-on owning ladder and boarding ramp piece collections (Phase 0.3).
   /// </summary>
   public interface IToolsPieceModule : IVehiclePieceModule
   {
     List<Component> Ladders { get; }
+    List<Component> BoardingRamps { get; }
     void OnPieceComponentsAdded(VehiclePiecesController controller, ZNetView netView, Component[] components);
     void OnPieceComponentsRemoved(VehiclePiecesController controller, ZNetView netView, Component[] components);
   }

@@ -863,7 +863,7 @@ namespace ValheimVehicles.Prefabs
         LegacyPrefabCatalogDefaults.RegisterV6MovedPrefabs();
         global::ValheimVehicles.Providers.VehicleMovementProviderBootstrap.RegisterBuiltInProviders();
         global::ValheimVehicles.Providers.VehiclePieceModuleBootstrap.RegisterBuiltInModules();
-          global::PowerSystem.Services.PowerParticipantBootstrap.RegisterBuiltInParticipants();
+        global::ValheimVehicles.Integrations.PowerSystem.PowerParticipantBootstrap.RegisterBuiltInParticipants();
         Zolantris.ModUtils.Power.PowerRuntimeHost.BeamMaterialProvider = () =>
         {
           if (LoadValheimVehicleAssets.EitrTransferBeamMaterial != null)

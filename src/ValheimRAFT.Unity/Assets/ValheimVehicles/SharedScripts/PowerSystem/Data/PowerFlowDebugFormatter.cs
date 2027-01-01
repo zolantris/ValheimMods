@@ -120,7 +120,8 @@ namespace PowerSystem.Compute
       {
         var scopeLabel = nodeData.VehicleId != 0 ? $"Vehicle #{nodeData.VehicleId}" : "Base (World)";
         var channelLabel = string.IsNullOrEmpty(nodeData.Channel) ? "(default)" : nodeData.Channel;
-        sb.AppendLine($"Scope: {scopeLabel} | Channel: {channelLabel} | Sharing: {nodeData.SharingMode}");
+        var ignoreVehiclesLabel = nodeData.IgnoreVehicles ? "Yes" : "No";
+        sb.AppendLine($"Scope: {scopeLabel} | Channel: {channelLabel} | Sharing: {nodeData.SharingMode} | Ignore Vehicles: {ignoreVehiclesLabel}");
         sb.AppendLine($"Active: {nodeData.IsActive} | Range: {nodeData.ConnectionRange:F1}m");
       }
 

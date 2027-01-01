@@ -47,6 +47,7 @@ public class PowerPluginAndRpcTests
   private static PrefabManager? _fakePrefabManager;
   private static PieceManager? _fakePieceManager;
   private static readonly List<string> AddedPieces = new();
+  private static readonly List<(string PieceTable, string Category)> AddedPieceCategories = new();
   private static readonly Dictionary<string, CustomPiece> PiecesByName = new();
 
   private static readonly FieldInfo ZNetInstanceField =
@@ -85,6 +86,7 @@ public class PowerPluginAndRpcTests
     FakePeers.Clear();
     RegisteredRouted.Clear();
     AddedPieces.Clear();
+    AddedPieceCategories.Clear();
     PiecesByName.Clear();
     PowerRpcManager.ResetForTests();
     PowerRuntimeHost.Reset();
@@ -138,6 +140,7 @@ public class PowerPluginAndRpcTests
     PatchPrefix(AccessTools.PropertyGetter(typeof(PieceManager), nameof(PieceManager.Instance)), nameof(GetPieceManager));
     PatchPrefix(AccessTools.Method(typeof(PieceManager), nameof(PieceManager.GetPiece), new[] { typeof(string) }), nameof(GetPiece));
     PatchPrefix(AccessTools.Method(typeof(PieceManager), nameof(PieceManager.AddPiece), new[] { typeof(CustomPiece) }), nameof(AddPiece));
+    PatchPrefix(AccessTools.Method(typeof(PieceManager), nameof(PieceManager.AddPieceCategory), new[] { typeof(string), typeof(string) }), nameof(AddPieceCategory));
   }
 
   [TearDown]
@@ -207,6 +210,11 @@ public class PowerPluginAndRpcTests
   private static bool AddPiece(CustomPiece __0)
   {
     if (__0 != null && __0.PiecePrefab != null) AddedPieces.Add(__0.PiecePrefab.name);
+    return false;
+  }
+  private static bool AddPieceCategory(string __0, string __1)
+  {
+    AddedPieceCategories.Add((__0, __1));
     return false;
   }
 
@@ -446,6 +454,7 @@ public class PowerPluginAndRpcTests
 
     // Hosted mode with custom handlers & recipe toggle
     AddedPieces.Clear();
+    AddedPieceCategories.Clear();
     var prepared = 0;
     var customAdded = 0;
     var hoisted = 0;
@@ -586,5 +595,47 @@ public class PowerPluginAndRpcTests
   private static IEnumerator Empty()
   {
     yield break;
+  }
+
+  [Test]
+  public void OnVanillaPrefabsAvailable_DefersToExternalHostAndSubscribesRecipeListenerWhenAvailable()
+  {
+    var template = new GameObject("PowerTemplate");
+    PowerRuntimeHost.PrefabAssetProvider = _ => template;
+    PowerRuntimeHost.DeferStandalonePrefabRegistration = true;
+
+    // Must NOT register standalone into vanilla Hammer/Misc while VehicleCore is present.
+    PowerSystemPlugin.OnVanillaPrefabsAvailable();
+    Assert.Multiple(() =>
+    {
+      Assert.That(PowerSystemPrefabs.HasRegisteredPrefabs, Is.False);
+      Assert.That(AddedPieces, Is.Empty);
+    });
+
+    // Also defers when a prefab callback registrar is already installed.
+    PowerRuntimeHost.DeferStandalonePrefabRegistration = false;
+    PowerRuntimeHost.SetPrefabCallbackRegistrar(_ => { });
+    PowerSystemPlugin.OnVanillaPrefabsAvailable();
+    Assert.Multiple(() =>
+    {
+      Assert.That(PowerSystemPrefabs.HasRegisteredPrefabs, Is.False);
+      Assert.That(AddedPieces, Is.Empty);
+    });
+
+    // Calling RegisterPrefabs without SubscribeRecipeChanged must not block later subscription.
+    PowerRuntimeHost.Reset();
+    PowerRuntimeHost.PrefabAssetProvider = _ => template;
+    PowerSystemPrefabs.ResetListenerForTests();
+    PowerSystemPrefabs.Instance.RegisterPrefabs();
+    Assert.Multiple(() =>
+    {
+      Assert.That(PowerSystemPrefabs.HasRegisteredPrefabs, Is.True);
+      Assert.That(AddedPieceCategories, Does.Contain(("Hammer", "Power")));
+    });
+
+    Action<string, bool>? recipeCallback = null;
+    PowerRuntimeHost.SubscribeRecipeChanged = cb => recipeCallback = cb;
+    PowerSystemPrefabs.Instance.RegisterPrefabs();
+    Assert.That(recipeCallback, Is.Not.Null);
   }
 }

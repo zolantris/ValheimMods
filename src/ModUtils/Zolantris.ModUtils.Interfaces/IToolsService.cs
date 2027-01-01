@@ -32,6 +32,8 @@ namespace Zolantris.ModUtils.Interfaces
     bool TryRegisterLadder(Component? component, object piecesController);
     bool TryUnregisterLadder(Component? component, object piecesController);
     bool IsLadderGameObject(GameObject? go);
+    bool IsBoardingRampComponent(Component component);
+    void OnBoardingRampAdded(Component ramp);
     bool TryRedirectDraggedRopeHover(ref GameObject? hover);
     bool TryStepOffLadder(Transform? attachPointParent, object? player);
     bool TryMoveOnLadder(Transform? attachPointParent, object? player, float moveZ);
@@ -55,6 +57,8 @@ namespace Zolantris.ModUtils.Interfaces
     public bool TryRegisterLadder(Component? component, object piecesController) => false;
     public bool TryUnregisterLadder(Component? component, object piecesController) => false;
     public bool IsLadderGameObject(GameObject? go) => false;
+    public bool IsBoardingRampComponent(Component component) => false;
+    public void OnBoardingRampAdded(Component ramp) { }
     public bool TryRedirectDraggedRopeHover(ref GameObject? hover) => false;
     public bool TryStepOffLadder(Transform? attachPointParent, object? player) => false;
     public bool TryMoveOnLadder(Transform? attachPointParent, object? player, float moveZ) => false;

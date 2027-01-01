@@ -200,7 +200,9 @@ public partial class VehiclePiecesControllerCoverageTests
 
     // 5. MastComponent, SailComponent, Bed, BoardingRampComponent
     var prevRaftService = global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Current;
+    var prevToolsService = global::Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Current;
     global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(global::ValheimRAFT.Services.RaftVehicleService.Instance);
+    global::Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Register(global::VehicleTools.Services.ToolsService.Instance);
     try
     {
       var multiGo = new GameObject("MultiPiece");
@@ -254,6 +256,7 @@ public partial class VehiclePiecesControllerCoverageTests
     finally
     {
       global::Zolantris.ModUtils.Interfaces.RaftServiceRegistry.Register(prevRaftService);
+      global::Zolantris.ModUtils.Interfaces.ToolsServiceRegistry.Register(prevToolsService);
     }
 
     // 8. RopeAnchorComponent (dock anchor unique replacement + remove) via ToolsService seam

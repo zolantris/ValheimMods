@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using RemoteJsonLib;
 using ValheimVehicles.Serialization.Snapshots;
 
 namespace ValheimVehicles.Services;
@@ -40,21 +39,11 @@ public sealed class RemoteVehiclePackService
 {
   public const string DefaultUserAgent = "ValheimVehicles-Mod/1.0";
 
-  private readonly IRemoteJsonClient _http;
+  private readonly IRemoteJsonFetcher _http;
 
-  public RemoteVehiclePackService(IRemoteJsonClient http)
+  public RemoteVehiclePackService(IRemoteJsonFetcher http)
   {
     _http = http ?? throw new ArgumentNullException(nameof(http));
-  }
-
-  private static RemoteJsonRequestOptions CreateRequestOptions(bool allowTextPlain, long maxByteLength)
-  {
-    return new RemoteJsonRequestOptions
-    {
-      UserAgent = DefaultUserAgent,
-      MaxByteLength = maxByteLength,
-      AllowTextPlainContentType = allowTextPlain
-    };
   }
 
   public static RemoteVehiclePackSource CreateDefaultValheimModsSource()
@@ -87,7 +76,7 @@ public sealed class RemoteVehiclePackService
     {
       var url = BuildGitHubContentsUrl(source);
       var response = await _http
-        .FetchJsonAsync(url, CreateRequestOptions(allowTextPlain: false, RemoteJsonRequestOptions.DefaultMaxByteLength))
+        .FetchJsonAsync(url, allowTextPlain: false, OptionalRemoteJsonFetcher.DefaultMaxByteLength, DefaultUserAgent)
         .ConfigureAwait(false);
       if (!response.Success || string.IsNullOrWhiteSpace(response.Json))
       {
@@ -119,7 +108,7 @@ public sealed class RemoteVehiclePackService
              !string.IsNullOrWhiteSpace(source.ManifestUrl))
     {
       var response = await _http
-        .FetchJsonAsync(source.ManifestUrl, CreateRequestOptions(allowTextPlain: true, RemoteJsonRequestOptions.DefaultMaxByteLength))
+        .FetchJsonAsync(source.ManifestUrl, allowTextPlain: true, OptionalRemoteJsonFetcher.DefaultMaxByteLength, DefaultUserAgent)
         .ConfigureAwait(false);
       if (!response.Success || string.IsNullOrWhiteSpace(response.Json))
       {
@@ -159,18 +148,20 @@ public sealed class RemoteVehiclePackService
       return result;
     }
 
-    var requestOptions = CreateRequestOptions(
-      allowTextPlain: descriptor.OriginType == VehicleSnapshotOriginType.GitHub,
-      maxByteLength: VehicleSnapshotSchema.MaxJsonByteLength);
+    var allowTextPlain = descriptor.OriginType == VehicleSnapshotOriginType.GitHub;
 
-    var contentLength = await _http.GetContentLengthAsync(descriptor.DownloadUrl, requestOptions).ConfigureAwait(false);
+    var contentLength = await _http
+      .GetContentLengthAsync(descriptor.DownloadUrl, allowTextPlain, VehicleSnapshotSchema.MaxJsonByteLength, DefaultUserAgent)
+      .ConfigureAwait(false);
     if (contentLength.HasValue && contentLength.Value > VehicleSnapshotSchema.MaxJsonByteLength)
     {
       result.ErrorMessage = $"Remote snapshot exceeds max size of {VehicleSnapshotSchema.MaxJsonByteLength} bytes.";
       return result;
     }
 
-    var response = await _http.FetchJsonAsync(descriptor.DownloadUrl, requestOptions).ConfigureAwait(false);
+    var response = await _http
+      .FetchJsonAsync(descriptor.DownloadUrl, allowTextPlain, VehicleSnapshotSchema.MaxJsonByteLength, DefaultUserAgent)
+      .ConfigureAwait(false);
     if (!response.Success || string.IsNullOrWhiteSpace(response.Json))
     {
       result.ErrorMessage = response.ErrorMessage ?? "Remote snapshot download failed.";

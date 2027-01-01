@@ -36,6 +36,8 @@ namespace ValheimVehicles.Shared.Constants
     // Unified vehicle docking ZDO state
     public const string DockedStationId = "ValheimVehicles_DockedStationId";
     public const string DockedPosition = "ValheimVehicles_DockedPosition";
+    public const string DockedParentLocalPosition = "ValheimVehicles_DockedParentLocalPosition";
+    public const string DockedParentLocalRotation = "ValheimVehicles_DockedParentLocalRotation";
     public const string DockedClampIndex = "ValheimVehicles_DockedClampIndex";
     public const string DockedWorldYaw = "ValheimVehicles_DockedWorldYaw";
     public const string DockedExitPosition = "ValheimVehicles_DockedExitPosition";
@@ -56,6 +58,9 @@ namespace ValheimVehicles.Shared.Constants
     // For Components that are within a Swivel
     public const string SwivelParentId = "SwivelParentId";
     public const string Mechanism_Swivel_TargetId = "Mechanism_swivelTargetId";
+    public const string Mechanism_Swivel_TriggerMode = "ValheimVehicles_MechanismSwivelTriggerMode";
+    public const string Mechanism_Swivel_Targets = "ValheimVehicles_MechanismSwivelTargets";
+    public const string Mechanism_Swivel_SyncPhaseAtTarget = "ValheimVehicles_MechanismSwivelSyncPhaseAtTarget";
 
     // for swivels
     public const string SwivelSyncPosition = "SwivelSync_Position";

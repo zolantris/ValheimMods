@@ -21,6 +21,7 @@ namespace VehicleLand;
 [BepInDependency(VehicleCoreApi.PluginGuid, "7.0.0")]
 [BepInDependency(ZdoWatcherPlugin.ModGuid)]
 [BepInDependency(Jotunn.Main.ModGuid)]
+[BepInDependency("zolantris.PowerSystem", BepInDependency.DependencyFlags.SoftDependency)]
 [NetworkCompatibility(CompatibilityLevel.EveryoneMustHaveMod, VersionStrictness.Minor)]
 public class VehicleLandPlugin : BaseUnityPlugin
 {

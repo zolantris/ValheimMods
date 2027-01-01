@@ -28,20 +28,24 @@ public readonly struct SwivelConnectionOption
   public float DistanceMeters { get; }
   public string DisplayLabel { get; }
   public bool IsSelected { get; }
+  public bool IsConnected => IsSelected;
   public string SwivelName { get; }
+  public MechanismSwivelTargetMode TargetMode { get; }
 
   public SwivelConnectionOption(
     int persistentId,
     float distanceMeters,
     string displayLabel,
     bool isSelected,
-    string? swivelName = null)
+    string? swivelName = null,
+    MechanismSwivelTargetMode targetMode = MechanismSwivelTargetMode.StartToEnd)
   {
     PersistentId = persistentId;
     DistanceMeters = distanceMeters;
     DisplayLabel = displayLabel;
     IsSelected = isSelected;
     SwivelName = SwivelPoseCore.NormalizeSwivelName(swivelName);
+    TargetMode = MechanismSwivelTriggerCore.NormalizeTargetMode(targetMode);
   }
 }
 
@@ -164,6 +168,92 @@ public sealed class SwivelPanelState
   public static HingeAxis ToggleHingeAxis(HingeAxis current, HingeAxis axis)
   {
     return current ^ axis;
+  }
+
+  public static MechanismSwivelTargetMode CycleTargetMode(MechanismSwivelTargetMode current)
+  {
+    return MechanismSwivelTriggerCore.NormalizeTargetMode(current) switch
+    {
+      MechanismSwivelTargetMode.StartToEnd => MechanismSwivelTargetMode.EndToStart,
+      MechanismSwivelTargetMode.EndToStart => MechanismSwivelTargetMode.ToggleCurrent,
+      MechanismSwivelTargetMode.ToggleCurrent => MechanismSwivelTargetMode.ForceToEnd,
+      MechanismSwivelTargetMode.ForceToEnd => MechanismSwivelTargetMode.ForceToStart,
+      _ => MechanismSwivelTargetMode.StartToEnd
+    };
+  }
+
+  public static string FormatTriggerModeLabel(MechanismSwivelTriggerMode mode)
+  {
+    return MechanismSwivelTriggerCore.NormalizeTriggerMode(mode) switch
+    {
+      MechanismSwivelTriggerMode.ToggleCurrent =>
+        string.IsNullOrWhiteSpace(ModTranslations.Swivel_TriggerModeToggleCurrent) ? "Toggle Each" : ModTranslations.Swivel_TriggerModeToggleCurrent,
+      MechanismSwivelTriggerMode.CustomPerSwivel =>
+        string.IsNullOrWhiteSpace(ModTranslations.Swivel_TriggerModeCustomPerSwivel) ? "Custom States" : ModTranslations.Swivel_TriggerModeCustomPerSwivel,
+      _ =>
+        string.IsNullOrWhiteSpace(ModTranslations.Swivel_TriggerModeSyncAll) ? "Sync All" : ModTranslations.Swivel_TriggerModeSyncAll
+    };
+  }
+
+  public static string FormatTriggerModeDescription(MechanismSwivelTriggerMode mode)
+  {
+    return MechanismSwivelTriggerCore.NormalizeTriggerMode(mode) switch
+    {
+      MechanismSwivelTriggerMode.ToggleCurrent =>
+        string.IsNullOrWhiteSpace(ModTranslations.Swivel_TriggerModeToggleCurrentDesc)
+          ? "Each connected swivel toggles independently from its current state."
+          : ModTranslations.Swivel_TriggerModeToggleCurrentDesc,
+      MechanismSwivelTriggerMode.CustomPerSwivel =>
+        string.IsNullOrWhiteSpace(ModTranslations.Swivel_TriggerModeCustomPerSwivelDesc)
+          ? "Each connected swivel follows its own configured behavior on every pull."
+          : ModTranslations.Swivel_TriggerModeCustomPerSwivelDesc,
+      _ =>
+        string.IsNullOrWhiteSpace(ModTranslations.Swivel_TriggerModeSyncAllDesc)
+          ? "All connected swivels move in lockstep to the same endpoint."
+          : ModTranslations.Swivel_TriggerModeSyncAllDesc
+    };
+  }
+
+  public static string FormatTargetModeLabel(MechanismSwivelTargetMode mode)
+  {
+    return MechanismSwivelTriggerCore.NormalizeTargetMode(mode) switch
+    {
+      MechanismSwivelTargetMode.EndToStart =>
+        string.IsNullOrWhiteSpace(ModTranslations.Swivel_TargetModeEndToStart) ? "End -> Start" : ModTranslations.Swivel_TargetModeEndToStart,
+      MechanismSwivelTargetMode.ToggleCurrent =>
+        string.IsNullOrWhiteSpace(ModTranslations.Swivel_TargetModeToggle) ? "Toggle" : ModTranslations.Swivel_TargetModeToggle,
+      MechanismSwivelTargetMode.ForceToEnd =>
+        string.IsNullOrWhiteSpace(ModTranslations.Swivel_TargetModeForceEnd) ? "Force End" : ModTranslations.Swivel_TargetModeForceEnd,
+      MechanismSwivelTargetMode.ForceToStart =>
+        string.IsNullOrWhiteSpace(ModTranslations.Swivel_TargetModeForceStart) ? "Force Start" : ModTranslations.Swivel_TargetModeForceStart,
+      _ =>
+        string.IsNullOrWhiteSpace(ModTranslations.Swivel_TargetModeStartToEnd) ? "Start -> End" : ModTranslations.Swivel_TargetModeStartToEnd
+    };
+  }
+
+  public static string FormatMultiSwivelSelectionSummary(
+    IReadOnlyList<MechanismSwivelTargetEntry>? targets,
+    MechanismSwivelTriggerMode triggerMode,
+    Func<int, string?>? nameResolver = null,
+    string? noConnectionLabel = null)
+  {
+    var normalized = MechanismSwivelTargetsCodec.NormalizeList(targets);
+    if (normalized.Count == 0)
+    {
+      return string.IsNullOrWhiteSpace(noConnectionLabel) ? "No Connection" : noConnectionLabel!.Trim();
+    }
+
+    if (normalized.Count == 1)
+    {
+      var singleId = normalized[0].SwivelId;
+      var singleName = nameResolver != null ? nameResolver(singleId) : null;
+      return FormatSwivelSelectionSummary(singleId, singleName, noConnectionLabel);
+    }
+
+    var format = string.IsNullOrWhiteSpace(ModTranslations.Swivel_MultiConnectionSummaryFormat)
+      ? "{0} Swivels Connected ({1})"
+      : ModTranslations.Swivel_MultiConnectionSummaryFormat;
+    return string.Format(CultureInfo.InvariantCulture, format, normalized.Count, FormatTriggerModeLabel(triggerMode));
   }
 
   public static float NormalizeSliderValue(float value, float min, float max, float step = 0.5f)
@@ -294,6 +384,23 @@ public sealed class SwivelPanelState
     return isDebugBuild
       ? $"{prefix} (action={action}, swivelId={targetSwivelId})"
       : prefix;
+  }
+
+  public static string FormatConnectionSavedStatus(
+    MechanismAction action,
+    int connectedCount,
+    MechanismSwivelTriggerMode triggerMode,
+    int primarySwivelId,
+    bool isDebugBuild,
+    string? savedLabel = null)
+  {
+    var prefix = string.IsNullOrWhiteSpace(savedLabel) ? "Saved" : savedLabel!.Trim();
+    if (!isDebugBuild)
+    {
+      return prefix;
+    }
+
+    return $"{prefix} (action={action}, count={connectedCount}, mode={MechanismSwivelTriggerCore.NormalizeTriggerMode(triggerMode)}, primarySwivelId={primarySwivelId})";
   }
 
   public static string FormatConfigSavedStatus(

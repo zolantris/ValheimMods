@@ -1300,9 +1300,9 @@ Other methods removed after 2.5.0
 - Description: How much power (watts) is consumed by a Swivel per second. Swivels have 1 power mode but swivel lerp speed will affect power cost. Applies only if Swivels_DoNotRequirePower is false.
 - Default Value: 1
 
-### Mechanism_Switch_DefaultAction 
-- Description: Default action of the mechanism switch. This will be overridden by UpdateIntendedAction if a closer matching action is detected nearby.
-- Default Value: CommandsHud
+### Mechanism_Switch_DefaultAction_v2 
+- Description: Default action of the mechanism switch. Defaults to None (Disabled) so accidental clicks do not open menus.
+- Default Value: None
 
 ## Mod: PieceOverlap
 

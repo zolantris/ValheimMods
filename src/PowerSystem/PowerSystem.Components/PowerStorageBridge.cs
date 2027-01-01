@@ -1,4 +1,6 @@
+using PowerSystem.Enums;
 using PowerSystem.Integrations;
+using PowerSystem.UI;
 // ReSharper disable ArrangeNamespaceBody
 // ReSharper disable NamespaceStyle
 
@@ -65,6 +67,14 @@ namespace PowerSystem.Components
     public bool Interact(Humanoid user, bool hold, bool alt)
     {
       if (hold) return false;
+      if (PowerHoverComponent.IsRunModifierHeld())
+      {
+        var nview = GetComponent<ZNetView>();
+        var zdo = nview != null && nview.IsValid() ? nview.GetZDO() : null;
+        PowerUIEvents.RequestOpenPowerPiece(zdo, GetHoverName());
+        return true;
+      }
+
       _showPowerFlowDebug = !_showPowerFlowDebug;
       return true;
     }
@@ -80,9 +90,15 @@ namespace PowerSystem.Components
       var energy = Data != null ? Data.Energy : 0f;
       var capacity = Data != null ? Data.EnergyCapacity : 0f;
       var netId = Data != null ? Data.NetworkId : string.Empty;
+      var channel = Data != null && !string.IsNullOrEmpty(Data.Channel) ? Data.Channel : "default";
+      var sharingLabel = Data != null && Data.SharingMode == PowerSharingMode.Shared ? "Shared" : "Internal";
+      var ignoreVehicles = Data != null && Data.IgnoreVehicles;
 
       sb.AppendLine($"Eitr Power Storage ({energy:F1} / {capacity:F0})");
-      sb.AppendLine($"[<color=yellow><b>E</b></color>] {(_showPowerFlowDebug ? "Hide" : "Show")} Power Flow Debugger");
+      sb.AppendLine($"Channel: {channel} | Sharing: {sharingLabel}{(ignoreVehicles ? " | Ignore Vehicles" : string.Empty)}");
+      sb.AppendLine(PowerHoverComponent.GetOpenSettingsHoverHint());
+      var debugToggleLine = $"[<color=yellow><b>$KEY_Use</b></color>] {(_showPowerFlowDebug ? "Hide" : "Show")} Power Flow Debugger";
+      sb.AppendLine(PowerHoverComponent.LocalizeHoverText(debugToggleLine));
 
       if (!_showPowerFlowDebug)
       {

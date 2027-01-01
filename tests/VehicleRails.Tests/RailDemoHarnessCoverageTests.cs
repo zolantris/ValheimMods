@@ -219,22 +219,6 @@ internal sealed class RailDemoHarnessModule : IUnityHarnessModule
     Patch(_ownHarmony, AccessTools.Method(typeof(Renderer), nameof(Renderer.SetPropertyBlock), new[] { typeof(MaterialPropertyBlock) }), nameof(NoOp));
 
     Patch(_ownHarmony, AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.useWorldSpace)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.useWorldSpace)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.alignment)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.numCornerVertices)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.numCapVertices)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.loop)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.loop)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.textureMode)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.widthMultiplier)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.widthCurve)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.startColor)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertyGetter(typeof(LineRenderer), nameof(LineRenderer.endColor)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.sortingOrder)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.enabled)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.sharedMaterial)), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.Method(typeof(Material), nameof(Material.HasProperty), new[] { typeof(int) }), nameof(NoOp));
-    Patch(_ownHarmony, AccessTools.PropertyGetter(typeof(Material), nameof(Material.renderQueue)), nameof(NoOp));
     Patch(_ownHarmony, AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.textureMode)), nameof(NoOp));
     Patch(_ownHarmony, AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.alignment)), nameof(NoOp));
     Patch(_ownHarmony, AccessTools.PropertySetter(typeof(LineRenderer), nameof(LineRenderer.numCornerVertices)), nameof(NoOp));

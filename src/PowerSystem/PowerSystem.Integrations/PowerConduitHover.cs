@@ -20,8 +20,9 @@ public class PowerConduitHover : MonoBehaviour, Hoverable, Interactable
   public string GetHoverText()
   {
     if (!_plateComponent || _plateComponent.Data == null) return string.Empty;
-    return PowerHoverComponent.GetPowerConduitHoverText(_plateComponent.Data) +
-           "\n[<color=yellow><b>Hold E</b></color>] Power Settings & Debugger";
+    var raw = PowerHoverComponent.GetPowerConduitHoverText(_plateComponent.Data) +
+              "\n" + PowerHoverComponent.GetOpenSettingsHoverHint();
+    return PowerHoverComponent.LocalizeHoverText(raw);
   }
 
   public string GetHoverName()
@@ -38,7 +39,7 @@ public class PowerConduitHover : MonoBehaviour, Hoverable, Interactable
 
   public bool Interact(Humanoid user, bool hold, bool alt)
   {
-    if (!hold) return false;
+    if (hold || !PowerHoverComponent.IsRunModifierHeld()) return false;
     var zdo = _nview != null && _nview.IsValid() ? _nview.GetZDO() : null;
     PowerUIEvents.RequestOpenPowerPiece(zdo, GetHoverName());
     return true;

@@ -12,15 +12,13 @@ namespace Zolantris.ModUtils
   [RequireComponent(typeof(LineRenderer))]
   public class EitrTransferBeamController : MonoBehaviour
   {
-    public const int DefaultBeamRenderQueue = 3001;
+    public const int DefaultBeamRenderQueue = 2889;
     public const int BeamRenderQueue = DefaultBeamRenderQueue;
-    public const int UnderwaterBeamRenderQueue = 2499;
     public const int MinBeamRenderQueue = 2000;
     public const int MaxBeamRenderQueue = 4000;
     public const int BeamSortingOrder = 10;
 
     private static int _runtimeBeamRenderQueue = DefaultBeamRenderQueue;
-    private static readonly Dictionary<int, Material> UnderwaterMaterialCache = new();
 
     public static int RuntimeBeamRenderQueue => _runtimeBeamRenderQueue;
 
@@ -43,140 +41,6 @@ namespace Zolantris.ModUtils
     {
       SetRuntimeBeamRenderQueue(DefaultBeamRenderQueue);
     }
-
-    /// <summary>
-    /// Clears cached cloned underwater-pass materials (primarily for tests / teardown).
-    /// </summary>
-    public static void ClearUnderwaterMaterialCache()
-    {
-      foreach (var kv in UnderwaterMaterialCache)
-      {
-        if (kv.Value != null)
-        {
-          Destroy(kv.Value);
-        }
-      }
-
-      UnderwaterMaterialCache.Clear();
-    }
-
-    /// <summary>
-    /// Returns a cached clone of <paramref name="sourceMaterial"/> pinned to
-    /// <see cref="UnderwaterBeamRenderQueue"/> (2499) so submerged beam segments
-    /// enter Unity's opaque/refraction buffer before water (2900) without x-raying
-    /// through solid walls (ZTest LEqual, ZWrite Off).
-    /// </summary>
-    public static Material? GetOrCreateUnderwaterMaterial(Material? sourceMaterial)
-    {
-      if (sourceMaterial == null)
-      {
-        return null;
-      }
-
-      var key = sourceMaterial.GetInstanceID();
-      if (UnderwaterMaterialCache.TryGetValue(key, out var cached) && cached != null)
-      {
-        if (cached.renderQueue != UnderwaterBeamRenderQueue)
-        {
-          cached.renderQueue = UnderwaterBeamRenderQueue;
-        }
-        return cached;
-      }
-
-      var clone = new Material(sourceMaterial)
-      {
-        renderQueue = UnderwaterBeamRenderQueue
-      };
-      if (clone.HasProperty(BlendOpShaderId))
-      {
-        clone.SetFloat(BlendOpShaderId, (float)UnityEngine.Rendering.BlendOp.Max);
-      }
-
-      UnderwaterMaterialCache[key] = clone;
-      return clone;
-    }
-
-    /// <summary>
-    /// Ensures a companion child <see cref="LineRenderer"/> exists for the
-    /// <see cref="UnderwaterBeamRenderQueue"/> (2499) pass.
-    /// </summary>
-    public static LineRenderer EnsureUnderwaterPassLine(LineRenderer source, ref LineRenderer? target)
-    {
-      if (target == null)
-      {
-        var go = new GameObject("UnderwaterPass");
-        go.transform.SetParent(source.transform, false);
-        go.transform.localPosition = Vector3.zero;
-        go.transform.localRotation = Quaternion.identity;
-        go.transform.localScale = Vector3.one;
-        target = go.AddComponent<LineRenderer>();
-        target.useWorldSpace = source.useWorldSpace;
-        target.alignment = source.alignment;
-        target.numCornerVertices = source.numCornerVertices;
-        target.numCapVertices = source.numCapVertices;
-        target.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        target.receiveShadows = false;
-        target.sortingOrder = source.sortingOrder;
-        target.startColor = Color.white;
-        target.endColor = Color.white;
-      }
-
-      var underwaterMat = GetOrCreateUnderwaterMaterial(source.sharedMaterial);
-      if (underwaterMat != null && target.sharedMaterial != underwaterMat)
-      {
-        target.sharedMaterial = underwaterMat;
-      }
-
-      target.enabled = source.enabled;
-      return target;
-    }
-
-    /// <summary>
-    /// Mirrors visual properties (and optionally positions) from <paramref name="source"/>
-    /// onto its companion underwater-pass <see cref="LineRenderer"/>.
-    /// </summary>
-    public static void SyncUnderwaterPass(
-      LineRenderer? source,
-      LineRenderer? target,
-      MaterialPropertyBlock? propBlock = null,
-      bool syncPositions = false)
-    {
-      if (source == null || target == null)
-      {
-        return;
-      }
-
-      target.enabled = source.enabled;
-      target.loop = source.loop;
-      target.textureMode = source.textureMode;
-      target.widthMultiplier = source.widthMultiplier;
-      target.widthCurve = source.widthCurve;
-      target.sortingOrder = source.sortingOrder;
-      target.startColor = source.startColor;
-      target.endColor = source.endColor;
-
-      var underwaterMat = GetOrCreateUnderwaterMaterial(source.sharedMaterial);
-      if (underwaterMat != null && target.sharedMaterial != underwaterMat)
-      {
-        target.sharedMaterial = underwaterMat;
-      }
-
-      if (propBlock != null)
-      {
-        target.SetPropertyBlock(propBlock);
-      }
-
-      if (syncPositions)
-      {
-        var count = source.positionCount;
-        target.positionCount = count;
-        for (var i = 0; i < count; i++)
-        {
-          target.SetPosition(i, source.GetPosition(i));
-        }
-      }
-    }
-
     public static readonly int ColorShaderId = Shader.PropertyToID("_Color");
     public static readonly int ScrollSpeedShaderId = Shader.PropertyToID("_ScrollSpeed");
     public static readonly int IntensityShaderId = Shader.PropertyToID("_Intensity");
@@ -188,12 +52,10 @@ namespace Zolantris.ModUtils
     public static readonly int RadialSoftnessShaderId = Shader.PropertyToID("_RadialSoftness");
     public static readonly int CoreOpacityShaderId = Shader.PropertyToID("_CoreOpacity");
     public static readonly int MainTexStShaderId = Shader.PropertyToID("_MainTex_ST");
-    public static readonly int BlendOpShaderId = Shader.PropertyToID("_BlendOp");
 
     public EitrTransferBeamConfig Config = EitrTransferBeamConfig.CreateDefault();
 
     private LineRenderer? _line;
-    private LineRenderer? _underwaterLine;
     private MaterialPropertyBlock? _propBlock;
     private readonly List<Vector3> _basePoints = new(32);
     private readonly List<Vector3> _renderPoints = new(32);
@@ -207,8 +69,6 @@ namespace Zolantris.ModUtils
         return _line;
       }
     }
-
-    public LineRenderer? UnderwaterLine => _underwaterLine;
 
     public IReadOnlyList<Vector3> BasePoints => _basePoints;
 
@@ -230,7 +90,6 @@ namespace Zolantris.ModUtils
         lr.sharedMaterial = sharedMaterial;
       }
 
-      EnsureUnderwaterPassLine(lr, ref _underwaterLine);
       ApplyConfig(Config);
     }
 
@@ -247,10 +106,6 @@ namespace Zolantris.ModUtils
         new Keyframe(0f, startW),
         new Keyframe(0.5f, midW),
         new Keyframe(1f, endW));
-      if (_underwaterLine != null)
-      {
-        SyncUnderwaterPass(lr, _underwaterLine, null, false);
-      }
       ApplyShaderProperties(Config.Color);
     }
 
@@ -280,10 +135,6 @@ namespace Zolantris.ModUtils
       var tilesX = Mathf.Max(0.5f, dist * Config.TextureTilingPerMeter);
       PropBlock.SetVector(MainTexStShaderId, new Vector4(tilesX, 1f, 0f, 0f));
       Line.SetPropertyBlock(PropBlock);
-      if (_underwaterLine != null)
-      {
-        _underwaterLine.SetPropertyBlock(PropBlock);
-      }
 
       RefreshPoints(applyJitter);
     }
@@ -307,16 +158,6 @@ namespace Zolantris.ModUtils
       for (var i = 0; i < count; i++)
       {
         lr.SetPosition(i, _renderPoints[i]);
-      }
-
-      if (_underwaterLine != null)
-      {
-        _underwaterLine.enabled = lr.enabled;
-        _underwaterLine.positionCount = count;
-        for (var i = 0; i < count; i++)
-        {
-          _underwaterLine.SetPosition(i, _renderPoints[i]);
-        }
       }
     }
 
@@ -347,13 +188,6 @@ namespace Zolantris.ModUtils
       // Keep vertex color white so _Color in MaterialPropertyBlock isn't squared by i.color
       lr.startColor = Color.white;
       lr.endColor = Color.white;
-
-      if (_underwaterLine != null)
-      {
-        _underwaterLine.SetPropertyBlock(pb);
-        _underwaterLine.startColor = Color.white;
-        _underwaterLine.endColor = Color.white;
-      }
     }
 
     public Vector3 GetMidpoint()

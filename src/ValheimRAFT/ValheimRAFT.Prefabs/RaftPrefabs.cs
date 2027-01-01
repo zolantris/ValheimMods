@@ -40,7 +40,6 @@ namespace ValheimRAFT.Prefabs
       CustomVehicleMastRegistry.Register();
       SailPrefabs.Register();
       AnchorPrefabs.Register();
-      RampPrefabRegistry.Register();
     }
   }
 }

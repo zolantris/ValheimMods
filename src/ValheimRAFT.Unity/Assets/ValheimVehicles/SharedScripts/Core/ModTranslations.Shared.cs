@@ -482,6 +482,30 @@ namespace ValheimVehicles.SharedScripts
     public static string Switch_TargetStationAuto = "Auto (Nearest Vehicle / Station)";
     public static string Switch_TargetStationSearchPlaceholder = "Search stations...";
 
+    // Multi-Swivel Mechanism Switch Strings
+    public static string Swivel_TriggerModeLabel = "Trigger Mode";
+    public static string Swivel_TriggerModeSyncAll = "Sync All";
+    public static string Swivel_TriggerModeToggleCurrent = "Toggle Each";
+    public static string Swivel_TriggerModeCustomPerSwivel = "Custom States";
+    public static string Swivel_TriggerModeSyncAllDesc = "All connected swivels move in lockstep to the same endpoint.";
+    public static string Swivel_TriggerModeToggleCurrentDesc = "Each connected swivel toggles independently from its current state.";
+    public static string Swivel_TriggerModeCustomPerSwivelDesc = "Each connected swivel follows its own configured behavior on every pull.";
+    public static string Swivel_TargetModeStartToEnd = "Start -> End";
+    public static string Swivel_TargetModeEndToStart = "End -> Start";
+    public static string Swivel_TargetModeToggle = "Toggle";
+    public static string Swivel_TargetModeForceEnd = "Force End";
+    public static string Swivel_TargetModeForceStart = "Force Start";
+    public static string Swivel_ConnectButton = "Connect";
+    public static string Swivel_ConnectedButton = "Connected";
+    public static string Swivel_ClearAllConnections = "Clear All";
+    public static string Swivel_EditingSwivelLabel = "Editing Swivel";
+    public static string Swivel_MultiConnectionSummaryFormat = "{0} Swivels Connected ({1})";
+    public static string Switch_MultiSwivelHoverFormat = "{0} Swivels Connected — {1}";
+    public static string Switch_PartialPowerStatusFormat = "{0}/{1} Powered";
+    public static string Switch_NoPowerSingleSwivel = "Not enough power to activate this swivel.";
+    public static string Switch_NoPowerMultiSwivel = "Not enough power to activate connected swivels.";
+    public static string Switch_PartialPowerActivatedFormat = "Activated {0}/{1} swivels (some lack power).";
+
     public static string WithBoldText(string text, string color = "white")
     {
       return $"<color={color}><b>{text}</b></color>";

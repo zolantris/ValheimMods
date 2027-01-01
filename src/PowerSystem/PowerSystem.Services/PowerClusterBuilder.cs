@@ -54,6 +54,41 @@ namespace PowerSystem.Services
       PowerSharingMode sharingB,
       float maxJoinSqr)
     {
+      return ShouldJoinCluster(
+        positionA,
+        vehicleIdA,
+        channelA,
+        sharingA,
+        ignoreVehiclesA: false,
+        positionB,
+        vehicleIdB,
+        channelB,
+        sharingB,
+        ignoreVehiclesB: false,
+        maxJoinSqr);
+    }
+
+    /// <summary>
+    /// Channel-, sharing-, and ignore-vehicles-aware cluster join check.
+    /// - Nodes on the same vehicle always join their internal vehicle cluster.
+    /// - Nodes on different channels never join.
+    /// - Cross-boundary (vehicle↔base or vehicle↔vehicle) nodes never merge if either
+    ///   node has <c>ignoreVehicles</c> enabled, or if either node is not opted into
+    ///   <see cref="PowerSharingMode.Shared"/>.
+    /// </summary>
+    public static bool ShouldJoinCluster(
+      Vector3 positionA,
+      int vehicleIdA,
+      string? channelA,
+      PowerSharingMode sharingA,
+      bool ignoreVehiclesA,
+      Vector3 positionB,
+      int vehicleIdB,
+      string? channelB,
+      PowerSharingMode sharingB,
+      bool ignoreVehiclesB,
+      float maxJoinSqr)
+    {
       if (vehicleIdA != 0 && vehicleIdA == vehicleIdB)
       {
         return true;
@@ -66,6 +101,11 @@ namespace PowerSystem.Services
 
       if (vehicleIdA != vehicleIdB)
       {
+        if (ignoreVehiclesA || ignoreVehiclesB)
+        {
+          return false;
+        }
+
         if (sharingA != PowerSharingMode.Shared || sharingB != PowerSharingMode.Shared)
         {
           return false;
@@ -120,6 +160,29 @@ namespace PowerSystem.Services
       Func<T, string> getChannel,
       Func<T, PowerSharingMode> getSharingMode)
     {
+      return BuildClusters(
+        nodes,
+        getPosition,
+        getVehicleId,
+        getJoinRange,
+        getChannel,
+        getSharingMode,
+        _ => false);
+    }
+
+    /// <summary>
+    /// Partitions <paramref name="nodes"/> into connected power clusters using BFS,
+    /// respecting vehicle membership, power channels, sharing modes, and ignore-vehicles flags.
+    /// </summary>
+    public static List<List<T>> BuildClusters<T>(
+      IReadOnlyList<T> nodes,
+      Func<T, Vector3> getPosition,
+      Func<T, int> getVehicleId,
+      Func<T, float> getJoinRange,
+      Func<T, string> getChannel,
+      Func<T, PowerSharingMode> getSharingMode,
+      Func<T, bool> getIgnoreVehicles)
+    {
       var clusters = new List<List<T>>();
       if (nodes == null || nodes.Count == 0)
       {
@@ -132,6 +195,7 @@ namespace PowerSystem.Services
       var joinRanges = new float[count];
       var channels = new string[count];
       var sharingModes = new PowerSharingMode[count];
+      var ignoreVehicles = new bool[count];
       for (var i = 0; i < count; i++)
       {
         positions[i] = getPosition(nodes[i]);
@@ -140,6 +204,7 @@ namespace PowerSystem.Services
         joinRanges[i] = r > 0f && !float.IsNaN(r) && !float.IsInfinity(r) ? r : 0f;
         channels[i] = PowerSystemComputeData.NormalizeChannel(getChannel(nodes[i]));
         sharingModes[i] = getSharingMode(nodes[i]);
+        ignoreVehicles[i] = getIgnoreVehicles(nodes[i]);
       }
 
       var visited = new bool[count];
@@ -163,6 +228,7 @@ namespace PowerSystem.Services
           var currentRange = joinRanges[currentIdx];
           var currentChannel = channels[currentIdx];
           var currentSharing = sharingModes[currentIdx];
+          var currentIgnoreVehicles = ignoreVehicles[currentIdx];
 
           for (var otherIdx = 0; otherIdx < count; otherIdx++)
           {
@@ -175,10 +241,12 @@ namespace PowerSystem.Services
                   currentVehicleId,
                   currentChannel,
                   currentSharing,
+                  currentIgnoreVehicles,
                   positions[otherIdx],
                   vehicleIds[otherIdx],
                   channels[otherIdx],
                   sharingModes[otherIdx],
+                  ignoreVehicles[otherIdx],
                   effectiveMaxJoinSqr))
             {
               visited[otherIdx] = true;

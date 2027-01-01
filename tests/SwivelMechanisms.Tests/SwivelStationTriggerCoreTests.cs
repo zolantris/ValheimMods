@@ -298,4 +298,53 @@ public class SwivelStationTriggerCoreTests
 
     dispatcher.Clear();
   }
+
+  [Test]
+  public void TryResolveMechanismCommandAction_SupportsDriveToEndStart_Loops_AndIgnoresManualTriggerSetting()
+  {
+    // Works even when ActivationTrigger == Manual!
+    var singleCfg = new SwivelCustomConfig
+    {
+      Mode = SwivelMode.Rotate,
+      ActivationTrigger = SwivelActivationTrigger.Manual,
+      LoopMode = SwivelLoopMode.None
+    };
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(SwivelStationTriggerCore.TryResolveMechanismCommandAction(singleCfg, MotionState.AtStart, false, MechanismSwivelCommandKind.DriveToEnd, out var toEnd), Is.True);
+      Assert.That(toEnd.Kind, Is.EqualTo(SwivelStationActionKind.TransitionSingle));
+      Assert.That(toEnd.TargetTransitionState, Is.EqualTo(MotionState.ToTarget));
+
+      // Idempotent when already at/moving to target
+      Assert.That(SwivelStationTriggerCore.TryResolveMechanismCommandAction(singleCfg, MotionState.AtTarget, false, MechanismSwivelCommandKind.DriveToEnd, out _), Is.False);
+
+      Assert.That(SwivelStationTriggerCore.TryResolveMechanismCommandAction(singleCfg, MotionState.AtTarget, false, MechanismSwivelCommandKind.DriveToStart, out var toStart), Is.True);
+      Assert.That(toStart.TargetTransitionState, Is.EqualTo(MotionState.ToStart));
+
+      // Non-endpoint command kinds and invalid configs return false
+      Assert.That(SwivelStationTriggerCore.TryResolveMechanismCommandAction(singleCfg, MotionState.AtStart, false, MechanismSwivelCommandKind.ToggleNext, out _), Is.False);
+      Assert.That(SwivelStationTriggerCore.TryResolveMechanismCommandAction(singleCfg, MotionState.AtStart, false, MechanismSwivelCommandKind.None, out _), Is.False);
+      Assert.That(SwivelStationTriggerCore.TryResolveMechanismCommandAction(null, MotionState.AtStart, false, MechanismSwivelCommandKind.DriveToEnd, out _), Is.False);
+      Assert.That(SwivelStationTriggerCore.TryResolveMechanismCommandAction(new SwivelCustomConfig { Mode = SwivelMode.TargetWind }, MotionState.AtStart, false, MechanismSwivelCommandKind.DriveToEnd, out _), Is.False);
+    });
+
+    // Looping swivel: DriveToEnd starts loop, DriveToStart cancels loop and returns to Start
+    var loopCfg = new SwivelCustomConfig
+    {
+      Mode = SwivelMode.Move,
+      ActivationTrigger = SwivelActivationTrigger.Manual,
+      LoopMode = SwivelLoopMode.Infinite
+    };
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(SwivelStationTriggerCore.TryResolveMechanismCommandAction(loopCfg, MotionState.AtStart, false, MechanismSwivelCommandKind.DriveToEnd, out var startLoop), Is.True);
+      Assert.That(startLoop.Kind, Is.EqualTo(SwivelStationActionKind.StartLoop));
+      Assert.That(SwivelStationTriggerCore.TryResolveMechanismCommandAction(loopCfg, MotionState.ToTarget, true, MechanismSwivelCommandKind.DriveToEnd, out _), Is.False);
+
+      Assert.That(SwivelStationTriggerCore.TryResolveMechanismCommandAction(loopCfg, MotionState.ToTarget, true, MechanismSwivelCommandKind.DriveToStart, out var cancelLoop), Is.True);
+      Assert.That(cancelLoop.Kind, Is.EqualTo(SwivelStationActionKind.CancelLoopAndReturn));
+    });
+  }
 }

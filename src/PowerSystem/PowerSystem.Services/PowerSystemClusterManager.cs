@@ -215,6 +215,12 @@ namespace PowerSystem.Services
         : PowerSharingMode.VehicleInternalOnly;
     }
 
+    public static bool GetNodeIgnoreVehicles(ZDO? zdo)
+    {
+      if (zdo == null) return false;
+      return zdo.GetBool(PowerZdoVars.PowerSystem_IgnoreVehicles, false);
+    }
+
     public static void RebuildClusters()
     {
       var canWriteNetworkIds =
@@ -234,7 +240,8 @@ namespace PowerSystem.Services
         GetVehicleId,
         GetNodeJoinRange,
         GetNodeChannel,
-        GetNodeSharingMode);
+        GetNodeSharingMode,
+        GetNodeIgnoreVehicles);
 
       foreach (var cluster in clusters)
       {

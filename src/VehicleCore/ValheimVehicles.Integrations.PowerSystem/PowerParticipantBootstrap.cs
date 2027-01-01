@@ -4,13 +4,13 @@
 using ValheimVehicles.SharedScripts;
 using Zolantris.ModUtils.Power;
 
-namespace PowerSystem.Services
+namespace ValheimVehicles.Integrations.PowerSystem
 {
   /// <summary>
   /// Transitional bootstrap registering non-PowerSystem cluster participants
-  /// (Swivel, LandVehicle, Rail Relay Spire, Vehicle Station) through
+  /// (LandVehicle, Vehicle Station) through
   /// <see cref="PowerServiceRegistry.RegisterClusterParticipant"/> so
-  /// <see cref="PowerSystemClusterManager"/> carries zero hard dependencies on those modules.
+  /// <c>PowerSystemClusterManager</c> carries zero hard dependencies on those modules.
   /// During Phases 2–6 each participant moves to its owning plugin's <c>Awake()</c>.
   /// </summary>
   public static class PowerParticipantBootstrap

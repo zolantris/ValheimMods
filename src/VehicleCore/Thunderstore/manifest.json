@@ -6,7 +6,6 @@
   "dependencies": [
     "denikson-BepInExPack_Valheim-5.4.2202",
     "ValheimModding-Jotunn-2.30.3",
-    "zolantris-ModUtils-1.1.0",
-    "zolantris-RemoteJsonLib-1.0.0"
+    "zolantris-ModUtils-1.1.0"
   ]
 }

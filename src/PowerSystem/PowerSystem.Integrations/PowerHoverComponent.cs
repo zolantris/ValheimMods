@@ -259,33 +259,125 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
     return true;
   }
 
+  /// <summary>
+  /// Optional override for headless tests to simulate holding the Crouch/Ctrl modifier.
+  /// </summary>
+  public static Func<bool>? IsCrouchModifierHeldOverride { get; set; }
+
+  /// <summary>
+  /// Returns true when the player is holding the Crouch key (or Left/Right Control).
+  /// </summary>
+  public static bool IsCrouchModifierHeld()
+  {
+    if (IsCrouchModifierHeldOverride != null) return IsCrouchModifierHeldOverride();
+    return ZInput.GetButton("Crouch") || Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+  }
+
+  /// <summary>
+  /// Computes how many whole Eitr items can be added without exceeding <paramref name="fuelCapacity"/>.
+  /// </summary>
+  public static int CalculateFillFuelAmount(float currentFuel, float fuelCapacity, int availableFuelItems)
+  {
+    if (availableFuelItems <= 0) return 0;
+    var remainingCapacity = Mathf.FloorToInt(Mathf.Max(0f, fuelCapacity - currentFuel));
+    if (remainingCapacity <= 0) return 0;
+    return Mathf.Min(remainingCapacity, availableFuelItems);
+  }
+
+  private int CountAvailableFuelItems(Player player)
+  {
+    var total = 0;
+    var playerInventory = player.GetInventory();
+    if (playerInventory != null)
+    {
+      total += playerInventory.CountItemsByName([EitrInventoryItem_TokenId]);
+    }
+
+    if (PowerSystemConfig.PowerSource_AllowNearbyFuelingWithEitr.Value)
+    {
+      if (Time.fixedTime > _lastSearchTime + _NearbyChestSearchDebounce)
+      {
+        _lastSearchTime = Time.fixedTime;
+        UpdateNearbyChests();
+      }
+
+      for (var i = 0; i < _NearByContainers.Count; i++)
+      {
+        var container = _NearByContainers[i];
+        if (container == null) continue;
+        var inventory = container.GetInventory();
+        if (inventory != null)
+        {
+          total += inventory.CountItems(EitrInventoryItem_TokenId);
+        }
+      }
+    }
+
+    return total;
+  }
+
   public bool PowerSourceInteract(Humanoid user, bool hold, bool alt)
   {
     if (!HasPowerSource) return false;
-    if (!alt)
+
+    if (IsCrouchModifierHeld())
     {
-      TryAddFuel(user, AddOneCount);
+      if (user == null || !user.IsPlayer()) return false;
+      var player = user.GetComponent<Player>();
+      if (player == null || _powerSourceComponent == null || _powerSourceComponent.Data == null) return false;
+
+      var available = CountAvailableFuelItems(player);
+      var fillAmount = CalculateFillFuelAmount(
+        _powerSourceComponent.Data.Fuel,
+        _powerSourceComponent.Data.FuelCapacity,
+        available);
+      if (fillAmount <= 0) return false;
+
+      TryAddFuel(user, fillAmount);
       return true;
     }
 
-    if (alt)
-    {
-      TryAddFuel(user, AddManyCount);
-      return true;
-    }
-
-    return false;
+    TryAddFuel(user, AddOneCount);
+    return true;
   }
 
   private bool _showPowerFlowDebug;
   private float _lastDebugToggleTime;
 
+  /// <summary>
+  /// Optional override for headless tests to simulate holding the Run/Shift modifier.
+  /// </summary>
+  public static Func<bool>? IsRunModifierHeldOverride { get; set; }
+
+  /// <summary>
+  /// Returns true when the player is holding the Run key (or Left/Right Shift).
+  /// </summary>
+  public static bool IsRunModifierHeld()
+  {
+    if (IsRunModifierHeldOverride != null) return IsRunModifierHeldOverride();
+    return ZInput.GetButton("Run") || Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+  }
+
+  internal static string LocalizeHoverText(string raw)
+  {
+    return PowerLocalization.Localize(raw, raw);
+  }
+
+  public static string GetOpenSettingsHoverHint()
+  {
+    var label = PowerLocalization.Localize(
+      PowerLocalization.Key_PowerUI_HoverOpenHint,
+      "Power Settings & Debugger");
+    return LocalizeHoverText($"[<color=yellow><b>$KEY_Run+$KEY_Use</b></color>] {label}");
+  }
+
   public bool Interact(Humanoid user, bool hold, bool alt)
   {
-    // hold toggles the power flow debugger (debounced since hold repeats).
-    if (hold)
+    if (hold) return false;
+
+    if (IsRunModifierHeld())
     {
-      if (Time.unscaledTime - _lastDebugToggleTime < 0.75f) return true;
+      if (Time.unscaledTime - _lastDebugToggleTime < 0.25f) return true;
       _lastDebugToggleTime = Time.unscaledTime;
       var nview = GetComponent<ZNetView>();
       var zdo = nview != null && nview.IsValid() ? nview.GetZDO() : null;
@@ -293,6 +385,7 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
       PowerUIEvents.RequestOpenPowerPiece(zdo, label);
       return true;
     }
+
     if (PowerSourceInteract(user, hold, alt))
       return true;
 
@@ -338,7 +431,10 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
     var outString = "";
     if (HasPowerSource)
     {
-      outString += $"{PowerLocalization.Localize(PowerLocalization.Key_PowerSourceAddOne, "[<color=yellow><b>$KEY_Use</b></color>] Add 1 Eitr")}\n{PowerLocalization.Localize(PowerLocalization.Key_PowerSourceAddMany, "[<color=yellow><b>$KEY_AltPlace+$KEY_Use</b></color>] Add 10 Eitr")}\n";
+      var addOneLine = PowerLocalization.Localize(PowerLocalization.Key_PowerSourceAddOne, "[<color=yellow><b>$KEY_Use</b></color>] Add 1 Eitr");
+      var fillLabel = PowerLocalization.Localize(PowerLocalization.Key_PowerSourceFill, "Fill Eitr");
+      var fillLine = $"[<color=yellow><b>$KEY_Crouch+$KEY_Use</b></color>] {fillLabel}";
+      outString += $"{addOneLine}\n{fillLine}\n";
       outString += $"{PowerLocalization.Localize(PowerLocalization.Key_NetworkFuel, "Fuel")}: {MathUtils.RoundToHundredth(_powerSourceComponent.Data.Fuel)}/{_powerSourceComponent.Data.FuelCapacity}";
     }
     if (HasPowerStorage)
@@ -372,9 +468,9 @@ public class PowerHoverComponent : MonoBehaviour, Hoverable, Interactable
     {
       outString += "\n" + PowerFlowDebugFormatter.FormatRateStatus(simData);
     }
-    outString += "\n[<color=yellow><b>Hold E</b></color>] Power Settings & Debugger";
+    outString += "\n" + GetOpenSettingsHoverHint();
 
-    return outString;
+    return LocalizeHoverText(outString);
   }
 
   /// <summary>
